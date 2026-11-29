@@ -1,5 +1,5 @@
-import { Language, TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Language } from '@pi-kit/i18n';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { CopilotChatView, provideCopilotChatConfiguration } from '@copilotkit/angular';
 import { AGENT_INPUT_VIEW, CHAT_AGENT, ChatStore, ComposerExtensions, TRANSCRIPT_VIEW } from '@pi-kit/chat/api';
 import { ThreadsStore } from '@pi-kit/threads/api';
@@ -58,7 +58,7 @@ function agentAsThreads() {
 }
 
 /** A slot that draws nothing: a stopped or failed agent takes no messages (a done one does: it goes back to work), and the feather is the thread's. */
-@Component({ selector: 'pk-agent-nothing', template: '', changeDetection: ChangeDetectionStrategy.OnPush })
+@Component({ selector: 'pk-agent-nothing', template: '' })
 export class AgentNothing {}
 
 /**
@@ -68,8 +68,7 @@ export class AgentNothing {}
  */
 @Component({
   selector: 'pk-agent-transcript',
-  imports: [CopilotChatView, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CopilotChatView],
   // `pk-chat`: the chat view's scroll rules (components.css) are scoped to it; without it the transcript does not scroll.
   host: { class: 'pk-chat pk-agent-transcript flex-1 min-h-0 flex flex-col', 'data-testid': 'agent-transcript' },
   providers: [
@@ -81,9 +80,6 @@ export class AgentNothing {}
     provideCopilotChatConfiguration({ agentId: 'pi-bg' }),
   ],
   template: `
-    <div class="t-xs muted px-3 py-1">
-      {{ 'agents.agentsPanel.transcriptOf' | transloco: { value1: agent().name } }}
-    </div>
     <copilot-chat-view
       class="flex-1 min-h-0"
       agentId="pi-bg"

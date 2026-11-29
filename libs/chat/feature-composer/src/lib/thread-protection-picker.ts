@@ -104,7 +104,7 @@ import { ThreadProtectionDialog, type ThreadProtectionDialogInputs } from './thr
           <div class="space-y-2 border-t border-base-300 px-3 py-3">
             <div class="flex items-center gap-2 text-xs font-medium" [class.text-warning]="attention()">
               @if (attention()) {
-                <pk-icon name="alert-circle" size="14" />
+                <pk-icon name="alert-circle" size="16" />
               }
               <span>{{ status() }}</span>
             </div>
@@ -135,7 +135,7 @@ import { ThreadProtectionDialog, type ThreadProtectionDialogInputs } from './thr
                     [disabled]="!store.canChange()"
                     (click)="setup()"
                   >
-                    <pk-icon name="lock" size="12" />
+                    <pk-icon name="lock" size="14" />
                     {{ 'chat.threadProtection.setup' | transloco }}
                   </button>
                 }
@@ -147,7 +147,7 @@ import { ThreadProtectionDialog, type ThreadProtectionDialogInputs } from './thr
                   (click)="refresh()"
                   (keydown)="onRefreshKey($event)"
                 >
-                  <pk-icon name="refresh" size="12" />
+                  <pk-icon name="refresh" size="14" />
                   {{ 'chat.threadProtection.refresh' | transloco }}
                 </button>
               </div>

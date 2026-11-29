@@ -264,7 +264,7 @@ describe('built-in generated UI and standard pi interrupts', () => {
     );
     await choice.click();
     assert.deepEqual((await resumed).postDataJSON().resume[0].payload, { value: 'All history' });
-    await page.getByText('Selected range received.').waitFor();
+    await page.getByTestId('copilot-assistant-message').getByText('Selected range received.').waitFor();
     await idle();
     assert.deepEqual(app.errors, []);
   });

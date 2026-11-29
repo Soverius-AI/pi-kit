@@ -330,11 +330,11 @@ describe('ThreadSidebar', () => {
     expect(rows[2].querySelector('[data-testid=outcome-badge]')?.getAttribute('title')).toBe(
       'Pull request opened for a1b2c3d, 2 h ago',
     );
-    // After the state glyph and before the time.
+    // After the time and the actions, and after the state glyph.
     const order = Array.from(
       rows[1].querySelectorAll('[data-testid=thread-state], [data-testid=outcome-badge], .when'),
     ).map((c) => c.getAttribute('data-testid') ?? 'when');
-    expect(order).toEqual(['thread-state', 'outcome-badge', 'when']);
+    expect(order).toEqual(['when', 'thread-state', 'outcome-badge']);
 
     (rows[2].querySelector('[data-testid=outcome-badge]') as HTMLElement).click();
     expect(outcomeMenu.openFor).toHaveBeenCalledWith('t3', expect.any(Number), expect.any(Number));
@@ -516,7 +516,7 @@ describe('ThreadSidebar', () => {
       expect(entry(2, 'menu-handoff').title).toContain('in a worktree');
       // A thread without messages is placed by the row instead.
       expect(entry(3, 'menu-move').disabled).toBe(true);
-      expect(entry(3, 'menu-move').title).toContain('Worktree in the row');
+      expect(entry(3, 'menu-move').title).toContain('Worktree above the message box');
     });
 
     it('Hand off to local and Move into a worktree open the dialog for the thread', async () => {
@@ -649,7 +649,7 @@ describe('ThreadSidebar', () => {
       expect(status(idleState({ lastRun: 'finished', unread: true }), true).kind).toBe('idle');
     });
 
-    it('the worktree, outcome and cli marks sit after the state; the learn and label chips after them, then the time', () => {
+    it('the time and the actions follow the title, before the marks and chips, so Tab reaches pin, archive and ⋯ first', () => {
       const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
       const { row } = rowFor('Marks', {
         worktree: { path: '/wt', branch: 'pi-kit/x', base: 'main', exists: true },
@@ -659,17 +659,18 @@ describe('ThreadSidebar', () => {
           suggestions: [{ id: 3, kind: 'label', target: 'e1', text: 'Fork point' }],
         }),
       });
-      const order = Array.from(row.querySelectorAll('.f [data-testid], .f .when')).map(
-        (e) => e.getAttribute('data-testid') ?? 'when',
-      );
-      expect(order.slice(0, 7)).toEqual([
+      const order = Array.from(
+        row.querySelectorAll('.title, .acts > .when, .acts > [data-testid], .f [data-testid]'),
+      ).map((e) => e.getAttribute('data-testid') ?? e.className);
+      expect(order.slice(0, 8)).toEqual([
+        'title',
+        'when',
+        'thread-pin',
+        'thread-archive',
         'worktree-badge',
         'outcome-badge',
         'thread-state',
         'suggestion-chip',
-        'when',
-        'thread-pin',
-        'thread-archive',
       ]);
       expect(row.querySelector('[data-testid=thread-state]')?.getAttribute('data-kind')).toBe('cli');
     });

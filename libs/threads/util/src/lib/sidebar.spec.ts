@@ -12,6 +12,7 @@ import {
   summaryLine,
   tileHue,
   tileLetter,
+  TileLetters,
 } from './sidebar';
 
 const answer = (target: string, text: string, id = 1): ThreadSuggestion => ({ id, kind: 'answer', target, text });
@@ -39,12 +40,32 @@ describe('tileHue and tileLetter', () => {
     ]);
   });
 
-  it('the letter is the first letter or digit, upper case', () => {
-    expect(tileLetter('pi-kit')).toBe('P');
-    expect(tileLetter('  -reporting')).toBe('R');
-    expect(tileLetter('3d-models')).toBe('3');
-    expect(tileLetter('émile')).toBe('É');
+  it('the letters are the initials of the first two words, or the first two characters of one word', () => {
+    expect(tileLetter('pi-kit')).toBe('PK');
+    expect(tileLetter('pi-ki-soverius')).toBe('PK');
+    expect(tileLetter('  -reporting')).toBe('Re');
+    expect(tileLetter('3d-models')).toBe('3M');
+    expect(tileLetter('émile')).toBe('Ém');
+    expect(tileLetter('a')).toBe('A');
     expect(tileLetter('---')).toBe('•');
+  });
+
+  it('tells projects that share their letters apart, and leaves the others alone', () => {
+    expect(Object.fromEntries(TileLetters.distinct(['pi-ki-soverius', 'pi-kit-site', 'pi-kit', 'deck']))).toEqual({
+      'pi-kit': 'PK',
+      'pi-ki-soverius': 'PS',
+      'pi-kit-site': 'PT',
+      deck: 'De',
+    });
+    expect(
+      Object.fromEntries(TileLetters.distinct(['reporting', 'research', 'pi-ki-soverius', 'pi-kit', 'pet-shop'])),
+    ).toEqual({
+      reporting: 'Re',
+      research: 'Rs',
+      'pi-kit': 'PK',
+      'pi-ki-soverius': 'PV',
+      'pet-shop': 'PS',
+    });
   });
 });
 

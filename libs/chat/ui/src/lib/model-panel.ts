@@ -1,7 +1,6 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import {
-  ChangeDetectionStrategy,
   Component,
   ElementRef,
   afterNextRender,
@@ -40,7 +39,6 @@ let panelCount = 0;
 @Component({
   imports: [TranslocoPipe, PkIcon],
   selector: 'pk-model-panel',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(keydown.escape)': 'onEscape($event)' },
   template: `
     <div
@@ -65,7 +63,7 @@ let panelCount = 0;
           <div class="grp" role="presentation" data-testid="picker-section" [attr.data-section]="section.key">
             @if (section.kind === 'pinned') {
               <span class="tile pinned" aria-hidden="true">
-                <pk-icon name="pin-filled" size="11" />
+                <pk-icon name="pin-filled" size="12" />
               </span>
               <span class="nm">{{ 'chat.modelPanel.pinned' | transloco }}</span>
               <span class="hint"
@@ -168,7 +166,7 @@ let panelCount = 0;
       </div>
 
       <div class="find">
-        <pk-icon name="search" class="muted" size="14" />
+        <pk-icon name="search" class="muted" size="16" />
         <input
           #search
           type="search"

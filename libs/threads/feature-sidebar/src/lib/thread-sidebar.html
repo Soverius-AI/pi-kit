@@ -52,7 +52,7 @@
       "
       (click)="setMode(roomsMode() ? 'threads' : 'rooms')"
     >
-      <pk-icon [name]="roomsMode() ? 'code' : 'room'" size="16" />
+      <pk-icon [name]="roomsMode() ? 'code' : 'room'" size="18" />
     </button>
   }
   @if (roomsMode()) {
@@ -74,7 +74,7 @@
       </button>
     }
   }
-  @for (tile of roomsMode() ? [] : rail(); track tile.cwd) {
+  @for (tile of roomsMode() ? [] : railShown(); track tile.cwd) {
     <button
       class="pk-rail-tile"
       type="button"
@@ -91,7 +91,29 @@
       }
     </button>
   }
+  @if (!roomsMode() && railMore() > 0) {
+    <button
+      class="pk-rail-tile pk-rail-more"
+      type="button"
+      data-testid="rail-more"
+      [pkTip]="'threads.threadSidebar.moreProjects' | transloco: { value1: railMore() }"
+      [attr.aria-label]="'threads.threadSidebar.moreProjects' | transloco: { value1: railMore() }"
+      (click)="prefs.toggleSidebar()"
+    >
+      +{{ railMore() }}
+    </button>
+  }
   <span class="grow"></span>
+  <button
+    class="btn btn-ghost btn-sm btn-square"
+    type="button"
+    data-testid="rail-settings"
+    [pkTip]="'threads.threadSidebar.settings' | transloco"
+    [attr.aria-label]="'threads.threadSidebar.settings' | transloco"
+    (click)="bus.openSettings()"
+  >
+    <pk-icon name="settings" size="18" />
+  </button>
   <button
     class="btn btn-ghost btn-sm btn-square"
     type="button"
@@ -100,7 +122,7 @@
     [attr.aria-label]="'threads.threadSidebar.showSidebar' | transloco"
     (click)="prefs.toggleSidebar()"
   >
-    <pk-icon name="sidebar" size="16" />
+    <pk-icon name="sidebar" size="18" />
   </button>
 </nav>
 
@@ -115,53 +137,21 @@
       [title]="'threads.threadSidebar.hideSidebar' | transloco"
       (click)="closeDrawer()"
     >
-      <pk-icon name="sidebar" size="16" />
+      <pk-icon name="sidebar" size="18" />
     </button>
     @if (showModeSwitch()) {
-      <div
-        class="pk-seg pk-seg-icons"
-        role="radiogroup"
+      <pk-segmented
         data-testid="sidebar-mode"
-        [attr.aria-label]="'threads.threadSidebar.sidebarContent' | transloco"
-      >
-        <button
-          type="button"
-          role="radio"
-          data-testid="mode-rooms"
-          [attr.aria-checked]="roomsMode()"
-          [attr.data-attention]="!roomsMode() && rooms.waiting() > 0 ? 'wait' : null"
-          [pkTip]="'threads.threadSidebar.rooms' | transloco"
-          [attr.aria-label]="
-            (!roomsMode() && rooms.waiting() > 0
-              ? 'threads.threadSidebar.roomsSomethingWaits'
-              : 'threads.threadSidebar.rooms'
-            ) | transloco
-          "
-          (click)="setMode('rooms')"
-        >
-          <pk-icon name="room" />
-        </button>
-        <button
-          type="button"
-          role="radio"
-          data-testid="mode-threads"
-          [attr.aria-checked]="!roomsMode()"
-          [attr.data-attention]="roomsMode() && needs().total > 0 ? 'wait' : null"
-          [pkTip]="'threads.threadSidebar.threads' | transloco"
-          [attr.aria-label]="
-            (roomsMode() && needs().total > 0
-              ? 'threads.threadSidebar.threadsSomethingWaits'
-              : 'threads.threadSidebar.threads'
-            ) | transloco
-          "
-          (click)="setMode('threads')"
-        >
-          <pk-icon name="code" />
-        </button>
-      </div>
+        size="sm"
+        iconsOnly
+        [label]="'threads.threadSidebar.sidebarContent' | transloco"
+        [options]="modeSegments()"
+        [value]="roomsMode() ? 'rooms' : 'threads'"
+        (valueChange)="setMode($event === 'rooms' ? 'rooms' : 'threads')"
+      />
     }
     <label class="pk-search">
-      <pk-icon name="search" size="14" />
+      <pk-icon name="search" size="16" />
       <input
         #search
         type="search"
@@ -184,7 +174,7 @@
             [attr.aria-label]="'threads.threadSidebar.filter' | transloco"
             data-testid="filter-menu"
           >
-            <pk-icon name="filter" size="14" />
+            <pk-icon name="filter" size="16" />
           </summary>
           <ul
             class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-64 p-1 z-40"
@@ -198,7 +188,7 @@
               >
                 <span class="flex-1 text-left">{{ 'threads.threadSidebar.showArchivedThreads' | transloco }}</span>
                 @if (store.showArchived()) {
-                  <pk-icon name="check" size="14" />
+                  <pk-icon name="check" size="16" />
                 }
               </button>
             </li>
@@ -237,7 +227,7 @@
           [disabled]="!store.workspace()"
           (click)="create()"
         >
-          <pk-icon name="plus" size="16" />
+          <pk-icon name="plus" size="18" />
         </button>
         <details pkViewportMenu class="dropdown dropdown-end border-l border-primary-content/20">
           <summary
@@ -247,7 +237,7 @@
             data-testid="new-thread-menu"
             [attr.aria-disabled]="!store.workspace()"
           >
-            <pk-icon name="chevron-down" size="14" />
+            <pk-icon name="chevron-down" size="16" />
           </summary>
           <ul
             class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-60 p-1 z-40"
@@ -295,7 +285,7 @@
         [attr.aria-label]="'rooms.create.title' | transloco"
         (click)="creatingRoom.set(true)"
       >
-        <pk-icon name="plus" size="16" />
+        <pk-icon name="plus" size="18" />
       </button>
     }
   </div>
@@ -425,7 +415,7 @@
         [attr.aria-label]="'threads.threadSidebar.needsYou' | transloco"
       >
         <header>
-          <pk-icon name="alert-circle" size="14" />
+          <pk-icon name="alert-circle" size="16" />
           {{ 'threads.threadSidebar.needsYou' | transloco }}
           <span class="n" data-testid="needs-count"
             >{{ needs().total }}
@@ -716,6 +706,195 @@
                   } @else {
                     <span class="title" [title]="label(thread)">{{ label(thread) }}</span>
                   }
+                  <span class="acts">
+                    <span class="when">{{ when(thread) }}</span>
+                    <button
+                      class="pk-ic opt"
+                      type="button"
+                      data-testid="thread-pin"
+                      [class.on]="thread.pinned"
+                      [pkTip]="
+                        thread.pinned
+                          ? ('threads.threadSidebar.unpin' | transloco)
+                          : ('threads.threadSidebar.pin' | transloco)
+                      "
+                      [attr.aria-label]="
+                        thread.pinned
+                          ? ('threads.threadSidebar.unpin' | transloco)
+                          : ('threads.threadSidebar.pin' | transloco)
+                      "
+                      [attr.aria-pressed]="thread.pinned"
+                      (click)="togglePinned($event, thread)"
+                    >
+                      <pk-icon name="pin" />
+                    </button>
+                    <button
+                      class="pk-ic opt"
+                      type="button"
+                      data-testid="thread-archive"
+                      [pkTip]="
+                        thread.archived
+                          ? ('threads.threadSidebar.unarchive' | transloco)
+                          : ('threads.threadSidebar.archive' | transloco)
+                      "
+                      [attr.aria-label]="
+                        thread.archived
+                          ? ('threads.threadSidebar.unarchive' | transloco)
+                          : ('threads.threadSidebar.archive' | transloco)
+                      "
+                      (click)="toggleThreadArchived($event, thread)"
+                    >
+                      <pk-icon name="archive" />
+                    </button>
+                    <details pkViewportMenu class="dropdown dropdown-end">
+                      <summary
+                        class="pk-ic more list-none"
+                        [attr.aria-label]="'threads.threadSidebar.threadActions' | transloco"
+                        [pkTip]="'threads.threadSidebar.more' | transloco"
+                      >
+                        <pk-icon name="more" />
+                      </summary>
+                      <ul
+                        class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-52 p-1 z-40"
+                      >
+                        <li>
+                          <button type="button" (click)="togglePinned($event, thread)">
+                            {{
+                              thread.pinned
+                                ? ('threads.threadSidebar.unpin' | transloco)
+                                : ('threads.threadSidebar.pin' | transloco)
+                            }}
+                          </button>
+                        </li>
+                        <li>
+                          <button type="button" (click)="startRename($event, thread)">
+                            {{ 'threads.threadSidebar.rename' | transloco }}
+                          </button>
+                        </li>
+                        <li>
+                          <button type="button" (click)="fork($event, thread)" [disabled]="thread.messageCount === 0">
+                            {{ 'threads.threadSidebar.fork' | transloco }}
+                          </button>
+                        </li>
+                        <li>
+                          <button type="button" (click)="clone($event, thread)" [disabled]="thread.messageCount === 0">
+                            {{ 'threads.threadSidebar.clone' | transloco }}
+                          </button>
+                        </li>
+                        @if (prefs.roomsPreview()) {
+                          <li>
+                            <button type="button" data-testid="start-room" (click)="startRoom($event, thread)">
+                              {{ 'threads.startRoom.startARoomFromThisThread' | transloco }}
+                            </button>
+                          </li>
+                        }
+                        @if (thread.worktree?.exists) {
+                          <li>
+                            <button
+                              type="button"
+                              data-testid="menu-sync"
+                              (click)="openWorktree($event, thread, 'sync')"
+                            >
+                              {{
+                                'threads.threadSidebar.syncWith'
+                                  | transloco
+                                    : { value1: thread.worktree.base ?? ('threads.threadSidebar.base' | transloco) }
+                              }}
+                            </button>
+                          </li>
+                          <li>
+                            <button
+                              type="button"
+                              data-testid="menu-merge-back"
+                              (click)="openWorktree($event, thread, 'merge')"
+                            >
+                              {{ 'threads.threadSidebar.mergeBack' | transloco }}
+                            </button>
+                          </li>
+                        }
+                        <li>
+                          <button
+                            type="button"
+                            data-testid="menu-handoff"
+                            [disabled]="!!handoffReason(thread)"
+                            [title]="
+                              handoffReason(thread) ??
+                              ('threads.threadSidebar.moveTheThreadAndItsChangesInto' | transloco)
+                            "
+                            (click)="openHandoff($event, thread, 'handoff')"
+                          >
+                            {{ 'threads.threadSidebar.handOffToLocal' | transloco }}
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            data-testid="menu-move"
+                            [disabled]="!!moveReason(thread)"
+                            [title]="
+                              moveReason(thread) ?? ('threads.threadSidebar.moveTheThreadAndTheFolderS' | transloco)
+                            "
+                            (click)="openHandoff($event, thread, 'move')"
+                          >
+                            {{ 'threads.threadSidebar.moveIntoAWorktree' | transloco }}
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            data-testid="menu-branch"
+                            [disabled]="!!branchReason(thread)"
+                            [title]="
+                              branchReason(thread) ?? ('threads.threadSidebar.giveThisWorktreeABranch' | transloco)
+                            "
+                            (click)="createBranch($event, thread)"
+                          >
+                            {{ 'threads.threadSidebar.createBranchHere' | transloco }}
+                          </button>
+                        </li>
+                        <li>
+                          <button type="button" (click)="toggleThreadArchived($event, thread)">
+                            {{
+                              thread.archived
+                                ? ('threads.threadSidebar.unarchive' | transloco)
+                                : ('threads.threadSidebar.archive' | transloco)
+                            }}
+                          </button>
+                        </li>
+                        @let learning = learnEntry(thread);
+                        @if (learning.action !== 'learned') {
+                          <li>
+                            <button
+                              type="button"
+                              data-testid="menu-learn"
+                              [disabled]="learning.disabled"
+                              [title]="learning.reason ?? ''"
+                              (click)="learnFrom($event, thread)"
+                            >
+                              {{ learning.label }}
+                            </button>
+                          </li>
+                        }
+                        @for (suggestion of thread.state.suggestions; track suggestion.id) {
+                          <li>
+                            <button type="button" (click)="dismissSuggestion($event, suggestion)">
+                              {{ 'threads.threadSidebar.dismiss' | transloco: { value1: suggestion.text } }}
+                            </button>
+                          </li>
+                        }
+                        <li>
+                          <button
+                            type="button"
+                            class="text-error"
+                            [disabled]="thread.running"
+                            (click)="askDelete($event, thread)"
+                          >
+                            {{ 'threads.threadSidebar.delete' | transloco }}
+                          </button>
+                        </li>
+                      </ul>
+                    </details>
+                  </span>
 
                   <!-- The summary line: the attendant's summary, else the question a waiting thread asks (and the suggested answer), else the last answer's first line, else the count. -->
                   @let summary = summaryOf(thread);
@@ -752,7 +931,7 @@
                     }
                   </span>
 
-                  <!-- The status line: the state in words and colour, the small marks, the chips, the time, and the actions. -->
+                  <!-- The status line: the state in words and colour, the small marks and the chips. -->
                   <span class="f" data-testid="thread-status" [attr.data-kind]="status.kind">
                     <span
                       class="st"
@@ -911,199 +1090,6 @@
                         {{ learnChipText(suggestion.text) }}
                       </button>
                     }
-                    <span class="acts">
-                      <span class="when">{{ when(thread) }}</span>
-                      <button
-                        class="pk-ic opt"
-                        type="button"
-                        data-testid="thread-pin"
-                        [class.on]="thread.pinned"
-                        [pkTip]="
-                          thread.pinned
-                            ? ('threads.threadSidebar.unpin' | transloco)
-                            : ('threads.threadSidebar.pin' | transloco)
-                        "
-                        [attr.aria-label]="
-                          thread.pinned
-                            ? ('threads.threadSidebar.unpin' | transloco)
-                            : ('threads.threadSidebar.pin' | transloco)
-                        "
-                        [attr.aria-pressed]="thread.pinned"
-                        (click)="togglePinned($event, thread)"
-                      >
-                        <pk-icon name="pin" />
-                      </button>
-                      <button
-                        class="pk-ic opt"
-                        type="button"
-                        data-testid="thread-archive"
-                        [pkTip]="
-                          thread.archived
-                            ? ('threads.threadSidebar.unarchive' | transloco)
-                            : ('threads.threadSidebar.archive' | transloco)
-                        "
-                        [attr.aria-label]="
-                          thread.archived
-                            ? ('threads.threadSidebar.unarchive' | transloco)
-                            : ('threads.threadSidebar.archive' | transloco)
-                        "
-                        (click)="toggleThreadArchived($event, thread)"
-                      >
-                        <pk-icon name="archive" />
-                      </button>
-                      <details pkViewportMenu class="dropdown dropdown-end">
-                        <summary
-                          class="pk-ic more list-none"
-                          [attr.aria-label]="'threads.threadSidebar.threadActions' | transloco"
-                          [pkTip]="'threads.threadSidebar.more' | transloco"
-                        >
-                          <pk-icon name="more" />
-                        </summary>
-                        <ul
-                          class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-52 p-1 z-40"
-                        >
-                          <li>
-                            <button type="button" (click)="togglePinned($event, thread)">
-                              {{
-                                thread.pinned
-                                  ? ('threads.threadSidebar.unpin' | transloco)
-                                  : ('threads.threadSidebar.pin' | transloco)
-                              }}
-                            </button>
-                          </li>
-                          <li>
-                            <button type="button" (click)="startRename($event, thread)">
-                              {{ 'threads.threadSidebar.rename' | transloco }}
-                            </button>
-                          </li>
-                          <li>
-                            <button type="button" (click)="fork($event, thread)" [disabled]="thread.messageCount === 0">
-                              {{ 'threads.threadSidebar.fork' | transloco }}
-                            </button>
-                          </li>
-                          <li>
-                            <button
-                              type="button"
-                              (click)="clone($event, thread)"
-                              [disabled]="thread.messageCount === 0"
-                            >
-                              {{ 'threads.threadSidebar.clone' | transloco }}
-                            </button>
-                          </li>
-                          @if (prefs.roomsPreview()) {
-                            <li>
-                              <button type="button" data-testid="start-room" (click)="startRoom($event, thread)">
-                                {{ 'threads.startRoom.startARoomFromThisThread' | transloco }}
-                              </button>
-                            </li>
-                          }
-                          @if (thread.worktree?.exists) {
-                            <li>
-                              <button
-                                type="button"
-                                data-testid="menu-sync"
-                                (click)="openWorktree($event, thread, 'sync')"
-                              >
-                                {{
-                                  'threads.threadSidebar.syncWith'
-                                    | transloco
-                                      : { value1: thread.worktree.base ?? ('threads.threadSidebar.base' | transloco) }
-                                }}
-                              </button>
-                            </li>
-                            <li>
-                              <button
-                                type="button"
-                                data-testid="menu-merge-back"
-                                (click)="openWorktree($event, thread, 'merge')"
-                              >
-                                {{ 'threads.threadSidebar.mergeBack' | transloco }}
-                              </button>
-                            </li>
-                          }
-                          <li>
-                            <button
-                              type="button"
-                              data-testid="menu-handoff"
-                              [disabled]="!!handoffReason(thread)"
-                              [title]="
-                                handoffReason(thread) ??
-                                ('threads.threadSidebar.moveTheThreadAndItsChangesInto' | transloco)
-                              "
-                              (click)="openHandoff($event, thread, 'handoff')"
-                            >
-                              {{ 'threads.threadSidebar.handOffToLocal' | transloco }}
-                            </button>
-                          </li>
-                          <li>
-                            <button
-                              type="button"
-                              data-testid="menu-move"
-                              [disabled]="!!moveReason(thread)"
-                              [title]="
-                                moveReason(thread) ?? ('threads.threadSidebar.moveTheThreadAndTheFolderS' | transloco)
-                              "
-                              (click)="openHandoff($event, thread, 'move')"
-                            >
-                              {{ 'threads.threadSidebar.moveIntoAWorktree' | transloco }}
-                            </button>
-                          </li>
-                          <li>
-                            <button
-                              type="button"
-                              data-testid="menu-branch"
-                              [disabled]="!!branchReason(thread)"
-                              [title]="
-                                branchReason(thread) ?? ('threads.threadSidebar.giveThisWorktreeABranch' | transloco)
-                              "
-                              (click)="createBranch($event, thread)"
-                            >
-                              {{ 'threads.threadSidebar.createBranchHere' | transloco }}
-                            </button>
-                          </li>
-                          <li>
-                            <button type="button" (click)="toggleThreadArchived($event, thread)">
-                              {{
-                                thread.archived
-                                  ? ('threads.threadSidebar.unarchive' | transloco)
-                                  : ('threads.threadSidebar.archive' | transloco)
-                              }}
-                            </button>
-                          </li>
-                          @let learning = learnEntry(thread);
-                          @if (learning.action !== 'learned') {
-                            <li>
-                              <button
-                                type="button"
-                                data-testid="menu-learn"
-                                [disabled]="learning.disabled"
-                                [title]="learning.reason ?? ''"
-                                (click)="learnFrom($event, thread)"
-                              >
-                                {{ learning.label }}
-                              </button>
-                            </li>
-                          }
-                          @for (suggestion of thread.state.suggestions; track suggestion.id) {
-                            <li>
-                              <button type="button" (click)="dismissSuggestion($event, suggestion)">
-                                {{ 'threads.threadSidebar.dismiss' | transloco: { value1: suggestion.text } }}
-                              </button>
-                            </li>
-                          }
-                          <li>
-                            <button
-                              type="button"
-                              class="text-error"
-                              [disabled]="thread.running"
-                              (click)="askDelete($event, thread)"
-                            >
-                              {{ 'threads.threadSidebar.delete' | transloco }}
-                            </button>
-                          </li>
-                        </ul>
-                      </details>
-                    </span>
                   </span>
                 </div>
               }
@@ -1227,7 +1213,7 @@
 
   @if (roomsMode()) {
     <div class="pk-rooms-note" data-testid="rooms-note">
-      <pk-icon name="globe" size="14" />
+      <pk-icon name="globe" size="16" />
       <span>{{ 'threads.threadSidebar.roomsSpanAllPairedEnvironments' | transloco }}</span>
     </div>
   } @else if (environments.hasPeers() || environments.context.remote) {
@@ -1263,7 +1249,7 @@
                   (status === 'offline' ? 'environments.switch.offline' : environments.kind(!group.local)) | transloco
                 }}</span>
                 @if (group.instanceId === environments.ownerId()) {
-                  <pk-icon name="check" size="14" />
+                  <pk-icon name="check" size="16" />
                 }
               </button>
             </li>
@@ -1282,8 +1268,11 @@
   }
 
   <div class="pk-side-foot">
-    <span class="w-2 h-2 rounded-full shrink-0" [class]="dotClass()"></span>
-    <span class="truncate" [title]="backendLabel()">{{ backendLabel() }}</span>
+    <span class="state" [title]="backendLabel()" data-testid="backend-state">
+      <span class="w-2 h-2 rounded-full shrink-0" [class]="dotClass()" aria-hidden="true"></span>
+      <span class="truncate" aria-hidden="true">{{ backendShort() }}</span>
+      <span class="sr-only">{{ backendLabel() }}</span>
+    </span>
     <button
       type="button"
       class="link link-hover shrink-0 whitespace-nowrap"
@@ -1312,10 +1301,10 @@
     >
       @if (theme.isDark()) {
         <!-- the sun: what a click brings -->
-        <pk-icon name="sun" size="16" />
+        <pk-icon name="sun" size="18" />
       } @else {
         <!-- the moon -->
-        <pk-icon name="moon" size="16" />
+        <pk-icon name="moon" size="18" />
       }
     </button>
     <button
@@ -1334,7 +1323,7 @@
       (click)="bus.openSettings()"
     >
       <!-- a gear, not a sun: the theme switch is the button before this one -->
-      <pk-icon name="settings" size="16" />
+      <pk-icon name="settings" size="18" />
     </button>
     <button
       type="button"
@@ -1344,7 +1333,7 @@
       [attr.aria-label]="'threads.threadSidebar.hideSidebar' | transloco"
       (click)="prefs.toggleSidebar()"
     >
-      <pk-icon name="sidebar" size="16" />
+      <pk-icon name="sidebar" size="18" />
     </button>
   </div>
 </div>

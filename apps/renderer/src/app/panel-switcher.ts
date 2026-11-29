@@ -1,9 +1,9 @@
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { isLocalExecution } from '@pi-kit/api';
 import { CdkMenu, CdkMenuItemCheckbox, CdkMenuTrigger } from '@angular/cdk/menu';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { UiStore } from '@pi-kit/data-access';
-import { PkIcon, PkTip, PkSafeOverlay } from '@pi-kit/design-system';
+import { PkIcon, PkSafeOverlay, PkSegmented, PkTip, type PkSegmentOption } from '@pi-kit/design-system';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { ShellStore } from './shell.store';
 
@@ -14,8 +14,7 @@ import { ShellStore } from './shell.store';
  */
 @Component({
   selector: 'pk-panel-switcher',
-  imports: [CdkMenu, CdkMenuItemCheckbox, CdkMenuTrigger, PkIcon, PkTip, PkSafeOverlay, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CdkMenu, CdkMenuItemCheckbox, CdkMenuTrigger, PkIcon, PkSegmented, PkTip, PkSafeOverlay, TranslocoPipe],
   template: `
     @if (previewReady()) {
       <button
@@ -29,22 +28,17 @@ import { ShellStore } from './shell.store';
         <span class="preview-label">{{ 'artifacts.preview.preview' | transloco }}</span>
       </button>
     }
-    <div class="panel-buttons pk-seg pk-seg-icons" role="group" [attr.aria-label]="'shell.app.sidePanel' | transloco">
-      @for (action of actions(); track action.id) {
-        <span [pkTip]="action.disabled ? action.unavailable : null">
-          <button
-            type="button"
-            [pkTip]="action.tip"
-            [attr.aria-label]="action.label"
-            [attr.aria-pressed]="bus.panel() === action.id"
-            [disabled]="action.disabled"
-            (click)="bus.togglePanel(action.id)"
-          >
-            <pk-icon [name]="action.icon" />
-          </button>
-        </span>
-      }
-    </div>
+    <pk-segmented
+      class="panel-buttons"
+      size="sm"
+      iconsOnly
+      toggle
+      clearable
+      [label]="'shell.app.sidePanel' | transloco"
+      [options]="segments()"
+      [value]="bus.panel() ?? undefined"
+      (valueChange)="choose($event)"
+    />
     <button
       type="button"
       class="panel-pocket btn btn-ghost btn-sm btn-square"
@@ -213,4 +207,23 @@ export class PanelSwitcher {
       unavailable: this.i18n.t('shell.app.openAChatToUseItsBrowser'),
     },
   ]);
+  protected readonly segments = computed<PkSegmentOption[]>(() =>
+    this.actions().map((action) => ({
+      value: action.id,
+      label: action.label,
+      icon: action.icon,
+      tip: action.tip,
+      disabled: action.disabled,
+      disabledTip: action.unavailable,
+    })),
+  );
+
+  protected choose(id: string | undefined): void {
+    const action = this.actions().find((item) => item.id === id);
+    if (action) this.bus.togglePanel(action.id);
+    else {
+      const open = this.bus.panel();
+      if (open) this.bus.togglePanel(open);
+    }
+  }
 }

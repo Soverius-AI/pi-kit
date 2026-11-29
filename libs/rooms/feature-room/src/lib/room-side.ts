@@ -40,7 +40,7 @@ type TaskGroup = { key: 'running' | 'done'; tasks: RoomTask[] };
           @for (action of store.pendingActions(); track action.id) {
             <li>
               <button type="button" data-testid="room-side-action" (click)="focusAction.emit(action.id)">
-                <pk-icon name="lock" size="13" /><span class="title">{{ action.summary }}</span>
+                <pk-icon name="lock" size="14" /><span class="title">{{ action.summary }}</span>
               </button>
             </li>
           }
@@ -60,7 +60,7 @@ type TaskGroup = { key: 'running' | 'done'; tasks: RoomTask[] };
           @for (work of reviewWork(); track work.id) {
             <li>
               <button type="button" data-testid="room-side-work" (click)="assistant.openWork()">
-                <pk-icon name="warning" size="13" /><span class="title">{{ work.title }}</span>
+                <pk-icon name="warning" size="14" /><span class="title">{{ work.title }}</span>
               </button>
             </li>
           }
@@ -273,7 +273,7 @@ type TaskGroup = { key: 'running' | 'done'; tasks: RoomTask[] };
                 data-testid="room-side-playbook"
                 [attr.data-origin]="playbook.origin === 'room' ? 'room' : 'repository'"
               >
-                <pk-icon name="skill" size="14" /><span>{{ playbook.name }}</span>
+                <pk-icon name="skill" size="16" /><span>{{ playbook.name }}</span>
               </li>
             }
           </ul>

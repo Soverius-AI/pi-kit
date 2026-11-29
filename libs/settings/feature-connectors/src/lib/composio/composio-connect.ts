@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { PkIcon, PkTip } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { COMPOSIO_POPULAR_APPS, type ComposioApp } from '@pi-kit/protocol';
@@ -15,7 +15,6 @@ interface Offer {
 @Component({
   selector: 'pk-composio-connect',
   imports: [ComposioLogo, PkIcon, PkTip, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './composio-connect.css',
   host: { 'data-testid': 'composio-connect' },
   template: `
@@ -36,7 +35,7 @@ interface Offer {
         </div>
       } @else {
         <form class="search" role="search" (submit)="$event.preventDefault(); searchComposio()">
-          <pk-icon name="search" size="14" />
+          <pk-icon name="search" size="16" />
           <input
             type="search"
             [placeholder]="'settings.composio.searchPlaceholder' | transloco"
@@ -98,7 +97,7 @@ interface Offer {
                       [attr.aria-label]="'settings.composio.checkAgain' | transloco"
                       (click)="store.loadConnect()"
                     >
-                      <pk-icon name="refresh" size="14" />
+                      <pk-icon name="refresh" size="16" />
                     </button>
                   }
                   <button
@@ -109,7 +108,7 @@ interface Offer {
                     [attr.aria-label]="'settings.composio.removeN' | transloco: { value1: app.name }"
                     (click)="store.unwire(app.toolkit)"
                   >
-                    <pk-icon name="trash" size="14" />
+                    <pk-icon name="trash" size="16" />
                   </button>
                 </span>
               </li>
@@ -131,7 +130,7 @@ interface Offer {
             >
               <pk-composio-logo [toolkit]="app.toolkit" [name]="app.name" />
               <span class="name">{{ app.name }}</span>
-              <pk-icon [name]="chosen().has(app.toolkit) ? 'check' : 'plus'" size="14" />
+              <pk-icon [name]="chosen().has(app.toolkit) ? 'check' : 'plus'" size="16" />
             </button>
           } @empty {
             <p class="hint">{{ 'settings.composio.noMatches' | transloco }}</p>
@@ -145,7 +144,7 @@ interface Offer {
             [disabled]="store.searching()"
             (click)="searchComposio()"
           >
-            <pk-icon name="search" size="14" />
+            <pk-icon name="search" size="16" />
             {{ 'settings.composio.searchComposio' | transloco: { value1: query().trim() } }}
           </button>
         }

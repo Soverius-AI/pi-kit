@@ -263,7 +263,10 @@ describe('the reference use case "Add `mul` and get it release-ready"', () => {
       /answered by main agent: No, numbers only\./,
     );
     await testerRow.locator('[data-testid="agent-override"]').waitFor();
-    assert.equal((await testerRow.locator('[data-testid="agent-state"]').innerText()).trim(), 'waiting for you');
+    assert.equal(
+      (await testerRow.locator('[data-testid="agent-state"]').innerText()).trim().toLowerCase(),
+      'waiting for you',
+    );
     await testerRow.locator('[data-testid="agent-question"] input').fill('Yes');
     await testerRow.locator('[data-testid="agent-question"] input').press('Enter');
     await forwardedCard.waitFor({ state: 'detached' });

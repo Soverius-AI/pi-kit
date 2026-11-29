@@ -1,6 +1,6 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
 import { PkIcon, PkItem, PkTip } from '@pi-kit/design-system';
 import { ProjectPageStore } from '@pi-kit/settings/data';
 import { scriptLine } from '@pi-kit/settings/util';
@@ -13,7 +13,6 @@ import { scriptLine } from '@pi-kit/settings/util';
 @Component({
   selector: 'pk-setup-scripts',
   imports: [NgTemplateOutlet, PkItem, PkTip, TranslocoPipe, PkIcon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section
       class="pk-group"
@@ -38,7 +37,7 @@ import { scriptLine } from '@pi-kit/settings/util';
           data-testid="add-script"
           (click)="page.addScript()"
         >
-          <pk-icon name="plus" size="16" />
+          <pk-icon name="plus" size="18" />
         </button>
       </header>
       <div role="list">

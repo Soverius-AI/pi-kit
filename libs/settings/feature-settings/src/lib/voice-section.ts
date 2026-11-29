@@ -1,10 +1,10 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { SPEECH_LANGUAGES, SPEECH_LANGUAGE_NAMES } from '@pi-kit/protocol';
 import { VoiceStore } from '@pi-kit/chat/api';
 import { SettingsStore } from '@pi-kit/settings/data';
-import { PkTabs, PkTabPanel } from '@pi-kit/design-system';
+import { PkSegmented, PkTabs, PkTabPanel } from '@pi-kit/design-system';
 import { PkSetting } from '@pi-kit/settings/api';
 
 /**
@@ -14,8 +14,7 @@ import { PkSetting } from '@pi-kit/settings/api';
  */
 @Component({
   selector: 'pk-voice-section',
-  imports: [PkSetting, PkTabs, PkTabPanel, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PkSetting, PkSegmented, PkTabs, PkTabPanel, TranslocoPipe],
   template: `
     <div class="flex flex-col gap-5" data-testid="section-voice">
       <pk-tabs [label]="'shared.catalog.voice' | transloco" [(value)]="tab">
@@ -146,22 +145,15 @@ import { PkSetting } from '@pi-kit/settings/api';
                 </button>
               </div>
               <div pkSetting="voice-ptt-mode">
-                <div class="pk-seg" role="radiogroup" aria-labelledby="lbl-voice-ptt-mode">
-                  <input
-                    type="radio"
-                    name="voice-mode"
-                    [attr.aria-label]="'settings.voiceSection.hold' | transloco"
-                    [checked]="voice.pttMode() === 'hold'"
-                    (change)="store.setVoice('pttMode', 'hold')"
-                  />
-                  <input
-                    type="radio"
-                    name="voice-mode"
-                    [attr.aria-label]="'settings.voiceSection.toggle' | transloco"
-                    [checked]="voice.pttMode() === 'toggle'"
-                    (change)="store.setVoice('pttMode', 'toggle')"
-                  />
-                </div>
+                <pk-segmented
+                  labelledBy="lbl-voice-ptt-mode"
+                  [options]="[
+                    { value: 'hold', label: 'settings.voiceSection.hold' | transloco },
+                    { value: 'toggle', label: 'settings.voiceSection.toggle' | transloco },
+                  ]"
+                  [value]="voice.pttMode()"
+                  (valueChange)="store.setVoice('pttMode', $event === 'toggle' ? 'toggle' : 'hold')"
+                />
               </div>
               <div pkSetting="voice-live">
                 <input

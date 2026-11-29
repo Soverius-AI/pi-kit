@@ -20,7 +20,7 @@ one consumer.
 
 | File | Content |
 |---|---|
-| `fonts.css` | IBM Plex `@import` and bundled font faces; must be the first stylesheet (an `@import` after other rules is ignored) |
+| `fonts.css` | IBM Plex Mono `@import` and bundled font faces (Inter and the skin fonts); must be the first stylesheet (an `@import` after other rules is ignored) |
 | `tokens.css` | standard `pi-dark` / `pi-light` themes, named skins, app tokens (`--pk-space-*`, `--pk-text-*`, `--pk-measure`, `--pk-shadow`), base element styles |
 | `omarchy.css` | the `pi-omarchy` (Last Horizon) skin: palette, fonts, motion and backdrop integration |
 | `mobile.css` | mobile layout and interaction styles |

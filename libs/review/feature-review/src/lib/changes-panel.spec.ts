@@ -86,7 +86,6 @@ describe('ChangesPanel', () => {
     const { fixture, el } = render();
     const toggle = button(el, 'Outcome');
     expect(toggle?.disabled).toBe(true);
-    expect(toggle?.title).toMatch(/no outcome yet/);
     toggle?.click();
     expect(review.setSource).not.toHaveBeenCalled();
     hasOutcome.set(true);

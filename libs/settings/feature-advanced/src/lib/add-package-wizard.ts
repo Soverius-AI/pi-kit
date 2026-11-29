@@ -2,7 +2,6 @@ import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import {
-  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   ElementRef,
@@ -17,7 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { errorMessage } from '@pi-kit/api';
-import { keepFocusInside, PkChoice, PkIcon, PkTip } from '@pi-kit/design-system';
+import { keepFocusInside, PkChoice, PkIcon, PkSegmented, PkTip, type PkSegmentOption } from '@pi-kit/design-system';
 import {
   PACKAGE_KINDS,
   type PackageDetail,
@@ -43,8 +42,7 @@ const SEARCH_DELAY_MS = 300;
  */
 @Component({
   selector: 'pk-add-package-wizard',
-  imports: [PkChoice, PkTip, TranslocoPipe, PkIcon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PkChoice, PkTip, TranslocoPipe, PkIcon, PkSegmented],
   template: `
     <div class="pk-wf" data-testid="add-package-wizard">
       <button
@@ -65,23 +63,14 @@ const SEARCH_DELAY_MS = 300;
       >
         <div class="head">
           <h2>{{ 'settings.addPackageWizard.addAPackage' | transloco }}</h2>
-          <div
-            class="pk-seg pk-seg-xs ml-2"
-            role="radiogroup"
-            [attr.aria-label]="'settings.addPackageWizard.whereThePackageComesFrom' | transloco"
-          >
-            @for (t of tabs; track t.id) {
-              <input
-                type="radio"
-                name="src"
-                [attr.aria-label]="t.label"
-                [attr.data-testid]="'tab-' + t.id"
-                [checked]="state().tab === t.id"
-                [disabled]="state().step === 'confirm' || installing()"
-                (change)="setTab(t.id)"
-              />
-            }
-          </div>
+          <pk-segmented
+            class="ml-2"
+            size="xs"
+            [label]="'settings.addPackageWizard.whereThePackageComesFrom' | transloco"
+            [options]="tabSegments"
+            [value]="state().tab"
+            (valueChange)="pickTab($event)"
+          />
           <span
             class="dots"
             role="img"
@@ -364,6 +353,16 @@ export class AddPackageWizard implements OnInit {
   protected readonly store = inject(PackagesStore);
   private readonly win = viewChild<ElementRef<HTMLElement>>('win');
   readonly closed = output<void>();
+
+  protected get tabSegments(): PkSegmentOption[] {
+    const locked = this.state().step === 'confirm' || this.installing();
+    return this.tabs.map((t) => ({ value: t.id, label: t.label, disabled: locked, testId: `tab-${t.id}` }));
+  }
+
+  protected pickTab(value: string | undefined): void {
+    const tab = this.tabs.find((t) => t.id === value);
+    if (tab) this.setTab(tab.id);
+  }
 
   protected get tabs(): { id: packages.PackageTab; label: string }[] {
     return [

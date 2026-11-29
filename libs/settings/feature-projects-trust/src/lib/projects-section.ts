@@ -83,7 +83,7 @@ const projectSettingIds = (translate: Translate) =>
                     data-testid="add-project"
                     (click)="add()"
                   >
-                    <pk-icon name="plus" size="16" />
+                    <pk-icon name="plus" size="18" />
                   </button>
                 </header>
                 @if (adding()) {

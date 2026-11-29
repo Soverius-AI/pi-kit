@@ -1,8 +1,8 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgComponentOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { CopilotChatAttachmentQueue, CopilotChatInput, injectChatState } from '@copilotkit/angular';
-import { PkAnsiText, PkChangesPill, PkComposerWell } from '@pi-kit/design-system';
+import { PkAnsiText, PkChangesPill, PkComposerWell, PkIcon } from '@pi-kit/design-system';
 import { ChangesStore } from '@pi-kit/review/api';
 import { GraphStore } from '@pi-kit/session-tree/api';
 import { ChatStore, NEW_THREAD_COMPOSER, type NewThreadComposerSlots, VoiceStore } from '@pi-kit/chat/data';
@@ -38,13 +38,13 @@ import { VoiceHint } from './voice-hint';
     NgComponentOutlet,
     PkAnsiText,
     PkChangesPill,
+    PkIcon,
     PkComposerWell,
     QueueBar,
     SkillChip,
     VoiceHint,
     TranslocoPipe,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pk-composer">
       <div class="pk-measure relative">
@@ -52,11 +52,11 @@ import { VoiceHint } from './voice-hint';
           <div class="pk-widget">{{ widget.lines.join('\\n') }}</div>
         }
 
-        <pk-queue-bar />
         @if (newThread(); as slots) {
-          <!-- A thread without a message: the Where row of the threads domain sits directly above the well. -->
+          <!-- A thread without a message: the Where row of the threads domain sits above the well. -->
           <ng-container *ngComponentOutlet="slots.row" />
         }
+        <pk-queue-bar />
         <pk-composer-well [mode]="chat.shellMode() ? 'shell' : 'prompt'">
           @if (tree.branch(); as branch) {
             <div class="flex items-center gap-2 px-3 pt-2 t-sm" role="status">
@@ -73,7 +73,7 @@ import { VoiceHint } from './voice-hint';
                 [title]="'chat.inputContainer.cancelBranchingEsc' | transloco"
                 (click)="tree.cancelBranch()"
               >
-                ✕
+                <pk-icon name="close" size="16" />
               </button>
             </div>
           }

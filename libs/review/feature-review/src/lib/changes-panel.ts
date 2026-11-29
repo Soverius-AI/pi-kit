@@ -1,7 +1,8 @@
 import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { PkIcon, PkSegmented } from '@pi-kit/design-system';
 import type { FileStatus } from '@pi-kit/protocol';
 import { UiStore } from '@pi-kit/data-access';
 import { ChangesStore } from '@pi-kit/review/data';
@@ -19,9 +20,8 @@ const changeKindLabels = (translate: Translate): Record<FileStatus, { label: str
  * confirmation, because it overwrites the file on disk) and "Stage all" are at the bottom.
  */
 @Component({
-  imports: [TranslocoPipe],
+  imports: [PkIcon, PkSegmented, TranslocoPipe],
   selector: 'pk-changes-panel',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'pk-panel', '[attr.aria-label]': "i18n.t('review.changesPanel.changes')" },
   template: `
     <div class="pk-bar">
@@ -34,32 +34,28 @@ const changeKindLabels = (translate: Translate): Record<FileStatus, { label: str
             : ('review.changesPanel.files' | transloco)
         }}</span
       >
-      <div class="pk-seg pk-seg-xs ml-auto" role="group" [attr.aria-label]="'review.changesPanel.source' | transloco">
-        <button type="button" [attr.aria-pressed]="review.source() === 'thread'" (click)="review.setSource('thread')">
-          {{ 'review.changesPanel.thisThread' | transloco }}
-        </button>
-        <button
-          type="button"
-          [attr.aria-pressed]="review.source() === 'worktree'"
-          (click)="review.setSource('worktree')"
-        >
-          {{ 'review.changesPanel.workingTree' | transloco }}
-        </button>
-        <button
-          type="button"
-          data-testid="source-outcome"
-          [attr.aria-pressed]="review.source() === 'outcome'"
-          [disabled]="!review.hasOutcome()"
-          [title]="
-            review.hasOutcome()
-              ? ('review.changesPanel.theCommitsThatAreThisThreadS' | transloco)
-              : ('review.changesPanel.thisThreadHasNoOutcomeYetIt' | transloco)
-          "
-          (click)="review.setSource('outcome')"
-        >
-          {{ 'review.changesPanel.outcome' | transloco }}
-        </button>
-      </div>
+      <pk-segmented
+        class="ml-auto"
+        size="xs"
+        toggle
+        [label]="'review.changesPanel.source' | transloco"
+        [options]="[
+          { value: 'thread', label: 'review.changesPanel.thisThread' | transloco },
+          { value: 'worktree', label: 'review.changesPanel.workingTree' | transloco },
+          {
+            value: 'outcome',
+            label: 'review.changesPanel.outcome' | transloco,
+            testId: 'source-outcome',
+            disabled: !review.hasOutcome(),
+            tip: 'review.changesPanel.theCommitsThatAreThisThreadS' | transloco,
+            disabledTip: 'review.changesPanel.thisThreadHasNoOutcomeYetIt' | transloco,
+          },
+        ]"
+        [value]="review.source()"
+        (valueChange)="
+          $event === 'thread' || $event === 'worktree' || $event === 'outcome' ? review.setSource($event) : null
+        "
+      />
       <button
         type="button"
         class="btn btn-ghost btn-xs btn-square"
@@ -67,7 +63,7 @@ const changeKindLabels = (translate: Translate): Record<FileStatus, { label: str
         [attr.aria-label]="'review.changesPanel.closeTheChangesPanel' | transloco"
         (click)="bus.closePanel()"
       >
-        ✕
+        <pk-icon name="close" size="16" />
       </button>
     </div>
 

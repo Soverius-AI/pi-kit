@@ -17,8 +17,10 @@ import {
   PkIcon,
   PkNotice,
   PkProtectionBadge,
+  PkSegmented,
   PkTip,
   PkViewportMenu,
+  type PkSegmentOption,
 } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { PlaybookProposalSchema, type RoomAction, type RoomImage } from '@pi-kit/protocol';
@@ -39,6 +41,7 @@ import { RoomSide } from './room-side';
     PkIcon,
     PkNotice,
     PkProtectionBadge,
+    PkSegmented,
     PkTip,
     PkViewportMenu,
     RoomAsk,
@@ -57,7 +60,7 @@ import { RoomSide } from './room-side';
     @if (store.room(); as room) {
       <div class="pk-room-main" [attr.inert]="narrowSide() && side() ? '' : null">
         <header class="pk-room-bar" data-testid="room-bar">
-          <span class="pk-room-tag"><pk-icon name="room" size="14" />{{ 'rooms.view.tag' | transloco }}</span>
+          <span class="pk-room-tag"><pk-icon name="room" size="16" />{{ 'rooms.view.tag' | transloco }}</span>
           @if (renaming()) {
             <input
               #title
@@ -81,25 +84,15 @@ import { RoomSide } from './room-side';
             </p>
           }
           <div class="pk-room-autonomy" data-testid="room-autonomy">
-            <div
-              class="pk-seg"
-              role="radiogroup"
-              [attr.aria-label]="'rooms.view.autonomy' | transloco"
+            <pk-segmented
               data-testid="room-mode"
-            >
-              @for (mode of modes; track mode) {
-                <button
-                  type="button"
-                  role="radio"
-                  [attr.data-testid]="'room-mode-' + mode"
-                  [attr.aria-checked]="store.mode() === mode"
-                  [pkTip]="'rooms.view.modeTip.' + mode | transloco"
-                  (click)="store.mode() !== mode && store.update({ mode })"
-                >
-                  {{ 'rooms.view.mode.' + mode | transloco }}
-                </button>
-              }
-            </div>
+              size="sm"
+              [label]="'rooms.view.autonomy' | transloco"
+              [options]="modeSegments()"
+              #autonomy
+              [value]="store.mode()"
+              (valueChange)="setAutonomy($event, autonomy)"
+            />
             <button
               type="button"
               class="btn btn-ghost btn-xs"
@@ -120,19 +113,19 @@ import { RoomSide } from './room-side';
               [pkTip]="'rooms.view.menu' | transloco"
               [attr.aria-label]="'rooms.view.menu' | transloco"
             >
-              <pk-icon name="more" size="16" />
+              <pk-icon name="more" size="18" />
             </summary>
             <ul
               class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-52 p-1 z-40"
             >
               <li>
                 <button type="button" data-testid="room-rename" (click)="startRename($event)">
-                  <pk-icon name="pencil" size="14" />{{ 'rooms.view.rename' | transloco }}
+                  <pk-icon name="pencil" size="16" />{{ 'rooms.view.rename' | transloco }}
                 </button>
               </li>
               <li>
                 <button type="button" data-testid="room-archive" (click)="askArchive($event)">
-                  <pk-icon name="archive" size="14" />{{ 'rooms.view.archive' | transloco }}
+                  <pk-icon name="archive" size="16" />{{ 'rooms.view.archive' | transloco }}
                 </button>
               </li>
             </ul>
@@ -148,7 +141,7 @@ import { RoomSide } from './room-side';
             [attr.aria-label]="'rooms.view.sideToggle' | transloco"
             (click)="toggleSide()"
           >
-            <pk-icon name="sidebar" size="16" class="flip" />
+            <pk-icon name="sidebar" size="18" class="flip" />
           </button>
         </header>
         <div class="pk-room-scroll" #scroller>
@@ -178,7 +171,7 @@ import { RoomSide } from './room-side';
                       <div class="bubble">{{ event.text }}</div>
                       @if (event.images) {
                         <span class="images" data-testid="room-message-images">
-                          <pk-icon name="camera" size="12" />{{
+                          <pk-icon name="camera" size="14" />{{
                             'rooms.view.imagesN' | transloco: { value1: event.images }
                           }}
                         </span>
@@ -188,7 +181,7 @@ import { RoomSide } from './room-side';
                   @case ('lead') {
                     @if (event.kind === 'note') {
                       <li class="pk-room-note lead" data-testid="room-lead-note">
-                        <pk-icon name="agents" size="14" />
+                        <pk-icon name="agents" size="16" />
                         @if (event.text.length > 160) {
                           <details>
                             <summary>{{ event.text.slice(0, 160) }}…</summary>
@@ -233,7 +226,7 @@ import { RoomSide } from './room-side';
                           />
                           <b>{{ 'rooms.view.lead' | transloco }}</b>
                           <span class="kind"
-                            ><pk-icon name="agents" size="12" />{{ 'rooms.view.agent' | transloco }}</span
+                            ><pk-icon name="agents" size="14" />{{ 'rooms.view.agent' | transloco }}</span
                           >
                           <span class="env">
                             @if (hostLook(); as look) {
@@ -267,7 +260,7 @@ import { RoomSide } from './room-side';
                         />
                         <b data-testid="room-message-role">{{ event.role }}</b>
                         <span class="kind"
-                          ><pk-icon name="agents" size="12" />{{ 'rooms.view.consultant' | transloco }}</span
+                          ><pk-icon name="agents" size="14" />{{ 'rooms.view.consultant' | transloco }}</span
                         >
                         <span class="env" data-testid="room-message-machine">
                           @if (consultantLook; as look) {
@@ -295,7 +288,7 @@ import { RoomSide } from './room-side';
                           [attr.data-task]="task.id"
                         >
                           <div class="head">
-                            <pk-icon name="agents" size="14" />
+                            <pk-icon name="agents" size="16" />
                             <span class="label">{{ 'rooms.task.label' | transloco }}</span>
                             <b class="title">{{ task.title }}</b>
                             <span class="state" [attr.data-state]="task.state">{{
@@ -429,7 +422,7 @@ import { RoomSide } from './room-side';
                       <ng-container *ngTemplateOutlet="workerSays; context: { $implicit: event }" />
                     } @else {
                       <li class="pk-room-note" data-testid="room-note">
-                        <pk-icon name="alert-circle" size="14" />
+                        <pk-icon name="alert-circle" size="16" />
                         <span>{{ event.text }}</span>
                       </li>
                     }
@@ -445,7 +438,7 @@ import { RoomSide } from './room-side';
                   [attr.data-kind]="action.kind"
                 >
                   <div class="head">
-                    <pk-icon [name]="playbook ? 'skill' : 'lock'" size="14" />
+                    <pk-icon [name]="playbook ? 'skill' : 'lock'" size="16" />
                     <span class="label">{{
                       (playbook && action.payload['create'] === true
                         ? 'rooms.action.newPlaybook'
@@ -508,7 +501,7 @@ import { RoomSide } from './room-side';
                     />
                     <b>{{ speaker.role ?? ('rooms.view.' + speaker.actor | transloco) }}</b>
                     <span class="kind"
-                      ><pk-icon name="agents" size="12" />{{
+                      ><pk-icon name="agents" size="14" />{{
                         (speaker.actor === 'consultant' ? 'rooms.view.consultant' : 'rooms.view.agent') | transloco
                       }}</span
                     >
@@ -544,7 +537,7 @@ import { RoomSide } from './room-side';
                       [look]="hostLook()"
                     />
                     <b>{{ 'rooms.view.lead' | transloco }}</b>
-                    <span class="kind"><pk-icon name="agents" size="12" />{{ 'rooms.view.agent' | transloco }}</span>
+                    <span class="kind"><pk-icon name="agents" size="14" />{{ 'rooms.view.agent' | transloco }}</span>
                   </span>
                   @if (store.leadQuestions().length) {
                     <pk-room-ask
@@ -571,7 +564,7 @@ import { RoomSide } from './room-side';
                     [label]="('rooms.view.worker' | transloco) + ' · ' + workerName(event.environmentId)"
                   />
                   <b>{{ 'rooms.view.worker' | transloco }}</b>
-                  <span class="kind"><pk-icon name="agents" size="12" />{{ 'rooms.view.agent' | transloco }}</span>
+                  <span class="kind"><pk-icon name="agents" size="14" />{{ 'rooms.view.agent' | transloco }}</span>
                   <span class="env" data-testid="room-message-machine">
                     @if (workerLook; as look) {
                       <pk-env-glyph [look]="look" />
@@ -601,31 +594,14 @@ import { RoomSide } from './room-side';
             }
             <div class="pk-room-well">
               <div class="row">
-                <div
-                  class="pk-seg pk-seg-xs"
-                  role="radiogroup"
-                  [attr.aria-label]="'rooms.view.route' | transloco"
+                <pk-segmented
                   data-testid="room-route"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    data-testid="route-lead"
-                    [attr.aria-checked]="route() === 'lead'"
-                    (click)="route.set('lead')"
-                  >
-                    <pk-icon name="agents" />{{ 'rooms.view.lead' | transloco }}
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    data-testid="route-none"
-                    [attr.aria-checked]="route() === 'none'"
-                    (click)="route.set('none')"
-                  >
-                    {{ 'rooms.view.justPost' | transloco }}
-                  </button>
-                </div>
+                  size="xs"
+                  [label]="'rooms.view.route' | transloco"
+                  [options]="routeSegments()"
+                  [value]="route()"
+                  (valueChange)="route.set($event === 'none' ? 'none' : 'lead')"
+                />
                 @if (controls(); as picker) {
                   @if (store.leadThreadId(); as leadThreadId) {
                     <ng-container
@@ -653,7 +629,7 @@ import { RoomSide } from './room-side';
                       [busy]="store.protectionBusy()"
                     />
                   } @else {
-                    <pk-icon name="lock" size="14" />
+                    <pk-icon name="lock" size="16" />
                   }
                   {{ protectionLabel() }}
                 </button>
@@ -669,7 +645,7 @@ import { RoomSide } from './room-side';
                         [attr.aria-label]="'rooms.view.removeImage' | transloco"
                         (click)="removeImage($index)"
                       >
-                        <pk-icon name="close" size="12" />
+                        <pk-icon name="close" size="14" />
                       </button>
                     </li>
                   }
@@ -785,7 +761,7 @@ import { RoomSide } from './room-side';
                     [attr.aria-label]="'rooms.playbook.close' | transloco"
                     (click)="panel.set(false)"
                   >
-                    <pk-icon name="close" size="12" />
+                    <pk-icon name="close" size="14" />
                   </button>
                 </header>
                 <pk-room-runs [(selected)]="panelRun" />
@@ -915,6 +891,24 @@ export class RoomView {
     });
   }
   protected readonly modes = ['supervised', 'assisted'] as const;
+  protected readonly modeSegments = computed<PkSegmentOption[]>(() =>
+    this.modes.map((mode) => ({
+      value: mode,
+      label: this.translate(`rooms.view.mode.${mode}`),
+      tip: this.translate(`rooms.view.modeTip.${mode}`),
+      testId: `room-mode-${mode}`,
+    })),
+  );
+  protected readonly routeSegments = computed<PkSegmentOption[]>(() => [
+    { value: 'lead', label: this.translate('rooms.view.lead'), icon: 'agents', testId: 'route-lead' },
+    { value: 'none', label: this.translate('rooms.view.justPost'), testId: 'route-none' },
+  ]);
+
+  protected async setAutonomy(value: string | undefined, control: PkSegmented): Promise<void> {
+    const mode = this.modes.find((item) => item === value);
+    if (mode && mode !== this.store.mode()) await this.store.update({ mode });
+    control.value.set(this.store.mode());
+  }
   private static readonly SIDE_KEY = 'pi-kit.roomSide';
   protected readonly narrowSide = signal(window.matchMedia('(max-width: 900px)').matches);
   private readonly desktopSide = signal(RoomView.storedSide());

@@ -1,9 +1,9 @@
 import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { ThemeStore, type ThemePreference, CODE_SIZES, PROSE_SIZES, ViewPrefs } from '@pi-kit/data-access';
-import { PkTabs, PkTabPanel } from '@pi-kit/design-system';
+import { PkSegmented, PkTabs, PkTabPanel } from '@pi-kit/design-system';
 import { PkSetting } from '@pi-kit/settings/api';
 import { SettingsStore } from '@pi-kit/settings/data';
 
@@ -19,8 +19,7 @@ const themeOptions = (translate: Translate): { id: ThemePreference; label: strin
 /** Settings › Appearance: theme, text sizes, density and what the transcript shows. All of it is pi-kit’s own (its database), applied to the page at once. */
 @Component({
   selector: 'pk-appearance-section',
-  imports: [PkSetting, PkTabs, PkTabPanel, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PkSetting, PkSegmented, PkTabs, PkTabPanel, TranslocoPipe],
   template: `
     <div class="flex flex-col gap-5" data-testid="section-appearance">
       <pk-tabs [label]="'shared.catalog.appearance' | transloco" [(value)]="tab">
@@ -73,22 +72,15 @@ const themeOptions = (translate: Translate): { id: ThemePreference; label: strin
                 </select>
               </div>
               <div pkSetting="density">
-                <div class="pk-seg" role="radiogroup" aria-labelledby="lbl-density">
-                  <input
-                    type="radio"
-                    name="density"
-                    [attr.aria-label]="'settings.appearanceSection.detailed' | transloco"
-                    [checked]="prefs.density() === 'comfortable'"
-                    (change)="store.setPref('density', 'comfortable')"
-                  />
-                  <input
-                    type="radio"
-                    name="density"
-                    [attr.aria-label]="'settings.appearanceSection.compact' | transloco"
-                    [checked]="prefs.density() === 'compact'"
-                    (change)="store.setPref('density', 'compact')"
-                  />
-                </div>
+                <pk-segmented
+                  labelledBy="lbl-density"
+                  [options]="[
+                    { value: 'comfortable', label: 'settings.appearanceSection.detailed' | transloco },
+                    { value: 'compact', label: 'settings.appearanceSection.compact' | transloco },
+                  ]"
+                  [value]="prefs.density()"
+                  (valueChange)="store.setPref('density', $event === 'compact' ? 'compact' : 'comfortable')"
+                />
               </div>
             </section>
           </pk-tab-panel>

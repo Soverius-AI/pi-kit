@@ -99,12 +99,22 @@ async function eventually(check, what, ms = 20_000) {
   assert.fail(`timed out waiting for ${what}`);
 }
 
-/** A new thread through the project's own "+": its page opens with the Where row. Returns the empty thread. */
+async function openWhere() {
+  await app.page.getByTestId('where-row').waitFor();
+  const summary = app.page.getByTestId('where-summary');
+  await eventually(async () => {
+    if ((await summary.getAttribute('aria-expanded')) !== 'true') await summary.click();
+    await app.h.settle(200);
+    return (await summary.getAttribute('aria-expanded')) === 'true';
+  }, 'the run form to stay open');
+}
+
+/** A new thread through the project's own "+": its page opens with the Where row, its run form open. Returns the empty thread. */
 async function newThread() {
   const before = new Set((await threads()).map((t) => t.id));
   await head().hover();
   await app.page.getByRole('button', { name: `New thread in ${NAME}` }).click();
-  await app.page.getByTestId('where-row').waitFor();
+  await openWhere();
   return eventually(async () => (await threads()).find((t) => !before.has(t.id)), 'the new empty thread');
 }
 
@@ -228,6 +238,7 @@ describe('a folder with uncommitted files', () => {
   });
 
   it('"New branch from main…" makes a branch and takes the changes along', async () => {
+    await openWhere();
     await app.page.getByTestId('where-branch-button').click();
     await app.page.getByTestId('where-new-branch').click();
     await app.page.getByTestId('where-new-branch-name').fill('feature/carry');
@@ -253,7 +264,7 @@ describe('a worktree from the Where row', () => {
     const known = new Set((await threads()).map((t) => t.id));
     await app.page.getByTestId('new-thread-menu').click();
     await app.page.getByTestId('new-in-worktree').click();
-    await app.page.getByTestId('where-row').waitFor();
+    await openWhere();
     const empty = await eventually(async () => (await threads()).find((t) => !known.has(t.id)), 'the new empty thread');
     assert.equal(await app.page.getByTestId('where-worktree').getAttribute('aria-checked'), 'true');
     await waitText('where-branch-button', 'pi-kit/<name>');
@@ -262,9 +273,9 @@ describe('a worktree from the Where row', () => {
     assert.match(await app.page.locator('pk-breadcrumb-strip').innerText(), /starts in a new worktree from main/);
     // The mode switch changes values, never the layout: the same three labels in the same order.
     const labels = () => app.page.locator('.pk-where .grid .k').allInnerTexts();
-    assert.deepEqual(await labels(), ['branch', 'from', 'setup']);
+    assert.deepEqual(await labels(), ['Branch', 'From', 'Setup']);
     await app.page.getByTestId('where-local').click();
-    assert.deepEqual(await labels(), ['branch', 'from', 'setup']);
+    assert.deepEqual(await labels(), ['Branch', 'From', 'Setup']);
     await app.page.getByTestId('where-worktree').click();
     await app.page.getByTestId('where-carry').check();
     await app.page.getByTestId('where-remember').check();

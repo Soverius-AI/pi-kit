@@ -2,7 +2,6 @@ import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   Directive,
@@ -60,7 +59,6 @@ export interface SavedComment extends Anchor {
 @Component({
   selector: 'pk-diff',
   imports: [DiffFocus, NgTemplateOutlet, TranslocoPipe, PkIcon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'pk-diff',
     tabindex: '-1',

@@ -1,16 +1,7 @@
 import { Language } from '@pi-kit/i18n';
 import { isLocalExecution } from '@pi-kit/api';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  computed,
-  effect,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { foundLines } from '@pi-kit/ui';
 import { UiStore } from '@pi-kit/data-access';
 import { PkIcon, PkLogo } from '@pi-kit/design-system';
@@ -26,7 +17,6 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
 @Component({
   selector: 'pk-onboarding',
   imports: [GetModel, KeyWorkflow, PkLogo, TranslocoPipe, PkIcon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (ob.open() && !ob.docked()) {
       <div
@@ -52,7 +42,7 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
               >
                 <span class="num">
                   @if (step.state === 'done') {
-                    <pk-icon name="check" [label]="'onboarding.onboardingWindow.done' | transloco" size="14" />
+                    <pk-icon name="check" [label]="'onboarding.onboardingWindow.done' | transloco" size="16" />
                   } @else {
                     {{ $index + 1 }}
                   }

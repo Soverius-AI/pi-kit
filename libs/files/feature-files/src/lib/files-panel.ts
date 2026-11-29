@@ -1,16 +1,7 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  ElementRef,
-  effect,
-  inject,
-  untracked,
-  viewChild,
-} from '@angular/core';
+import { Component, DestroyRef, ElementRef, effect, inject, untracked, viewChild } from '@angular/core';
 import { fileIconKind, PkFileIcon, PkIcon } from '@pi-kit/design-system';
 import { type FileLease, type FileNode, type GitBadge, type OtherAgentInfo } from '@pi-kit/protocol';
 import { PATH_DRAG_TYPE, PkContextMenu } from '@pi-kit/ui';
@@ -47,7 +38,6 @@ const DOT_TONE: Record<GitBadge, keyof typeof DOT_CLASS> = {
 @Component({
   selector: 'pk-files-panel',
   imports: [NgTemplateOutlet, PkContextMenu, PkFileIcon, TranslocoPipe, PkIcon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'pk-panel', '[attr.aria-label]': "i18n.t('files.filesPanel.files')" },
   template: `
     <div class="pk-bar">
@@ -68,7 +58,7 @@ const DOT_TONE: Record<GitBadge, keyof typeof DOT_CLASS> = {
         [attr.aria-label]="'files.filesPanel.closeTheFilesPanel' | transloco"
         (click)="bus.closePanel()"
       >
-        ✕
+        <pk-icon name="close" size="16" />
       </button>
     </div>
     <div class="px-3 py-2 flex items-center gap-2">

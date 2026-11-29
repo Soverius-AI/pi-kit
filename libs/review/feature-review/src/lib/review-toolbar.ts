@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { PkSegmented } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { ChangesStore } from '@pi-kit/review/data';
 import type { ChangeSource } from '@pi-kit/protocol';
@@ -6,8 +7,7 @@ import type { ChangeSource } from '@pi-kit/protocol';
 /** Review navigation stays visible while the code scrolls; full paths remain available in the file picker. */
 @Component({
   selector: 'pk-review-toolbar',
-  imports: [TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PkSegmented, TranslocoPipe],
   host: { class: 'pk-review-toolbar' },
   template: `
     <select
@@ -60,14 +60,18 @@ import type { ChangeSource } from '@pi-kit/protocol';
     <span class="pk-review-progress muted t-xs" [title]="review.summary()">
       {{ 'shell.app.ofViewed' | transloco: { value1: review.viewedCount(), value2: review.files().length } }}
     </span>
-    <div class="pk-seg pk-seg-xs pk-review-layout" role="group" [attr.aria-label]="'shell.app.diffLayout' | transloco">
-      <button type="button" [attr.aria-pressed]="review.layout() === 'unified'" (click)="review.setLayout('unified')">
-        {{ 'shell.app.unified' | transloco }}
-      </button>
-      <button type="button" [attr.aria-pressed]="review.layout() === 'split'" (click)="review.setLayout('split')">
-        {{ 'shell.app.split' | transloco }}
-      </button>
-    </div>
+    <pk-segmented
+      class="pk-review-layout"
+      size="xs"
+      toggle
+      [label]="'shell.app.diffLayout' | transloco"
+      [options]="[
+        { value: 'unified', label: 'shell.app.unified' | transloco },
+        { value: 'split', label: 'shell.app.split' | transloco },
+      ]"
+      [value]="review.layout()"
+      (valueChange)="$event === 'split' || $event === 'unified' ? review.setLayout($event) : null"
+    />
   `,
 })
 export class ReviewToolbar {

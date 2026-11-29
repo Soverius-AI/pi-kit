@@ -367,10 +367,8 @@ describe('Settings › Projects', () => {
 
     it('New threads and Worktrees: each control saves its own field', () => {
       const f = render();
-      expect((el(f).querySelector('[data-testid=project-start-worktree]') as HTMLInputElement).checked).toBe(true);
-      const radio = el(f).querySelector('[data-testid=project-start-ask]') as HTMLInputElement;
-      radio.checked = true;
-      radio.dispatchEvent(new Event('change'));
+      expect(el(f).querySelector('[data-testid=project-start-worktree]')?.getAttribute('aria-checked')).toBe('true');
+      (el(f).querySelector('[data-testid=project-start-ask]') as HTMLButtonElement).click();
       expect(page.save).toHaveBeenLastCalledWith({ start: 'ask' });
 
       const toggle = el(f).querySelector('[data-testid=project-switch]') as HTMLInputElement;

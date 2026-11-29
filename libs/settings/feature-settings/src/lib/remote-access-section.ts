@@ -4,7 +4,7 @@ import { PkSetting } from '@pi-kit/settings/api';
 import { readStorage, writeStorage } from '@pi-kit/data-access';
 import { DatePipe } from '@angular/common';
 import { toDataURL } from 'qrcode';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import type { RemoteAccessStatus, RemoteAccessSetupAction } from '@pi-kit/protocol';
 
@@ -14,7 +14,6 @@ const PORT_STORAGE_KEY = 'pi-kit.remoteAccess.port';
 @Component({
   selector: 'pk-remote-access-section',
   imports: [TranslocoPipe, DatePipe, PkIcon, PkSetting, PkTabs, PkTabPanel, CdkTrapFocus],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './remote-access-section.html',
   styleUrl: './remote-access-section.css',
 })

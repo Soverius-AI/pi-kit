@@ -88,9 +88,7 @@ describe('AddPackageWizard', () => {
     f.detectChanges();
   };
   const tab = (f: Awaited<ReturnType<typeof open>>, id: string): void => {
-    const radio = q<HTMLInputElement>(f, `[data-testid=tab-${id}]`) as HTMLInputElement;
-    radio.checked = true;
-    radio.dispatchEvent(new Event('change'));
+    q<HTMLButtonElement>(f, `[data-testid=tab-${id}]`)?.click();
     f.detectChanges();
   };
 
@@ -105,7 +103,7 @@ describe('AddPackageWizard', () => {
 
   it('opens on Browse with the three tabs and the first search, and says how many results', async () => {
     const f = await open();
-    expect(Array.from(root(f).querySelectorAll('.pk-seg input')).map((i) => i.getAttribute('aria-label'))).toEqual([
+    expect(Array.from(root(f).querySelectorAll('.pk-seg [role=radio]')).map((i) => i.textContent?.trim())).toEqual([
       'Browse',
       'From git',
       'From a folder',
@@ -307,6 +305,6 @@ describe('AddPackageWizard', () => {
     expect(store.closeWizard).toHaveBeenCalled();
     click(f, '[data-testid=result-pi-subagents]');
     await settle(f);
-    expect(q<HTMLInputElement>(f, '[data-testid=tab-git]')?.disabled).toBe(true);
+    expect(q<HTMLButtonElement>(f, '[data-testid=tab-git]')?.disabled).toBe(true);
   });
 });

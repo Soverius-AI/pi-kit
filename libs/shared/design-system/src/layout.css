@@ -20,11 +20,44 @@
 .pk-shell[data-panel='open'] {
   grid-template-columns: var(--pk-threads-col) minmax(0, 1fr) var(--pk-panel);
 }
+.pk-threads,
+.pk-main {
+  --color-base-100: var(--pk-desk);
+  --color-base-200: var(--pk-sheet);
+}
+:is(
+  .pk-ctx,
+  .pk-menu,
+  .pk-picker,
+  .pk-popover,
+  .pk-usage-pop,
+  .pk-where-menu,
+  .dropdown-content,
+  [cdkmenu],
+  .modal-box,
+  .pk-wf .win
+) {
+  --color-base-100: var(--pk-raised);
+}
+:is(.pk-threads, .pk-main)
+  :is(
+    .pk-ctx,
+    .pk-menu,
+    .pk-picker,
+    .pk-popover,
+    .pk-usage-pop,
+    .pk-where-menu,
+    .dropdown-content,
+    [cdkmenu],
+    .modal-box,
+    .pk-wf .win
+  ) {
+  --color-base-200: var(--pk-desk);
+}
 .pk-threads {
   grid-area: threads;
   position: relative;
   background: var(--color-base-100);
-  border-right: 1px solid var(--color-base-300);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -35,14 +68,25 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--pk-header) auto minmax(0, 1fr) auto;
   min-width: 0;
+  margin: var(--pk-inset) var(--pk-inset) 0 0;
+  background: var(--color-base-200);
+  border-radius: var(--pk-radius-sheet);
+  box-shadow: 0 0 0 1px var(--pk-hair);
+  overflow: clip;
 }
 .pk-main > * {
   min-width: 0;
 }
+.pk-theme-backdrop {
+  margin: var(--pk-inset) var(--pk-inset) 0 0;
+  border-radius: var(--pk-radius-sheet);
+}
 .pk-panel {
   grid-area: panel;
+  margin: var(--pk-inset) var(--pk-inset) 0 0;
   background: var(--color-base-100);
-  border-left: 1px solid var(--color-base-300);
+  border-radius: var(--pk-radius-sheet);
+  box-shadow: 0 0 0 1px var(--pk-hair);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -50,8 +94,6 @@
 }
 .pk-status {
   grid-area: status;
-  background: var(--color-base-100);
-  border-top: 1px solid var(--color-base-300);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -88,9 +130,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--color-base-300);
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--pk-hair);
   flex-shrink: 0;
+}
+.pk-bar .btn-xs.btn-square {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
 }
 .pk-header {
   container: chat-header / inline-size;
@@ -98,8 +145,6 @@
   align-items: center;
   gap: 12px;
   padding: 0 var(--pk-gutter);
-  background: var(--color-base-100);
-  border-bottom: 1px solid var(--color-base-300);
   min-width: 0;
 }
 .pk-header-title {
@@ -117,8 +162,6 @@
   padding: 0 var(--pk-gutter);
   font-size: 12px;
   color: var(--pk-muted);
-  background: var(--color-base-100);
-  border-bottom: 1px solid var(--color-base-300);
 }
 .pk-transcript {
   overflow-y: auto;
@@ -138,7 +181,7 @@
 }
 
 /* Sidebar v2 . Projects are the visible structure: a 40px full-width band (sticky while its threads scroll) with a colour-keyed
-   letter tile, the name at 600, the branch and the live counts; the threads are filled rows inset 12px under it, three lines each (title, what pi is doing, a status line in
+   letter tile, the name at 600, the branch and the live counts; the threads are flat rows inset 12px under it, three lines each (title, what pi is doing, a status line in
    words and colour). Flat: no bars and no separators. A "Needs you" strip gathers the threads that wait on the person, a strip of quick actions works on the current
    project, and a collapsed sidebar on a wide window is a 48px rail of project tiles. */
 .pk-threads {
@@ -157,7 +200,6 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--color-base-300);
   flex-shrink: 0;
 }
 .pk-search {
@@ -168,9 +210,9 @@
   gap: 6px;
   height: 32px;
   padding: 0 3px 0 10px;
-  border: 1px solid var(--color-base-300);
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--color-base-200);
+  background: var(--pk-tint);
   color: var(--pk-muted);
   font-size: 13px;
 }
@@ -227,7 +269,6 @@
   align-items: center;
   gap: 4px;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--color-base-300);
   flex-shrink: 0;
 }
 .pk-quick > details {
@@ -267,8 +308,8 @@
   flex: 0 10 auto;
 }
 .pk-quick .who .chev {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   color: var(--pk-muted);
   flex: none;
 }
@@ -310,11 +351,11 @@
   text-align: center;
 }
 
-/* The icon button of the sidebar: 26px, muted, a round base-300 hover. */
+/* The icon button of the sidebar: 28px with a 16px icon (6px around it), muted, a tinted hover. */
 .pk-ic {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -324,7 +365,7 @@
 .pk-ic:hover,
 .pk-ic:focus-visible,
 details[open] > .pk-ic {
-  background: var(--color-base-300);
+  background: var(--pk-tint);
   color: var(--color-base-content);
 }
 .pk-ic:focus-visible {
@@ -332,8 +373,8 @@ details[open] > .pk-ic {
   outline-offset: -2px;
 }
 .pk-ic .pk-icon {
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
 }
 
 .pk-projects {
@@ -506,14 +547,14 @@ details[open] > .pk-ic {
   height: 40px;
   margin: 0 -8px;
   padding: 0 10px 0 12px;
-  background: color-mix(in srgb, var(--color-base-300) 45%, var(--color-base-100));
+  background: var(--color-base-100);
   cursor: pointer;
   font-size: 14px;
   line-height: 20px;
 }
 .pk-project-head:hover,
 .pk-project-head:focus-within {
-  background: var(--color-base-300);
+  background: color-mix(in srgb, var(--color-base-content) 6%, var(--color-base-100));
 }
 .pk-project-head:has(details[open]) {
   z-index: 6;
@@ -556,8 +597,8 @@ details[open] > .pk-ic {
   color: var(--pk-muted);
 }
 .pk-project-head .branch .pk-icon {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   flex: none;
 }
 .pk-project-head .branch span {
@@ -586,27 +627,25 @@ details[open] > .pk-ic {
   display: inline-grid;
   place-items: center;
   flex: none;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   line-height: 1;
-  background: var(--pk-muted);
-  color: var(--color-base-100);
+  letter-spacing: -0.01em;
+  --hue: var(--pk-muted);
+  background: color-mix(in srgb, var(--hue) 18%, transparent);
+  color: var(--hue);
 }
 .pk-ptile[data-hue='primary'] {
-  background: var(--color-primary);
-  color: var(--color-primary-content);
+  --hue: var(--color-primary);
 }
 .pk-ptile[data-hue='info'] {
-  background: var(--color-info);
-  color: var(--color-info-content);
+  --hue: var(--color-info);
 }
 .pk-ptile[data-hue='success'] {
-  background: var(--color-success);
-  color: var(--color-success-content);
+  --hue: var(--color-success);
 }
 .pk-ptile[data-hue='secondary'] {
-  background: var(--color-secondary);
-  color: var(--color-secondary-content);
+  --hue: var(--color-secondary);
 }
 .pk-count {
   display: inline-flex;
@@ -665,7 +704,7 @@ button.pk-count:hover {
 .pk-rows {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
 }
 .pk-section {
   padding: 16px 12px 4px;
@@ -681,29 +720,29 @@ button.pk-count:hover {
   padding-top: 4px;
 }
 
-/* A thread row: a filled card on the sidebar; the selected one is tinted with primary. Three lines: title, summary, status. */
+/* A thread row: flat on the sidebar, a tint on hover; the selected one is tinted with primary. Up to three lines: the title with the time and the
+   actions, the summary, and the status line (state, marks and chips), which an idle thread without marks does not have. */
 .pk-thread {
   position: relative;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   gap: 2px;
-  padding: 6px 8px 6px 10px;
+  padding: 7px 8px 7px 10px;
   border-radius: 8px;
-  background: var(--color-base-200);
   color: inherit;
   transition: background 120ms ease-out;
 }
 .pk-thread:hover,
 .pk-thread:focus-within {
-  background: var(--color-base-300);
+  background: var(--pk-tint);
 }
 .pk-thread:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
 .pk-thread[aria-current='true'] {
-  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-base-200));
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
 }
 .pk-thread[data-reveal] {
   animation: pk-thread-reveal 1.6s ease-out;
@@ -711,7 +750,7 @@ button.pk-count:hover {
 @keyframes pk-thread-reveal {
   0%,
   35% {
-    background: color-mix(in srgb, var(--color-warning) 26%, var(--color-base-200));
+    background: color-mix(in srgb, var(--color-warning) 26%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 55%, transparent);
   }
 }
@@ -793,8 +832,8 @@ button.pk-count:hover {
   min-width: 0;
 }
 .pk-thread .f .st .pk-icon {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   flex: none;
 }
 .pk-thread .f .st[data-tone='run'] {
@@ -851,8 +890,8 @@ button.pk-count:hover {
   flex: none;
 }
 .pk-thread .f .ic .pk-icon {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 .pk-thread .f .ic.cli {
   font-size: 11px;
@@ -860,12 +899,12 @@ button.pk-count:hover {
 .pk-thread .f .pk-schip {
   height: 18px;
 }
-.pk-thread .f .when {
+.pk-thread .acts .when {
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;
 }
-.pk-thread .f .acts {
+.pk-thread .acts {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -873,37 +912,78 @@ button.pk-count:hover {
   margin-right: -4px;
   flex: none;
 }
-.pk-thread .f .acts .pk-ic {
+.pk-thread .acts .pk-ic {
   width: 22px;
   height: 22px;
 }
-.pk-thread .f .acts .pk-ic .pk-icon {
-  width: 14px;
-  height: 14px;
+.pk-thread .acts .pk-ic .pk-icon {
+  width: 16px;
+  height: 16px;
 }
-.pk-thread .f .acts .opt {
+.pk-thread .acts .opt {
   display: none;
 }
-.pk-thread .f .acts .opt.on {
+.pk-thread .acts .opt.on {
   color: var(--color-primary);
 }
-.pk-thread .f .acts .more {
+.pk-thread .acts .more {
   opacity: 0.55;
 }
-.pk-thread:hover .f .acts .opt,
-.pk-thread:focus-within .f .acts .opt,
-.pk-thread .f .acts:has([open]) .opt {
+.pk-thread:hover .acts .opt,
+.pk-thread:focus-within .acts .opt,
+.pk-thread .acts:has([open]) .opt {
   display: inline-grid;
 }
-.pk-thread:hover .f .acts .more,
-.pk-thread:focus-within .f .acts .more,
-.pk-thread .f .acts .more:hover {
+.pk-thread:hover .acts .more,
+.pk-thread:focus-within .acts .more,
+.pk-thread .acts .more:hover {
   opacity: 1;
 }
-.pk-thread:hover .f .when,
-.pk-thread:focus-within .f .when,
-.pk-thread .f:has([open]) .when {
+.pk-thread:hover .acts .when,
+.pk-thread:focus-within .acts .when,
+.pk-thread .acts:has([open]) .when {
   display: none;
+}
+html:not([data-density='compact']) .pk-thread {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+html:not([data-density='compact']) .pk-thread > :is(.title, input) {
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+}
+html:not([data-density='compact']) .pk-thread .title {
+  font-weight: 500;
+}
+html:not([data-density='compact']) .pk-thread:is([aria-current='true'], [data-unread='true']) .title {
+  font-weight: 600;
+}
+html:not([data-density='compact']) .pk-thread .sum {
+  order: 3;
+  flex: 0 0 100%;
+}
+html:not([data-density='compact']) .pk-thread .f {
+  display: contents;
+}
+html:not([data-density='compact']) .pk-thread .f > * {
+  order: 4;
+  line-height: 16px;
+}
+html:not([data-density='compact']) .pk-thread > .acts {
+  order: 2;
+  height: 18px;
+  line-height: 16px;
+}
+html:not([data-density='compact']) .pk-thread .f[data-kind='idle'] > .st,
+html[data-density='compact'] .pk-thread .f[data-kind='idle'] .st .lbl {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* The state glyphs, computed in the backend and pushed; the collapsed band shows one for a folded project. */
 .pk-glyph {
@@ -914,8 +994,8 @@ button.pk-count:hover {
   flex: none;
 }
 .pk-glyph .pk-icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 .pk-glyph.waiting {
   color: var(--color-warning);
@@ -1034,7 +1114,7 @@ button.pk-count:hover {
 }
 .pk-room-offline {
   color: var(--pk-muted);
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--pk-outline);
 }
 .pk-room-waiting {
   min-width: 18px;
@@ -1160,7 +1240,7 @@ button.pk-count:hover {
   width: 100%;
   margin: 12px 0 0;
   padding: 12px 0 0;
-  border-top: 1px solid var(--color-base-300);
+  border-top: 1px solid var(--pk-hair);
   list-style: none;
   text-align: left;
   font-size: 12px;
@@ -1208,7 +1288,7 @@ button.pk-count:hover {
   background: var(--color-base-200);
 }
 .pk-room-provenance {
-  border-left: 2px solid var(--color-base-300);
+  border-left: 2px solid var(--pk-outline);
   padding-left: 10px;
   font-size: 12px;
   color: var(--pk-muted);
@@ -1218,7 +1298,7 @@ button.pk-count:hover {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-top: 1px solid var(--color-base-300);
+  border-top: 1px solid var(--pk-hair);
   font-size: 12px;
   color: var(--pk-muted);
   flex-shrink: 0;
@@ -1245,8 +1325,8 @@ button.pk-count:hover {
   outline-offset: -2px;
 }
 .pk-add .pk-icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
 }
 .pk-side-foot {
@@ -1256,9 +1336,15 @@ button.pk-count:hover {
   padding: 0 12px;
   height: 36px;
   flex-shrink: 0;
-  border-top: 1px solid var(--color-base-300);
+  border-top: 1px solid var(--pk-hair);
   font-size: 12px;
   color: var(--pk-muted);
+}
+.pk-side-foot .state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 /* Compact density ("Thread list: Compact"): the title and the time on one line, the state a small glyph before the time; the summary line, the words and the marks go. */
@@ -1278,7 +1364,7 @@ html[data-density='compact'] .pk-thread .title {
   min-width: 0;
 }
 html[data-density='compact'] .pk-thread .sum,
-html[data-density='compact'] .pk-thread .f .st .lbl,
+html[data-density='compact'] .pk-thread .f:not([data-kind='idle']) .st .lbl,
 html[data-density='compact'] .pk-thread .f .ic:not(.cli),
 html[data-density='compact'] .pk-thread .f .pk-schip,
 html[data-density='compact'] .pk-thread .f .pk-gauge,
@@ -1286,10 +1372,15 @@ html[data-density='compact'] .pk-thread .f pk-outcome-badge {
   display: none;
 }
 html[data-density='compact'] .pk-thread .f {
+  order: 2;
   flex-wrap: nowrap;
   flex: none;
   margin-left: 8px;
   gap: 6px;
+}
+html[data-density='compact'] .pk-thread > .acts {
+  order: 3;
+  margin-left: 6px;
 }
 html[data-density='compact'] .pk-project-head {
   height: 34px;
@@ -1318,6 +1409,39 @@ html[data-density='compact'] .pk-project-head {
   height: 32px;
   min-height: 32px;
   padding: 0;
+  border-radius: 8px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pk-muted);
+}
+.pk-rail .btn:hover {
+  background: var(--pk-tint);
+  color: var(--color-base-content);
+}
+.pk-rail [data-testid='rail-new'] {
+  color: var(--color-base-content);
+}
+.pk-rail :is([data-testid='rail-new'], .pk-rail-needs, .pk-rail-mode) + .pk-rail-tile {
+  margin-top: 13px;
+}
+.pk-rail :is([data-testid='rail-new'], .pk-rail-needs, .pk-rail-mode) + .pk-rail-tile::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 6px;
+  right: 6px;
+  height: 1px;
+  background: var(--pk-hair);
+}
+.pk-rail-more {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--pk-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pk-rail-more:hover {
+  color: var(--color-base-content);
 }
 .pk-rail-tile {
   position: relative;
@@ -1346,10 +1470,10 @@ html[data-density='compact'] .pk-project-head {
   opacity: 0.45;
 }
 .pk-rail-tile:hover {
-  background: var(--color-base-200);
+  background: var(--pk-tint);
 }
 .pk-rail-tile[aria-current='true'] {
-  background: var(--color-base-300);
+  background: color-mix(in srgb, var(--color-base-content) 11%, transparent);
 }
 .pk-rail-tile:focus-visible,
 .pk-rail-needs:focus-visible {
@@ -1359,7 +1483,7 @@ html[data-density='compact'] .pk-project-head {
 .pk-rail-tile .pk-ptile {
   width: 24px;
   height: 24px;
-  font-size: 12px;
+  font-size: 11px;
 }
 .pk-rail-tile .dot {
   position: absolute;
@@ -1474,7 +1598,9 @@ html[data-sidebar-drag] {
     right: var(--pk-safe-right);
     bottom: calc(var(--pk-status) + var(--pk-safe-bottom));
     width: min(var(--pk-panel), calc(100vw - var(--pk-safe-left) - var(--pk-safe-right)));
-    box-shadow: var(--pk-shadow);
+    box-shadow:
+      0 0 0 1px var(--pk-hair),
+      var(--pk-shadow);
     z-index: 30;
   }
 }
@@ -1482,6 +1608,10 @@ html[data-sidebar-drag] {
   .pk-shell,
   .pk-shell[data-panel='open'] {
     grid-template-columns: 0 minmax(0, 1fr) 0;
+  }
+  .pk-main,
+  .pk-theme-backdrop {
+    margin-left: var(--pk-inset);
   }
   .pk-threads {
     position: fixed;
@@ -1557,10 +1687,16 @@ html[data-sidebar-drag] {
   :root {
     --pk-gutter: 16px;
   }
+  .pk-main,
+  .pk-panel,
+  .pk-theme-backdrop {
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
   .pk-threads {
     width: 100vw;
     padding-right: var(--pk-safe-right);
-    border-right: 0;
     bottom: 0;
   }
   .pk-panel {
@@ -1646,7 +1782,7 @@ html[data-sidebar-drag] {
   gap: 8px;
   min-height: 44px;
   padding: 4px var(--pk-gutter);
-  border-bottom: 1px solid var(--color-base-300);
+  border-bottom: 1px solid var(--pk-hair);
 }
 .pk-room-bar .meta {
   flex: 1;
@@ -1699,7 +1835,7 @@ html[data-sidebar-drag] {
   gap: 5px;
   padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--pk-outline);
   font-size: 11px;
   color: var(--pk-muted);
 }
@@ -1808,7 +1944,7 @@ html[data-sidebar-drag] {
 .pk-room-summary {
   margin: 4px 0 16px;
   padding: 8px 0 8px 12px;
-  border-left: 2px solid var(--color-base-300);
+  border-left: 2px solid var(--pk-outline);
   font-size: 13px;
   line-height: 20px;
   color: var(--pk-muted);
@@ -1860,7 +1996,7 @@ html[data-sidebar-drag] {
   gap: 4px;
   padding: 0 6px;
   border-radius: 999px;
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--pk-outline);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11px;
 }
@@ -1885,7 +2021,7 @@ html[data-sidebar-drag] {
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 999px;
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--pk-outline);
   color: var(--pk-muted);
 }
 .pk-room-task .review[data-review='accepted'] {
@@ -1900,7 +2036,7 @@ html[data-sidebar-drag] {
 }
 .pk-room-msg.worker .text {
   padding-left: 10px;
-  border-left: 2px solid var(--color-base-300);
+  border-left: 2px solid var(--pk-outline);
 }
 .pk-room-msg .by .task-ref {
   font-size: 11px;
@@ -1919,7 +2055,7 @@ html[data-sidebar-drag] {
 .pk-room-msg.me .bubble {
   max-width: 85%;
   padding: 8px 12px;
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--pk-outline);
   border-radius: 10px;
   background: var(--color-base-100);
   font-size: var(--pk-prose-size, 15px);
@@ -1951,13 +2087,14 @@ html[data-sidebar-drag] {
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px;
-  border: 1px solid var(--color-base-300);
-  border-radius: 14px;
-  background: var(--color-base-100);
-  box-shadow: 0 1px 2px color-mix(in srgb, black 12%, transparent);
+  border: 1px solid var(--pk-outline);
+  border-radius: 12px;
+  background: var(--pk-sheet);
+  box-shadow: 0 2px 8px color-mix(in srgb, black 5%, transparent);
 }
 .pk-room-well:focus-within {
   border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 .pk-room-well .row {
   display: flex;
@@ -2022,7 +2159,7 @@ html[data-sidebar-drag] {
   height: 48px;
   object-fit: cover;
   border-radius: 8px;
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--pk-outline);
 }
 .pk-room-attachments .remove {
   position: absolute;
@@ -2049,7 +2186,7 @@ html[data-sidebar-drag] {
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--pk-outline);
   border-radius: 12px;
   background: var(--color-base-100);
 }
@@ -2259,6 +2396,6 @@ html[data-sidebar-drag] {
   flex-basis: 100%;
   max-height: 24rem;
   overflow: auto;
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--pk-outline);
   border-radius: 6px;
 }

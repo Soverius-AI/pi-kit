@@ -140,7 +140,7 @@ import { PreviewPolicy, type PreviewBlock } from './preview-policy';
           [pkTip]="'artifacts.preview.dismissHint' | transloco"
           (click)="dismissHint()"
         >
-          <pk-icon name="close" size="14" />
+          <pk-icon name="close" size="16" />
         </button>
       </div>
     }

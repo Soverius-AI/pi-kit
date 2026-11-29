@@ -60,10 +60,10 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
               [checked]="store.rehearsal()"
               (change)="store.update({ rehearsal: $any($event.target).checked })"
             />
-            <pk-icon name="flask" size="13" />{{ 'rooms.playbook.rehearsal' | transloco }}
+            <pk-icon name="flask" size="14" />{{ 'rooms.playbook.rehearsal' | transloco }}
           </label>
           <button type="button" class="btn btn-xs" data-testid="room-playbook-change" (click)="askChange.emit()">
-            <pk-icon name="pencil" size="12" />{{ 'rooms.playbook.change' | transloco }}
+            <pk-icon name="pencil" size="14" />{{ 'rooms.playbook.change' | transloco }}
           </button>
           <button
             type="button"
@@ -71,13 +71,13 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
             [attr.aria-label]="'rooms.playbook.close' | transloco"
             (click)="closed.emit()"
           >
-            <pk-icon name="close" size="12" />
+            <pk-icon name="close" size="14" />
           </button>
         </div>
       </header>
       @if (store.rehearsal()) {
         <p class="rehearsing" data-testid="room-rehearsing">
-          <pk-icon name="flask" size="13" />{{ 'rooms.playbook.rehearsing' | transloco }}
+          <pk-icon name="flask" size="14" />{{ 'rooms.playbook.rehearsing' | transloco }}
         </p>
       }
       @if (detail.error) {
@@ -93,7 +93,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
                 @for (trigger of detail.triggers; track trigger.id) {
                   <div class="node" data-testid="room-playbook-trigger" [attr.data-kind]="trigger.kind">
                     <div class="title">
-                      <pk-icon [name]="trigger.kind === 'poll' ? 'refresh' : 'sparkle'" size="13" />
+                      <pk-icon [name]="trigger.kind === 'poll' ? 'refresh' : 'sparkle'" size="14" />
                       <b>{{ trigger.id }}</b>
                     </div>
                     <span class="muted font-mono">{{ format.when(trigger) }}</span>
@@ -110,7 +110,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
                         [disabled]="busy() === trigger.id"
                         (click)="fire(trigger, true)"
                       >
-                        <pk-icon name="eye" size="12" />{{
+                        <pk-icon name="eye" size="14" />{{
                           (trigger.kind === 'poll' ? 'rooms.playbook.dryRun' : 'rooms.playbook.preview') | transloco
                         }}
                       </button>
@@ -121,7 +121,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
                         [disabled]="busy() === trigger.id || store.paused()"
                         (click)="fire(trigger, false)"
                       >
-                        <pk-icon name="arrow-right" size="12" />{{ 'rooms.playbook.runNow' | transloco }}
+                        <pk-icon name="arrow-right" size="14" />{{ 'rooms.playbook.runNow' | transloco }}
                       </button>
                     </div>
                     @if (fired()[trigger.id]; as result) {
@@ -196,7 +196,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
                       <span class="label">{{ stage }}</span>
                       @if (config.gates[stage] === 'owner') {
                         <span class="gate" [pkTip]="'rooms.playbook.ownerGate' | transloco"
-                          ><pk-icon name="lock" size="11" />{{ 'rooms.playbook.gate' | transloco }}</span
+                          ><pk-icon name="lock" size="12" />{{ 'rooms.playbook.gate' | transloco }}</span
                         >
                       }
                     </li>
@@ -219,7 +219,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
               @for (connector of connectors(); track connector.name) {
                 <li class="tool" data-testid="room-playbook-tool" [attr.data-name]="connector.name">
                   <span class="kind" [attr.data-kind]="kindOf(connector.tool)">
-                    <pk-icon [name]="kindIcon(connector.tool)" size="14" />
+                    <pk-icon [name]="kindIcon(connector.tool)" size="16" />
                   </span>
                   <div class="main">
                     <div class="title">
@@ -273,7 +273,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
                     @if (busy() === connector.name) {
                       <span class="loading loading-spinner loading-xs"></span>
                     } @else {
-                      <pk-icon [name]="connector.output ? 'eye' : 'arrow-right'" size="12" />
+                      <pk-icon [name]="connector.output ? 'eye' : 'arrow-right'" size="14" />
                     }
                     {{ (connector.output ? 'rooms.playbook.preview' : 'rooms.playbook.try') | transloco }}
                   </button>
@@ -294,7 +294,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
                 @for (participant of config.participants; track participant.role) {
                   @let check = checkOf('participant ' + participant.role);
                   <li class="participant" data-testid="room-playbook-participant">
-                    <span class="kind"><pk-icon name="agents" size="14" /></span>
+                    <span class="kind"><pk-icon name="agents" size="16" /></span>
                     <div class="main">
                       <div class="title">
                         <b>{{ participant.role }}</b>
@@ -327,7 +327,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
               <li class="check-row" [attr.data-level]="check.level">
                 <pk-icon
                   [name]="check.level === 'ok' ? 'check' : check.level === 'warn' ? 'warning' : 'alert-circle'"
-                  size="13"
+                  size="14"
                 />
                 <span class="font-mono subject">{{ check.subject }}</span>
                 <span>{{ check.message }}</span>
@@ -342,7 +342,7 @@ type Connector = { name: string; tool: PlaybookTool; output?: { mode: 'draft' | 
           @for (file of files(); track file.name) {
             <details class="file">
               <summary>
-                <pk-icon name="file-code" size="13" /><span class="font-mono">{{ detail.folder }}/{{ file.name }}</span>
+                <pk-icon name="file-code" size="14" /><span class="font-mono">{{ detail.folder }}/{{ file.name }}</span>
               </summary>
               <pre>{{ file.text }}</pre>
             </details>
@@ -480,7 +480,7 @@ export class RoomPlaybook {
     @if (proposal(); as proposal) {
       @for (check of proposal.problems; track check.subject) {
         <p class="check-row" [attr.data-level]="check.level" data-testid="room-proposal-check">
-          <pk-icon [name]="check.level === 'warn' ? 'warning' : 'alert-circle'" size="12" />
+          <pk-icon [name]="check.level === 'warn' ? 'warning' : 'alert-circle'" size="14" />
           <span class="font-mono">{{ check.subject }}</span> {{ check.message }}
         </p>
       }

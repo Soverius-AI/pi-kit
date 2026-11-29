@@ -15,7 +15,7 @@ import { PkIcon } from './icon';
       [attr.aria-label]="title()"
       (click)="pressed.emit()"
     >
-      <pk-icon name="git-branch" size="14" />
+      <pk-icon name="git-branch" size="16" />
       <pk-diff-totals [added]="added()" [removed]="removed()" />
     </button>
   `,

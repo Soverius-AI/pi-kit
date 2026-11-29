@@ -1,5 +1,5 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import type { QueueItem } from '@pi-kit/protocol';
 import { ChatStore } from '@pi-kit/chat/data';
 import { PkIcon } from '@pi-kit/design-system';
@@ -15,7 +15,6 @@ import { PkIcon } from '@pi-kit/design-system';
 @Component({
   imports: [TranslocoPipe, PkIcon],
   selector: 'pk-queue-bar',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
     @if (rows().length > 0) {
@@ -91,7 +90,7 @@ import { PkIcon } from '@pi-kit/design-system';
                   [attr.aria-label]="'chat.queueBar.remove' | transloco"
                   (click)="chat.removeQueued(row)"
                 >
-                  <pk-icon name="close" size="14" />
+                  <pk-icon name="close" size="16" />
                 </button>
               </div>
             </div>

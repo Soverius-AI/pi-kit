@@ -17,7 +17,7 @@
       [disabled]="!rows().length"
       (click)="openFind()"
     >
-      <pk-icon name="search" size="14" />
+      <pk-icon name="search" size="16" />
     </button>
     <ng-content select="[diffActions]" />
   </div>
@@ -30,7 +30,7 @@
       [title]="'shared.diffViewer.findInDiff' | transloco"
       (click)="openFind()"
     >
-      <pk-icon name="search" size="14" />
+      <pk-icon name="search" size="16" />
     </button>
   </div>
 }
@@ -41,7 +41,7 @@
     [attr.aria-label]="'shared.diffViewer.findInDiff' | transloco"
     (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); closeFind()"
   >
-    <pk-icon name="search" size="14" />
+    <pk-icon name="search" size="16" />
     <input
       #findField
       type="text"
@@ -83,7 +83,7 @@
       [title]="'shared.diffViewer.previousMatch' | transloco"
       (click)="nextMatch(-1)"
     >
-      <pk-icon name="chevron-left" size="14" />
+      <pk-icon name="chevron-left" size="16" />
     </button>
     <button
       type="button"
@@ -93,7 +93,7 @@
       [title]="'shared.diffViewer.nextMatch' | transloco"
       (click)="nextMatch(1)"
     >
-      <pk-icon name="chevron-right" size="14" />
+      <pk-icon name="chevron-right" size="16" />
     </button>
     <button
       type="button"
@@ -102,7 +102,7 @@
       [title]="'shared.diffViewer.closeFind' | transloco"
       (click)="closeFind()"
     >
-      <pk-icon name="close" size="14" />
+      <pk-icon name="close" size="16" />
     </button>
   </div>
 }
