@@ -1,6 +1,6 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal } from '@angular/core';
 import { errorMessage, threadsCreate, unwrap } from '@pi-kit/api';
 import { EnvironmentsStore } from '@pi-kit/data-access';
 import { ChatStore, registerInputTransform } from '@pi-kit/chat/api';
@@ -13,12 +13,12 @@ import {
   whereWords,
   type WhereMode,
 } from '@pi-kit/threads/util';
-import { PkIcon } from '@pi-kit/design-system';
+import { PkIcon, PkSegmented, type PkSegmentOption } from '@pi-kit/design-system';
 
 type MenuName = 'project' | 'branch' | 'from' | 'setup';
 
 /**
- * The Where row of a new thread, directly above the message well. One grid for both modes: the top line holds the
+ * The Where row of a new thread, directly above the message well: one summary line (project, mode, branch) that opens the run form over it. One grid for both modes: the form's top holds the
  * project, the Local | Worktree switch, one sentence and Remember; under a hairline the three slots branch, from and setup, which both modes fill in the same places, so
  * switching changes values and never the layout. Local switches the folder's checkout (a clean tree only; a branch a worktree holds is disabled with the reason);
  * Worktree names its branch from the first message, leaves it off (detached) or takes a typed one, starts from a branch (or `origin/…` after a fetch) with or without
@@ -26,12 +26,11 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
  * What was chosen is applied by an input transform just before the first Send; a refusal keeps the draft and says why.
  */
 @Component({
-  imports: [TranslocoPipe, PkIcon],
+  imports: [TranslocoPipe, PkIcon, PkSegmented],
   selector: 'pk-where-row',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:click)': 'outside($event)',
-    '(document:keydown.escape)': 'open.set(undefined)',
+    '(document:keydown.escape)': 'escape()',
     style: 'display: contents',
   },
   template: `
@@ -42,417 +41,442 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
         [attr.aria-label]="'threads.whereRow.whereTheThreadRuns' | transloco"
         data-testid="where-row"
         [attr.data-mode]="plan.mode"
+        [attr.data-open]="shown() ? '' : null"
       >
-        <div class="top">
-          <div class="anchor">
-            <!-- TODO: every title= in this row (project, branch, base, carry, setup) should become the pkTip tooltip directive -->
-            <button
-              type="button"
-              class="proj"
-              [title]="'threads.whereRow.changeTheProject' | transloco"
-              aria-haspopup="listbox"
-              [attr.aria-expanded]="open() === 'project'"
-              data-testid="where-project"
-              (click)="toggle('project')"
-            >
-              <pk-icon name="folder" />
-              <span>{{ projectName() }}</span>
-              <pk-icon name="chevron-down" class="chev" />
-            </button>
-            @if (open() === 'project') {
-              <div class="pk-where-menu" role="listbox" [attr.aria-label]="'threads.whereRow.project' | transloco">
-                @for (project of projects(); track project.workspace.cwd) {
-                  <button
-                    type="button"
-                    class="opt"
-                    role="option"
-                    [attr.aria-selected]="project.workspace.cwd === cwd()"
-                    [attr.data-testid]="'where-project-' + project.workspace.name"
-                    (click)="pickProject(project.workspace.cwd)"
+        <button
+          type="button"
+          class="pk-where-sum"
+          [attr.aria-expanded]="shown()"
+          data-testid="where-summary"
+          (click)="expanded.set(!expanded())"
+        >
+          <pk-icon [name]="plan.mode === 'worktree' ? 'worktree' : 'folder'" />
+          <span class="p">{{ projectName() }}</span>
+          @if (repo() && plan.mode === 'ask') {
+            <span class="d ask">{{ words().crumb }}</span>
+          } @else if (repo()) {
+            <span class="d">
+              <span class="m">{{
+                (plan.mode === 'local' ? 'threads.whereRow.local' : 'threads.whereRow.worktree') | transloco
+              }}</span>
+              @if (git()) {
+                @if (plan.mode === 'local') {
+                  <span class="b mono">{{ localBranch() }}</span>
+                } @else {
+                  <span class="b mono">{{ namingLabel() }}</span>
+                  <span class="f"
+                    >{{ 'threads.whereRow.from' | transloco }} <span class="mono">{{ base() }}</span></span
                   >
-                    <span>{{ project.workspace.name }}</span>
-                    <span class="sub mono">{{ project.workspace.cwd }}</span>
-                  </button>
                 }
-                @if (environments.hasPeers()) {
-                  <button
-                    type="button"
-                    class="opt"
-                    role="option"
-                    aria-selected="false"
-                    (click)="pickOtherEnvironment()"
-                  >
-                    {{ 'environments.projects.other' | transloco }}
-                  </button>
-                }
-              </div>
+              }
+            </span>
+          }
+          <pk-icon name="chevron-down" class="chev" />
+        </button>
+        <div class="pk-where-panel">
+          <div class="top">
+            <div class="anchor">
+              <!-- TODO: every title= in this row (project, branch, base, carry, setup) should become the pkTip tooltip directive -->
+              <button
+                type="button"
+                class="proj"
+                [title]="'threads.whereRow.changeTheProject' | transloco"
+                aria-haspopup="listbox"
+                [attr.aria-expanded]="open() === 'project'"
+                data-testid="where-project"
+                (click)="toggle('project')"
+              >
+                <pk-icon name="folder" />
+                <span>{{ projectName() }}</span>
+                <pk-icon name="chevron-down" class="chev" />
+              </button>
+              @if (open() === 'project') {
+                <div class="pk-where-menu" role="listbox" [attr.aria-label]="'threads.whereRow.project' | transloco">
+                  @for (project of projects(); track project.workspace.cwd) {
+                    <button
+                      type="button"
+                      class="opt"
+                      role="option"
+                      [attr.aria-selected]="project.workspace.cwd === cwd()"
+                      [attr.data-testid]="'where-project-' + project.workspace.name"
+                      (click)="pickProject(project.workspace.cwd)"
+                    >
+                      <span>{{ project.workspace.name }}</span>
+                      <span class="sub mono">{{ project.workspace.cwd }}</span>
+                    </button>
+                  }
+                  @if (environments.hasPeers()) {
+                    <button
+                      type="button"
+                      class="opt"
+                      role="option"
+                      aria-selected="false"
+                      (click)="pickOtherEnvironment()"
+                    >
+                      {{ 'environments.projects.other' | transloco }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+            @if (repo()) {
+              <pk-segmented
+                class="seg"
+                fill
+                [label]="'threads.whereRow.whereItRuns' | transloco"
+                [options]="modes()"
+                [value]="plan.mode"
+                (valueChange)="setMode($event === 'worktree' ? 'worktree' : 'local')"
+              />
+              <span class="what" data-testid="where-sentence">{{ words().sentence }}</span>
+              <label class="rem t-xs muted">
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-xs"
+                  data-testid="where-remember"
+                  [checked]="plan.remember"
+                  (change)="patch({ remember: $any($event.target).checked })"
+                />{{ 'threads.whereRow.remember' | transloco }}
+              </label>
+            } @else {
+              <span class="what" data-testid="where-sentence">{{ words().sentence }}</span>
             }
           </div>
-          @if (repo()) {
-            <div class="pk-seg seg" role="radiogroup" [attr.aria-label]="'threads.whereRow.whereItRuns' | transloco">
-              <button
-                type="button"
-                role="radio"
-                [attr.aria-checked]="plan.mode === 'local'"
-                data-testid="where-local"
-                (click)="setMode('local')"
-              >
-                <pk-icon name="folder" />{{ 'threads.whereRow.local' | transloco }}
-              </button>
-              <button
-                type="button"
-                role="radio"
-                [attr.aria-checked]="plan.mode === 'worktree'"
-                data-testid="where-worktree"
-                (click)="setMode('worktree')"
-              >
-                <pk-icon name="worktree" />{{ 'threads.whereRow.worktree' | transloco }}
-              </button>
-            </div>
-            <span class="what" data-testid="where-sentence">{{ words().sentence }}</span>
-            <label class="rem t-xs muted">
-              <input
-                type="checkbox"
-                class="checkbox checkbox-xs"
-                data-testid="where-remember"
-                [checked]="plan.remember"
-                (change)="patch({ remember: $any($event.target).checked })"
-              />{{ 'threads.whereRow.remember' | transloco }}
-            </label>
-          } @else {
-            <span class="what" data-testid="where-sentence">{{ words().sentence }}</span>
-          }
-        </div>
 
-        @if (repo() && plan.mode !== 'ask' && git(); as git) {
-          <div class="grid">
-            <span class="k">{{ 'threads.whereRow.branch' | transloco }}</span>
-            @if (plan.mode === 'local') {
-              <div class="v" data-testid="where-branch">
-                <div class="anchor">
-                  <button
-                    type="button"
-                    class="btn btn-sm gap-1.5 pick"
-                    [title]="'threads.whereRow.checkedOutNowClickToSwitch' | transloco"
-                    aria-haspopup="listbox"
-                    [attr.aria-expanded]="open() === 'branch'"
-                    data-testid="where-branch-button"
-                    (click)="toggle('branch')"
-                  >
-                    <span class="mono">{{ localBranch() }}</span>
-                    <pk-icon name="chevron-down" class="chev" />
-                  </button>
-                  @if (open() === 'branch') {
-                    <div
-                      class="pk-where-menu"
-                      role="listbox"
-                      [attr.aria-label]="'threads.whereRow.branch16275' | transloco"
-                      data-testid="where-branch-menu"
+          @if (repo() && plan.mode !== 'ask' && git(); as git) {
+            <div class="grid">
+              <span class="k">{{ 'threads.whereRow.branch' | transloco }}</span>
+              @if (plan.mode === 'local') {
+                <div class="v" data-testid="where-branch">
+                  <div class="anchor">
+                    <button
+                      type="button"
+                      class="btn btn-sm gap-1.5 pick"
+                      [title]="'threads.whereRow.checkedOutNowClickToSwitch' | transloco"
+                      aria-haspopup="listbox"
+                      [attr.aria-expanded]="open() === 'branch'"
+                      data-testid="where-branch-button"
+                      (click)="toggle('branch')"
                     >
-                      @for (option of branchEntries(); track option.name) {
+                      <span class="mono">{{ localBranch() }}</span>
+                      <pk-icon name="chevron-down" class="chev" />
+                    </button>
+                    @if (open() === 'branch') {
+                      <div
+                        class="pk-where-menu"
+                        role="listbox"
+                        [attr.aria-label]="'threads.whereRow.branch16275' | transloco"
+                        data-testid="where-branch-menu"
+                      >
+                        @for (option of branchEntries(); track option.name) {
+                          <button
+                            type="button"
+                            class="opt"
+                            role="option"
+                            [attr.aria-selected]="option.name === localBranch()"
+                            [attr.aria-disabled]="option.disabled ? 'true' : null"
+                            [attr.data-testid]="'where-branch-' + option.name"
+                            (click)="pickBranch(option.name, option.disabled)"
+                          >
+                            <span class="mono">{{ option.name }}</span>
+                            <span class="sub">{{ option.sub }}</span>
+                          </button>
+                        }
+                        @if (git.branch) {
+                          <button
+                            type="button"
+                            class="opt more"
+                            role="option"
+                            aria-selected="false"
+                            data-testid="where-new-branch"
+                            (click)="typing.set(typing() === 'new' ? undefined : 'new')"
+                          >
+                            <span>{{ 'threads.whereRow.newBranchFrom' | transloco: { value1: git.branch } }}</span>
+                          </button>
+                          @if (typing() === 'new') {
+                            <div class="typed">
+                              <input
+                                #fresh
+                                class="input input-sm"
+                                [placeholder]="'threads.whereRow.featureMyChange' | transloco"
+                                [attr.aria-label]="'threads.whereRow.newBranchName' | transloco"
+                                data-testid="where-new-branch-name"
+                                (keydown.enter)="makeBranch(fresh.value)"
+                              />
+                              <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                data-testid="where-new-branch-make"
+                                (click)="makeBranch(fresh.value)"
+                              >
+                                {{ 'threads.whereRow.use' | transloco }}
+                              </button>
+                            </div>
+                          }
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <div class="v" data-testid="where-branch">
+                  <div class="anchor">
+                    <button
+                      type="button"
+                      class="btn btn-sm gap-1.5 pick"
+                      [title]="'threads.whereRow.aNewBranchNamedFromTheFirst' | transloco"
+                      aria-haspopup="listbox"
+                      [attr.aria-expanded]="open() === 'branch'"
+                      data-testid="where-branch-button"
+                      (click)="toggle('branch')"
+                    >
+                      <span class="mono">{{ namingLabel() }}</span>
+                      <pk-icon name="chevron-down" class="chev" />
+                    </button>
+                    @if (open() === 'branch') {
+                      <div
+                        class="pk-where-menu"
+                        role="listbox"
+                        [attr.aria-label]="'threads.whereRow.branchName' | transloco"
+                        data-testid="where-branch-menu"
+                      >
                         <button
                           type="button"
                           class="opt"
                           role="option"
-                          [attr.aria-selected]="option.name === localBranch()"
-                          [attr.aria-disabled]="option.disabled ? 'true' : null"
-                          [attr.data-testid]="'where-branch-' + option.name"
-                          (click)="pickBranch(option.name, option.disabled)"
+                          [attr.aria-selected]="plan.naming === 'named'"
+                          data-testid="where-named"
+                          (click)="patch({ naming: 'named' }); open.set(undefined)"
                         >
-                          <span class="mono">{{ option.name }}</span>
-                          <span class="sub">{{ option.sub }}</span>
+                          <span class="mono">{{ 'threads.whereRow.name' | transloco: { value1: prefix() } }}</span>
+                          <span class="sub">{{ 'threads.whereRow.namedFromYourFirstMessage' | transloco }}</span>
                         </button>
-                      }
-                      @if (git.branch) {
                         <button
                           type="button"
-                          class="opt more"
+                          class="opt"
                           role="option"
-                          aria-selected="false"
-                          data-testid="where-new-branch"
-                          (click)="typing.set(typing() === 'new' ? undefined : 'new')"
+                          [attr.aria-selected]="plan.naming === 'detached'"
+                          data-testid="where-detached"
+                          (click)="patch({ naming: 'detached' }); open.set(undefined)"
                         >
-                          <span>{{ 'threads.whereRow.newBranchFrom' | transloco: { value1: git.branch } }}</span>
+                          <span>{{ 'threads.whereRow.detached' | transloco }}</span>
+                          <span class="sub">{{ 'threads.whereRow.noBranchYetCreateBranchHereIn' | transloco }}</span>
                         </button>
-                        @if (typing() === 'new') {
+                        <button
+                          type="button"
+                          class="opt"
+                          role="option"
+                          [attr.aria-selected]="plan.naming === 'typed'"
+                          data-testid="where-typed"
+                          (click)="patch({ naming: 'typed' })"
+                        >
+                          <span>{{ 'threads.whereRow.aNameYouType' | transloco }}</span>
+                          <span class="sub">{{
+                            'threads.whereRow.theBranchIsCreatedWithExactlyThis' | transloco
+                          }}</span>
+                        </button>
+                        @if (plan.naming === 'typed') {
                           <div class="typed">
                             <input
-                              #fresh
+                              #name
                               class="input input-sm"
                               [placeholder]="'threads.whereRow.featureMyChange' | transloco"
-                              [attr.aria-label]="'threads.whereRow.newBranchName' | transloco"
-                              data-testid="where-new-branch-name"
-                              (keydown.enter)="makeBranch(fresh.value)"
+                              [attr.aria-label]="'threads.whereRow.branchName' | transloco"
+                              data-testid="where-typed-name"
+                              [value]="plan.typed"
+                              (input)="patch({ typed: name.value })"
+                              (keydown.enter)="open.set(undefined)"
                             />
-                            <button
-                              type="button"
-                              class="btn btn-sm btn-primary"
-                              data-testid="where-new-branch-make"
-                              (click)="makeBranch(fresh.value)"
-                            >
+                            <button type="button" class="btn btn-sm btn-primary" (click)="open.set(undefined)">
                               {{ 'threads.whereRow.use' | transloco }}
                             </button>
                           </div>
                         }
-                      }
-                    </div>
-                  }
+                      </div>
+                    }
+                  </div>
                 </div>
-              </div>
-            } @else {
-              <div class="v" data-testid="where-branch">
-                <div class="anchor">
-                  <button
-                    type="button"
-                    class="btn btn-sm gap-1.5 pick"
-                    [title]="'threads.whereRow.aNewBranchNamedFromTheFirst' | transloco"
-                    aria-haspopup="listbox"
-                    [attr.aria-expanded]="open() === 'branch'"
-                    data-testid="where-branch-button"
-                    (click)="toggle('branch')"
-                  >
-                    <span class="mono">{{ namingLabel() }}</span>
-                    <pk-icon name="chevron-down" class="chev" />
-                  </button>
-                  @if (open() === 'branch') {
-                    <div
-                      class="pk-where-menu"
-                      role="listbox"
-                      [attr.aria-label]="'threads.whereRow.branchName' | transloco"
-                      data-testid="where-branch-menu"
-                    >
-                      <button
-                        type="button"
-                        class="opt"
-                        role="option"
-                        [attr.aria-selected]="plan.naming === 'named'"
-                        data-testid="where-named"
-                        (click)="patch({ naming: 'named' }); open.set(undefined)"
-                      >
-                        <span class="mono">{{ 'threads.whereRow.name' | transloco: { value1: prefix() } }}</span>
-                        <span class="sub">{{ 'threads.whereRow.namedFromYourFirstMessage' | transloco }}</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="opt"
-                        role="option"
-                        [attr.aria-selected]="plan.naming === 'detached'"
-                        data-testid="where-detached"
-                        (click)="patch({ naming: 'detached' }); open.set(undefined)"
-                      >
-                        <span>{{ 'threads.whereRow.detached' | transloco }}</span>
-                        <span class="sub">{{ 'threads.whereRow.noBranchYetCreateBranchHereIn' | transloco }}</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="opt"
-                        role="option"
-                        [attr.aria-selected]="plan.naming === 'typed'"
-                        data-testid="where-typed"
-                        (click)="patch({ naming: 'typed' })"
-                      >
-                        <span>{{ 'threads.whereRow.aNameYouType' | transloco }}</span>
-                        <span class="sub">{{ 'threads.whereRow.theBranchIsCreatedWithExactlyThis' | transloco }}</span>
-                      </button>
-                      @if (plan.naming === 'typed') {
-                        <div class="typed">
-                          <input
-                            #name
-                            class="input input-sm"
-                            [placeholder]="'threads.whereRow.featureMyChange' | transloco"
-                            [attr.aria-label]="'threads.whereRow.branchName' | transloco"
-                            data-testid="where-typed-name"
-                            [value]="plan.typed"
-                            (input)="patch({ typed: name.value })"
-                            (keydown.enter)="open.set(undefined)"
-                          />
-                          <button type="button" class="btn btn-sm btn-primary" (click)="open.set(undefined)">
-                            {{ 'threads.whereRow.use' | transloco }}
-                          </button>
-                        </div>
-                      }
-                    </div>
-                  }
-                </div>
-              </div>
-            }
+              }
 
-            <span class="k">{{ 'threads.whereRow.from' | transloco }}</span>
-            @if (plan.mode === 'local') {
-              <div class="v" data-testid="where-from">
-                <span
-                  class="val"
-                  [title]="
-                    git.dirty > 0
-                      ? git.dirty +
+              <span class="k">{{ 'threads.whereRow.from' | transloco }}</span>
+              @if (plan.mode === 'local') {
+                <div class="v" data-testid="where-from">
+                  <span
+                    class="val"
+                    [title]="
+                      git.dirty > 0
+                        ? git.dirty +
+                          ('threads.whereRow.uncommitted' | transloco) +
+                          (git.dirty === 1
+                            ? ('threads.whereRow.fileStays' | transloco)
+                            : ('threads.whereRow.filesStay' | transloco)) +
+                          ('threads.whereRow.whereTheyAre' | transloco)
+                        : ('threads.whereRow.theFolderAsItIs' | transloco)
+                    "
+                    >{{ 'threads.whereRow.theFolderAsItIs219ef' | transloco }}</span
+                  >
+                </div>
+              } @else {
+                <div class="v" data-testid="where-from">
+                  <div class="anchor">
+                    <button
+                      type="button"
+                      class="btn btn-sm gap-1.5 pick"
+                      [title]="'threads.whereRow.theBaseTheWorktreeIsCutFrom' | transloco"
+                      aria-haspopup="listbox"
+                      [attr.aria-expanded]="open() === 'from'"
+                      data-testid="where-from-button"
+                      (click)="toggle('from')"
+                    >
+                      <span class="mono">{{ base() }}</span>
+                      <pk-icon name="chevron-down" class="chev" />
+                    </button>
+                    @if (open() === 'from') {
+                      <div
+                        class="pk-where-menu"
+                        role="listbox"
+                        [attr.aria-label]="'threads.whereRow.from3f660' | transloco"
+                        data-testid="where-from-menu"
+                      >
+                        @for (option of baseEntries(); track option.value) {
+                          <button
+                            type="button"
+                            class="opt"
+                            role="option"
+                            [attr.aria-selected]="option.value === base()"
+                            [attr.data-testid]="'where-from-' + option.value"
+                            (click)="
+                              patch({ from: option.value === git.branch ? null : option.value }); open.set(undefined)
+                            "
+                          >
+                            <span class="mono">{{ option.label }}</span>
+                            @if (option.sub) {
+                              <span class="sub">{{ option.sub }}</span>
+                            }
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                  @if (git.dirty > 0 && settings()?.carryChanges !== 'never') {
+                    <label
+                      class="carry t-xs muted"
+                      [title]="
+                        ('threads.whereRow.applyTheFolderS' | transloco) +
+                        git.dirty +
                         ('threads.whereRow.uncommitted' | transloco) +
                         (git.dirty === 1
-                          ? ('threads.whereRow.fileStays' | transloco)
-                          : ('threads.whereRow.filesStay' | transloco)) +
-                        ('threads.whereRow.whereTheyAre' | transloco)
-                      : ('threads.whereRow.theFolderAsItIs' | transloco)
-                  "
-                  >{{ 'threads.whereRow.theFolderAsItIs219ef' | transloco }}</span
-                >
-              </div>
-            } @else {
-              <div class="v" data-testid="where-from">
+                          ? ('threads.whereRow.file' | transloco)
+                          : ('threads.whereRow.files' | transloco)) +
+                        ('threads.whereRow.toTheNewWorktreeToo' | transloco)
+                      "
+                    >
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-xs"
+                        data-testid="where-carry"
+                        [checked]="plan.carry"
+                        (change)="patch({ carry: $any($event.target).checked })"
+                      />{{
+                        'threads.whereRow.carry'
+                          | transloco
+                            : {
+                                value1: git.dirty,
+                                value2:
+                                  git.dirty === 1
+                                    ? ('threads.whereRow.change' | transloco)
+                                    : ('threads.whereRow.changes' | transloco),
+                              }
+                      }}
+                    </label>
+                  }
+                </div>
+              }
+
+              <span class="k">{{ 'threads.whereRow.setup' | transloco }}</span>
+              <div class="v" data-testid="where-setup">
                 <div class="anchor">
                   <button
                     type="button"
                     class="btn btn-sm gap-1.5 pick"
-                    [title]="'threads.whereRow.theBaseTheWorktreeIsCutFrom' | transloco"
+                    [title]="setupTitle()"
                     aria-haspopup="listbox"
-                    [attr.aria-expanded]="open() === 'from'"
-                    data-testid="where-from-button"
-                    (click)="toggle('from')"
+                    [attr.aria-expanded]="open() === 'setup'"
+                    data-testid="where-setup-button"
+                    (click)="toggle('setup')"
                   >
-                    <span class="mono">{{ base() }}</span>
+                    <span>{{ setupLabel() }}</span>
                     <pk-icon name="chevron-down" class="chev" />
                   </button>
-                  @if (open() === 'from') {
+                  @if (open() === 'setup') {
                     <div
                       class="pk-where-menu"
                       role="listbox"
-                      [attr.aria-label]="'threads.whereRow.from3f660' | transloco"
-                      data-testid="where-from-menu"
+                      [attr.aria-label]="'threads.whereRow.setupcdd7b' | transloco"
+                      data-testid="where-setup-menu"
                     >
-                      @for (option of baseEntries(); track option.value) {
+                      @if (plan.mode === 'local') {
                         <button
                           type="button"
                           class="opt"
                           role="option"
-                          [attr.aria-selected]="option.value === base()"
-                          [attr.data-testid]="'where-from-' + option.value"
-                          (click)="
-                            patch({ from: option.value === git.branch ? null : option.value }); open.set(undefined)
-                          "
+                          [attr.aria-selected]="plan.localSetup === null"
+                          (click)="patch({ localSetup: null }); open.set(undefined)"
                         >
-                          <span class="mono">{{ option.label }}</span>
-                          @if (option.sub) {
-                            <span class="sub">{{ option.sub }}</span>
-                          }
+                          <span>{{ 'threads.whereRow.none' | transloco }}</span>
+                          <span class="sub">{{ 'threads.whereRow.nothingRunsInTheFolder' | transloco }}</span>
                         </button>
+                      }
+                      @for (script of scripts(); track script.id; let first = $first) {
+                        <button
+                          type="button"
+                          class="opt"
+                          role="option"
+                          [attr.aria-selected]="script.id === chosenScript()"
+                          [attr.data-testid]="'where-setup-' + script.id"
+                          (click)="pickScript(script.id)"
+                        >
+                          <span
+                            >{{ script.name }}
+                            @if (first && plan.mode === 'worktree') {
+                              <span class="muted"> {{ 'threads.whereRow.default' | transloco }}</span>
+                            }
+                          </span>
+                          <span class="sub mono"
+                            >{{ script.command
+                            }}{{
+                              script.copy?.length
+                                ? ('threads.whereRow.copies' | transloco) + script.copy!.join(', ')
+                                : ''
+                            }}</span
+                          >
+                        </button>
+                      }
+                      @if (plan.mode === 'worktree') {
+                        <button
+                          type="button"
+                          class="opt"
+                          role="option"
+                          [attr.aria-selected]="plan.setup === null"
+                          data-testid="where-setup-none"
+                          (click)="patch({ setup: null }); open.set(undefined)"
+                        >
+                          <span>{{ 'threads.whereRow.none' | transloco }}</span>
+                          <span class="sub">{{ 'threads.whereRow.theWorktreeStartsAsGitLeavesIt' | transloco }}</span>
+                        </button>
+                      }
+                      @if (scripts().length === 0 && plan.mode === 'local') {
+                        <span class="sub px-2 py-1 t-xs muted">{{
+                          'threads.whereRow.noSetupScriptsYetAddOneIn' | transloco
+                        }}</span>
                       }
                     </div>
                   }
                 </div>
-                @if (git.dirty > 0 && settings()?.carryChanges !== 'never') {
-                  <label
-                    class="carry t-xs muted"
-                    [title]="
-                      ('threads.whereRow.applyTheFolderS' | transloco) +
-                      git.dirty +
-                      ('threads.whereRow.uncommitted' | transloco) +
-                      (git.dirty === 1
-                        ? ('threads.whereRow.file' | transloco)
-                        : ('threads.whereRow.files' | transloco)) +
-                      ('threads.whereRow.toTheNewWorktreeToo' | transloco)
-                    "
-                  >
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-xs"
-                      data-testid="where-carry"
-                      [checked]="plan.carry"
-                      (change)="patch({ carry: $any($event.target).checked })"
-                    />{{
-                      'threads.whereRow.carry'
-                        | transloco
-                          : {
-                              value1: git.dirty,
-                              value2:
-                                git.dirty === 1
-                                  ? ('threads.whereRow.change' | transloco)
-                                  : ('threads.whereRow.changes' | transloco),
-                            }
-                    }}
-                  </label>
-                }
-              </div>
-            }
-
-            <span class="k">{{ 'threads.whereRow.setup' | transloco }}</span>
-            <div class="v" data-testid="where-setup">
-              <div class="anchor">
-                <button
-                  type="button"
-                  class="btn btn-sm gap-1.5 pick"
-                  [title]="setupTitle()"
-                  aria-haspopup="listbox"
-                  [attr.aria-expanded]="open() === 'setup'"
-                  data-testid="where-setup-button"
-                  (click)="toggle('setup')"
-                >
-                  <span>{{ setupLabel() }}</span>
-                  <pk-icon name="chevron-down" class="chev" />
-                </button>
-                @if (open() === 'setup') {
-                  <div
-                    class="pk-where-menu"
-                    role="listbox"
-                    [attr.aria-label]="'threads.whereRow.setupcdd7b' | transloco"
-                    data-testid="where-setup-menu"
-                  >
-                    @if (plan.mode === 'local') {
-                      <button
-                        type="button"
-                        class="opt"
-                        role="option"
-                        [attr.aria-selected]="plan.localSetup === null"
-                        (click)="patch({ localSetup: null }); open.set(undefined)"
-                      >
-                        <span>{{ 'threads.whereRow.none' | transloco }}</span>
-                        <span class="sub">{{ 'threads.whereRow.nothingRunsInTheFolder' | transloco }}</span>
-                      </button>
-                    }
-                    @for (script of scripts(); track script.id; let first = $first) {
-                      <button
-                        type="button"
-                        class="opt"
-                        role="option"
-                        [attr.aria-selected]="script.id === chosenScript()"
-                        [attr.data-testid]="'where-setup-' + script.id"
-                        (click)="pickScript(script.id)"
-                      >
-                        <span
-                          >{{ script.name }}
-                          @if (first && plan.mode === 'worktree') {
-                            <span class="muted"> {{ 'threads.whereRow.default' | transloco }}</span>
-                          }
-                        </span>
-                        <span class="sub mono"
-                          >{{ script.command
-                          }}{{
-                            script.copy?.length ? ('threads.whereRow.copies' | transloco) + script.copy!.join(', ') : ''
-                          }}</span
-                        >
-                      </button>
-                    }
-                    @if (plan.mode === 'worktree') {
-                      <button
-                        type="button"
-                        class="opt"
-                        role="option"
-                        [attr.aria-selected]="plan.setup === null"
-                        data-testid="where-setup-none"
-                        (click)="patch({ setup: null }); open.set(undefined)"
-                      >
-                        <span>{{ 'threads.whereRow.none' | transloco }}</span>
-                        <span class="sub">{{ 'threads.whereRow.theWorktreeStartsAsGitLeavesIt' | transloco }}</span>
-                      </button>
-                    }
-                    @if (scripts().length === 0 && plan.mode === 'local') {
-                      <span class="sub px-2 py-1 t-xs muted">{{
-                        'threads.whereRow.noSetupScriptsYetAddOneIn' | transloco
-                      }}</span>
-                    }
-                  </div>
-                }
               </div>
             </div>
-          </div>
-        }
+          }
+        </div>
         @if (error(); as message) {
           <p class="t-xs text-error m-0" role="alert" data-testid="where-error">{{ message }}</p>
         }
@@ -477,6 +501,16 @@ export class WhereRow {
     source: this.threadId,
     computation: () => undefined,
   });
+
+  protected readonly expanded = linkedSignal<string | undefined, boolean>({
+    source: this.threadId,
+    computation: () => false,
+  });
+  protected readonly shown = computed(() => this.expanded() || this.plan()?.mode === 'ask');
+  protected readonly modes = computed<readonly PkSegmentOption[]>(() => [
+    { value: 'local', label: this.i18n.t('threads.whereRow.local'), icon: 'folder', testId: 'where-local' },
+    { value: 'worktree', label: this.i18n.t('threads.whereRow.worktree'), icon: 'worktree', testId: 'where-worktree' },
+  ]);
 
   protected readonly thread = this.store.thread;
   protected readonly plan = this.store.plan;
@@ -637,6 +671,13 @@ export class WhereRow {
   }
 
   protected outside(event: Event): void {
-    if (this.open() && !(event.target as HTMLElement).closest('.pk-where .anchor')) this.open.set(undefined);
+    const target = event.target as HTMLElement;
+    if (this.open() && !target.closest('.pk-where .anchor')) this.open.set(undefined);
+    if (this.expanded() && target.isConnected && !target.closest('.pk-where')) this.expanded.set(false);
+  }
+
+  protected escape(): void {
+    if (this.open()) this.open.set(undefined);
+    else this.expanded.set(false);
   }
 }

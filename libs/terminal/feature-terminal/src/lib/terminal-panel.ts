@@ -1,17 +1,9 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  OnDestroy,
-  effect,
-  inject,
-  untracked,
-  viewChild,
-} from '@angular/core';
+import { Component, ElementRef, OnDestroy, effect, inject, untracked, viewChild } from '@angular/core';
 import type { Terminal } from '@xterm/xterm';
 import { ThemeStore, UiStore } from '@pi-kit/data-access';
+import { PkIcon } from '@pi-kit/design-system';
 import { type TerminalHost, TerminalStore } from '@pi-kit/terminal/data';
 
 /** The ANSI colours, taken from the design tokens (doc/docs/design-system.md, "Color"); nothing outside the table. */
@@ -66,9 +58,8 @@ function xtermTheme(): Record<string, string> {
  * Output is a streamed `GET`, keystrokes and resizes are `POST`s (the bearer token covers both).
  */
 @Component({
-  imports: [TranslocoPipe],
+  imports: [PkIcon, TranslocoPipe],
   selector: 'pk-terminal-panel',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'pk-panel', '[attr.aria-label]': "i18n.t('terminal.terminalPanel.terminal')" },
   template: `
     <div class="pk-bar">
@@ -94,7 +85,7 @@ function xtermTheme(): Record<string, string> {
         [attr.aria-label]="'terminal.terminalPanel.closeTheTerminalPanel' | transloco"
         (click)="bus.closePanel()"
       >
-        ✕
+        <pk-icon name="close" size="16" />
       </button>
     </div>
     @if (store.error(); as error) {

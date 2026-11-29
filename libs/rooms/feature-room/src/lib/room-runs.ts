@@ -53,7 +53,7 @@ import { RoomFormat } from './room-format';
           <dl class="facts">
             <div>
               <dt>{{ 'rooms.runs.triggeredBy' | transloco }}</dt>
-              <dd><pk-icon [name]="causeIcon(run)" size="13" />{{ causeOf(run) }}</dd>
+              <dd><pk-icon [name]="causeIcon(run)" size="14" />{{ causeOf(run) }}</dd>
             </div>
             @if (run.stage) {
               <div>

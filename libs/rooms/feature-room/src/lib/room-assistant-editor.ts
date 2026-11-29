@@ -198,7 +198,7 @@ export type AssistantEditorSelection =
                       data-testid="room-folder-browse"
                       (click)="pickFolder()"
                     >
-                      <pk-icon name="file-folder" size="16" />{{ 'rooms.assistant.browse' | transloco }}
+                      <pk-icon name="file-folder" size="18" />{{ 'rooms.assistant.browse' | transloco }}
                     </button>
                   </div>
                 </div>

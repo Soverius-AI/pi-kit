@@ -1,6 +1,6 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, viewChild } from '@angular/core';
 import { WorktreeStore } from '@pi-kit/threads/data';
 import { PkIcon } from '@pi-kit/design-system';
 
@@ -13,7 +13,6 @@ import { PkIcon } from '@pi-kit/design-system';
 @Component({
   imports: [TranslocoPipe, PkIcon],
   selector: 'pk-worktree-dialog',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.dialog(); as d) {
       <div class="pk-wf">
@@ -62,7 +61,7 @@ import { PkIcon } from '@pi-kit/design-system';
                 <div class="box" data-testid="worktree-box">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="chip off">{{ 'threads.worktreeDialog.theProjectFolder' | transloco }}</span>
-                    <pk-icon name="arrow-right" size="14" />
+                    <pk-icon name="arrow-right" size="16" />
                     <span class="chip">{{ 'threads.worktreeDialog.aNewWorktree' | transloco }}</span>
                   </div>
                   <div class="hint" data-testid="move-summary">
@@ -123,7 +122,7 @@ import { PkIcon } from '@pi-kit/design-system';
                     <span class="chip" data-testid="worktree-branch">{{
                       s.branch ?? ('threads.worktreeDialog.noBranch' | transloco)
                     }}</span>
-                    <pk-icon name="arrow-right" size="14" />
+                    <pk-icon name="arrow-right" size="16" />
                     <span class="chip off">{{ s.base ?? ('threads.worktreeDialog.noBase' | transloco) }}</span>
                   </div>
                   <div class="hint" data-testid="worktree-counts">

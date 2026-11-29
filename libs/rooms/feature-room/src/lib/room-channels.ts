@@ -19,7 +19,7 @@ import { RoomPhone } from './room-phone';
           <span class="count">{{ channels.existing().length }}</span>
         }
         <button type="button" class="btn btn-ghost btn-xs" data-testid="room-channel-add" (click)="open('choose')">
-          <pk-icon name="plus" size="14" />{{ 'rooms.channels.wizard.add' | transloco }}
+          <pk-icon name="plus" size="16" />{{ 'rooms.channels.wizard.add' | transloco }}
         </button>
       </header>
       <div class="channel-list">
@@ -45,7 +45,7 @@ import { RoomPhone } from './room-phone';
                   }}</span>
                 }
               </span>
-              <pk-icon name="chevron-right" size="14" />
+              <pk-icon name="chevron-right" size="16" />
               <span class="channel-meta row-detail">
                 @if (provider.store.status()?.binding) {
                   {{
@@ -75,7 +75,7 @@ import { RoomPhone } from './room-phone';
               [disabled]="provider.store.busy()"
               (click)="openDelete(provider.channel)"
             >
-              <pk-icon name="trash" size="16" />
+              <pk-icon name="trash" size="18" />
             </button>
           </div>
         } @empty {
@@ -168,7 +168,7 @@ import { RoomPhone } from './room-phone';
                 [disabled]="selected.store.busy()"
                 (click)="channels.show('choose')"
               >
-                <pk-icon name="chevron-left" size="14" />{{ 'rooms.channels.wizard.back' | transloco }}
+                <pk-icon name="chevron-left" size="16" />{{ 'rooms.channels.wizard.back' | transloco }}
               </button>
               <button
                 type="button"

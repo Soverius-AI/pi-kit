@@ -13,7 +13,7 @@
             <p>{{ 'settings.remoteAccessSection.lifetime' | transloco }}</p>
           </div>
           <span class="chip actions"
-            ><pk-icon name="lock" size="12" />{{ 'settings.remoteAccessSection.privateTailnet' | transloco }}</span
+            ><pk-icon name="lock" size="14" />{{ 'settings.remoteAccessSection.privateTailnet' | transloco }}</span
           >
         </header>
         @if (!desktop) {
@@ -186,7 +186,7 @@
                     [attr.aria-label]="step.done ? ('settings.remoteAccessSection.completed' | transloco) : null"
                   >
                     @if (step.done) {
-                      <pk-icon name="check" size="12" />
+                      <pk-icon name="check" size="14" />
                     } @else {
                       {{ $index + 1 }}
                     }

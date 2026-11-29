@@ -1,7 +1,7 @@
 // End to end: the compact composer toolbar and voice input. Run with `pnpm run e2e` (`-- --file a-composer` for just this).
 // The backend of the scratch world uses the test engine and a fixture "model" (e2e/support/env.mjs, `voiceEnv`), so nothing needs the network or the
 // real Whistle file; the browser has a fake microphone (e2e/support/fake-mic.mjs) that plays e2e/fixtures/voice/sentence.wav in a loop. What each part proves:
-//   - the toolbar: measured at four widths, idle and while pi runs; every control is 32px tall (28px inside the tools pill) and inside the well;
+//   - the toolbar: measured at four widths, idle and while pi runs; every control, the tools included, is 32px tall and inside the well;
 //   - the first use asks before it downloads, and the download is checked against its pinned hash;
 //   - a WAV through POST /api/transcribe is parsed, downmixed and resampled (the test engine says what length of 16 kHz audio it received);
 //   - the stream and live routes carry partial text; and holding ⌥Space in the composer puts the sentence in the text field, unsent.
@@ -132,7 +132,7 @@ describe('the compact composer toolbar', () => {
         `${width}: no context ring`,
       );
       for (const r of m.rows) {
-        assert.equal(r.height, r.inPill ? 28 : 32, `${width}: ${r.name} is ${r.height}px tall`);
+        assert.equal(r.height, 32, `${width}: ${r.name} is ${r.height}px tall`);
         assert.ok(
           r.left >= m.well.left - 0.5 && r.right <= m.well.right + 0.5,
           `${width}: ${r.name} (${r.left}-${r.right}) leaves the well (${m.well.left}-${m.well.right})`,
@@ -162,7 +162,7 @@ describe('the compact composer toolbar', () => {
         `${width}: no Stop`,
       );
       for (const r of m.rows) {
-        assert.equal(r.height, r.inPill ? 28 : 32, `${width} running: ${r.name} is ${r.height}px tall`);
+        assert.equal(r.height, 32, `${width} running: ${r.name} is ${r.height}px tall`);
         assert.ok(
           r.left >= m.well.left - 0.5 && r.right <= m.well.right + 0.5,
           `${width} running: ${r.name} leaves the well`,
@@ -183,49 +183,55 @@ describe('the compact composer toolbar', () => {
   });
 
   it('stays open on a phone while its model picker or tools menu is open', async () => {
-    const { page, h } = app;
-    await h.newThread();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await h.settle(300);
-    const chip = page.getByTestId('model-chip');
-    const prompt = page.getByLabel('Message to pi');
-    await page.mouse.click(195, 200);
-    await h.settle(200);
-    assert.equal(await chip.isVisible(), false, 'an idle, empty composer is one row');
-    await prompt.click();
-    await chip.waitFor();
-    await chip.click();
-    const picker = page.getByTestId('model-picker');
-    await picker.waitFor();
-    await h.settle(300);
-    assert.ok(await picker.isVisible(), 'the model picker closed as the composer collapsed');
-    assert.ok(await chip.isVisible(), 'the composer collapsed under the open model picker');
-    await page.keyboard.press('Escape');
-    await picker.waitFor({ state: 'detached' });
-    await prompt.click();
-    const tools = page.locator('.pk-tools copilot-chat-tools-menu button').first();
-    const box = await tools.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    assert.equal(
-      await page.evaluate(() => document.activeElement?.tagName),
-      'TEXTAREA',
-      'pressing a composer button takes the focus from the prompt, which collapses it on iOS',
-    );
-    await page.mouse.up();
-    await page.getByRole('menu').first().waitFor();
-    await h.settle(300);
-    assert.equal(await tools.getAttribute('aria-expanded'), 'true');
-    assert.ok(await chip.isVisible(), 'the composer collapsed under the open tools menu');
-    await page.keyboard.press('Escape');
-    await page.setViewportSize({ width: 1440, height: 900 });
-  });
-
-  it('on a touch screen, opens the model picker with the focus in it so the keyboard closes, and fits the picker on screen', async () => {
-    const phone = await openApp({ viewport: VIEWPORTS.phone, touch: true });
+    const phone = await openApp({ viewport: { width: 1440, height: 900 }, touch: true });
     try {
       const { page, h } = phone;
       await h.newThread();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await h.settle(300);
+      const chip = page.getByTestId('model-chip');
+      const prompt = page.getByLabel('Message to pi');
+      await page.mouse.click(195, 200);
+      await h.settle(200);
+      assert.equal(await chip.isVisible(), false, 'an idle, empty composer is one row');
+      await prompt.click();
+      await chip.waitFor();
+      await chip.click();
+      const picker = page.getByTestId('model-picker');
+      await picker.waitFor();
+      await h.settle(300);
+      assert.ok(await picker.isVisible(), 'the model picker closed as the composer collapsed');
+      assert.ok(await chip.isVisible(), 'the composer collapsed under the open model picker');
+      await page.keyboard.press('Escape');
+      await picker.waitFor({ state: 'detached' });
+      await prompt.click();
+      const tools = page.locator('.pk-tools copilot-chat-tools-menu button').first();
+      const box = await tools.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.tagName),
+        'TEXTAREA',
+        'pressing a composer button takes the focus from the prompt, which collapses it on iOS',
+      );
+      await page.mouse.up();
+      await page.getByRole('menu').first().waitFor();
+      await h.settle(300);
+      assert.equal(await tools.getAttribute('aria-expanded'), 'true');
+      assert.ok(await chip.isVisible(), 'the composer collapsed under the open tools menu');
+      await page.keyboard.press('Escape');
+    } finally {
+      await phone.close();
+    }
+  });
+
+  it('on a touch screen, opens the model picker with the focus in it so the keyboard closes, and fits the picker on screen', async () => {
+    const phone = await openApp({ viewport: { width: 1440, height: 900 }, touch: true });
+    try {
+      const { page, h } = phone;
+      await h.newThread();
+      await page.setViewportSize(VIEWPORTS.phone);
+      await h.settle(300);
       await page.getByLabel('Message to pi').click();
       await page.getByTestId('model-chip').click();
       const picker = page.getByTestId('model-picker');

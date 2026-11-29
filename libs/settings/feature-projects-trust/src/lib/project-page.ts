@@ -1,16 +1,8 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  afterNextRender,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
-import type { CarryChanges, RemoveFolder, StartMode } from '@pi-kit/protocol';
-import { PkIcon, PkTip } from '@pi-kit/design-system';
+import { Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
+import type { CarryChanges, RemoveFolder } from '@pi-kit/protocol';
+import { PkIcon, PkSegmented, PkTip, type PkSegmentOption } from '@pi-kit/design-system';
 import { ProjectPageStore, SettingsStore } from '@pi-kit/settings/data';
 import {
   carryOptions,
@@ -37,8 +29,7 @@ const SLIDE_OUT_MS = 150;
  */
 @Component({
   selector: 'pk-project-page',
-  imports: [OpenWorktrees, PkTip, SetupScripts, TranslocoPipe, PkIcon, SessionImports],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [OpenWorktrees, PkTip, SetupScripts, TranslocoPipe, PkIcon, PkSegmented, SessionImports],
   template: `
     @if (page.workspace(); as workspace) {
       <div
@@ -134,18 +125,13 @@ const SLIDE_OUT_MS = 150;
                   </div>
                 </div>
                 <div class="ctl ctl-w">
-                  <div class="pk-seg" role="radiogroup" aria-labelledby="lbl-project-start" data-testid="project-start">
-                    @for (option of startOptions; track option.value) {
-                      <input
-                        type="radio"
-                        name="project-start"
-                        [attr.aria-label]="option.label"
-                        [attr.data-testid]="'project-start-' + option.value"
-                        [checked]="wt.start === option.value"
-                        (change)="page.save({ start: option.value })"
-                      />
-                    }
-                  </div>
+                  <pk-segmented
+                    labelledBy="lbl-project-start"
+                    data-testid="project-start"
+                    [options]="startSegments"
+                    [value]="wt.start"
+                    (valueChange)="saveStart($event)"
+                  />
                 </div>
               </div>
               <div class="row">
@@ -437,9 +423,15 @@ export class ProjectPage {
   protected readonly store = inject(SettingsStore);
   protected readonly page = inject(ProjectPageStore);
 
-  protected get startOptions(): { value: StartMode; label: string }[] {
-    return startOptions(this.i18n.t);
+  protected get startSegments(): PkSegmentOption[] {
+    return startOptions(this.i18n.t).map((option) => ({ ...option, testId: `project-start-${option.value}` }));
   }
+
+  protected saveStart(value: string | undefined): void {
+    const option = startOptions(this.i18n.t).find((item) => item.value === value);
+    if (option) void this.page.save({ start: option.value });
+  }
+
   protected get carryOptions(): { value: CarryChanges; label: string }[] {
     return carryOptions(this.i18n.t);
   }

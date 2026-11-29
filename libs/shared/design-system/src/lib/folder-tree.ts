@@ -1,6 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   ElementRef,
@@ -31,7 +30,6 @@ interface FolderRow {
 @Component({
   selector: 'pk-folder-tree',
   imports: [NgTemplateOutlet, PkFileIcon, PkIcon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="tree" role="tree" [attr.aria-label]="label()" [attr.aria-disabled]="disabled()">
       <ng-container *ngTemplateOutlet="level; context: { $implicit: visible(folders()) }" />
@@ -57,7 +55,7 @@ interface FolderRow {
           (dblclick)="navigate(folder.path); $event.stopPropagation()"
         >
           <div class="pk-node">
-            <pk-icon class="tw" name="chevron-right" size="14" [class.open]="open" />
+            <pk-icon class="tw" name="chevron-right" size="16" [class.open]="open" />
             <pk-file-icon [kind]="open ? 'folder-open' : 'folder'" />
             <span class="nm" [title]="folder.path">{{ folder.name }}</span>
           </div>

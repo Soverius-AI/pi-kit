@@ -35,10 +35,60 @@ export function tileHue(name: string): TileHue {
   return TILE_HUES[hash(name.trim().toLowerCase()) % TILE_HUES.length];
 }
 
-/** The tile's letter: the first letter or digit of the name, upper case; a dot when the name has neither. */
+/** The tile's letters: the initials of the name's first two words, upper case; for a one-word name its first two characters, the second lower case; a dot when the name has no letter or digit. */
 export function tileLetter(name: string): string {
-  const match = /[\p{L}\p{N}]/u.exec(name);
-  return match ? match[0].toUpperCase() : '•';
+  const [first, second] = (name.match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => [...word]);
+  if (!first) return '•';
+  if (second) return `${first[0] ?? ''}${second[0] ?? ''}`.toUpperCase();
+  return (first[0] ?? '').toUpperCase() + (first[1] ?? '').toLowerCase();
+}
+
+/** Tile letters that tell projects apart: a name keeps its own letters when no other name shares them; of the names that do, the one with the fewest words (then the first by name) keeps them, and each other takes its first letter with the initial of a later word, else a later consonant, else any later letter, whichever is still free. */
+export class TileLetters {
+  static distinct(names: readonly string[]): ReadonlyMap<string, string> {
+    const unique = [...new Set(names)].sort(
+      (a, b) => TileLetters.words(a).length - TileLetters.words(b).length || a.localeCompare(b),
+    );
+    const own = new Map(unique.map((name) => [name, tileLetter(name)]));
+    const shared = new Map<string, number>();
+    for (const letters of own.values()) shared.set(letters.toUpperCase(), (shared.get(letters.toUpperCase()) ?? 0) + 1);
+    const result = new Map<string, string>();
+    const taken = new Set<string>();
+    for (const name of unique) {
+      const letters = own.get(name) ?? '•';
+      if (shared.get(letters.toUpperCase()) === 1) {
+        result.set(name, letters);
+        taken.add(letters.toUpperCase());
+      }
+    }
+    for (const name of unique) {
+      if (result.has(name)) continue;
+      const letters = own.get(name) ?? '•';
+      const pick = [letters, ...TileLetters.alternatives(name)].find((option) => !taken.has(option.toUpperCase()));
+      result.set(name, pick ?? letters);
+      taken.add((pick ?? letters).toUpperCase());
+    }
+    return result;
+  }
+
+  private static words(name: string): string[][] {
+    return (name.match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => [...word]);
+  }
+
+  private static alternatives(name: string): string[] {
+    const words = TileLetters.words(name);
+    const lead = (words[0]?.[0] ?? '').toUpperCase();
+    if (!lead) return [];
+    const single = words.length === 1;
+    const later = single ? (words[0] ?? []).slice(1) : words.slice(1).flat();
+    const vowel = (char: string) => /[aeiouy]/i.test(char.normalize('NFD')[0] ?? '');
+    const seconds = [
+      ...words.slice(2).map((word) => word[0] ?? ''),
+      ...later.filter((char) => !vowel(char)),
+      ...later.filter((char) => vowel(char)),
+    ];
+    return seconds.filter(Boolean).map((char) => lead + (single ? char.toLowerCase() : char.toUpperCase()));
+  }
 }
 
 // ---- the summary line

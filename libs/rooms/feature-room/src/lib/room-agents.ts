@@ -50,7 +50,7 @@ import { RoomAgentEditor, type RoomAgentSelection } from './room-agent-editor';
           /><span class="min-w-0"
             ><strong>{{ member.role }}</strong
             ><small [class.text-warning]="!available(member)">{{ targetName(member) }}</small></span
-          ><pk-icon name="chevron-right" size="12" />
+          ><pk-icon name="chevron-right" size="14" />
         </button>
       }
       @if (store.error(); as error) {

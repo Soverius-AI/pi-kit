@@ -167,7 +167,11 @@ describe('a thread without an outcome', () => {
     const toggle = app.page.getByTestId('source-outcome');
     await toggle.waitFor();
     assert.equal(await toggle.isDisabled(), true);
-    assert.match(await toggle.getAttribute('title'), /no outcome yet/);
+    await toggle.locator('..').hover();
+    await app.page
+      .getByRole('tooltip')
+      .filter({ hasText: /no outcome yet/ })
+      .waitFor();
     await app.h.closePanel();
   });
 });

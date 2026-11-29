@@ -54,7 +54,7 @@
                 target="_blank"
                 rel="noopener noreferrer"
                 class="source-link"
-                >{{ skill.source }}<pk-icon name="arrow-right" size="12"
+                >{{ skill.source }}<pk-icon name="arrow-right" size="14"
               /></a>
             </div>
             <span class="install-count">{{
@@ -106,7 +106,7 @@
                   <dt>{{ 'settings.skillManagement.revision' | transloco }}</dt>
                   <dd>
                     <a [href]="sourceUrl()" class="source-link mono" target="_blank" rel="noopener noreferrer"
-                      >{{ d.commit.slice(0, 8) }}<pk-icon name="arrow-right" size="12"
+                      >{{ d.commit.slice(0, 8) }}<pk-icon name="arrow-right" size="14"
                     /></a>
                   </dd>
                 </div>
@@ -126,7 +126,7 @@
             <details class="content-preview" data-testid="skill-content-preview">
               <summary>
                 <pk-icon name="file-markdown" />{{ 'settings.skillManagement.readInstructions' | transloco
-                }}<pk-icon name="chevron-down" size="14" />
+                }}<pk-icon name="chevron-down" size="16" />
               </summary>
               <pre tabindex="0" [attr.aria-label]="'settings.skillManagement.readInstructions' | transloco">{{
                 d.content
@@ -137,7 +137,7 @@
                 <summary>
                   <pk-icon name="code" />{{ 'settings.skillManagement.bundledScripts' | transloco
                   }}<span class="chip off">{{ d.scripts.length }}</span
-                  ><pk-icon name="chevron-down" size="14" />
+                  ><pk-icon name="chevron-down" size="16" />
                 </summary>
                 <ul class="script-list">
                   @for (script of d.scripts; track script) {
@@ -147,7 +147,7 @@
               </details>
             }
             @for (warning of d.warnings; track $index) {
-              <p class="hint preview-warning"><pk-icon name="alert-circle" size="14" />{{ warning }}</p>
+              <p class="hint preview-warning"><pk-icon name="alert-circle" size="16" />{{ warning }}</p>
             }
 
             <section class="destination" aria-labelledby="skill-destination-title">
@@ -188,11 +188,11 @@
                 </button>
               </div>
               <div class="destination-path">
-                <pk-icon name="folder" size="14" /><code>{{ destination() }}</code>
+                <pk-icon name="folder" size="16" /><code>{{ destination() }}</code>
               </div>
             </section>
             <div class="safety-note">
-              <pk-icon name="alert-circle" size="16" />
+              <pk-icon name="alert-circle" size="18" />
               <div>
                 <p>{{ 'settings.skillManagement.reviewWarning' | transloco }}</p>
                 <p class="hint">{{ 'settings.skillManagement.installBehavior' | transloco }}</p>
@@ -283,7 +283,7 @@
     <div class="foot skill-footer">
       @if (selected()) {
         <button type="button" class="btn btn-sm btn-ghost" [disabled]="installing()" (click)="back()">
-          <pk-icon name="back" size="15" />{{ 'settings.skillManagement.back' | transloco }}
+          <pk-icon name="back" size="16" />{{ 'settings.skillManagement.back' | transloco }}
         </button>
         <span class="footer-spacer"></span>
         <button type="button" class="btn btn-sm" [disabled]="installing()" (click)="close()">
@@ -303,7 +303,7 @@
         </button>
       } @else {
         <p class="catalog-note">
-          <pk-icon name="globe" size="14" /><span
+          <pk-icon name="globe" size="16" /><span
             >{{ 'settings.skillManagement.disclosureShort' | transloco }}
             <a href="https://skills.sh" target="_blank" rel="noopener noreferrer">{{
               'settings.skillManagement.catalog' | transloco

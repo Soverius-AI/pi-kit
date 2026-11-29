@@ -198,7 +198,7 @@ const keyOf = (m: Pick<SettingsModel, 'provider' | 'id'>): string => `${m.provid
                             [attr.aria-label]="'Remove ' + row.pattern + ' from the pinned models'"
                             (click)="remove(i)"
                           >
-                            ✕
+                            <pk-icon name="close" size="16" />
                           </button>
                         </div>
                       </div>

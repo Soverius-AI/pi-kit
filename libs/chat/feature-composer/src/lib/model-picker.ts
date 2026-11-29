@@ -3,7 +3,6 @@ import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkConnectedOverlay, CdkOverlayOrigin, type ConnectedPosition } from '@angular/cdk/overlay';
 import {
-  ChangeDetectionStrategy,
   Component,
   ElementRef,
   NgZone,
@@ -39,7 +38,6 @@ import type { ModelInfo } from '@pi-kit/protocol';
     TranslocoPipe,
     PkIcon,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class]': 'placement() === "composer" ? "contents" : "relative block"',
     '(document:click)': 'onDocumentClick($event)',
@@ -121,7 +119,7 @@ import type { ModelInfo } from '@pi-kit/protocol';
       >
         <pk-flask [level]="selectedEffort()" />
         <span class="effort-value">{{ 'common.effortValue.' + selectedEffort() | transloco }}</span>
-        <pk-icon name="chevron-down" size="12" />
+        <pk-icon name="chevron-down" size="14" />
       </button>
       <ng-template
         cdkConnectedOverlay

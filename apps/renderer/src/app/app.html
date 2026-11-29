@@ -27,7 +27,7 @@
         class="btn btn-ghost btn-sm btn-square pk-only-sm"
         [title]="'shell.app.threads' | transloco"
         [attr.aria-label]="'shell.app.threads' | transloco"
-        ><pk-icon name="sidebar" size="16"
+        ><pk-icon name="sidebar" size="18"
       /></label>
       <!-- The wide window's sidebar switch (⌘B); below 1024px ☰ above opens the drawer instead. -->
       <button
@@ -39,7 +39,7 @@
         [title]="sidebarLabel()"
         (click)="shell.toggleSidebar()"
       >
-        <pk-icon name="sidebar" size="16" />
+        <pk-icon name="sidebar" size="18" />
       </button>
       @if (review.mode() === 'review' && !threads.selected()?.learning) {
         <button type="button" class="btn btn-ghost btn-sm" (click)="review.exit()">

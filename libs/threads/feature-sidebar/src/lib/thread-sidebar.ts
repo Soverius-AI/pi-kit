@@ -37,7 +37,16 @@ import {
   UiStore,
   ViewPrefs,
 } from '@pi-kit/data-access';
-import { PkEmptyState, PkIcon, PkOutcomeBadge, PkRunRing, PkTip, PkViewportMenu } from '@pi-kit/design-system';
+import {
+  PkEmptyState,
+  PkIcon,
+  PkOutcomeBadge,
+  PkRunRing,
+  PkSegmented,
+  PkTip,
+  PkViewportMenu,
+  type PkSegmentOption,
+} from '@pi-kit/design-system';
 import type { ProjectRef, Room, RoomDirectoryEntry, ThreadSuggestion, ThreadSummary } from '@pi-kit/protocol';
 import { OpenRoomStore, RoomsStore } from '@pi-kit/rooms/api';
 import { ConnectorsStore } from '@pi-kit/settings/api';
@@ -79,6 +88,7 @@ import {
   threadLabel,
   tileHue,
   tileLetter,
+  TileLetters,
 } from '@pi-kit/threads/util';
 import { formatCombo } from '@pi-kit/ui';
 import { UpdateStore } from '@pi-kit/update/api';
@@ -124,6 +134,7 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
     PkEmptyState,
     PkOutcomeBadge,
     PkRunRing,
+    PkSegmented,
     PkTip,
     PkViewportMenu,
     StartRoomDialog,
@@ -323,6 +334,32 @@ export class ThreadSidebar {
   protected readonly openRoom = inject(OpenRoomStore);
   protected readonly showModeSwitch = computed(() => this.rooms.enabled());
   protected readonly roomsMode = computed(() => this.showModeSwitch() && this.prefs.sidebarMode() === 'rooms');
+  protected readonly modeSegments = computed<PkSegmentOption[]>(() => {
+    const roomsWait = !this.roomsMode() && this.rooms.waiting() > 0;
+    const threadsWait = this.roomsMode() && this.needs().total > 0;
+    return [
+      {
+        value: 'rooms',
+        label: this.i18n.t('threads.threadSidebar.rooms'),
+        icon: 'room',
+        tip: this.i18n.t('threads.threadSidebar.rooms'),
+        ariaLabel: this.i18n.t(roomsWait ? 'threads.threadSidebar.roomsSomethingWaits' : 'threads.threadSidebar.rooms'),
+        attention: roomsWait,
+        testId: 'mode-rooms',
+      },
+      {
+        value: 'threads',
+        label: this.i18n.t('threads.threadSidebar.threads'),
+        icon: 'code',
+        tip: this.i18n.t('threads.threadSidebar.threads'),
+        ariaLabel: this.i18n.t(
+          threadsWait ? 'threads.threadSidebar.threadsSomethingWaits' : 'threads.threadSidebar.threads',
+        ),
+        attention: threadsWait,
+        testId: 'mode-threads',
+      },
+    ];
+  });
   protected readonly listViews = computed<ProjectView[]>(() => (this.roomsMode() ? [] : this.views()));
   protected readonly quickProject = computed<Project | undefined>(() =>
     this.roomsMode() ? undefined : this.current(),
@@ -356,13 +393,25 @@ export class ThreadSidebar {
         cwd: p.workspace.cwd,
         name: p.workspace.name,
         hue: tileHue(p.workspace.name),
-        letter: tileLetter(p.workspace.name),
+        letter: this.letter(p.workspace.name),
         dot: waiting > 0 ? 'wait' : running > 0 ? 'run' : undefined,
         current: p.workspace.cwd === cwd,
         tip: bits.length > 0 ? `${p.workspace.name} · ${bits.join(', ')}` : p.workspace.name,
       };
     });
   });
+
+  protected readonly railLimit = 6;
+
+  protected readonly railShown = computed<RailTile[]>(() => {
+    const tiles = this.rail();
+    if (tiles.length <= this.railLimit) return tiles;
+    const keep = new Set(tiles.slice(0, this.railLimit).map((tile) => tile.cwd));
+    for (const tile of tiles) if (tile.current || tile.dot) keep.add(tile.cwd);
+    return tiles.filter((tile) => keep.has(tile.cwd));
+  });
+
+  protected readonly railMore = computed(() => this.rail().length - this.railShown().length);
 
   protected readonly roomRail = computed(() =>
     this.shownRooms().map((entry) => {
@@ -396,6 +445,17 @@ export class ThreadSidebar {
         return this.i18n.t('threads.threadSidebar.connectingToBackend');
     }
   });
+  protected readonly backendShort = computed(() => {
+    if (this.store.error()) return this.store.error();
+    switch (this.health.state()) {
+      case 'ok':
+        return this.i18n.t('threads.threadSidebar.connected');
+      case 'error':
+        return this.i18n.t('threads.threadSidebar.unreachable');
+      default:
+        return this.i18n.t('threads.threadSidebar.connecting');
+    }
+  });
   protected readonly dotClass = computed(() => {
     if (this.store.error()) return 'bg-error';
     switch (this.health.state()) {
@@ -411,7 +471,10 @@ export class ThreadSidebar {
   protected readonly label = threadLabel.bind(undefined, this.i18n.t);
   protected readonly level = (pct: number | null) => contextLevel(pct, this.contextPolicy);
   protected readonly hue = tileHue;
-  protected readonly letter = tileLetter;
+  private readonly projectLetters = computed(() =>
+    TileLetters.distinct(this.store.workspaces().map((workspace) => workspace.name)),
+  );
+  protected readonly letter = (name: string) => this.projectLetters().get(name) ?? tileLetter(name);
   protected readonly summaryOf = summaryLine.bind(undefined, this.i18n.t);
 
   /** A shortcut as the keybindings have it, for a tooltip: "⌘⇧N". */

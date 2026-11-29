@@ -69,7 +69,7 @@ describe('threads and streaming', () => {
     const { page, h } = app;
     await h.newThread();
     await page.getByLabel('Message to pi').waitFor();
-    // The empty thread has the new-thread page with the Where row above the message.
+    // The empty thread has the new-thread page with the Where row above the message well.
     assert.match(await page.locator('pk-transcript').innerText(), /What are we doing in project\?/);
     await page.getByTestId('where-row').waitFor();
   });

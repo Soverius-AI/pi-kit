@@ -136,7 +136,7 @@ const serverActions = (translate: Translate): Record<string, string> => ({
                   data-testid="add-server"
                   (click)="mcp.openWizard()"
                 >
-                  <pk-icon name="plus" size="16" />
+                  <pk-icon name="plus" size="18" />
                 </button>
               </header>
 
@@ -510,7 +510,7 @@ const serverActions = (translate: Translate): Record<string, string> => ({
                       [attr.data-testid]="'reveal-' + file.scope"
                       (click)="mcp.openFile(file.scope, 'reveal')"
                     >
-                      <pk-icon name="folder" size="16" />
+                      <pk-icon name="folder" size="18" />
                     </button>
                   </div>
                 </div>

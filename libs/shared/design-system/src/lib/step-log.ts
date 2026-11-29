@@ -114,9 +114,9 @@ export interface PkStep {
     @for (step of steps(); track step.id) {
       <details role="listitem" data-testid="step" [attr.data-state]="step.state" [open]="step.state === 'failed'">
         <summary>
-          <pk-icon class="caret" name="chevron-right-small" size="12" />
+          <pk-icon class="caret" name="chevron-right-small" size="14" />
           <pk-run-status [state]="step.state" [label]="step.stateLabel" />
-          <pk-icon class="kind" [name]="step.icon" size="14" />
+          <pk-icon class="kind" [name]="step.icon" size="16" />
           <span class="name font-mono">{{ step.name }}</span>
           <span class="tag">{{ step.tag }}</span>
           <span class="detail">{{ step.detail }}</span>

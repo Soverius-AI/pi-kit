@@ -1,5 +1,19 @@
 # Theme fonts
 
+## Inter
+
+The standard themes use Inter 4.1 for UI and prose. The unmodified variable WOFF2
+files `web/InterVariable.woff2` and `web/InterVariable-Italic.woff2` from the
+official release archive are bundled as `inter-variable.woff2` and
+`inter-variable-italic.woff2`:
+
+- https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+
+Inter is distributed under the SIL Open Font License 1.1; `Inter-OFL.txt` is the
+`LICENSE.txt` from the same archive.
+
+## CopilotKit-inspired skin
+
 The CopilotKit-inspired theme uses Plus Jakarta Sans (UI/prose, weights 200–800)
 and Spline Sans Mono (code, weights 400–700). Both are bundled locally so this
 theme does not require a network connection. The standard themes retain their fonts.

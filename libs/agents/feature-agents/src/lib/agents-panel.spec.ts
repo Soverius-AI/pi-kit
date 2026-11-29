@@ -94,13 +94,14 @@ describe('AgentsPanel', () => {
     expect(history).toHaveLength(1);
     expect(history[0].querySelector('[data-testid="agent-state"]')?.getAttribute('aria-label')).toBe('done');
     expect(history[0].querySelector('[data-testid="agent-state"]')?.classList.contains('ok')).toBe(true);
-    expect(history[0].querySelector('[data-testid="agent-runtime"]')?.textContent?.trim()).toBe('pi-durable');
     expect(history[0].querySelector('[data-testid="agent-report"]')?.textContent).toContain('Reviewed src/.');
-    // A History card is folded: its numbers show once it is opened.
-    expect(history[0].querySelector('[data-testid="agent-cost"]')).toBeNull();
+    expect(history[0].querySelector('[data-testid="agent-cost"]')?.textContent).toMatch(/0\.01/);
+    // A History row is folded: its tags, turns and tokens show once it is opened.
+    expect(history[0].querySelector('[data-testid="agent-turns"]')).toBeNull();
     (history[0].querySelector('.fold') as HTMLButtonElement).click();
     await fixture.whenStable();
-    expect(history[0].querySelector('[data-testid="agent-cost"]')?.textContent).toMatch(/0\.01/);
+    expect(history[0].querySelector('[data-testid="agent-turns"]')).not.toBeNull();
+    expect(history[0].querySelector('[data-testid="agent-report"]')?.textContent).toContain('Reviewed src/.');
     expect(active[0].querySelector('[data-testid="agent-tokens"]')?.textContent).toContain('1.2k in');
     expect(active[0].querySelector('[data-testid="agent-took"]')?.textContent).toMatch(/\d+s|\d+m/);
     (active[0].querySelector('[data-testid="agent-open"]') as HTMLButtonElement).click();

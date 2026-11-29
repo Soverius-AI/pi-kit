@@ -182,7 +182,7 @@ import { toDataURL } from 'qrcode';
                   [pkTip]="'rooms.phone.appUrlHint' | transloco"
                   (click)="appUrlHelp.update((open) => !open)"
                 >
-                  <pk-icon name="help-circle" size="15" />
+                  <pk-icon name="help-circle" size="16" />
                 </button>
               </div>
               <input [id]="appUrlInputId" type="url" [formField]="linkFields.appUrl" data-testid="room-phone-app-url" />

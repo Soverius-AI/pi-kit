@@ -1,6 +1,7 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, effect, inject, signal, viewChild } from '@angular/core';
+import { PkIcon, PkSegmented } from '@pi-kit/design-system';
 import { PkContextMenu, type PkMenuItem } from '@pi-kit/ui';
 import { type GraphActionEvent, PkSessionGraph } from '@pi-kit/session-tree/ui';
 import type { ContextKind, SessionContext, TreeRow } from '@pi-kit/protocol';
@@ -17,8 +18,7 @@ import { GraphStore } from '@pi-kit/session-tree/data';
  */
 @Component({
   selector: 'pk-session-panel',
-  imports: [PkSessionGraph, PkContextMenu, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PkSessionGraph, PkContextMenu, PkIcon, PkSegmented, TranslocoPipe],
   host: { class: 'pk-panel', '[attr.aria-label]': "i18n.t('session-tree.sessionPanel.session')" },
   template: `
     <div class="pk-bar">
@@ -26,26 +26,21 @@ import { GraphStore } from '@pi-kit/session-tree/data';
       @if (state.tree()) {
         <span class="muted t-sm truncate">{{ state.summary() }}</span>
       }
-      <div
-        class="pk-seg pk-seg-xs ml-auto"
-        role="group"
-        [attr.aria-label]="'session-tree.sessionPanel.view' | transloco"
-      >
-        <button type="button" [attr.aria-pressed]="state.view() === 'turns'" (click)="state.setView('turns')">
-          {{ 'session-tree.sessionPanel.turns' | transloco }}
-        </button>
-        <button type="button" [attr.aria-pressed]="state.view() === 'entries'" (click)="state.setView('entries')">
-          {{ 'session-tree.sessionPanel.entries' | transloco }}
-        </button>
-        <button
-          type="button"
-          data-testid="view-context"
-          [attr.aria-pressed]="state.view() === 'context'"
-          (click)="state.setView('context')"
-        >
-          {{ 'session-tree.sessionPanel.context' | transloco }}
-        </button>
-      </div>
+      <pk-segmented
+        class="ml-auto"
+        size="xs"
+        toggle
+        [label]="'session-tree.sessionPanel.view' | transloco"
+        [options]="[
+          { value: 'turns', label: 'session-tree.sessionPanel.turns' | transloco },
+          { value: 'entries', label: 'session-tree.sessionPanel.entries' | transloco },
+          { value: 'context', label: 'session-tree.sessionPanel.context' | transloco, testId: 'view-context' },
+        ]"
+        [value]="state.view()"
+        (valueChange)="
+          $event === 'turns' || $event === 'entries' || $event === 'context' ? state.setView($event) : null
+        "
+      />
       <button
         type="button"
         class="btn btn-ghost btn-xs btn-square"
@@ -53,7 +48,7 @@ import { GraphStore } from '@pi-kit/session-tree/data';
         [attr.aria-label]="'session-tree.sessionPanel.closeTheSessionPanel' | transloco"
         (click)="bus.closePanel()"
       >
-        ✕
+        <pk-icon name="close" size="16" />
       </button>
     </div>
 
