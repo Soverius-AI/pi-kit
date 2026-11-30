@@ -49,6 +49,17 @@ function contrast(a: string, b: string): number {
 }
 
 describe('Omarchy skin safety', () => {
+  it('keeps the main sheet transparent while the pixel backdrop is mounted', () => {
+    const layout = postcss.parse(source('../../layout.css'));
+    let background: string | undefined;
+    layout.walkRules('.pk-shell.pk-has-pixel-field > .pk-main', (rule) => {
+      rule.walkDecls('background', (declaration) => {
+        background = declaration.value;
+      });
+    });
+    expect(background).toBe('transparent');
+  });
+
   it('pins the approved Last Horizon palette and mono-first font tokens', () => {
     const values: Record<string, string> = {};
     skin.walkRules((rule) => {

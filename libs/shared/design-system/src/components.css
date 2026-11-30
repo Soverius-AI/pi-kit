@@ -5008,14 +5008,15 @@ html[data-tool-output='collapsed'] .pk-out pre {
 .pk-well copilot-chat-input,
 .pk-well .copilotKitInput {
   display: block;
-}
-/* The well owns the frame; CopilotKit's default input shadow otherwise adds a
-   second, square gray outline (especially visible in light mode). */
-.pk-well .copilotKitInput {
-  box-shadow: none;
-  border: 0;
   border-radius: inherit;
-  background: transparent;
+}
+/* The well owns the frame. CopilotKit injects unlayered component styles, so
+   these overrides must win over them to avoid a second, square input outline. */
+.pk-well .copilotKitInput {
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: inherit !important;
+  background: transparent !important;
 }
 .pk-well pk-composer-field {
   display: block;
@@ -7736,8 +7737,9 @@ pk-queue-bar:has(.pk-queue) + .pk-well {
    The page replaces the transcript of a thread that has no message; the row sits directly above the well. One grid for both modes: switching the mode changes
    the values in the three slots (branch, from, setup), never the layout. The menus open upwards: the composer is at the bottom of the window. */
 .pk-start {
-  width: min(var(--pk-measure), calc(100% - 2 * var(--pk-gutter)));
-  margin: 0 auto 8px;
+  width: calc(100% - 2 * var(--pk-gutter));
+  max-width: var(--pk-measure);
+  margin: 10vh auto 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -8444,18 +8446,6 @@ pk-terminal-panel.pk-panel .pk-bar {
     0 0 0 1px var(--pk-hair),
     var(--pk-shadow);
 }
-.pk-chat div:has(> div > .cpk\:max-w-3xl .pk-start) {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-.pk-chat div:has(> .cpk\:max-w-3xl .pk-start) {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
 @media (min-width: 768px) {
   .pk-well textarea {
     min-height: 68px;

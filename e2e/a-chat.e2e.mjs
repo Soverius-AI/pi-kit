@@ -27,12 +27,42 @@ const composerIs = async (page, value) => {
 };
 
 describe('the chat view is CopilotKit with pi-kit slots', () => {
+  it('fills the chat column at wide and narrow viewport sizes', async () => {
+    const { page, h } = app;
+    const originalViewport = page.viewportSize();
+    await h.newThread();
+    try {
+      for (const width of [2000, 1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForFunction(() => {
+          const composer = document.querySelector('.pk-chat .pk-composer > .pk-measure');
+          if (!composer) return false;
+          const parent = composer.parentElement;
+          const gutter = parseFloat(getComputedStyle(parent).getPropertyValue('--pk-gutter'));
+          return Math.abs(composer.getBoundingClientRect().width - (parent.clientWidth - 2 * gutter)) < 2;
+        });
+        const limits = await page.evaluate(() => {
+          const selectors = ['.pk-chat .pk-composer > .pk-measure', '.pk-start'];
+          return selectors.map((selector) => getComputedStyle(document.querySelector(selector)).maxWidth);
+        });
+        assert.deepEqual(limits, ['none', 'none'], `no reading-column cap at ${width}px`);
+      }
+    } finally {
+      await page.setViewportSize(originalViewport);
+    }
+  });
+
   it('draws the page, the message list and the input with CopilotKit components', async () => {
     const { page, h } = app;
     await h.newThread();
     for (const tag of ['copilot-chat-view', 'copilot-chat-input', 'copilot-chat-attachment-queue']) {
       assert.equal(await page.locator(tag).count(), 1, tag);
     }
+    const inputFrame = await page.locator('.pk-well .copilotKitInput').evaluate((input) => {
+      const style = getComputedStyle(input);
+      return { shadow: style.boxShadow, radius: style.borderRadius, border: style.borderTopWidth };
+    });
+    assert.deepEqual(inputFrame, { shadow: 'none', radius: '16px', border: '0px' }, 'only the well draws a frame');
     // The transcript is virtual: one `copilot-chat-message-view` per row on screen, so a thread without a message has none.
     assert.equal(
       await page.locator('pk-transcript copilot-chat-message-view').count(),

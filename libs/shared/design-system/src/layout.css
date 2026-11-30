@@ -81,6 +81,10 @@
   margin: var(--pk-inset) var(--pk-inset) 0 0;
   border-radius: var(--pk-radius-sheet);
 }
+/* The decorative canvas sits behind main; an opaque sheet would hide it. */
+.pk-shell.pk-has-pixel-field > .pk-main {
+  background: transparent;
+}
 .pk-panel {
   grid-area: panel;
   margin: var(--pk-inset) var(--pk-inset) 0 0;

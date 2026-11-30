@@ -171,8 +171,8 @@
 :root {
   --pk-font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --pk-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  /* Chat, composer and rooms sit in one centred reading column; --pk-gutter supplies the inset when the window is narrower. */
-  --pk-measure: 760px;
+  /* Chat, composer and rooms fill their column; --pk-gutter supplies the fixed horizontal inset. */
+  --pk-measure: none;
   --pk-threads: 320px;
   --pk-rail: 48px;
   --pk-panel: 400px;
