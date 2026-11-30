@@ -61,6 +61,7 @@ before(async () => {
       PI_KIT_LEARN_PACKAGE: 'off',
       PI_KIT_MEAT_PROXY_PACKAGE: 'off',
       PI_KIT_COMPUTER_USE_PACKAGE: 'off',
+      PI_KIT_MOBILE_DEVICES_PACKAGE: 'off',
     }),
   });
   mkdirSync(join(world.base, 'home'), { recursive: true });

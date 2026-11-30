@@ -215,5 +215,5 @@ The guided local runtime ([ADR-0030](adr/0030-guided-local-model-runtime.md)) in
 models, writes the llama-swap configuration and, since 0.8, starts and stops the llama-swap process from the app and repairs a
 configuration whose files or launchers went missing. Connectors ([ADR-0018](adr/0018-connectors.md)) are MCP servers with a sign-in
 flow; they are written into pi's `mcp.json` with their secrets in the keychain. pi packages that ship with the app
-(`@pi-kit/learn`, `@pi-kit/meat-proxy`, `@pi-kit/computer-use`) are ordinary pi packages that talk to pi-kit over pi's event bus
+(`@pi-kit/learn`, `@pi-kit/meat-proxy`, `@pi-kit/computer-use`, `@pi-kit/mobile-devices`) are ordinary pi packages that talk to pi-kit over pi's event bus
 ([Plugins](plugins.md)).

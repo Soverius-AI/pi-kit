@@ -2,7 +2,7 @@
 
 How the code is laid out and which import is allowed where. The reasoning is [ADR-0026](adr/0026-domain-structure-and-boundaries.md); this page is what to read before
 adding a file or a library. The shared kernel and the rules are built, every domain (`threads`, `settings`, `onboarding`, `update`, `chat`,
-`review`, `files`, `session-tree`, `artifacts`, `terminal`, `agents`) is a set of libraries, and the renderer app holds the shell only.
+`review`, `files`, `session-tree`, `artifacts`, `terminal`, `agents`, `mobile-devices`) is a set of libraries, and the renderer app holds the shell only.
 
 ## The tree
 
@@ -48,7 +48,7 @@ libs/
                      litellm.store, local-runtime.store, local-model-catalog.store
     util/            the connectors' states, the rows of the Providers and MCP lists, the two wizards' step machines, the server form, the project rows,
                      the package rows with the Add a package steps, the control-column alignment check (pure)
-    feature-settings/ SettingsDialog (the host) and SettingsWindow (lazy): nav, search; the General, Appearance, Voice and Computer use sections; the Versions block
+    feature-settings/ SettingsDialog (the host) and SettingsWindow (lazy): nav, search; the General, Appearance, Voice, Computer use and Mobile devices sections; the Versions block
     feature-providers/ Providers (the list and its "+" Add a provider wizard, the LiteLLM connection) and Models sections
     feature-connectors/ MCP servers (the connectors merged in, its "+" Add a server wizard, the server form, the edit dialog and "Edit here", and the optional
                      Composio dialog that adds one Composio app at a time)
@@ -85,8 +85,8 @@ libs/
     util/ ui/        graph layout and tree model; the graph list (PkSessionGraph)
     feature-tree/    SessionPanel
   artifacts/       the desktop browser shared by the user and agent ([ADR-0029](adr/0029-browser-artifacts.md))
-    data/            component-scoped BrowserStore, direct generated shared/api browser operations
-    feature-artifacts/ ArtifactsPanel: address bar, navigation, expand, native viewport layout
+    data/            component-scoped BrowserStore, direct generated shared/api browser operations; ARTIFACT_VIEWS, the slot the shell fills with further views
+    feature-artifacts/ ArtifactsPanel: address bar, navigation, expand, native viewport layout, and the switch to the views of ARTIFACT_VIEWS
   terminal/         the Terminal panel: data/ (TerminalStore), feature-terminal/ (TerminalPanel); no api, nothing else reads it
   agents/          ([ADR-0033](adr/0033-durable-background-agents.md)) the background agents of a thread
     api/             `export *` of agents/data: AgentsStore
@@ -97,12 +97,18 @@ libs/
     api/             `export *` of rooms/data: RoomsStore (the start-room dialog of threads/feature-sidebar uses it, playbook picker included)
     data/            RoomsStore, OpenRoomStore (events, tasks, the playbook's stages, drafts to approve and notebook, from the room stream)
     feature-room/    RoomView: the timeline, consultants by role and machine, the stage list, the notebook and the draft cards
+  mobile-devices/  simulators and emulators in Artifacts ([ADR-0039](adr/0039-mobile-devices-through-a-downloaded-runtime.md), [Mobile devices](mobile-devices.md))
+    api/             MobileDevicesStore, for the Settings section and the shell
+    data/            MobileDevicesStore (this computer's switch and the devices of the environment in view), MobileDeviceSession (one device's stream, batched input, acknowledgements)
+    feature-view/    MobileDevicesView (the Artifacts view the shell provides through ARTIFACT_VIEWS) and MobileDeviceScreen (WebCodecs onto a canvas)
   <domain>/        api/ feature-<name>/ ui/ data/ util/ (the shape every domain library follows)
 packages/           pi packages that ship with the app (Nx projects scope:shared type:util, tested with vitest)
   pi-kit-learn/    @pi-kit/learn: /learn, the analysis prompt; talks to pi-kit through the events of doc/docs/plugins.md
   pi-kit-meat-proxy/ @pi-kit/meat-proxy: /score, the ledger, the attribution prompt and the score arithmetic; the plugin API's second consumer
   pi-computer-use/ @pi-kit/computer-use: opt-in computer use through Cua Driver (`/computer-use on`); installed into pi once like the others,
                    and uses only the one-way `pi-kit:composer` event
+  mobile-devices/  @pi-kit/mobile-devices: opt-in iOS Simulators and Android Emulators (`/mobile-devices on`); a TypeScript package built with esbuild
+                   (dist/host.js for the backend, dist/sidecar.js for the downloaded runtime), tested with Node's test runner
 tools/generators/domain-lib/   the generator below                                                                           scope:tools
 e2e/               end-to-end tests: Playwright driven by Node's test runner (`pnpm run e2e`; not an Nx project)
 ```

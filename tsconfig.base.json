@@ -18,6 +18,7 @@
       "@pi-kit/data-access": ["./libs/shared/data-access/src/index.ts"],
       "@pi-kit/protocol": ["./libs/shared/protocol/src/index.ts"],
       "@pi-kit/pi-adapter": ["./libs/shared/pi-adapter/src/index.ts"],
+      "@pi-kit/mobile-devices": ["./packages/mobile-devices/lib/host.ts"],
       "@pi-kit/sandbox": ["./packages/pi-sandbox/lib/core.ts"],
       "@pi-kit/sandbox/core": ["./packages/pi-sandbox/lib/core.ts"],
       "@pi-kit/sandbox/pi": ["./packages/pi-sandbox/lib/pi.ts"],
@@ -86,7 +87,10 @@
       "@pi-kit/agents/feature-agents": ["./libs/agents/feature-agents/src/index.ts"],
       "@pi-kit/rooms/data": ["./libs/rooms/data/src/index.ts"],
       "@pi-kit/rooms/api": ["./libs/rooms/api/src/index.ts"],
-      "@pi-kit/rooms/feature-room": ["./libs/rooms/feature-room/src/index.ts"]
+      "@pi-kit/rooms/feature-room": ["./libs/rooms/feature-room/src/index.ts"],
+      "@pi-kit/mobile-devices/data": ["./libs/mobile-devices/data/src/index.ts"],
+      "@pi-kit/mobile-devices/api": ["./libs/mobile-devices/api/src/index.ts"],
+      "@pi-kit/mobile-devices/feature-view": ["./libs/mobile-devices/feature-view/src/index.ts"]
     },
     "noImplicitOverride": true,
     "noImplicitReturns": true,

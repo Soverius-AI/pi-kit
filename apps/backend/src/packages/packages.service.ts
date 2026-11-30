@@ -74,6 +74,7 @@ const BUNDLED_FOLDERS = [
   { folder: 'pi-kit-learn', env: 'PI_KIT_LEARN_PACKAGE_DIR' },
   { folder: 'pi-kit-meat-proxy', env: 'PI_KIT_MEAT_PROXY_PACKAGE_DIR' },
   { folder: 'pi-computer-use', env: 'PI_KIT_COMPUTER_USE_PACKAGE_DIR' },
+  { folder: 'mobile-devices', env: 'PI_KIT_MOBILE_DEVICES_PACKAGE_DIR' },
 ] as const;
 
 const idOf = (scope: 'user' | 'project', source: string): string => `${scope}:${source}`;

@@ -244,13 +244,14 @@ describe('search', () => {
       '@pi-kit/learn',
       '@pi-kit/meat-proxy',
       '@pi-kit/computer-use',
+      '@pi-kit/mobile-devices',
       'pi-subagents',
       'pi-swarm',
       '@devops/skills-devops',
       'pi-review-bot',
     ]);
     expect(first.results[0]).toMatchObject({ bundled: true, version: '0.1.0', exact: true, contains: ['extensions'] });
-    expect(first.total).toBe(9);
+    expect(first.total).toBe(10);
     await service.search('', undefined, project);
     expect(searches).toHaveLength(1);
     await service.install(project, { source: first.results[0].source });

@@ -1,10 +1,11 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
+import { NgComponentOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy,
   Component,
   ElementRef,
   NgZone,
+  type Type,
   computed,
   effect,
   inject,
@@ -14,8 +15,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { BrowserStore } from '@pi-kit/artifacts/data';
-import { PkIcon, PkTip } from '@pi-kit/design-system';
+import { ARTIFACT_VIEWS, BrowserStore } from '@pi-kit/artifacts/data';
+import { PkIcon, PkSegmented, PkTip, type PkSegmentOption } from '@pi-kit/design-system';
 import { UiStore } from '@pi-kit/data-access';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { BrowserTools } from './browser-tools';
@@ -29,8 +30,7 @@ import { IframePreviewPanel } from './iframe-preview-panel';
 @Component({
   selector: 'pk-artifacts-panel',
   providers: [BrowserStore],
-  imports: [BrowserTools, IframePreviewPanel, PkIcon, PkTip, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [BrowserTools, IframePreviewPanel, NgComponentOutlet, PkIcon, PkSegmented, PkTip, TranslocoPipe],
   host: {
     class: 'pk-panel',
     '[attr.aria-label]': "i18n.t('artifacts.artifactsPanel.artifacts')",
@@ -40,9 +40,21 @@ import { IframePreviewPanel } from './iframe-preview-panel';
   template: `
     <div class="pk-bar gap-2">
       <span class="font-medium">{{ 'artifacts.artifactsPanel.artifacts' | transloco }}</span>
-      <span class="chip">{{
-        (desktop ? 'artifacts.artifactsPanel.browser' : 'artifacts.preview.heading') | transloco
-      }}</span>
+      @if (offered().length > 0) {
+        <pk-segmented
+          size="sm"
+          data-testid="artifact-views"
+          [iconsOnly]="!desktop"
+          [label]="'artifacts.artifactsPanel.artifacts' | transloco"
+          [options]="options()"
+          [value]="current()?.id ?? 'browser'"
+          (valueChange)="view.set($event ?? 'browser')"
+        />
+      } @else {
+        <span class="chip">{{
+          (desktop ? 'artifacts.artifactsPanel.browser' : 'artifacts.preview.heading') | transloco
+        }}</span>
+      }
       <button
         type="button"
         class="btn btn-ghost btn-sm btn-square ml-auto"
@@ -67,7 +79,11 @@ import { IframePreviewPanel } from './iframe-preview-panel';
         <pk-icon name="close" />
       </button>
     </div>
-    @if (desktop) {
+    @if (current()) {
+      @if (component(); as shown) {
+        <ng-container *ngComponentOutlet="shown; inputs: { visible: visible() && !suspended() }" />
+      }
+    } @else if (desktop) {
       <form class="browser-toolbar" (submit)="navigate($event)">
         <button
           type="button"
@@ -160,16 +176,18 @@ import { IframePreviewPanel } from './iframe-preview-panel';
     } @else {
       <pk-iframe-preview-panel [visible]="visible() && !suspended()" />
     }
-    <label class="auto-open">
-      <input
-        type="checkbox"
-        class="checkbox checkbox-xs"
-        data-testid="preview-auto-open"
-        [checked]="bus.previewAutoOpen() === 'always'"
-        (change)="bus.setPreviewAutoOpen($any($event.target).checked ? 'always' : 'never')"
-      />
-      <span>{{ 'artifacts.preview.autoOpen' | transloco }}</span>
-    </label>
+    @if (!current()) {
+      <label class="auto-open">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-xs"
+          data-testid="preview-auto-open"
+          [checked]="bus.previewAutoOpen() === 'always'"
+          (change)="bus.setPreviewAutoOpen($any($event.target).checked ? 'always' : 'never')"
+        />
+        <span>{{ 'artifacts.preview.autoOpen' | transloco }}</span>
+      </label>
+    }
   `,
   styles: `
     :host {
@@ -238,8 +256,22 @@ export class ArtifactsPanel {
   protected readonly desktop = !!window.piKit?.setBrowserViewport;
   private readonly pageUrl = computed(() => this.store.page()?.url ?? '');
   protected readonly address = linkedSignal(() => this.pageUrl());
+  private readonly views = inject(ARTIFACT_VIEWS, { optional: true }) ?? [];
+  protected readonly view = signal('browser');
+  protected readonly offered = computed(() => this.views.filter((candidate) => candidate.visible()));
+  protected readonly current = computed(() => this.offered().find((candidate) => candidate.id === this.view()));
+  protected readonly component = signal<Type<unknown> | undefined>(undefined);
+  protected readonly options = computed<PkSegmentOption[]>(() => [
+    { value: 'browser', label: this.i18n.t('artifacts.artifactsPanel.browser'), icon: 'browser' },
+    ...this.offered().map((candidate) => ({
+      value: candidate.id,
+      label: this.i18n.t(candidate.label),
+      ...(candidate.icon ? { icon: candidate.icon } : {}),
+      testId: `artifact-view-${candidate.id}`,
+    })),
+  ]);
   private readonly showBrowser = computed(
-    () => this.visible() && !!this.store.page()?.open && !this.suspended() && !this.resizing(),
+    () => this.visible() && !this.current() && !!this.store.page()?.open && !this.suspended() && !this.resizing(),
   );
   private readonly threads = inject(ThreadsStore);
   private readonly zone = inject(NgZone);
@@ -247,6 +279,12 @@ export class ArtifactsPanel {
   private readonly owner = crypto.randomUUID();
 
   constructor() {
+    effect(() => {
+      const current = this.current();
+      this.component.set(undefined);
+      if (!current) return;
+      void current.load().then((loaded) => this.current() === current && this.component.set(loaded));
+    });
     effect(() => {
       if (!this.desktop) return;
       const id = this.threads.selectedId() ?? undefined;

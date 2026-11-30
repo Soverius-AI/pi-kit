@@ -15,6 +15,7 @@ const sidebars: SidebarsConfig = {
     'structure',
     'design-system',
     'plugins',
+    'mobile-devices',
     {
       type: 'category',
       label: 'Remote access',

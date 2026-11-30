@@ -4,7 +4,7 @@
   "sourceRoot": "apps/backend/src",
   "projectType": "application",
   "tags": ["scope:backend"],
-  "implicitDependencies": ["secret-cli", "backend-runtime", "pi-sandbox"],
+  "implicitDependencies": ["secret-cli", "backend-runtime", "pi-sandbox", "mobile-devices"],
   "targets": {
     "build": {
       "executor": "@nx/esbuild:esbuild",
@@ -17,6 +17,7 @@
         "{workspaceRoot}/packages/pi-kit-learn/**/*",
         "{workspaceRoot}/packages/pi-kit-meat-proxy/**/*",
         "{workspaceRoot}/packages/pi-computer-use/{package.json,README.md,extensions/*.ts,lib/*.mjs}",
+        "{workspaceRoot}/packages/mobile-devices/{package.json,README.md,NOTICE,extensions/*.ts}",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
       "outputs": ["{options.outputPath}"],
@@ -62,6 +63,11 @@
             "output": "packages/pi-computer-use"
           },
           {
+            "input": "packages/mobile-devices",
+            "glob": "{package.json,README.md,NOTICE,extensions/*.ts,dist/*.js,dist/runtime/**/*}",
+            "output": "packages/mobile-devices"
+          },
+          {
             "input": "packages/pi-sandbox/dist",
             "glob": "{*.js,package.json,vendor/**/*}",
             "output": "packages/pi-sandbox/dist"
@@ -104,7 +110,7 @@
       "dependsOn": [
         {
           "target": "build",
-          "projects": ["pi-sandbox"]
+          "projects": ["pi-sandbox", "mobile-devices"]
         }
       ],
       "inputs": ["default", "^production"],

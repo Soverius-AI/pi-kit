@@ -27,6 +27,7 @@ import { RemoteAccessSection } from './remote-access-section';
 import { EnvironmentPeersSection } from './environment-peers-section';
 import { EnvironmentSection } from './environment-section';
 import { ComputerUseSection } from './computer-use-section';
+import { MobileDevicesSection } from './mobile-devices-section';
 import { RoomsSection } from './rooms-section';
 
 /**
@@ -41,6 +42,7 @@ import { RoomsSection } from './rooms-section';
   imports: [
     AppearanceSection,
     ComputerUseSection,
+    MobileDevicesSection,
     RoomsSection,
     RemoteAccessSection,
     EnvironmentPeersSection,
@@ -242,6 +244,9 @@ import { RoomsSection } from './rooms-section';
                   }
                   @case ('computer-use') {
                     <pk-computer-use-section />
+                  }
+                  @case ('mobile-devices') {
+                    <pk-mobile-devices-section />
                   }
                   @case ('rooms') {
                     <pk-rooms-section />

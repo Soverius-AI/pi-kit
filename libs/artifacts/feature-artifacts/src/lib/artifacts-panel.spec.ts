@@ -1,6 +1,6 @@
-import { signal } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { BrowserStore } from '@pi-kit/artifacts/data';
+import { ARTIFACT_VIEWS, BrowserStore, type ArtifactView } from '@pi-kit/artifacts/data';
 import { ChatStore } from '@pi-kit/chat/api';
 import { emptyBrowserState } from '@pi-kit/protocol';
 import { ThreadsStore } from '@pi-kit/threads/api';
@@ -126,4 +126,68 @@ describe('browser artifact viewport', () => {
       expect(layout).toHaveBeenLastCalledWith(expect.objectContaining({ bounds: null }));
     },
   );
+
+  describe('other views', () => {
+    @Component({ selector: 'pk-test-artifact-view', template: `<p data-testid="test-view">{{ visible() }}</p>` })
+    class TestView {
+      readonly visible = input(true);
+    }
+    const offered = signal(false);
+    const view: ArtifactView = {
+      id: 'devices',
+      label: 'mobileDevices.view.title',
+      visible: offered,
+      load: async () => TestView,
+    };
+
+    beforeEach(() => {
+      offered.set(false);
+      TestBed.configureTestingModule({ providers: [{ provide: ARTIFACT_VIEWS, multi: true, useValue: view }] });
+    });
+
+    it('keeps the plain browser heading while no other view is offered', () => {
+      const fixture = TestBed.createComponent(ArtifactsPanel);
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('[data-testid=artifact-views]')).toBeNull();
+      expect(element.querySelector('.chip')?.textContent).toContain('Browser');
+    });
+
+    it('offers a view once it is available, shows it in place of the browser and hides the native page', async () => {
+      const fixture = TestBed.createComponent(ArtifactsPanel);
+      fixture.detectChanges();
+      offered.set(true);
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('[data-testid=artifact-views]')).not.toBeNull();
+      expect(element.querySelector('.browser-toolbar')).not.toBeNull();
+      await vi.waitFor(() => expect(layout).toHaveBeenCalled());
+      layout.mockClear();
+      element.querySelector<HTMLButtonElement>('[data-testid=artifact-view-devices]')?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(element.querySelector('[data-testid=test-view]')?.textContent).toBe('true');
+      expect(element.querySelector('.browser-toolbar')).toBeNull();
+      expect(element.querySelector('[data-testid=preview-auto-open]')).toBeNull();
+      expect(layout).toHaveBeenLastCalledWith(expect.objectContaining({ bounds: null }));
+      fixture.componentRef.setInput('suspended', true);
+      fixture.detectChanges();
+      expect(element.querySelector('[data-testid=test-view]')?.textContent).toBe('false');
+    });
+
+    it('falls back to the browser when the view shown stops being offered', async () => {
+      offered.set(true);
+      const fixture = TestBed.createComponent(ArtifactsPanel);
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      element.querySelector<HTMLButtonElement>('[data-testid=artifact-view-devices]')?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      offered.set(false);
+      fixture.detectChanges();
+      expect(element.querySelector('[data-testid=test-view]')).toBeNull();
+      expect(element.querySelector('.browser-toolbar')).not.toBeNull();
+    });
+  });
 });

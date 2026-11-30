@@ -1,0 +1,13 @@
+{
+  "name": "mobile-devices-api",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/mobile-devices/api/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:mobile-devices", "type:api"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

@@ -1,4 +1,13 @@
-import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import {
+  ApplicationConfig,
+  computed,
+  effect,
+  inject,
+  provideBrowserGlobalErrorListeners,
+  untracked,
+} from '@angular/core';
+import { ARTIFACT_VIEWS, type ArtifactView } from '@pi-kit/artifacts/data';
+import { MobileDevicesStore } from '@pi-kit/mobile-devices/api';
 import { OpenRoomStore, ROOM_DIALOG, ROOM_LEAD_CONTROLS, ROOM_MCP_APP, ROOM_PROSE } from '@pi-kit/rooms/api';
 import { provideCopilotKit, ɵCOPILOTKIT_INSPECTOR_DEVELOPMENT_MODE } from '@copilotkit/angular';
 import { provideMCPApps } from '@copilotkit/angular/mcp-apps';
@@ -15,7 +24,13 @@ import {
 import { Transcript } from '@pi-kit/chat/feature-chat';
 import { AgentInputContainer, ThreadModelPicker } from '@pi-kit/chat/feature-composer';
 import { piKitA2uiCatalog, PkA2uiLoading, PkRoomMcpApp, provideOpenUiSandbox } from '@pi-kit/chat/feature-genui';
-import { COPILOT_INSPECTOR_AT_START, readInspectorPreference, readStorage, ViewPrefs } from '@pi-kit/data-access';
+import {
+  COPILOT_INSPECTOR_AT_START,
+  readInspectorPreference,
+  readStorage,
+  UiStore,
+  ViewPrefs,
+} from '@pi-kit/data-access';
 import { PK_THINKING_OPEN } from '@pi-kit/design-system';
 import { ChangesStore } from '@pi-kit/review/api';
 import { GraphStore } from '@pi-kit/session-tree/api';
@@ -132,6 +147,25 @@ export function buildAppConfig(
         provide: NEW_THREAD_COMPOSER,
         useValue: () =>
           import('@pi-kit/threads/feature-new-thread').then((m) => ({ row: m.WhereRow, hint: m.WhereHint })),
+      },
+      {
+        provide: ARTIFACT_VIEWS,
+        multi: true,
+        useFactory: (): ArtifactView => {
+          const devices = inject(MobileDevicesStore);
+          const ui = inject(UiStore);
+          effect(() => {
+            if (ui.panel() === 'artifacts') untracked(() => void devices.load());
+          });
+          void devices.load();
+          return {
+            id: 'mobile-devices',
+            label: 'mobileDevices.view.title',
+            icon: 'settings-mobile-devices',
+            visible: computed(() => devices.enabled()),
+            load: () => import('@pi-kit/mobile-devices/feature-view').then((m) => m.MobileDevicesView),
+          };
+        },
       },
     ],
   };

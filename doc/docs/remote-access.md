@@ -62,7 +62,9 @@ There is no offline cache of conversations, files or pairing pages, on purpose: 
 
 ### What a phone can do
 
-Chat in existing and new threads, answer questions and approvals, pick models, browse files, review and edit changes, use the terminal and dictate with a configured voice model. Installing providers or models, credentials, app updates, trusting projects, computer use and other machine-level settings stay on the desktop, and Settings on a phone does not list those sections at all; configure providers and voice models there first. This is trusted remote control of the owner's agent, files and shell. It is not a way to share an agent with someone else: tailnet membership alone grants nothing, and there is no per-user isolation behind an approved device.
+Chat in existing and new threads, answer questions and approvals, pick models, browse files, review and edit changes, use the terminal and dictate with a configured voice model. Installing providers or models, credentials, app updates, trusting projects, computer use, mobile devices and other machine-level settings stay on the desktop, and Settings on a phone does not list those sections at all; configure providers and voice models there first. This is trusted remote control of the owner's agent, files and shell. It is not a way to share an agent with someone else: tailnet membership alone grants nothing, and there is no per-user isolation behind an approved device.
+
+When the computer shares its [mobile devices](mobile-devices.md), a phone can also watch and operate its simulators and emulators from Artifacts.
 
 ## Environments and paired instances
 
@@ -93,6 +95,8 @@ Pairing is reciprocal and explicit. On the inviting computer, **Settings › Env
 Once paired, the sidebar's environment switch at the bottom lists both instances and the projects each knows. Choosing a project of the other instance reloads the workbench against it: the entry instance proxies the reviewed API to its peer over a short-lived signed session, the peer checks every request again, and the current environment is shown on the switch and in the Settings header so it is always clear whose files are being edited. Composer text that would be lost by a switch is confirmed first.
 
 A phone follows the same rule one hop deep: a device approved at instance A may use A's directly paired peers through A, when A's owner allowed relaying for that pair. It never reaches a peer of a peer, and it never talks to the peer directly.
+
+An instance that shares its [mobile devices](mobile-devices.md) offers them to its paired instances the same way: open one of its projects and its simulators and emulators appear in Artifacts.
 
 ## Security model
 
@@ -136,6 +140,7 @@ a host restart attempts to restore access only when it was previously enabled.
 - Backend tests pair two in-memory instances through every step, including restarts, offline peers, replaced keys and unpairing from either side.
 - Renderer tests cover the phone transport, the settings sections and the environment switch.
 - `e2e/remote-access.desktop.e2e.mjs` drives a real iPhone-sized Electron browser through pairing and use against the production frontend and an isolated backend behind a loopback TLS proxy; `e2e/instances.desktop.e2e.mjs` pairs two isolated instances the same way and checks relayed reads and revocation.
+- `e2e/mobile-devices.desktop.e2e.mjs` pairs two isolated instances and a phone-sized browser the same way and shares a simulator with both ([Mobile devices](mobile-devices.md)). It needs a Mac and runs only when `PI_KIT_MOBILE_DEVICES_E2E_UDID` names an iOS Simulator that is shut down; it downloads the device runtime.
 - `node e2e/support/tailnet-pair-fixture.mjs 8444,8445` publishes two isolated instances through the connected Tailscale for manual testing on a real device and writes their addresses and a control endpoint to `tmp/tailnet-fixture/state.json`. `e2e/support/phone-preview-server.ts` does the same for one instance without a tailnet.
 
 ```sh

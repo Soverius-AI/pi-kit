@@ -1,0 +1,25 @@
+{
+  "name": "mobile-devices-data",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/mobile-devices/data/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:mobile-devices", "type:data"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "options": {
+        "tsConfig": "libs/mobile-devices/data/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/mobile-devices/data/src/**/*.spec.ts"],
+        "setupFiles": ["libs/mobile-devices/data/src/test-setup.ts"]
+      }
+    }
+  }
+}

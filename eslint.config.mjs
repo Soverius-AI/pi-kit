@@ -24,6 +24,7 @@ const domains = [
   'artifacts',
   'agents',
   'rooms',
+  'mobile-devices',
 ];
 
 const depConstraints = [
@@ -63,6 +64,8 @@ export default [
       'libs/shared/api/src/generated/**',
       'packages/pi-sandbox/dist/**',
       'packages/pi-sandbox/.test-build/**',
+      'packages/mobile-devices/dist/**',
+      'packages/mobile-devices/.test-build/**',
     ],
   },
   {

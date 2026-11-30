@@ -9048,6 +9048,396 @@ paths:
       summary: Ask macOS for a computer-use permission
       tags:
         - computer-use
+  /api/mobile-devices:
+    get:
+      description: Whether the package is installed and mobile devices are on, whether paired devices and instances may use them, how far the device runtime is installed, and what this computer has for iOS Simulators and Android Emulators. A paired device or instance gets it only while the devices are shared.
+      operationId: MobileDevicesState_state
+      parameters: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileDevicesState'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: This environment does not share its mobile devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Get mobile devices
+      tags:
+        - mobile-devices
+      x-remote: true
+    put:
+      description: Writes the same saved choice as `/mobile-devices on | off`. Turning them on starts the download of the device runtime; turning them off stops the device host and shuts down the devices pi-kit started. The idle sessions are reloaded, so their device tool appears or goes.
+      operationId: MobileDevicesState_set
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetMobileDevices'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileDevicesState'
+        '400':
+          description: 'The request is not valid. `message` lists each problem as `path: reason`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: The mobile-devices package is not installed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: This computer cannot host mobile devices. Open a project of a paired Mac that shares its devices instead.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Turn mobile devices or their sharing on or off
+      tags:
+        - mobile-devices
+  /api/mobile-devices/devices:
+    get:
+      description: The iOS Simulators and Android Emulators of this computer, with which of them pi-kit holds and who operates each. Starts the device host when it is not running.
+      operationId: MobileDevices_list
+      parameters: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MobileDevice'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Mobile devices are off on this environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The device runtime is still being installed. Try again in a moment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: List the devices
+      tags:
+        - mobile-devices
+      x-remote: true
+  /api/mobile-devices/devices/{id}/boot:
+    post:
+      description: 'Starts the device if it is off and holds it: its screen streams and it takes input. A device that was already running is held as it is and never shut down by pi-kit.'
+      operationId: MobileDevices_boot
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The device id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileDeviceBoot'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Mobile devices are off on this environment. Or: No device has this id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: The device could not be started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The device runtime is still being installed. Try again in a moment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Start a device
+      tags:
+        - mobile-devices
+      x-remote: true
+  /api/mobile-devices/devices/{id}/release:
+    post:
+      description: Ends its stream and shuts the device down if pi-kit started it. A device pi-kit does not hold is left alone.
+      operationId: MobileDevices_release
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The device id.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The device is released.
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Mobile devices are off on this environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Let go of a device
+      tags:
+        - mobile-devices
+      x-remote: true
+  /api/mobile-devices/devices/{id}/input:
+    post:
+      description: Touches, text, keys, hardware buttons, a posture to take and a hinge angle, in order. Positions are fractions of the screen as it is shown, upright. Input sent while pi operates the device is dropped.
+      operationId: MobileDevices_input
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The device id.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileDeviceInputBatch'
+      responses:
+        '204':
+          description: The input is sent.
+        '400':
+          description: A touch needs x and y.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Mobile devices are off on this environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: The device is not started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Send input
+      tags:
+        - mobile-devices
+      x-remote: true
+  /api/mobile-devices/devices/{id}/ack:
+    post:
+      description: A viewer says which frame it has rendered. A viewer with 90 frames unacknowledged gets no more until it acknowledges, and then continues at the next keyframe.
+      operationId: MobileDevices_acknowledge
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The device id.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileDeviceAck'
+      responses:
+        '204':
+          description: Noted.
+        '400':
+          description: 'The request is not valid. `message` lists each problem as `path: reason`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Mobile devices are off on this environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Acknowledge frames
+      tags:
+        - mobile-devices
+      x-remote: true
+  /api/mobile-devices/devices/{id}/screenshot:
+    get:
+      description: The screen of the device as an image, base64. Starts the device when it is off.
+      operationId: MobileDevices_screenshot
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The device id.
+          schema:
+            type: string
+        - name: format
+          required: false
+          in: query
+          description: '`png` when omitted.'
+          schema:
+            enum:
+              - png
+              - jpeg
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileDeviceScreenshot'
+        '400':
+          description: 'The request is not valid. `message` lists each problem as `path: reason`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Mobile devices are off on this environment. Or: No device has this id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: The screenshot could not be taken.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The device runtime is still being installed. Try again in a moment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Take a screenshot
+      tags:
+        - mobile-devices
+      x-remote: true
+  /api/mobile-devices/devices/{id}/stream:
+    get:
+      description: 'Starts the device when it is off, then keeps the connection open and sends newline-delimited JSON: `ready` with the viewer id, video `frame` lines beginning at a keyframe, `driver` when a person or pi takes or leaves the device, `postures` with how the device is folded, how far its picture is turned and its hinge angle, and `end`. A blank line every 20 seconds keeps the connection alive.'
+      operationId: MobileDevices_stream
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The device id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The stream ends when the device is released or the client closes it.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                description: One `MobileDeviceStreamEvent` per line.
+                x-line-schema:
+                  $ref: '#/components/schemas/MobileDeviceStreamEvent'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Mobile devices are off on this environment. Or: No device has this id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: This device already has as many viewers as it takes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: The device could not be started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The device runtime is still being installed. Try again in a moment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Stream the screen
+      tags:
+        - mobile-devices
+      x-remote: true
   /api/setup:
     get:
       description: 'Looks at the machine and answers what the onboarding needs: the pi that runs, the stored credentials, the providers with a usable model and the local model servers it found.'
@@ -18188,6 +18578,403 @@ components:
         - kept
         - oauth
       additionalProperties: false
+    MobileDevice:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        platform:
+          $ref: '#/components/schemas/MobileDevicePlatform'
+        status:
+          type: string
+          enum:
+            - booted
+            - shutdown
+            - unknown
+        osVersion:
+          type: string
+        held:
+          type: boolean
+        driver:
+          anyOf:
+            - type: string
+              enum:
+                - person
+                - agent
+            - type: 'null'
+      required:
+        - id
+        - name
+        - platform
+        - status
+        - held
+        - driver
+      additionalProperties: false
+    MobileDeviceAck:
+      type: object
+      properties:
+        viewer:
+          type: string
+          minLength: 1
+          maxLength: 64
+        sequence:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+        - viewer
+        - sequence
+    MobileDeviceBoot:
+      type: object
+      properties:
+        cold:
+          type: boolean
+      required:
+        - cold
+      additionalProperties: false
+    MobileDeviceInput:
+      oneOf:
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - touch
+            phase:
+              type: string
+              enum:
+                - start
+                - move
+                - end
+                - cancel
+            x:
+              type: number
+              minimum: 0
+              maximum: 1
+            y:
+              type: number
+              minimum: 0
+              maximum: 1
+            afterMs:
+              type: number
+              minimum: 0
+              maximum: 1000
+          required:
+            - kind
+            - phase
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - text
+            text:
+              type: string
+              maxLength: 10000
+          required:
+            - kind
+            - text
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - key
+            code:
+              type: string
+              minLength: 1
+              maxLength: 64
+            modifiers:
+              type: array
+              items:
+                type: string
+                enum:
+                  - ctrl
+                  - shift
+                  - alt
+                  - meta
+          required:
+            - kind
+            - code
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - button
+            name:
+              type: string
+              minLength: 1
+              maxLength: 64
+          required:
+            - kind
+            - name
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - posture
+            id:
+              type: string
+              minLength: 1
+              maxLength: 64
+          required:
+            - kind
+            - id
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - hinge
+            angle:
+              type: number
+              minimum: 0
+              maximum: 180
+          required:
+            - kind
+            - angle
+    MobileDeviceInputBatch:
+      type: object
+      properties:
+        events:
+          minItems: 1
+          maxItems: 240
+          type: array
+          items:
+            $ref: '#/components/schemas/MobileDeviceInput'
+      required:
+        - events
+    MobileDevicePlatform:
+      type: string
+      enum:
+        - ios
+        - android
+    MobileDevicePosture:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+      required:
+        - id
+        - label
+      additionalProperties: false
+    MobileDeviceScreenshot:
+      type: object
+      properties:
+        mime:
+          type: string
+          enum:
+            - image/png
+            - image/jpeg
+        data:
+          type: string
+      required:
+        - mime
+        - data
+      additionalProperties: false
+    MobileDevicesRequirement:
+      type: string
+      enum:
+        - mac
+        - apple-silicon
+        - xcode
+        - android-sdk
+        - verified-system
+    MobileDevicesRuntime:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - missing
+            - installing
+            - ready
+            - failed
+        done:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        total:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        error:
+          type:
+            - string
+            - 'null'
+      required:
+        - status
+        - done
+        - total
+        - error
+      additionalProperties: false
+    MobileDevicesState:
+      type: object
+      properties:
+        installed:
+          type: boolean
+        enabled:
+          type: boolean
+        shareWithPeers:
+          type: boolean
+        platform:
+          type: string
+        runtime:
+          $ref: '#/components/schemas/MobileDevicesRuntime'
+        support:
+          type: object
+          properties:
+            ios:
+              type: object
+              properties:
+                supported:
+                  type: boolean
+                missing:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/MobileDevicesRequirement'
+              required:
+                - supported
+                - missing
+              additionalProperties: false
+            android:
+              type: object
+              properties:
+                supported:
+                  type: boolean
+                missing:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/MobileDevicesRequirement'
+              required:
+                - supported
+                - missing
+              additionalProperties: false
+          required:
+            - ios
+            - android
+          additionalProperties: false
+        running:
+          type: boolean
+      required:
+        - installed
+        - enabled
+        - shareWithPeers
+        - platform
+        - runtime
+        - support
+        - running
+      additionalProperties: false
+    MobileDeviceStreamEvent:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              const: ready
+            viewer:
+              type: string
+          required:
+            - type
+            - viewer
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: frame
+            sequence:
+              type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            codec:
+              type: string
+              enum:
+                - h264
+                - jpeg
+            keyframe:
+              type: boolean
+            capturedAt:
+              type: number
+            data:
+              type: string
+          required:
+            - type
+            - sequence
+            - codec
+            - keyframe
+            - capturedAt
+            - data
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: driver
+            driver:
+              anyOf:
+                - type: string
+                  enum:
+                    - person
+                    - agent
+                - type: 'null'
+          required:
+            - type
+            - driver
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: postures
+            postures:
+              type: array
+              items:
+                $ref: '#/components/schemas/MobileDevicePosture'
+            current:
+              type:
+                - string
+                - 'null'
+            rotation:
+              anyOf:
+                - type: number
+                  const: 0
+                - type: number
+                  const: 90
+                - type: number
+                  const: 180
+                - type: number
+                  const: 270
+            angle:
+              anyOf:
+                - type: number
+                  minimum: 0
+                  maximum: 180
+                - type: 'null'
+          required:
+            - type
+            - postures
+            - current
+            - rotation
+            - angle
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: end
+            reason:
+              type: string
+          required:
+            - type
+            - reason
+          additionalProperties: false
     ModelList:
       type: object
       properties:
@@ -22810,6 +23597,13 @@ components:
           type: boolean
       required:
         - enabled
+    SetMobileDevices:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        shareWithPeers:
+          type: boolean
     SetThreadProtection:
       type: object
       properties:

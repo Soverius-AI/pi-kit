@@ -49,6 +49,7 @@ export * from './plugins';
 export * from './score';
 export * from './packages';
 export * from './computer-use';
+export * from './mobile-devices';
 export * from './browser';
 export * from './remote-access';
 export * from './local-runtime';

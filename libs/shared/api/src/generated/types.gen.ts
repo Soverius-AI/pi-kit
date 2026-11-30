@@ -1512,6 +1512,117 @@ export type McpServerDetail = {
     oauth: boolean;
 };
 
+export type MobileDevice = {
+    id: string;
+    name: string;
+    platform: MobileDevicePlatform;
+    status: 'booted' | 'shutdown' | 'unknown';
+    osVersion?: string;
+    held: boolean;
+    driver: 'person' | 'agent' | null;
+};
+
+export type MobileDeviceAck = {
+    viewer: string;
+    sequence: number;
+};
+
+export type MobileDeviceBoot = {
+    cold: boolean;
+};
+
+export type MobileDeviceInput = {
+    kind: 'touch';
+    phase: 'start' | 'move' | 'end' | 'cancel';
+    x?: number;
+    y?: number;
+    afterMs?: number;
+} | {
+    kind: 'text';
+    text: string;
+} | {
+    kind: 'key';
+    code: string;
+    modifiers?: Array<'ctrl' | 'shift' | 'alt' | 'meta'>;
+} | {
+    kind: 'button';
+    name: string;
+} | {
+    kind: 'posture';
+    id: string;
+} | {
+    kind: 'hinge';
+    angle: number;
+};
+
+export type MobileDeviceInputBatch = {
+    events: Array<MobileDeviceInput>;
+};
+
+export type MobileDevicePlatform = 'ios' | 'android';
+
+export type MobileDevicePosture = {
+    id: string;
+    label: string;
+};
+
+export type MobileDeviceScreenshot = {
+    mime: 'image/png' | 'image/jpeg';
+    data: string;
+};
+
+export type MobileDevicesRequirement = 'mac' | 'apple-silicon' | 'xcode' | 'android-sdk' | 'verified-system';
+
+export type MobileDevicesRuntime = {
+    status: 'missing' | 'installing' | 'ready' | 'failed';
+    done: number;
+    total: number;
+    error: string | null;
+};
+
+export type MobileDevicesState = {
+    installed: boolean;
+    enabled: boolean;
+    shareWithPeers: boolean;
+    platform: string;
+    runtime: MobileDevicesRuntime;
+    support: {
+        ios: {
+            supported: boolean;
+            missing: Array<MobileDevicesRequirement>;
+        };
+        android: {
+            supported: boolean;
+            missing: Array<MobileDevicesRequirement>;
+        };
+    };
+    running: boolean;
+};
+
+export type MobileDeviceStreamEvent = {
+    type: 'ready';
+    viewer: string;
+} | {
+    type: 'frame';
+    sequence: number;
+    codec: 'h264' | 'jpeg';
+    keyframe: boolean;
+    capturedAt: number;
+    data: string;
+} | {
+    type: 'driver';
+    driver: 'person' | 'agent' | null;
+} | {
+    type: 'postures';
+    postures: Array<MobileDevicePosture>;
+    current: string | null;
+    rotation: 0 | 90 | 180 | 270;
+    angle: number | null;
+} | {
+    type: 'end';
+    reason: string;
+};
+
 export type ModelList = {
     models: Array<{
         provider: string;
@@ -2979,6 +3090,11 @@ export type SessionTree = {
 
 export type SetComputerUse = {
     enabled: boolean;
+};
+
+export type SetMobileDevices = {
+    enabled?: boolean;
+    shareWithPeers?: boolean;
 };
 
 export type SetThreadProtection = {
@@ -12019,6 +12135,358 @@ export type ComputerUseOpenResponses = {
 };
 
 export type ComputerUseOpenResponse = ComputerUseOpenResponses[keyof ComputerUseOpenResponses];
+
+export type MobileDevicesStateStateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/mobile-devices';
+};
+
+export type MobileDevicesStateStateErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * This environment does not share its mobile devices.
+     */
+    404: Problem;
+};
+
+export type MobileDevicesStateStateError = MobileDevicesStateStateErrors[keyof MobileDevicesStateStateErrors];
+
+export type MobileDevicesStateStateResponses = {
+    /**
+     * OK
+     */
+    200: MobileDevicesState;
+};
+
+export type MobileDevicesStateStateResponse = MobileDevicesStateStateResponses[keyof MobileDevicesStateStateResponses];
+
+export type MobileDevicesStateSetData = {
+    body: SetMobileDevices;
+    path?: never;
+    query?: never;
+    url: '/api/mobile-devices';
+};
+
+export type MobileDevicesStateSetErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * The mobile-devices package is not installed.
+     */
+    404: Problem;
+    /**
+     * This computer cannot host mobile devices. Open a project of a paired Mac that shares its devices instead.
+     */
+    409: Problem;
+};
+
+export type MobileDevicesStateSetError = MobileDevicesStateSetErrors[keyof MobileDevicesStateSetErrors];
+
+export type MobileDevicesStateSetResponses = {
+    /**
+     * OK
+     */
+    200: MobileDevicesState;
+};
+
+export type MobileDevicesStateSetResponse = MobileDevicesStateSetResponses[keyof MobileDevicesStateSetResponses];
+
+export type MobileDevicesListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/mobile-devices/devices';
+};
+
+export type MobileDevicesListErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Mobile devices are off on this environment.
+     */
+    404: Problem;
+    /**
+     * The device runtime is still being installed. Try again in a moment.
+     */
+    503: Problem;
+};
+
+export type MobileDevicesListError = MobileDevicesListErrors[keyof MobileDevicesListErrors];
+
+export type MobileDevicesListResponses = {
+    /**
+     * OK
+     */
+    200: Array<MobileDevice>;
+};
+
+export type MobileDevicesListResponse = MobileDevicesListResponses[keyof MobileDevicesListResponses];
+
+export type MobileDevicesBootData = {
+    body?: never;
+    path: {
+        /**
+         * The device id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/mobile-devices/devices/{id}/boot';
+};
+
+export type MobileDevicesBootErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Mobile devices are off on this environment. Or: No device has this id.
+     */
+    404: Problem;
+    /**
+     * The device could not be started.
+     */
+    502: Problem;
+    /**
+     * The device runtime is still being installed. Try again in a moment.
+     */
+    503: Problem;
+};
+
+export type MobileDevicesBootError = MobileDevicesBootErrors[keyof MobileDevicesBootErrors];
+
+export type MobileDevicesBootResponses = {
+    /**
+     * OK
+     */
+    200: MobileDeviceBoot;
+};
+
+export type MobileDevicesBootResponse = MobileDevicesBootResponses[keyof MobileDevicesBootResponses];
+
+export type MobileDevicesReleaseData = {
+    body?: never;
+    path: {
+        /**
+         * The device id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/mobile-devices/devices/{id}/release';
+};
+
+export type MobileDevicesReleaseErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Mobile devices are off on this environment.
+     */
+    404: Problem;
+};
+
+export type MobileDevicesReleaseError = MobileDevicesReleaseErrors[keyof MobileDevicesReleaseErrors];
+
+export type MobileDevicesReleaseResponses = {
+    /**
+     * The device is released.
+     */
+    204: void;
+};
+
+export type MobileDevicesReleaseResponse = MobileDevicesReleaseResponses[keyof MobileDevicesReleaseResponses];
+
+export type MobileDevicesInputData = {
+    body: MobileDeviceInputBatch;
+    path: {
+        /**
+         * The device id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/mobile-devices/devices/{id}/input';
+};
+
+export type MobileDevicesInputErrors = {
+    /**
+     * A touch needs x and y.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Mobile devices are off on this environment.
+     */
+    404: Problem;
+    /**
+     * The device is not started.
+     */
+    409: Problem;
+};
+
+export type MobileDevicesInputError = MobileDevicesInputErrors[keyof MobileDevicesInputErrors];
+
+export type MobileDevicesInputResponses = {
+    /**
+     * The input is sent.
+     */
+    204: void;
+};
+
+export type MobileDevicesInputResponse = MobileDevicesInputResponses[keyof MobileDevicesInputResponses];
+
+export type MobileDevicesAcknowledgeData = {
+    body: MobileDeviceAck;
+    path: {
+        /**
+         * The device id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/mobile-devices/devices/{id}/ack';
+};
+
+export type MobileDevicesAcknowledgeErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Mobile devices are off on this environment.
+     */
+    404: Problem;
+};
+
+export type MobileDevicesAcknowledgeError = MobileDevicesAcknowledgeErrors[keyof MobileDevicesAcknowledgeErrors];
+
+export type MobileDevicesAcknowledgeResponses = {
+    /**
+     * Noted.
+     */
+    204: void;
+};
+
+export type MobileDevicesAcknowledgeResponse = MobileDevicesAcknowledgeResponses[keyof MobileDevicesAcknowledgeResponses];
+
+export type MobileDevicesScreenshotData = {
+    body?: never;
+    path: {
+        /**
+         * The device id.
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * `png` when omitted.
+         */
+        format?: 'png' | 'jpeg';
+    };
+    url: '/api/mobile-devices/devices/{id}/screenshot';
+};
+
+export type MobileDevicesScreenshotErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Mobile devices are off on this environment. Or: No device has this id.
+     */
+    404: Problem;
+    /**
+     * The screenshot could not be taken.
+     */
+    502: Problem;
+    /**
+     * The device runtime is still being installed. Try again in a moment.
+     */
+    503: Problem;
+};
+
+export type MobileDevicesScreenshotError = MobileDevicesScreenshotErrors[keyof MobileDevicesScreenshotErrors];
+
+export type MobileDevicesScreenshotResponses = {
+    /**
+     * OK
+     */
+    200: MobileDeviceScreenshot;
+};
+
+export type MobileDevicesScreenshotResponse = MobileDevicesScreenshotResponses[keyof MobileDevicesScreenshotResponses];
+
+export type MobileDevicesStreamData = {
+    body?: never;
+    path: {
+        /**
+         * The device id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/mobile-devices/devices/{id}/stream';
+};
+
+export type MobileDevicesStreamErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Mobile devices are off on this environment. Or: No device has this id.
+     */
+    404: Problem;
+    /**
+     * This device already has as many viewers as it takes.
+     */
+    409: Problem;
+    /**
+     * The device could not be started.
+     */
+    502: Problem;
+    /**
+     * The device runtime is still being installed. Try again in a moment.
+     */
+    503: Problem;
+};
+
+export type MobileDevicesStreamError = MobileDevicesStreamErrors[keyof MobileDevicesStreamErrors];
+
+export type MobileDevicesStreamResponses = {
+    /**
+     * One `MobileDeviceStreamEvent` per line.
+     */
+    200: string;
+};
+
+export type MobileDevicesStreamResponse = MobileDevicesStreamResponses[keyof MobileDevicesStreamResponses];
 
 export type SetupDetectData = {
     body?: never;
