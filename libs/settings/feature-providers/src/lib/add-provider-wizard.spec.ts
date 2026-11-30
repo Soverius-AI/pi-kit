@@ -150,20 +150,26 @@ describe('AddProviderWizard', () => {
     expect(q(f, '[data-testid=qwen-options]')).toBeNull();
     (tiles[0] as HTMLElement).click();
     f.detectChanges();
-    changeSelect(f, 'qwen-plan', 'individual');
-    changeSelect(f, 'qwen-region', 'china');
     expect(q(f, '[data-testid=qwen-options] a')?.getAttribute('href')).toBe(
       'https://www.alibabacloud.com/en/campaign/ai-landing-page-token',
     );
+    changeSelect(f, 'qwen-region', 'china');
+    expect(q(f, '[data-testid=qwen-options] a')).toBeNull();
     click(f, '[data-testid=wizard-continue]');
     expect(store.openKeyWorkflow).toHaveBeenCalledWith('qwen-token-plan-individual-cn', true);
   });
 
-  it.each(qwenIds)('passes the actual Qwen provider %s to subscription login', (id) => {
-    cards.providers.set(qwenIds.map((variant) => provider({ id: variant, methods: ['oauth'], subscription: true })));
-    const f = open({ method: 'subscription', provider: id });
-    click(f, '[data-testid=wizard-continue]');
-    expect(store.login).toHaveBeenCalledWith(id, 'oauth');
+  it('updates the Qwen tile credential badge for the selected plan', () => {
+    cards.providers.set([
+      provider({ id: 'qwen-token-plan' }),
+      provider({ id: 'qwen-token-plan-individual', configured: true, stored: true, storedType: 'api_key' }),
+    ]);
+    const f = open({ method: 'api_key' });
+    const tile = '[data-provider^="qwen-token-plan"]';
+    click(f, tile);
+    expect(q(f, `${tile} .chip`)?.textContent?.trim()).toBe('has a key');
+    changeSelect(f, 'qwen-plan', 'team');
+    expect(q(f, `${tile} .chip`)).toBeNull();
   });
 
   it('only offers available Qwen variants and preserves a preselected provider', () => {

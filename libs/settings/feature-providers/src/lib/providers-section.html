@@ -157,13 +157,15 @@
       </header>
       <div role="list">
         @for (group of groups(); track group.id) {
-          @if (group.id === 'llama.cpp' || group.id === 'qwen') {
+          @if (group.id === 'llama.cpp' || group.id === 'qwen-token-plan') {
             <details class="llama-group" [attr.data-provider-group]="group.id">
               <summary>
                 <span class="llama-mark" aria-hidden="true"
                   ><img
                     class="provider-logo"
-                    [src]="group.id === 'qwen' ? '/provider-logos/qwen.svg' : '/provider-logos/llama-cpp.svg'"
+                    [src]="
+                      group.id === 'qwen-token-plan' ? '/provider-logos/qwen.svg' : '/provider-logos/llama-cpp.svg'
+                    "
                     alt=""
                 /></span>
                 <span class="llama-title">
@@ -174,7 +176,7 @@
                     }
                   </span>
                   <span class="llama-subtitle">{{
-                    group.id === 'qwen'
+                    group.id === 'qwen-token-plan'
                       ? 'Alibaba Cloud · Token Plan'
                       : ('settings.modelManagement.llamaCppConnections' | transloco)
                   }}</span>
@@ -199,7 +201,9 @@
                 class="llama-connections"
                 role="list"
                 [attr.aria-label]="
-                  group.id === 'qwen' ? group.name : ('settings.modelManagement.llamaCppConnections' | transloco)
+                  group.id === 'qwen-token-plan'
+                    ? group.name
+                    : ('settings.modelManagement.llamaCppConnections' | transloco)
                 "
               >
                 @for (row of group.connections; track row.id) {

@@ -3,7 +3,7 @@ import { TranslocoPipe } from '@pi-kit/i18n';
 import { Component, NgZone, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { groupProviders } from '@pi-kit/protocol';
+import { groupProviders, providerConnectionFamily } from '@pi-kit/protocol';
 import { PkIcon, PkItem, PkQuota, PkTip } from '@pi-kit/design-system';
 import { LoginFlow, PiSettingsStore, ProviderCardsStore, SecretsStore, SettingsStore } from '@pi-kit/settings/api';
 import {
@@ -94,7 +94,7 @@ export class ProvidersSection {
     providerRows(this.i18n.t, this.providers(), this.models(), this.secrets.status()?.label, this.addresses()),
   );
   protected readonly groups = computed(() =>
-    groupProviders(this.rows()).map((group) => ({
+    groupProviders(this.rows(), providerConnectionFamily).map((group) => ({
       ...group,
       models: group.connections.reduce((count, connection) => count + connection.models, 0),
     })),

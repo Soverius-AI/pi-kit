@@ -278,8 +278,8 @@ describe('ProvidersSection', () => {
       models: [],
     });
     const f = render();
-    expect(el(f).querySelectorAll('[data-provider-group=qwen]')).toHaveLength(1);
-    expect(el(f).querySelector('[data-provider-group=qwen] summary img')?.getAttribute('src')).toBe(
+    expect(el(f).querySelectorAll('[data-provider-group=qwen-token-plan]')).toHaveLength(1);
+    expect(el(f).querySelector('[data-provider-group=qwen-token-plan] summary img')?.getAttribute('src')).toBe(
       '/provider-logos/qwen.svg',
     );
     expect(el(f).querySelector('[data-provider=qwen-token-plan-individual] .tile img')?.getAttribute('src')).toBe(
