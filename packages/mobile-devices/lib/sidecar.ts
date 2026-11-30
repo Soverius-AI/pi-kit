@@ -35,6 +35,7 @@ class Sidecar {
   private readonly runtime: TapflowRuntime;
   private readonly agents: TapflowAgent[] = [];
   private readonly sessions = new Map<string, DeviceSession>();
+  private readonly releasing = new Set<Promise<void>>();
   private readonly platforms: MobileDevicePlatform[] = [];
   private hinge: SimulatorHinge | undefined;
   private apps: SimulatorApps | undefined;
@@ -209,15 +210,19 @@ class Sidecar {
     return session;
   }
 
-  private async release(deviceId: string): Promise<void> {
+  private release(deviceId: string): Promise<void> {
     const session = this.sessions.get(deviceId);
-    if (!session) return;
+    if (!session) return Promise.resolve();
     this.sessions.delete(deviceId);
-    try {
-      if (session.cold) await session.shutdown();
-    } finally {
-      session.leave();
-    }
+    const released = (async () => {
+      try {
+        if (session.cold) await session.shutdown();
+      } finally {
+        session.leave();
+      }
+    })();
+    this.releasing.add(released);
+    return released.finally(() => this.releasing.delete(released));
   }
 
   private forward(frame: MobileDeviceFrame): void {
@@ -236,6 +241,7 @@ class Sidecar {
   }
 
   private async shutdown(): Promise<void> {
+    await Promise.allSettled([...this.releasing]);
     for (const session of this.sessions.values()) {
       if (session.cold)
         await session.shutdown().catch((error: unknown) => {

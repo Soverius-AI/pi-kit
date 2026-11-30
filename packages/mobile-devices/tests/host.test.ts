@@ -296,3 +296,20 @@ test('a device that folds reports its postures and takes one', async (context) =
     ],
   );
 });
+
+test('a device still being released is shut down before the host stops', async (context) => {
+  const fake = new FakeRuntime();
+  const host = fake.host();
+  context.after(async () => {
+    await host.stop();
+    fake.dispose();
+  });
+  await host.start();
+  assert.deepEqual(await host.boot('DEVICE-A'), { cold: true });
+  const releasing = host.release('DEVICE-A').catch(() => undefined);
+  await host.stop();
+  await releasing;
+  const journal = fake.journal();
+  assert.ok(journal.includes('shutdown DEVICE-A'), journal.join('\n'));
+  assert.ok(journal.indexOf('shutdown DEVICE-A') < journal.indexOf('relay-stopped'));
+});
