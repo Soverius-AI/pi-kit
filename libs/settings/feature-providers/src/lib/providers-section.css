@@ -1,14 +1,9 @@
-.provider-logo {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-  filter: invert(1);
-}
-:host-context([data-scheme='light']) .provider-logo {
-  filter: none;
-}
 .llama-group {
   border-bottom: 1px solid var(--color-base-300);
+}
+/* pk-item's usual separator only applies when both siblings are rows. */
+.pk-item + .llama-group {
+  border-top: 1px solid var(--color-base-300);
 }
 .llama-group:last-child {
   border-bottom: 0;
@@ -35,11 +30,17 @@
   display: grid;
   place-items: center;
   border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-base-300));
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-base-100));
-  color: var(--color-primary);
+  border: 1px solid var(--color-base-300);
+  background: var(--color-base-200);
 }
-.llama-mark .provider-logo {
+[data-provider-group='qwen-token-plan'] .llama-mark {
+  background: #eef0ff;
+}
+[data-provider-group='llama.cpp'] .llama-mark {
+  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-base-300));
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-base-100));
+}
+[data-provider-group='llama.cpp'] .llama-mark .provider-logo {
   filter: invert(79%) sepia(40%) saturate(690%) hue-rotate(345deg) brightness(99%);
 }
 .llama-title {

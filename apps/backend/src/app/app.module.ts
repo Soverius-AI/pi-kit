@@ -6,6 +6,7 @@ import { BrowserModule } from '../browser/browser.module';
 import { AttendantModule } from '../attendant/attendant.module';
 import { LearnModule } from '../learn/learn.module';
 import { ComputerUseModule } from '../computer-use/computer-use.module';
+import { MobileDevicesModule } from '../mobile-devices/mobile-devices.module';
 import { ScoreModule } from '../score/score.module';
 import { ChangesModule } from '../changes/changes.module';
 import { ContractModule } from '../contract';
@@ -68,6 +69,7 @@ const config = loadConfig();
     LearnModule,
     ScoreModule,
     ComputerUseModule,
+    MobileDevicesModule,
     SetupModule,
     UsageModule,
     BgAgentsModule,

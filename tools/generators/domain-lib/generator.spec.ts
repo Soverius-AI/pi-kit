@@ -60,9 +60,7 @@ describe('domain-lib generator (virtual tree)', () => {
     expect(tree.read('libs/threads/feature-sidebar/eslint.config.mjs', 'utf-8')).toContain(
       '"../../../eslint.config.mjs"',
     );
-    expect(tree.read('libs/threads/feature-sidebar/src/index.ts', 'utf-8')).toContain(
-      '@pi-kit/threads/feature-sidebar',
-    );
+    expect(tree.read('libs/threads/feature-sidebar/src/index.ts', 'utf-8')).toBe('export {};\n');
   });
 
   it('adds the import alias without touching the others', async () => {
@@ -90,6 +88,19 @@ describe('domain-lib generator (virtual tree)', () => {
     expect(tree.read('eslint.config.mjs', 'utf-8')).toContain('"chat",\n    "review"\n];');
     await domainLibGenerator(tree, { domain: 'review', type: 'util' });
     expect(tree.read('eslint.config.mjs', 'utf-8')?.match(/"review"/g)).toHaveLength(1);
+  });
+
+  it('keeps the quotes, the indentation and the trailing comma of a formatted list, and finds a domain written with single quotes', async () => {
+    tree.write('eslint.config.mjs', "const domains = [\n  'threads',\n  'chat',\n];\n\nexport default [];\n");
+    await domainLibGenerator(tree, { domain: 'review', type: 'ui' });
+    expect(tree.read('eslint.config.mjs', 'utf-8')).toBe(
+      "const domains = [\n  'threads',\n  'chat',\n  'review',\n];\n\nexport default [];\n",
+    );
+    await domainLibGenerator(tree, { domain: 'chat', type: 'util' });
+    await domainLibGenerator(tree, { domain: 'review', type: 'util' });
+    expect(tree.read('eslint.config.mjs', 'utf-8')).toBe(
+      "const domains = [\n  'threads',\n  'chat',\n  'review',\n];\n\nexport default [];\n",
+    );
   });
 
   it('names the projects <domain>-<type>[-<name>]', () => {

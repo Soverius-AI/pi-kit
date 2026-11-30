@@ -18,6 +18,7 @@ export const PLUGIN_CHANNELS = {
   baselines: 'pi-kit:thread:baselines',
   annotate: 'pi-kit:thread:annotate',
   verified: 'pi-kit:learn:verified',
+  mobileDevices: 'pi-kit:mobile-devices:call',
 } as const;
 export type PluginChannel = (typeof PLUGIN_CHANNELS)[keyof typeof PLUGIN_CHANNELS];
 export const PLUGIN_CHANNEL_LIST: readonly PluginChannel[] = Object.values(PLUGIN_CHANNELS);

@@ -1,5 +1,6 @@
 import {
   addProjectConfiguration,
+  formatFiles,
   generateFiles,
   joinPathFragments,
   logger,
@@ -73,8 +74,17 @@ function registerDomain(tree: Tree, domain: string): 'added' | 'present' | 'miss
   const source = tree.exists(file) ? (tree.read(file, 'utf-8') ?? '') : '';
   const match = /const domains = \[([\s\S]*?)\n\];/.exec(source);
   if (!match) return 'missing-list';
-  if ([...match[1].matchAll(/"([^"]+)"/g)].some((m) => m[1] === domain)) return 'present';
-  const updated = source.replace(match[0], `const domains = [${match[1]},\n    "${domain}"\n];`);
+  const body = match[1];
+  if ([...body.matchAll(/(['"])([^'"]+)\1/g)].some((m) => m[2] === domain)) return 'present';
+  const last = /(\n[ \t]*)(['"])[^'"]+\2(,?)[ \t]*$/.exec(body);
+  const indent = last?.[1] ?? '\n    ';
+  const quote = last?.[2] ?? '"';
+  const trailing = last?.[3] ?? '';
+  const entries = body.replace(/,?\s*$/, '');
+  const updated = source.replace(
+    match[0],
+    `const domains = [${entries},${indent}${quote}${domain}${quote}${trailing}\n];`,
+  );
   tree.write(file, updated);
   return 'added';
 }
@@ -144,6 +154,7 @@ export default async function domainLibGenerator(tree: Tree, options: DomainLibS
     logger.warn(
       `eslint.config.mjs has no \`const domains = [...]\` list; add "${domain}" to it so the scope rule applies to the new library.`,
     );
+  await formatFiles(tree);
   logger.info(
     `Created ${root} (${alias}, tags scope:${domain} type:${type}, ${testing} tests). Check: pnpm exec nx run ${projectName}:lint`,
   );

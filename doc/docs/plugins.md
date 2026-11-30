@@ -4,7 +4,8 @@ A pi-kit plugin is a **pi package** that uses pi's in-process event bus to reque
 normal pi package commands (`pi install`, `pi list`, `pi remove`) rather than a separate extension system. The bundled
 [`@pi-kit/learn`](https://github.com/Soverius-AI/pi-kit/tree/main/packages/pi-kit-learn) and `@pi-kit/meat-proxy` packages
 use these events to read transcripts and outcomes, request attendant model calls, and return drafts or annotations.
-`@pi-kit/computer-use` also registers composer controls.
+`@pi-kit/computer-use` also registers composer controls, and `@pi-kit/mobile-devices` asks the backend to operate
+simulators and emulators.
 
 This page documents the implemented events. Request schemas are in
 [`libs/shared/protocol/src/plugins.ts`](https://github.com/Soverius-AI/pi-kit/blob/main/libs/shared/protocol/src/plugins.ts).
@@ -129,6 +130,22 @@ Replays the thread's draft skill from the commit the thread started at and answe
 - Failures: `not-found` (no thread, or the thread has no draft: run `/learn` first), `conflict` (no outcome to replay from, a discarded draft, or that draft is being verified already; replays of different drafts run side by side), `invalid`, `off`, `failed`.
 - **What counts.** A file is *reproduced* when the lines it added and removed are at least 80 % the same as the outcome's (Dice coefficient over the changed lines, trailing blanks ignored); a hunk is matched one to one the same way. `pass`: every file reproduced, the whole diff at least 90 % alike, and no check that passed in the thread fails now. `failed`: no file reproduced, or the whole diff under 30 % alike. Anything between is `partial`. The report appears on the Learn page and, as `x-pi-kit.verified` (`result`, `at`, `files`, `hunks`, `checks`, `similarity`, `replayedFrom`), in the draft's frontmatter and in the `SKILL.md` Approve writes, only for a replay of exactly that text.
 - **Scratch worktree, not a security sandbox.** The replay runs in a separate worktree, but its tools still have the host user's permissions and can access paths outside it. pi-kit compares the main checkout before and after and warns if it changed; that check does not prevent access to other files or services. The verification workflow does not push or merge. Its thread is excluded from outcome detection and attendant learning, then archived as a read-only record.
+
+### `pi-kit:mobile-devices:call`
+
+What the `@pi-kit/mobile-devices` extension uses for its `pi_mobile_device` tool and its `/mobile-devices` command
+([Mobile devices](mobile-devices.md)). One channel carries every action.
+
+- Request: `{ requestId, action, device?, x?, y?, toX?, toY?, durationMs?, text?, key?, modifiers?, button?, posture?, angle?, app?, wait? }`
+  (`MobileDevicesCallSchema`). `action` is `list`, `boot`, `launch`, `elements`, `screenshot`, `tap`, `swipe`, `type`, `key`,
+  `button` or `posture` for a device, and `enable`, `disable`, `share`, `unshare` or `status` for the switch. Positions are fractions
+  of the screen.
+- Reply: `{ ok: true, text?, image? }`. `text` is what the tool or the command shows; `image` is `{ mime, data }` with the
+  screenshot as base64. A failure is `{ ok: false, code, error }`, with `invalid` for a request the schema refuses and
+  `failed` with the reason otherwise (mobile devices are off, the runtime is still installing, a person is operating the
+  device).
+- pi-kit does not reload sessions for `enable` and `disable`: the session that asked is in the middle of its command. The
+  extension shows or hides its own tool, and other sessions follow with their next reload.
 
 
 ## Worked example: `@pi-kit/learn`

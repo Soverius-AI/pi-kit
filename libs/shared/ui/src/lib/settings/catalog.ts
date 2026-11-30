@@ -20,6 +20,7 @@ export type SettingsSectionId =
   | 'advanced'
   | 'voice'
   | 'computer-use'
+  | 'mobile-devices'
   | 'remote-access'
   | 'rooms';
 export type SettingsNavGroup = 'App' | 'pi' | 'Workspace';
@@ -99,6 +100,13 @@ export const settingsSections = (translate: Translate): readonly SettingsSection
     label: translate('shared.catalog.computerUse'),
     group: 'pi',
     intro: translate('shared.catalog.computerUseIntro'),
+    desktopOnly: true,
+  },
+  {
+    id: 'mobile-devices',
+    label: translate('mobileDevices.settings.title'),
+    group: 'pi',
+    intro: translate('mobileDevices.settings.intro'),
     desktopOnly: true,
   },
   {
@@ -1033,6 +1041,35 @@ export const settingsCatalog = (translate: Translate): readonly SettingEntry[] =
     description: translate('shared.catalog.computerUseAppHint'),
     storage: 'macos',
     keywords: 'macos permission electron development signed ad-hoc terminal',
+  },
+  {
+    id: 'mobile-devices',
+    section: 'mobile-devices',
+    group: translate('mobileDevices.settings.title'),
+    name: translate('mobileDevices.settings.switch'),
+    description: translate('mobileDevices.settings.switchHint'),
+    storage: 'pi',
+    file: 'mobile-devices.json',
+    keywords: 'mobile devices ios simulator iphone ipad android emulator xcode tapflow screen tap swipe',
+  },
+  {
+    id: 'mobile-devices-share',
+    section: 'mobile-devices',
+    group: translate('mobileDevices.settings.title'),
+    name: translate('mobileDevices.settings.share'),
+    description: translate('mobileDevices.settings.shareHint'),
+    storage: 'pi',
+    file: 'mobile-devices.json',
+    keywords: 'mobile devices share paired instances peers phones remote simulator emulator',
+  },
+  {
+    id: 'mobile-devices-platforms',
+    section: 'mobile-devices',
+    group: translate('mobileDevices.settings.platforms'),
+    name: translate('mobileDevices.settings.platforms'),
+    description: translate('mobileDevices.settings.platformsHint'),
+    storage: 'pi-kit',
+    keywords: 'mobile devices ios android xcode sdk adb apple silicon runtime download',
   },
 ];
 

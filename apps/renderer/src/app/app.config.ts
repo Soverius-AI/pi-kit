@@ -22,6 +22,7 @@ import { GraphStore } from '@pi-kit/session-tree/api';
 import { ConnectorsStore, MCP_FALLBACK_THREAD } from '@pi-kit/settings/api';
 import { ThreadShell, WorktreeReview } from '@pi-kit/threads/api';
 import { provideLanguage, readLanguagePreference } from '@pi-kit/i18n';
+import { MobileDevicesArtifactView } from './mobile-devices-artifact-view';
 import { ShellStore } from './shell.store';
 
 export interface BackendEndpoint {
@@ -133,6 +134,7 @@ export function buildAppConfig(
         useValue: () =>
           import('@pi-kit/threads/feature-new-thread').then((m) => ({ row: m.WhereRow, hint: m.WhereHint })),
       },
+      MobileDevicesArtifactView.provider(),
     ],
   };
 }

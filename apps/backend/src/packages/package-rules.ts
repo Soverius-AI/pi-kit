@@ -10,8 +10,13 @@ import {
 
 /** Rules of the package list that need no pi and no disk, so the unit tests pin them: what a source is, what it is called, which package a resource belongs to. */
 
-/** The packages that ship with pi-kit (`packages/pi-kit-learn`, `packages/pi-kit-meat-proxy`, `packages/pi-computer-use`). */
-export const BUNDLED_PACKAGES = ['@pi-kit/learn', '@pi-kit/meat-proxy', '@pi-kit/computer-use'] as const;
+/** The packages that ship with pi-kit (`packages/pi-kit-learn`, `packages/pi-kit-meat-proxy`, `packages/pi-computer-use`, `packages/mobile-devices`). */
+export const BUNDLED_PACKAGES = [
+  '@pi-kit/learn',
+  '@pi-kit/meat-proxy',
+  '@pi-kit/computer-use',
+  '@pi-kit/mobile-devices',
+] as const;
 
 export function expandHome(path: string): string {
   if (path === '~') return homedir();

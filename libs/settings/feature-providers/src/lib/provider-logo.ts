@@ -9,11 +9,13 @@ const providerMarks = new Map<string, string>([
   ['zai', 'zai'],
   ['z-ai', 'zai'],
   ['zai-coding-plan', 'zai'],
+  ['zai-coding-cn', 'zai'],
   ['openai', 'openai'],
   ['mistral', 'mistral'],
   ['groq', 'groq'],
   ['github-copilot', 'githubcopilot'],
   ['google', 'google'],
+  ['google-vertex', 'google'],
   ['google-gemini-cli', 'google'],
   ['google-antigravity', 'google'],
   ['cohere', 'cohere'],
@@ -25,12 +27,34 @@ const providerMarks = new Map<string, string>([
   ['qwen-token-plan-individual', 'qwen'],
   ['qwen-token-plan-individual-cn', 'qwen'],
   ['kimi', 'kimi'],
+  ['kimi-coding', 'kimi'],
   ['moonshotai', 'kimi'],
+  ['moonshotai-cn', 'kimi'],
   ['cerebras', 'cerebras'],
   ['minimax', 'minimax'],
+  ['minimax-cn', 'minimax'],
 ]);
 
-export function providerLogo(id: string): string | undefined {
+const colorMarks = new Set([
+  'anthropic',
+  'cerebras',
+  'cohere',
+  'deepseek',
+  'google',
+  'kimi',
+  'minimax',
+  'mistral',
+  'openrouter',
+  'perplexity',
+  'qwen',
+]);
+
+export interface ProviderLogo {
+  src: string;
+  color: boolean;
+}
+
+export function providerLogo(id: string): ProviderLogo | undefined {
   const mark = providerMarks.get(id.toLowerCase());
-  return mark ? `/provider-logos/${mark}.svg` : undefined;
+  return mark ? { src: `/provider-logos/${mark}.svg`, color: colorMarks.has(mark) } : undefined;
 }

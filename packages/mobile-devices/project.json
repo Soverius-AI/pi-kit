@@ -1,0 +1,96 @@
+{
+  "name": "mobile-devices",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/mobile-devices/lib",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:util"],
+  "targets": {
+    "build": {
+      "executor": "@nx/esbuild:esbuild",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/lib/**/*.ts",
+        "{projectRoot}/extensions/*.ts",
+        "{projectRoot}/runtime/**/*",
+        "{projectRoot}/esbuild.config.cjs",
+        "{projectRoot}/tsconfig.json",
+        "{projectRoot}/package.json"
+      ],
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "packages/mobile-devices/dist",
+        "main": "packages/mobile-devices/lib/host.ts",
+        "additionalEntryPoints": ["packages/mobile-devices/lib/sidecar.ts"],
+        "tsConfig": "packages/mobile-devices/tsconfig.json",
+        "platform": "node",
+        "format": ["esm"],
+        "target": "node22",
+        "bundle": true,
+        "thirdParty": true,
+        "declaration": true,
+        "declarationRootDir": "packages/mobile-devices/lib",
+        "esbuildConfig": "packages/mobile-devices/esbuild.config.cjs",
+        "generatePackageJson": false,
+        "assets": [
+          {
+            "input": "packages/mobile-devices/runtime",
+            "glob": "**/*",
+            "output": "runtime"
+          }
+        ]
+      }
+    },
+    "build-tests": {
+      "executor": "@nx/esbuild:esbuild",
+      "cache": true,
+      "dependsOn": ["build"],
+      "inputs": ["default"],
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "packages/mobile-devices/.test-build",
+        "main": "packages/mobile-devices/tests/frame-envelope.test.ts",
+        "additionalEntryPoints": [
+          "packages/mobile-devices/tests/device-stream.test.ts",
+          "packages/mobile-devices/tests/tar-reader.test.ts",
+          "packages/mobile-devices/tests/runtime.test.ts",
+          "packages/mobile-devices/tests/sqlite-shim.test.ts",
+          "packages/mobile-devices/tests/host.test.ts",
+          "packages/mobile-devices/tests/settings.test.ts",
+          "packages/mobile-devices/tests/platform.test.ts",
+          "packages/mobile-devices/tests/loopback-guard.test.ts"
+        ],
+        "tsConfig": "packages/mobile-devices/tsconfig.test.json",
+        "platform": "node",
+        "format": ["esm"],
+        "target": "node22",
+        "bundle": true,
+        "thirdParty": false,
+        "external": ["../dist/*"],
+        "esbuildOptions": {
+          "outbase": "packages/mobile-devices/tests",
+          "outExtension": {
+            ".js": ".js"
+          },
+          "packages": "external"
+        },
+        "generatePackageJson": false
+      }
+    },
+    "typecheck": {
+      "executor": "nx:noop",
+      "cache": true,
+      "dependsOn": ["build-tests"],
+      "inputs": ["default"]
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "dependsOn": ["build-tests"],
+      "inputs": ["default"],
+      "options": {
+        "command": "node --test .test-build/*.test.js",
+        "cwd": "packages/mobile-devices"
+      }
+    }
+  }
+}

@@ -60,3 +60,4 @@ Date: YYYY-MM-DD
 | [0036](0036-always-on-service.md) | A shared service host: the backend outlives the window |
 | [0037](0037-async-sqlite.md) | Promise-only SQLite off the JavaScript event loop |
 | [0038](0038-rooms-for-cross-machine-work.md) | Rooms send one goal's work to the owner's other machines (proposed) |
+| [0039](0039-mobile-devices-through-a-downloaded-runtime.md) | Mobile devices through a downloaded runtime, in a package of their own |

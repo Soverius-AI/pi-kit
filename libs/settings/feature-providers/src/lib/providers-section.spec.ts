@@ -245,6 +245,7 @@ describe('ProvidersSection', () => {
       providers: [
         provider({ id: 'openai', name: 'OpenAI', configured: true, stored: true, storedType: 'api_key' }),
         provider({ id: 'github-copilot', name: 'GitHub Copilot', configured: true, stored: true, storedType: 'oauth' }),
+        provider({ id: 'kimi-coding', name: 'Kimi For Coding', configured: true, stored: true, storedType: 'api_key' }),
       ],
       models: [],
     });
@@ -252,9 +253,11 @@ describe('ProvidersSection', () => {
     expect(el(f).querySelector('[data-provider=openai] .tile img')?.getAttribute('src')).toBe(
       '/provider-logos/openai.svg',
     );
-    expect(el(f).querySelector('[data-provider=github-copilot] .tile img')?.getAttribute('src')).toBe(
-      '/provider-logos/githubcopilot.svg',
-    );
+    const copilot = el(f).querySelector('[data-provider=github-copilot] .tile img');
+    expect(copilot?.getAttribute('src')).toBe('/provider-logos/githubcopilot.svg');
+    expect(copilot?.classList.contains('provider-logo--color')).toBe(false);
+    const kimi = el(f).querySelector('[data-provider=kimi-coding] .tile img.provider-logo--color');
+    expect(kimi?.getAttribute('src')).toBe('/provider-logos/kimi.svg');
   });
 
   it('groups Qwen plans into one branded tile, preserving credential actions', () => {

@@ -45,6 +45,20 @@ type Method = addProvider.ProviderMethod;
  * and LiteLLM connection panel; the pure state machine determines the steps. */
 @Component({
   selector: 'pk-add-provider-wizard',
+  styleUrl: './provider-logo.css',
+  styles: `
+    .pick .provider-logo {
+      width: 18px;
+      height: 18px;
+    }
+    .pick .logo:has(> img[src='/provider-logos/qwen.svg']) {
+      background: #eef0ff;
+    }
+    .pick button[aria-pressed='true'],
+    .qwen-options {
+      border: 1px solid var(--color-base-300);
+    }
+  `,
   imports: [KeyWorkflow, LoginFlow, PkChoice, PkQuota, PkTip, TranslocoPipe, LiteLlmConnectionPanel, PkIcon],
   template: `
     <div class="pk-wf" data-testid="add-provider-wizard">
@@ -379,7 +393,12 @@ type Method = addProvider.ProviderMethod;
                       >
                         <span class="logo" aria-hidden="true">
                           @if (providerLogo(p.id); as logo) {
-                            <img [src]="logo" alt="" style="width: 24px; height: 24px; object-fit: contain" />
+                            <img
+                              class="provider-logo"
+                              [class.provider-logo--color]="logo.color"
+                              [src]="logo.src"
+                              alt=""
+                            />
                           } @else {
                             {{ letters(p.name) }}
                           }
@@ -404,7 +423,7 @@ type Method = addProvider.ProviderMethod;
                     }
                   </div>
                   @if (isQwenChoice(state().provider)) {
-                    <div class="box flex flex-col gap-3" data-testid="qwen-options">
+                    <div class="box qwen-options flex flex-col gap-3" data-testid="qwen-options">
                       <div class="flex flex-wrap gap-3">
                         <label class="flex flex-col gap-1 t-sm">
                           {{ 'settings.addProviderWizard.qwen.plan' | transloco }}
