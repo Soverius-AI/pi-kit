@@ -1,5 +1,10 @@
 import { ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { PLUGIN_CHANNELS, type MobileDevicePostures, type MobileDeviceStreamEvent } from '@pi-kit/protocol';
+import {
+  PLUGIN_CHANNELS,
+  type MobileDeviceBezel,
+  type MobileDevicePostures,
+  type MobileDeviceStreamEvent,
+} from '@pi-kit/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BackendConfig } from '../app/config';
 import type { PiPluginService, PluginHost } from '../pi/pi-plugin.service';
@@ -40,6 +45,18 @@ class FakeStream {
   postures: MobileDevicePostures = { postures: [], current: null, rotation: 0, angle: null };
   private readonly ends = new Set<(reason: string) => void>();
   private readonly postured = new Set<(postures: MobileDevicePostures) => void>();
+  bezel: MobileDeviceBezel | undefined;
+  private readonly framed = new Set<(bezel: MobileDeviceBezel) => void>();
+
+  onBezel(listener: (bezel: MobileDeviceBezel) => void): () => void {
+    this.framed.add(listener);
+    return () => this.framed.delete(listener);
+  }
+
+  frame(bezel: MobileDeviceBezel): void {
+    this.bezel = bezel;
+    for (const listener of [...this.framed]) listener(bezel);
+  }
 
   onPostures(listener: (postures: MobileDevicePostures) => void): () => void {
     this.postured.add(listener);
@@ -511,6 +528,28 @@ describe('Mobile devices', () => {
       code: 'invalid',
     });
     expect(await world.tool.call(null)).toMatchObject({ requestId: '', ok: false, code: 'invalid' });
+  });
+
+  it('hands viewers the body of the device, also the ones who come later', async () => {
+    const { world, service } = await on();
+    const lines: MobileDeviceStreamEvent[] = [];
+    await service.watch('A', (event) => lines.push(event));
+    const stream = world.host.streams.get('A') as FakeStream;
+    expect(lines.some((event) => event.type === 'bezel')).toBe(false);
+    const bezel: MobileDeviceBezel = {
+      image: 'iVBORw0KGgoBODY',
+      width: 1040,
+      height: 1424,
+      screen: { x: 52, y: 40, width: 932, height: 1356 },
+      radii: [16, 118, 118, 16],
+      basis: 1856,
+    };
+    stream.frame(bezel);
+    expect(lines.at(-1)).toEqual({ type: 'bezel', ...bezel });
+    const late: MobileDeviceStreamEvent[] = [];
+    await service.watch('A', (event) => late.push(event));
+    expect(late.map((event) => event.type)).toEqual(['ready', 'driver', 'bezel', 'postures']);
+    expect(late[2]).toEqual({ type: 'bezel', ...bezel });
   });
 
   it('tells viewers how a device is folded, and folds it for a person and for the tool', async () => {

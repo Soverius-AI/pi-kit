@@ -3,33 +3,60 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  computed,
   effect,
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import type { MobileDeviceFrame } from '@pi-kit/mobile-devices/data';
-import type { MobileDeviceRotation } from '@pi-kit/protocol';
-import type { MobileDeviceInput } from '@pi-kit/protocol';
+import type { MobileDeviceBezel, MobileDeviceInput, MobileDeviceRotation } from '@pi-kit/protocol';
+import { BezelLayout, type BezelBox } from './bezel-layout';
 import { DeviceScreenRenderer } from './device-screen-renderer';
 
 @Component({
   selector: 'pk-mobile-device-screen',
   template: `
-    <canvas
-      #screen
-      tabindex="0"
-      data-testid="mobile-device-screen"
-      [attr.aria-label]="label()"
-      [class.locked]="locked()"
-      (pointerdown)="down($event)"
-      (pointermove)="move($event)"
-      (pointerup)="up($event)"
-      (pointercancel)="cancel()"
-      (keydown)="key($event)"
-      (contextmenu)="$event.preventDefault()"
-    ></canvas>
+    <div
+      class="device"
+      data-testid="mobile-device-body"
+      [class.framed]="!!frame()"
+      [style.width.px]="frame()?.width"
+      [style.height.px]="frame()?.height"
+    >
+      @if (frame(); as frame) {
+        <img
+          class="bezel"
+          alt=""
+          draggable="false"
+          data-testid="mobile-device-bezel"
+          [src]="frame.image"
+          [style.width.%]="frame.art.width"
+          [style.height.%]="frame.art.height"
+          [style.rotate.deg]="rotation()"
+        />
+      }
+      <canvas
+        #screen
+        tabindex="0"
+        data-testid="mobile-device-screen"
+        [attr.aria-label]="label()"
+        [class.locked]="locked()"
+        [style.left.%]="frame()?.screen?.left"
+        [style.top.%]="frame()?.screen?.top"
+        [style.width.%]="frame()?.screen?.width"
+        [style.height.%]="frame()?.screen?.height"
+        [style.border-radius]="frame()?.corners"
+        (pointerdown)="down($event)"
+        (pointermove)="move($event)"
+        (pointerup)="up($event)"
+        (pointercancel)="cancel()"
+        (keydown)="key($event)"
+        (contextmenu)="$event.preventDefault()"
+      ></canvas>
+    </div>
   `,
   styles: `
     :host {
@@ -41,6 +68,24 @@ import { DeviceScreenRenderer } from './device-screen-renderer';
       width: 100%;
       height: 100%;
     }
+    .device {
+      display: contents;
+    }
+    .device.framed {
+      display: block;
+      position: relative;
+      flex: none;
+    }
+    .bezel {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      max-width: none;
+      translate: -50% -50%;
+      pointer-events: none;
+      user-select: none;
+      filter: drop-shadow(0 10px 24px rgb(0 0 0 / 0.28));
+    }
     canvas {
       max-width: 100%;
       max-height: 100%;
@@ -50,7 +95,14 @@ import { DeviceScreenRenderer } from './device-screen-renderer';
       cursor: pointer;
       outline: none;
     }
-    canvas:focus-visible {
+    .framed canvas {
+      position: absolute;
+      max-width: none;
+      max-height: none;
+      box-shadow: none;
+    }
+    canvas:focus-visible,
+    .framed canvas:focus-visible {
       box-shadow: 0 0 0 2px var(--color-primary);
     }
     canvas.locked {
@@ -63,10 +115,18 @@ export class MobileDeviceScreen {
   readonly label = input.required<string>();
   readonly locked = input(false);
   readonly rotation = input<MobileDeviceRotation>(0);
+  readonly bezel = input<MobileDeviceBezel | undefined>(undefined);
   readonly act = output<MobileDeviceInput>();
   readonly rendered = output<number>();
   readonly failed = output<string>();
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('screen');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly box = signal<BezelBox>({ width: 0, height: 0 });
+  protected readonly frame = computed(() => {
+    const bezel = this.bezel();
+    return bezel ? BezelLayout.of(bezel, this.rotation(), this.box()) : undefined;
+  });
+  private watcher: ResizeObserver | undefined;
   private renderer: DeviceScreenRenderer | undefined;
   private pending: MobileDeviceFrame[] = [];
   private pressed = false;
@@ -81,12 +141,20 @@ export class MobileDeviceScreen {
       );
       this.renderer.rotation = this.rotation();
       for (const frame of this.pending.splice(0)) this.renderer.push(frame);
+      if (typeof ResizeObserver !== 'function') return;
+      this.watcher = new ResizeObserver(([entry]) => {
+        if (entry) this.box.set({ width: entry.contentRect.width, height: entry.contentRect.height });
+      });
+      this.watcher.observe(this.host.nativeElement);
     });
     effect(() => {
       const rotation = this.rotation();
       if (this.renderer) this.renderer.rotation = rotation;
     });
-    inject(DestroyRef).onDestroy(() => this.renderer?.dispose());
+    inject(DestroyRef).onDestroy(() => {
+      this.watcher?.disconnect();
+      this.renderer?.dispose();
+    });
   }
 
   push(frame: MobileDeviceFrame): void {

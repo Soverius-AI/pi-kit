@@ -11,6 +11,7 @@ import {
 import {
   MOBILE_DEVICE_MAX_BATCH,
   MOBILE_DEVICE_MAX_PACE_MS,
+  type MobileDeviceBezel,
   type MobileDeviceDriver,
   type MobileDeviceInput,
   type MobileDevicePostures,
@@ -32,6 +33,7 @@ export class MobileDeviceSession {
   readonly driver = signal<MobileDeviceDriver>(null);
   readonly error = signal<string | undefined>(undefined);
   readonly postures = signal<MobileDevicePostures>(MobileDeviceSession.NO_POSTURES);
+  readonly bezel = signal<MobileDeviceBezel | undefined>(undefined);
   readonly pendingPosture = signal<string | undefined>(undefined);
   readonly pendingAngle = signal<number | undefined>(undefined);
   readonly live = computed(() => this.status() === 'live');
@@ -148,6 +150,7 @@ export class MobileDeviceSession {
     this.sentAngle = undefined;
     this.driver.set(null);
     this.postures.set(MobileDeviceSession.NO_POSTURES);
+    this.bezel.set(undefined);
     this.pendingPosture.set(undefined);
     this.pendingAngle.set(undefined);
     this.status.set(status);
@@ -157,7 +160,10 @@ export class MobileDeviceSession {
     if (event.type === 'ready') this.viewer = event.viewer;
     else if (event.type === 'driver') this.driver.set(event.driver);
     else if (event.type === 'end') this.error.set(event.reason);
-    else if (event.type === 'postures') {
+    else if (event.type === 'bezel') {
+      const { type: _type, ...bezel } = event;
+      this.bezel.set(bezel);
+    } else if (event.type === 'postures') {
       const { type: _type, ...postures } = event;
       this.postures.set(postures);
     } else {

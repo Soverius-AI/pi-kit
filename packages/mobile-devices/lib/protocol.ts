@@ -34,6 +34,15 @@ export interface MobileDevicePostures {
   angle: number | null;
 }
 
+export interface MobileDeviceBezel {
+  image: string;
+  width: number;
+  height: number;
+  screen: { x: number; y: number; width: number; height: number };
+  radii: number[];
+  basis: number | null;
+}
+
 export class MobileDevicePose {
   static readonly NONE: MobileDevicePostures = { postures: [], current: null, rotation: 0, angle: null };
 }
@@ -130,6 +139,7 @@ export type SidecarMessage =
   | { type: 'reply'; id: number; ok: false; code: MobileDevicesErrorCode; message: string }
   | { type: 'frame'; frame: MobileDeviceFrame }
   | { type: 'postures'; deviceId: string; postures: MobileDevicePostures }
+  | { type: 'bezel'; deviceId: string; bezel: MobileDeviceBezel }
   | { type: 'ended'; deviceId: string; reason: string }
   | { type: 'fatal'; message: string };
 

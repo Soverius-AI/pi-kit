@@ -1,4 +1,9 @@
-import { MobileDevicePose, type MobileDeviceFrame, type MobileDevicePostures } from './protocol.js';
+import {
+  MobileDevicePose,
+  type MobileDeviceBezel,
+  type MobileDeviceFrame,
+  type MobileDevicePostures,
+} from './protocol.js';
 
 export interface DeviceStreamViewerOptions {
   maxLag?: number;
@@ -80,8 +85,10 @@ export class DeviceStream {
   private ended = false;
   private readonly endListeners = new Set<(reason: string) => void>();
   private readonly postureListeners = new Set<(postures: MobileDevicePostures) => void>();
+  private readonly bezelListeners = new Set<(bezel: MobileDeviceBezel) => void>();
   onStarved: (() => void) | undefined;
   private currentPostures: MobileDevicePostures = MobileDevicePose.NONE;
+  private currentBezel: MobileDeviceBezel | undefined;
 
   constructor(readonly deviceId: string) {}
 
@@ -98,6 +105,21 @@ export class DeviceStream {
   onPostures(listener: (postures: MobileDevicePostures) => void): () => void {
     this.postureListeners.add(listener);
     return () => this.postureListeners.delete(listener);
+  }
+
+  get bezel(): MobileDeviceBezel | undefined {
+    return this.currentBezel;
+  }
+
+  setBezel(bezel: MobileDeviceBezel): void {
+    if (this.ended || JSON.stringify(bezel) === JSON.stringify(this.currentBezel)) return;
+    this.currentBezel = bezel;
+    for (const listener of this.bezelListeners) listener(bezel);
+  }
+
+  onBezel(listener: (bezel: MobileDeviceBezel) => void): () => void {
+    this.bezelListeners.add(listener);
+    return () => this.bezelListeners.delete(listener);
   }
 
   get viewerCount(): number {
@@ -155,5 +177,6 @@ export class DeviceStream {
     for (const listener of this.endListeners) listener(reason);
     this.endListeners.clear();
     this.postureListeners.clear();
+    this.bezelListeners.clear();
   }
 }

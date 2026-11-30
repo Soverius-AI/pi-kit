@@ -32,6 +32,7 @@ export {
 export {
   MobileDevicesError,
   type MobileDevice,
+  type MobileDeviceBezel,
   type MobileDeviceBoot,
   type MobileDeviceCodec,
   type MobileDeviceElement,
@@ -250,6 +251,10 @@ export class MobileDevicesHost {
   private receive(message: SidecarMessage): void {
     if (message.type === 'frame') {
       this.streams.get(message.frame.deviceId)?.push(message.frame);
+      return;
+    }
+    if (message.type === 'bezel') {
+      this.streams.get(message.deviceId)?.setBezel(message.bezel);
       return;
     }
     if (message.type === 'postures') {

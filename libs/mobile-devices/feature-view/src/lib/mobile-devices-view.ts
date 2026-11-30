@@ -105,6 +105,7 @@ import { MobileDeviceScreen } from './mobile-device-screen';
           [label]="'mobileDevices.view.screenOf' | transloco: { value1: selectedDevice()?.name ?? '' }"
           [locked]="byAgent()"
           [rotation]="session.postures().rotation"
+          [bezel]="session.bezel()"
           (act)="session.send($event)"
           (rendered)="session.rendered($event)"
           (failed)="session.error.set($event)"

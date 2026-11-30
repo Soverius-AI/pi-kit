@@ -136,6 +136,24 @@ describe('MobileDeviceSession', () => {
     expect(input).toHaveBeenLastCalledWith('A', [{ kind: 'button', name: 'home' }]);
   });
 
+  it('keeps the body of the device until the device is left', async () => {
+    const session = await live();
+    const bezel = {
+      image: 'iVBORw0KGgoBODY',
+      width: 1040,
+      height: 1424,
+      screen: { x: 52, y: 40, width: 932, height: 1356 },
+      radii: [16, 118, 118, 16],
+      basis: 1856,
+    };
+    expect(session.bezel()).toBeUndefined();
+    await emit({ type: 'bezel', ...bezel });
+    expect(session.bezel()).toEqual(bezel);
+    expect(session.live()).toBe(true);
+    session.close();
+    expect(session.bezel()).toBeUndefined();
+  });
+
   it('follows how the device is folded and folds it once at a time', async () => {
     const session = await live();
     const postures = [

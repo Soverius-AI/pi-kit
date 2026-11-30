@@ -9385,7 +9385,7 @@ paths:
       x-remote: true
   /api/mobile-devices/devices/{id}/stream:
     get:
-      description: 'Starts the device when it is off, then keeps the connection open and sends newline-delimited JSON: `ready` with the viewer id, video `frame` lines beginning at a keyframe, `driver` when a person or pi takes or leaves the device, `postures` with how the device is folded, how far its picture is turned and its hinge angle, and `end`. A blank line every 20 seconds keeps the connection alive.'
+      description: 'Starts the device when it is off, then keeps the connection open and sends newline-delimited JSON: `ready` with the viewer id, video `frame` lines beginning at a keyframe, `driver` when a person or pi takes or leaves the device, `bezel` with the picture of the body of the device and where its screen sits in it, `postures` with how the device is folded, how far it is turned and its hinge angle, and `end`. A blank line every 20 seconds keeps the connection alive.'
       operationId: MobileDevices_stream
       parameters:
         - name: id
@@ -18954,6 +18954,63 @@ components:
             - current
             - rotation
             - angle
+            - type
+          additionalProperties: false
+        - type: object
+          properties:
+            image:
+              type: string
+              minLength: 1
+              maxLength: 4000000
+            width:
+              type: number
+              exclusiveMinimum: 0
+            height:
+              type: number
+              exclusiveMinimum: 0
+            screen:
+              type: object
+              properties:
+                x:
+                  type: number
+                  minimum: 0
+                y:
+                  type: number
+                  minimum: 0
+                width:
+                  type: number
+                  exclusiveMinimum: 0
+                height:
+                  type: number
+                  exclusiveMinimum: 0
+              required:
+                - x
+                - y
+                - width
+                - height
+              additionalProperties: false
+            radii:
+              minItems: 4
+              maxItems: 4
+              type: array
+              items:
+                type: number
+                minimum: 0
+            basis:
+              anyOf:
+                - type: number
+                  exclusiveMinimum: 0
+                - type: 'null'
+            type:
+              type: string
+              const: bezel
+          required:
+            - image
+            - width
+            - height
+            - screen
+            - radii
+            - basis
             - type
           additionalProperties: false
         - type: object

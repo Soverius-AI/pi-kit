@@ -143,7 +143,7 @@ export class MobileDevicesController {
     summary: 'Stream the screen',
     description:
       'Starts the device when it is off, then keeps the connection open and sends newline-delimited JSON: `ready` with the viewer id, video `frame` lines beginning at a keyframe, ' +
-      '`driver` when a person or pi takes or leaves the device, `postures` with how the device is folded, how far its picture is turned and its hinge angle, and `end`. A blank line every 20 seconds keeps the connection alive.',
+      '`driver` when a person or pi takes or leaves the device, `bezel` with the picture of the body of the device and where its screen sits in it, `postures` with how the device is folded, how far it is turned and its hinge angle, and `end`. A blank line every 20 seconds keeps the connection alive.',
   })
   @Streams(MobileDeviceStreamEventSchema, 'The stream ends when the device is released or the client closes it.')
   @Fails({

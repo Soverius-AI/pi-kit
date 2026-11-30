@@ -21,8 +21,10 @@ export class DeviceViewer {
   ) {
     write({ type: 'ready', viewer: this.id });
     write({ type: 'driver', driver: control.driver });
+    if (stream.bezel) write({ type: 'bezel', ...stream.bezel });
     write({ type: 'postures', ...stream.postures });
     this.subscriptions = [
+      stream.onBezel((bezel) => this.open && write({ type: 'bezel', ...bezel })),
       control.onChange((driver) => this.open && write({ type: 'driver', driver })),
       stream.onPostures((postures) => this.open && write({ type: 'postures', ...postures })),
       stream.onEnd((reason) => this.end(reason)),

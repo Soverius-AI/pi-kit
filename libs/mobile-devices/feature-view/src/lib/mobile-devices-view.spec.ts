@@ -7,7 +7,13 @@ import {
   type MobileDeviceFrame,
   type MobileDeviceSessionStatus,
 } from '@pi-kit/mobile-devices/data';
-import type { MobileDevice, MobileDeviceDriver, MobileDevicePostures, MobileDevicesState } from '@pi-kit/protocol';
+import type {
+  MobileDevice,
+  MobileDeviceBezel,
+  MobileDeviceDriver,
+  MobileDevicePostures,
+  MobileDevicesState,
+} from '@pi-kit/protocol';
 import { MobileDevicesView } from './mobile-devices-view';
 
 describe('MobileDevicesView', () => {
@@ -52,6 +58,7 @@ describe('MobileDevicesView', () => {
     driver: signal<MobileDeviceDriver>(null),
     error: signal<string | undefined>(undefined),
     postures: signal<MobileDevicePostures>(MobileDeviceSession.NO_POSTURES),
+    bezel: signal<MobileDeviceBezel | undefined>(undefined),
     pendingAngle: signal<number | undefined>(undefined),
     pendingPosture: signal<string | undefined>(undefined),
     live: computed((): boolean => session.status() === 'live'),
@@ -83,6 +90,7 @@ describe('MobileDevicesView', () => {
     session.driver.set(null);
     session.error.set(undefined);
     session.postures.set(MobileDeviceSession.NO_POSTURES);
+    session.bezel.set(undefined);
     session.pendingAngle.set(undefined);
     session.pendingPosture.set(undefined);
     sink = undefined;

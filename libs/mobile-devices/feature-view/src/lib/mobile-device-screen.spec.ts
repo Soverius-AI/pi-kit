@@ -70,6 +70,47 @@ describe('MobileDeviceScreen', () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it('draws the body of the device around the screen and turns it with the device', () => {
+    let resized: ((entries: { contentRect: { width: number; height: number } }[]) => void) | undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly observe = vi.fn();
+        readonly disconnect = vi.fn();
+        constructor(callback: typeof resized) {
+          resized = callback;
+        }
+      },
+    );
+    const { fixture, canvas } = render();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid=mobile-device-bezel]')).toBeNull();
+    fixture.componentRef.setInput('bezel', {
+      image: 'iVBORw0KGgoBODY',
+      width: 1000,
+      height: 1400,
+      screen: { x: 50, y: 40, width: 900, height: 1300 },
+      radii: [10, 100, 100, 10],
+      basis: null,
+    });
+    fixture.componentRef.setInput('rotation', 90);
+    resized?.([{ contentRect: { width: 700, height: 600 } }]);
+    fixture.detectChanges();
+    const body = host.querySelector('[data-testid=mobile-device-body]') as HTMLElement;
+    const bezel = host.querySelector('[data-testid=mobile-device-bezel]') as HTMLImageElement;
+    expect(body.classList.contains('framed')).toBe(true);
+    expect([body.style.width, body.style.height]).toEqual(['700px', '500px']);
+    expect(bezel.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgoBODY');
+    expect(bezel.style.rotate).toBe('90deg');
+    expect([canvas.style.left, canvas.style.top, canvas.style.width, canvas.style.height]).toEqual([
+      '4.286%',
+      '5%',
+      '92.857%',
+      '90%',
+    ]);
+    vi.unstubAllGlobals();
+  });
+
   it('takes no input while pi operates the device', () => {
     const { acts, pointer, canvas } = render(true);
     pointer('pointerdown', 150, 150);

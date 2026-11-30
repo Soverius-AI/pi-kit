@@ -313,3 +313,34 @@ test('a device still being released is shut down before the host stops', async (
   assert.ok(journal.includes('shutdown DEVICE-A'), journal.join('\n'));
   assert.ok(journal.indexOf('shutdown DEVICE-A') < journal.indexOf('relay-stopped'));
 });
+
+test('a device hands over the picture of its body and where the screen sits in it', async (context) => {
+  const fake = new FakeRuntime();
+  const host = fake.host();
+  context.after(async () => {
+    await host.stop();
+    fake.dispose();
+  });
+  await host.start();
+  const stream = await host.watch('DEVICE-A');
+  await host.boot('DEVICE-A');
+  const seen: string[] = [];
+  stream.onBezel((bezel) => seen.push(bezel.image));
+  assert.deepEqual([stream.bezel], [undefined]);
+  await host.input('DEVICE-A', [{ kind: 'button', name: 'frame' }]);
+  await Probe.until(() => stream.bezel !== undefined, 'the body of the device');
+  assert.deepEqual(stream.bezel, {
+    image: 'iVBORw0KGgoBODY',
+    width: 1040,
+    height: 1424,
+    screen: { x: 52, y: 40, width: 932, height: 1356 },
+    radii: [16, 118, 118, 16],
+    basis: 1856,
+  });
+  await host.input('DEVICE-A', [{ kind: 'button', name: 'frame' }]);
+  await host.input('DEVICE-A', [{ kind: 'button', name: 'torn-frame' }]);
+  await host.input('DEVICE-A', [{ kind: 'button', name: 'turn' }]);
+  await Probe.until(() => host.postures('DEVICE-A').rotation === 90, 'the turn of the screen');
+  assert.deepEqual(seen, ['iVBORw0KGgoBODY']);
+  assert.equal(stream.bezel?.image, 'iVBORw0KGgoBODY');
+});

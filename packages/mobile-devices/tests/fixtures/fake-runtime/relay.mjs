@@ -192,6 +192,31 @@ export class RelayServer {
         Journal.write(`${message.type} ${JSON.stringify(message.payload)}`);
         if (message.payload.name === 'turn')
           socket.deliver({ type: 'session:chrome', sessionId: message.sessionId, payload: { streamRotation: 90 } });
+        if (message.payload.name === 'frame')
+          socket.deliver({
+            type: 'session:chrome',
+            sessionId: message.sessionId,
+            payload: {
+              framePng: 'iVBORw0KGgoBODY',
+              compositeWidth: 1040,
+              compositeHeight: 1424,
+              screenRect: { x: 52, y: 40, width: 932, height: 1356 },
+              screenCornerRadius: 118,
+              screenCornerRadii: { topLeft: 16, topRight: 118, bottomRight: 118, bottomLeft: 16 },
+              scaleBasis: 1856,
+            },
+          });
+        if (message.payload.name === 'torn-frame')
+          socket.deliver({
+            type: 'session:chrome',
+            sessionId: message.sessionId,
+            payload: {
+              framePng: 'iVBORw0KGgoTORN',
+              compositeWidth: 100,
+              compositeHeight: 100,
+              screenRect: { x: 50, y: 0, width: 80, height: 50 },
+            },
+          });
         if (message.payload.name === 'refuse')
           socket.deliver({
             type: 'input:error',

@@ -1622,6 +1622,24 @@ export type MobileDeviceStreamEvent = {
     angle: number | null;
     type: 'postures';
 } | {
+    image: string;
+    width: number;
+    height: number;
+    screen: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    };
+    radii: [
+        number,
+        number,
+        number,
+        number
+    ];
+    basis: number | null;
+    type: 'bezel';
+} | {
     type: 'end';
     reason: string;
 };

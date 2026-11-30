@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const MOBILE_DEVICE_FLAT_ANGLE = 180;
 export const MOBILE_DEVICE_MAX_PACE_MS = 1000;
 export const MOBILE_DEVICE_MAX_BATCH = 240;
+export const MOBILE_DEVICE_MAX_BEZEL_CHARS = 4_000_000;
 
 export const MobileDevicePlatformSchema = z.enum(['ios', 'android']).meta({ id: 'MobileDevicePlatform' });
 export type MobileDevicePlatform = z.infer<typeof MobileDevicePlatformSchema>;
@@ -93,6 +94,21 @@ export const MobileDevicePosturesSchema = z
   .meta({ id: 'MobileDevicePostures' });
 export type MobileDevicePostures = z.infer<typeof MobileDevicePosturesSchema>;
 
+const BezelLength = z.number().positive();
+const BezelOffset = z.number().min(0);
+
+export const MobileDeviceBezelSchema = z
+  .object({
+    image: z.string().min(1).max(MOBILE_DEVICE_MAX_BEZEL_CHARS),
+    width: BezelLength,
+    height: BezelLength,
+    screen: z.object({ x: BezelOffset, y: BezelOffset, width: BezelLength, height: BezelLength }),
+    radii: z.array(BezelOffset).length(4),
+    basis: BezelLength.nullable(),
+  })
+  .meta({ id: 'MobileDeviceBezel' });
+export type MobileDeviceBezel = z.infer<typeof MobileDeviceBezelSchema>;
+
 export const MobileDeviceVideoFrameSchema = z
   .object({
     sequence: z.number().int().positive(),
@@ -148,6 +164,7 @@ export const MobileDeviceStreamEventSchema = z
     MobileDeviceVideoFrameSchema.extend({ type: z.literal('frame') }),
     z.object({ type: z.literal('driver'), driver: MobileDeviceDriverSchema.nullable() }),
     MobileDevicePosturesSchema.extend({ type: z.literal('postures') }),
+    MobileDeviceBezelSchema.extend({ type: z.literal('bezel') }),
     z.object({ type: z.literal('end'), reason: z.string() }),
   ])
   .meta({ id: 'MobileDeviceStreamEvent' });

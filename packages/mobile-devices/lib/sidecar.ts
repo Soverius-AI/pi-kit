@@ -117,6 +117,7 @@ class Sidecar {
       case 'boot': {
         const session = await this.session(call.deviceId);
         const boot = await session.boot();
+        if (session.bezel) this.send({ type: 'bezel', deviceId: call.deviceId, bezel: session.bezel });
         this.send({ type: 'postures', deviceId: call.deviceId, postures: session.postures });
         return boot;
       }
@@ -194,6 +195,7 @@ class Sidecar {
       device.platform === 'ios' ? this.apps : this.emulatorApps,
     );
     session.onFrame = (frame) => this.forward(frame);
+    session.onBezel = (bezel) => this.send({ type: 'bezel', deviceId, bezel });
     session.onPostures = (postures) => this.send({ type: 'postures', deviceId, postures });
     session.onEnd = (reason) => {
       if (this.sessions.get(deviceId) !== session) return;

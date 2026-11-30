@@ -145,3 +145,31 @@ test('a viewer with nothing to start from asks for a keyframe, once until it has
   assert.deepEqual(late, [8]);
   assert.equal(asked, 2);
 });
+
+test('the body of a device is kept for late listeners and told once per change', () => {
+  const stream = new DeviceStream('device');
+  const body = {
+    image: 'iVBORw0KGgoBODY',
+    width: 1040,
+    height: 1424,
+    screen: { x: 52, y: 40, width: 932, height: 1356 },
+    radii: [16, 118, 118, 16],
+    basis: 1856,
+  };
+  const told: number[][] = [];
+  const stop = stream.onBezel((bezel) => told.push(bezel.radii));
+  stream.setBezel(body);
+  stream.setBezel({ ...body, screen: { ...body.screen }, radii: [...body.radii] });
+  stream.setBezel({ ...body, radii: [118, 118, 118, 118] });
+  assert.deepEqual(told, [
+    [16, 118, 118, 16],
+    [118, 118, 118, 118],
+  ]);
+  assert.deepEqual(stream.bezel?.radii, [118, 118, 118, 118]);
+  stop();
+  stream.setBezel(body);
+  assert.equal(told.length, 2);
+  stream.end('gone');
+  stream.setBezel({ ...body, basis: null });
+  assert.equal(stream.bezel?.basis, 1856);
+});

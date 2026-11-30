@@ -3085,7 +3085,7 @@ export const mobileDevicesScreenshot = <ThrowOnError extends boolean = false>(op
 /**
  * Stream the screen
  *
- * Starts the device when it is off, then keeps the connection open and sends newline-delimited JSON: `ready` with the viewer id, video `frame` lines beginning at a keyframe, `driver` when a person or pi takes or leaves the device, `postures` with how the device is folded, how far its picture is turned and its hinge angle, and `end`. A blank line every 20 seconds keeps the connection alive.
+ * Starts the device when it is off, then keeps the connection open and sends newline-delimited JSON: `ready` with the viewer id, video `frame` lines beginning at a keyframe, `driver` when a person or pi takes or leaves the device, `bezel` with the picture of the body of the device and where its screen sits in it, `postures` with how the device is folded, how far it is turned and its hinge angle, and `end`. A blank line every 20 seconds keeps the connection alive.
  */
 export const mobileDevicesStream = <ThrowOnError extends boolean = false>(options: Options<MobileDevicesStreamData, ThrowOnError>): RequestResult<MobileDevicesStreamResponses, MobileDevicesStreamErrors, ThrowOnError> => (options.client ?? client).get<MobileDevicesStreamResponses, MobileDevicesStreamErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

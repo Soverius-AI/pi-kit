@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { FrameEnvelope } from '../frame-envelope.js';
 import {
   MobileDevicesError,
+  type MobileDeviceBezel,
   type MobileDeviceBoot,
   type MobileDeviceElement,
   type MobileDeviceFrame,
@@ -12,6 +13,7 @@ import {
   type MobileDeviceScreenshot,
   type MobileDeviceScreenshotFormat,
 } from '../protocol.js';
+import { DeviceBezel } from './device-bezel.js';
 import { DevicePose } from './device-pose.js';
 import type { SimulatorHinge } from './simulator-hinge.js';
 import { SimulatorPanel } from './simulator-panel.js';
@@ -41,8 +43,10 @@ export class DeviceSession {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly pose: DevicePose;
   private readonly postured = new Set<() => void>();
+  private framed: MobileDeviceBezel | undefined;
   cold = false;
   onFrame: ((frame: MobileDeviceFrame) => void) | undefined;
+  onBezel: ((bezel: MobileDeviceBezel) => void) | undefined;
   onPostures: ((postures: MobileDevicePostures) => void) | undefined;
   onEnd: ((reason: string) => void) | undefined;
 
@@ -66,6 +70,10 @@ export class DeviceSession {
 
   get postures(): MobileDevicePostures {
     return this.pose.postures;
+  }
+
+  get bezel(): MobileDeviceBezel | undefined {
+    return this.framed;
   }
 
   boot(): Promise<MobileDeviceBoot> {
@@ -263,6 +271,11 @@ export class DeviceSession {
     if (!this.mine(message)) return;
     if (message.type === 'session:chrome') {
       const chrome = message['payload'] as { streamRotation?: unknown } | undefined;
+      const bezel = DeviceBezel.read(chrome);
+      if (bezel && !DeviceBezel.same(bezel, this.framed)) {
+        this.framed = bezel;
+        this.onBezel?.(bezel);
+      }
       if (this.pose.turned(chrome?.streamRotation)) this.onPostures?.(this.postures);
       return;
     }

@@ -62,6 +62,9 @@ pi-kit started it.
   the inner screen above. Another device that folds gets its postures in the pill as the runtime names them. A fold made
   elsewhere, in Xcode's Device Hub for example, shows here too.
 - A screen that is turned is drawn upright, and a touch lands where you see it.
+- An iOS simulator is drawn inside the body Xcode draws for it, with its side buttons and its screen corners. A folding
+  simulator keeps one scale for both of its bodies: the cover is half as wide as the unfolded device, so opening it
+  looks like opening it. An Android emulator has no such picture and shows its screen alone.
 - A device that was already running is used as it is, and pi-kit never shuts it down.
 - The stream stops while the panel is hidden or shows the browser, and picks the device up again when the view comes
   back: a device this computer already holds is shown without pressing Start.
@@ -177,6 +180,10 @@ flowchart LR
   far the picture is turned (0, 90, 180 or 270 degrees clockwise to stand it up) and the hinge angle where it can be set
   (`null` elsewhere). The sidecar turns the positions of
   touches back into the device's own frame, so every caller works in the upright screen.
+- **The body.** The `bezel` line carries the picture of the device's body as a PNG, its size, where the screen sits in
+  it, the radius of each screen corner and, for a device with more than one screen, the one length every body is sized
+  by. The runtime renders it from Xcode's device chrome; pi-kit passes it on once per body and again when it changes.
+  The picture is in the body's own frame, and the view turns it by the same quarter turns as the screen.
 - **The renderer** decodes with WebCodecs onto a canvas. The Artifacts panel knows nothing about devices: `ARTIFACT_VIEWS` in
   `libs/artifacts/data` is a slot that `app.config.ts` fills.
 
