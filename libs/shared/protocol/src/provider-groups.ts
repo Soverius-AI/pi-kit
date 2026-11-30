@@ -6,13 +6,20 @@ export function providerFamily(provider: { id: string; name?: string }): { id: s
     : { id: provider.id, name: provider.name ?? provider.id };
 }
 
-/** One display group for llama.cpp and llama-swap connections, preserving connection order. */
+/** Settings can group Qwen connections, but model pickers must distinguish plans with identical model IDs. */
+export function providerConnectionFamily(provider: { id: string; name?: string }): { id: string; name: string } {
+  if (/^qwen-token-plan(?:-individual)?(?:-cn)?$/.test(provider.id)) return { id: 'qwen-token-plan', name: 'Qwen' };
+  return providerFamily(provider);
+}
+
+/** One display group per provider family, preserving connection order and credential IDs. */
 export function groupProviders<T extends { id: string; name?: string }>(
   providers: readonly T[],
+  familyOf = providerFamily,
 ): { id: string; name: string; connections: T[] }[] {
   const groups = new Map<string, { id: string; name: string; connections: T[] }>();
   for (const provider of providers) {
-    const family = providerFamily(provider);
+    const family = familyOf(provider);
     const group = groups.get(family.id);
     if (group) group.connections.push(provider);
     else groups.set(family.id, { ...family, connections: [provider] });

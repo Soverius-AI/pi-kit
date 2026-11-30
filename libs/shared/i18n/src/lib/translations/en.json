@@ -2843,6 +2843,17 @@
       "providerNounPlural": "providers"
     },
     "addProviderWizard": {
+      "qwen": {
+        "title": "Qwen",
+        "plan": "Plan",
+        "individual": "Individual",
+        "team": "Team",
+        "region": "Region",
+        "international": "International",
+        "china": "China",
+        "keyHint": "Use your Qwen Token Plan API key, not a general Alibaba Cloud API key. Choose the region where your account’s Token Plan key was issued. No custom URL is needed.",
+        "getKey": "Get a Token Plan key from Alibaba Cloud"
+      },
       "close": "Close",
       "addAProvider": "Add a provider",
       "step": "Step ",
@@ -4149,6 +4160,7 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Refresh the available model definitions and pricing.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp connections",
+      "qwenTokenPlanConnections": "Alibaba Cloud · Token Plan",
       "stoppingWait": "Stopping wait…",
       "stopWaitingForReload": "Stop waiting for reload",
       "removingIncompleteFiles": "Removing incomplete files…",

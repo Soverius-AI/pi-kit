@@ -160,6 +160,12 @@ describe('the Providers list', () => {
 
   it('counts, spells and abbreviates', () => {
     expect(signedInCount(all)).toBe(4);
+    expect(
+      signedInCount([
+        provider({ id: 'qwen-token-plan-individual', configured: true }),
+        provider({ id: 'qwen-token-plan-cn', configured: true }),
+      ]),
+    ).toBe(1);
     expect(modelCountText(0)).toBe('');
     expect(modelCountText(1)).toBe('1 model');
     expect(modelCountText(17)).toBe('17 models');

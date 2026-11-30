@@ -157,18 +157,30 @@
       </header>
       <div role="list">
         @for (group of groups(); track group.id) {
-          @if (group.id === 'llama.cpp') {
-            <details class="llama-group" data-provider-group="llama.cpp">
+          @if (group.id === 'llama.cpp' || group.id === 'qwen-token-plan') {
+            <details class="llama-group" [attr.data-provider-group]="group.id">
               <summary>
                 <span class="llama-mark" aria-hidden="true"
-                  ><img class="provider-logo" src="/provider-logos/llama-cpp.svg" alt=""
+                  ><img
+                    class="provider-logo"
+                    [src]="
+                      group.id === 'qwen-token-plan' ? '/provider-logos/qwen.svg' : '/provider-logos/llama-cpp.svg'
+                    "
+                    alt=""
                 /></span>
                 <span class="llama-title">
                   <span class="flex items-center gap-2 flex-wrap"
-                    ><strong>{{ 'settings.modelManagement.llamaCpp' | transloco }}</strong
-                    ><span class="chip ok">{{ 'chat.modelPicker.local' | transloco }}</span></span
-                  >
-                  <span class="llama-subtitle">{{ 'settings.modelManagement.llamaCppConnections' | transloco }}</span>
+                    ><strong>{{ group.name }}</strong>
+                    @if (group.id === 'llama.cpp') {
+                      <span class="chip ok">{{ 'chat.modelPicker.local' | transloco }}</span>
+                    }
+                  </span>
+                  <span class="llama-subtitle">{{
+                    (group.id === 'qwen-token-plan'
+                      ? 'settings.modelManagement.qwenTokenPlanConnections'
+                      : 'settings.modelManagement.llamaCppConnections'
+                    ) | transloco
+                  }}</span>
                 </span>
                 <span class="llama-metrics">
                   <strong>{{ group.models }}</strong>
@@ -189,7 +201,11 @@
               <div
                 class="llama-connections"
                 role="list"
-                [attr.aria-label]="'settings.modelManagement.llamaCppConnections' | transloco"
+                [attr.aria-label]="
+                  group.id === 'qwen-token-plan'
+                    ? group.name
+                    : ('settings.modelManagement.llamaCppConnections' | transloco)
+                "
               >
                 @for (row of group.connections; track row.id) {
                   <ng-container

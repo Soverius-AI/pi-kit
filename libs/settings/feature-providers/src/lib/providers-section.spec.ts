@@ -257,6 +257,38 @@ describe('ProvidersSection', () => {
     );
   });
 
+  it('groups Qwen plans into one branded tile, preserving credential actions', () => {
+    overview.set({
+      providers: [
+        provider({
+          id: 'qwen-token-plan-individual',
+          name: 'Qwen Token Plan Individual',
+          configured: true,
+          stored: true,
+          storedType: 'api_key',
+        }),
+        provider({
+          id: 'qwen-token-plan-cn',
+          name: 'Qwen Token Plan Team CN',
+          configured: true,
+          stored: true,
+          storedType: 'api_key',
+        }),
+      ],
+      models: [],
+    });
+    const f = render();
+    expect(el(f).querySelectorAll('[data-provider-group=qwen-token-plan]')).toHaveLength(1);
+    expect(el(f).querySelector('[data-provider-group=qwen-token-plan] summary img')?.getAttribute('src')).toBe(
+      '/provider-logos/qwen.svg',
+    );
+    expect(el(f).querySelector('[data-provider=qwen-token-plan-individual] .tile img')?.getAttribute('src')).toBe(
+      '/provider-logos/qwen.svg',
+    );
+    el(f).querySelector<HTMLButtonElement>('[aria-label="Change the key for Qwen Token Plan Individual"]')?.click();
+    expect(store.openKeyWorkflow).toHaveBeenCalledWith('qwen-token-plan-individual');
+  });
+
   it('shows a usage bar when the provider reports usage, and none otherwise', () => {
     const f = render();
     expect(el(f).querySelector('[data-provider=anthropic] pk-quota')?.getAttribute('aria-label')).toBe(
