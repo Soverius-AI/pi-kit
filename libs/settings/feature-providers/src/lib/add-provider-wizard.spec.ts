@@ -102,6 +102,7 @@ describe('AddProviderWizard', () => {
     flow.set(undefined);
     keyWorkflow.set(undefined);
     settings.set({ defaultModel: 'gemma' });
+    cards.providers.set(providers);
     cards.servers.set([]);
     cards.local.set({ phase: 'idle' });
     TestBed.resetTestingModule();
@@ -125,6 +126,56 @@ describe('AddProviderWizard', () => {
         { provide: LocalRuntimeStore, useValue: runtimeStub },
       ],
     });
+  });
+
+  const qwenIds = [
+    'qwen-token-plan-individual',
+    'qwen-token-plan',
+    'qwen-token-plan-individual-cn',
+    'qwen-token-plan-cn',
+  ];
+  const changeSelect = (f: ReturnType<typeof open>, testId: string, value: string) => {
+    const select = q(f, `[data-testid=${testId}]`) as HTMLSelectElement;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    f.detectChanges();
+  };
+
+  it('groups Qwen into one logo tile and keeps the selected plan and region for the key workflow', () => {
+    cards.providers.set([...providers, ...qwenIds.map((id) => provider({ id }))]);
+    const f = open({ method: 'api_key' });
+    const tiles = root(f).querySelectorAll('[data-provider^="qwen-token-plan"]');
+    expect(tiles).toHaveLength(1);
+    expect(tiles[0].querySelector('img')).not.toBeNull();
+    expect(q(f, '[data-testid=qwen-options]')).toBeNull();
+    (tiles[0] as HTMLElement).click();
+    f.detectChanges();
+    changeSelect(f, 'qwen-plan', 'individual');
+    changeSelect(f, 'qwen-region', 'china');
+    expect(q(f, '[data-testid=qwen-options] a')?.getAttribute('href')).toBe(
+      'https://www.alibabacloud.com/en/campaign/ai-landing-page-token',
+    );
+    click(f, '[data-testid=wizard-continue]');
+    expect(store.openKeyWorkflow).toHaveBeenCalledWith('qwen-token-plan-individual-cn', true);
+  });
+
+  it.each(qwenIds)('passes the actual Qwen provider %s to subscription login', (id) => {
+    cards.providers.set(qwenIds.map((variant) => provider({ id: variant, methods: ['oauth'], subscription: true })));
+    const f = open({ method: 'subscription', provider: id });
+    click(f, '[data-testid=wizard-continue]');
+    expect(store.login).toHaveBeenCalledWith(id, 'oauth');
+  });
+
+  it('only offers available Qwen variants and preserves a preselected provider', () => {
+    cards.providers.set([...providers, provider({ id: 'qwen-token-plan-cn' })]);
+    const f = open({ method: 'api_key', provider: 'qwen-token-plan-cn' });
+    expect((q(f, '[data-testid=qwen-plan]') as HTMLSelectElement).value).toBe('team');
+    expect((q(f, '[data-testid=qwen-region]') as HTMLSelectElement).value).toBe('china');
+    expect((q(f, '[data-testid=qwen-plan] option[value=individual]') as HTMLOptionElement).disabled).toBe(true);
+    expect((q(f, '[data-testid=qwen-region] option[value=international]') as HTMLOptionElement).disabled).toBe(true);
+    changeSelect(f, 'qwen-region', 'international');
+    click(f, '[data-testid=wizard-continue]');
+    expect(store.openKeyWorkflow).toHaveBeenCalledWith('qwen-token-plan-cn', true);
   });
 
   it('starts with the provider connection choices to sign in, Radius outlined as the recommendation, and nothing chosen', () => {

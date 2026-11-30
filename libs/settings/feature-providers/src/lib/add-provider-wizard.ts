@@ -28,6 +28,16 @@ import { addProvider, agoText, letters } from '@pi-kit/settings/util';
 import { credentialStoreText, serverLabel } from '@pi-kit/ui';
 
 import { LiteLlmConnectionPanel } from './litellm-connection';
+import { providerLogo } from './provider-logo';
+
+const QWEN_IDS = [
+  'qwen-token-plan-individual',
+  'qwen-token-plan',
+  'qwen-token-plan-individual-cn',
+  'qwen-token-plan-cn',
+];
+type QwenPlan = 'individual' | 'team';
+type QwenRegion = 'international' | 'china';
 
 type Method = addProvider.ProviderMethod;
 
@@ -359,14 +369,20 @@ type Method = addProvider.ProviderMethod;
                     @for (p of choices(); track p.id) {
                       <button
                         type="button"
-                        [attr.aria-pressed]="state().provider === p.id"
+                        [attr.aria-pressed]="isQwen(p.id) ? isQwen(state().provider) : state().provider === p.id"
                         [attr.data-provider]="p.id"
                         [attr.data-testid]="'which-' + p.id"
                         (click)="pick(p.id)"
-                        (dblclick)="pick(p.id); forward()"
+                        (dblclick)="pick(p.id); isQwen(p.id) || forward()"
                       >
-                        <span class="logo" aria-hidden="true">{{ letters(p.name) }}</span>
-                        <span>{{ p.name }}</span>
+                        <span class="logo" aria-hidden="true">
+                          @if (providerLogo(p.id); as logo) {
+                            <img [src]="logo" alt="" style="width: 24px; height: 24px; object-fit: contain" />
+                          } @else {
+                            {{ letters(p.name) }}
+                          }
+                        </span>
+                        <span>{{ isQwen(p.id) ? ('settings.addProviderWizard.qwen.title' | transloco) : p.name }}</span>
                         @if (p.configured) {
                           <span class="chip ok ml-auto">{{
                             state().method === 'api_key' && p.stored && p.storedType === 'api_key'
@@ -381,6 +397,52 @@ type Method = addProvider.ProviderMethod;
                       </p>
                     }
                   </div>
+                  @if (isQwen(state().provider)) {
+                    <div class="box flex flex-col gap-3" data-testid="qwen-options">
+                      <div class="flex flex-wrap gap-3">
+                        <label class="flex flex-col gap-1 t-sm">
+                          {{ 'settings.addProviderWizard.qwen.plan' | transloco }}
+                          <select
+                            class="select select-sm"
+                            data-testid="qwen-plan"
+                            [value]="qwenPlan()"
+                            (change)="selectQwenPlan($any($event.target).value)"
+                          >
+                            <option value="individual" [disabled]="!hasQwenPlan('individual')">
+                              {{ 'settings.addProviderWizard.qwen.individual' | transloco }}
+                            </option>
+                            <option value="team" [disabled]="!hasQwenPlan('team')">
+                              {{ 'settings.addProviderWizard.qwen.team' | transloco }}
+                            </option>
+                          </select>
+                        </label>
+                        <label class="flex flex-col gap-1 t-sm">
+                          {{ 'settings.addProviderWizard.qwen.region' | transloco }}
+                          <select
+                            class="select select-sm"
+                            data-testid="qwen-region"
+                            [value]="qwenRegion()"
+                            (change)="selectQwenRegion($any($event.target).value)"
+                          >
+                            <option value="international" [disabled]="!qwenVariant(qwenPlan(), 'international')">
+                              {{ 'settings.addProviderWizard.qwen.international' | transloco }}
+                            </option>
+                            <option value="china" [disabled]="!qwenVariant(qwenPlan(), 'china')">
+                              {{ 'settings.addProviderWizard.qwen.china' | transloco }}
+                            </option>
+                          </select>
+                        </label>
+                      </div>
+                      <p class="hint m-0">{{ 'settings.addProviderWizard.qwen.keyHint' | transloco }}</p>
+                      <a
+                        class="t-sm"
+                        href="https://www.alibabacloud.com/en/campaign/ai-landing-page-token"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >{{ 'settings.addProviderWizard.qwen.getKey' | transloco }}</a
+                      >
+                    </div>
+                  }
                   @if (state().method === 'subscription' && chosen(); as p) {
                     <div class="box">
                       <div class="t-sm">{{ 'settings.addProviderWizard.whatHappensNext' | transloco }}</div>
@@ -604,6 +666,7 @@ export class AddProviderWizard implements OnInit {
   protected readonly totalDots = addProvider.ADD_PROVIDER_DOTS;
   protected readonly dotList = [1, 2, 3, 4];
   protected readonly letters = letters;
+  protected readonly providerLogo = providerLogo;
   protected readonly serverLabel = serverLabel.bind(undefined, this.i18n.t);
 
   private readonly providers = computed(() => this.cards.providers() ?? []);
@@ -614,9 +677,51 @@ export class AddProviderWizard implements OnInit {
 
   protected readonly radius = computed(() => this.providers().find((p) => p.id === addProvider.RADIUS));
   protected readonly chosen = computed(() => this.providers().find((p) => p.id === this.state().provider));
-  protected readonly choices = computed(() =>
-    addProvider.providersFor(this.providers(), this.state().method, this.state().query),
+  protected readonly qwenProviders = computed(() =>
+    addProvider.providersFor(this.providers(), this.state().method, '').filter((p) => this.isQwen(p.id)),
   );
+  protected readonly choices = computed(() => {
+    let qwenShown = false;
+    return addProvider.providersFor(this.providers(), this.state().method, this.state().query).filter((p) => {
+      if (!this.isQwen(p.id)) return true;
+      if (qwenShown) return false;
+      qwenShown = true;
+      return true;
+    });
+  });
+  protected readonly qwenPlan = computed<QwenPlan>(() =>
+    this.state().provider?.includes('-individual') ? 'individual' : 'team',
+  );
+  protected readonly qwenRegion = computed<QwenRegion>(() =>
+    this.state().provider?.endsWith('-cn') ? 'china' : 'international',
+  );
+
+  protected isQwen(id: string | undefined): boolean {
+    return !!id && QWEN_IDS.includes(id);
+  }
+
+  protected qwenVariant(plan: QwenPlan, region: QwenRegion) {
+    return this.qwenProviders().find(
+      (p) => p.id.includes('-individual') === (plan === 'individual') && p.id.endsWith('-cn') === (region === 'china'),
+    );
+  }
+
+  protected hasQwenPlan(plan: QwenPlan): boolean {
+    return !!(this.qwenVariant(plan, 'international') || this.qwenVariant(plan, 'china'));
+  }
+
+  protected selectQwenPlan(plan: QwenPlan): void {
+    const p =
+      this.qwenVariant(plan, this.qwenRegion()) ??
+      this.qwenVariant(plan, 'international') ??
+      this.qwenVariant(plan, 'china');
+    if (p) this.state.set(addProvider.pick(this.state(), p.id));
+  }
+
+  protected selectQwenRegion(region: QwenRegion): void {
+    const p = this.qwenVariant(this.qwenPlan(), region);
+    if (p) this.state.set(addProvider.pick(this.state(), p.id));
+  }
   protected readonly moreKeys = computed(() =>
     Math.max(0, this.providers().filter((p) => addProvider.offers(p, 'api_key')).length - 5),
   );
@@ -767,6 +872,7 @@ export class AddProviderWizard implements OnInit {
     this.go(addProvider.choose(this.state(), method));
   }
   protected pick(provider: string): void {
+    if (this.isQwen(provider) && this.isQwen(this.state().provider)) return;
     this.state.set(addProvider.pick(this.state(), provider));
   }
   protected search(query: string): void {

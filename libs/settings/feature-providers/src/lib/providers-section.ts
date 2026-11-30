@@ -17,33 +17,7 @@ import {
 import { ProviderUsageStore, ToastStore } from '@pi-kit/data-access';
 import { AddProviderWizard } from './add-provider-wizard';
 
-/** Explicit bundled brand marks. Never construct an asset URL from a user-defined provider ID. */
-const providerMarks = new Map<string, string>([
-  ['anthropic', 'anthropic'],
-  ['openrouter', 'openrouter'],
-  ['ollama', 'ollama'],
-  ['llama.cpp', 'llama-cpp'],
-  ['llama-swap', 'llama-cpp'],
-  ['deepseek', 'deepseek'],
-  ['zai', 'zai'],
-  ['z-ai', 'zai'],
-  ['zai-coding-plan', 'zai'],
-  ['openai', 'openai'],
-  ['mistral', 'mistral'],
-  ['groq', 'groq'],
-  ['github-copilot', 'githubcopilot'],
-  ['google', 'google'],
-  ['google-gemini-cli', 'google'],
-  ['google-antigravity', 'google'],
-  ['cohere', 'cohere'],
-  ['perplexity', 'perplexity'],
-  ['xai', 'xai'],
-  ['qwen', 'qwen'],
-  ['kimi', 'kimi'],
-  ['moonshotai', 'kimi'],
-  ['cerebras', 'cerebras'],
-  ['minimax', 'minimax'],
-]);
+import { providerLogo } from './provider-logo';
 
 /**
  * Settings › Providers: the page shows what is signed in, as `pk-item` rows with the state chip
@@ -172,12 +146,12 @@ export class ProvidersSection {
 
   /** Model-specific local routes may use a recognized model-family mark; custom names keep initials. */
   protected logo(row: ProviderRow): string | undefined {
-    let mark = providerMarks.get(row.id.toLowerCase());
-    if (!mark && row.kind === 'local' && /\((?:llama-swap|llama\.cpp)\)$/i.test(row.name)) {
+    let logo = providerLogo(row.id);
+    if (!logo && row.kind === 'local' && /\((?:llama-swap|llama\.cpp)\)$/i.test(row.name)) {
       const family = /^(deepseek|glm|z\.ai|qwen|kimi|minimax|mistral)(?=$|[\s./-])/i.exec(row.name)?.[1].toLowerCase();
-      mark = family ? providerMarks.get(family === 'glm' || family === 'z.ai' ? 'zai' : family) : undefined;
+      logo = family ? providerLogo(family === 'glm' || family === 'z.ai' ? 'zai' : family) : undefined;
     }
-    return mark ? `/provider-logos/${mark}.svg` : undefined;
+    return logo;
   }
 
   protected readonly letters = letters;

@@ -2843,6 +2843,17 @@
       "providerNounPlural": "Anbieter"
     },
     "addProviderWizard": {
+      "qwen": {
+        "title": "Qwen",
+        "plan": "Tarif",
+        "individual": "Individual",
+        "team": "Team",
+        "region": "Region",
+        "international": "International",
+        "china": "China",
+        "keyHint": "Verwende deinen Qwen-Token-Plan-API-Schlüssel, keinen allgemeinen Alibaba-Cloud-API-Schlüssel. Wähle die Region, in der der Token-Plan-Schlüssel deines Kontos ausgestellt wurde. Eine eigene URL ist nicht nötig.",
+        "getKey": "Token-Plan-Schlüssel bei Alibaba Cloud erhalten"
+      },
       "close": "Schließen",
       "addAProvider": "Anbieter hinzufügen",
       "step": "Schritt ",
