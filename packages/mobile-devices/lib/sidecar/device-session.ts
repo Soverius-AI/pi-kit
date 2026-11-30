@@ -3,6 +3,7 @@ import { FrameEnvelope } from '../frame-envelope.js';
 import {
   MobileDevicesError,
   type MobileDeviceBoot,
+  type MobileDeviceElement,
   type MobileDeviceFrame,
   type MobileDeviceInput,
   type MobileDeviceKeyModifier,
@@ -11,10 +12,15 @@ import {
   type MobileDeviceScreenshot,
   type MobileDeviceScreenshotFormat,
 } from '../protocol.js';
-import { SimulatorHinge } from './simulator-hinge.js';
+import { DevicePose } from './device-pose.js';
+import type { SimulatorHinge } from './simulator-hinge.js';
 import { SimulatorPanel } from './simulator-panel.js';
 import type { TapflowConnection, TapflowMessage } from './tapflow-connection.js';
-import { TapflowRelay } from './tapflow-relay.js';
+import type { TapflowRelay } from './tapflow-relay.js';
+
+export interface DeviceApps {
+  launch(deviceId: string, app: string): Promise<void>;
+}
 
 export class DeviceSession {
   private static readonly JOIN_MS = 10_000;
@@ -22,7 +28,6 @@ export class DeviceSession {
   private static readonly INPUT_MS = 15_000;
   private static readonly SHUTDOWN_MS = 30_000;
   private static readonly POSTURE_MS = 30_000;
-  private static readonly OWN_HINGE_MS = 15_000;
   private static readonly MAX_PACE_MS = 250;
   private static readonly MODIFIER_BITS: Record<MobileDeviceKeyModifier, number> = {
     ctrl: 0x01,
@@ -34,10 +39,8 @@ export class DeviceSession {
   private touching = false;
   private booting: Promise<MobileDeviceBoot> | undefined;
   private queue: Promise<unknown> = Promise.resolve();
-  private postures: MobileDevicePostures = { postures: [], current: null, rotation: 0, angle: null };
+  private readonly pose: DevicePose;
   private readonly postured = new Set<() => void>();
-  private hingedAt = 0;
-  private hinged: { angle: number; posture: string | null } | undefined;
   cold = false;
   onFrame: ((frame: MobileDeviceFrame) => void) | undefined;
   onPostures: ((postures: MobileDevicePostures) => void) | undefined;
@@ -47,11 +50,12 @@ export class DeviceSession {
     readonly deviceId: string,
     readonly sessionId: string,
     private readonly connection: TapflowConnection,
-    private readonly httpUrl: string,
-    private readonly token: string,
-    private readonly platform: MobileDevicePlatform,
-    private readonly hinge?: SimulatorHinge,
+    private readonly relay: TapflowRelay,
+    platform: MobileDevicePlatform,
+    hinge?: SimulatorHinge,
+    private readonly apps?: DeviceApps,
   ) {
+    this.pose = new DevicePose(deviceId, platform, hinge);
     connection.onFrame = (data) => this.frame(data);
     connection.onMessage = (message) => this.message(message);
     connection.onClose = (reason) => {
@@ -60,8 +64,8 @@ export class DeviceSession {
     };
   }
 
-  get posturesNow(): MobileDevicePostures {
-    return this.postures;
+  get postures(): MobileDevicePostures {
+    return this.pose.postures;
   }
 
   boot(): Promise<MobileDeviceBoot> {
@@ -80,24 +84,42 @@ export class DeviceSession {
     return run;
   }
 
-  async screenshot(format: MobileDeviceScreenshotFormat): Promise<MobileDeviceScreenshot> {
-    const panel = this.platform === 'ios' ? SimulatorPanel.of(this.postures.current) : undefined;
-    if (panel) return SimulatorPanel.screenshot(this.deviceId, panel, format);
-    let response: Response;
-    try {
-      response = await fetch(
-        `${this.httpUrl}/api/v1/sessions/${encodeURIComponent(this.sessionId)}/screenshot?format=${format}`,
+  screenshot(format: MobileDeviceScreenshotFormat): Promise<MobileDeviceScreenshot> {
+    const panel = this.pose.panel;
+    return panel
+      ? SimulatorPanel.screenshot(this.deviceId, panel, format)
+      : this.relay.screenshot(this.sessionId, format);
+  }
+
+  async launch(app: string): Promise<void> {
+    if (!this.apps) throw new MobileDevicesError('refused', 'This device has nothing to launch an app with.');
+    await this.apps.launch(this.deviceId, app);
+  }
+
+  async elements(): Promise<MobileDeviceElement[]> {
+    const { elements } = await this.relay.elements(this.sessionId);
+    return elements.flatMap((entry) => {
+      const element = (entry ?? {}) as Record<string, unknown>;
+      const frame = (element['frame'] ?? {}) as Record<string, unknown>;
+      const [x, y, width, height] = [frame['x'], frame['y'], frame['width'], frame['height']];
+      if (typeof x !== 'number' || typeof y !== 'number' || typeof width !== 'number' || typeof height !== 'number')
+        return [];
+      return [
         {
-          headers: { authorization: `Bearer ${this.token}` },
-          signal: AbortSignal.timeout(TapflowRelay.SCREENSHOT_MS + 10_000),
+          role: typeof element['role'] === 'string' ? element['role'] : 'other',
+          label: typeof element['label'] === 'string' ? element['label'] : '',
+          ...(typeof element['identifier'] === 'string' ? { identifier: element['identifier'] } : {}),
+          ...(typeof element['placeholder'] === 'string' ? { placeholder: element['placeholder'] } : {}),
+          enabled: element['enabled'] !== false,
+          focused: element['focused'] === true,
+          checked: element['checked'] === true,
+          x,
+          y,
+          width,
+          height,
         },
-      );
-    } catch (cause) {
-      throw new MobileDevicesError('failed', 'The screenshot could not be taken.', { cause });
-    }
-    if (!response.ok) throw new MobileDevicesError('failed', `The screenshot failed: HTTP ${response.status}.`);
-    const data = new Uint8Array(await response.arrayBuffer());
-    return { mime: data[0] === 0x89 ? 'image/png' : 'image/jpeg', data };
+      ];
+    });
   }
 
   async shutdown(): Promise<void> {
@@ -161,7 +183,7 @@ export class DeviceSession {
         this.connection.send({ type: 'input:touch:cancel', sessionId: this.sessionId });
         return;
       }
-      const payload = this.framePoint(event.x, event.y);
+      const payload = this.pose.framePoint(event.x, event.y);
       const pace = Math.min(DeviceSession.MAX_PACE_MS, Math.max(0, event.afterMs ?? 0));
       if (pace > 0) await new Promise((resolve) => setTimeout(resolve, pace));
       if (event.phase === 'end') {
@@ -195,27 +217,13 @@ export class DeviceSession {
       return;
     }
     if (event.kind === 'hinge') {
-      await this.bend(event.angle);
+      if (await this.pose.bend(event.angle)) this.onPostures?.(this.postures);
       return;
     }
     await this.acknowledged(
       { type: 'input:button', sessionId: this.sessionId, payload: { name: event.name } },
       'The button press',
     );
-  }
-
-  private async bend(angle: number): Promise<void> {
-    const from = this.postures.angle;
-    if (!this.hinge || from === null) throw new MobileDevicesError('refused', 'This device has no hinge to set.');
-    if (!Number.isFinite(angle)) throw new MobileDevicesError('invalid', 'The hinge needs an angle in degrees.');
-    const to = Math.round(Math.min(SimulatorHinge.FLAT, Math.max(0, angle)));
-    if (to === from) return;
-    this.hingedAt = Date.now();
-    await this.hinge.sweep(this.deviceId, from, to);
-    this.hingedAt = Date.now();
-    this.hinged = { angle: to, posture: this.postures.current };
-    this.postures = { ...this.postures, angle: to };
-    this.onPostures?.(this.postures);
   }
 
   private async fold(id: string): Promise<void> {
@@ -227,8 +235,7 @@ export class DeviceSession {
         `This device has no posture ${id}. It has ${known.map((posture) => posture.id).join(', ')}.`,
       );
     if (this.postures.current === id) return;
-    this.hingedAt = 0;
-    this.hinged = undefined;
+    this.pose.folding();
     this.connection.send({ type: 'input:posture', sessionId: this.sessionId, payload: { postureId: id } });
     const deadline = Date.now() + DeviceSession.POSTURE_MS;
     while (this.postures.current !== id) {
@@ -255,21 +262,12 @@ export class DeviceSession {
   private message(message: TapflowMessage): void {
     if (!this.mine(message)) return;
     if (message.type === 'session:chrome') {
-      const turn = (message['payload'] as { streamRotation?: unknown } | undefined)?.streamRotation;
-      if (this.platform !== 'ios' || (turn !== 0 && turn !== 90 && turn !== 180 && turn !== 270)) return;
-      if (turn === this.postures.rotation) return;
-      this.postures = { ...this.postures, rotation: turn };
-      this.onPostures?.(this.postures);
+      const chrome = message['payload'] as { streamRotation?: unknown } | undefined;
+      if (this.pose.turned(chrome?.streamRotation)) this.onPostures?.(this.postures);
       return;
     }
     if (message.type !== 'device:postures') return;
-    const payload = message['payload'] as { postures?: unknown; currentId?: unknown } | undefined;
-    const postures = (Array.isArray(payload?.postures) ? payload.postures : []).flatMap((entry: unknown) => {
-      const { id, label } = (entry ?? {}) as { id?: unknown; label?: unknown };
-      return typeof id === 'string' ? [{ id, label: typeof label === 'string' ? label : id }] : [];
-    });
-    const current = typeof payload?.currentId === 'string' ? payload.currentId : null;
-    this.postures = { ...this.postures, postures, current, angle: this.angleFor(postures.length > 0, current) };
+    this.pose.reported(message['payload'] as { postures?: unknown; currentId?: unknown } | undefined);
     this.onPostures?.(this.postures);
     for (const settle of [...this.postured]) settle();
   }
@@ -304,32 +302,6 @@ export class DeviceSession {
       capturedAt: parsed.capturedAt,
       data: parsed.payload,
     });
-  }
-
-  private angleFor(folds: boolean, current: string | null): number | null {
-    if (!folds || !this.hinge?.has(this.deviceId)) return null;
-    const own = Date.now() - this.hingedAt < DeviceSession.OWN_HINGE_MS;
-    if (this.hinged && (own || this.hinged.posture === current)) {
-      this.hinged.posture = current;
-      return this.hinged.angle;
-    }
-    const angle = current === 'closed' ? 0 : current === 'open' ? SimulatorHinge.FLAT : null;
-    this.hinged = angle === null ? undefined : { angle, posture: current };
-    return angle;
-  }
-
-  private framePoint(x: number, y: number): { x: number; y: number } {
-    const across = this.fraction(x);
-    const down = this.fraction(y);
-    if (this.postures.rotation === 90) return { x: down, y: 1 - across };
-    if (this.postures.rotation === 180) return { x: 1 - across, y: 1 - down };
-    if (this.postures.rotation === 270) return { x: 1 - down, y: across };
-    return { x: across, y: down };
-  }
-
-  private fraction(value: number): number {
-    if (!Number.isFinite(value)) throw new MobileDevicesError('invalid', 'A touch needs finite coordinates.');
-    return Math.min(1, Math.max(0, value));
   }
 
   private mine(message: TapflowMessage): boolean {

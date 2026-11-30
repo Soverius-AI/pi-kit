@@ -40,7 +40,6 @@ describe('DeviceScreenRenderer', () => {
     sequence,
     codec: 'h264',
     keyframe,
-    capturedAt: sequence,
     data: keyframe ? key : delta,
   });
   let rendered: number[];

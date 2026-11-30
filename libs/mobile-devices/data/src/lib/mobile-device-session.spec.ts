@@ -90,9 +90,7 @@ describe('MobileDeviceSession', () => {
     expect(session.driver()).toBe('agent');
     await emit({ type: 'frame', sequence: 1, codec: 'h264', keyframe: true, capturedAt: 5, data: 'AQID' });
     expect(session.status()).toBe('live');
-    expect(frames).toEqual([
-      { sequence: 1, codec: 'h264', keyframe: true, capturedAt: 5, data: Uint8Array.from([1, 2, 3]) },
-    ]);
+    expect(frames).toEqual([{ sequence: 1, codec: 'h264', keyframe: true, data: Uint8Array.from([1, 2, 3]) }]);
   });
 
   it('acknowledges the first rendered frame at once, then the newest at a steady pace', async () => {
@@ -103,16 +101,16 @@ describe('MobileDeviceSession', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(acknowledge).toHaveBeenCalledTimes(1);
     expect(acknowledge).toHaveBeenLastCalledWith('A', { viewer: 'v1', sequence: 1 });
-    await vi.advanceTimersByTimeAsync(session.ackEveryMs);
+    await vi.advanceTimersByTimeAsync(MobileDeviceSession.ACK_EVERY_MS);
     expect(acknowledge).toHaveBeenCalledTimes(2);
     expect(acknowledge).toHaveBeenLastCalledWith('A', { viewer: 'v1', sequence: 3 });
     session.rendered(4);
     session.rendered(5);
     session.rendered(2);
-    await vi.advanceTimersByTimeAsync(session.ackEveryMs);
+    await vi.advanceTimersByTimeAsync(MobileDeviceSession.ACK_EVERY_MS);
     expect(acknowledge).toHaveBeenCalledTimes(3);
     expect(acknowledge).toHaveBeenLastCalledWith('A', { viewer: 'v1', sequence: 5 });
-    await vi.advanceTimersByTimeAsync(session.ackEveryMs * 3);
+    await vi.advanceTimersByTimeAsync(MobileDeviceSession.ACK_EVERY_MS * 3);
     expect(acknowledge).toHaveBeenCalledTimes(3);
   });
 
@@ -144,23 +142,23 @@ describe('MobileDeviceSession', () => {
       { id: 'closed', label: 'Folded' },
       { id: 'open', label: 'Unfolded' },
     ];
-    expect(session.postures()).toEqual({ postures: [], current: null, rotation: 0, angle: null });
+    expect(session.postures()).toEqual(MobileDeviceSession.NO_POSTURES);
     await emit({ type: 'postures', postures, current: 'open', rotation: 90, angle: null });
     expect(session.postures()).toEqual({ postures, current: 'open', rotation: 90, angle: null });
     session.fold('open');
     expect(input).not.toHaveBeenCalled();
     session.fold('closed');
     session.fold('open');
-    expect(session.folding()).toBe('closed');
+    expect(session.pendingPosture()).toBe('closed');
     expect(input).toHaveBeenCalledTimes(1);
     expect(input).toHaveBeenLastCalledWith('A', [{ kind: 'posture', id: 'closed' }]);
     await emit({ type: 'postures', postures, current: 'closed', rotation: 0, angle: null });
     releaseInput?.();
     await vi.advanceTimersByTimeAsync(0);
-    expect(session.folding()).toBeUndefined();
+    expect(session.pendingPosture()).toBeUndefined();
     expect(session.postures().current).toBe('closed');
     session.close();
-    expect(session.postures()).toEqual({ postures: [], current: null, rotation: 0, angle: null });
+    expect(session.postures()).toEqual(MobileDeviceSession.NO_POSTURES);
   });
 
   it('moves the hinge to where the slider is, one request at a time, and ends on the last position', async () => {
@@ -173,17 +171,17 @@ describe('MobileDeviceSession', () => {
     session.bend(150);
     session.bend(120);
     session.bend(60);
-    expect(session.bending()).toBe(60);
+    expect(session.pendingAngle()).toBe(60);
     expect(input).toHaveBeenCalledTimes(1);
     expect(input).toHaveBeenLastCalledWith('A', [{ kind: 'hinge', angle: 150 }]);
     releaseInput?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(input).toHaveBeenCalledTimes(2);
     expect(input).toHaveBeenLastCalledWith('A', [{ kind: 'hinge', angle: 60 }]);
-    expect(session.bending()).toBe(60);
+    expect(session.pendingAngle()).toBe(60);
     releaseInput?.();
     await vi.advanceTimersByTimeAsync(0);
-    expect(session.bending()).toBeUndefined();
+    expect(session.pendingAngle()).toBeUndefined();
     expect(input).toHaveBeenCalledTimes(2);
   });
 

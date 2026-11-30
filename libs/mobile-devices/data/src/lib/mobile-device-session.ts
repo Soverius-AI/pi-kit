@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import {
   ApiClient,
   errorMessage,
@@ -8,41 +8,34 @@ import {
   mobileDevicesStream,
   unwrap,
 } from '@pi-kit/api';
-import type { MobileDeviceInput, MobileDevicePosture, MobileDeviceStreamEvent } from '@pi-kit/protocol';
+import {
+  MOBILE_DEVICE_MAX_BATCH,
+  MOBILE_DEVICE_MAX_PACE_MS,
+  type MobileDeviceDriver,
+  type MobileDeviceInput,
+  type MobileDevicePostures,
+  type MobileDeviceStreamEvent,
+  type MobileDeviceVideoFrame,
+} from '@pi-kit/protocol';
 
-export interface MobileDeviceFrame {
-  sequence: number;
-  codec: 'h264' | 'jpeg';
-  keyframe: boolean;
-  capturedAt: number;
-  data: Uint8Array;
-}
-
-export type MobileDeviceRotation = 0 | 90 | 180 | 270;
-
-export interface MobileDevicePostures {
-  postures: MobileDevicePosture[];
-  current: string | null;
-  rotation: MobileDeviceRotation;
-  angle: number | null;
-}
+export type MobileDeviceFrame = Omit<MobileDeviceVideoFrame, 'data' | 'capturedAt'> & { data: Uint8Array };
 
 export type MobileDeviceSessionStatus = 'idle' | 'starting' | 'live' | 'ended';
 
 @Injectable()
 export class MobileDeviceSession {
-  static readonly MAX_BATCH = 240;
-  static readonly MAX_PACE_MS = 1000;
-  private static readonly NO_POSTURES: MobileDevicePostures = { postures: [], current: null, rotation: 0, angle: null };
+  static readonly ACK_EVERY_MS = 120;
+  static readonly NO_POSTURES: MobileDevicePostures = { postures: [], current: null, rotation: 0, angle: null };
   private readonly api = inject(ApiClient);
   readonly status = signal<MobileDeviceSessionStatus>('idle');
   readonly deviceId = signal<string | undefined>(undefined);
-  readonly driver = signal<'person' | 'agent' | null>(null);
+  readonly driver = signal<MobileDeviceDriver>(null);
   readonly error = signal<string | undefined>(undefined);
   readonly postures = signal<MobileDevicePostures>(MobileDeviceSession.NO_POSTURES);
-  readonly folding = signal<string | undefined>(undefined);
-  readonly bending = signal<number | undefined>(undefined);
-  ackEveryMs = 120;
+  readonly pendingPosture = signal<string | undefined>(undefined);
+  readonly pendingAngle = signal<number | undefined>(undefined);
+  readonly live = computed(() => this.status() === 'live');
+  readonly locked = computed(() => !this.live() || this.driver() === 'agent');
   private abort: AbortController | undefined;
   private viewer: string | undefined;
   private queue: MobileDeviceInput[] = [];
@@ -51,7 +44,7 @@ export class MobileDeviceSession {
   private renderedSequence = 0;
   private acknowledgedSequence = 0;
   private acknowledging = false;
-  private hingeSent: number | undefined;
+  private sentAngle: number | undefined;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.close());
@@ -72,29 +65,7 @@ export class MobileDeviceSession {
           signal: abort.signal,
           parseAs: 'stream',
         }),
-        (event) => {
-          if (this.abort !== abort) return;
-          if (event.type === 'ready') this.viewer = event.viewer;
-          else if (event.type === 'driver') this.driver.set(event.driver);
-          else if (event.type === 'postures')
-            this.postures.set({
-              postures: event.postures,
-              current: event.current,
-              rotation: event.rotation,
-              angle: event.angle,
-            });
-          else if (event.type === 'end') this.error.set(event.reason);
-          else {
-            this.status.set('live');
-            onFrame({
-              sequence: event.sequence,
-              codec: event.codec,
-              keyframe: event.keyframe,
-              capturedAt: event.capturedAt,
-              data: Uint8Array.from(atob(event.data), (character) => character.charCodeAt(0)),
-            });
-          }
-        },
+        (event) => this.abort === abort && this.receive(event, onFrame),
       )
       .then(
         () => this.finish(abort),
@@ -115,7 +86,7 @@ export class MobileDeviceSession {
 
   send(...events: MobileDeviceInput[]): void {
     const deviceId = this.deviceId();
-    if (!deviceId || this.status() !== 'live') return;
+    if (!deviceId || !this.live()) return;
     for (const event of events) this.enqueue(event);
     if (this.sending) return;
     this.sending = true;
@@ -123,18 +94,18 @@ export class MobileDeviceSession {
   }
 
   fold(id: string): void {
-    if (this.status() !== 'live' || this.folding() !== undefined || this.bending() !== undefined) return;
+    if (!this.live() || this.pendingPosture() !== undefined || this.pendingAngle() !== undefined) return;
     if (this.postures().current === id) return;
-    this.folding.set(id);
+    this.pendingPosture.set(id);
     this.send({ kind: 'posture', id });
   }
 
   bend(angle: number): void {
-    if (this.status() !== 'live' || this.folding() !== undefined || this.postures().angle === null) return;
-    if (this.bending() === undefined && this.postures().angle === angle) return;
-    this.bending.set(angle);
-    if (this.hingeSent !== undefined) return;
-    this.hingeSent = angle;
+    if (!this.live() || this.pendingPosture() !== undefined || this.postures().angle === null) return;
+    if (this.pendingAngle() === undefined && this.postures().angle === angle) return;
+    this.pendingAngle.set(angle);
+    if (this.sentAngle !== undefined) return;
+    this.sentAngle = angle;
     this.send({ kind: 'hinge', angle });
   }
 
@@ -152,40 +123,52 @@ export class MobileDeviceSession {
   close(): void {
     const deviceId = this.deviceId();
     const abort = this.abort;
-    if (deviceId && this.touching && this.status() === 'live')
+    if (deviceId && this.touching && this.live())
       void mobileDevicesInput({
         client: this.api.client,
         path: { id: deviceId },
         body: { events: [{ kind: 'touch', phase: 'cancel' }] },
       }).catch(() => undefined);
-    this.abort = undefined;
-    this.viewer = undefined;
-    this.queue = [];
-    this.touching = false;
     this.renderedSequence = 0;
     this.acknowledgedSequence = 0;
     this.deviceId.set(undefined);
-    this.driver.set(null);
-    this.postures.set(MobileDeviceSession.NO_POSTURES);
-    this.folding.set(undefined);
-    this.bending.set(undefined);
-    this.hingeSent = undefined;
-    this.status.set('idle');
+    this.reset('idle');
     abort?.abort();
   }
 
   private finish(abort: AbortController): void {
-    if (this.abort !== abort) return;
+    if (this.abort === abort) this.reset('ended');
+  }
+
+  private reset(status: MobileDeviceSessionStatus): void {
     this.abort = undefined;
     this.viewer = undefined;
     this.queue = [];
     this.touching = false;
+    this.sentAngle = undefined;
     this.driver.set(null);
     this.postures.set(MobileDeviceSession.NO_POSTURES);
-    this.folding.set(undefined);
-    this.bending.set(undefined);
-    this.hingeSent = undefined;
-    this.status.set('ended');
+    this.pendingPosture.set(undefined);
+    this.pendingAngle.set(undefined);
+    this.status.set(status);
+  }
+
+  private receive(event: MobileDeviceStreamEvent, onFrame: (frame: MobileDeviceFrame) => void): void {
+    if (event.type === 'ready') this.viewer = event.viewer;
+    else if (event.type === 'driver') this.driver.set(event.driver);
+    else if (event.type === 'end') this.error.set(event.reason);
+    else if (event.type === 'postures') {
+      const { type: _type, ...postures } = event;
+      this.postures.set(postures);
+    } else {
+      this.status.set('live');
+      onFrame({
+        sequence: event.sequence,
+        codec: event.codec,
+        keyframe: event.keyframe,
+        data: Uint8Array.from(atob(event.data), (character) => character.charCodeAt(0)),
+      });
+    }
   }
 
   private enqueue(event: MobileDeviceInput): void {
@@ -194,40 +177,40 @@ export class MobileDeviceSession {
     if (event.kind === 'touch' && event.phase === 'move' && last?.kind === 'touch' && last.phase === 'move') {
       this.queue[this.queue.length - 1] = {
         ...event,
-        afterMs: Math.min(MobileDeviceSession.MAX_PACE_MS, (last.afterMs ?? 0) + (event.afterMs ?? 0)),
+        afterMs: Math.min(MOBILE_DEVICE_MAX_PACE_MS, (last.afterMs ?? 0) + (event.afterMs ?? 0)),
       };
       return;
     }
     this.queue.push(
       event.kind === 'touch' && event.afterMs !== undefined
-        ? { ...event, afterMs: Math.min(MobileDeviceSession.MAX_PACE_MS, Math.max(0, event.afterMs)) }
+        ? { ...event, afterMs: Math.min(MOBILE_DEVICE_MAX_PACE_MS, Math.max(0, event.afterMs)) }
         : event,
     );
   }
 
   private async flush(deviceId: string): Promise<void> {
     while (this.queue.length > 0 && this.deviceId() === deviceId) {
-      const events = this.queue.splice(0, MobileDeviceSession.MAX_BATCH);
+      const events = this.queue.splice(0, MOBILE_DEVICE_MAX_BATCH);
       try {
         await unwrap(mobileDevicesInput({ client: this.api.client, path: { id: deviceId }, body: { events } }));
       } catch (error) {
         this.error.set(errorMessage(error));
       }
-      if (events.some((event) => event.kind === 'posture')) this.folding.set(undefined);
-      if (events.some((event) => event.kind === 'hinge')) this.bent();
+      if (events.some((event) => event.kind === 'posture')) this.pendingPosture.set(undefined);
+      if (events.some((event) => event.kind === 'hinge')) this.hingeSettled();
     }
     this.sending = false;
   }
 
-  private bent(): void {
-    const sent = this.hingeSent;
-    const wanted = this.bending();
-    this.hingeSent = undefined;
+  private hingeSettled(): void {
+    const sent = this.sentAngle;
+    const wanted = this.pendingAngle();
+    this.sentAngle = undefined;
     if (wanted === undefined || wanted === sent) {
-      this.bending.set(undefined);
+      this.pendingAngle.set(undefined);
       return;
     }
-    this.hingeSent = wanted;
+    this.sentAngle = wanted;
     this.enqueue({ kind: 'hinge', angle: wanted });
   }
 
@@ -241,7 +224,7 @@ export class MobileDeviceSession {
         path: { id: deviceId },
         body: { viewer: this.viewer, sequence: this.acknowledgedSequence },
       }).catch(() => undefined);
-      await new Promise((resolve) => setTimeout(resolve, this.ackEveryMs));
+      await new Promise((resolve) => setTimeout(resolve, MobileDeviceSession.ACK_EVERY_MS));
     }
     this.acknowledging = false;
   }

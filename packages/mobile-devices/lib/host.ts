@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DeviceStream } from './device-stream.js';
 import {
+  MobileDevicePose,
   MobileDevicesError,
   SidecarEnvironment,
   type MobileDevice,
   type MobileDeviceBoot,
+  type MobileDeviceElement,
   type MobileDeviceInput,
   type MobileDevicePlatform,
   type MobileDevicePostures,
@@ -32,6 +34,7 @@ export {
   type MobileDevice,
   type MobileDeviceBoot,
   type MobileDeviceCodec,
+  type MobileDeviceElement,
   type MobileDeviceFrame,
   type MobileDeviceInput,
   type MobileDeviceKeyModifier,
@@ -79,8 +82,12 @@ export class MobileDevicesHost {
     keyframe: 10_000,
     input: 60_000,
     screenshot: 45_000,
+    launch: 75_000,
+    elements: 360_000,
     stop: 60_000,
   };
+  private static readonly START_MS = 60_000;
+  private static readonly STOP_MS = 45_000;
   private readonly pending = new Map<number, Pending>();
   private readonly streams = new Map<string, DeviceStream>();
   private readonly exitListeners = new Set<(reason: string) => void>();
@@ -89,16 +96,11 @@ export class MobileDevicesHost {
   private stopping: Promise<void> | undefined;
   private nextId = 1;
   private ready = false;
-  private activePlatforms: MobileDevicePlatform[] = [];
 
   constructor(private readonly options: MobileDevicesHostOptions) {}
 
   get running(): boolean {
     return this.ready;
-  }
-
-  get platforms(): readonly MobileDevicePlatform[] {
-    return this.activePlatforms;
   }
 
   start(): Promise<void> {
@@ -153,8 +155,16 @@ export class MobileDevicesHost {
     await this.call({ op: 'input', deviceId, events });
   }
 
+  async launchApp(deviceId: string, app: string): Promise<void> {
+    await this.call({ op: 'launch', deviceId, app });
+  }
+
+  elements(deviceId: string): Promise<MobileDeviceElement[]> {
+    return this.call({ op: 'elements', deviceId });
+  }
+
   postures(deviceId: string): MobileDevicePostures {
-    return this.streams.get(deviceId)?.postures ?? { postures: [], current: null, rotation: 0, angle: null };
+    return this.streams.get(deviceId)?.postures ?? MobileDevicePose.NONE;
   }
 
   screenshot(deviceId: string, format: MobileDeviceScreenshotFormat = 'png'): Promise<MobileDeviceScreenshot> {
@@ -194,12 +204,20 @@ export class MobileDevicesHost {
       windowsHide: true,
     });
     this.child = child;
+    this.pipeLogs(child);
+    return this.whenReady(child);
+  }
+
+  private pipeLogs(child: ChildProcess): void {
     for (const output of [child.stdout, child.stderr]) {
       output?.setEncoding('utf8');
       output?.on('data', (chunk: string) => {
         for (const line of chunk.split('\n')) if (line.trim()) this.options.log?.(line);
       });
     }
+  }
+
+  private whenReady(child: ChildProcess): Promise<void> {
     return new Promise((resolve, reject) => {
       let settled = false;
       const settle = (error?: Error): void => {
@@ -212,10 +230,9 @@ export class MobileDevicesHost {
       const timer = setTimeout(() => {
         settle(new MobileDevicesError('timeout', 'The device host did not start in time.'));
         this.kill(child);
-      }, this.options.startTimeoutMs ?? 60_000);
+      }, this.options.startTimeoutMs ?? MobileDevicesHost.START_MS);
       child.on('message', (message: SidecarMessage) => {
         if (message.type === 'ready') {
-          this.activePlatforms = message.platforms;
           this.ready = true;
           settle();
         } else if (message.type === 'fatal') settle(new MobileDevicesError('failed', message.message));
@@ -280,12 +297,12 @@ export class MobileDevicesHost {
       if (child.exitCode !== null || child.signalCode !== null) resolve();
       else child.once('exit', () => resolve());
     });
-    const grace = setTimeout(() => this.kill(child), this.options.stopTimeoutMs ?? 45_000);
+    const grace = setTimeout(() => this.kill(child), this.options.stopTimeoutMs ?? MobileDevicesHost.STOP_MS);
     if (child.connected) await this.call({ op: 'stop' }).catch(() => undefined);
     else this.kill(child);
     await gone;
     clearTimeout(grace);
-    this.sweep(child);
+    if (process.platform !== 'win32') this.kill(child);
   }
 
   private kill(child: ChildProcess): void {
@@ -295,10 +312,6 @@ export class MobileDevicesHost {
       return;
     }
     this.signalGroup(child.pid, 'SIGKILL');
-  }
-
-  private sweep(child: ChildProcess): void {
-    if (process.platform !== 'win32' && child.pid !== undefined) this.signalGroup(child.pid, 'SIGKILL');
   }
 
   private signalGroup(pid: number, signal: NodeJS.Signals): void {
@@ -314,7 +327,6 @@ export class MobileDevicesHost {
     if (this.child !== child) return;
     this.child = undefined;
     this.ready = false;
-    this.activePlatforms = [];
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
       pending.reject(new MobileDevicesError('unavailable', reason));

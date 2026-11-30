@@ -6,10 +6,11 @@ import { MobileDevicesStateController } from './mobile-devices-state.controller'
 import { MobileDevicesController } from './mobile-devices.controller';
 import { MobileDevicesPackage } from './mobile-devices.package';
 import { MobileDevicesService } from './mobile-devices.service';
+import { MobileDevicesTool } from './mobile-devices-tool';
 
 @Module({
   imports: [DbModule, PiModule],
   controllers: [MobileDevicesStateController, MobileDevicesController],
-  providers: [MobileDevicesPackage, MobileDevicesService, MobileDevicesAccessGuard],
+  providers: [MobileDevicesPackage, MobileDevicesService, MobileDevicesTool, MobileDevicesAccessGuard],
 })
 export class MobileDevicesModule {}

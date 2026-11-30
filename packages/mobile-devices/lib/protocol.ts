@@ -34,6 +34,10 @@ export interface MobileDevicePostures {
   angle: number | null;
 }
 
+export class MobileDevicePose {
+  static readonly NONE: MobileDevicePostures = { postures: [], current: null, rotation: 0, angle: null };
+}
+
 export type MobileDeviceCodec = 'h264' | 'jpeg';
 
 export interface MobileDeviceFrame {
@@ -47,6 +51,20 @@ export interface MobileDeviceFrame {
 
 export interface MobileDeviceBoot {
   cold: boolean;
+}
+
+export interface MobileDeviceElement {
+  role: string;
+  label: string;
+  identifier?: string;
+  placeholder?: string;
+  enabled: boolean;
+  focused: boolean;
+  checked: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export type MobileDeviceScreenshotFormat = 'png' | 'jpeg';
@@ -88,6 +106,8 @@ export type SidecarRequest =
   | { op: 'keyframe'; deviceId: string }
   | { op: 'input'; deviceId: string; events: MobileDeviceInput[] }
   | { op: 'screenshot'; deviceId: string; format: MobileDeviceScreenshotFormat }
+  | { op: 'launch'; deviceId: string; app: string }
+  | { op: 'elements'; deviceId: string }
   | { op: 'stop' };
 
 export interface SidecarResults {
@@ -97,6 +117,8 @@ export interface SidecarResults {
   keyframe: boolean;
   input: null;
   screenshot: MobileDeviceScreenshot;
+  launch: null;
+  elements: MobileDeviceElement[];
   stop: null;
 }
 

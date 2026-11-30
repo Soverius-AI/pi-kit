@@ -26,7 +26,7 @@ describe('who may use the mobile devices of this computer', () => {
             }
           : undefined,
     } as unknown as MobileDevicesPackage;
-    const service = new MobileDevicesService(pkg, {} as never, {} as never, { dataDir: '/data' } as never);
+    const service = new MobileDevicesService(pkg, {} as never, { dataDir: '/data' } as never);
     const instance = new MobileDevicesAccessGuard(service);
     return (headers: Record<string, string>) =>
       instance.canActivate({

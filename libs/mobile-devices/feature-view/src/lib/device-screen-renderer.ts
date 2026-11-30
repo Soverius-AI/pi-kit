@@ -1,4 +1,5 @@
-import type { MobileDeviceFrame, MobileDeviceRotation } from '@pi-kit/mobile-devices/data';
+import type { MobileDeviceFrame } from '@pi-kit/mobile-devices/data';
+import type { MobileDeviceRotation } from '@pi-kit/protocol';
 import { AnnexB } from './annex-b';
 
 export class DeviceScreenRenderer {

@@ -1,8 +1,13 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UiStore } from '@pi-kit/data-access';
-import { MobileDeviceSession, MobileDevicesStore, type MobileDeviceFrame } from '@pi-kit/mobile-devices/data';
-import type { MobileDevice, MobileDevicePosture, MobileDevicesState } from '@pi-kit/protocol';
+import {
+  MobileDeviceSession,
+  MobileDevicesStore,
+  type MobileDeviceFrame,
+  type MobileDeviceSessionStatus,
+} from '@pi-kit/mobile-devices/data';
+import type { MobileDevice, MobileDeviceDriver, MobileDevicePostures, MobileDevicesState } from '@pi-kit/protocol';
 import { MobileDevicesView } from './mobile-devices-view';
 
 describe('MobileDevicesView', () => {
@@ -42,19 +47,16 @@ describe('MobileDevicesView', () => {
   };
   let sink: ((frame: MobileDeviceFrame) => void) | undefined;
   const session = {
-    status: signal<'idle' | 'starting' | 'live' | 'ended'>('idle'),
+    status: signal<MobileDeviceSessionStatus>('idle'),
     deviceId: signal<string | undefined>(undefined),
-    driver: signal<'person' | 'agent' | null>(null),
+    driver: signal<MobileDeviceDriver>(null),
     error: signal<string | undefined>(undefined),
-    postures: signal<{
-      postures: MobileDevicePosture[];
-      current: string | null;
-      rotation: 0 | 90 | 180 | 270;
-      angle: number | null;
-    }>({ postures: [], current: null, rotation: 0, angle: null }),
-    bending: signal<number | undefined>(undefined),
+    postures: signal<MobileDevicePostures>(MobileDeviceSession.NO_POSTURES),
+    pendingAngle: signal<number | undefined>(undefined),
+    pendingPosture: signal<string | undefined>(undefined),
+    live: computed((): boolean => session.status() === 'live'),
+    locked: computed((): boolean => session.status() !== 'live' || session.driver() === 'agent'),
     bend: vi.fn(),
-    folding: signal<string | undefined>(undefined),
     fold: vi.fn(),
     open: vi.fn((deviceId: string, onFrame: (frame: MobileDeviceFrame) => void) => {
       sink = onFrame;
@@ -80,9 +82,9 @@ describe('MobileDevicesView', () => {
     session.deviceId.set(undefined);
     session.driver.set(null);
     session.error.set(undefined);
-    session.postures.set({ postures: [], current: null, rotation: 0, angle: null });
-    session.bending.set(undefined);
-    session.folding.set(undefined);
+    session.postures.set(MobileDeviceSession.NO_POSTURES);
+    session.pendingAngle.set(undefined);
+    session.pendingPosture.set(undefined);
     sink = undefined;
     vi.stubGlobal('VideoDecoder', class {});
     vi.stubGlobal('EncodedVideoChunk', class {});
@@ -189,11 +191,11 @@ describe('MobileDevicesView', () => {
     expect(unfolded.getAttribute('aria-checked')).toBe('true');
     folded.click();
     expect(session.fold).toHaveBeenCalledWith('closed');
-    session.folding.set('closed');
+    session.pendingPosture.set('closed');
     fixture.detectChanges();
     expect(folded.getAttribute('aria-checked')).toBe('true');
     expect([folded.disabled, unfolded.disabled]).toEqual([true, true]);
-    session.folding.set(undefined);
+    session.pendingPosture.set(undefined);
     session.driver.set('agent');
     fixture.detectChanges();
     expect(folded.disabled).toBe(true);
@@ -229,7 +231,7 @@ describe('MobileDevicesView', () => {
     slider.value = '50';
     slider.dispatchEvent(new Event('input'));
     expect(session.bend).toHaveBeenCalledWith(90);
-    session.bending.set(90);
+    session.pendingAngle.set(90);
     fixture.detectChanges();
     expect(find('mobile-device-hinge-value')?.textContent).toBe('50 %');
     expect(slider.style.getPropertyValue('--fill')).toBe('50%');
@@ -248,7 +250,7 @@ describe('MobileDevicesView', () => {
     fixture.detectChanges();
     expect(find('mobile-device-hinge')).toBeNull();
     toggle.click();
-    session.postures.set({ postures: [], current: null, rotation: 0, angle: null });
+    session.postures.set(MobileDeviceSession.NO_POSTURES);
     fixture.detectChanges();
     expect(find('mobile-device-hinge-panel')).toBeNull();
   });

@@ -1,7 +1,6 @@
-import { Component, OnDestroy, OnInit, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { MobileDevicesStore } from '@pi-kit/mobile-devices/api';
-import type { MobileDevicesRequirement } from '@pi-kit/protocol';
 import { PkSetting } from '@pi-kit/settings/api';
 import { SettingsStore } from '@pi-kit/settings/data';
 
@@ -114,11 +113,13 @@ import { SettingsStore } from '@pi-kit/settings/data';
     </div>
   `,
 })
-export class MobileDevicesSection implements OnInit, OnDestroy {
-  private static readonly POLL_MS = 1000;
+export class MobileDevicesSection {
+  private static readonly PLATFORMS = [
+    { id: 'ios', name: 'mobileDevices.settings.ios' },
+    { id: 'android', name: 'mobileDevices.settings.android' },
+  ] as const;
   protected readonly devices = inject(MobileDevicesStore);
   protected readonly settings = inject(SettingsStore);
-  private poll: ReturnType<typeof setInterval> | undefined;
   protected readonly status = computed(() => {
     const state = this.devices.own();
     if (!state?.enabled) return 'mobileDevices.settings.off';
@@ -126,32 +127,22 @@ export class MobileDevicesSection implements OnInit, OnDestroy {
     if (state.runtime.status === 'failed') return 'mobileDevices.settings.failed';
     return 'mobileDevices.settings.installing';
   });
-  protected readonly hostable = computed(() => {
-    const support = this.devices.own()?.support;
-    return support?.ios.supported === true || support?.android.supported === true;
-  });
   protected readonly platforms = computed(() => {
     const support = this.devices.own()?.support;
-    const row = (
-      id: 'ios' | 'android',
-      name: string,
-    ): { id: string; name: string; supported: boolean; missing: MobileDevicesRequirement[] } => ({
-      id,
-      name,
-      supported: support?.[id].supported === true,
-      missing: support?.[id].missing ?? [],
-    });
-    return [row('ios', 'mobileDevices.settings.ios'), row('android', 'mobileDevices.settings.android')];
+    return MobileDevicesSection.PLATFORMS.map((platform) => ({
+      ...platform,
+      supported: support?.[platform.id].supported === true,
+      missing: support?.[platform.id].missing ?? [],
+    }));
   });
+  protected readonly hostable = computed(() => this.platforms().some((platform) => platform.supported));
 
-  ngOnInit(): void {
+  constructor() {
     void this.devices.loadOwn();
-    this.poll = setInterval(() => {
-      if (this.devices.ownInstalling()) void this.devices.loadOwn();
-    }, MobileDevicesSection.POLL_MS);
-  }
-
-  ngOnDestroy(): void {
-    clearInterval(this.poll);
+    effect((onCleanup) => {
+      if (!this.devices.ownInstalling()) return;
+      const poll = setInterval(() => void this.devices.loadOwn(), MobileDevicesStore.POLL_MS);
+      onCleanup(() => clearInterval(poll));
+    });
   }
 }

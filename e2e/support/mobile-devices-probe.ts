@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { request, type Server } from 'node:http';
-import { createServer as createTlsServer } from 'node:https';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
-import { RemoteGateway } from '../../libs/shared/service-host/src/remote-gateway';
-import { RemoteAccessStores } from '../../libs/shared/service-host/src/remote-access-store';
-import { InstanceKeyStore } from '../../libs/shared/service-host/src/instance-key';
-import { fixtureEncryption, startBackend, until, type Backend } from './instance';
+import { FixtureInstance } from './fixture-instance';
+import { fixtureEncryption, until } from './instance';
 
 const root = process.env['PI_KIT_MOBILE_DEVICES_TEST_ROOT']!,
   scratch = process.env['PI_KIT_MOBILE_DEVICES_TEST_DIR']!,
@@ -21,95 +17,12 @@ const encryption = fixtureEncryption(() => osKey);
 const owned: { stop(): Promise<void> }[] = [];
 
 async function instance(label: string) {
-  const directory = join(scratch, label);
-  await mkdir(directory, { recursive: true });
-  const keys = new InstanceKeyStore(() => join(directory, 'instance-key.enc'), encryption);
-  const backend: Backend = await startBackend({
-    root,
-    directory,
-    label,
-    keys: () => keys,
-    args: ['--require', join(scratch, 'lookup.cjs')],
-    env: { NODE_EXTRA_CA_CERTS: join(scratch, 'cert.pem') },
-  });
-  const id = (await backend.owner('/api/instance')).instanceId as string;
-  await backend.owner('/api/instance', 'PATCH', { name: label });
-  const gate: { local?: URL } = {};
-  const tls = createTlsServer(
-    { key: await readFile(join(scratch, 'key.pem')), cert: await readFile(join(scratch, 'cert.pem')) },
-    (req, res) => {
-      const local = gate.local;
-      if (!local) {
-        res.writeHead(503).end();
-        return;
-      }
-      const upstream = request(
-        { hostname: '127.0.0.1', port: local.port, path: req.url, method: req.method, headers: req.headers },
-        (response) => {
-          res.writeHead(response.statusCode ?? 502, response.headers);
-          response.pipe(res);
-        },
-      );
-      upstream.on('error', () => res.destroy());
-      res.once('close', () => upstream.destroy());
-      req.pipe(upstream);
-    },
-  );
-  await new Promise<void>((resolve) => tls.listen(0, '127.0.0.1', resolve));
-  const origin = `https://${label.toLowerCase()}.fixture.ts.net:${(tls.address() as { port: number }).port}`;
-  const connection = () => ({ url: backend.url, token: backend.token });
-  const stores = new RemoteAccessStores(connection);
-  const gateway = new RemoteGateway({
-    rendererRoot: join(root, 'dist/apps/renderer/browser'),
-    publicOrigin: origin,
-    backend: connection,
-    grants: stores.grants,
-    cookieScope: stores.cookieScope,
-  });
-  gate.local = new URL(await gateway.listen());
-  await stores.published(origin);
-  const call = async (path: string, method = 'GET', body?: unknown) => {
-    const response = await fetch(backend.url + path, {
-      method,
-      headers: { authorization: `Bearer ${backend.token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    const text = await response.text();
-    let value: any;
-    try {
-      value = text ? JSON.parse(text) : null;
-    } catch {
-      value = text;
-    }
-    return { status: response.status, value };
-  };
-  const result = {
-    label,
-    id,
-    project: backend.project,
-    url: backend.url,
-    token: backend.token,
-    origin,
-    gateway,
-    backend,
-    owner: (path: string, method?: string, body?: unknown) => backend.owner(path, method, body),
-    call,
-    async stop() {
-      await gateway.close();
-      await new Promise<void>((resolve) => {
-        (tls as unknown as Server).close(() => resolve());
-        (tls as unknown as Server).closeAllConnections();
-      });
-      await backend.stop();
-    },
-  };
-  owned.push(result);
-  return result;
+  const created = await FixtureInstance.start({ label, root, scratch, encryption });
+  owned.push(created);
+  return created;
 }
 
-type Instance = Awaited<ReturnType<typeof instance>>;
-
-function watch(from: Instance, path: string) {
+function watch(from: FixtureInstance, path: string) {
   const controller = new AbortController();
   const lines: any[] = [];
   let viewer: string | undefined;

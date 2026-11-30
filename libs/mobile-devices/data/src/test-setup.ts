@@ -1,4 +1,3 @@
-// jsdom lacks `matchMedia`; a light-OS-less stub keeps specs that read it deterministic (same stub as apps/renderer/src/test-setup.ts).
 if (typeof window.matchMedia !== 'function') {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,

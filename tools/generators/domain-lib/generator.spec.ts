@@ -60,9 +60,7 @@ describe('domain-lib generator (virtual tree)', () => {
     expect(tree.read('libs/threads/feature-sidebar/eslint.config.mjs', 'utf-8')).toContain(
       '"../../../eslint.config.mjs"',
     );
-    expect(tree.read('libs/threads/feature-sidebar/src/index.ts', 'utf-8')).toContain(
-      '@pi-kit/threads/feature-sidebar',
-    );
+    expect(tree.read('libs/threads/feature-sidebar/src/index.ts', 'utf-8')).toBe('export {};\n');
   });
 
   it('adds the import alias without touching the others', async () => {

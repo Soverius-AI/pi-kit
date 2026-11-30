@@ -11,8 +11,10 @@ import {
   type SidecarMessage,
 } from './protocol.js';
 import { DeviceSession } from './sidecar/device-session.js';
+import { EmulatorApps } from './sidecar/emulator-apps.js';
 import { HelperDeadlines } from './sidecar/helper-deadlines.js';
 import { LoopbackGuard } from './sidecar/loopback-guard.js';
+import { SimulatorApps } from './sidecar/simulator-apps.js';
 import { SimulatorHinge } from './sidecar/simulator-hinge.js';
 import { TapflowConnection } from './sidecar/tapflow-connection.js';
 import { TapflowRelay } from './sidecar/tapflow-relay.js';
@@ -35,6 +37,8 @@ class Sidecar {
   private readonly sessions = new Map<string, DeviceSession>();
   private readonly platforms: MobileDevicePlatform[] = [];
   private hinge: SimulatorHinge | undefined;
+  private apps: SimulatorApps | undefined;
+  private emulatorApps: EmulatorApps | undefined;
   private relay: TapflowRelay | undefined;
   private control: TapflowConnection | undefined;
   private pendingFrames = 0;
@@ -76,6 +80,8 @@ class Sidecar {
       if (process.platform !== 'darwin') process.env['TAPFLOW_ANDROID_BACKEND'] ??= 'scrcpy';
       const { AndroidAgent } = await this.runtime.load<TapflowAndroidModule>('@tapflowio/android-agent');
       await this.connectAgent('android', new AndroidAgent(options));
+      const adb = await new MobileDevicesPlatform().adb();
+      if (adb) this.emulatorApps = new EmulatorApps(adb);
     }
   }
 
@@ -84,7 +90,10 @@ class Sidecar {
       await agent.connect((this.relay as TapflowRelay).socketUrl);
       this.agents.push(agent);
       this.platforms.push(platform);
-      if (platform === 'ios') this.hinge = new SimulatorHinge(agent);
+      if (platform === 'ios') {
+        this.hinge = new SimulatorHinge(agent);
+        this.apps = new SimulatorApps(agent);
+      }
     } catch (error) {
       console.error(`[mobile-devices] the ${platform} agent did not start: ${MobileDevicesError.from(error).message}`);
     }
@@ -107,7 +116,7 @@ class Sidecar {
       case 'boot': {
         const session = await this.session(call.deviceId);
         const boot = await session.boot();
-        this.send({ type: 'postures', deviceId: call.deviceId, postures: session.posturesNow });
+        this.send({ type: 'postures', deviceId: call.deviceId, postures: session.postures });
         return boot;
       }
       case 'release':
@@ -120,6 +129,11 @@ class Sidecar {
         return null;
       case 'screenshot':
         return this.held(call.deviceId).screenshot(call.format);
+      case 'launch':
+        await this.held(call.deviceId).launch(call.app);
+        return null;
+      case 'elements':
+        return this.held(call.deviceId).elements();
       case 'stop':
         await this.stop();
         return null;
@@ -173,10 +187,10 @@ class Sidecar {
       deviceId,
       device.sessionId,
       connection,
-      relay.httpUrl,
-      relay.token,
+      relay,
       device.platform,
       device.platform === 'ios' ? this.hinge : undefined,
+      device.platform === 'ios' ? this.apps : this.emulatorApps,
     );
     session.onFrame = (frame) => this.forward(frame);
     session.onPostures = (postures) => this.send({ type: 'postures', deviceId, postures });
@@ -235,6 +249,18 @@ class Sidecar {
     await this.relay?.stop();
   }
 
+  static async main(): Promise<void> {
+    try {
+      await new Sidecar(SidecarEnvironment.decode(process.env)).start();
+    } catch (error) {
+      const message = MobileDevicesError.from(error).message;
+      console.error(`[mobile-devices] ${message}`);
+      if (process.connected && process.send)
+        process.send({ type: 'fatal', message } satisfies SidecarMessage, undefined, undefined, () => process.exit(1));
+      else process.exit(1);
+    }
+  }
+
   private send(message: SidecarMessage, done?: () => void): void {
     if (!process.connected || !process.send) {
       done?.();
@@ -244,12 +270,4 @@ class Sidecar {
   }
 }
 
-try {
-  await new Sidecar(SidecarEnvironment.decode(process.env)).start();
-} catch (error) {
-  const message = MobileDevicesError.from(error).message;
-  console.error(`[mobile-devices] ${message}`);
-  if (process.connected && process.send)
-    process.send({ type: 'fatal', message } satisfies SidecarMessage, undefined, undefined, () => process.exit(1));
-  else process.exit(1);
-}
+await Sidecar.main();

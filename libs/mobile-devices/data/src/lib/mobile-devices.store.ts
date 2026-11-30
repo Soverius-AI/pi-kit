@@ -14,6 +14,7 @@ import type { MobileDevice, MobileDevicesState, SetMobileDevices } from '@pi-kit
 
 @Injectable({ providedIn: 'root' })
 export class MobileDevicesStore {
+  static readonly POLL_MS = 1000;
   private readonly api = inject(ApiClient);
   private readonly entry = inject(EntryApiClient);
   readonly remote = inject(WORKBENCH).remote;

@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DeviceControl, type DeviceDriver } from './device-control';
+import type { MobileDeviceDriver } from '@pi-kit/protocol';
+import { DeviceControl } from './device-control';
 
 describe('who operates a device', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -8,7 +9,7 @@ describe('who operates a device', () => {
 
   function setup() {
     const control = new DeviceControl();
-    const heard: DeviceDriver[] = [];
+    const heard: MobileDeviceDriver[] = [];
     control.onChange((driver) => heard.push(driver));
     return { control, heard };
   }
@@ -26,7 +27,7 @@ describe('who operates a device', () => {
 
   it('gives pi the device for an action, and a moment after it', async () => {
     const { control, heard } = setup();
-    let during: DeviceDriver = null;
+    let during: MobileDeviceDriver = null;
     await control.act(async () => {
       during = control.driver;
       expect(control.admit([{ kind: 'text', text: 'dropped' }])).toEqual([]);

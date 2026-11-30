@@ -71,6 +71,8 @@ phones reach the devices through pi-kit's own pairing, never through the runtime
   - `simulator-panel.ts` takes the screenshot with `simctl` and names the screen, which the runtime's own screenshot does
     not do.
   - `tapflow-relay.ts` calls the relay's `idrRequester` to ask a device for a keyframe.
+  - `simulator-apps.ts` launches an app with `simctl` and writes its bundle id into the agent's `lastBundleIds`, because
+    the runtime reads the element tree only of an app it launched from one of its own uploaded builds.
 - Sharing is a consent switch, not a security boundary: a paired phone or instance already has the agent and the terminal.
   A phone can tap and swipe but has no keyboard for the device.
 - A viewer with no keyframe to start from, or one that fell behind and caught up, has the relay ask the device for one.

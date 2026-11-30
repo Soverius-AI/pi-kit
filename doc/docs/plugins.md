@@ -136,9 +136,9 @@ Replays the thread's draft skill from the commit the thread started at and answe
 What the `@pi-kit/mobile-devices` extension uses for its `pi_mobile_device` tool and its `/mobile-devices` command
 ([Mobile devices](mobile-devices.md)). One channel carries every action.
 
-- Request: `{ requestId, action, device?, x?, y?, toX?, toY?, durationMs?, text?, key?, modifiers?, button?, posture?, angle? }`
-  (`MobileDevicesCallSchema`). `action` is `list`, `boot`, `screenshot`, `tap`, `swipe`, `type`, `key`, `button` or
-  `posture` for a device, and `enable`, `disable`, `share`, `unshare` or `status` for the switch. Positions are fractions
+- Request: `{ requestId, action, device?, x?, y?, toX?, toY?, durationMs?, text?, key?, modifiers?, button?, posture?, angle?, app?, wait? }`
+  (`MobileDevicesCallSchema`). `action` is `list`, `boot`, `launch`, `elements`, `screenshot`, `tap`, `swipe`, `type`, `key`,
+  `button` or `posture` for a device, and `enable`, `disable`, `share`, `unshare` or `status` for the switch. Positions are fractions
   of the screen.
 - Reply: `{ ok: true, text?, image? }`. `text` is what the tool or the command shows; `image` is `{ mime, data }` with the
   screenshot as base64. A failure is `{ ok: false, code, error }`, with `invalid` for a request the schema refuses and

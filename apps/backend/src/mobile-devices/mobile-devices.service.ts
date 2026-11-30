@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import {
   BadGatewayException,
@@ -11,52 +10,36 @@ import {
   Logger,
   NotFoundException,
   OnModuleDestroy,
-  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
-  MobileDevicesCallSchema,
-  PLUGIN_CHANNELS,
   type MobileDevice,
   type MobileDeviceBoot,
   type MobileDeviceInput,
   type MobileDeviceScreenshot,
   type MobileDeviceStreamEvent,
-  type MobileDevicesCall,
   type MobileDevicesRuntimeState,
   type MobileDevicesState,
   type SetMobileDevices,
 } from '@pi-kit/protocol';
 import type { BackendConfig } from '../app/config';
 import { CONFIG } from '../app/config.token';
-import { PiPluginService, type PluginReplyShape } from '../pi/pi-plugin.service';
 import { PiSessionService } from '../pi/pi-session.service';
 import { DeviceControl } from './device-control';
+import { DeviceViewer } from './device-viewer';
 import type { MobileDevicesCallerKind } from './mobile-devices-caller';
 import { MobileDevicesPackage, type MobileDevicesHostModule } from './mobile-devices.package';
 
-type Host = InstanceType<MobileDevicesHostModule['MobileDevicesHost']>;
+export type MobileDevicesHost = InstanceType<MobileDevicesHostModule['MobileDevicesHost']>;
 type Runtime = InstanceType<MobileDevicesHostModule['MobileDevicesRuntime']>;
-type Viewer = InstanceType<MobileDevicesHostModule['DeviceStreamViewer']>;
 type Support = MobileDevicesState['support'];
-type HostInput = Parameters<Host['input']>[1][number];
-type Postures = ReturnType<Host['postures']>;
-
-interface DeviceViewer {
-  viewer: Viewer;
-  remote: boolean;
-  end: (reason: string) => void;
-}
+type HostInput = Parameters<MobileDevicesHost['input']>[1][number];
+export type MobileDevicePostureState = ReturnType<MobileDevicesHost['postures']>;
 
 interface HeldDevice {
   control: DeviceControl;
   viewers: Map<string, DeviceViewer>;
   usedAt: number;
-}
-
-export interface DeviceWatch {
-  viewer: string;
-  close(): void;
 }
 
 export const MOBILE_DEVICES_MISSING = 'The mobile-devices package is not installed.';
@@ -69,7 +52,7 @@ export const MOBILE_DEVICES_CANNOT_HOST =
 export const MOBILE_DEVICES_NOT_SHARED = 'This environment does not share its mobile devices.';
 
 @Injectable()
-export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
+export class MobileDevicesService implements OnModuleDestroy {
   private static readonly NO_SUPPORT: Support = {
     ios: { supported: false, missing: [] },
     android: { supported: false, missing: [] },
@@ -77,7 +60,12 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
   private static readonly SUPPORT_TTL_MS = 60_000;
   private static readonly MAX_VIEWERS = 8;
   private static readonly MAX_LAG_FRAMES = 90;
-  private static readonly HINGE_SIDES = { shutBelow: 30, openAbove: 90 };
+  private static readonly NO_POSTURES: MobileDevicePostureState = {
+    postures: [],
+    current: null,
+    rotation: 0,
+    angle: null,
+  };
   private readonly logger = new Logger(MobileDevicesService.name);
   private readonly root: string;
   private readonly held = new Map<string, HeldDevice>();
@@ -85,31 +73,21 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
   private runtime: { module: MobileDevicesHostModule; instance: Runtime } | undefined;
   private support: { at: number; value: Support } | undefined;
   private installing: Promise<void> | undefined;
-  private host: Host | undefined;
-  private starting: Promise<Host> | undefined;
+  private host: MobileDevicesHost | undefined;
+  private starting: Promise<MobileDevicesHost> | undefined;
   private idle: NodeJS.Timeout | undefined;
-  private unregister: (() => void) | undefined;
   idleMs = 180_000;
-  posturesWaitMs = 3000;
   platform: NodeJS.Platform = process.platform;
 
   constructor(
     private readonly pkg: MobileDevicesPackage,
     private readonly sessions: PiSessionService,
-    private readonly plugins: PiPluginService,
     @Inject(CONFIG) config: BackendConfig,
   ) {
     this.root = join(config.dataDir, 'mobile-devices');
   }
 
-  onModuleInit(): void {
-    this.unregister = this.plugins.register([PLUGIN_CHANNELS.mobileDevices], (_threadId, _channel, payload) =>
-      this.call(payload),
-    );
-  }
-
   async onModuleDestroy(): Promise<void> {
-    this.unregister?.();
     await this.stopHost();
   }
 
@@ -159,6 +137,11 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
     return this.state();
   }
 
+  async whenInstalled(): Promise<MobileDevicesState> {
+    await this.installing;
+    return this.state();
+  }
+
   private async supported(mod: MobileDevicesHostModule): Promise<Support> {
     if (!this.support || Date.now() - this.support.at > MobileDevicesService.SUPPORT_TTL_MS)
       this.support = { at: Date.now(), value: await new mod.MobileDevicesPlatform().support() };
@@ -193,54 +176,26 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
     return boot;
   }
 
-  async watch(deviceId: string, write: (event: MobileDeviceStreamEvent) => void, remote = false): Promise<DeviceWatch> {
+  async watch(
+    deviceId: string,
+    write: (event: MobileDeviceStreamEvent) => void,
+    remote = false,
+  ): Promise<DeviceViewer> {
     const host = await this.ensureHost();
     const stream = await this.through(() => host.watch(deviceId));
     const held = this.hold(deviceId);
     if (held.viewers.size >= MobileDevicesService.MAX_VIEWERS) throw new ConflictException(TOO_MANY_VIEWERS);
-    const id = randomUUID();
-    let open = true;
-    const close = (): void => {
-      if (!open) return;
-      open = false;
-      offDriver();
-      offPostures();
-      offEnd();
-      viewer.close();
-      held.viewers.delete(id);
+    const viewer = new DeviceViewer(stream, held.control, write, remote, MobileDevicesService.MAX_LAG_FRAMES, () => {
+      held.viewers.delete(viewer.id);
       if (held.viewers.size === 0) held.control.letGo();
       this.touch(deviceId);
-    };
-    write({ type: 'ready', viewer: id });
-    write({ type: 'driver', driver: held.control.driver });
-    const offDriver = held.control.onChange((driver) => open && write({ type: 'driver', driver }));
-    write({ type: 'postures', ...stream.postures });
-    const offPostures = stream.onPostures((postures) => open && write({ type: 'postures', ...postures }));
-    const end = (reason: string): void => {
-      if (!open) return;
-      write({ type: 'end', reason });
-      close();
-    };
-    const offEnd = stream.onEnd(end);
-    const viewer = stream.view(
-      (frame) =>
-        open &&
-        write({
-          type: 'frame',
-          sequence: frame.sequence,
-          codec: frame.codec,
-          keyframe: frame.keyframe,
-          capturedAt: frame.capturedAt,
-          data: Buffer.from(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength).toString('base64'),
-        }),
-      { maxLag: MobileDevicesService.MAX_LAG_FRAMES },
-    );
-    held.viewers.set(id, { viewer, remote, end });
-    return { viewer: id, close };
+    });
+    held.viewers.set(viewer.id, viewer);
+    return viewer;
   }
 
   acknowledge(deviceId: string, viewer: string, sequence: number): void {
-    this.held.get(deviceId)?.viewers.get(viewer)?.viewer.acknowledge(sequence);
+    this.held.get(deviceId)?.viewers.get(viewer)?.acknowledge(sequence);
   }
 
   async input(deviceId: string, events: MobileDeviceInput[]): Promise<void> {
@@ -273,169 +228,25 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
     if (host?.running) await this.through(() => host.release(deviceId));
   }
 
-  async call(payload: unknown): Promise<PluginReplyShape> {
-    const parsed = MobileDevicesCallSchema.safeParse(payload);
-    const requestId = (payload as { requestId?: unknown } | null)?.requestId;
-    if (!parsed.success)
-      return {
-        requestId: typeof requestId === 'string' ? requestId : '',
-        ok: false,
-        code: 'invalid',
-        error: `Not a mobile-devices request: ${parsed.error.issues[0]?.message ?? 'invalid'}.`,
-      };
-    try {
-      return { requestId: parsed.data.requestId, ok: true, ...(await this.perform(parsed.data)) };
-    } catch (error) {
-      return {
-        requestId: parsed.data.requestId,
-        ok: false,
-        code: 'failed',
-        error: error instanceof Error ? error.message : String(error),
-      };
-    }
-  }
-
-  private async perform(call: MobileDevicesCall): Promise<{ text?: string; image?: { mime: string; data: string } }> {
-    switch (call.action) {
-      case 'enable':
-        return { text: this.describe(await this.set({ enabled: true }, false)) };
-      case 'disable':
-        return { text: this.describe(await this.set({ enabled: false }, false)) };
-      case 'share':
-        return { text: this.describe(await this.set({ shareWithPeers: true }, false)) };
-      case 'unshare':
-        return { text: this.describe(await this.set({ shareWithPeers: false }, false)) };
-      case 'status':
-        return { text: this.describe(await this.state()) };
-      case 'list': {
-        const devices = await this.list();
-        return {
-          text:
-            devices.length === 0
-              ? 'This computer has no simulator or emulator pi-kit can use.'
-              : devices
-                  .map(
-                    (device) =>
-                      `${device.id}  ${device.name}  ${device.platform}${device.osVersion ? ` ${device.osVersion}` : ''}  ${device.status}${device.held ? '  (started here)' : ''}`,
-                  )
-                  .join('\n'),
-        };
-      }
-      default:
-        return this.operate(call, call.action);
-    }
-  }
-
-  private async operate(
-    call: MobileDevicesCall,
-    action: 'boot' | 'screenshot' | 'tap' | 'swipe' | 'type' | 'key' | 'button' | 'posture',
-  ): Promise<{ text?: string; image?: { mime: string; data: string } }> {
-    const deviceId = call.device;
-    if (!deviceId) throw new BadRequestException(`\`${action}\` needs \`device\`: an id from \`list\`.`);
-    const boot = await this.boot(deviceId);
-    const held = this.hold(deviceId);
+  async operate<Result>(deviceId: string, work: (host: MobileDevicesHost) => Promise<Result>): Promise<Result> {
     const host = await this.ensureHost();
-    if (action === 'boot')
-      return { text: boot.cold ? 'The device was off and is started now.' : 'The device is running.' };
-    if (action === 'screenshot') {
-      const image = await held.control.act(() => this.through(() => host.screenshot(deviceId, 'jpeg')));
-      return { image: { mime: image.mime, data: Buffer.from(image.data).toString('base64') } };
-    }
-    if (action === 'posture') {
-      const before = await this.postures(host, deviceId);
-      const wanted = call.posture;
-      const angle = call.angle;
-      if ((wanted === undefined && angle === undefined) || before.postures.length === 0)
-        return { text: this.folded(before) };
-      await held.control.act(() =>
-        this.through(() =>
-          host.input(deviceId, [
-            ...(wanted === undefined ? [] : [{ kind: 'posture' as const, id: wanted }]),
-            ...(angle === undefined ? [] : [{ kind: 'hinge' as const, angle }]),
-          ]),
-        ),
-      );
-      if (angle !== undefined && this.crosses(before.angle, angle)) await this.settled(host, deviceId);
-      this.touch(deviceId);
-      return { text: this.folded(host.postures(deviceId)) };
-    }
-    const events = this.events(call, action);
-    await held.control.act(() =>
-      this.through(() =>
-        host.input(
-          deviceId,
-          events.map((event) => this.hostInput(event)),
-        ),
+    const held = this.hold(deviceId);
+    const result = await held.control.act(() => this.through(() => work(host)));
+    this.touch(deviceId);
+    return result;
+  }
+
+  operateInput(deviceId: string, events: MobileDeviceInput[]): Promise<void> {
+    return this.operate(deviceId, (host) =>
+      host.input(
+        deviceId,
+        events.map((event) => this.hostInput(event)),
       ),
     );
-    this.touch(deviceId);
-    return { text: 'Done.' };
   }
 
-  private async postures(host: Host, deviceId: string): Promise<Postures> {
-    const until = Date.now() + this.posturesWaitMs;
-    while (host.postures(deviceId).postures.length === 0 && Date.now() < until)
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    return host.postures(deviceId);
-  }
-
-  private crosses(from: number | null, to: number): boolean {
-    const { shutBelow, openAbove } = MobileDevicesService.HINGE_SIDES;
-    if (from === null) return true;
-    return !((from <= shutBelow && to <= shutBelow) || (from >= openAbove && to >= openAbove));
-  }
-
-  private async settled(host: Host, deviceId: string): Promise<void> {
-    const before = host.postures(deviceId).current;
-    const until = Date.now() + this.posturesWaitMs;
-    while (host.postures(deviceId).current === before && Date.now() < until)
-      await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-
-  private folded(state: Postures): string {
-    if (state.postures.length === 0) return 'This device does not fold.';
-    const now = state.postures.find((posture) => posture.id === state.current);
-    return [
-      now ? `The device is ${now.label.toLowerCase()} (\`${now.id}\`).` : 'The posture of the device is not known.',
-      `Its postures: ${state.postures.map((posture) => `\`${posture.id}\` (${posture.label})`).join(', ')}.`,
-      ...(state.angle === null ? [] : [`Its hinge is at ${state.angle} of 180 degrees.`]),
-    ].join(' ');
-  }
-
-  private events(call: MobileDevicesCall, action: 'tap' | 'swipe' | 'type' | 'key' | 'button'): MobileDeviceInput[] {
-    if (action === 'type') {
-      if (call.text === undefined) throw new BadRequestException('`type` needs `text`.');
-      return [{ kind: 'text', text: call.text }];
-    }
-    if (action === 'key') {
-      if (!call.key) throw new BadRequestException('`key` needs `key`.');
-      return [{ kind: 'key', code: call.key, ...(call.modifiers ? { modifiers: call.modifiers } : {}) }];
-    }
-    if (action === 'button') {
-      if (!call.button) throw new BadRequestException('`button` needs `button`.');
-      return [{ kind: 'button', name: call.button }];
-    }
-    const { x, y } = call;
-    if (x === undefined || y === undefined) throw new BadRequestException(`\`${action}\` needs \`x\` and \`y\`.`);
-    if (action === 'tap')
-      return [
-        { kind: 'touch', phase: 'start', x, y },
-        { kind: 'touch', phase: 'end', x, y, afterMs: 60 },
-      ];
-    const { toX, toY } = call;
-    if (toX === undefined || toY === undefined) throw new BadRequestException('`swipe` needs `toX` and `toY`.');
-    const duration = call.durationMs ?? 300;
-    const steps = Math.min(120, Math.max(2, Math.round(duration / 16)));
-    const afterMs = duration / steps;
-    const moves = Array.from({ length: steps - 1 }, (_unused, index): MobileDeviceInput => {
-      const progress = (index + 1) / steps;
-      return { kind: 'touch', phase: 'move', x: x + (toX - x) * progress, y: y + (toY - y) * progress, afterMs };
-    });
-    return [
-      { kind: 'touch', phase: 'start', x, y },
-      ...moves,
-      { kind: 'touch', phase: 'end', x: toX, y: toY, afterMs },
-    ];
+  postures(deviceId: string): MobileDevicePostureState {
+    return this.host?.postures(deviceId) ?? MobileDevicesService.NO_POSTURES;
   }
 
   private hostInput(event: MobileDeviceInput): HostInput {
@@ -456,26 +267,6 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
         throw new BadRequestException('A touch needs x and y.');
     }
     return events;
-  }
-
-  private describe(state: MobileDevicesState): string {
-    if (!state.installed) return MOBILE_DEVICES_MISSING;
-    if (!state.enabled) return 'Mobile devices are off.';
-    const runtime =
-      state.runtime.status === 'installing'
-        ? `installing${state.runtime.total > 0 ? ` (${state.runtime.done}/${state.runtime.total})` : ''}`
-        : state.runtime.status === 'failed'
-          ? `failed (${state.runtime.error ?? 'unknown'})`
-          : state.runtime.status;
-    const [ios, android] = [state.support.ios, state.support.android].map((support) =>
-      support.supported ? 'available' : `needs ${support.missing.join(', ') || 'a supported system'}`,
-    );
-    return [
-      'Mobile devices are on.',
-      `Device runtime: ${runtime}.`,
-      `iOS: ${ios}; Android: ${android}.`,
-      `Shared with paired devices and instances: ${state.shareWithPeers ? 'yes' : 'no'}.`,
-    ].join(' ');
   }
 
   private async required(): Promise<MobileDevicesHostModule> {
@@ -516,7 +307,7 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
     return this.installing;
   }
 
-  private async ensureHost(): Promise<Host> {
+  private async ensureHost(): Promise<MobileDevicesHost> {
     const mod = await this.required();
     if (!new mod.MobileDevicesSettings().read().enabled) throw new NotFoundException(MOBILE_DEVICES_OFF);
     if (this.host?.running) return this.host;
@@ -557,7 +348,7 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private exited(host: Host, reason: string): void {
+  private exited(host: MobileDevicesHost, reason: string): void {
     if (this.host !== host) return;
     this.host = undefined;
     for (const deviceId of [...this.held.keys()]) this.forget(deviceId);
@@ -578,14 +369,14 @@ export class MobileDevicesService implements OnModuleInit, OnModuleDestroy {
     const held = this.held.get(deviceId);
     if (!held) return;
     this.held.delete(deviceId);
-    for (const entry of held.viewers.values()) entry.viewer.close();
+    for (const viewer of held.viewers.values()) viewer.stopFrames();
     held.viewers.clear();
     held.control.dispose();
   }
 
   private endRemoteViewers(): void {
     for (const held of this.held.values())
-      for (const entry of [...held.viewers.values()]) if (entry.remote) entry.end(MOBILE_DEVICES_NOT_SHARED);
+      for (const viewer of [...held.viewers.values()]) if (viewer.remote) viewer.end(MOBILE_DEVICES_NOT_SHARED);
   }
 
   private touch(deviceId?: string): void {

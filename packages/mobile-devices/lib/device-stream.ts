@@ -1,4 +1,4 @@
-import type { MobileDeviceFrame, MobileDevicePostures } from './protocol.js';
+import { MobileDevicePose, type MobileDeviceFrame, type MobileDevicePostures } from './protocol.js';
 
 export interface DeviceStreamViewerOptions {
   maxLag?: number;
@@ -81,7 +81,7 @@ export class DeviceStream {
   private readonly endListeners = new Set<(reason: string) => void>();
   private readonly postureListeners = new Set<(postures: MobileDevicePostures) => void>();
   onStarved: (() => void) | undefined;
-  private currentPostures: MobileDevicePostures = { postures: [], current: null, rotation: 0, angle: null };
+  private currentPostures: MobileDevicePostures = MobileDevicePose.NONE;
 
   constructor(readonly deviceId: string) {}
 

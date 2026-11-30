@@ -30,6 +30,7 @@ export interface TapflowRelayModule {
     uploadsDir: string;
     idleTimeoutMs: number;
     screenshotTimeoutMs: number;
+    uiTreeTimeoutMs: number;
   }) => TapflowRelayServer;
 }
 

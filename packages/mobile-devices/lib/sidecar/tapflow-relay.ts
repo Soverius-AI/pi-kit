@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { MobileDevicesError, type MobileDeviceScreenshot, type MobileDeviceScreenshotFormat } from '../protocol.js';
 import { LoopbackGuard } from './loopback-guard.js';
 import type { TapflowRelayModule, TapflowRelayServer, TapflowRuntime } from './tapflow-runtime.js';
 
@@ -8,12 +9,15 @@ export class TapflowRelay {
   private static readonly OWNER = 'mobile-devices@pi-kit.invalid';
   private static readonly NEVER_IDLE_MS = 2 ** 31 - 1;
   static readonly SCREENSHOT_MS = 30_000;
+  static readonly ELEMENTS_MS = 330_000;
+  private static readonly SCREENSHOT_GRACE_MS = 10_000;
+  private static readonly PNG_FIRST_BYTE = 0x89;
 
   private constructor(
     private readonly module: TapflowRelayModule,
     private readonly server: TapflowRelayServer,
     readonly port: number,
-    readonly token: string,
+    private readonly token: string,
   ) {}
 
   get socketUrl(): string {
@@ -42,6 +46,7 @@ export class TapflowRelay {
       uploadsDir: path.join(data, 'uploads'),
       idleTimeoutMs: TapflowRelay.NEVER_IDLE_MS,
       screenshotTimeoutMs: TapflowRelay.SCREENSHOT_MS,
+      uiTreeTimeoutMs: TapflowRelay.ELEMENTS_MS,
     });
     await server.start();
     try {
@@ -53,6 +58,43 @@ export class TapflowRelay {
       module.closeDb();
       throw error;
     }
+  }
+
+  async screenshot(sessionId: string, format: MobileDeviceScreenshotFormat): Promise<MobileDeviceScreenshot> {
+    let response: Response;
+    try {
+      response = await fetch(
+        `${this.httpUrl}/api/v1/sessions/${encodeURIComponent(sessionId)}/screenshot?format=${format}`,
+        {
+          headers: { authorization: `Bearer ${this.token}` },
+          signal: AbortSignal.timeout(TapflowRelay.SCREENSHOT_MS + TapflowRelay.SCREENSHOT_GRACE_MS),
+        },
+      );
+    } catch (cause) {
+      throw new MobileDevicesError('failed', 'The screenshot could not be taken.', { cause });
+    }
+    if (!response.ok) throw new MobileDevicesError('failed', `The screenshot failed: HTTP ${response.status}.`);
+    const data = new Uint8Array(await response.arrayBuffer());
+    return { mime: data[0] === TapflowRelay.PNG_FIRST_BYTE ? 'image/png' : 'image/jpeg', data };
+  }
+
+  async elements(sessionId: string): Promise<{ elements: unknown[]; interfaceTurn?: unknown }> {
+    let response: Response;
+    try {
+      response = await fetch(`${this.httpUrl}/api/v1/sessions/${encodeURIComponent(sessionId)}/ui-tree`, {
+        headers: { authorization: `Bearer ${this.token}` },
+        signal: AbortSignal.timeout(TapflowRelay.ELEMENTS_MS + TapflowRelay.SCREENSHOT_GRACE_MS),
+      });
+    } catch (cause) {
+      throw new MobileDevicesError('failed', 'The elements of the screen could not be read.', { cause });
+    }
+    const answer = (await response.json().catch(() => ({}))) as { elements?: unknown; error?: unknown };
+    if (!response.ok)
+      throw new MobileDevicesError(
+        response.status === 504 ? 'timeout' : 'failed',
+        typeof answer.error === 'string' ? answer.error : `The elements could not be read: HTTP ${response.status}.`,
+      );
+    return { ...answer, elements: Array.isArray(answer.elements) ? answer.elements : [] };
   }
 
   requestKeyframe(sessionId: string): boolean {

@@ -14,7 +14,9 @@ a thin backend module and a renderer domain ([ADR-0039](adr/0039-mobile-devices-
 ## Turn it on
 
 **Settings › Mobile devices › Use the simulators and emulators of this computer**, or `/mobile-devices on` in a chat. The
-chat command asks first.
+chat command asks first. pi can also ask: when a task needs a device and mobile devices are off, its tool's `enable` action
+puts the same question to you in the thread, and nothing is switched on or downloaded until you allow it. A session with
+nobody to ask is refused.
 
 Switching it on:
 
@@ -22,9 +24,10 @@ Switching it on:
    about 60 MB). Every archive is checked against its sha512 before it is unpacked, and no install script runs. The section
    shows the progress; a failed download says why.
 2. Adds a **Mobile devices** view to the Artifacts panel, next to Browser.
-3. Gives the sessions the `pi_mobile_device` tool.
+3. Lets the `pi_mobile_device` tool of the sessions operate the devices. The tool is always there; while mobile devices
+   are off it only answers `enable`.
 
-Switching it off stops the device host, shuts down the devices pi-kit started and removes the view and the tool. The runtime
+Switching it off stops the device host, shuts down the devices pi-kit started and removes the view; the tool goes back to answering only `enable`. The runtime
 stays on disk; delete `<data folder>/mobile-devices` to remove it.
 
 The choice is saved in `<agent dir>/mobile-devices.json`, the same file `/mobile-devices on | off | share on | share off`
@@ -73,8 +76,11 @@ pi-kit started it.
 
 | Action | Parameters | Result |
 |---|---|---|
+| `enable` | | Switches mobile devices on after asking the person, and waits for the runtime |
 | `list` | | One line per device: id, name, platform, system version, state |
 | `boot` | | Starts the device and its screen |
+| `launch` | `app` | Starts an installed app by its bundle id (iOS) or package name (Android) |
+| `elements` | | The named elements on screen: role, name and the point to tap; a switch also says whether it is on |
 | `screenshot` | | The screen as an image (JPEG on iOS, PNG on Android) |
 | `tap` | `x`, `y` | |
 | `swipe` | `x`, `y`, `toX`, `toY`, `durationMs` (300 when omitted) | |
@@ -87,7 +93,13 @@ Positions are fractions of the screen as a screenshot shows it: `0,0` is the top
 action but `list` starts the device first when it is off. Folding changes the screen and its size, so a position from a
 screenshot taken before the fold is no longer right.
 
-The tool is registered only while mobile devices are on. It reaches the backend over the plugin event
+Reading `elements` is the fast way to find a control: after the first read of a device, which takes up to a minute, a
+read answers in about half a second and needs no picture. On iOS the elements are those of the app `launch` started; an
+app opened by a tap has to be launched once so the runtime knows which one to read. On Android they are whatever is on
+screen, the home screen included, and the first read takes a few seconds. The point given for a switch is its knob at the right
+end, because a tap on the middle of a settings row does not flip it.
+
+The tool reaches the backend over the plugin event
 [`pi-kit:mobile-devices:call`](plugins.md#pi-kitmobile-devicescall), so it works in a thread's own session. Whether the
 session of a background agent can use it has not been tested.
 
@@ -123,8 +135,12 @@ terminal.
 - **Never erases or resets it.** The runtime can; pi-kit never sends those options.
 - **Shuts it down only if pi-kit started it**, on Stop, on release after three idle minutes, when mobile devices are switched
   off and when the backend stops.
-- **Android:** dismisses the lock screen.
+- **Android:** dismisses the lock screen. `launch` starts an app with `adb shell am start`, and `elements` reads the
+  screen with the emulator's own UI dump; nothing is installed.
 - **iOS:** typed text travels through the simulator's pasteboard, which is put back afterwards.
+- **iOS, the first `elements` read:** the runtime builds a small UI-test runner with `xcodebuild` (once per runtime
+  install), installs it in the simulator and keeps a test session open for that device until it is released. Nothing is
+  installed before the tool asks for elements.
 - **A folding iPhone simulator:** the runtime folds it through a helper it runs inside the simulator. pi-kit takes the
   screenshot of the lit screen with `simctl` itself, because the runtime's screenshot fails on a device with two
   screens. It sets a hinge angle by calling that helper's sweep directly, because the runtime offers only folded and
@@ -187,7 +203,6 @@ and 503 while the runtime is still being installed.
 
 - Typed text is sometimes acknowledged without arriving right after a simulator's cold boot. Typing again works.
 - A held device keeps streaming to the backend while nobody watches, until it is released.
-- Sessions that were open when the switch was changed from the chat command get the tool with their next reload.
 - A hinge moved while a folding simulator is still on its first boot can leave the view on a dark screen. Shut the
   device and open it again with the slider's buttons.
 - The hinge angle is the one pi-kit set last. The simulator does not report it, so after a fold made in Device Hub the
@@ -196,7 +211,7 @@ and 503 while the runtime is still being installed.
   one no longer fits, the hinge slider is not offered or the sidecar logs that the helper restarts.
 - Folding an Android emulator goes through the same control and is not verified on a device. A turned Android picture
   is shown as the runtime sends it.
-- Not included: physical devices, app install from pi-kit, the accessibility tree and audio.
+- Not included: physical devices, app install from pi-kit and audio.
 
 ## Testing
 

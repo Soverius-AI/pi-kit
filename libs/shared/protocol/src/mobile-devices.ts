@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+export const MOBILE_DEVICE_FLAT_ANGLE = 180;
+export const MOBILE_DEVICE_MAX_PACE_MS = 1000;
+export const MOBILE_DEVICE_MAX_BATCH = 240;
+
 export const MobileDevicePlatformSchema = z.enum(['ios', 'android']).meta({ id: 'MobileDevicePlatform' });
 export type MobileDevicePlatform = z.infer<typeof MobileDevicePlatformSchema>;
 
@@ -8,10 +12,13 @@ export const MobileDevicesRequirementSchema = z
   .meta({ id: 'MobileDevicesRequirement' });
 export type MobileDevicesRequirement = z.infer<typeof MobileDevicesRequirementSchema>;
 
-const SupportSchema = z.object({
-  supported: z.boolean(),
-  missing: z.array(MobileDevicesRequirementSchema),
-});
+export const MobileDevicesSupportSchema = z
+  .object({
+    supported: z.boolean(),
+    missing: z.array(MobileDevicesRequirementSchema),
+  })
+  .meta({ id: 'MobileDevicesSupport' });
+export type MobileDevicesSupport = z.infer<typeof MobileDevicesSupportSchema>;
 
 export const MobileDevicesRuntimeSchema = z
   .object({
@@ -30,7 +37,7 @@ export const MobileDevicesStateSchema = z
     shareWithPeers: z.boolean(),
     platform: z.string(),
     runtime: MobileDevicesRuntimeSchema,
-    support: z.object({ ios: SupportSchema, android: SupportSchema }),
+    support: z.object({ ios: MobileDevicesSupportSchema, android: MobileDevicesSupportSchema }),
     running: z.boolean(),
   })
   .meta({ id: 'MobileDevicesState' });
@@ -41,6 +48,9 @@ export const SetMobileDevicesSchema = z
   .meta({ id: 'SetMobileDevices' });
 export type SetMobileDevices = z.infer<typeof SetMobileDevicesSchema>;
 
+export const MobileDeviceDriverSchema = z.enum(['person', 'agent']).meta({ id: 'MobileDeviceDriver' });
+export type MobileDeviceDriver = z.infer<typeof MobileDeviceDriverSchema> | null;
+
 export const MobileDeviceSchema = z
   .object({
     id: z.string(),
@@ -49,7 +59,7 @@ export const MobileDeviceSchema = z
     status: z.enum(['booted', 'shutdown', 'unknown']),
     osVersion: z.string().optional(),
     held: z.boolean(),
-    driver: z.enum(['person', 'agent']).nullable(),
+    driver: MobileDeviceDriverSchema.nullable(),
   })
   .meta({ id: 'MobileDevice' });
 export type MobileDevice = z.infer<typeof MobileDeviceSchema>;
@@ -66,7 +76,36 @@ export const MobileDevicePostureSchema = z
   .meta({ id: 'MobileDevicePosture' });
 export type MobileDevicePosture = z.infer<typeof MobileDevicePostureSchema>;
 
+export const MobileDeviceRotationSchema = z
+  .union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)])
+  .meta({ id: 'MobileDeviceRotation' });
+export type MobileDeviceRotation = z.infer<typeof MobileDeviceRotationSchema>;
+
+const HingeAngle = z.number().min(0).max(MOBILE_DEVICE_FLAT_ANGLE);
+
+export const MobileDevicePosturesSchema = z
+  .object({
+    postures: z.array(MobileDevicePostureSchema),
+    current: z.string().nullable(),
+    rotation: MobileDeviceRotationSchema,
+    angle: HingeAngle.nullable(),
+  })
+  .meta({ id: 'MobileDevicePostures' });
+export type MobileDevicePostures = z.infer<typeof MobileDevicePosturesSchema>;
+
+export const MobileDeviceVideoFrameSchema = z
+  .object({
+    sequence: z.number().int().positive(),
+    codec: z.enum(['h264', 'jpeg']),
+    keyframe: z.boolean(),
+    capturedAt: z.number(),
+    data: z.string(),
+  })
+  .meta({ id: 'MobileDeviceVideoFrame' });
+export type MobileDeviceVideoFrame = z.infer<typeof MobileDeviceVideoFrameSchema>;
+
 const Fraction = z.number().min(0).max(1);
+const KeyModifiers = z.array(z.enum(['ctrl', 'shift', 'alt', 'meta']));
 
 export const MobileDeviceInputSchema = z
   .discriminatedUnion('kind', [
@@ -75,23 +114,23 @@ export const MobileDeviceInputSchema = z
       phase: z.enum(['start', 'move', 'end', 'cancel']),
       x: Fraction.optional(),
       y: Fraction.optional(),
-      afterMs: z.number().min(0).max(1000).optional(),
+      afterMs: z.number().min(0).max(MOBILE_DEVICE_MAX_PACE_MS).optional(),
     }),
     z.object({ kind: z.literal('text'), text: z.string().max(10_000) }),
     z.object({
       kind: z.literal('key'),
       code: z.string().min(1).max(64),
-      modifiers: z.array(z.enum(['ctrl', 'shift', 'alt', 'meta'])).optional(),
+      modifiers: KeyModifiers.optional(),
     }),
     z.object({ kind: z.literal('button'), name: z.string().min(1).max(64) }),
     z.object({ kind: z.literal('posture'), id: z.string().min(1).max(64) }),
-    z.object({ kind: z.literal('hinge'), angle: z.number().min(0).max(180) }),
+    z.object({ kind: z.literal('hinge'), angle: HingeAngle }),
   ])
   .meta({ id: 'MobileDeviceInput' });
 export type MobileDeviceInput = z.infer<typeof MobileDeviceInputSchema>;
 
 export const MobileDeviceInputBatchSchema = z
-  .object({ events: z.array(MobileDeviceInputSchema).min(1).max(240) })
+  .object({ events: z.array(MobileDeviceInputSchema).min(1).max(MOBILE_DEVICE_MAX_BATCH) })
   .meta({ id: 'MobileDeviceInputBatch' });
 export type MobileDeviceInputBatch = z.infer<typeof MobileDeviceInputBatchSchema>;
 
@@ -106,22 +145,9 @@ export type MobileDeviceScreenshot = z.infer<typeof MobileDeviceScreenshotSchema
 export const MobileDeviceStreamEventSchema = z
   .discriminatedUnion('type', [
     z.object({ type: z.literal('ready'), viewer: z.string() }),
-    z.object({
-      type: z.literal('frame'),
-      sequence: z.number().int().positive(),
-      codec: z.enum(['h264', 'jpeg']),
-      keyframe: z.boolean(),
-      capturedAt: z.number(),
-      data: z.string(),
-    }),
-    z.object({ type: z.literal('driver'), driver: z.enum(['person', 'agent']).nullable() }),
-    z.object({
-      type: z.literal('postures'),
-      postures: z.array(MobileDevicePostureSchema),
-      current: z.string().nullable(),
-      rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
-      angle: z.number().min(0).max(180).nullable(),
-    }),
+    MobileDeviceVideoFrameSchema.extend({ type: z.literal('frame') }),
+    z.object({ type: z.literal('driver'), driver: MobileDeviceDriverSchema.nullable() }),
+    MobileDevicePosturesSchema.extend({ type: z.literal('postures') }),
     z.object({ type: z.literal('end'), reason: z.string() }),
   ])
   .meta({ id: 'MobileDeviceStreamEvent' });
@@ -144,6 +170,8 @@ export const MobileDevicesCallSchema = z.object({
     'key',
     'button',
     'posture',
+    'launch',
+    'elements',
     'enable',
     'disable',
     'share',
@@ -158,9 +186,11 @@ export const MobileDevicesCallSchema = z.object({
   durationMs: z.number().min(50).max(5000).optional(),
   text: z.string().max(10_000).optional(),
   key: z.string().min(1).max(64).optional(),
-  modifiers: z.array(z.enum(['ctrl', 'shift', 'alt', 'meta'])).optional(),
+  modifiers: KeyModifiers.optional(),
   button: z.string().min(1).max(64).optional(),
   posture: z.string().min(1).max(64).optional(),
-  angle: z.number().min(0).max(180).optional(),
+  app: z.string().min(1).max(200).optional(),
+  wait: z.boolean().optional(),
+  angle: HingeAngle.optional(),
 });
 export type MobileDevicesCall = z.infer<typeof MobileDevicesCallSchema>;

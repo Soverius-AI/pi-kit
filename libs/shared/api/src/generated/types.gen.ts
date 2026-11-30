@@ -1519,7 +1519,7 @@ export type MobileDevice = {
     status: 'booted' | 'shutdown' | 'unknown';
     osVersion?: string;
     held: boolean;
-    driver: 'person' | 'agent' | null;
+    driver: MobileDeviceDriver | null;
 };
 
 export type MobileDeviceAck = {
@@ -1530,6 +1530,8 @@ export type MobileDeviceAck = {
 export type MobileDeviceBoot = {
     cold: boolean;
 };
+
+export type MobileDeviceDriver = 'person' | 'agent';
 
 export type MobileDeviceInput = {
     kind: 'touch';
@@ -1566,6 +1568,8 @@ export type MobileDevicePosture = {
     label: string;
 };
 
+export type MobileDeviceRotation = 0 | 90 | 180 | 270;
+
 export type MobileDeviceScreenshot = {
     mime: 'image/png' | 'image/jpeg';
     data: string;
@@ -1587,37 +1591,36 @@ export type MobileDevicesState = {
     platform: string;
     runtime: MobileDevicesRuntime;
     support: {
-        ios: {
-            supported: boolean;
-            missing: Array<MobileDevicesRequirement>;
-        };
-        android: {
-            supported: boolean;
-            missing: Array<MobileDevicesRequirement>;
-        };
+        ios: MobileDevicesSupport;
+        android: MobileDevicesSupport;
     };
     running: boolean;
+};
+
+export type MobileDevicesSupport = {
+    supported: boolean;
+    missing: Array<MobileDevicesRequirement>;
 };
 
 export type MobileDeviceStreamEvent = {
     type: 'ready';
     viewer: string;
 } | {
-    type: 'frame';
     sequence: number;
     codec: 'h264' | 'jpeg';
     keyframe: boolean;
     capturedAt: number;
     data: string;
+    type: 'frame';
 } | {
     type: 'driver';
-    driver: 'person' | 'agent' | null;
+    driver: MobileDeviceDriver | null;
 } | {
-    type: 'postures';
     postures: Array<MobileDevicePosture>;
     current: string | null;
-    rotation: 0 | 90 | 180 | 270;
+    rotation: MobileDeviceRotation;
     angle: number | null;
+    type: 'postures';
 } | {
     type: 'end';
     reason: string;

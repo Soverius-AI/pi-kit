@@ -1,7 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { MobileDeviceInput } from '@pi-kit/protocol';
-
-export type DeviceDriver = 'person' | 'agent' | null;
+import type { MobileDeviceDriver, MobileDeviceInput } from '@pi-kit/protocol';
 
 export const PERSON_IS_DRIVING = 'A person is operating the device. Try again when they have let go.';
 
@@ -11,15 +9,15 @@ export class DeviceControl {
   private touching = false;
   private agentActions = 0;
   private lingering: NodeJS.Timeout | undefined;
-  private current: DeviceDriver = null;
-  private readonly listeners = new Set<(driver: DeviceDriver) => void>();
+  private current: MobileDeviceDriver = null;
+  private readonly listeners = new Set<(driver: MobileDeviceDriver) => void>();
   private readonly lifted = new Set<() => void>();
 
-  get driver(): DeviceDriver {
+  get driver(): MobileDeviceDriver {
     return this.current;
   }
 
-  onChange(listener: (driver: DeviceDriver) => void): () => void {
+  onChange(listener: (driver: MobileDeviceDriver) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -83,7 +81,8 @@ export class DeviceControl {
   }
 
   private publish(): void {
-    const next: DeviceDriver = this.agentActions > 0 || this.lingering ? 'agent' : this.touching ? 'person' : null;
+    const next: MobileDeviceDriver =
+      this.agentActions > 0 || this.lingering ? 'agent' : this.touching ? 'person' : null;
     if (next === this.current) return;
     this.current = next;
     for (const listener of this.listeners) listener(next);

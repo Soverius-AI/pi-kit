@@ -9,7 +9,8 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import type { MobileDeviceFrame, MobileDeviceRotation } from '@pi-kit/mobile-devices/data';
+import type { MobileDeviceFrame } from '@pi-kit/mobile-devices/data';
+import type { MobileDeviceRotation } from '@pi-kit/protocol';
 import type { MobileDeviceInput } from '@pi-kit/protocol';
 import { DeviceScreenRenderer } from './device-screen-renderer';
 

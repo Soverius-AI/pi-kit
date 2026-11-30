@@ -1,11 +1,12 @@
 import { ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { PLUGIN_CHANNELS, type MobileDeviceStreamEvent } from '@pi-kit/protocol';
+import { PLUGIN_CHANNELS, type MobileDevicePostures, type MobileDeviceStreamEvent } from '@pi-kit/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BackendConfig } from '../app/config';
 import type { PiPluginService, PluginHost } from '../pi/pi-plugin.service';
 import type { PiSessionService } from '../pi/pi-session.service';
 import type { MobileDevicesHostModule, MobileDevicesPackage } from './mobile-devices.package';
 import { MobileDevicesService } from './mobile-devices.service';
+import { MobileDevicesTool } from './mobile-devices-tool';
 
 interface Frame {
   deviceId: string;
@@ -34,20 +35,13 @@ class FakeViewer {
   }
 }
 
-interface Postures {
-  postures: { id: string; label: string }[];
-  current: string | null;
-  rotation: 0 | 90 | 180 | 270;
-  angle: number | null;
-}
-
 class FakeStream {
   readonly viewers: FakeViewer[] = [];
-  postures: Postures = { postures: [], current: null, rotation: 0, angle: null };
+  postures: MobileDevicePostures = { postures: [], current: null, rotation: 0, angle: null };
   private readonly ends = new Set<(reason: string) => void>();
-  private readonly postured = new Set<(postures: Postures) => void>();
+  private readonly postured = new Set<(postures: MobileDevicePostures) => void>();
 
-  onPostures(listener: (postures: Postures) => void): () => void {
+  onPostures(listener: (postures: MobileDevicePostures) => void): () => void {
     this.postured.add(listener);
     return () => this.postured.delete(listener);
   }
@@ -113,6 +107,7 @@ class World {
   readonly reload = vi.fn(async () => 1);
   registered: { channels: readonly string[]; host: PluginHost } | undefined;
   unregistered = false;
+  tool!: MobileDevicesTool;
   installed = true;
   support = {
     ios: { supported: true, missing: [] as string[] },
@@ -172,8 +167,9 @@ class World {
         };
       },
     } as unknown as PiPluginService;
-    const service = new MobileDevicesService(pkg, sessions, plugins, { dataDir: '/data' } as BackendConfig);
+    const service = new MobileDevicesService(pkg, sessions, { dataDir: '/data' } as BackendConfig);
     service.platform = 'darwin';
+    this.tool = new MobileDevicesTool(service, plugins);
     return service;
   }
 
@@ -246,7 +242,23 @@ class FakeHost {
     if (first.kind === 'hinge') this.streams.get(deviceId)?.fold('open', (first as { angle?: number }).angle ?? null);
   }
 
-  postures(deviceId: string): Postures {
+  async launchApp(deviceId: string, app: string) {
+    this.calls.push(`launch ${deviceId} ${app}`);
+  }
+
+  async elements(deviceId: string) {
+    this.calls.push(`elements ${deviceId}`);
+    const element = { enabled: true, focused: false, checked: false, x: 0.04, y: 0.4, width: 0.92, height: 0.06 };
+    return [
+      { ...element, role: 'button', label: 'General' },
+      { ...element, role: 'input', label: '', placeholder: 'Search', y: 0.1, focused: true },
+      { ...element, role: 'button', label: 'Erase', y: 0.8, enabled: false },
+      { ...element, role: 'switch', label: 'Reduce Motion', x: 0.1, y: 0.6, width: 0.5, checked: true },
+      { ...element, role: 'other', label: '' },
+    ];
+  }
+
+  postures(deviceId: string): MobileDevicePostures {
     return this.streams.get(deviceId)?.postures ?? { postures: [], current: null, rotation: 0, angle: null };
   }
 
@@ -316,7 +328,7 @@ describe('Mobile devices', () => {
     expect(world.preferences.enabled).toBe(false);
     expect(world.installs).toBe(0);
     expect(world.reload).not.toHaveBeenCalled();
-    expect(await service.call({ requestId: 'r', action: 'enable' })).toMatchObject({ ok: false });
+    expect(await world.tool.call({ requestId: 'r', action: 'enable' })).toMatchObject({ ok: false });
   });
 
   it('answers 503 while the runtime is not there yet, and says why an install failed', async () => {
@@ -371,13 +383,13 @@ describe('Mobile devices', () => {
     const stream = world.host.streams.get('A') as FakeStream;
     stream.push(1, true);
     expect(lines).toEqual([
-      { type: 'ready', viewer: watch.viewer },
+      { type: 'ready', viewer: watch.id },
       { type: 'driver', driver: null },
       { type: 'postures', postures: [], current: null, rotation: 0, angle: null },
       { type: 'frame', sequence: 1, codec: 'h264', keyframe: true, capturedAt: 1001, data: 'AQID' },
     ]);
     expect(stream.viewers[0]?.maxLag).toBe(90);
-    service.acknowledge('A', watch.viewer, 1);
+    service.acknowledge('A', watch.id, 1);
     service.acknowledge('A', 'someone-else', 9);
     expect(stream.viewers[0]?.acknowledged).toBe(1);
     await service.input('A', [{ kind: 'touch', phase: 'start', x: 0.5, y: 0.5 }]);
@@ -433,7 +445,7 @@ describe('Mobile devices', () => {
       status: 409,
       message: 'input channel not ready',
     });
-    expect(await service.call({ requestId: 'r1', action: 'button', device: 'A', button: 'home' })).toEqual({
+    expect(await world.tool.call({ requestId: 'r1', action: 'button', device: 'A', button: 'home' })).toEqual({
       requestId: 'r1',
       ok: true,
       text: 'Done.',
@@ -444,27 +456,36 @@ describe('Mobile devices', () => {
   });
 
   it('serves the tool: list, boot, a screenshot as JPEG, a tap and a paced swipe', async () => {
-    const { world, service } = await on();
-    expect(await service.call({ requestId: 'r1', action: 'list' })).toEqual({
+    const { world } = await on();
+    expect(await world.tool.call({ requestId: 'r1', action: 'list' })).toEqual({
       requestId: 'r1',
       ok: true,
       text: 'A  iPhone 17  ios iOS 27.0  shutdown\nB  Pixel 9  android  booted',
     });
-    expect(await service.call({ requestId: 'r2', action: 'boot', device: 'A' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'r2', action: 'boot', device: 'A' })).toMatchObject({
       ok: true,
       text: 'The device was off and is started now.',
     });
-    expect(await service.call({ requestId: 'r3', action: 'screenshot', device: 'A' })).toEqual({
+    expect(await world.tool.call({ requestId: 'r3', action: 'screenshot', device: 'A' })).toEqual({
       requestId: 'r3',
       ok: true,
       image: { mime: 'image/jpeg', data: 'AQID' },
     });
     expect(world.host.calls).toContain('screenshot A jpeg');
-    await service.call({ requestId: 'r4', action: 'tap', device: 'A', x: 0.5, y: 0.25 });
+    await world.tool.call({ requestId: 'r4', action: 'tap', device: 'A', x: 0.5, y: 0.25 });
     expect(world.host.calls.at(-1)).toBe(
       'input A [{"kind":"touch","phase":"start","x":0.5,"y":0.25},{"kind":"touch","phase":"end","x":0.5,"y":0.25,"afterMs":60}]',
     );
-    await service.call({ requestId: 'r5', action: 'swipe', device: 'A', x: 0, y: 0, toX: 1, toY: 0.5, durationMs: 64 });
+    await world.tool.call({
+      requestId: 'r5',
+      action: 'swipe',
+      device: 'A',
+      x: 0,
+      y: 0,
+      toX: 1,
+      toY: 0.5,
+      durationMs: 64,
+    });
     const swipe = JSON.parse((world.host.calls.at(-1) as string).slice('input A '.length)) as {
       phase: string;
       x: number;
@@ -474,31 +495,31 @@ describe('Mobile devices', () => {
     expect(swipe.map((event) => event.phase)).toEqual(['start', 'move', 'move', 'move', 'end']);
     expect(swipe.at(-1)).toEqual({ kind: 'touch', phase: 'end', x: 1, y: 0.5, afterMs: 16 });
     expect(swipe[2]).toMatchObject({ x: 0.5, y: 0.25, afterMs: 16 });
-    expect(await service.call({ requestId: 'r6', action: 'tap', device: 'A' })).toEqual({
+    expect(await world.tool.call({ requestId: 'r6', action: 'tap', device: 'A' })).toEqual({
       requestId: 'r6',
       ok: false,
       code: 'failed',
       error: '`tap` needs `x` and `y`.',
     });
-    expect(await service.call({ requestId: 'r7', action: 'type' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'r7', action: 'type' })).toMatchObject({
       ok: false,
       error: '`type` needs `device`: an id from `list`.',
     });
-    expect(await service.call({ requestId: 'r8', action: 'fly' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'r8', action: 'fly' })).toMatchObject({
       requestId: 'r8',
       ok: false,
       code: 'invalid',
     });
-    expect(await service.call(null)).toMatchObject({ requestId: '', ok: false, code: 'invalid' });
+    expect(await world.tool.call(null)).toMatchObject({ requestId: '', ok: false, code: 'invalid' });
   });
 
   it('tells viewers how a device is folded, and folds it for a person and for the tool', async () => {
     const { world, service } = await on();
-    service.posturesWaitMs = 0;
+    world.tool.posturesWaitMs = 0;
     const lines: MobileDeviceStreamEvent[] = [];
     const watch = await service.watch('A', (event) => lines.push(event));
     const stream = world.host.streams.get('A') as FakeStream;
-    expect(await service.call({ requestId: 'p1', action: 'posture', device: 'A' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'p1', action: 'posture', device: 'A' })).toMatchObject({
       ok: true,
       text: 'This device does not fold.',
     });
@@ -516,20 +537,20 @@ describe('Mobile devices', () => {
     expect(world.host.calls.at(-1)).toBe('input A [{"kind":"posture","id":"closed"}]');
     expect(lines.at(-1)).toEqual({ type: 'postures', postures, current: 'closed', rotation: 0, angle: null });
 
-    expect(await service.call({ requestId: 'p2', action: 'posture', device: 'A' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'p2', action: 'posture', device: 'A' })).toMatchObject({
       ok: true,
       text: 'The device is folded (`closed`). Its postures: `closed` (Folded), `open` (Unfolded).',
     });
-    expect(await service.call({ requestId: 'p3', action: 'posture', device: 'A', posture: 'open' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'p3', action: 'posture', device: 'A', posture: 'open' })).toMatchObject({
       ok: true,
       text: 'The device is unfolded (`open`). Its postures: `closed` (Folded), `open` (Unfolded).',
     });
-    expect(await service.call({ requestId: 'p4', action: 'posture', device: 'A', posture: 'flat' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'p4', action: 'posture', device: 'A', posture: 'flat' })).toMatchObject({
       ok: false,
       error: 'This device has no posture flat. It has closed, open.',
     });
     stream.fold('open', 180);
-    expect(await service.call({ requestId: 'p5', action: 'posture', device: 'A', angle: 130 })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'p5', action: 'posture', device: 'A', angle: 130 })).toMatchObject({
       ok: true,
       text: 'The device is unfolded (`open`). Its postures: `closed` (Folded), `open` (Unfolded). Its hinge is at 130 of 180 degrees.',
     });
@@ -540,28 +561,59 @@ describe('Mobile devices', () => {
     expect(lines).toHaveLength(seen);
   });
 
+  it('launches an app and lists what is on its screen with the centre of each element', async () => {
+    const { world } = await on();
+    expect(await world.tool.call({ requestId: 'e1', action: 'launch', device: 'A' })).toMatchObject({
+      ok: false,
+      error: '`launch` needs `app`: the bundle id or package name of an installed app.',
+    });
+    expect(
+      await world.tool.call({ requestId: 'e2', action: 'launch', device: 'A', app: 'com.apple.Preferences' }),
+    ).toMatchObject({ ok: true, text: 'Launched com.apple.Preferences.' });
+    expect(world.host.calls.at(-1)).toBe('launch A com.apple.Preferences');
+    expect(await world.tool.call({ requestId: 'e3', action: 'elements', device: 'A' })).toMatchObject({
+      ok: true,
+      text: [
+        '4 elements; each line is role, name and the point to tap (x,y).',
+        'button "General" 0.500,0.430',
+        'input "Search" 0.500,0.130 focused',
+        'button "Erase" 0.500,0.830 disabled',
+        'switch "Reduce Motion" 0.560,0.630 on',
+      ].join('\n'),
+    });
+  });
+
+  it('waits for the runtime when the tool switches mobile devices on', async () => {
+    const world = new World();
+    world.service();
+    const reply = await world.tool.call({ requestId: 'w1', action: 'enable', wait: true });
+    expect(reply).toMatchObject({ ok: true });
+    expect(reply['text']).toContain('Device runtime: ready.');
+    expect(world.installs).toBe(1);
+  });
+
   it('switches on and off from the command without reloading the session that asked', async () => {
     const world = new World();
     world.runtimeInstalled = true;
     const service = world.service();
-    const reply = await service.call({ requestId: 'r1', action: 'enable' });
+    const reply = await world.tool.call({ requestId: 'r1', action: 'enable' });
     expect(reply).toMatchObject({ ok: true });
     expect(reply['text']).toBe(
       'Mobile devices are on. Device runtime: ready. iOS: available; Android: needs android-sdk. Shared with paired devices and instances: no.',
     );
     await new Promise((resolve) => setImmediate(resolve));
     expect(world.reload).not.toHaveBeenCalled();
-    expect((await service.call({ requestId: 'r2', action: 'share' }))['text']).toContain(
+    expect((await world.tool.call({ requestId: 'r2', action: 'share' }))['text']).toContain(
       'Shared with paired devices and instances: yes.',
     );
     await service.boot('A');
-    expect(await service.call({ requestId: 'r3', action: 'disable' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'r3', action: 'disable' })).toMatchObject({
       ok: true,
       text: 'Mobile devices are off.',
     });
     expect(world.host.calls.at(-1)).toBe('stop');
     expect(world.preferences).toEqual({ enabled: false, shareWithPeers: false });
-    expect(await service.call({ requestId: 'r4', action: 'list' })).toMatchObject({
+    expect(await world.tool.call({ requestId: 'r4', action: 'list' })).toMatchObject({
       ok: false,
       error: 'Mobile devices are off on this environment.',
     });
@@ -594,7 +646,7 @@ describe('Mobile devices', () => {
 
   it('answers on the plugin channel while the module lives, and stops the host with it', async () => {
     const { world, service } = await on();
-    service.onModuleInit();
+    world.tool.onModuleInit();
     expect(world.registered?.channels).toEqual([PLUGIN_CHANNELS.mobileDevices]);
     expect(
       await world.registered?.host('thread', PLUGIN_CHANNELS.mobileDevices, { requestId: 'r', action: 'status' }),
@@ -603,6 +655,7 @@ describe('Mobile devices', () => {
       ok: true,
     });
     await service.boot('A');
+    world.tool.onModuleDestroy();
     await service.onModuleDestroy();
     expect(world.unregistered).toBe(true);
     expect(world.host.calls.at(-1)).toBe('stop');

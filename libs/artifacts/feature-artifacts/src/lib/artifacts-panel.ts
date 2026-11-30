@@ -47,8 +47,8 @@ import { IframePreviewPanel } from './iframe-preview-panel';
           [iconsOnly]="!desktop"
           [label]="'artifacts.artifactsPanel.artifacts' | transloco"
           [options]="options()"
-          [value]="current()?.id ?? 'browser'"
-          (valueChange)="view.set($event ?? 'browser')"
+          [value]="current()?.id ?? browser"
+          (valueChange)="viewId.set($event ?? browser)"
         />
       } @else {
         <span class="chip">{{
@@ -80,8 +80,8 @@ import { IframePreviewPanel } from './iframe-preview-panel';
       </button>
     </div>
     @if (current()) {
-      @if (component(); as shown) {
-        <ng-container *ngComponentOutlet="shown; inputs: { visible: visible() && !suspended() }" />
+      @if (component(); as loaded) {
+        <ng-container *ngComponentOutlet="loaded; inputs: { visible: shown() }" />
       }
     } @else if (desktop) {
       <form class="browser-toolbar" (submit)="navigate($event)">
@@ -174,7 +174,7 @@ import { IframePreviewPanel } from './iframe-preview-panel';
         }
       </div>
     } @else {
-      <pk-iframe-preview-panel [visible]="visible() && !suspended()" />
+      <pk-iframe-preview-panel [visible]="shown()" />
     }
     @if (!current()) {
       <label class="auto-open">
@@ -257,12 +257,14 @@ export class ArtifactsPanel {
   private readonly pageUrl = computed(() => this.store.page()?.url ?? '');
   protected readonly address = linkedSignal(() => this.pageUrl());
   private readonly views = inject(ARTIFACT_VIEWS, { optional: true }) ?? [];
-  protected readonly view = signal('browser');
+  protected readonly browser = 'browser';
+  protected readonly viewId = signal<string>(this.browser);
+  protected readonly shown = computed(() => this.visible() && !this.suspended());
   protected readonly offered = computed(() => this.views.filter((candidate) => candidate.visible()));
-  protected readonly current = computed(() => this.offered().find((candidate) => candidate.id === this.view()));
+  protected readonly current = computed(() => this.offered().find((candidate) => candidate.id === this.viewId()));
   protected readonly component = signal<Type<unknown> | undefined>(undefined);
   protected readonly options = computed<PkSegmentOption[]>(() => [
-    { value: 'browser', label: this.i18n.t('artifacts.artifactsPanel.browser'), icon: 'browser' },
+    { value: this.browser, label: this.i18n.t('artifacts.artifactsPanel.browser'), icon: 'browser' },
     ...this.offered().map((candidate) => ({
       value: candidate.id,
       label: this.i18n.t(candidate.label),

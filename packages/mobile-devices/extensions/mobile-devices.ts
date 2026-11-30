@@ -16,9 +16,16 @@ class MobileDevicesExtension {
   private static readonly CHANNEL = 'pi-kit:mobile-devices:call';
   private static readonly TOOL = 'pi_mobile_device';
   private static readonly NO_HOST = 'pi-kit is not here. Mobile devices need pi-kit (the desktop app or its server).';
-  private static readonly OFF = 'Mobile devices are off. The person can turn them on with /mobile-devices on.';
+  private static readonly OFF =
+    'Mobile devices are off. Call this tool with the action `enable` first: it asks the person and downloads the device runtime.';
+  private static readonly NEEDS_A_PERSON =
+    'Mobile devices are off and nobody is here to agree to switching them on. The person can use /mobile-devices on.';
+  private static readonly DECLINED = 'The person did not agree to switching mobile devices on.';
+  private static readonly CONFIRM_TITLE = 'Turn on mobile devices?';
+  private static readonly CONFIRM_TEXT =
+    'pi-kit downloads a device runtime (tapflow, about 60 MB) from the npm registry. pi can then start, see and operate the iOS Simulators and Android Emulators of this computer.';
   private static readonly GUIDELINE =
-    'Use pi_mobile_device to see and operate the iOS Simulators and Android Emulators of this computer. List the devices, boot one, and take a screenshot before you act and after. Positions are fractions of the screen: x and y run from 0 to 1, and 0,0 is the top left. A device that folds has postures: `posture` without `posture` says which, with it folds or unfolds the device, and with `angle` sets how far the hinge is open; the screen and its size change, so take a new screenshot afterwards.';
+    'Use pi_mobile_device to see and operate the iOS Simulators and Android Emulators of this computer. When it says mobile devices are off, call `enable` once. List the devices, then boot one. To find a control quickly, `launch` the app by its bundle id or package name and read `elements`: each line gives a role, a name and the point to tap, and a switch says whether it is on; the first read of a device takes up to a minute, later ones are fast. Take a `screenshot` when you need to see the picture itself. Positions are fractions of the screen: x and y run from 0 to 1, and 0,0 is the top left. A device that folds has postures: `posture` without `posture` says which, with it folds or unfolds the device, and with `angle` sets how far the hinge is open; the screen and its size change, so read the elements or take a screenshot again afterwards.';
   private static readonly COMMANDS: Record<string, string> = {
     on: 'enable',
     off: 'disable',
@@ -27,15 +34,11 @@ class MobileDevicesExtension {
     status: 'status',
   };
   private readonly settings = new MobileDevicesSettings();
-  private registered = false;
 
   constructor(private readonly pi: ExtensionAPI) {}
 
   install(): void {
-    this.pi.on('session_start', () => {
-      this.registered = false;
-      if (this.settings.read().enabled) this.registerTool(true);
-    });
+    this.pi.on('session_start', () => this.registerTool());
     this.pi.registerCommand('mobile-devices', {
       description:
         'iOS Simulators and Android Emulators in pi-kit: /mobile-devices on | off | share on | share off | status',
@@ -47,16 +50,11 @@ class MobileDevicesExtension {
           if (
             action === 'enable' &&
             !this.settings.read().enabled &&
-            !(await ctx.ui.confirm(
-              'Turn on mobile devices?',
-              'pi-kit downloads a device runtime (tapflow, about 60 MB) from the npm registry. pi can then start, see and operate the iOS Simulators and Android Emulators of this computer.',
-            ))
+            !(await ctx.ui.confirm(MobileDevicesExtension.CONFIRM_TITLE, MobileDevicesExtension.CONFIRM_TEXT))
           )
             return;
           const reply = await this.ask({ action });
           if (!reply.ok) throw new Error(reply.error ?? 'pi-kit could not do that.');
-          if (action === 'enable') this.registerTool(true);
-          if (action === 'disable' && this.registered) this.registerTool(false);
           ctx.ui.notify(reply.text ?? 'Done.', 'info');
         } catch (error) {
           ctx.ui.notify(error instanceof Error ? error.message : String(error), 'error');
@@ -65,13 +63,12 @@ class MobileDevicesExtension {
     });
   }
 
-  private registerTool(on: boolean): void {
-    this.registered = true;
+  private registerTool(): void {
     this.pi.registerTool({
       name: MobileDevicesExtension.TOOL,
       label: 'Mobile device',
       description:
-        'See and operate an iOS Simulator or Android Emulator of this computer: list the devices, boot one, take a screenshot, tap, swipe, type text, press a key or a hardware button, fold or unfold a foldable device.',
+        'See and operate an iOS Simulator or Android Emulator of this computer: switch mobile devices on, list the devices, boot one, launch an app, read the elements on screen, take a screenshot, tap, swipe, type text, press a key or a hardware button, fold or unfold a foldable device.',
       promptGuidelines: [MobileDevicesExtension.GUIDELINE],
       parameters: Type.Object({
         action: Type.Union(
@@ -85,8 +82,14 @@ class MobileDevicesExtension {
             Type.Literal('key'),
             Type.Literal('button'),
             Type.Literal('posture'),
+            Type.Literal('launch'),
+            Type.Literal('elements'),
+            Type.Literal('enable'),
           ],
-          { description: 'What to do. Everything but `list` needs `device`; `boot` starts the device and its screen.' },
+          {
+            description:
+              'What to do. `enable` switches mobile devices on when they are off (the person is asked). Everything else but `list` needs `device`; `boot` starts the device and its screen.',
+          },
         ),
         device: Type.Optional(Type.String({ description: 'The id of a device from `list`.' })),
         x: Type.Optional(Type.Number({ minimum: 0, maximum: 1, description: '`tap`, `swipe`: where, left to right.' })),
@@ -105,6 +108,12 @@ class MobileDevicesExtension {
           ),
         ),
         button: Type.Optional(Type.String({ description: '`button`: a hardware button such as `home` or `lock`.' })),
+        app: Type.Optional(
+          Type.String({
+            description:
+              '`launch`: the bundle id (iOS, such as `com.apple.Preferences`) or package name (Android, such as `com.android.settings`) of an installed app.',
+          }),
+        ),
         posture: Type.Optional(
           Type.String({
             description:
@@ -120,11 +129,15 @@ class MobileDevicesExtension {
           }),
         ),
       }),
-      ...(on ? {} : { exposure: 'hidden' as const }),
       executionMode: 'sequential',
-      execute: async (_id, params) => {
-        if (!this.settings.read().enabled) throw new Error(MobileDevicesExtension.OFF);
-        const reply = await this.ask({ ...(params as Record<string, unknown>) });
+      execute: async (_id, params, _signal, _onUpdate, ctx) => {
+        const enabling = (params as { action?: string }).action === 'enable';
+        const on = this.settings.read().enabled;
+        if (!on && !enabling) throw new Error(MobileDevicesExtension.OFF);
+        if (!on && !ctx.hasUI) throw new Error(MobileDevicesExtension.NEEDS_A_PERSON);
+        if (!on && !(await ctx.ui.confirm(MobileDevicesExtension.CONFIRM_TITLE, MobileDevicesExtension.CONFIRM_TEXT)))
+          throw new Error(MobileDevicesExtension.DECLINED);
+        const reply = await this.ask({ ...(params as Record<string, unknown>), ...(enabling ? { wait: true } : {}) });
         if (!reply.ok) throw new Error(reply.error ?? 'The device did not answer.');
         const content: Content[] = [];
         if (reply.text) content.push({ type: 'text', text: reply.text });
