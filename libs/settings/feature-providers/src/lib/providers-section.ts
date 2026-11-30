@@ -17,7 +17,7 @@ import {
 import { ProviderUsageStore, ToastStore } from '@pi-kit/data-access';
 import { AddProviderWizard } from './add-provider-wizard';
 
-import { providerLogo } from './provider-logo';
+import { providerLogo, type ProviderLogo } from './provider-logo';
 
 /**
  * Settings › Providers: the page shows what is signed in, as `pk-item` rows with the state chip
@@ -40,7 +40,7 @@ import { providerLogo } from './provider-logo';
     PkIcon,
   ],
   host: { '(window:focus)': 'refreshUsage()' },
-  styleUrl: './providers-section.css',
+  styleUrls: ['./provider-logo.css', './providers-section.css'],
   templateUrl: './providers-section.html',
 })
 export class ProvidersSection {
@@ -145,7 +145,9 @@ export class ProvidersSection {
   }
 
   /** Model-specific local routes may use a recognized model-family mark; custom names keep initials. */
-  protected logo(row: ProviderRow): string | undefined {
+  protected readonly providerLogo = providerLogo;
+
+  protected logo(row: ProviderRow): ProviderLogo | undefined {
     let logo = providerLogo(row.id);
     if (!logo && row.kind === 'local' && /\((?:llama-swap|llama\.cpp)\)$/i.test(row.name)) {
       const family = /^(deepseek|glm|z\.ai|qwen|kimi|minimax|mistral)(?=$|[\s./-])/i.exec(row.name)?.[1].toLowerCase();

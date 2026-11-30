@@ -160,14 +160,11 @@
           @if (group.id === 'llama.cpp' || group.id === 'qwen-token-plan') {
             <details class="llama-group" [attr.data-provider-group]="group.id">
               <summary>
-                <span class="llama-mark" aria-hidden="true"
-                  ><img
-                    class="provider-logo"
-                    [src]="
-                      group.id === 'qwen-token-plan' ? '/provider-logos/qwen.svg' : '/provider-logos/llama-cpp.svg'
-                    "
-                    alt=""
-                /></span>
+                <span class="llama-mark" aria-hidden="true">
+                  @if (providerLogo(group.id); as image) {
+                    <img class="provider-logo" [class.provider-logo--color]="image.color" [src]="image.src" alt="" />
+                  }
+                </span>
                 <span class="llama-title">
                   <span class="flex items-center gap-2 flex-wrap"
                     ><strong>{{ group.name }}</strong>
@@ -241,7 +238,7 @@
         [attr.data-kind]="row.kind"
       >
         @if (logo(row); as image) {
-          <img tile class="provider-logo" [src]="image" alt="" />
+          <img tile class="provider-logo" [class.provider-logo--color]="image.color" [src]="image.src" alt="" />
         }
         <ng-container nm>
           {{ nested ? connectionName(row) : row.name }}
@@ -371,7 +368,7 @@
               data-kind="environment"
             >
               @if (logo(row); as image) {
-                <img tile class="provider-logo" [src]="image" alt="" />
+                <img tile class="provider-logo" [class.provider-logo--color]="image.color" [src]="image.src" alt="" />
               }
               <ng-container nm>
                 {{ row.name }}

@@ -1,0 +1,27 @@
+.provider-logo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+.provider-logo:not(.provider-logo--color) {
+  filter: invert(1);
+}
+:host-context([data-scheme='light']) .provider-logo:not(.provider-logo--color) {
+  filter: none;
+}
+/* The lime OpenRouter glyph needs a dark backing, including in light themes. */
+.provider-logo[src='/provider-logos/openrouter.svg'] {
+  padding: 2px;
+  border-radius: 4px;
+  background: #202229;
+}
+/* Keep dark brand colors legible without recoloring the marks. */
+.provider-logo:is(
+  [src='/provider-logos/qwen.svg'],
+  [src='/provider-logos/kimi.svg'],
+  [src='/provider-logos/cohere.svg']
+) {
+  padding: 2px;
+  border-radius: 4px;
+  background: #eef0ff;
+}
