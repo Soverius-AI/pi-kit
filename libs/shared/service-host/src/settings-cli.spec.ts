@@ -19,7 +19,7 @@ const overview = (credential?: { type: 'api_key'; store: string }) => ({
 });
 
 /** The backend's settings routes as `pi-kit` reaches them; the sign-in stream asks for a key and ends once it is answered. */
-async function backend() {
+async function backend(providers = [openai], finishLogin = true) {
   const asked: Array<{ method?: string; path?: string; body: unknown }> = [];
   let stream: ServerResponse | undefined;
   let answered = false;
@@ -31,7 +31,13 @@ async function backend() {
     const json = (status: number, value: unknown) =>
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
     if (req.url?.startsWith('/api/pi-settings') && req.method === 'GET')
-      return json(200, overview(answered ? { type: 'api_key', store: 'auth.json' } : undefined));
+      return json(200, {
+        ...overview(answered ? { type: 'api_key', store: 'auth.json' } : undefined),
+        providers: providers.map((provider) => ({
+          ...provider,
+          ...(answered ? { credential: { type: 'api_key', store: 'auth.json' } } : {}),
+        })),
+      });
     if (req.url === '/api/auth/login') return json(201, { id: 'L1' });
     if (req.url === '/api/auth/login/L1/events') {
       stream = res.writeHead(200, { 'content-type': 'application/x-ndjson' });
@@ -40,7 +46,7 @@ async function backend() {
     }
     if (req.url === '/api/auth/login/L1/answer') {
       answered = true;
-      stream?.end(`${JSON.stringify({ type: 'done' })}\n`);
+      stream?.end(finishLogin ? `${JSON.stringify({ type: 'done' })}\n` : undefined);
       return json(200, {});
     }
     if (req.url === '/api/auth/login/L1/cancel') {
@@ -104,6 +110,93 @@ describe('pi-kit login, logout and model', () => {
       value: 'sk-test',
     });
     expect(out.join('')).toContain('the credential is in auth.json');
+  });
+
+  it('supports a custom provider ID without printing the API key', async () => {
+    const id = 'my-provider';
+    const { asked, ctx } = await backend([{ ...openai, id, name: 'My Provider' }]);
+    const { out, err, io } = terminal(true);
+    expect(await runCli(['login', id, '--api-key'], io, ctx)).toBe(0);
+    expect(asked.find((call) => call.path === '/api/auth/login')?.body).toEqual({ provider: id, type: 'api_key' });
+    expect([...out, ...err].join('')).not.toContain('sk-test');
+  });
+
+  it('routes the Qwen alias to the selected Individual connection', async () => {
+    const { asked, ctx } = await backend([{ ...openai, id: 'qwen-token-plan-individual-cn' }]);
+    expect(await runCli(['login', 'qwen', '--region=china', '--api-key'], terminal(true).io, ctx)).toBe(0);
+    expect(asked.find((call) => call.path === '/api/auth/login')?.body).toEqual({
+      provider: 'qwen-token-plan-individual-cn',
+      type: 'api_key',
+    });
+  });
+
+  it('routes a region to the real provider ID and still reads the key securely', async () => {
+    const { asked, ctx } = await backend([
+      { ...openai, id: 'minimax', name: 'MiniMax' },
+      { ...openai, id: 'minimax-cn', name: 'MiniMax CN' },
+    ]);
+    expect(await runCli(['login', 'minimax', '--region', 'cn', '--api-key'], terminal(true).io, ctx)).toBe(0);
+    expect(asked.find((call) => call.path === '/api/auth/login')?.body).toEqual({
+      provider: 'minimax-cn',
+      type: 'api_key',
+    });
+    expect(asked.find((call) => call.path === '/api/auth/login/L1/answer')?.body).toEqual({
+      promptId: 'p1',
+      value: 'sk-test',
+    });
+  });
+
+  it('never silently ignores an unsupported region', async () => {
+    const { asked, ctx } = await backend();
+    const { err, io } = terminal(true);
+    expect(await runCli(['login', 'openai', '--region=ap-southeast-1', '--api-key'], io, ctx)).toBe(2);
+    expect(asked.some((call) => call.path === '/api/auth/login')).toBe(false);
+    expect(err.join('')).toMatch(/region/i);
+  });
+
+  it.each([
+    ['--region', 'cn', '--api-key'],
+    ['openai', '--region'],
+    ['openai', '--region='],
+    ['openai', '--region', '--api-key'],
+    ['openai', '--region', 'cn', '--region', 'global'],
+    ['openai', '--api-key', '--oauth'],
+    ['openai', '--key', 'never-accept-secrets-in-argv'],
+    ['openai', '--api-key', 'never-accept-secrets-in-argv'],
+  ])('rejects invalid login arguments before starting a flow: %j', async (...args) => {
+    const { asked, ctx } = await backend();
+    expect(await runCli(['login', ...args], terminal(true).io, ctx)).toBe(2);
+    expect(asked).toHaveLength(0);
+  });
+
+  it('cancels instead of reading a secret with an echoed reader', async () => {
+    const { asked, ctx } = await backend();
+    const { io } = terminal(true);
+    let echoedRead = false;
+    expect(
+      await runCli(
+        ['login', 'openai', '--api-key'],
+        {
+          ...io,
+          readSecret: undefined,
+          readLine: async () => {
+            echoedRead = true;
+            return 'unsafe';
+          },
+        },
+        ctx,
+      ),
+    ).toBe(1);
+    expect(echoedRead).toBe(false);
+    expect(asked.some((call) => call.path === '/api/auth/login/L1/cancel')).toBe(true);
+  });
+
+  it('does not claim sign-in succeeded if the stream ends before confirmation', async () => {
+    const { ctx } = await backend([openai], false);
+    const { out, err, io } = terminal(true);
+    expect(await runCli(['login', 'openai'], io, ctx)).toBe(1);
+    expect(out.join('')).not.toContain('Signed in');
+    expect(err.join('')).toContain('ended before confirmation');
   });
 
   it('cancels a sign-in that asks questions when no one is at a terminal', async () => {

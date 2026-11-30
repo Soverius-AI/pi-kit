@@ -12,10 +12,13 @@ import {
 import { localProviderId } from '@pi-kit/protocol';
 import type { BackendEndpoint } from './backend';
 import { callHost } from './cli-host';
+import { resolveLoginProvider } from './provider-region';
 import type { CliContext, CliIo } from './service-cli';
 
 export const SETTINGS_USAGE = `Model commands:
-  pi-kit login [<provider>]         Sign in to a provider with its own flow (--api-key or --oauth where it offers both)
+  pi-kit login [<provider>]         Sign in to any available provider (--api-key or --oauth where supported)
+  pi-kit login <provider> --region <region> --api-key
+                                   Choose a supported regional connection; prompts securely for the key
   pi-kit login --local <url>        Add a local model server (llama.cpp, llama-swap, Ollama, any OpenAI-compatible one)
   pi-kit logout <provider>          Remove a provider's stored sign-in
   pi-kit model [<provider>/<id>]    Show or set the default model for new threads
@@ -32,15 +35,14 @@ async function backend(ctx: CliContext): Promise<Call> {
 export async function runLoginCli(args: string[], io: CliIo, ctx: CliContext): Promise<number> {
   const local = args[0] === '--local' ? args[1] : undefined;
   if (args[0] === '--local') return local && args.length === 2 ? addLocal(local, io, ctx) : usage(io);
-  const flags = args.filter((arg) => arg.startsWith('--'));
-  const named = args.filter((arg) => !arg.startsWith('--'));
-  if (named.length > 1 || flags.some((flag) => flag !== '--api-key' && flag !== '--oauth') || flags.length > 1)
-    return usage(io);
+  const parsed = loginArgs(args);
+  if (!parsed) return usage(io);
+  const { wanted: named, method, region } = parsed;
   const call = await backend(ctx);
   const { providers } = (await settingsOverview(call)).data;
   const choices = providers.filter((provider) => provider.methods.length > 0);
   const wanted =
-    named[0] ??
+    named ??
     (io.interactive
       ? (
           await pick(
@@ -49,29 +51,28 @@ export async function runLoginCli(args: string[], io: CliIo, ctx: CliContext): P
           )
         )?.split(' ')[0]
       : undefined);
-  const provider = choices.find((p) => p.id === wanted);
-  if (!provider) {
-    io.err(`pi-kit: name a provider: ${choices.map((p) => p.id).join(', ')}\n`);
+  const resolved = resolveLoginProvider(choices, wanted ?? '', region);
+  if ('error' in resolved) {
+    io.err(`pi-kit: ${resolved.error}\n`);
     return 2;
   }
-  const type =
-    flags[0] === '--api-key'
-      ? 'api_key'
-      : flags[0] === '--oauth'
-        ? 'oauth'
-        : provider.methods.length === 1
-          ? provider.methods[0]
-          : undefined;
+  const provider = choices.find((p) => p.id === resolved.id)!;
+  const type = method ?? (provider.methods.length === 1 ? provider.methods[0] : undefined);
   if (!type || !provider.methods.includes(type)) {
     io.err(
       `pi-kit: ${provider.name} signs in with ${provider.methods.map((m) => (m === 'api_key' ? '--api-key' : '--oauth')).join(' or ')}.\n`,
     );
     return 2;
   }
+  if (region) io.out(`Using ${provider.name} (${provider.id}) for region ${region}.\n`);
   const { id } = (await settingsStartLogin({ ...call, body: { provider: provider.id, type } })).data;
+  let complete = false;
   for await (const event of loginEvents(call, id)) {
     const outcome = await render(event, io);
-    if (outcome === 'done') break;
+    if (outcome === 'done') {
+      complete = true;
+      break;
+    }
     if (outcome instanceof Error) {
       io.err(`pi-kit: ${outcome.message}\n`);
       return 1;
@@ -87,6 +88,10 @@ export async function runLoginCli(args: string[], io: CliIo, ctx: CliContext): P
       return 1;
     }
     await settingsAnswer({ ...call, path: { id }, body: { promptId: outcome.promptId, value: outcome.value } });
+  }
+  if (!complete) {
+    io.err('pi-kit: the sign-in stream ended before confirmation. Check Settings before retrying.\n');
+    return 1;
   }
   const signedIn = (await settingsOverview(call)).data.providers.find((p) => p.id === provider.id);
   const store = signedIn?.credential?.store;
@@ -195,7 +200,8 @@ async function render(
         );
         return { promptId: event.promptId, value: options.find((option) => option.label === chosen)?.id };
       }
-      const read = event.kind === 'text' ? io.readLine : (io.readSecret ?? io.readLine);
+      // Never fall back to an echoed reader for credentials.
+      const read = event.kind === 'text' ? io.readLine : io.readSecret;
       return { promptId: event.promptId, value: (await read?.(label))?.trim() || undefined };
     }
     case 'done':
@@ -212,6 +218,28 @@ async function pick(io: CliIo, choices: string[], title = 'Choose one'): Promise
   io.out(`${title}:\n${choices.map((choice, i) => `  ${i + 1}. ${choice}\n`).join('')}`);
   const answer = Number((await io.readLine?.('Number: '))?.trim());
   return Number.isInteger(answer) ? choices[answer - 1] : undefined;
+}
+
+/** Values for credentials are deliberately not accepted in argv (shell history/process listings). */
+function loginArgs(args: string[]): { wanted?: string; method?: 'api_key' | 'oauth'; region?: string } | undefined {
+  const out: { wanted?: string; method?: 'api_key' | 'oauth'; region?: string } = {};
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--api-key' || arg === '--oauth') {
+      if (out.method) return undefined;
+      out.method = arg === '--api-key' ? 'api_key' : 'oauth';
+    } else if (arg === '--region' || arg.startsWith('--region=')) {
+      if (out.region !== undefined) return undefined;
+      const value = arg === '--region' ? args[++i] : arg.slice('--region='.length);
+      if (!value?.trim() || value.startsWith('-')) return undefined;
+      out.region = value.trim();
+    } else if (arg.startsWith('-') || out.wanted !== undefined) {
+      return undefined;
+    } else {
+      out.wanted = arg;
+    }
+  }
+  return out.region && !out.wanted ? undefined : out;
 }
 
 function usage(io: CliIo): number {

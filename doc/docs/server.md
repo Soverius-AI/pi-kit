@@ -151,6 +151,7 @@ Tailscale gateway described in [Remote access](remote-access.md).
 | `pi-kit serve` | run the host in this terminal, for a container or another supervisor |
 | `pi-kit update [--check]` | update this install: server archives are checked and swapped in place, npm uses npm, installed desktops use native or detached silent platform updates |
 | `pi-kit login [<provider>]` | sign in to a model provider (`--api-key` or `--oauth` where it offers both) |
+| `pi-kit login <provider> --region <region> --api-key` | choose a supported regional provider connection and securely prompt for its key; unsupported regions are rejected |
 | `pi-kit login --local <url>` | add a local model server (llama.cpp, llama-swap, Ollama, any OpenAI-compatible one) |
 | `pi-kit logout <provider>` | remove a provider's stored sign-in |
 | `pi-kit model [<provider>/<id>]` | show or set the default model for new threads |
@@ -171,6 +172,35 @@ Tailscale gateway described in [Remote access](remote-access.md).
 | `pi-kit rooms fire <room> <trigger>` | run a playbook trigger now; `--dry` only shows what it would bring |
 | `pi-kit rooms pause`, `resume`, `playbook`, `rename`, `archive <room>` | pause or resume what wakes the lead, change the playbook, rename or archive the room |
 | `pi-kit rooms watch <room>` | follow the room until Ctrl+C |
+
+### Add model providers from the CLI
+
+`login` works with any provider advertised by the running backend, not just Qwen:
+
+```bash
+pi-kit login                              # choose a provider interactively
+pi-kit login openai --api-key
+pi-kit login anthropic --api-key
+pi-kit login google --api-key
+pi-kit login openrouter --api-key
+pi-kit login github-copilot --oauth
+pi-kit login minimax --region cn --api-key
+```
+
+Keys are entered at a masked terminal prompt, never as command arguments. Do not append a key after
+`--api-key`: it chooses the sign-in method, not a value. The CLI uses the same credential storage and
+provider sign-in flow as Settings, including browser/device authorization where supported.
+
+`--region` selects an existing regional connection; it does not invent a URL or change the backend's
+cloud environment. Qwen Token Plan (the `qwen` alias defaults to Individual), MiniMax, Moonshot AI, and
+Z.AI coding connections support `international`/`global` or `china`/`cn`. The `xiaomi-token-plan` alias
+requires `china`, `singapore` (`sgp`/`ap-southeast-1`), or `amsterdam` (`ams`). Qwen Team remains a
+separate plan: use `qwen-token-plan` rather than `qwen`.
+
+Alibaba Cloud's `bl config agent --region ap-southeast-1` is not assumed to be equivalent to the SDK's
+Qwen international endpoint. That region is therefore not accepted for Qwen. Available regions depend on the provider. An unsupported region or a regional
+connection missing from the backend is an error, before sign-in begins. You can also use the exact
+regional provider ID without `--region`.
 
 ## Where things are
 
