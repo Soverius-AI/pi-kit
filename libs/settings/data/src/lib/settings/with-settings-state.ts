@@ -3,7 +3,7 @@ import { computed, inject } from '@angular/core';
 import { signalStoreFeature, withComputed, withProps, withState } from '@ngrx/signals';
 import { isDeviceConnection } from '@pi-kit/api';
 import { ViewPrefs, withLatestRequest, withRequestStatus } from '@pi-kit/data-access';
-import { groupProviders, type KeybindingInfo } from '@pi-kit/protocol';
+import { groupProviders, providerConnectionFamily, type KeybindingInfo } from '@pi-kit/protocol';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { settingsSections, findConflicts, matchCounts, searchSettings, shortcutBindings } from '@pi-kit/ui';
 import { ConnectorsStore } from '../connectors.store';
@@ -59,7 +59,13 @@ export function withSettingsState() {
         kitCombos,
         piConflicts: computed(() => findConflicts(piBindings())),
         kitConflicts: computed(() => findConflicts(shortcutBindings(translate, kitCombos()))),
-        providersSignedIn: computed(() => groupProviders((store.providers() ?? []).filter((p) => p.configured)).length),
+        providersSignedIn: computed(
+          () =>
+            groupProviders(
+              (store.providers() ?? []).filter((p) => p.configured),
+              providerConnectionFamily,
+            ).length,
+        ),
         mcpCount: computed(() => mcp.servers().length),
         resourceCount: computed(() => store.resources()?.items.length),
         /** The pi sessions can be reloaded (a thread is open and no run is going is checked at the time). */

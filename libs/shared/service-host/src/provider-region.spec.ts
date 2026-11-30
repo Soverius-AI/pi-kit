@@ -94,6 +94,17 @@ describe('resolveLoginProvider', () => {
     expect(resolve('qwen', region)).toEqual({ error: expect.stringContaining('Unsupported region') });
   });
 
+  it('keeps an installed provider that shares a family alias instead of rerouting it by region', () => {
+    const catalog = [
+      { id: 'qwen', name: 'Custom Qwen' },
+      { id: 'qwen-token-plan-individual-cn', name: 'Qwen CN' },
+    ];
+    expect(resolveLoginProvider(catalog, 'qwen')).toEqual({ id: 'qwen' });
+    expect(resolveLoginProvider(catalog, 'qwen', 'cn')).toEqual({
+      error: expect.stringContaining('does not support --region'),
+    });
+  });
+
   it('rejects unknown IDs and names instead of fuzzy matching', () => {
     expect(resolve('missing')).toEqual({ error: expect.stringContaining('Unknown or unavailable') });
     expect(resolveLoginProvider([{ id: 'other', name: 'qwen' }], 'qwen')).toEqual({

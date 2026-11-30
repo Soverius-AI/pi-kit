@@ -1,5 +1,5 @@
 import type { Translate } from '@pi-kit/i18n';
-import { groupProviders, type ProviderInfo, type SettingsModel } from '@pi-kit/protocol';
+import { groupProviders, providerConnectionFamily, type ProviderInfo, type SettingsModel } from '@pi-kit/protocol';
 import { credentialStoreText } from '@pi-kit/ui';
 
 /**
@@ -186,5 +186,8 @@ export function modelCountText(count: number): string {
 
 /** The count in the nav: how many providers are signed in. */
 export function signedInCount(providers: readonly ProviderInfo[]): number {
-  return groupProviders(providers.filter((p) => p.configured)).length;
+  return groupProviders(
+    providers.filter((p) => p.configured),
+    providerConnectionFamily,
+  ).length;
 }

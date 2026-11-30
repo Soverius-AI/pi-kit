@@ -388,7 +388,7 @@ type Method = addProvider.ProviderMethod;
                           isQwenChoice(p.id) ? ('settings.addProviderWizard.qwen.title' | transloco) : p.name
                         }}</span>
                         @let connection =
-                          isQwenChoice(p.id) ? (isQwenChoice(state().provider) ? chosen() : undefined) : p;
+                          isQwenChoice(p.id) ? (isQwenChoice(state().provider) ? chosen() : configuredQwen()) : p;
                         @if (connection?.configured) {
                           <span class="chip ok ml-auto">{{
                             state().method === 'api_key' && connection.stored && connection.storedType === 'api_key'
@@ -695,6 +695,7 @@ export class AddProviderWizard implements OnInit {
     const qwen = QWEN_IDS.find((id) => matches.some((p) => p.id === id));
     return matches.filter((p) => !this.isQwenChoice(p.id) || p.id === qwen);
   });
+  protected readonly configuredQwen = computed(() => this.qwenProviders().find((p) => p.configured));
   protected readonly qwenPlan = computed<QwenPlan>(() =>
     this.state().provider?.includes('-individual') ? 'individual' : 'team',
   );

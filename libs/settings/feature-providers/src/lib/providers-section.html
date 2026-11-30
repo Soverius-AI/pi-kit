@@ -176,9 +176,10 @@
                     }
                   </span>
                   <span class="llama-subtitle">{{
-                    group.id === 'qwen-token-plan'
-                      ? 'Alibaba Cloud · Token Plan'
-                      : ('settings.modelManagement.llamaCppConnections' | transloco)
+                    (group.id === 'qwen-token-plan'
+                      ? 'settings.modelManagement.qwenTokenPlanConnections'
+                      : 'settings.modelManagement.llamaCppConnections'
+                    ) | transloco
                   }}</span>
                 </span>
                 <span class="llama-metrics">

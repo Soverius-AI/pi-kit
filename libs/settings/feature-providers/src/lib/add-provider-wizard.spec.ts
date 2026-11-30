@@ -166,6 +166,7 @@ describe('AddProviderWizard', () => {
     ]);
     const f = open({ method: 'api_key' });
     const tile = '[data-provider^="qwen-token-plan"]';
+    expect(q(f, `${tile} .chip`)?.textContent?.trim()).toBe('has a key');
     click(f, tile);
     expect(q(f, `${tile} .chip`)?.textContent?.trim()).toBe('has a key');
     changeSelect(f, 'qwen-plan', 'team');

@@ -53,7 +53,8 @@ export function resolveLoginProvider(
 
   if (region === undefined && available.has(wanted)) return { id: wanted };
   const family = families.find(
-    (entry) => entry.aliases.includes(wanted) || Object.values(entry.routes).includes(wanted),
+    (entry) =>
+      (entry.aliases.includes(wanted) && !available.has(wanted)) || Object.values(entry.routes).includes(wanted),
   );
   if (!family) {
     if (!available.has(wanted))

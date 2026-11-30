@@ -4160,6 +4160,7 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Refresh the available model definitions and pricing.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp connections",
+      "qwenTokenPlanConnections": "Alibaba Cloud · Token Plan",
       "stoppingWait": "Stopping wait…",
       "stopWaitingForReload": "Stop waiting for reload",
       "removingIncompleteFiles": "Removing incomplete files…",
