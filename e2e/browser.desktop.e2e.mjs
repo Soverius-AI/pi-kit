@@ -1,6 +1,7 @@
 // A real Electron window and backend, isolated from the user's pi folder and app data. No model request is needed: REST and pi_browser share this same native page.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { spawnSync } from 'node:child_process';
 import { after, afterEach, before, describe, it } from 'node:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -67,6 +68,74 @@ async function nativeUrls() {
   });
 }
 
+const diagnosticsDir = join(root, 'output/e2e-diagnostics');
+let lastLayoutCheck;
+async function windowDiagnostics(label) {
+  mkdirSync(diagnosticsDir, { recursive: true });
+  const stamp = `${Date.now()}-${label.replace(/[^a-z0-9]+/gi, '-').slice(0, 50)}`;
+  const nativeState = await app
+    .evaluate(({ BrowserWindow, screen }) => ({
+      displays: screen.getAllDisplays().map((d) => ({
+        id: d.id,
+        bounds: d.bounds,
+        workArea: d.workArea,
+        size: d.size,
+        workAreaSize: d.workAreaSize,
+        scaleFactor: d.scaleFactor,
+        internal: d.internal,
+      })),
+      primary: screen.getPrimaryDisplay().id,
+      windows: BrowserWindow.getAllWindows().map((w) => ({
+        id: w.id,
+        url: w.webContents.getURL().slice(0, 40),
+        bounds: w.getBounds(),
+        content: w.getContentBounds(),
+        visible: w.isVisible(),
+        focused: w.isFocused(),
+        minimized: w.isMinimized(),
+        zoom: w.webContents.getZoomFactor(),
+        views: w.contentView.children.map((v) => ({ url: v.webContents?.getURL(), bounds: v.getBounds() })),
+      })),
+      log: (globalThis.layoutLog ?? []).slice(-60),
+    }))
+    .catch((error) => String(error));
+  const renderer = await page
+    .evaluate(() => ({
+      innerWidth,
+      innerHeight,
+      outerWidth,
+      outerHeight,
+      devicePixelRatio,
+      screen: {
+        width: screen.width,
+        height: screen.height,
+        availWidth: screen.availWidth,
+        availHeight: screen.availHeight,
+      },
+      visibility: document.visibilityState,
+      focus: document.hasFocus(),
+      viewport: document.querySelector('[data-testid=browser-viewport]')?.getBoundingClientRect().toJSON(),
+    }))
+    .catch((error) => String(error));
+  const native = await evaluate(
+    first,
+    '({innerWidth, innerHeight, devicePixelRatio, visibility: document.visibilityState, scrollHeight: document.documentElement.scrollHeight})',
+  ).catch((error) => String(error));
+  console.error('window diagnostics', label, JSON.stringify({ nativeState, renderer, native, lastLayoutCheck }));
+  await page.screenshot({ path: join(diagnosticsDir, `${stamp}-renderer.png`) }).catch(() => undefined);
+  const viewPng = await app
+    .evaluate(async ({ BrowserWindow }) => {
+      const view = BrowserWindow.getAllWindows()
+        .flatMap((w) => w.contentView.children)
+        .find((v) => v.webContents?.getURL().startsWith('http://127.0.0.1:'));
+      return view ? (await view.webContents.capturePage()).toPNG().toString('base64') : undefined;
+    })
+    .catch(() => undefined);
+  if (viewPng) writeFileSync(join(diagnosticsDir, `${stamp}-native-view.png`), Buffer.from(viewPng, 'base64'));
+  const shot = spawnSync('screencapture', ['-x', join(diagnosticsDir, `${stamp}-screen.png`)], { encoding: 'utf8' });
+  console.error('screencapture', shot.status, shot.stderr);
+}
+
 before(async () => {
   server = createServer((_req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html', 'X-Frame-Options': 'DENY' });
@@ -97,6 +166,31 @@ before(async () => {
     }
     throw error;
   }
+  await app.evaluate(({ BrowserWindow, WebContentsView, ipcMain }) => {
+    globalThis.layoutLog = [];
+    const push = (entry) => {
+      globalThis.layoutLog.push({ t: Date.now(), ...entry });
+      if (globalThis.layoutLog.length > 400) globalThis.layoutLog.shift();
+    };
+    const main = () =>
+      BrowserWindow.getAllWindows().find(
+        (w) => w.webContents.getURL().startsWith('app://pi-kit') && !w.webContents.getURL().endsWith('/__ui-storage'),
+      );
+    const setBounds = WebContentsView.prototype.setBounds;
+    WebContentsView.prototype.setBounds = function (bounds) {
+      push({ setBounds: bounds, url: this.webContents?.getURL()?.slice(0, 30), content: main()?.getContentSize() });
+      return setBounds.call(this, bounds);
+    };
+    const handlers = ipcMain._invokeHandlers;
+    const original = handlers?.get('pi-kit:browser-viewport');
+    if (original)
+      handlers.set('pi-kit:browser-viewport', (event, input) => {
+        push({ ipc: input, content: BrowserWindow.fromWebContents(event.sender)?.getContentSize() });
+        return original(event, input);
+      });
+    push({ hooked: !!original });
+    main()?.on('resize', () => push({ resize: main()?.getContentSize(), bounds: main()?.getBounds() }));
+  });
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()
       .find(
@@ -111,6 +205,7 @@ before(async () => {
   await page.getByRole('button', { name: 'Trust once', exact: true }).click();
   await page.locator('pk-trust-dialog dialog').waitFor({ state: 'detached' });
   first = await newThread();
+  await windowDiagnostics('startup');
   // Compile the production extension without adding test-only exports to the backend bundle.
   const compiled = await build({
     entryPoints: [join(root, 'apps/backend/src/pi/browser-extension.ts')],
@@ -161,6 +256,7 @@ afterEach(async (context) => {
   );
   console.error('browser state', await call(`/threads/${first}/browser`));
   console.error('panel alert', await page.getByRole('alert').allTextContents());
+  await windowDiagnostics(context.name);
 });
 
 describe('desktop browser artifact', () => {
@@ -502,6 +598,23 @@ describe('desktop browser artifact', () => {
       ({ nativeImage }, data) => nativeImage.createFromBuffer(Buffer.from(data, 'base64')).getSize(),
       full.screenshot.data,
     );
+    console.log(
+      'fullpage capture',
+      JSON.stringify({
+        fullSize,
+        native: await evaluate(
+          first,
+          '({innerWidth, innerHeight, devicePixelRatio, scrollHeight: document.documentElement.scrollHeight, scrollWidth: document.documentElement.scrollWidth})',
+        ),
+        views: await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().map((w) => ({
+            content: w.getContentBounds(),
+            visible: w.isVisible(),
+            views: w.contentView.children.map((v) => v.getBounds()),
+          })),
+        ),
+      }),
+    );
     assert.ok(fullSize.height > 1800, 'full page captures content below the viewport');
     await evaluate(first, `document.querySelector('#tall-capture').remove();true`);
   });
@@ -520,13 +633,13 @@ describe('desktop browser artifact', () => {
       assert.ok(ref);
       await action(first, { action: 'inspect', ref });
       await page.getByTestId('browser-inspection').getByText('Selection crop target', { exact: true }).waitFor();
-      await until(
-        async () =>
-          Math.abs(
-            (await page.getByTestId('browser-viewport').boundingBox()).height - (await evaluate(first, 'innerHeight')),
-          ) < 1,
-        'the inspector layout is reflected in the native view',
-      );
+      await until(async () => {
+        const box = await page.getByTestId('browser-viewport').boundingBox();
+        const inner = await evaluate(first, '[innerWidth, innerHeight]');
+        lastLayoutCheck = { at: Date.now(), box, inner };
+        return Math.abs(box.height - inner[1]) < 1;
+      }, 'the inspector layout is reflected in the native view');
+      console.log('layout check passed', JSON.stringify(lastLayoutCheck));
       const before = await evaluate(first, '({width:innerWidth,height:innerHeight,x:scrollX,y:scrollY})');
       const result = await action(first, { action: 'screenshot', scope: 'selection', format: 'png' });
       const pixels = await app.evaluate(({ nativeImage }, data) => {
