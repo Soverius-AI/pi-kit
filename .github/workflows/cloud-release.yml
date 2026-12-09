@@ -170,5 +170,6 @@ jobs:
           PI_KIT_REMOTE_PRIVACY_URL: ${{ vars.PI_KIT_REMOTE_PRIVACY_URL }}
           PI_KIT_REMOTE_OIDC_ADMIN_URL: ${{ vars.PI_KIT_REMOTE_OIDC_ADMIN_URL }}
           PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE: ${{ vars.PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE }}
+          PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED: ${{ vars.PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED }}
           PI_KIT_CLOUD_IMAGE: ${{ env.IMAGE }}:${{ needs.preflight.outputs.version }}@${{ needs.image.outputs.digest }}
           PI_KIT_CLOUD_VERSION: ${{ needs.preflight.outputs.version }}
