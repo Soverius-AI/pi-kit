@@ -332,10 +332,9 @@ describe('RemoteGateway', () => {
     const index = await call('/', { headers: session.headers });
     expect(index.body).toContain('<meta name="pi-kit-connection" content="device">');
     expect(index.headers['content-security-policy']).toContain("script-src 'self'");
-    expect(index.headers['content-security-policy']).toContain(
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    );
-    expect(index.headers['content-security-policy']).toContain("font-src 'self' data: https://fonts.gstatic.com");
+    expect(index.headers['content-security-policy']).toContain("style-src 'self' 'unsafe-inline';");
+    expect(index.headers['content-security-policy']).toContain("font-src 'self' data:;");
+    expect(index.headers['content-security-policy']).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
     expect(index.headers['content-security-policy']).toContain("connect-src 'self'; frame-src 'none'");
   });
   it('lets a paired browser finish or skip onboarding without bypassing cookie, CSRF, or Origin checks', async () => {

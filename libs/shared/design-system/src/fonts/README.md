@@ -12,6 +12,29 @@ official release archive are bundled as `inter-variable.woff2` and
 Inter is distributed under the SIL Open Font License 1.1; `Inter-OFL.txt` is the
 `LICENSE.txt` from the same archive.
 
+## IBM Plex Mono
+
+The standard themes use IBM Plex Mono for code, in weights 400 and 500. The Latin,
+Latin Extended and box-drawing (`symbols2`) subsets are bundled, so the desktop app,
+pi-kit Cloud and the mobile app make no request to Google Fonts. Other scripts fall
+back to the system monospace font.
+
+The unmodified WOFF2 subsets were fetched from the files Google Fonts serves for
+`https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500` (version `v23`);
+each `@font-face` in `../fonts.css` keeps Google's `unicode-range` for its subset:
+
+| Local file                          | Weight | Subset         |
+| ----------------------------------- | ------ | -------------- |
+| `ibm-plex-mono-400-latin.woff2`     | 400    | Latin          |
+| `ibm-plex-mono-400-latin-ext.woff2` | 400    | Latin Extended |
+| `ibm-plex-mono-400-symbols2.woff2`  | 400    | Box drawing    |
+| `ibm-plex-mono-500-latin.woff2`     | 500    | Latin          |
+| `ibm-plex-mono-500-latin-ext.woff2` | 500    | Latin Extended |
+| `ibm-plex-mono-500-symbols2.woff2`  | 500    | Box drawing    |
+
+IBM Plex is distributed under the SIL Open Font License 1.1; `IBMPlexMono-OFL.txt`
+is the `LICENSE.txt` from https://github.com/IBM/plex.
+
 ## CopilotKit-inspired skin
 
 The CopilotKit-inspired theme uses Plus Jakarta Sans (UI/prose, weights 200–800)
