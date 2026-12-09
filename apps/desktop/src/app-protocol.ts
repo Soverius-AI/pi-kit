@@ -21,8 +21,8 @@ export function serveRenderer(root: string, backendUrl: string): void {
   const csp = [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self'",
     "img-src 'self' data:",
     `connect-src 'self' ${backendUrl}`,
     // MCP Apps: only the backend's sandbox proxy may be framed, never a page the app does not serve.
