@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { NotFoundException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoomAssistantStatusSchema, ROOMS_SETTING_KEY, type RoomAssistantPolicy } from '@pi-kit/protocol';
 import { DatabaseService } from '../db/database.service';
@@ -21,6 +22,8 @@ import { RoomBus } from './room-bus';
 import { RoomMemory } from './room-memory';
 import { roomMemoryScopes } from './room-memory-scopes';
 import { RoomTime } from './room-time';
+import { RoomsAvailability } from './rooms-availability';
+import { RoomsEnabledGuard } from './rooms-enabled.guard';
 
 describe('personal room assistant persistence', () => {
   let dir: string;
@@ -38,7 +41,7 @@ describe('personal room assistant persistence', () => {
     dailyLimit: 10,
     dailyRunLimit: 20,
   };
-  function bind() {
+  function bind(meta = new MetaRepository(db)) {
     rooms = new RoomsRepository(db);
     store = new RoomAssistantRepository(db);
     const folders = new RoomFolders({ dataDir: dir } as BackendConfig);
@@ -65,7 +68,20 @@ describe('personal room assistant persistence', () => {
       } as unknown as RoomWorkspace,
       new RoomBus(rooms),
       new RoomMemory(new RoomPlaybooksRepository(db), new RoomBus(rooms)),
+      new RoomsAvailability(meta),
     );
+  }
+  function overlaid(rooms: boolean | undefined) {
+    const meta = new MetaRepository(db);
+    meta.overlay({
+      ready: Promise.resolve(),
+      keys: [ROOMS_SETTING_KEY],
+      effectiveValue: (key, value) => (key === ROOMS_SETTING_KEY && rooms !== undefined ? rooms : value),
+      assertWritable: () => undefined,
+      onChanged: () => () => undefined,
+    });
+    bind(meta);
+    return meta;
   }
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -422,6 +438,36 @@ describe('personal room assistant persistence', () => {
     expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(true);
     await new MetaRepository(db).setSetting(ROOMS_SETTING_KEY, false);
     expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(false);
+  });
+
+  it('does no autonomous room work when a settings overlay turns Rooms off over a local true', async () => {
+    const now = Date.now();
+    await assistant.policy(roomId, policy);
+    await assistant.create(roomId, input(now - 1000));
+    const meta = overlaid(false);
+    expect(await new MetaRepository(db).getSetting(ROOMS_SETTING_KEY)).toBe(true);
+    expect(await assistant.enabled()).toBe(false);
+    expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(false);
+    await assistant.tick(now);
+    expect(await rooms.pendingWakes(roomId)).toBe(0);
+    expect(resumePending).not.toHaveBeenCalled();
+    await expect(new RoomsEnabledGuard(new RoomsAvailability(meta)).canActivate()).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it.each([
+    ['under an overlay that leaves Rooms alone', () => overlaid(undefined)],
+    ['without an overlay', () => bind(new MetaRepository(db))],
+  ])('keeps the local Rooms switch authoritative %s', async (_, arrange) => {
+    const now = Date.now();
+    arrange();
+    await assistant.policy(roomId, policy);
+    await assistant.create(roomId, input(now - 1000));
+    expect(await assistant.enabled()).toBe(true);
+    await assistant.tick(now);
+    expect(await rooms.pendingWakes(roomId)).toBe(1);
+    expect(resumePending).toHaveBeenCalledTimes(1);
   });
 });
 

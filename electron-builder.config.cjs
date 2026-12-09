@@ -64,6 +64,7 @@ module.exports = {
     target: ['dmg', 'zip'],
     hardenedRuntime: true,
     extendInfo: {
+      NSCameraUsageDescription: 'pi-kit uses the camera to scan a Cloud computer setup QR code.',
       NSMicrophoneUsageDescription:
         'pi-kit listens to your microphone only while you dictate a message. The audio is turned into text on this Mac and is not sent anywhere.',
     },

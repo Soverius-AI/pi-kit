@@ -1,0 +1,17 @@
+{
+  "appId": "ai.soverius.pikit.remote",
+  "appName": "pi-kit Remote",
+  "loggingBehavior": "none",
+  "webDir": "../../dist/apps/remote-client/browser",
+  "backgroundColor": "#141414",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["alert", "sound"]
+    },
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
+    }
+  }
+}

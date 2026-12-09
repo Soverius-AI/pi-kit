@@ -25,6 +25,7 @@ export interface ThreadHost {
   deliver(threadId: string, message: ReportMessage): Promise<void>;
   /** Why background agents may not run in the thread's project (the folder is not trusted, or the project switched them off); undefined when they may. */
   allowed(threadId: string): Promise<string | undefined>;
+  requiredSkillContext?(threadId: string): Promise<string | undefined>;
   /** A worktree of the thread's project for an `isolated` agent, and its removal when the agent is deleted. */
   isolate(threadId: string, agentId: string, name: string): Promise<NonNullable<AgentRecord['worktree']>>;
   discard(worktree: NonNullable<AgentRecord['worktree']>): Promise<void>;

@@ -14,7 +14,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 it(
   'pairs an iPhone-sized HTTPS browser and opens the production app without exposing the backend token',
   { timeout: 120_000 },
-  async () => {
+  async (t) => {
     const out = await mkdtemp(join(tmpdir(), 'pi-kit-phone-'));
     let child;
     try {
@@ -75,7 +75,9 @@ it(
           child.once('exit', (code, signal) => resolve({ code, signal }));
         });
         assert.equal(exit.code, 0, `Phone regression failed (${exit.signal ?? exit.code}):\n${output}`);
+        assert.ok(output.includes('PASS phone widths'), output);
         assert.ok(output.includes('PASS HTTPS pairing'), output);
+        for (const line of output.split('\n')) if (line.startsWith('PASS ')) t.diagnostic(line);
       } finally {
         clearTimeout(deadline);
       }

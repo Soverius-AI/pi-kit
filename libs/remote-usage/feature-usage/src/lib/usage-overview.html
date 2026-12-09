@@ -1,0 +1,208 @@
+@let usage = report();
+<div class="usage-section">
+  <section class="usage-kpis" [attr.aria-label]="'cloud.usage.overview.totals' | transloco">
+    @let costSummary = headline();
+    @let costDelta = delta('cost', usage);
+    @let tokenDelta = delta('tokens', usage);
+    @let requestDelta = delta('requests', usage);
+    <div class="usage-kpi panel">
+      <h3>{{ 'cloud.usage.overview.estimatedCost' | transloco }}</h3>
+      <p class="usage-kpi-value">{{ costSummary.value }}</p>
+      <p class="usage-kpi-note">{{ costSummary.detail }}</p>
+      @if (costDelta) {
+        <p class="usage-delta" [attr.data-tone]="costDelta.tone">{{ costDelta.text }}</p>
+      }
+    </div>
+    <div class="usage-kpi panel">
+      <h3>{{ 'cloud.usage.metrics.tokens' | transloco }}</h3>
+      <p class="usage-kpi-value">{{ format.quantity(format.tokens(usage.totals), usage.coverage, true) }}</p>
+      @if (tokenDelta) {
+        <p class="usage-delta" [attr.data-tone]="tokenDelta.tone">{{ tokenDelta.text }}</p>
+      }
+    </div>
+    <div class="usage-kpi panel">
+      <h3>{{ 'cloud.usage.overview.modelRequests' | transloco }}</h3>
+      <p class="usage-kpi-value">{{ format.quantity(usage.totals.requests, usage.coverage, true) }}</p>
+      @if (requestDelta) {
+        <p class="usage-delta" [attr.data-tone]="requestDelta.tone">{{ requestDelta.text }}</p>
+      }
+    </div>
+    <div class="usage-kpi panel" [class.usage-gap]="usage.coverage.missing > 0">
+      <h3>
+        {{ (modelFiltered() ? 'cloud.usage.overview.measuredAllModels' : 'cloud.usage.overview.measured') | transloco }}
+      </h3>
+      <p class="usage-kpi-value">
+        {{ format.count(usage.coverage.measured) }} / {{ format.count(usage.coverage.operations) }}
+      </p>
+      <p class="usage-kpi-note">{{ coverageRemaining() }}</p>
+    </div>
+  </section>
+
+  @if (usage.coverage.operations === 0 && !format.tokens(usage.totals)) {
+    <pk-empty-state
+      icon="inspect"
+      [heading]="'cloud.usage.overview.emptyHeading' | transloco"
+      [text]="'cloud.usage.overview.emptyText' | transloco"
+    />
+  } @else {
+    @if (usage.daily; as daily) {
+      <section class="panel usage-card" aria-labelledby="usage-daily-heading">
+        <div class="usage-card-head">
+          <h3 id="usage-daily-heading">{{ 'cloud.usage.daily.heading' | transloco }}</h3>
+          <pk-segmented
+            [label]="'cloud.usage.daily.metric' | transloco"
+            size="xs"
+            [options]="metricOptions()"
+            [(value)]="metric"
+          />
+        </div>
+        @if (seriesSummary(); as summary) {
+          <dl class="usage-facts usage-series-facts">
+            <div>
+              <dt>{{ 'cloud.usage.daily.activeDays' | transloco }}</dt>
+              <dd>{{ 'cloud.usage.daily.activeOf' | transloco: { active: summary.active, total: summary.total } }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'cloud.usage.daily.peak' | transloco }}</dt>
+              <dd>{{ summary.peak ?? '—' }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'cloud.usage.daily.average' | transloco }}</dt>
+              <dd>{{ summary.average }}</dd>
+            </div>
+            <div [class.usage-gap]="summary.gaps > 0">
+              <dt>{{ 'cloud.usage.daily.gaps' | transloco }}</dt>
+              <dd>{{ summary.gaps }}</dd>
+            </div>
+          </dl>
+        }
+        <div class="usage-chart" aria-hidden="true">
+          <div class="usage-bars">
+            @for (bar of bars(); track bar.day) {
+              <span class="usage-bar" [attr.data-state]="bar.state" [title]="bar.label">
+                <span class="usage-bar-fill" [style.height.%]="bar.height"></span>
+              </span>
+            }
+          </div>
+          <div class="usage-axis">
+            @for (label of axis(); track $index) {
+              <span>{{ label }}</span>
+            }
+          </div>
+        </div>
+        <ul class="usage-legend" [attr.aria-label]="'cloud.usage.daily.legend.label' | transloco">
+          @if (metric() === 'operations') {
+            <li>
+              <span class="usage-swatch" data-state="complete"></span
+              >{{ 'cloud.usage.daily.legend.operations' | transloco }}
+            </li>
+          } @else {
+            <li>
+              <span class="usage-swatch" data-state="complete"></span
+              >{{ 'cloud.usage.daily.legend.measured' | transloco }}
+            </li>
+            <li>
+              <span class="usage-swatch" data-state="partial"></span>
+              {{
+                (metric() === 'cost'
+                  ? 'cloud.usage.daily.legend.lowerBoundCost'
+                  : 'cloud.usage.daily.legend.lowerBound'
+                ) | transloco
+              }}
+            </li>
+            <li>
+              <span class="usage-swatch" data-state="unknown"></span
+              >{{ 'cloud.usage.daily.legend.unavailable' | transloco }}
+            </li>
+          }
+          <li><span class="usage-swatch" data-state="idle"></span>{{ 'cloud.usage.daily.legend.idle' | transloco }}</li>
+        </ul>
+        <details class="usage-details">
+          <summary>{{ 'cloud.usage.daily.values' | transloco }}</summary>
+          <div class="usage-table-wrap">
+            <table class="table table-sm">
+              <caption class="usage-sr">
+                {{
+                  'cloud.usage.daily.caption' | transloco
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'cloud.usage.daily.day' | transloco }}</th>
+                  <th scope="col">{{ 'cloud.usage.metrics.operations' | transloco }}</th>
+                  <th scope="col">{{ 'cloud.usage.daily.unmeasured' | transloco }}</th>
+                  <th scope="col">{{ 'cloud.usage.metrics.requests' | transloco }}</th>
+                  <th scope="col">{{ 'cloud.usage.metrics.tokens' | transloco }}</th>
+                  <th scope="col">{{ 'cloud.usage.overview.estimatedCost' | transloco }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of daily; track row.day) {
+                  <tr [class.usage-idle]="row.coverage.operations === 0">
+                    <th scope="row">
+                      @if (row.coverage.operations > 0 && daily.length > 1) {
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-ghost"
+                          (click)="drillDown.emit({ from: row.day, to: row.day })"
+                        >
+                          {{ day(row.day) }}
+                        </button>
+                      } @else {
+                        {{ day(row.day) }}
+                      }
+                    </th>
+                    <td>{{ format.count(row.coverage.operations) }}</td>
+                    <td [class.usage-gap-cell]="row.coverage.missing > 0">
+                      {{ row.coverage.missing + row.coverage.pending ? format.count(row.coverage.missing) : '—' }}
+                      @if (row.coverage.pending) {
+                        <span class="usage-note">
+                          {{
+                            'cloud.usage.daily.inProgress' | transloco: { count: format.count(row.coverage.pending) }
+                          }}
+                        </span>
+                      }
+                    </td>
+                    <td>{{ format.quantity(row.requests, row.coverage) }}</td>
+                    <td>{{ format.quantity(format.tokens(row), row.coverage) }}</td>
+                    <td>{{ dayCost(row) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    }
+
+    <div class="usage-grid">
+      @for (group of rankings(); track group.dimension) {
+        @if (group.rows.length) {
+          <section class="panel usage-card" [attr.aria-label]="group.title | transloco">
+            <div class="usage-card-head">
+              <h3>{{ group.title | transloco }}</h3>
+              <button type="button" class="btn btn-sm btn-ghost" (click)="showBreakdown.emit(group.dimension)">
+                {{ 'cloud.usage.rankings.viewAll' | transloco }}
+              </button>
+            </div>
+            <ol class="usage-rank">
+              @for (row of group.rows; track row.key) {
+                <li class="usage-rank-row">
+                  <button type="button" class="usage-rank-name" (click)="drillDown.emit(row.filter)">
+                    {{ row.label }}
+                  </button>
+                  <span class="usage-rank-value">{{
+                    'cloud.usage.values.tokens' | transloco: { count: format.short(format.tokens(row.totals)) }
+                  }}</span>
+                  <span class="usage-share" aria-hidden="true">
+                    <span [style.width.%]="format.share(format.tokens(row.totals), format.tokens(usage.totals))"></span>
+                  </span>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+      }
+    </div>
+  }
+</div>

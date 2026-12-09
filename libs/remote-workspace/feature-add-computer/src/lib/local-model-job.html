@@ -1,0 +1,81 @@
+@let current = job();
+@let shown = view();
+<section
+  class="pk-wizard-box"
+  role="status"
+  [attr.aria-label]="'cloud.workspace.localModels.job.label' | transloco"
+  [attr.data-job-state]="current.state"
+>
+  <div class="flex flex-wrap items-center gap-2">
+    <strong>{{ shown.title | transloco }}</strong>
+    <span
+      class="badge badge-sm badge-soft"
+      [class.badge-info]="shown.tone === 'info'"
+      [class.badge-success]="shown.tone === 'success'"
+      [class.badge-warning]="shown.tone === 'warning'"
+      [class.badge-error]="shown.tone === 'error'"
+      >{{ shown.state | transloco }}</span
+    >
+    @if (shown.active) {
+      <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+    }
+  </div>
+  @if (current.download; as file) {
+    <small class="muted">{{ file.repository }} · {{ file.file }}</small>
+  }
+  <p>{{ current.detail }}</p>
+  @if (shown.percent !== null) {
+    <progress
+      class="progress progress-primary w-full"
+      max="100"
+      [value]="shown.percent"
+      [attr.aria-label]="'cloud.workspace.localModels.job.progress' | transloco"
+    ></progress>
+    <small class="muted">
+      {{
+        'cloud.workspace.localModels.job.transferred'
+          | transloco
+            : {
+                received: (fit.size(current.receivedBytes ?? 0) | number: '1.1-1' : locale()),
+                total: (fit.size(current.totalBytes ?? 0) | number: '1.1-1' : locale()),
+              }
+      }}
+    </small>
+  }
+  @if (current.error) {
+    <pk-notice tone="error" [text]="current.error" />
+  }
+  @if (current.log.length) {
+    <details>
+      <summary>{{ 'cloud.workspace.localModels.job.log' | transloco }}</summary>
+      <pre class="job-log mono">{{ current.log.join('\n') }}</pre>
+    </details>
+  }
+  <div class="actions">
+    @if (shown.canCancel) {
+      <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="cancelRequested.emit()">
+        {{
+          (current.kind === 'download'
+            ? 'cloud.workspace.localModels.job.cancelDownload'
+            : 'cloud.workspace.localModels.job.cancelSetup'
+          ) | transloco
+        }}
+      </button>
+    }
+    @if (shown.canRetry) {
+      <button type="button" class="btn btn-sm btn-primary" [disabled]="busy()" (click)="retryRequested.emit()">
+        {{
+          (current.kind === 'download'
+            ? 'cloud.workspace.localModels.job.retryDownload'
+            : 'cloud.workspace.localModels.job.retrySetup'
+          ) | transloco
+        }}
+      </button>
+    }
+    @if (shown.canDismiss) {
+      <button type="button" class="btn btn-sm btn-ghost" [disabled]="busy()" (click)="dismissRequested.emit()">
+        {{ 'cloud.workspace.localModels.job.dismiss' | transloco }}
+      </button>
+    }
+  </div>
+</section>

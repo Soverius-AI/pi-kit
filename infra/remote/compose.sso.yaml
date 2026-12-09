@@ -1,0 +1,98 @@
+services:
+  remote-api:
+    environment:
+      PI_KIT_REMOTE_WORKBENCH_DIR: ${PI_KIT_REMOTE_TEST_WORKBENCH_DIR:?Set the workbench directory for this run}
+      PI_KIT_REMOTE_PUBLIC_URL: ${PI_KIT_REMOTE_TEST_PUBLIC_URL:?Set the browser fixture origin}
+      PI_KIT_REMOTE_OIDC_ISSUER: ${PI_KIT_REMOTE_TEST_ISSUER:?Set the browser fixture issuer}
+      PI_KIT_REMOTE_OIDC_CLIENT_ID: pi-kit-remote-browser
+      PI_KIT_REMOTE_OIDC_CLIENT_SECRET: ${PI_KIT_REMOTE_TEST_CLIENT_SECRET:?Set the fixture client secret}
+      PI_KIT_REMOTE_OIDC_VIEWER_SUBJECTS: ${PI_KIT_REMOTE_TEST_VIEWER_SUBJECT:?Set the fixture viewer subject}
+      PI_KIT_REMOTE_DATABASE_URL: postgresql://remote_runtime:${PI_KIT_REMOTE_TEST_TEAM_DB_PASSWORD:?Set a test database password}@team-postgres:5432/remote
+      PI_KIT_REMOTE_TEAM_ENCRYPTION_KEY: ${PI_KIT_REMOTE_TEST_VAULT_KEY:?Set a test vault key}
+      NODE_EXTRA_CA_CERTS: /tls/cert.pem
+      PI_KIT_REMOTE_DB_CA_FILE: /tls/team-db.pem
+      PI_KIT_REMOTE_OIDC_REQUIRED_GROUP: /Cloud members
+      PI_KIT_REMOTE_OIDC_TEAM_CREATOR_GROUP: /Cloud team creators
+      PI_KIT_REMOTE_TEAM_KEYRING: ${PI_KIT_REMOTE_TEST_KEYRING:?Set the fixture keyring}
+    depends_on:
+      team-postgres: { condition: service_healthy }
+      team-migrate: { condition: service_completed_successfully }
+    networks: [identity]
+    ports: !override
+      - target: 8443
+        published: ${PI_KIT_REMOTE_TEST_RELAY_PORT:?Set the browser fixture port}
+        host_ip: 127.0.0.1
+      - target: ${PI_KIT_REMOTE_TEST_IDP_PORT:?Set the identity fixture port}
+        published: ${PI_KIT_REMOTE_TEST_IDP_PORT:?Set the identity fixture port}
+        host_ip: 127.0.0.1
+
+  keycloak:
+    image: ${PI_KIT_REMOTE_TEST_KEYCLOAK_IMAGE:?Set the Keycloak image pinned in compose.coolify.yaml}
+    command: ['start', '--import-realm', '--spi-connections-http-client--default--socket-timeout-millis=15000']
+    network_mode: service:remote-api
+    environment:
+      KC_HOSTNAME: ${PI_KIT_REMOTE_TEST_IDP_ORIGIN:?Set the identity fixture origin}
+      KC_HTTPS_PORT: ${PI_KIT_REMOTE_TEST_IDP_PORT:?Set the identity fixture port}
+      KC_HTTPS_CERTIFICATE_FILE: /tls/cert.pem
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /tls/key.pem
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${PI_KIT_REMOTE_TEST_IDENTITY_DB_PASSWORD:?Set the identity database password}
+    depends_on:
+      identity-postgres: { condition: service_healthy }
+    volumes:
+      - ${PI_KIT_REMOTE_TLS_DIR:?Set the TLS fixture directory}:/tls:ro
+      - ${PI_KIT_REMOTE_TLS_DIR:?Set the TLS fixture directory}/realm.json:/opt/keycloak/data/import/pi-kit-remote-realm.json:ro
+
+  identity-postgres:
+    image: ${PI_KIT_REMOTE_TEST_POSTGRES_IMAGE:?Set the PostgreSQL image pinned in compose.coolify.yaml}
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${PI_KIT_REMOTE_TEST_IDENTITY_DB_PASSWORD:?Set the identity database password}
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'keycloak', '-d', 'keycloak']
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    networks: [identity]
+
+  team-migrate:
+    image: ${PI_KIT_CLOUD_IMAGE:?Set the pi-kit Cloud image under test}
+    command: ['--migrate']
+    environment:
+      PI_KIT_REMOTE_MIGRATION_DATABASE_URL: postgresql://remote_migrator:${PI_KIT_REMOTE_TEST_TEAM_MIGRATOR_PASSWORD:?Set the migration fixture password}@team-postgres:5432/remote
+      PI_KIT_REMOTE_RUNTIME_DB_ROLE: remote_runtime
+      PI_KIT_REMOTE_DB_CA_FILE: /tls/team-db.pem
+      PI_KIT_REMOTE_OIDC_ISSUER: ${PI_KIT_REMOTE_TEST_ISSUER:?Set the browser fixture issuer}
+    volumes:
+      - ${PI_KIT_REMOTE_TLS_DIR:?Set the TLS fixture directory}:/tls:ro
+    depends_on:
+      team-postgres: { condition: service_healthy }
+    networks: [identity]
+
+  team-postgres:
+    image: ${PI_KIT_REMOTE_TEST_POSTGRES_IMAGE:?Set the PostgreSQL image pinned in compose.coolify.yaml}
+    entrypoint: ['sh', '/fixtures/team-postgres-entrypoint.sh']
+    environment:
+      POSTGRES_DB: remote
+      POSTGRES_USER: remote_admin
+      POSTGRES_PASSWORD: ${PI_KIT_REMOTE_TEST_TEAM_ADMIN_PASSWORD:?Set the fixture admin password}
+      PI_KIT_FIXTURE_MIGRATOR_PASSWORD: ${PI_KIT_REMOTE_TEST_TEAM_MIGRATOR_PASSWORD:?Set the migration fixture password}
+      PI_KIT_FIXTURE_RUNTIME_PASSWORD: ${PI_KIT_REMOTE_TEST_TEAM_DB_PASSWORD:?Set a test database password}
+    volumes:
+      - ./team-postgres-entrypoint.sh:/fixtures/team-postgres-entrypoint.sh:ro
+      - ./team-postgres-init.sh:/docker-entrypoint-initdb.d/10-team-roles.sh:ro
+      - ./database-roles.sql:/fixtures/database-roles.sql:ro
+      - ./pg_hba.conf:/fixtures/pg_hba.conf:ro
+      - ${PI_KIT_REMOTE_TLS_DIR:?Set the TLS fixture directory}:/tls:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'remote_admin', '-d', 'remote']
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    networks: [identity]
+
+networks:
+  identity:

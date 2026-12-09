@@ -1,0 +1,24 @@
+{
+  "name": "remote-runner",
+  "projectType": "application",
+  "sourceRoot": "apps/remote-runner/src",
+  "tags": ["scope:backend"],
+  "targets": {
+    "build": {
+      "executor": "@nx/esbuild:esbuild",
+      "cache": true,
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/remote-runner",
+        "main": "apps/remote-runner/src/main.ts",
+        "tsConfig": "apps/remote-runner/tsconfig.app.json",
+        "platform": "node",
+        "format": ["cjs"],
+        "target": "node24",
+        "bundle": true,
+        "thirdParty": true
+      }
+    },
+    "eslint:lint": { "executor": "@nx/eslint:lint" }
+  }
+}

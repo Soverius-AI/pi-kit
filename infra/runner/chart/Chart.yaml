@@ -1,0 +1,6 @@
+apiVersion: v2
+name: pi-kit-runner
+description: Disposable pi-kit Cloud workers scaled from a team runner group's queue
+type: application
+version: 0.1.0
+appVersion: '1'

@@ -1,3 +1,9 @@
+import {
+  PkProjectTile,
+  type PkSessionStatus,
+  type PkSessionStatusKind,
+  type PkSessionStatusTone,
+} from '@pi-kit/design-system';
 import type { Translate } from '@pi-kit/i18n';
 import type { ThreadSuggestion, ThreadSummary, Workspace } from '@pi-kit/protocol';
 import { DEFAULT_CONTEXT_THRESHOLDS, type ContextThresholds } from '@pi-kit/ui';
@@ -11,45 +17,13 @@ import { contextLevel, stateKinds, type ProjectCounts, type StateKind } from './
 
 // ---- the project tile
 
-/** The theme colours a project tile can take: the four brand and status hues, and a neutral. Never a colour outside the tokens. */
-export type TileHue = 'primary' | 'info' | 'success' | 'secondary' | 'neutral';
-export const TILE_HUES: readonly TileHue[] = ['primary', 'info', 'success', 'secondary', 'neutral'];
-
-/** FNV-1a over the UTF-16 units with a murmur finalizer: small, stable across runs and platforms, and well spread over a few buckets (plain FNV-1a modulo 5 clumps short names). */
-function hash(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b) >>> 0;
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35) >>> 0;
-  h ^= h >>> 16;
-  return h >>> 0;
-}
-
-/** The tile's colour: the same project always gets the same one (it comes from the name, not from the order). */
-export function tileHue(name: string): TileHue {
-  return TILE_HUES[hash(name.trim().toLowerCase()) % TILE_HUES.length];
-}
-
-/** The tile's letters: the initials of the name's first two words, upper case; for a one-word name its first two characters, the second lower case; a dot when the name has no letter or digit. */
-export function tileLetter(name: string): string {
-  const [first, second] = (name.match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => [...word]);
-  if (!first) return '•';
-  if (second) return `${first[0] ?? ''}${second[0] ?? ''}`.toUpperCase();
-  return (first[0] ?? '').toUpperCase() + (first[1] ?? '').toLowerCase();
-}
-
 /** Tile letters that tell projects apart: a name keeps its own letters when no other name shares them; of the names that do, the one with the fewest words (then the first by name) keeps them, and each other takes its first letter with the initial of a later word, else a later consonant, else any later letter, whichever is still free. */
 export class TileLetters {
   static distinct(names: readonly string[]): ReadonlyMap<string, string> {
     const unique = [...new Set(names)].sort(
       (a, b) => TileLetters.words(a).length - TileLetters.words(b).length || a.localeCompare(b),
     );
-    const own = new Map(unique.map((name) => [name, tileLetter(name)]));
+    const own = new Map(unique.map((name) => [name, PkProjectTile.letterOf(name)]));
     const shared = new Map<string, number>();
     for (const letters of own.values()) shared.set(letters.toUpperCase(), (shared.get(letters.toUpperCase()) ?? 0) + 1);
     const result = new Map<string, string>();
@@ -128,17 +102,7 @@ export function summaryLine(translate: Translate, thread: ThreadSummary): Summar
 
 // ---- the status line
 
-export type StatusTone = 'run' | 'wait' | 'err' | 'warn' | 'muted' | 'plain';
-export type StatusKind = 'waiting' | 'error' | 'context-high' | 'running' | 'aborted' | 'context' | 'unread' | 'idle';
-
-export interface StatusLine {
-  kind: StatusKind;
-  /** The state in words: "Running", "Waiting for you", "Done, unread", "Aborted", "The last run failed", "96 % context", "Idle". */
-  label: string;
-  tone: StatusTone;
-}
-
-const TONES: Record<StatusKind, StatusTone> = {
+const TONES: Record<PkSessionStatusKind, PkSessionStatusTone> = {
   waiting: 'wait',
   error: 'err',
   'context-high': 'err',
@@ -158,7 +122,7 @@ export function statusLine(
   thread: ThreadSummary,
   options: { looking?: boolean } = {},
   thresholds: ContextThresholds = DEFAULT_CONTEXT_THRESHOLDS,
-): StatusLine {
+): PkSessionStatus {
   const kind = stateKinds(thread.state, options, thresholds).find((k): k is Exclude<StateKind, 'cli'> => k !== 'cli');
   if (!kind) return { kind: 'idle', label: translate('threads.sidebar.idle'), tone: TONES.idle };
   const label = {
@@ -180,7 +144,7 @@ export const hasCliMark = (thread: ThreadSummary, options: { looking?: boolean }
 /** The context share that gets its own small gauge next to a state that is not the context itself: from 70 %. */
 export function gaugeBesideStatus(
   thread: ThreadSummary,
-  status: StatusLine,
+  status: PkSessionStatus,
   thresholds: ContextThresholds = DEFAULT_CONTEXT_THRESHOLDS,
 ): 'warn' | 'err' | undefined {
   if (status.kind === 'context' || status.kind === 'context-high') return undefined;

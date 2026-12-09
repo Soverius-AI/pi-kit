@@ -1,0 +1,230 @@
+@if (compact()) {
+  <div class="page-heading">
+    <div>
+      <h1>{{ 'cloud.common.sessions' | transloco }}</h1>
+    </div>
+    <button
+      type="button"
+      class="btn btn-sm btn-outline"
+      [disabled]="report.isLoading() || !remotes().size"
+      [attr.aria-label]="'cloud.workspace.activity.refresh' | transloco"
+      (click)="report.reload()"
+    >
+      <pk-icon name="refresh" />
+    </button>
+  </div>
+} @else {
+  <ng-template pkCloudHeader="actions">
+    <button
+      type="button"
+      class="btn btn-sm btn-outline"
+      [disabled]="report.isLoading() || !remotes().size"
+      (click)="report.reload()"
+    >
+      <pk-icon name="refresh" /> {{ 'cloud.common.refresh' | transloco }}
+    </button>
+  </ng-template>
+}
+
+@if (transferSource(); as source) {
+  @for (selected of [source]; track selected.host + '/' + selected.thread) {
+    <pk-session-transfer
+      [account]="account()"
+      [source]="selected"
+      (closed)="transfer.set(null)"
+      (opened)="opened.emit($event)"
+    />
+  }
+}
+
+<ng-template #search>
+  <div class="field-group activity-search">
+    <label for="activity-search" [class.sr-only]="compact()">{{ 'cloud.workspace.activity.find' | transloco }}</label>
+    <input
+      #activitySearch
+      id="activity-search"
+      class="input input-sm"
+      type="search"
+      [placeholder]="
+        (compact() ? 'cloud.workspace.activity.search' : 'cloud.workspace.activity.searchPlaceholder') | transloco
+      "
+      [value]="query()"
+      (input)="query.set(activitySearch.value)"
+    />
+  </div>
+</ng-template>
+
+<section
+  class="panel activity-panel"
+  [attr.aria-label]="'cloud.workspace.activity.report' | transloco"
+  [attr.aria-busy]="report.isLoading()"
+>
+  @if (compact()) {
+    <div class="compact-filters">
+      <ng-container *ngTemplateOutlet="search" />
+      <button
+        type="button"
+        class="btn btn-ghost"
+        [attr.aria-label]="'cloud.workspace.activity.filters' | transloco"
+        aria-controls="activity-filters"
+        [attr.aria-expanded]="filtersOpen()"
+        (click)="filtersOpen.set(!filtersOpen())"
+      >
+        <pk-icon name="filter" [size]="20" />
+      </button>
+    </div>
+  }
+  <div class="activity-filters" id="activity-filters" [hidden]="compact() && !filtersOpen()">
+    <div class="field-group">
+      <label for="activity-team">{{ 'cloud.common.team' | transloco }}</label>
+      <select #teamFilter id="activity-team" class="select select-sm" (change)="team.set(teamFilter.value)">
+        <option value="" [selected]="!selectedTeam()">{{ 'cloud.common.allTeams' | transloco }}</option>
+        @for (option of account().teams; track option.id) {
+          <option [value]="option.id" [selected]="option.id === selectedTeam()">{{ option.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="field-group">
+      <label for="activity-window">{{ 'cloud.workspace.activity.window' | transloco }}</label>
+      <select
+        #activityWindow
+        id="activity-window"
+        class="select select-sm"
+        [value]="days()"
+        (change)="days.set(activityWindow.value === '30' ? 30 : 7)"
+      >
+        <option value="7">{{ 'cloud.common.lastDays' | transloco: { count: 7 } }}</option>
+        <option value="30">{{ 'cloud.common.lastDays' | transloco: { count: 30 } }}</option>
+      </select>
+    </div>
+    <div class="field-group">
+      <label for="activity-filter">{{ 'cloud.workspace.activity.showLabel' | transloco }}</label>
+      <select
+        #activityFilter
+        id="activity-filter"
+        class="select select-sm"
+        [value]="filter()"
+        (change)="selectFilter(activityFilter.value)"
+      >
+        @for (option of filters; track option.value) {
+          <option [value]="option.value">{{ option.label | transloco }}</option>
+        }
+      </select>
+    </div>
+    @if (!compact()) {
+      <ng-container *ngTemplateOutlet="search" />
+    }
+  </div>
+
+  @if (report.isLoading()) {
+    <p class="activity-note" role="status">{{ 'cloud.workspace.activity.reading' | transloco }}</p>
+  } @else if (report.error()) {
+    <pk-notice tone="error" [text]="'cloud.workspace.activity.loadFailed' | transloco" />
+  } @else if (!remotes().size) {
+    <p class="activity-note">{{ 'cloud.teams.onboarding.memberHelp' | transloco }}</p>
+  } @else {
+    @let counts = coverage();
+    @if (!compact() || filtersOpen()) {
+      <dl class="activity-totals" [attr.aria-label]="'cloud.workspace.activity.totals' | transloco">
+        <div>
+          <dt>{{ 'cloud.common.sessions' | transloco }}</dt>
+          <dd>{{ totals().sessions }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'cloud.workspace.activity.status.needsInput' | transloco }}</dt>
+          <dd>{{ totals().waiting }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'cloud.workspace.activity.withGit' | transloco }}</dt>
+          <dd>{{ totals().outcomes }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'cloud.workspace.activity.status.failed' | transloco }}</dt>
+          <dd>{{ totals().failed }}</dd>
+        </div>
+      </dl>
+    }
+    @if (
+      !compact() || filtersOpen() || counts.offline || counts.unsupported || counts.unavailable || counts.truncated
+    ) {
+      <p class="activity-note" role="status">
+        {{ 'cloud.workspace.activity.reported' | transloco: { reported: counts.reported, total: remotes().size } }}
+        @if (counts.offline) {
+          {{ 'cloud.workspace.activity.offlineCount' | transloco: { count: counts.offline } }}
+        }
+        @if (counts.unsupported) {
+          {{ 'cloud.workspace.activity.unsupported' | transloco: { count: counts.unsupported } }}
+        }
+        @if (counts.unavailable) {
+          {{ 'cloud.workspace.activity.unavailable' | transloco: { count: counts.unavailable } }}
+        }
+        @if (counts.truncated) {
+          {{ 'cloud.workspace.activity.limit' | transloco: { limit: perRemoteLimit } }}
+        }
+      </p>
+    }
+    @if (visible().length) {
+      <ul class="activity-list">
+        @for (item of visible(); track item.remote.id + '/' + item.session.id) {
+          <li>
+            <button
+              type="button"
+              class="activity-row"
+              [attr.data-activity]="item.session.activity"
+              [attr.data-last-run]="item.session.lastRun"
+              (click)="open(item.remote.teamId, item.remote.id, item.session)"
+            >
+              <span class="activity-description">
+                <strong>{{ item.session.title }}</strong>
+                <small
+                  >{{ item.session.project }} · {{ teamNames().get(item.remote.teamId) }} ·
+                  {{ item.remote.name }}</small
+                >
+                @if (item.session.summary) {
+                  <span>{{ item.session.summary }}</span>
+                }
+              </span>
+              <span class="activity-details">
+                <span class="badge badge-sm badge-soft" [class.badge-warning]="item.session.activity === 'waiting'">{{
+                  status(item.session) | transloco
+                }}</span>
+                @if (item.session.outcome; as outcome) {
+                  <span class="badge badge-sm badge-soft badge-success">{{
+                    outcomeLabel[outcome.kind] | transloco
+                  }}</span>
+                }
+                <small>{{
+                  latestActivity(item.session)
+                    | date: ('cloud.workspace.activity.dateFormat' | transloco) : undefined : locale()
+                }}</small>
+              </span>
+              <pk-icon name="chevron-right" class="activity-arrow" />
+            </button>
+            @if (canTransfer(item.remote.teamId) && item.remote.connected && item.remote.canControl !== false) {
+              <div class="transfer-action">
+                <button
+                  class="btn btn-xs btn-ghost"
+                  type="button"
+                  [attr.aria-label]="
+                    'cloud.workspace.transfer.continueNamed' | transloco: { title: item.session.title }
+                  "
+                  (click)="startTransfer(item.remote.teamId, item.remote.id, item.session)"
+                >
+                  @if (compact()) {
+                    <pk-icon name="swap" [size]="18" />
+                  } @else {
+                    {{ 'cloud.workspace.transfer.heading' | transloco }}
+                  }
+                </button>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    } @else if (counts.reported) {
+      <p class="activity-note">
+        {{ (totals().sessions ? 'cloud.workspace.activity.noMatch' : 'cloud.workspace.activity.empty') | transloco }}
+      </p>
+    }
+  }
+</section>

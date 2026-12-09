@@ -25,6 +25,12 @@ const domains = [
   'agents',
   'rooms',
   'mobile-devices',
+  'remote-access',
+  'remote-teams',
+  'remote-workspace',
+  'remote-runners',
+  'remote-usage',
+  'remote-notifications',
 ];
 
 const depConstraints = [

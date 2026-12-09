@@ -1,12 +1,13 @@
 // The interface catalogs are an independently checked asset contract: both locales must cover
 // the same messages and parameters, and app-owned template copy must go through Transloco.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 import { parseTemplate } from '@angular/compiler';
 import { isAngularSource } from './frontend-scope.mjs';
 
 const root = 'libs/shared/i18n/src/lib/translations';
+const scopes = { cloud: /^(apps\/remote-client|libs\/remote-[\w-]+|libs\/shared\/remote-[\w-]+)\// };
 const errors = [];
 // Catalogs are authored as nested JSON; dotted paths are only the lookup format in code.
 function flattenCatalog(value, language, prefix = '', messages = {}) {
@@ -24,9 +25,29 @@ function flattenCatalog(value, language, prefix = '', messages = {}) {
   return messages;
 }
 const catalogs = Object.fromEntries(
-  ['en', 'de'].map((lang) => [lang, flattenCatalog(JSON.parse(readFileSync(`${root}/${lang}.json`, 'utf8')), lang)]),
+  ['en', 'de'].map((lang) => {
+    const messages = flattenCatalog(JSON.parse(readFileSync(`${root}/${lang}.json`, 'utf8')), lang);
+    for (const scope of Object.keys(scopes)) {
+      if (Object.keys(messages).some((key) => key.startsWith(`${scope}.`)))
+        errors.push(`${lang}: ${scope} belongs to the ${scope}/${lang}.json catalog`);
+      flattenCatalog(JSON.parse(readFileSync(`${root}/${scope}/${lang}.json`, 'utf8')), lang, scope, messages);
+    }
+    return [lang, messages];
+  }),
 );
 const keys = new Set(Object.keys(catalogs.en));
+const scopeOf = (key) => Object.keys(scopes).find((scope) => key.startsWith(`${scope}.`));
+const relayCodes = new Set(
+  [
+    ...readFileSync('libs/shared/remote-protocol/src/cloud-error.ts', 'utf8').matchAll(
+      /^ {2}'([a-z]+\.[a-z0-9-]+)',$/gm,
+    ),
+  ].map((match) => `cloud.errors.${match[1]}`),
+);
+for (const key of relayCodes) if (!keys.has(key)) errors.push(`en: missing sentence for the relay code ${key}`);
+for (const key of keys)
+  if (key.startsWith('cloud.errors.') && !relayCodes.has(key)) errors.push(`en: ${key} is not a relay code`);
+const scopedKey = (value) => typeof value === 'string' && /^[A-Za-z]\w*(\.[\w-]+)+$/.test(value) && !!scopeOf(value);
 const placeholders = (value) =>
   [...value.matchAll(/\{\{\s*(\w+)\s*\}\}/g)]
     .map((m) => m[1])
@@ -45,19 +66,37 @@ for (const [lang, catalog] of Object.entries(catalogs)) {
 // The sources git knows or would add (ignored files left out), without needing ripgrep on the machine.
 const files = execFileSync(
   'git',
-  ['ls-files', '--cached', '--others', '--exclude-standard', 'apps/renderer/src', 'libs'],
+  ['ls-files', '--cached', '--others', '--exclude-standard', 'apps/renderer/src', 'apps/remote-client/src', 'libs'],
   { encoding: 'utf8' },
 )
   .trim()
   .split('\n')
   .filter(
     (file) =>
-      isAngularSource(file) && file.endsWith('.ts') && !/\.spec\.|generated|test-setup|shared\/i18n\//.test(file),
+      isAngularSource(file) &&
+      file.endsWith('.ts') &&
+      !/\.spec\.|generated|test-setup|shared\/i18n\//.test(file) &&
+      existsSync(file),
   );
-const attributes = new Set(['title', 'aria-label', 'placeholder', 'alt', 'pkTip', 'label', 'empty']);
+const attributes = new Set([
+  'title',
+  'aria-label',
+  'placeholder',
+  'alt',
+  'pkTip',
+  'label',
+  'empty',
+  'heading',
+  'text',
+  'description',
+  'fallback',
+]);
 const seenKeys = new Set();
 const requireKey = (key, file, params) => {
   seenKeys.add(key);
+  const scope = scopeOf(key);
+  if (scope && !scopes[scope].test(file))
+    errors.push(`${file}: ${key} is in the ${scope} catalog, which this app does not load`);
   if (!keys.has(key)) errors.push(`${file}: unknown translation key ${key}`);
   else if (params !== undefined) {
     const expected = [
@@ -85,7 +124,7 @@ function template(text, file) {
       for (const form of ['one', 'other'])
         requireKey(`common.counts.${node.args.at(-1).value}.${form}`, file, ['count']);
     }
-    if (kind === 'BindingPipe' && node.name === 'transloco' && typeof node.exp?.value === 'string')
+    if (kind === 'BindingPipe' && node.name === 'transloco' && typeof node.exp?.value === 'string') {
       requireKey(
         node.exp.value,
         file,
@@ -95,6 +134,9 @@ function template(text, file) {
             ? node.args[0].keys.map((key) => key.key)
             : undefined,
       );
+      seen.add(node.exp);
+    }
+    if (kind === 'LiteralPrimitive' && scopedKey(node.value)) requireKey(node.value, file);
     for (const [name, value] of Object.entries(node)) {
       if (name.endsWith('Span') || ['i18n', 'file'].includes(name)) continue;
       if (Array.isArray(value)) value.forEach((child) => walk(child, technical));
@@ -106,6 +148,7 @@ function template(text, file) {
 for (const file of files) {
   const source = readFileSync(file, 'utf8');
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const translated = new Set();
   function walk(node) {
     if (
       ts.isPropertyAssignment(node) &&
@@ -131,8 +174,10 @@ for (const file of files) {
       for (const form of ['one', 'other'])
         requireKey(`common.counts.${node.arguments.at(-1).text}.${form}`, file, ['count']);
     }
+    if (ts.isStringLiteralLike(node) && scopedKey(node.text) && !translated.has(node)) requireKey(node.text, file);
     if (ts.isCallExpression(node) && /(?:\.t|\btranslate)$/.test(node.expression.getText(sf))) {
-      if (ts.isStringLiteralLike(node.arguments[0] ?? sf))
+      if (ts.isStringLiteralLike(node.arguments[0] ?? sf)) {
+        translated.add(node.arguments[0]);
         requireKey(
           node.arguments[0].text,
           file,
@@ -145,6 +190,7 @@ for (const file of files) {
                 )
               : undefined,
         );
+      }
     }
     ts.forEachChild(node, walk);
   }
@@ -155,6 +201,6 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   console.log(
-    `i18n: ${keys.size} messages in English and German; keys, interpolations and template copy checked (${seenKeys.size} literal keys).`,
+    `i18n: ${keys.size} messages in English and German (${[...keys].filter(scopeOf).length} in scoped catalogs); keys, interpolations and template copy checked (${seenKeys.size} literal keys).`,
   );
 }

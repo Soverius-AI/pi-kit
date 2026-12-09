@@ -1,0 +1,39 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Team invitation email > keeps the English operator invitation as it was 1`] = `
+{
+  "html": "
+        <main style="font-family:system-ui,sans-serif;color:#20242a;max-width:38rem;margin:2rem auto">
+          <h1>Join Engineering &amp; &lt;Ops&gt; on pi-kit Cloud</h1>
+          <p>You’ve been invited to join Engineering &amp; &lt;Ops&gt; as an operator. Sign in with the email address that received this invitation.</p>
+          <p><a href="https://cloud.example.test/#invite=5Zb3mQx8T1rYc0Lw9KpVdUeHsJgAfNoRiBtCyEzXuM4">Review invitation</a></p>
+          <p>This link expires in seven days.</p>
+        </main>
+      ",
+  "subject": "Join Engineering & <Ops> on pi-kit Cloud",
+  "text": "You’ve been invited to join Engineering & <Ops> as an operator. Sign in with the email address that received this invitation.
+
+Review invitation: https://cloud.example.test/#invite=5Zb3mQx8T1rYc0Lw9KpVdUeHsJgAfNoRiBtCyEzXuM4
+
+This link expires in seven days.",
+}
+`;
+
+exports[`Team invitation email > keeps the English viewer invitation as it was 1`] = `
+{
+  "html": "
+        <main style="font-family:system-ui,sans-serif;color:#20242a;max-width:38rem;margin:2rem auto">
+          <h1>Join Engineering &amp; &lt;Ops&gt; on pi-kit Cloud</h1>
+          <p>You’ve been invited to join Engineering &amp; &lt;Ops&gt; as a viewer. Sign in with the email address that received this invitation.</p>
+          <p><a href="https://cloud.example.test/#invite=5Zb3mQx8T1rYc0Lw9KpVdUeHsJgAfNoRiBtCyEzXuM4">Review invitation</a></p>
+          <p>This link expires in seven days.</p>
+        </main>
+      ",
+  "subject": "Join Engineering & <Ops> on pi-kit Cloud",
+  "text": "You’ve been invited to join Engineering & <Ops> as a viewer. Sign in with the email address that received this invitation.
+
+Review invitation: https://cloud.example.test/#invite=5Zb3mQx8T1rYc0Lw9KpVdUeHsJgAfNoRiBtCyEzXuM4
+
+This link expires in seven days.",
+}
+`;

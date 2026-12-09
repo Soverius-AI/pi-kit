@@ -1,0 +1,144 @@
+@if (hardware(); as machine) {
+  <small class="muted">
+    {{
+      'cloud.workspace.localModels.download.hardware'
+        | transloco
+          : {
+              cpu: machine.cpu,
+              ram: (fit.size(machine.ramBytes) | number: '1.0-0' : locale()),
+              disk: (fit.size(machine.diskFreeBytes) | number: '1.0-0' : locale()),
+              acceleration: machine.acceleration.name,
+            }
+    }}
+  </small>
+}
+@if (unsupported()) {
+  <pk-notice tone="info" [text]="'cloud.workspace.localModels.unsupported.downloadConfig' | transloco" />
+  <div>
+    <button type="button" class="btn btn-sm" (click)="enginesRequested.emit()">
+      {{ 'cloud.workspace.localModels.download.openEngines' | transloco }}
+    </button>
+  </div>
+} @else if (selected(); as candidate) {
+  @let label = fit.label(candidate.estimate);
+  <section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.localModels.download.review' | transloco">
+    <div>
+      <button type="button" class="btn btn-sm btn-ghost" (click)="review(null)">
+        {{ 'cloud.workspace.localModels.download.back' | transloco }}
+      </button>
+    </div>
+    <dl class="facts">
+      <dt>{{ 'cloud.workspace.localModels.download.source' | transloco }}</dt>
+      <dd class="mono">{{ candidate.repository }} · {{ candidate.file }}</dd>
+      <dt>{{ 'cloud.workspace.localModels.download.sizeLabel' | transloco }}</dt>
+      <dd>
+        {{
+          'cloud.workspace.localModels.size'
+            | transloco: { size: (fit.size(candidate.bytes) | number: '1.1-1' : locale()) }
+        }}
+      </dd>
+      <dt>{{ 'cloud.workspace.localModels.download.memory' | transloco }}</dt>
+      <dd>
+        {{
+          'cloud.workspace.localModels.size'
+            | transloco: { size: (fit.size(candidate.estimate.memoryBytes) | number: '1.1-1' : locale()) }
+        }}
+        <span
+          class="badge badge-sm badge-soft"
+          [class.badge-success]="label.tone === 'success'"
+          [class.badge-warning]="label.tone === 'warning'"
+          [class.badge-error]="label.tone === 'error'"
+          >{{ label.key | transloco }}</span
+        >
+      </dd>
+      <dt>{{ 'cloud.workspace.localModels.download.license' | transloco }}</dt>
+      <dd>{{ candidate.license }}</dd>
+    </dl>
+    <p>{{ candidate.estimate.explanation }}</p>
+    @if (!candidate.estimate.fitsDisk) {
+      <pk-notice tone="error" [text]="'cloud.workspace.localModels.download.noDisk' | transloco" />
+    } @else if (!candidate.estimate.fitsMemory) {
+      <pk-notice tone="warning" [text]="'cloud.workspace.localModels.download.memoryAdvisory' | transloco" />
+    }
+    <a class="link" [href]="candidate.source" target="_blank" rel="noopener noreferrer">{{
+      'cloud.workspace.localModels.download.modelCard' | transloco
+    }}</a>
+    <label class="flex items-center gap-2">
+      <input type="checkbox" class="checkbox checkbox-sm" [checked]="reviewed()" (change)="checked($event)" />
+      {{ 'cloud.workspace.localModels.download.accept' | transloco }}
+    </label>
+    <div>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        [disabled]="!reviewed() || working() || !fit.canDownload(candidate.estimate)"
+        (click)="download(candidate)"
+      >
+        {{
+          'cloud.workspace.localModels.download.start'
+            | transloco: { size: (fit.size(candidate.bytes) | number: '1.1-1' : locale()) }
+        }}
+      </button>
+    </div>
+  </section>
+} @else {
+  <p>{{ 'cloud.workspace.localModels.download.help' | transloco }}</p>
+  <form class="flex flex-wrap items-end gap-2" (submit)="search($event)">
+    <label class="field-group flex-1 min-w-48">
+      {{ 'cloud.workspace.localModels.download.query' | transloco }}
+      <input
+        class="input"
+        name="query"
+        type="search"
+        maxlength="100"
+        autocomplete="off"
+        [placeholder]="'cloud.workspace.localModels.download.queryPlaceholder' | transloco"
+      />
+    </label>
+    <button type="submit" class="btn btn-sm btn-primary" [disabled]="working()">
+      {{ 'cloud.workspace.localModels.download.find' | transloco }}
+    </button>
+  </form>
+  @if (searching() && !catalog()) {
+    <p role="status">{{ 'cloud.workspace.localModels.download.searching' | transloco }}</p>
+  }
+  @if (catalog(); as found) {
+    @for (note of found.notes; track $index) {
+      <small class="muted">{{ note }}</small>
+    }
+    <ul class="manager-list" [attr.aria-label]="'cloud.workspace.localModels.download.results' | transloco">
+      @for (candidate of found.models; track candidate.id) {
+        @let label = fit.label(candidate.estimate);
+        <li class="manager-row">
+          <span class="manager-copy">
+            <strong class="mono">{{ candidate.file }}</strong>
+            <small>
+              {{ candidate.repository }} ·
+              {{
+                'cloud.workspace.localModels.size'
+                  | transloco: { size: (fit.size(candidate.bytes) | number: '1.1-1' : locale()) }
+              }}
+            </small>
+          </span>
+          <span
+            class="badge badge-sm badge-soft"
+            [class.badge-success]="label.tone === 'success'"
+            [class.badge-warning]="label.tone === 'warning'"
+            [class.badge-error]="label.tone === 'error'"
+            >{{ label.key | transloco }}</span
+          >
+          <button
+            type="button"
+            class="btn btn-sm"
+            [attr.aria-label]="'cloud.workspace.localModels.download.reviewNamed' | transloco: { file: candidate.file }"
+            (click)="review(candidate)"
+          >
+            {{ 'cloud.workspace.localModels.download.reviewFile' | transloco }}
+          </button>
+        </li>
+      } @empty {
+        <li class="manager-row muted">{{ 'cloud.workspace.localModels.download.none' | transloco }}</li>
+      }
+    </ul>
+  }
+}

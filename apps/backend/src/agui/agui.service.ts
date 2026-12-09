@@ -39,6 +39,7 @@ export class AguiService {
   ) {
     this.agent = new PiAgent(sessions, {
       defaultCwd: config.defaultCwd,
+      admitRun: (threadId) => sessions.admitRun(threadId),
       threads,
       carry: new Map(),
       relayMcp: (threadId, request, signal) => mcp.relay(threadId, request, signal),

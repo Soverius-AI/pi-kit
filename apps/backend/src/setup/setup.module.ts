@@ -11,5 +11,6 @@ import { LocalRuntimeModule } from './local-runtime.module';
   imports: [DbModule, PiModule, LocalRuntimeModule],
   controllers: [SetupController, LiteLlmController],
   providers: [SetupService],
+  exports: [SetupService, LocalRuntimeModule],
 })
 export class SetupModule {}

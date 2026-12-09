@@ -1,0 +1,131 @@
+<section [attr.aria-label]="'cloud.access.tour.heading' | transloco">
+  <div #track class="tour-track" (scroll)="readPage()">
+    @for (stop of stops; track stop.title; let index = $index) {
+      <div class="tour-slide" [attr.aria-hidden]="active() !== index">
+        <div class="tour-figure" aria-hidden="true">
+          @switch (stop.scene) {
+            @case ('connect') {
+              <div class="scene">
+                <div class="mock-panel mock-window">
+                  <div class="mock-titlebar">
+                    <i></i><i></i><i></i><span>{{ 'cloud.common.settings' | transloco }}</span>
+                  </div>
+                  <div class="mock-nav">
+                    <span>{{ 'cloud.access.tour.sample.general' | transloco }}</span>
+                    <span>{{ 'cloud.access.tour.sample.models' | transloco }}</span>
+                    <span class="is-active">{{ 'cloud.access.tour.sample.remoteAccess' | transloco }}</span>
+                  </div>
+                  <div class="mock-pane">
+                    <span class="mock-label">{{ 'cloud.access.tour.sample.pairingLink' | transloco }}</span>
+                    <span class="mock-field">{{ 'cloud.access.tour.sample.address' | transloco }}</span>
+                    <span class="mock-button"
+                      ><pk-icon name="files" /> {{ 'cloud.access.tour.sample.copyLink' | transloco }}</span
+                    >
+                  </div>
+                </div>
+                <div class="mock-panel mock-phone">
+                  <span class="mock-title"
+                    ><img src="brand/mark-gold.svg" alt="" /> {{ 'cloud.common.remoteApp' | transloco }}</span
+                  >
+                  <span class="mock-label">{{ 'cloud.access.direct.address' | transloco }}</span>
+                  <span class="mock-field">{{ 'cloud.access.tour.sample.address' | transloco }}</span>
+                  <span class="mock-button">{{ 'cloud.access.direct.openWorkbench' | transloco }}</span>
+                </div>
+              </div>
+            }
+            @case ('team') {
+              <div class="scene">
+                <span class="mock-panel mock-signin"
+                  ><pk-icon name="globe" /> {{ 'cloud.common.signIn' | transloco }}</span
+                >
+                <div class="mock-panel mock-scan">
+                  <div class="mock-qr"><i></i><i></i><i></i></div>
+                </div>
+                <pk-icon class="mock-flow" name="arrow-right" />
+                <div class="mock-panel mock-team">
+                  <div class="mock-team-head">
+                    <b>{{ 'cloud.access.tour.sample.initials' | transloco }}</b>
+                    <span class="mock-lines"
+                      ><strong>{{ 'cloud.access.tour.sample.team' | transloco }}</strong
+                      ><small>{{ 'cloud.access.tour.sample.computers' | transloco }}</small></span
+                    >
+                  </div>
+                  <div class="mock-row">
+                    <i class="is-online"></i>{{ 'cloud.access.tour.sample.computerA' | transloco }}
+                  </div>
+                  <div class="mock-row">
+                    <i class="is-online"></i>{{ 'cloud.access.tour.sample.computerB' | transloco }}
+                  </div>
+                  <div class="mock-row"><i></i>{{ 'cloud.access.tour.sample.computerC' | transloco }}</div>
+                </div>
+              </div>
+            }
+            @case ('session') {
+              <div class="scene">
+                <div class="mock-panel mock-list">
+                  <span class="mock-title">{{ 'cloud.common.sessions' | transloco }}</span>
+                  <div class="mock-row is-active">
+                    <i class="is-online"></i>
+                    <span class="mock-lines"
+                      ><strong>{{ 'cloud.access.tour.sample.sessionA' | transloco }}</strong
+                      ><small>{{ 'cloud.access.tour.sample.sessionAMeta' | transloco }}</small></span
+                    >
+                  </div>
+                  <div class="mock-row">
+                    <i></i>
+                    <span class="mock-lines"
+                      ><strong>{{ 'cloud.access.tour.sample.sessionB' | transloco }}</strong
+                      ><small>{{ 'cloud.access.tour.sample.sessionBMeta' | transloco }}</small></span
+                    >
+                  </div>
+                  <div class="mock-row">
+                    <i></i>
+                    <span class="mock-lines"
+                      ><strong>{{ 'cloud.access.tour.sample.sessionC' | transloco }}</strong
+                      ><small>{{ 'cloud.access.tour.sample.sessionCMeta' | transloco }}</small></span
+                    >
+                  </div>
+                </div>
+                <div class="mock-panel mock-chat">
+                  <span class="mock-title"
+                    ><pk-icon name="chevron-left" /> {{ 'cloud.access.tour.sample.sessionA' | transloco }}</span
+                  >
+                  <span class="mock-bubble">
+                    <span class="mock-thumb"><pk-icon name="file-image" /></span>
+                    {{ 'cloud.access.tour.sample.question' | transloco }}
+                  </span>
+                  <span class="mock-composer">
+                    <pk-icon name="file-image" />
+                    <span>{{ 'cloud.workspace.composer.label' | transloco }}</span>
+                    <b><pk-icon name="arrow-up" /></b>
+                  </span>
+                </div>
+              </div>
+            }
+          }
+        </div>
+        <h2>{{ stop.title | transloco }}</h2>
+        <p>{{ stop.description | transloco }}</p>
+      </div>
+    }
+  </div>
+  <div class="tour-controls">
+    <div class="tour-pages" role="group" [attr.aria-label]="'cloud.access.tour.pages' | transloco">
+      @for (stop of stops; track stop.title; let index = $index) {
+        <button
+          type="button"
+          class="tour-page"
+          [attr.aria-label]="stop.title | transloco"
+          [attr.aria-current]="active() === index ? 'step' : null"
+          (click)="go(index)"
+        ></button>
+      }
+    </div>
+    <button type="button" class="btn btn-ghost tour-next" (click)="advance()">
+      {{ (active() === stops.length - 1 ? 'cloud.common.done' : 'cloud.common.next') | transloco }}
+      @if (active() !== stops.length - 1) {
+        <pk-icon name="chevron-right" [size]="16" />
+      }
+    </button>
+  </div>
+</section>

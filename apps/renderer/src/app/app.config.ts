@@ -2,7 +2,7 @@ import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@
 import { OpenRoomStore, ROOM_DIALOG, ROOM_LEAD_CONTROLS, ROOM_MCP_APP, ROOM_PROSE } from '@pi-kit/rooms/api';
 import { provideCopilotKit, ɵCOPILOTKIT_INSPECTOR_DEVELOPMENT_MODE } from '@copilotkit/angular';
 import { provideMCPApps } from '@copilotkit/angular/mcp-apps';
-import { BACKEND_CONNECTION, ENTRY_CONNECTION, type BackendConnection } from '@pi-kit/api';
+import { BACKEND_CONNECTION, ENTRY_CONNECTION, cloudWorkbenchHost, type BackendConnection } from '@pi-kit/api';
 import {
   ChatConnectors,
   ChatTree,
@@ -101,18 +101,27 @@ export function buildAppConfig(
       // The transcript and the composer components, for the Agents panel's view of a background agent.
       { provide: TRANSCRIPT_VIEW, useValue: Transcript },
       { provide: AGENT_INPUT_VIEW, useValue: AgentInputContainer },
-      // The page of a thread that has no message belongs to the threads domain and is a lazy chunk; the chat page asks for it when a new thread opens.
-      {
-        provide: EMPTY_THREAD_PAGE,
-        useValue: () => import('@pi-kit/threads/feature-new-thread').then((m) => m.NewThreadPage),
-      },
+      // Cloud creates the thread in an approved project before opening chat. The placement controls are for threads the host still needs to place.
+      ...(cloudWorkbenchHost()
+        ? []
+        : [
+            {
+              provide: EMPTY_THREAD_PAGE,
+              useValue: () => import('@pi-kit/threads/feature-new-thread').then((m) => m.NewThreadPage),
+            },
+            {
+              provide: NEW_THREAD_COMPOSER,
+              useValue: () =>
+                import('@pi-kit/threads/feature-new-thread').then((m) => ({ row: m.WhereRow, hint: m.WhereHint })),
+            },
+          ]),
       {
         provide: ROOM_LEAD_CONTROLS,
         useValue: () => Promise.resolve(ThreadModelPicker),
       },
       {
         provide: ROOM_PROSE,
-        useValue: () => import('@pi-kit/chat/ui').then((m) => m.Prose),
+        useValue: () => import('@pi-kit/markdown').then((m) => m.Prose),
       },
       {
         provide: ROOM_DIALOG,
@@ -128,11 +137,6 @@ export function buildAppConfig(
       {
         provide: ROOM_MCP_APP,
         useValue: () => Promise.resolve(PkRoomMcpApp),
-      },
-      {
-        provide: NEW_THREAD_COMPOSER,
-        useValue: () =>
-          import('@pi-kit/threads/feature-new-thread').then((m) => ({ row: m.WhereRow, hint: m.WhereHint })),
       },
       MobileDevicesArtifactView.provider(),
     ],

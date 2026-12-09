@@ -2,7 +2,6 @@ import { english, german } from '@pi-kit/i18n/testing';
 import { idleState, thread } from '@pi-kit/testing';
 import type { ThreadSuggestion } from '@pi-kit/protocol';
 import {
-  TILE_HUES,
   answerChips,
   collapsedTags,
   gaugeBesideStatus,
@@ -10,46 +9,12 @@ import {
   needsYou,
   statusLine,
   summaryLine,
-  tileHue,
-  tileLetter,
   TileLetters,
 } from './sidebar';
 
 const answer = (target: string, text: string, id = 1): ThreadSuggestion => ({ id, kind: 'answer', target, text });
 
-describe('tileHue and tileLetter', () => {
-  it('gives a project the same colour every time, from the theme’s own hues, whatever the case or the spaces', () => {
-    expect(tileHue('pi-kit')).toBe(tileHue('pi-kit'));
-    expect(tileHue('  Pi-Kit ')).toBe(tileHue('pi-kit'));
-    for (const name of ['pi-kit', 'reporting-api', 'notes', 'docs', 'Älgen', 'x', ''])
-      expect(TILE_HUES).toContain(tileHue(name));
-  });
-
-  it('spreads names over the hues (not all the same colour)', () => {
-    const names = ['pi-kit', 'reporting-api', 'notes', 'website', 'infra', 'mobile', 'docs', 'billing', 'search', 'ml'];
-    expect(new Set(names.map(tileHue)).size).toBeGreaterThanOrEqual(3);
-  });
-
-  it('is pinned for a few names, so a change of the hash is a deliberate one', () => {
-    expect(['pi-kit', 'reporting-api', 'notes', 'website', 'mobile'].map(tileHue)).toEqual([
-      'success',
-      'primary',
-      'secondary',
-      'neutral',
-      'info',
-    ]);
-  });
-
-  it('the letters are the initials of the first two words, or the first two characters of one word', () => {
-    expect(tileLetter('pi-kit')).toBe('PK');
-    expect(tileLetter('pi-ki-soverius')).toBe('PK');
-    expect(tileLetter('  -reporting')).toBe('Re');
-    expect(tileLetter('3d-models')).toBe('3M');
-    expect(tileLetter('émile')).toBe('Ém');
-    expect(tileLetter('a')).toBe('A');
-    expect(tileLetter('---')).toBe('•');
-  });
-
+describe('TileLetters', () => {
   it('tells projects that share their letters apart, and leaves the others alone', () => {
     expect(Object.fromEntries(TileLetters.distinct(['pi-ki-soverius', 'pi-kit-site', 'pi-kit', 'deck']))).toEqual({
       'pi-kit': 'PK',

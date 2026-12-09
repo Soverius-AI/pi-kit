@@ -1,7 +1,17 @@
 import 'reflect-metadata';
-import { BadRequestException, Controller, Get, HttpException, Logger, Post, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpException,
+  Logger,
+  Post,
+  Res,
+} from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ProblemSchema } from '@pi-kit/protocol';
 import { Test } from '@nestjs/testing';
 import type { Response } from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +33,16 @@ class FailingController {
   @Get('expected')
   expected(): never {
     throw new BadRequestException('Expected validation failure');
+  }
+
+  @Get('coded')
+  coded(): never {
+    throw new ForbiddenException({
+      statusCode: 403,
+      message: 'Refused for a reason a program can read.',
+      error: 'Forbidden',
+      code: 'example.refused',
+    });
   }
 
   @Get('unavailable')
@@ -110,6 +130,21 @@ describe('global backend exception diagnostics', () => {
     const response = await fetch(`${url}/api/diagnostics/expected`);
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ message: 'Expected validation failure', statusCode: 400 });
+    expect(records()).toEqual([]);
+  });
+
+  it('answers a coded refusal with its code next to the usual status, sentence and status text', async () => {
+    const { url, records } = await start();
+    const response = await fetch(`${url}/api/diagnostics/coded`);
+    expect(response.status).toBe(403);
+    const body: unknown = await response.json();
+    expect(body).toEqual({
+      statusCode: 403,
+      message: 'Refused for a reason a program can read.',
+      error: 'Forbidden',
+      code: 'example.refused',
+    });
+    expect(ProblemSchema.parse(body)).toEqual(body);
     expect(records()).toEqual([]);
   });
 

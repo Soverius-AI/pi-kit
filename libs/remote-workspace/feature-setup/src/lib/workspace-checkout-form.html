@@ -1,0 +1,127 @@
+@if (error()) {
+  <pk-notice tone="error" [text]="error() | cloudText" />
+}
+@if (completedProject()) {
+  <p role="status">
+    {{
+      (progress()?.state === 'ready' ? 'cloud.workspace.checkout.cloned' : 'cloud.workspace.checkout.ready')
+        | transloco: { project: completedProject() }
+    }}
+  </p>
+  @if (!embedded()) {
+    <div class="dialog-actions">
+      <button class="btn" type="button" (click)="closed.emit()">{{ 'cloud.common.done' | transloco }}</button>
+      <button
+        class="btn btn-primary"
+        type="button"
+        [disabled]="!readyProjects().includes(completedProject())"
+        (click)="startSession.emit(completedProject())"
+      >
+        {{ 'cloud.workspace.sessions.new' | transloco }}
+      </button>
+    </div>
+  }
+} @else if (progress()?.state === 'cloning') {
+  <p role="status">{{ 'cloud.workspace.checkout.cloning' | transloco: { computer: hostName() } }}</p>
+  @if (!embedded()) {
+    <div class="dialog-actions">
+      <button class="btn" type="button" (click)="closed.emit()">{{ 'cloud.common.close' | transloco }}</button>
+    </div>
+  }
+} @else if (addProject() && !addedProject()) {
+  <form class="dialog-fields" (submit)="registerProject($event)">
+    <label class="field-group">
+      {{ 'cloud.workspace.checkout.projectName' | transloco }}
+      <input
+        class="input"
+        name="name"
+        [placeholder]="'cloud.workspace.checkout.projectPlaceholder' | transloco"
+        maxlength="80"
+        spellcheck="false"
+        required
+      />
+    </label>
+    @if (canCreateEmpty()) {
+      <label class="field-group">
+        {{ 'cloud.workspace.checkout.startWith' | transloco }}
+        <select class="select" name="source">
+          <option value="empty" [selected]="source() === 'empty'">
+            {{ 'cloud.workspace.checkout.empty' | transloco }}
+          </option>
+          <option value="repository" [selected]="source() === 'repository'">
+            {{ 'cloud.workspace.checkout.fromGithub' | transloco }}
+          </option>
+        </select>
+      </label>
+    }
+    <div class="dialog-actions">
+      <button class="btn" type="button" [disabled]="submitting()" (click)="closed.emit()">
+        {{ 'cloud.common.cancel' | transloco }}
+      </button>
+      <button class="btn btn-primary" type="submit" [disabled]="submitting()">
+        {{ 'cloud.workspace.checkout.addProject' | transloco }}
+      </button>
+    </div>
+  </form>
+} @else {
+  <form class="dialog-fields" (submit)="clone($event)">
+    <div class="field-group">
+      <label for="checkout-project">{{ 'cloud.common.project' | transloco }}</label>
+      @if (addedProject(); as project) {
+        <input id="checkout-project" class="input" name="project" [value]="project" readonly />
+      } @else {
+        <select id="checkout-project" class="select" name="project" required>
+          @for (project of projects(); track project) {
+            <option [value]="project">{{ project }}</option>
+          }
+        </select>
+      }
+    </div>
+    <label class="field-group">
+      {{ 'cloud.common.githubRepository' | transloco }}
+      <input
+        class="input"
+        name="repository"
+        [placeholder]="'cloud.common.repositoryPlaceholder' | transloco"
+        required
+        maxlength="220"
+        spellcheck="false"
+      />
+    </label>
+    <label class="field-group">
+      {{ 'cloud.workspace.checkout.token' | transloco }}
+      <input
+        class="input"
+        name="token"
+        type="password"
+        maxlength="261"
+        autocomplete="off"
+        spellcheck="false"
+        [disabled]="useSavedToken()"
+      />
+      <span>{{ 'cloud.workspace.checkout.tokenHelp' | transloco }}</span>
+    </label>
+    <label class="flex items-center gap-2">
+      <input
+        class="checkbox checkbox-sm"
+        type="checkbox"
+        name="saved-token"
+        [checked]="useSavedToken()"
+        (change)="selectSavedToken($event)"
+      />
+      {{ 'cloud.workspace.checkout.useSaved' | transloco }}
+    </label>
+    <div class="dialog-actions">
+      <button class="btn" type="button" [disabled]="submitting()" (click)="closed.emit()">
+        {{ 'cloud.common.cancel' | transloco }}
+      </button>
+      <button
+        class="btn btn-primary"
+        type="submit"
+        [disabled]="submitting() || (addedProject() ? !projects().includes(addedProject()) : !projects().length)"
+      >
+        {{ 'cloud.workspace.checkout.clone' | transloco }}
+      </button>
+    </div>
+  </form>
+}

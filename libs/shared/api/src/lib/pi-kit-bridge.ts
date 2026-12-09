@@ -68,6 +68,11 @@ export interface PiKitBridge {
   setBrowserLocalCertificates?(enabled: boolean): Promise<void>;
   /** Read-only Tailscale discovery. Does not connect the VPN or publish anything. */
   getRemoteAccessStatus?(): Promise<RemoteAccessStatus>;
+  /** Opens the hosted team workspace in a separate session without the local app bridge. */
+  openCloudWorkspace?(origin: string): Promise<void>;
+  getCloudLink?(): Promise<{ origin: string; id: string } | null>;
+  connectCloudLink?(setup: { origin: string; code: string }): Promise<void>;
+  disconnectCloudLink?(): Promise<void>;
   /** Open only the app-owned Tailscale application/settings/validated approval page. */
   openRemoteAccessSetup?(action: RemoteAccessSetupAction): Promise<void>;
   /** Explicitly publish the authenticated phone gateway. */

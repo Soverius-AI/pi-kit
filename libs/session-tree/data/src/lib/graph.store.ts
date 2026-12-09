@@ -1,3 +1,4 @@
+import { latestBranchEntry, siblingTurns } from '@pi-kit/protocol';
 import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { computed, effect, inject, untracked } from '@angular/core';
@@ -206,21 +207,7 @@ export const GraphStore = signalStore(
        * Branch navigation on user messages: for every turn row, the turns that continue from the same row (its siblings,
        * oldest first) and its place among them. The user message id of a transcript is the pi entry id of the turn row.
        */
-      branches: computed(() => {
-        const rows = tree()?.rows ?? [];
-        const byParent = new Map<string, TreeRow[]>();
-        for (const row of rows) {
-          if (row.kind !== 'turn' || row.parentId === null) continue;
-          byParent.set(row.parentId, [...(byParent.get(row.parentId) ?? []), row]);
-        }
-        const out = new Map<string, { index: number; count: number; siblings: TreeRow[] }>();
-        for (const siblings of byParent.values()) {
-          if (siblings.length < 2) continue;
-          const ordered = [...siblings].sort((a, b) => (a.timestamp ?? '').localeCompare(b.timestamp ?? ''));
-          ordered.forEach((row, index) => out.set(row.id, { index, count: ordered.length, siblings: ordered }));
-        }
-        return out;
-      }),
+      branches: computed(() => siblingTurns(tree()?.rows ?? [])),
     };
   }),
   withMethods((store) => {
@@ -439,14 +426,7 @@ export const GraphStore = signalStore(
         const target = branch?.siblings[index];
         if (!branch || !target || index === branch.index) return;
         const rows = store.tree()?.rows ?? [];
-        let end: TreeRow = target;
-        for (;;) {
-          const children = rows.filter((r) => r.parentId === end.id && r.kind !== 'ghost');
-          if (children.length === 0) break;
-          end = [...children].sort((a, b) =>
-            (b.time ?? b.timestamp ?? '').localeCompare(a.time ?? a.timestamp ?? ''),
-          )[0];
-        }
+        const end = latestBranchEntry(rows, target);
         if (!end.endId) return;
         await move(end.endId, translate('session-tree.graphStore.movingToTurn', { value1: target.number }));
       },

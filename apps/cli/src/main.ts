@@ -5,6 +5,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { parse as parseYaml } from 'yaml';
+import { runRunner } from '@pi-kit/runner-agent';
 import {
   appFolders,
   type CliContext,
@@ -444,6 +445,23 @@ if (args[0] === FINISH_UPDATE_FLAG) {
     putOnPath,
   };
   const run = async (): Promise<number> => {
+    if (args[0] === 'runner') {
+      const image = ownAppImage(__dirname);
+      await runRunner(args.slice(1), {
+        backend: packaged ? join(__dirname, 'main.js') : join(__dirname, '..', 'backend', 'main.js'),
+        command: image
+          ? [
+              image,
+              '-e',
+              `require(require('path').join(process.execPath, '..', 'resources', 'backend', 'pi-kit.cjs'))`,
+              '--',
+              '--no-sandbox',
+              'runner',
+            ]
+          : [process.execPath, __filename, 'runner'],
+      });
+      return 0;
+    }
     if (args[0] === 'update' || args[0] === FINISH_DESKTOP_UPDATE_FLAG) {
       context.desktopUpdate = desktopUpdateInstall();
       context.startDesktopFinisher = startDesktopFinisher;

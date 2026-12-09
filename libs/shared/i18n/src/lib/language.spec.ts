@@ -4,7 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideTransloco } from '@jsverse/transloco';
 import en from './translations/en.json';
 import de from './translations/de.json';
-import { Language, LanguageLoader, readLanguagePreference } from './language';
+import cloudEn from './translations/cloud/en.json';
+import cloudDe from './translations/cloud/de.json';
+import { english, german } from '../testing';
+import { LANGUAGE_SCOPES, Language, LanguageLoader, readLanguagePreference } from './language';
 
 describe('Language', () => {
   let http: HttpTestingController;
@@ -94,6 +97,10 @@ describe('Language', () => {
     expect(language.t('settings.language.heading')).toBe('Sprache');
   });
 
+  it('refuses a scope the app does not provide', () => {
+    expect(() => TestBed.inject(LanguageLoader).getTranslation('cloud/en')).toThrow('Unsupported language: cloud/en');
+  });
+
   it.each([null, '{broken', '{}', '{"language":"fr"}', '{"language":null}'])(
     'falls back to English for an absent or invalid cached preference: %s',
     (value) => {
@@ -101,4 +108,62 @@ describe('Language', () => {
       expect(readLanguagePreference()).toBe('en');
     },
   );
+});
+
+describe('Language with the Cloud scope', () => {
+  let http: HttpTestingController;
+  let language: Language;
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: LANGUAGE_SCOPES, useValue: ['cloud'] },
+        provideTransloco({
+          config: { availableLangs: ['en', 'de'], defaultLang: 'en', reRenderOnLangChange: true, failedRetries: 0 },
+          loader: LanguageLoader,
+        }),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    language = TestBed.inject(Language);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+    document.documentElement.lang = 'en';
+  });
+
+  it('loads the Cloud catalog beside the main one before the first render', async () => {
+    const initialized = language.initialize('de');
+    http.expectOne('./i18n/en.json').flush(en);
+    http.expectOne('./i18n/cloud/en.json').flush(cloudEn);
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('./i18n/de.json').flush(de);
+    http.expectOne('./i18n/cloud/de.json').flush(cloudDe);
+    await initialized;
+    expect(language.code()).toBe('de');
+    expect(language.t('cloud.common.close')).toBe('Schließen');
+    expect(language.t('cloud.teams.join.heading', { team: 'Atlas' })).toBe('Atlas beitreten');
+    expect(language.t('settings.language.heading')).toBe('Sprache');
+  });
+
+  it('keeps the current interface when the Cloud catalog of a language fails to load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failed = language.activate('de');
+    http.expectOne('./i18n/de.json').flush(de);
+    http.expectOne('./i18n/cloud/de.json').flush('offline', { status: 503, statusText: 'Unavailable' });
+    expect(await failed).toBe(false);
+    expect(language.code()).toBe('en');
+    expect(language.error()).toBe(true);
+  });
+
+  it('gives specs the Cloud catalog through the testing translators', () => {
+    expect(english('cloud.common.cost.lessThan', { amount: '$0.0001' })).toBe('Less than $0.0001');
+    expect(german('cloud.common.close')).toBe('Schließen');
+    expect(english('settings.language.name')).toBe('Interface language');
+  });
 });

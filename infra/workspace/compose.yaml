@@ -1,0 +1,31 @@
+services:
+  workspace:
+    image: ${PI_KIT_WORKSPACE_IMAGE:-pikit-workspace:local}
+    container_name: ${COMPOSE_PROJECT_NAME}-workspace
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      PI_KIT_REMOTE_URL: ${PI_KIT_REMOTE_URL:?Set the pi-kit Cloud HTTPS URL}
+      PI_KIT_REMOTE_HOST_ID: ${PI_KIT_REMOTE_HOST_ID:?Set the enrolled remote ID}
+      PI_KIT_WORKSPACE_CONTROL: ${PI_KIT_WORKSPACE_CONTROL:-0}
+      PI_KIT_WORKSPACE_PROJECTS: ${PI_KIT_WORKSPACE_PROJECTS:-project}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    secrets:
+      - connector_key
+    volumes:
+      - profile:/var/lib/pi-kit
+    tmpfs:
+      - /run/pi-kit:uid=1000,gid=1000,mode=0700
+    healthcheck:
+      test: ['CMD', 'pi-kit-workspace', 'health']
+      interval: 5s
+      timeout: 4s
+      retries: 5
+
+secrets:
+  connector_key:
+    file: ${PI_KIT_REMOTE_CONNECTOR_KEY_FILE:?Set the path to the connector key file}
+
+volumes:
+  profile:

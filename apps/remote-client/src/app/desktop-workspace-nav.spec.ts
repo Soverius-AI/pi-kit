@@ -1,0 +1,149 @@
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { CloudPlatform, WebCloudPlatform } from '@pi-kit/remote-platform';
+import type { RemoteCloud } from '@pi-kit/remote-protocol';
+import { DesktopWorkspaceNav } from './desktop-workspace-nav';
+
+describe('DesktopWorkspaceNav', () => {
+  const account: RemoteCloud = {
+    subject: 'alice',
+    personal: false,
+    canCreateTeam: true,
+    teams: [
+      { id: '11111111-1111-4111-8111-111111111111', name: 'Studio', role: 'owner' },
+      { id: '22222222-2222-4222-8222-222222222222', name: 'Lab', role: 'viewer' },
+    ],
+    remotes: [],
+  };
+  let fixture: ComponentFixture<DesktopWorkspaceNav>;
+  let element: HTMLElement;
+
+  const show = async (collapsed: boolean, page: 'activity' | 'fleet' | 'workspace' | 'settings' = 'fleet') => {
+    fixture.componentRef.setInput('account', account);
+    fixture.componentRef.setInput('selectedTeam', account.teams[0].id);
+    fixture.componentRef.setInput('page', page);
+    fixture.componentRef.setInput('hasTeam', true);
+    fixture.componentRef.setInput('securityUrl', 'https://id.example.com/account');
+    fixture.componentRef.setInput('collapsed', collapsed);
+    await fixture.whenStable();
+  };
+  const named = (name: string): HTMLElement | undefined =>
+    [...element.querySelectorAll<HTMLElement>('aside :is(button, a)')].find(
+      (control) => (control.getAttribute('aria-label') ?? control.textContent?.trim()) === name,
+    );
+  const destinations = [
+    'Sessions',
+    'Fleet',
+    'Workspace',
+    'Team settings',
+    'Account security',
+    'Create team',
+    'Sign out',
+  ];
+
+  beforeEach(() => {
+    localStorage.clear();
+    Object.assign(HTMLDialogElement.prototype, {
+      showModal(this: HTMLDialogElement): void {
+        this.setAttribute('open', '');
+      },
+      close(this: HTMLDialogElement): void {
+        this.removeAttribute('open');
+      },
+    });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useClass: WebCloudPlatform }] });
+    fixture = TestBed.createComponent(DesktopWorkspaceNav);
+    element = fixture.nativeElement;
+  });
+
+  it('shows every destination with its text, the team picker and the language while expanded', async () => {
+    await show(false);
+
+    expect(element.querySelector('aside')?.classList.contains('collapsed')).toBe(false);
+    for (const name of destinations) expect(named(name)?.textContent?.trim()).toBe(name);
+    expect(element.querySelectorAll('aside [title]')).toHaveLength(0);
+    expect(named('Fleet')?.getAttribute('aria-current')).toBe('page');
+    expect(named('Workspace')?.getAttribute('aria-current')).toBeNull();
+    expect(element.querySelector('aside select[aria-label="Workspace team"]')).not.toBeNull();
+    expect(element.querySelector('aside pk-language-switch')).not.toBeNull();
+    expect(element.querySelector('aside')?.textContent).toContain('pi-kit Cloud');
+    expect(named('Team and language')).toBeUndefined();
+  });
+
+  it('keeps every destination as a named icon in the collapsed rail and marks the current page', async () => {
+    await show(true, 'settings');
+
+    expect(element.querySelector('aside')?.classList.contains('collapsed')).toBe(true);
+    for (const name of destinations) {
+      const control = named(name);
+      expect(control?.getAttribute('title')).toBe(name);
+      expect(control?.textContent?.trim()).toBe('');
+      expect(control?.querySelector('pk-icon')).not.toBeNull();
+    }
+    expect(named('Team settings')?.getAttribute('aria-current')).toBe('page');
+    expect(named('Fleet')?.getAttribute('aria-current')).toBeNull();
+    expect(named('Account security')?.getAttribute('href')).toBe('https://id.example.com/account');
+    expect(element.querySelector('aside select')).toBeNull();
+    expect(element.querySelector('aside pk-language-switch')).toBeNull();
+    expect(named('Team and language')?.textContent?.trim()).toBe('S');
+  });
+
+  it('tells which destination was chosen from the collapsed rail', async () => {
+    await show(true);
+    const pages: string[] = [];
+    const created = vi.fn();
+    const signedOut = vi.fn();
+    fixture.componentInstance.pageSelected.subscribe((page) => pages.push(page));
+    fixture.componentInstance.createTeam.subscribe(created);
+    fixture.componentInstance.signOut.subscribe(signedOut);
+
+    for (const name of ['Sessions', 'Fleet', 'Workspace', 'Team settings', 'Create team', 'Sign out'])
+      named(name)?.click();
+
+    expect(pages).toEqual(['activity', 'fleet', 'workspace', 'settings']);
+    expect(created).toHaveBeenCalledTimes(1);
+    expect(signedOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the team picker and the language from the collapsed rail and closes after a team is chosen', async () => {
+    await show(true);
+    const teams: string[] = [];
+    fixture.componentInstance.teamSelected.subscribe((team) => teams.push(team));
+    expect(element.querySelector('dialog')).toBeNull();
+
+    named('Team and language')?.click();
+    await fixture.whenStable();
+    const dialog = element.querySelector('dialog');
+    expect(dialog?.textContent).toContain('Team and language');
+    expect(dialog?.querySelector('pk-language-switch')).not.toBeNull();
+    const picker = dialog?.querySelector<HTMLSelectElement>('select[aria-label="Workspace team"]');
+    expect([...(picker?.options ?? [])].map((option) => option.textContent?.trim())).toEqual([
+      'Select a team',
+      'Studio',
+      'Lab',
+    ]);
+
+    picker!.value = account.teams[1].id;
+    picker!.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    expect(teams).toEqual([account.teams[1].id]);
+    expect(element.querySelector('dialog')).toBeNull();
+  });
+
+  it('offers the language alone in the rail of a paired device without teams', async () => {
+    fixture.componentRef.setInput('account', null);
+    fixture.componentRef.setInput('page', 'workspace');
+    fixture.componentRef.setInput('paired', true);
+    fixture.componentRef.setInput('collapsed', true);
+    await fixture.whenStable();
+
+    expect(named('Workspace')?.getAttribute('aria-current')).toBe('page');
+    expect(named('Fleet')).toBeUndefined();
+    expect(named('Unpair device')?.getAttribute('title')).toBe('Unpair device');
+    named('Team and language')?.click();
+    await fixture.whenStable();
+    expect(element.querySelector('dialog pk-language-switch')).not.toBeNull();
+    expect(element.querySelector('dialog select[aria-label="Workspace team"]')).toBeNull();
+  });
+});

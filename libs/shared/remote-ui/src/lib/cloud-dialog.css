@@ -1,0 +1,237 @@
+.cloud-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(32rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem - var(--pk-safe-top) - var(--pk-safe-bottom));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--color-base-content);
+  box-shadow: var(--pk-shadow);
+}
+.cloud-dialog-wide {
+  width: min(44rem, calc(100% - 2rem));
+}
+.cloud-dialog::backdrop {
+  background: rgb(12 17 26 / 54%);
+}
+.cloud-dialog-layout {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.cloud-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.35rem;
+  border-bottom: 1px solid var(--pk-hair);
+  overflow-wrap: anywhere;
+}
+.cloud-dialog-header p {
+  margin-top: 0.3rem;
+}
+.cloud-dialog-header h2:focus {
+  outline: none;
+}
+.cloud-dialog-body {
+  display: grid;
+  gap: 0.8rem;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem 1.35rem;
+}
+.cloud-dialog-content {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.cloud-dialog .dialog-fields {
+  display: grid;
+  gap: 1rem;
+}
+.cloud-dialog .dialog-copy {
+  display: grid;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.cloud-dialog .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--pk-hair);
+}
+.cloud-dialog-content:only-child > .dialog-actions:only-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.cloud-dialog :is(.input, .select, .textarea) {
+  max-width: 100%;
+}
+.cloud-dialog:has(.cloud-confirm) {
+  width: min(35rem, calc(100% - 2rem));
+}
+.cloud-dialog:has(.cloud-confirm) .cloud-dialog-header {
+  padding: 1rem 1.25rem;
+}
+.cloud-dialog:has(.cloud-confirm) .cloud-dialog-header h2 {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+}
+.cloud-dialog:has(.cloud-confirm) .cloud-dialog-body {
+  padding: 0;
+}
+.cloud-confirm {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem 1.25rem 1rem;
+}
+.cloud-confirm .cloud-confirm-body,
+.cloud-confirm .cloud-confirm-problem {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.cloud-confirm .cloud-confirm-body {
+  color: var(--color-base-content);
+}
+.cloud-confirm .cloud-confirm-problem {
+  color: var(--color-error);
+}
+.cloud-dialog .cloud-confirm > .dialog-actions {
+  align-items: center;
+  margin-top: 1rem;
+  padding-top: 0;
+  border-top: 0;
+}
+@media (max-width: 600px) {
+  .cloud-dialog {
+    inset: auto 0 var(--pk-safe-bottom);
+    margin-block: 0 0.5rem;
+    max-height: calc(100dvh - max(1rem, var(--pk-safe-top)) - var(--pk-safe-bottom) - 0.5rem);
+    width: calc(100% - 1rem);
+  }
+  .cloud-dialog :is(.input, .select, .textarea) {
+    font-size: 1rem;
+  }
+  .cloud-dialog :is(.cloud-dialog-header, .cloud-dialog-body) {
+    padding-inline: 1rem;
+  }
+  .cloud-dialog:has(.cloud-confirm) :is(.cloud-dialog-header, .cloud-confirm) {
+    padding-inline: 1rem;
+  }
+  .cloud-dialog-header > .pk-close {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog {
+  --cloud-sheet-height: calc(100dvh - max(0.75rem, var(--pk-safe-top)));
+  inset: auto 0 0;
+  width: min(100%, 34rem);
+  max-height: var(--cloud-sheet-height);
+  margin: 0 auto;
+  padding-block-end: var(--pk-safe-bottom);
+  border: 0;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--pk-sheet);
+  box-shadow: 0 -12px 48px rgb(0 0 0 / 16%);
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog-layout {
+  max-height: calc(var(--cloud-sheet-height) - var(--pk-safe-bottom));
+}
+
+:is(html[data-mobile-platform], .compact-layout) :is(.cloud-dialog-header, .cloud-dialog-body) {
+  padding-inline: max(1.25rem, var(--pk-safe-left)) max(1.25rem, var(--pk-safe-right));
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog-header {
+  align-items: flex-start;
+  padding-block: 1.125rem 0.65rem;
+  border-bottom: 0;
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog-header h2 {
+  padding-block-start: 0.3rem;
+  font-size: 1.375rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog-header p {
+  margin-top: 0.45rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog-header .pk-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--pk-tint);
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog-header .pk-close:is(:hover, :focus-visible) {
+  background: var(--pk-outline);
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog-body {
+  padding-block: 0.25rem 1.25rem;
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog:has(.cloud-confirm) {
+  width: min(100%, 34rem);
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog:has(.cloud-confirm) .cloud-dialog-header {
+  padding: 1.125rem max(1.25rem, var(--pk-safe-right)) 0.65rem max(1.25rem, var(--pk-safe-left));
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-dialog:has(.cloud-confirm) .cloud-dialog-header h2 {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 650;
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-confirm {
+  padding: 0.25rem max(1.25rem, var(--pk-safe-right)) 1.25rem max(1.25rem, var(--pk-safe-left));
+}
+
+:is(html[data-mobile-platform], .compact-layout) .cloud-confirm-body,
+:is(html[data-mobile-platform], .compact-layout) .cloud-confirm-problem {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+:is(html[data-mobile-platform], .compact-layout)
+  :is(.cloud-dialog-content, .dialog-fields, .cloud-confirm)
+  > .dialog-actions {
+  margin-top: 0.75rem;
+  padding-top: 0;
+  border: 0;
+}
+
+:is(html[data-mobile-platform], .compact-layout)
+  :is(.cloud-dialog-content, .dialog-fields, .cloud-confirm)
+  > .dialog-actions
+  > .btn {
+  flex: 1 1 8rem;
+  min-height: 2.75rem;
+  height: auto;
+  border-radius: var(--pk-mobile-button-radius, 0.75rem);
+  font-size: 0.9375rem;
+  white-space: normal;
+}

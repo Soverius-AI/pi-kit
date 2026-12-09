@@ -78,10 +78,10 @@ describe('shortTime', () => {
     expect(shortTime(english, now - 12 * 60_000, now)).toBe('12m');
     expect(shortTime(english, now - 2 * 3_600_000 - 5 * 60_000, now)).toBe('2h');
     expect(shortTime(english, new Date(2026, 9, 13, 9, 0).getTime(), now)).toBe(
-      new Date(2026, 9, 13).toLocaleDateString(undefined, { weekday: 'short' }),
+      new Date(2026, 9, 13).toLocaleDateString('en-US', { weekday: 'short' }),
     );
     expect(shortTime(english, new Date(2026, 8, 3).getTime(), now)).toBe(
-      new Date(2026, 8, 3).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+      new Date(2026, 8, 3).toLocaleDateString('en-US', { day: 'numeric', month: 'short' }),
     );
     expect(shortTime(english, new Date(2025, 8, 3).getTime(), now)).toContain('2025');
     expect(shortTime(english, now + 5000, now)).toBe('now');

@@ -1,0 +1,36 @@
+{
+  "name": "remote-connector",
+  "projectType": "application",
+  "sourceRoot": "apps/remote-connector/src",
+  "tags": ["scope:backend"],
+  "targets": {
+    "build": {
+      "executor": "@nx/esbuild:esbuild",
+      "cache": true,
+      "inputs": ["production", "^production", "{workspaceRoot}/infra/workspace/workspace.mjs"],
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/remote-connector",
+        "main": "apps/remote-connector/src/main.ts",
+        "tsConfig": "apps/remote-connector/tsconfig.app.json",
+        "platform": "node",
+        "format": ["cjs"],
+        "target": "node24",
+        "bundle": true,
+        "thirdParty": true,
+        "generatePackageJson": false,
+        "assets": [{ "input": "infra/workspace", "glob": "workspace.mjs", "output": "." }]
+      }
+    },
+    "eslint:lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node ../../node_modules/vitest/vitest.mjs run",
+        "cwd": "apps/remote-connector"
+      }
+    }
+  }
+}

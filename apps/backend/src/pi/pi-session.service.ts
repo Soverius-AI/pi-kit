@@ -30,6 +30,7 @@ import { loadPi } from './load-pi';
 import { PiPluginService } from './pi-plugin.service';
 import { discoverSessionCommands, type PiDiscoveredCommand, sessionChipResources } from './session-resources';
 import { SessionLifecycle, type OpenTarget, type OpenThread, type PiThreadInfo } from './session-lifecycle';
+import { type RunCredentials, type RunPolicy, RunPolicyScope, type RunPolicySource } from './run-policy';
 import { SessionModels, type SessionModelChange } from './session-models';
 import type { PiImage } from './session-queue';
 import type { McpCommandOptions, McpCommandResult } from './session-mcp';
@@ -132,6 +133,7 @@ class Listeners<Args extends unknown[]> {
 @Injectable()
 export class PiSessionService implements OnModuleDestroy {
   private readonly lifecycle: SessionLifecycle;
+  private policySource?: RunPolicySource;
   private readonly sessionModels: SessionModels;
   private index: SessionIndex | undefined;
   private coordination: CoordinationHook | undefined;
@@ -214,7 +216,23 @@ export class PiSessionService implements OnModuleDestroy {
     message: { customType: string; content: string; display: boolean; details?: unknown },
     options: { triggerTurn?: boolean; deliverAs?: 'steer' | 'followUp' } = {},
   ): Promise<void> {
-    await this.lifecycle.get(threadId).session.sendCustomMessage(message, options);
+    const { session } = this.lifecycle.get(threadId);
+    if (!options.triggerTurn || session.isStreaming) {
+      await session.sendCustomMessage(message, options);
+      return;
+    }
+    let skillContext: string | undefined;
+    try {
+      skillContext = await this.requiredSkillContext(threadId);
+    } catch (error) {
+      await session.sendCustomMessage(message, { ...options, triggerTurn: false });
+      throw error;
+    }
+    const active = RunPolicyScope.current();
+    const send = () => session.sendCustomMessage(message, options);
+    await (skillContext || active
+      ? RunPolicyScope.run({ ...RunPolicyScope.credentials(active ?? { keys: {} }), skillContext }, send)
+      : send());
   }
 
   /**
@@ -223,7 +241,20 @@ export class PiSessionService implements OnModuleDestroy {
    * file; otherwise a new persisted session with that id is created in `cwd`, named `title` if given.
    */
   async open(threadId: string, target: OpenTarget): Promise<PiThreadInfo> {
-    return (await this.lifecycle.ensure(threadId, target)).info;
+    const { info, session } = await this.lifecycle.ensure(threadId, target);
+    const active = RunPolicyScope.current();
+    const policy = active?.adoptDefaultModel && RunPolicyScope.restricts(active) ? active : undefined;
+    if (policy && !(session.model && RunPolicyScope.permits(policy, session.modelRuntime, session.model))) {
+      const provider = session.settingsManager.getDefaultProvider();
+      const id = session.settingsManager.getDefaultModel();
+      const model = provider && id ? session.modelRuntime.getModel(provider, id) : undefined;
+      if (model && RunPolicyScope.permits(policy, session.modelRuntime, model)) {
+        await session.setModel(model);
+        info.model = { provider: model.provider, modelId: model.id };
+        info.thinkingLevel = session.thinkingLevel;
+      }
+    }
+    return info;
   }
 
   /** The thread's active branch from the open session (what the CLI would load), root to leaf. */
@@ -318,7 +349,7 @@ export class PiSessionService implements OnModuleDestroy {
   async navigate(
     threadId: string,
     targetId: string,
-    options: { summarize?: boolean; instructions?: string } = {},
+    options: { summarize?: boolean; instructions?: string; publish?: false } = {},
   ): Promise<PiNavigateResult> {
     const { session } = this.lifecycle.get(threadId);
     const result = await session.navigateTree(targetId, {
@@ -326,7 +357,7 @@ export class PiSessionService implements OnModuleDestroy {
       ...(options.instructions ? { customInstructions: options.instructions } : {}),
     });
     const leafId = session.sessionManager.getLeafId();
-    if (!result.cancelled) this.treeChanged.emit(threadId);
+    if (!result.cancelled && options.publish !== false) this.treeChanged.emit(threadId);
     return {
       cancelled: result.cancelled,
       leafId,
@@ -380,6 +411,30 @@ export class PiSessionService implements OnModuleDestroy {
   /** What chips expand: the skills and prompt templates of the open session, and pi's frontmatter stripper. */
   async chipResources(threadId: string): Promise<ChipResources> {
     return sessionChipResources(this.lifecycle.get(threadId).session);
+  }
+
+  usePolicySource(source: RunPolicySource): void {
+    this.policySource = source;
+  }
+
+  runRefusal(threadId: string, policy: RunCredentials): string | undefined {
+    if (!RunPolicyScope.restricts(policy)) return undefined;
+    const { model, modelRuntime } = this.lifecycle.get(threadId).session;
+    if (!model) return Object.keys(policy.keys).length ? RunPolicyScope.refusal(policy, false) : undefined;
+    const local = RunPolicyScope.local(modelRuntime, model);
+    return RunPolicyScope.credential(policy, model.provider, local) ? undefined : RunPolicyScope.refusal(policy, local);
+  }
+
+  async admitRun(threadId: string): Promise<RunPolicy | undefined> {
+    const active = RunPolicyScope.current();
+    return this.policySource ? this.policySource.admit(active, () => this.chipResources(threadId)) : active;
+  }
+
+  async requiredSkillContext(threadId: string, open?: () => Promise<unknown>): Promise<string | undefined> {
+    return this.policySource?.requiredSkillContext(async () => {
+      await open?.();
+      return this.chipResources(threadId);
+    });
   }
 
   /** The folder of an open thread. */

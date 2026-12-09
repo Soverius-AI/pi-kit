@@ -1,7 +1,7 @@
 import { CdkConnectedOverlay, CdkOverlayOrigin, type ConnectedPosition } from '@angular/cdk/overlay';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { EntryApiClient, sessionModels, sessionSetModel, unwrap } from '@pi-kit/api';
-import { ModelPanel } from '@pi-kit/chat/ui';
+import { ModelPanel } from '@pi-kit/ui';
 import { EffortPanel } from '@pi-kit/chat/ui/effort';
 import { PkIcon, PkSafeOverlay } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';

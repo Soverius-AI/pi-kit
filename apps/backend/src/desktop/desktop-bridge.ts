@@ -49,6 +49,7 @@ export type AppUpdateEvent =
 export class DesktopBridge implements OnModuleDestroy {
   private readonly waiting = new Map<string, PendingRequest>();
   private readonly updateListeners = new Set<(event: AppUpdateEvent) => void>();
+  private readonly hostListeners = new Map<string, Set<(event: Record<string, unknown>) => void>>();
   private stopped = false;
   private readonly message = (message: unknown): void => this.onMessage(message);
   private readonly disconnected = (): void => this.onModuleDestroy();
@@ -104,6 +105,18 @@ export class DesktopBridge implements OnModuleDestroy {
     return WatchdogSettingsSchema.parse(await this.exchange('watchdog', enabled === undefined ? {} : { enabled }));
   }
 
+  hostRequest(type: string, payload: Record<string, unknown> = {}): Promise<unknown> {
+    if (!this.available) return Promise.resolve(undefined);
+    return this.exchange(type, payload);
+  }
+
+  onHostEvent(type: string, listener: (event: Record<string, unknown>) => void): () => void {
+    const listeners = this.hostListeners.get(type) ?? new Set();
+    this.hostListeners.set(type, listeners);
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+
   async requestBackendRestart(): Promise<void> {
     if (!this.available) throw new Error('Backend restart requires a service host.');
     await this.exchange('backend-restart', {});
@@ -128,6 +141,7 @@ export class DesktopBridge implements OnModuleDestroy {
     const error = new BrowserOperationError('unavailable', 'The desktop connection closed.');
     for (const request of [...this.waiting.values()]) request.fail(error);
     this.updateListeners.clear();
+    this.hostListeners.clear();
   }
 
   private async open(type: 'open-path' | 'reveal-path', path: string, unavailable: string): Promise<OpenPathResult> {
@@ -195,9 +209,14 @@ export class DesktopBridge implements OnModuleDestroy {
   }
 
   private onMessage(message: unknown): void {
-    const event = message as { type?: string; event?: AppUpdateEvent } | undefined;
+    const event = message as ({ type?: string; event?: AppUpdateEvent } & Record<string, unknown>) | undefined;
     if (event?.type === 'app-update-event' && event.event) {
       for (const listener of this.updateListeners) listener(event.event);
+      return;
+    }
+    const listeners = typeof event?.type === 'string' ? this.hostListeners.get(event.type) : undefined;
+    if (event && listeners) {
+      for (const listener of listeners) listener(event);
       return;
     }
     const answer = message as Partial<DesktopAnswer> | undefined;

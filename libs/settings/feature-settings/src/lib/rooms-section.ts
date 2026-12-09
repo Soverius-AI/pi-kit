@@ -1,13 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   EntryApiClient,
   a2aCard,
@@ -22,7 +13,7 @@ import { PkEnvGlyph, PkEnvLookPicker, type PkEnvLook, type PkEnvLookOption } fro
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { defaultEnvironmentLook, type RoomWorkerCandidate } from '@pi-kit/protocol';
 import { PkSetting } from '@pi-kit/settings/api';
-import { A2aAgentsStore, SettingsStore } from '@pi-kit/settings/data';
+import { A2aAgentsStore, CloudHostPolicy, SettingsStore } from '@pi-kit/settings/data';
 
 /** The parts of an A2A agent card this page shows. */
 interface CardView {
@@ -43,7 +34,6 @@ interface Machine extends RoomWorkerCandidate {
 @Component({
   selector: 'pk-rooms-section',
   imports: [TranslocoPipe, PkSetting, PkEnvGlyph, PkEnvLookPicker],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex flex-col gap-5" data-testid="section-rooms">
       @if (dialog.shows('rooms-preview', 'rooms-sandbox')) {
@@ -59,17 +49,21 @@ interface Machine extends RoomWorkerCandidate {
             </div>
           </header>
           <div pkSetting="rooms-preview">
+            @if (roomsManaged()) {
+              <span sub class="hint" role="status">{{ 'settings.cloudHostPolicy.disabled' | transloco }}</span>
+            }
             <input
               type="checkbox"
               class="toggle toggle-primary"
               aria-labelledby="lbl-rooms-preview"
               aria-describedby="hint-rooms-preview"
               data-testid="rooms-preview"
-              [checked]="prefs.roomsPreview()"
+              [checked]="roomsEnabled()"
+              [disabled]="roomsManaged()"
               (change)="dialog.setPref('roomsPreview', $any($event.target).checked)"
             />
           </div>
-          @if (prefs.roomsPreview()) {
+          @if (roomsEnabled()) {
             <div pkSetting="rooms-sandbox">
               <input
                 type="checkbox"
@@ -85,7 +79,7 @@ interface Machine extends RoomWorkerCandidate {
         </section>
       }
 
-      @if (prefs.roomsPreview() && dialog.shows('rooms-machines')) {
+      @if (roomsEnabled() && dialog.shows('rooms-machines')) {
         <section
           class="pk-group"
           [attr.aria-label]="'settings.roomsSection.machines' | transloco"
@@ -182,7 +176,7 @@ interface Machine extends RoomWorkerCandidate {
         </section>
       }
 
-      @if (prefs.roomsPreview() && dialog.shows('rooms-a2a-agents')) {
+      @if (roomsEnabled() && dialog.shows('rooms-a2a-agents')) {
         <section
           class="pk-group"
           [attr.aria-label]="'settings.roomsSection.a2aAgents' | transloco"
@@ -288,6 +282,9 @@ export class RoomsSection {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly dialog = inject(SettingsStore);
   protected readonly prefs = inject(ViewPrefs);
+  private readonly cloudPolicy = CloudHostPolicy.watch(this.api.client, true).status;
+  protected readonly roomsManaged = computed(() => this.cloudPolicy()?.policy.roomsDisabled === true);
+  protected readonly roomsEnabled = computed(() => this.prefs.roomsPreview() && !this.roomsManaged());
   protected readonly agents = inject(A2aAgentsStore);
   protected readonly readOnly = isDeviceConnection();
   protected readonly machines = signal<Machine[]>([]);
@@ -308,7 +305,7 @@ export class RoomsSection {
 
   constructor() {
     effect(() => {
-      if (!this.prefs.roomsPreview()) return;
+      if (!this.roomsEnabled()) return;
       untracked(() => {
         void this.agents.load();
         void this.load();

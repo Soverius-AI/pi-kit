@@ -1,20 +1,26 @@
+import { isIP } from 'node:net';
 import type { ModelProvider } from '@pi-kit/protocol';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 
-/** `localhost`, loopback and private-network addresses: a server the person runs, not a cloud provider. */
+/** `localhost`, loopback, private and link-local addresses, `.local` and single-label names: a server the person runs, not a cloud provider. */
 export function localAddress(baseUrl: string | undefined): string | undefined {
   if (!baseUrl) return undefined;
   try {
     const url = new URL(baseUrl);
-    const host = url.hostname.replace(/^\[|\]$/g, '');
+    const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
+    const family = isIP(host);
     const local =
-      host === 'localhost' ||
-      host.endsWith('.localhost') ||
-      host.endsWith('.local') ||
-      host === '::1' ||
-      /^(127|10)\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+      family === 4
+        ? /^(127|10)\./.test(host) ||
+          /^192\.168\./.test(host) ||
+          /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+          /^169\.254\./.test(host)
+        : family === 6
+          ? host === '::1' || /^f[cd][0-9a-f]{2}:/i.test(host) || /^fe[89ab][0-9a-f]:/i.test(host)
+          : host === 'localhost' ||
+            host.endsWith('.localhost') ||
+            host.endsWith('.local') ||
+            /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i.test(host);
     return local ? (url.port ? `${host}:${url.port}` : host) : undefined;
   } catch {
     return undefined;

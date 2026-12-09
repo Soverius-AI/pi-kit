@@ -8,6 +8,7 @@ import { SkillsController } from './skills.controller';
 @Module({
   imports: [PiModule],
   controllers: [SkillsController],
+  exports: [SkillCatalog],
   providers: [
     { provide: SkillCatalog, inject: [CONFIG], useFactory: (config: BackendConfig) => new SkillCatalog(config.skills) },
   ],

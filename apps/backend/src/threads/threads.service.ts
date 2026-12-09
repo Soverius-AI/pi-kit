@@ -31,6 +31,7 @@ import { EventLogRepository } from '../db/event-log.repository';
 import { MetaRepository } from '../db/meta.repository';
 import { type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
+import { readTransferOrigin } from '../pi/session-files';
 import { type NewPiSession, type PiThreadInfo, PiSessionService } from '../pi/pi-session.service';
 import { WorktreeService } from '../worktree/worktree.service';
 import { ThreadProtectionService } from '../pi/thread-protection.service';
@@ -211,10 +212,11 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       setup?: 'terminal' | 'skip';
       internal?: boolean;
       onId?: (threadId: string) => void | Promise<void>;
+      id?: string;
     } = {},
   ): Promise<ThreadDetail> {
     this.requireDirectory(cwd);
-    const id = randomUUID();
+    const id = options.id ?? randomUUID();
     // The caller learns the id before the thread exists (a verification run marks it as one before anything can look at it).
     await options.onId?.(id);
     // The branch is switched before anything else is made; a refusal (dirty folder, held branch) leaves nothing behind.
@@ -792,7 +794,8 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async detail(row: ThreadRow): Promise<ThreadDetail> {
-    return { ...(await this.summary(row)), sessionPath: row.sessionPath };
+    const [summary, transferOrigin] = await Promise.all([this.summary(row), readTransferOrigin(row.sessionPath)]);
+    return { ...summary, sessionPath: row.sessionPath, transferOrigin };
   }
 
   private async require(id: string): Promise<ThreadRow> {

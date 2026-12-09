@@ -1,0 +1,123 @@
+<div class="pk-side-full pane">
+  <div class="pk-side-top">
+    <label
+      pkSessionSearch
+      for="session-search"
+      [label]="'cloud.workspace.sessions.find' | transloco"
+      [(query)]="query"
+    ></label>
+    @if (canAddProject()) {
+      <button
+        type="button"
+        class="btn btn-sm btn-square btn-ghost"
+        [attr.aria-label]="'cloud.workspace.checkout.addProject' | transloco"
+        [pkTip]="'cloud.workspace.checkout.addProject' | transloco"
+        (click)="addProject.emit()"
+      >
+        <pk-icon name="folder-plus" />
+      </button>
+    }
+    @if (canArchive() || showArchived()) {
+      <button
+        type="button"
+        class="btn btn-sm btn-square btn-ghost"
+        [attr.aria-label]="
+          (showArchived() ? 'cloud.workspace.sessions.showActive' : 'cloud.workspace.sessions.showArchived') | transloco
+        "
+        [attr.aria-pressed]="showArchived()"
+        [pkTip]="
+          (showArchived() ? 'cloud.workspace.sessions.showActive' : 'cloud.workspace.sessions.showArchived') | transloco
+        "
+        (click)="showArchived.set(!showArchived())"
+      >
+        <pk-icon name="archive" />
+      </button>
+    }
+    @if (canStart()) {
+      <button
+        class="btn btn-sm btn-square btn-primary"
+        type="button"
+        [attr.aria-label]="'cloud.workspace.sessions.new' | transloco"
+        [title]="'cloud.workspace.sessions.new' | transloco"
+        (click)="started.emit()"
+      >
+        <pk-icon name="plus" size="18" />
+      </button>
+    }
+  </div>
+  <div class="pk-projects">
+    @if (overview()?.state === 'online') {
+      @for (group of sessionProjects(); track group.project) {
+        <div class="pk-project">
+          @if (group.project) {
+            <h3
+              pkSessionProjectHeading
+              [attr.aria-label]="group.project"
+              [label]="group.project"
+              [hue]="group.hue"
+              [letter]="group.letter"
+            ></h3>
+          }
+          <div class="pk-rows" role="list" [attr.aria-label]="group.project || ('cloud.common.sessions' | transloco)">
+            @for (item of group.threads; track item.id) {
+              <div role="listitem">
+                <div
+                  pkSessionRow
+                  [sessionId]="item.id"
+                  [label]="item.title"
+                  [accessibleName]="item.title"
+                  [activity]="item.activity"
+                  [selected]="selected() === item.id"
+                  [archived]="showArchived()"
+                  [status]="threadStatus()[item.activity]"
+                  [stateLabel]="stateLabel()[item.activity]"
+                  [stateTitle]="item.activity === 'running' ? stateLabel().running : ''"
+                  [nativeButtonKeys]="true"
+                  (activated)="opened.emit($event)"
+                >
+                  @if (canArchive() && item.activity === 'idle') {
+                    <div class="acts" sessionActions data-actions-visible>
+                      @let archiveLabel =
+                        (showArchived() ? 'cloud.workspace.sessions.restore' : 'cloud.workspace.sessions.archive')
+                          | transloco;
+                      <button
+                        class="pk-ic opt"
+                        type="button"
+                        data-testid="thread-archive"
+                        [attr.aria-label]="archiveLabel"
+                        [pkTip]="archiveLabel"
+                        (click)="archiveRequested.emit({ thread: item, archived: !showArchived() })"
+                      >
+                        <pk-icon name="archive" />
+                      </button>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      } @empty {
+        <p class="thread-hint">
+          {{
+            query().trim()
+              ? ('cloud.workspace.sessions.noMatch' | transloco)
+              : showArchived()
+                ? ('cloud.workspace.sessions.noArchived' | transloco)
+                : emptyMessage()
+          }}
+        </p>
+      }
+    } @else {
+      <p class="thread-hint" role="status">
+        {{
+          connectionProblem() ||
+            ((overview()?.state === 'offline'
+              ? 'cloud.workspace.sessions.waitingReconnect'
+              : 'cloud.workspace.sessions.loading'
+            ) | transloco)
+        }}
+      </p>
+    }
+  </div>
+</div>

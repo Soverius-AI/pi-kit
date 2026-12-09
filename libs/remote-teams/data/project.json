@@ -1,0 +1,23 @@
+{
+  "name": "remote-teams-data",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-teams/data/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-teams", "type:data"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/remote-teams/data/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-teams/data/src/**/*.spec.ts"]
+      }
+    }
+  }
+}

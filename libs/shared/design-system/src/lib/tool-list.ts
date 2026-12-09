@@ -40,7 +40,7 @@ export interface PkToolListItem {
           <pk-tool-output [text]="item.output" [note]="item.note" [live]="item.state === 'running'" />
         }
         @if (item.children?.length) {
-          <pk-tool-list [items]="item.children ?? []" [nested]="true" />
+          <pk-tool-list [items]="item.children" [nested]="true" />
         }
       </pk-activity-row>
     }

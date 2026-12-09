@@ -126,6 +126,27 @@ afterEach(async () => {
 });
 
 describe('RemoteAccess', () => {
+  it('closes direct access while the Cloud team locks it and restores the saved consent when the lock ends', async () => {
+    const gateway = fakeGateway();
+    const close = vi.spyOn(gateway, 'close');
+    const preferences = { load: async () => ({ desiredEnabled: true, httpsPort: 8443 }), save: vi.fn() };
+    const { access, launch, deps } = harness({ gateway, stores: { preferences } });
+    await access.restore();
+    expect(await access.status()).toMatchObject({ state: 'serving' });
+    const gate = vi.mocked(deps.gatewayFactory).mock.calls[0][0].directAccessLocked;
+    const lock = access.setDirectAccessLocked(true);
+    expect(gate()).toBe(true);
+    await lock;
+    expect(close).toHaveBeenCalledOnce();
+    expect(await access.start()).toMatchObject({ issue: 'cloud-sign-in-required' });
+    await expect(access.beginPairing()).rejects.toThrow('not serving');
+    await access.restore();
+    expect(launch).toHaveBeenCalledOnce();
+    await access.setDirectAccessLocked(false);
+    expect(await access.status()).toMatchObject({ state: 'serving' });
+    expect(launch).toHaveBeenCalledTimes(2);
+  });
+
   it('restores only prior publication consent and retains it on dispose, but clears it on explicit Disable', async () => {
     let desired = { desiredEnabled: false, httpsPort: 9443 };
     const preferences = {

@@ -1,0 +1,96 @@
+<section class="usage-section" [attr.aria-label]="'cloud.usage.breakdown.label' | transloco">
+  <div class="usage-card panel">
+    <div class="usage-card-head">
+      <label class="field-group">
+        {{ 'cloud.usage.breakdown.groupBy' | transloco }}
+        <select class="select select-sm" #group (change)="dimension.set(group.value)">
+          @for (option of dimensions(); track option.value) {
+            <option [value]="option.value" [selected]="current().value === option.value">
+              {{ option.label | transloco }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (report().truncated) {
+      <pk-notice tone="warning" [text]="'cloud.usage.breakdown.truncated' | transloco" />
+    }
+
+    @if (rows().length) {
+      <div class="usage-table-wrap">
+        <table class="table table-sm">
+          <caption class="usage-sr">
+            {{
+              'cloud.usage.breakdown.caption' | transloco: { dimension: current().label | transloco }
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ current().label | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.columns.requests' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.columns.input' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.columns.output' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.columns.cacheRead' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.columns.cacheWrite' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.columns.cost' | transloco }}</th>
+              @if (showCoverage()) {
+                <th scope="col">{{ 'cloud.usage.columns.coverage' | transloco }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.key) {
+              <tr>
+                <th scope="row">
+                  @if (row.filters; as filters) {
+                    <button
+                      class="btn btn-ghost btn-xs usage-name"
+                      type="button"
+                      (click)="drillDown.emit(filters)"
+                      [attr.aria-label]="'cloud.usage.breakdown.filterTo' | transloco: { name: row.label }"
+                    >
+                      {{ row.label }}
+                    </button>
+                  } @else {
+                    <span class="usage-name">{{ row.label }}</span>
+                  }
+                </th>
+                <td>{{ format.count(row.totals.requests) }}</td>
+                <td>{{ format.count(row.totals.input) }}</td>
+                <td>{{ format.count(row.totals.output) }}</td>
+                <td>{{ format.count(row.totals.cacheRead) }}</td>
+                <td>{{ format.count(row.totals.cacheWrite) }}</td>
+                <td>{{ format.cost(row.totals, row.coverage) }}</td>
+                @if (row.coverage; as coverage) {
+                  <td>{{ format.coverageText(coverage) }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            @let total = report().totals;
+            <tr>
+              <th scope="row">{{ 'cloud.usage.breakdown.total' | transloco }}</th>
+              <td>{{ format.count(total.requests) }}</td>
+              <td>{{ format.count(total.input) }}</td>
+              <td>{{ format.count(total.output) }}</td>
+              <td>{{ format.count(total.cacheRead) }}</td>
+              <td>{{ format.count(total.cacheWrite) }}</td>
+              <td>{{ format.cost(total, report().coverage) }}</td>
+              @if (showCoverage()) {
+                <td>{{ format.coverageText(report().coverage) }}</td>
+              }
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    } @else {
+      <pk-empty-state
+        icon="inspect"
+        [heading]="'cloud.usage.breakdown.emptyHeading' | transloco"
+        [text]="'cloud.usage.breakdown.emptyText' | transloco"
+      />
+    }
+  </div>
+</section>

@@ -6,14 +6,8 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { groupProviders, providerConnectionFamily } from '@pi-kit/protocol';
 import { PkIcon, PkItem, PkQuota, PkTip } from '@pi-kit/design-system';
 import { LoginFlow, PiSettingsStore, ProviderCardsStore, SecretsStore, SettingsStore } from '@pi-kit/settings/api';
-import {
-  type ProviderRow,
-  addProvider,
-  environmentRows,
-  letters,
-  modelCountText,
-  providerRows,
-} from '@pi-kit/settings/util';
+import { type ProviderRow, environmentRows, letters, modelCountText, providerRows } from '@pi-kit/settings/util';
+import { addProvider } from '@pi-kit/ui';
 import { ProviderUsageStore, ToastStore } from '@pi-kit/data-access';
 import { AddProviderWizard } from './add-provider-wizard';
 

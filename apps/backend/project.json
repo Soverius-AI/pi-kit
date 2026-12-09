@@ -18,6 +18,7 @@
         "{workspaceRoot}/packages/pi-kit-meat-proxy/**/*",
         "{workspaceRoot}/packages/pi-computer-use/{package.json,README.md,extensions/*.ts,lib/*.mjs}",
         "{workspaceRoot}/packages/mobile-devices/{package.json,README.md,NOTICE,extensions/*.ts}",
+        "{workspaceRoot}/infra/runner/natives/{manifest,manifest-lock}.json",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
       "outputs": ["{options.outputPath}"],
@@ -71,6 +72,11 @@
             "input": "packages/pi-sandbox/dist",
             "glob": "{*.js,package.json,vendor/**/*}",
             "output": "packages/pi-sandbox/dist"
+          },
+          {
+            "input": "infra/runner/natives",
+            "glob": "{manifest,manifest-lock}.json",
+            "output": "natives"
           }
         ],
         "includeIgnoredAssetFiles": true

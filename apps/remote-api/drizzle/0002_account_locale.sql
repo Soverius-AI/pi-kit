@@ -1,0 +1,2 @@
+ALTER TABLE "remote_cloud_account" ADD COLUMN "locale" text;--> statement-breakpoint
+ALTER TABLE "remote_cloud_account" ADD CONSTRAINT "remote_cloud_account_locale_check" CHECK ("remote_cloud_account"."locale" in ('en', 'de'));

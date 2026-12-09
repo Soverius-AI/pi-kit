@@ -1,0 +1,6 @@
+{
+  "name": "@pi-kit/remote-access-feature-entry",
+  "version": "0.0.1",
+  "private": true,
+  "sideEffects": false
+}

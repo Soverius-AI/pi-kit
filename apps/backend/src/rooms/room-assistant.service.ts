@@ -29,6 +29,7 @@ import { RoomBus } from './room-bus';
 import { RoomMemory } from './room-memory';
 import { ROOM_MEMORY_INSTRUCTIONS } from './room-memory-instructions';
 import { roomMemoryScopes } from './room-memory-scopes';
+import { RoomsAvailability } from './rooms-availability';
 
 @Injectable()
 export class RoomAssistant implements OnModuleInit, OnApplicationShutdown {
@@ -45,10 +46,11 @@ export class RoomAssistant implements OnModuleInit, OnApplicationShutdown {
     private readonly workspace: RoomWorkspace,
     private readonly bus: RoomBus,
     private readonly memory: RoomMemory,
+    private readonly availability: RoomsAvailability,
   ) {}
   async onModuleInit(): Promise<void> {
-    await this.store.initializePolicies();
     this.lead.setAssistant(this);
+    await this.store.initializePolicies();
     this.timer = setInterval(() => {
       void this.tick().catch(() => undefined);
     }, 10000);
@@ -142,7 +144,7 @@ export class RoomAssistant implements OnModuleInit, OnApplicationShutdown {
     return this.workspace.prepare(found.room.id, threadId);
   }
   enabled(): Promise<boolean> {
-    return this.store.roomsEnabled();
+    return this.availability.enabled();
   }
   async canWake(found: FoundRoom): Promise<boolean> {
     if (!(await this.enabled())) return false;

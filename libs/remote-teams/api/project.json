@@ -1,0 +1,13 @@
+{
+  "name": "remote-teams-api",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-teams/api/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-teams", "type:api"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

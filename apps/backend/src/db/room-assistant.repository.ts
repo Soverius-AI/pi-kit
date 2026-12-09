@@ -19,12 +19,6 @@ export class RoomAssistantRepository {
   private get db() {
     return this.database.db;
   }
-  async roomsEnabled(): Promise<boolean> {
-    const row = await this.db
-      .prepare("SELECT value_json FROM settings WHERE key='collaboration.rooms'")
-      .get<{ value_json: string }>();
-    return row?.value_json === 'true';
-  }
   async initializePolicies(): Promise<void> {
     const rows = await this.db
       .prepare('SELECT room_id,policy FROM room_assistant_policy')

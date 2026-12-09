@@ -1,0 +1,107 @@
+<section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.configuration.skills.heading' | transloco">
+  <strong>{{ 'cloud.workspace.configuration.skills.heading' | transloco }}</strong>
+  @if (setup.skills(); as skills) {
+    <ul>
+      @for (skill of skills; track $index) {
+        <li class="skill-row">
+          <code>{{ skill.name }}</code>
+          <span class="badge badge-sm badge-soft" [class.badge-success]="skill.enabled">
+            {{
+              (requiredSkills().includes(skill.name)
+                ? skill.enabled
+                  ? 'cloud.workspace.configuration.skills.required'
+                  : 'cloud.workspace.configuration.skills.requiredDisabled'
+                : skill.enabled
+                  ? 'cloud.workspace.configuration.skills.enabled'
+                  : 'cloud.workspace.configuration.skills.disabled'
+              ) | transloco
+            }}
+          </span>
+        </li>
+      } @empty {
+        <li>
+          <small>{{ 'cloud.workspace.configuration.skills.none' | transloco }}</small>
+        </li>
+      }
+    </ul>
+  } @else if (setup.unreadable()) {
+    <pk-notice tone="error" [text]="'cloud.workspace.configuration.readFailed' | transloco" />
+    <div>
+      <button type="button" class="btn btn-sm" (click)="setup.read()">
+        {{ 'cloud.common.retry' | transloco }}
+      </button>
+    </div>
+  } @else {
+    <p role="status">{{ 'cloud.workspace.configuration.reading' | transloco }}</p>
+  }
+</section>
+
+<section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.configuration.skills.find' | transloco">
+  <strong>{{ 'cloud.workspace.configuration.skills.find' | transloco }}</strong>
+  @if (setup.problem()) {
+    <pk-notice tone="error" [text]="setup.problem() | cloudText" />
+  }
+  @if (setup.installed(); as name) {
+    <p role="status">
+      {{ 'cloud.workspace.configuration.skills.installed' | transloco: { name, computer: hostName() } }}
+    </p>
+  }
+  @if (setup.preview(); as skill) {
+    <p>
+      <strong>{{ skill.name }}</strong> · {{ skill.source }} · <code>{{ skill.commit.slice(0, 12) }}</code>
+    </p>
+    @for (warning of skill.warnings; track $index) {
+      <p>{{ warning }}</p>
+    }
+    <pre class="skill-preview">{{ skill.content }}</pre>
+    <div class="actions">
+      <button type="button" class="btn btn-sm" [disabled]="setup.busy()" (click)="setup.preview.set(null)">
+        {{ 'cloud.workspace.configuration.skills.back' | transloco }}
+      </button>
+      <button type="button" class="btn btn-sm" [disabled]="setup.busy()" (click)="setup.install(skill)">
+        {{
+          (setup.busy()
+            ? 'cloud.workspace.configuration.skills.installing'
+            : 'cloud.workspace.configuration.skills.install'
+          ) | transloco
+        }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        [disabled]="setup.busy()"
+        (click)="requireSkill.emit({ name: skill.name, source: skill.source, commit: skill.commit })"
+      >
+        {{ 'cloud.workspace.configuration.skills.requireTeam' | transloco }}
+      </button>
+    </div>
+  } @else {
+    <form class="flex flex-wrap items-end gap-2" (submit)="search($event)">
+      <label class="field-group flex-1 min-w-48"
+        >{{ 'cloud.workspace.configuration.skills.search' | transloco }}
+        <input name="query" class="input" required minlength="2" maxlength="200"
+      /></label>
+      <button type="submit" class="btn btn-sm btn-primary" [disabled]="setup.busy()">
+        {{ 'cloud.common.search' | transloco }}
+      </button>
+    </form>
+    @if (setup.busy()) {
+      <p role="status">{{ 'cloud.workspace.configuration.waiting' | transloco }}</p>
+    }
+    @if (setup.notice()) {
+      <p role="status">{{ setup.notice() | cloudText }}</p>
+    }
+    <ul class="skill-results">
+      @for (skill of setup.results(); track skill.id) {
+        <li class="skill-row">
+          <span
+            ><strong>{{ skill.name }}</strong> <small>{{ skill.source }}</small></span
+          >
+          <button type="button" class="btn btn-sm btn-outline" [disabled]="setup.busy()" (click)="setup.review(skill)">
+            {{ 'cloud.workspace.configuration.skills.review' | transloco }}
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</section>

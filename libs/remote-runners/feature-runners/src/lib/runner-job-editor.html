@@ -1,0 +1,45 @@
+<pk-cloud-dialog
+  [heading]="'cloud.runners.job.queueTitle' | transloco"
+  [description]="'cloud.runners.job.queueHelp' | transloco: { group: group().name }"
+  [closeLabel]="'cloud.common.close' | transloco"
+  [busy]="busy()"
+  [problem]="invalid() ?? problem() | cloudText"
+  [wide]="true"
+  (dismissed)="dismissed.emit()"
+>
+  <form class="runner-form" (submit)="submit($event)">
+    <label class="field-group"
+      >{{ 'cloud.runners.job.repository' | transloco }}
+      <select class="select select-sm" [attr.aria-label]="'cloud.runners.job.repository' | transloco" name="repository">
+        @for (repo of group().repositories; track repo) {
+          <option [value]="repo">{{ repo }}</option>
+        }
+      </select>
+    </label>
+    <label class="field-group"
+      >{{ 'cloud.runners.job.branch' | transloco }}<input class="input input-sm" name="branch" value="main" required
+    /></label>
+    <label class="field-group"
+      >{{ 'cloud.common.commitSha' | transloco
+      }}<input class="input input-sm" name="commit" required minlength="40" maxlength="40" spellcheck="false"
+    /></label>
+    @if (group().mode === 'machine') {
+      <label class="field-group"
+        >{{ 'cloud.runners.job.labels' | transloco }}<input class="input input-sm" name="labels"
+      /></label>
+    }
+    <label class="field-group runner-wide"
+      >{{ 'cloud.runners.job.title' | transloco }}<input class="input input-sm" name="title" maxlength="80" required
+    /></label>
+    <label class="field-group runner-wide"
+      >{{ 'cloud.runners.job.instruction' | transloco
+      }}<textarea class="textarea" name="instruction" rows="3" maxlength="8000" required></textarea>
+    </label>
+    <div class="dialog-actions runner-wide">
+      <button type="button" class="btn" (click)="dismissed.emit()">{{ 'cloud.common.cancel' | transloco }}</button>
+      <button class="btn btn-primary" type="submit">
+        {{ (busy() ? 'cloud.runners.job.queuing' : 'cloud.runners.job.submit') | transloco }}
+      </button>
+    </div>
+  </form>
+</pk-cloud-dialog>

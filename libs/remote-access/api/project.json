@@ -1,0 +1,13 @@
+{
+  "name": "remote-access-api",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-access/api/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-access", "type:api"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

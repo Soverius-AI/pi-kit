@@ -6,7 +6,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { compactNumber, formatCost } from '@pi-kit/ui';
 import { formatSeconds } from '@pi-kit/chat/util';
 import { ViewPrefs, DialogStore } from '@pi-kit/data-access';
-import { Prose } from '@pi-kit/chat/ui';
+import { Prose } from '@pi-kit/markdown';
 
 /** Shortcuts shown by `/hotkeys`. */
 export const hotkeyDescriptions = (translate: Translate): { keys: string; does: string }[] => [

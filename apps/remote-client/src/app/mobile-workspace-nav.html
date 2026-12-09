@@ -1,0 +1,171 @@
+@let cloud = account(); @let current = team();
+<ng-template #avatar>
+  <span class="account-avatar" aria-hidden="true">
+    @if (initial()) {
+      {{ initial() }}
+    } @else {
+      <pk-icon name="monitor" [size]="18" />
+    }
+  </span>
+</ng-template>
+
+<header class="mobile-header">
+  <div class="mobile-brand">
+    <img src="brand/mark-gold.svg" width="25" height="25" alt="" />
+    <span>{{ (native() ? 'cloud.common.remoteApp' : 'cloud.common.product') | transloco }}</span>
+  </div>
+  @if (native()) {
+    <button
+      type="button"
+      class="account-switch"
+      [attr.aria-label]="'cloud.access.account.heading' | transloco"
+      [attr.aria-describedby]="current ? 'mobile-current-team' : null"
+      (click)="menu.set('account')"
+    >
+      @if (current) {
+        <span class="team-name" id="mobile-current-team">{{ current.name }}</span>
+      }
+      <ng-container *ngTemplateOutlet="avatar" />
+    </button>
+  } @else {
+    <div class="mobile-account">
+      @if (current) {
+        <span class="team-name">{{ current.name }}</span>
+      }
+      <button
+        type="button"
+        class="btn btn-ghost more-button"
+        [attr.aria-label]="'cloud.access.account.heading' | transloco"
+        (click)="menu.set('account')"
+      >
+        <pk-icon name="more" [size]="22" />
+      </button>
+    </div>
+  }
+</header>
+
+@if (cloud?.teams?.length) {
+  <nav class="mobile-tabs" [attr.aria-label]="'cloud.workspace.nav.sections' | transloco">
+    @for (tab of tabs; track tab.page) {
+      <button
+        type="button"
+        [attr.aria-current]="page() === tab.page || (tab.page === 'workspace' && page() === 'settings') ? 'page' : null"
+        (click)="pageSelected.emit(tab.page)"
+      >
+        <span class="tab-icon" aria-hidden="true"><pk-icon [name]="tab.icon" [size]="22" /></span>
+        <span>{{ (tab.page === 'fleet' && native() ? 'cloud.common.computers' : tab.name) | transloco }}</span>
+      </button>
+    }
+  </nav>
+}
+
+@switch (menu()) {
+  @case ('account') {
+    <pk-cloud-dialog
+      [heading]="'cloud.access.account.heading' | transloco"
+      [closeLabel]="'cloud.common.close' | transloco"
+      (dismissed)="menu.set(null)"
+    >
+      @if (native() && cloud) {
+        <div class="account-card">
+          <ng-container *ngTemplateOutlet="avatar" />
+          <div class="account-copy">
+            <strong>{{
+              current?.name ??
+                ((cloud.personal ? 'cloud.common.personalComputers' : 'cloud.access.account.cloud') | transloco)
+            }}</strong>
+            @if (current) {
+              @let fleet = computers();
+              <span [class.online]="fleet.online">
+                <span class="status-dot" aria-hidden="true"></span>
+                @if (fleet.total) {
+                  {{
+                    (fleet.total === 1 ? 'cloud.workspace.nav.computers.one' : 'cloud.workspace.nav.computers.other')
+                      | transloco: { count: fleet.total, online: fleet.online }
+                  }}
+                } @else {
+                  {{ 'cloud.workspace.nav.noComputers' | transloco }}
+                }
+              </span>
+            }
+          </div>
+          @if (current) {
+            <span class="badge badge-sm badge-ghost account-role">{{ roleKeys[current.role] | transloco }}</span>
+          }
+        </div>
+      }
+      <pk-workspace-team-picker
+        [account]="cloud"
+        [selectedTeam]="selectedTeam()"
+        [compact]="true"
+        (selected)="chooseTeam($event)"
+      />
+      <div class="mobile-menu-actions">
+        @if (current?.role === 'owner') {
+          <button type="button" class="btn btn-ghost" (click)="connectComputer()">
+            <pk-icon name="plus" /> {{ 'cloud.teams.computers.connect' | transloco }}
+          </button>
+        }
+        @if (native()) {
+          <button type="button" class="btn btn-ghost" (click)="menu.set('notifications')">
+            <pk-icon name="alert-circle" /> {{ 'cloud.notifications.heading' | transloco }}
+          </button>
+          <button type="button" class="btn btn-ghost" (click)="menu.set('app-lock')">
+            <pk-icon name="lock" /> {{ 'cloud.access.appLock.heading' | transloco }}
+          </button>
+        }
+        @if (hasTeam()) {
+          <button type="button" class="btn btn-ghost" (click)="openSettings()">
+            <pk-icon name="settings" /> {{ 'cloud.teams.settings.heading' | transloco }}
+          </button>
+        }
+        @if (native()) {
+          <pk-native-remote-entry [compact]="true" />
+        }
+        @if (cloud?.canCreateTeam && cloud.teams.length) {
+          <button type="button" class="btn btn-ghost" (click)="openAccount('create')">
+            <pk-icon name="plus" /> {{ 'cloud.teams.create.heading' | transloco }}
+          </button>
+        } @else if (paired() && native()) {
+          <button type="button" class="btn btn-ghost" (click)="openAccount('cloud')">
+            <pk-icon name="globe" /> {{ 'cloud.access.native.signIn' | transloco }}
+          </button>
+        }
+        @if (securityUrl(); as url) {
+          <a class="btn btn-ghost" [href]="url" target="_blank" rel="noopener">
+            <pk-icon name="lock" /> {{ 'cloud.access.account.security' | transloco }}
+          </a>
+        }
+        @if (native()) {
+          <button type="button" class="btn btn-ghost" (click)="menu.set('tour')">
+            <pk-icon name="help-circle" /> {{ 'cloud.access.tour.heading' | transloco }}
+          </button>
+        }
+        <pk-language-switch />
+        <button type="button" class="btn btn-ghost sign-out" [disabled]="signingOut()" (click)="disconnect()">
+          <pk-icon name="arrow-right" />
+          {{ (paired() ? 'cloud.access.account.unpair' : 'cloud.common.signOut') | transloco }}
+        </button>
+      </div>
+    </pk-cloud-dialog>
+  }
+  @case ('app-lock') {
+    @defer {
+      <pk-mobile-app-lock-settings (dismissed)="menu.set(null)" />
+    }
+  }
+  @case ('notifications') {
+    @defer {
+      <pk-mobile-notification-settings (dismissed)="menu.set(null)" />
+    }
+  }
+  @case ('tour') {
+    <pk-cloud-dialog
+      [heading]="'cloud.access.tour.heading' | transloco"
+      [closeLabel]="'cloud.common.close' | transloco"
+      (dismissed)="menu.set(null)"
+    >
+      <pk-mobile-tour (finished)="menu.set(null)" />
+    </pk-cloud-dialog>
+  }
+}

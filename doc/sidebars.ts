@@ -21,7 +21,7 @@ const sidebars: SidebarsConfig = {
       label: 'Remote access',
       collapsed: false,
       link: { type: 'doc', id: 'remote-access' },
-      items: ['remote-onboarding-site'],
+      items: ['remote-onboarding-site', 'remote-control-architecture'],
     },
     {
       type: 'category',

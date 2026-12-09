@@ -13,7 +13,12 @@ const root = new URL('../../../../../', import.meta.url).pathname;
 const jiti = createJiti(import.meta.url, {
   interopDefault: true,
   alias: {
+    '@pi-kit/protocol/session': `${root}libs/shared/protocol/src/session.ts`,
+    '@pi-kit/protocol/workspace': `${root}libs/shared/protocol/src/workspace.ts`,
+    '@pi-kit/protocol/packages': `${root}libs/shared/protocol/src/packages.ts`,
     '@pi-kit/protocol': `${root}libs/shared/protocol/src/index.ts`,
+    '@pi-kit/remote-protocol': `${root}libs/shared/remote-protocol/src/index.ts`,
+    '@pi-kit/hardened-git': `${root}libs/shared/hardened-git/src/index.ts`,
     '@pi-kit/secret-store': `${root}libs/shared/secret-store/src/index.ts`,
     '@pi-kit/pi-adapter': `${root}libs/shared/pi-adapter/src/index.ts`,
   },

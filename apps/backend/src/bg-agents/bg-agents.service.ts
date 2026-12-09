@@ -8,6 +8,7 @@ import {
   createRegistry,
   type Harness as DurableHarness,
   Harness,
+  ProviderDoc,
   type Submission,
   type SubmissionId,
   UsageDoc,
@@ -23,9 +24,11 @@ import { CONFIG } from '../app/config.token';
 import { DatabaseService } from '../db/database.service';
 import { loadPi } from '../pi/load-pi';
 import { createModelRuntime } from '../pi/model-runtime';
+import { RunPolicyScope } from '../pi/run-policy';
 import { type AgentTokens, type AgentQuestionDialog, type BgAgent, type PiDialogAnswer } from '@pi-kit/protocol';
 import { AgentViews } from './agent-events';
 import { AgentDoc, agentMessage, type AgentRecord, createAgentExtension } from './agent-extension';
+import { AgentRunPolicies } from './agent-run-policies';
 import type { AgentsHook } from './agent-tools';
 import { BgAgentRunner } from './bg-agent-runner';
 import { type AgentPermission, type AgentStatus, type BgAgentRow, BgAgentsRepository } from './bg-agents.repository';
@@ -33,7 +36,7 @@ import { openDurableStore, type OwnerLock, STORE_FILE, StoreOwnedError, takeOwne
 import { crashLoop, Holds } from './process-job';
 import type { AnsweredBy } from './questions';
 import { AgentQuestions } from './agent-questions';
-import { REPORT_MESSAGE, THREAD_HOST, type ThreadHost } from './thread-host';
+import { REPORT_MESSAGE, type ReportMessage, THREAD_HOST, type ThreadHost } from './thread-host';
 
 const ctx: Context = BACKGROUND_CONTEXT;
 
@@ -103,6 +106,8 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   private readonly environments = new Map<string, Promise<ExecutionEnv>>();
   /** Sandboxed agents a restart interrupted: their commands cannot be reattached or replayed, so they can only be stopped. */
   private readonly protectionRecovery = new Set<string>();
+  private readonly policies = new AgentRunPolicies();
+  private models: Models | undefined;
 
   constructor(
     @Inject(CONFIG) private readonly config: Pick<BackendConfig, 'dataDir'>,
@@ -118,7 +123,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     this.questions = new AgentQuestions(
       () => this.require(),
       this.agents,
-      this.threads,
+      { ...this.threads, deliver: (threadId, message) => this.deliver(threadId, message) },
       async (id) => await this.changed(id),
     );
     this.runner.useActions({
@@ -150,11 +155,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
             }
           })
           .join(':');
-      let current = await createModelRuntime(pi);
+      let current = RunPolicyScope.scopeCredentials(await createModelRuntime(pi));
       let stamp = stampOf();
       this.refreshModels = async () => {
         if (stampOf() === stamp) return;
-        current = await createModelRuntime(pi);
+        current = RunPolicyScope.scopeCredentials(await createModelRuntime(pi));
         stamp = stampOf();
       };
       this.windowOf = (model) => {
@@ -221,10 +226,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
         }),
       );
       const storage = await SqliteStorage.open(await openDurableStore(join(this.config.dataDir, STORE_FILE)));
+      this.models = models;
       this.harness = await Harness.open(
         storage,
         {
-          models,
+          models: this.policies.models(models),
           registry,
           env: async ({ conversationId, read }, context) => {
             const agent = await read.snapshot(AgentDoc, conversationId, context);
@@ -306,6 +312,17 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     const refused = await this.threads.allowed(input.threadId);
     if (refused) throw new Error(refused);
     await this.refreshModels?.();
+    const slash = input.model?.indexOf('/') ?? -1;
+    const [provider, modelId] =
+      input.model && slash > 0 ? [input.model.slice(0, slash), input.model.slice(slash + 1)] : [];
+    const active = RunPolicyScope.current();
+    const policy = RunPolicyScope.restricts(active) ? RunPolicyScope.credentials(active) : undefined;
+    const model = policy && provider && modelId ? this.models?.getModel(provider, modelId) : undefined;
+    if (policy && model && this.models) {
+      const local = RunPolicyScope.local(this.models, model);
+      if (!RunPolicyScope.credential(policy, model.provider, local))
+        throw new Error(RunPolicyScope.refusal(policy, local));
+    }
     const permission = input.permission ?? 'read-only';
     const record: AgentRecord = {
       threadId: input.threadId,
@@ -316,10 +333,8 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       worktree: null,
       turns: 0,
       protection: await this.protection.binding(input.threadId),
+      ...(policy ? { restricted: true } : {}),
     };
-    const slash = input.model?.indexOf('/') ?? -1;
-    const [provider, modelId] =
-      input.model && slash > 0 ? [input.model.slice(0, slash), input.model.slice(slash + 1)] : [];
     const conversation = await harness.createConversation(
       {
         ownership: { kind: 'ownerless' },
@@ -334,6 +349,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       ctx,
     );
     const id = String(conversation.id);
+    if (policy) this.policies.bind(id, await this.providerSession(id), policy);
     await this.agents.insert(
       {
         id,
@@ -379,6 +395,10 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     const conversation = await this.require().conversation(conversationId(id), ctx);
     const row = await this.agents.get(id);
     if (!conversation || !row) throw new Error(`Agent ${id} does not exist.`);
+    const policy = this.policies.of(id);
+    if (!policy && (await this.recordOf(id).catch(() => undefined))?.restricted)
+      throw new Error(AgentRunPolicies.ENDED);
+    if (!policy && RunPolicyScope.restricts(RunPolicyScope.current())) throw new Error(AgentRunPolicies.OUTSIDE);
     if (row.status === 'stopped' || row.status === 'failed')
       throw new Error(`Agent ${id} is ${row.status}; start another.`);
     // A finished agent that gets more to do is at work again: followed into its log before the input lands, and active in the panel.
@@ -418,7 +438,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     const row = await this.agents.get(id);
     if (!row) throw new Error(`Agent ${id} does not exist.`);
     await this.patch(id, { report: text });
-    await this.threads.deliver(row.threadId, {
+    await this.deliver(row.threadId, {
       customType: REPORT_MESSAGE,
       content: `Report from agent "${row.name}": ${text}`,
       display: true,
@@ -466,13 +486,15 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       });
   }
 
-  /** Records the turn count and refreshes spend before a model request. */
-  private async beforeRequest(id: string): Promise<void> {
+  /** Records the turn count and refreshes spend before a model request; returns the skill context a run policy requires. */
+  private async beforeRequest(id: string): Promise<string | undefined> {
     const row = await this.agents.get(id);
     const record = await this.recordOf(id);
     if (!row) return;
+    const skillContext = await this.threads.requiredSkillContext?.(row.threadId);
     await this.refreshUsage(id);
     await this.writeRecord(id, { turns: record.turns + 1 });
+    return skillContext;
   }
 
   /** `agent_send` between agents: the same thread only, shown to the recipient as a message from the sender. */
@@ -488,7 +510,9 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     if (!from || !to || to.threadId !== from.threadId)
       throw new Error(`There is no agent ${toId} in your thread (agent_list names them).`);
     await this.recordOf(fromId);
-    await this.send(toId, agentMessage({ id: fromId, name: from.name }, text), mode, requestId);
+    await this.policies.scope(fromId, () =>
+      this.send(toId, agentMessage({ id: fromId, name: from.name }, text), mode, requestId),
+    );
   }
 
   private async listFor(id: string): Promise<{ agentId: string; name: string; role: string; status: string }[]> {
@@ -536,6 +560,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     this.environments.delete(id);
     await this.protection.forget(`agent:${id}`);
     this.protectionRecovery.delete(id);
+    this.policies.forget(id);
     const worktree = (this.harness ? await this.recordOf(id).catch(() => undefined) : undefined)?.worktree;
     if (worktree)
       await this.threads
@@ -596,6 +621,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       await this.releaseProtection(id);
     }
     this.protectionRecovery.delete(id);
+    this.policies.forget(id);
   }
 
   /** Reads the records of a thread's agents that are not cached yet (finished ones after a restart), so `toAgent` has their turns and tokens. */
@@ -646,6 +672,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   }
 
   private assertNotHeld(id: string): void {
+    if (this.policies.lost(id)) throw new Error(AgentRunPolicies.ENDED);
     if (this.protectionRecovery.has(id))
       throw new Error(
         'A restart interrupted this sandboxed agent and its work cannot be replayed. Stop it and start a new one.',
@@ -673,6 +700,21 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   private async releaseProtection(id: string): Promise<void> {
     this.environments.delete(id);
     await this.protection.release(`agent:${id}`);
+  }
+
+  private async deliver(threadId: string, message: ReportMessage): Promise<void> {
+    await this.policies.scope(message.details.agentId, () => this.threads.deliver(threadId, message));
+  }
+
+  private async providerSession(id: string): Promise<string> {
+    const harness = this.require();
+    const saved = await harness.snapshot(ProviderDoc, conversationId(id), ctx);
+    if (saved) return saved.sessionId;
+    let session = '';
+    await harness.commit(async (tx) => {
+      session = (await tx.doc(ProviderDoc, conversationId(id))).sessionId;
+    }, ctx);
+    return session;
   }
 
   private get epoch(): number {
@@ -750,7 +792,15 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       const sandboxed = await this.recordOf(row.id)
         .then((record) => this.savedProtection(record).mode === 'sandboxed')
         .catch(() => true);
-      if (sandboxed) {
+      const restricted = await this.recordOf(row.id)
+        .then((record) => !!record.restricted)
+        .catch(() => true);
+      if (restricted) this.policies.end(row.id, await this.providerSession(row.id).catch(() => ''));
+      if (restricted && !sandboxed) {
+        this.holds.hold(row.id, 'cleanup');
+        await this.patch(row.id, { status: 'blocked' });
+        this.logger.warn(`Agent ${row.id} held after the restart: its run policy ended, it can only be stopped.`);
+      } else if (sandboxed) {
         this.protectionRecovery.add(row.id);
         this.holds.hold(row.id, 'cleanup');
         await this.patch(row.id, { status: 'blocked' });
@@ -850,18 +900,16 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     this.endings.add(`${id}/${ref}`);
     const row = await this.agents.get(id);
     if (!row) return;
-    await this.threads
-      .deliver(row.threadId, {
-        customType: REPORT_MESSAGE,
-        content: text,
-        display: true,
-        details: { agentId: id, name, ref },
-      })
-      .catch((error: unknown) =>
-        this.logger.warn(
-          `Telling thread ${row.threadId} that agent ${id} ended failed: ${error instanceof Error ? error.message : String(error)}`,
-        ),
-      );
+    await this.deliver(row.threadId, {
+      customType: REPORT_MESSAGE,
+      content: text,
+      display: true,
+      details: { agentId: id, name, ref },
+    }).catch((error: unknown) =>
+      this.logger.warn(
+        `Telling thread ${row.threadId} that agent ${id} ended failed: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+    );
   }
 
   /** Whether nothing waits in the agent's inbox: a settled input with a queued follow-up is not the end of the agent. */

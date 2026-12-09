@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">pi-kit Remote</string>
+    <string name="title_activity_main">pi-kit Remote</string>
+    <string name="package_name">ai.soverius.pikit.remote</string>
+    <string name="custom_url_scheme">ai.soverius.pikit.remote</string>
+    <string name="app_lock_title">pi-kit Remote is locked</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_prompt">Unlock pi-kit Remote</string>
+    <string name="app_lock_enable">Turn on App lock</string>
+    <string name="app_lock_disable">Turn off App lock</string>
+    <string name="app_lock_try_again">Use your device biometrics or PIN to unlock.</string>
+    <string name="workbench_close">Close pi-kit workbench</string>
+    <string name="workbench_loading">Opening workbench…</string>
+    <string name="workbench_error_title">Couldn\'t open the workbench</string>
+    <string name="workbench_error_message">Check your connection, then open the session again.</string>
+    <string name="workbench_error_certificate">pi-kit couldn\'t verify the server\'s certificate.</string>
+    <string name="workbench_back">Back to sessions</string>
+</resources>

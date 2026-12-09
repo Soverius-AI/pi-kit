@@ -26,7 +26,9 @@ export interface RemoteAccessDependencies extends Pick<TailscaleCli, 'findCli' |
   /** A restore that finds Tailscale not ready tries again this often, this many times in all. */
   restoreRetryMs: number;
   restoreAttempts: number;
-  gatewayFactory(options: RemoteAccessOptions & { publicOrigin: string }): RemoteAccessGateway;
+  gatewayFactory(
+    options: RemoteAccessOptions & { publicOrigin: string; directAccessLocked(): boolean },
+  ): RemoteAccessGateway;
 }
 
 export interface RemoteAccessOptions {
@@ -93,6 +95,7 @@ export class RemoteAccess {
   private generation = 0;
   private interaction = 0;
   private disposed = false;
+  private directAccessLocked = false;
   private port = 8443;
   private current: RemoteAccessStatus = { port: this.port, state: 'unavailable' };
   private cli?: string;
@@ -124,7 +127,16 @@ export class RemoteAccess {
   }
 
   setupUrl(): string | undefined {
-    return this.consentUrl;
+    return this.directAccessLocked ? undefined : this.consentUrl;
+  }
+
+  setDirectAccessLocked(locked: boolean): Promise<void> {
+    if (this.directAccessLocked === locked) return Promise.resolve();
+    this.directAccessLocked = locked;
+    if (!locked) return this.restore();
+    ++this.interaction;
+    ++this.generation;
+    return this.serial(() => this.cleanup());
   }
 
   private serial<T>(work: () => Promise<T>): Promise<T> {
@@ -142,6 +154,7 @@ export class RemoteAccess {
   }
 
   private async report(): Promise<RemoteAccessStatus> {
+    if (this.directAccessLocked) return this.lockedStatus();
     try {
       return await this.withRememberedDevices(await this.inspect());
     } catch (error) {
@@ -151,6 +164,7 @@ export class RemoteAccess {
   }
 
   private async inspect(): Promise<RemoteAccessStatus> {
+    if (this.directAccessLocked) return this.lockedStatus();
     this.cli ??= await this.deps.findCli();
     if (!this.cli)
       return this.set({
@@ -234,6 +248,7 @@ export class RemoteAccess {
     return this.serial(async () => {
       if (this.disposed || generation !== this.generation)
         return { port: this.port, state: 'unavailable', message: 'Remote access start was cancelled.' };
+      if (this.directAccessLocked) return this.lockedStatus();
       if (port !== undefined && port !== this.port) {
         if (this.child || this.current.state === 'serving' || this.current.state === 'starting')
           throw new Error('Stop remote access before changing its port');
@@ -388,6 +403,7 @@ export class RemoteAccess {
    * remote access themselves.
    */
   async restore(): Promise<void> {
+    if (this.directAccessLocked) return;
     let interaction = this.interaction;
     const value = await this.options.preferences?.load();
     // A late startup read must not undo a newer explicit Enable/Disable or mutate an active port.
@@ -502,8 +518,20 @@ export class RemoteAccess {
     return undefined;
   }
 
+  private lockedStatus(): RemoteAccessStatus {
+    return this.set({
+      state: 'unavailable',
+      issue: 'cloud-sign-in-required',
+      message: 'Sign in to pi-kit Cloud to access this managed computer remotely.',
+    });
+  }
+
   private async openGateway(publicOrigin: string): Promise<void> {
-    const gateway = this.deps.gatewayFactory({ ...this.options, publicOrigin });
+    const gateway = this.deps.gatewayFactory({
+      ...this.options,
+      publicOrigin,
+      directAccessLocked: () => this.directAccessLocked,
+    });
     this.authenticatedGateway = gateway;
     const target = await gateway.listen();
     if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(target)) throw new Error('Invalid gateway target');

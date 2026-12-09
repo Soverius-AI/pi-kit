@@ -1,0 +1,54 @@
+services:
+  remote-api:
+    image: ${PI_KIT_CLOUD_IMAGE:-pi-kit-cloud:local}
+    build:
+      context: ../../dist/apps
+      dockerfile: ../../infra/remote/Dockerfile
+    init: true
+    environment:
+      PI_KIT_REMOTE_TLS_CERT: /tls/cert.pem
+      PI_KIT_REMOTE_TLS_KEY: /tls/key.pem
+      PI_KIT_REMOTE_CONNECTOR_KEY: ${PI_KIT_REMOTE_CONNECTOR_KEY:-}
+      PI_KIT_REMOTE_PUBLIC_URL: ${PI_KIT_REMOTE_PUBLIC_URL:-}
+      PI_KIT_REMOTE_SMTP_URL: ${PI_KIT_REMOTE_SMTP_URL:-}
+      PI_KIT_REMOTE_SMTP_URL_FILE: ${PI_KIT_REMOTE_SMTP_URL_FILE:-}
+      PI_KIT_REMOTE_SMTP_CA_FILE: ${PI_KIT_REMOTE_SMTP_CA_FILE:-}
+      PI_KIT_REMOTE_MAIL_FROM: ${PI_KIT_REMOTE_MAIL_FROM:-}
+      PI_KIT_REMOTE_OIDC_ISSUER: ${PI_KIT_REMOTE_OIDC_ISSUER:-}
+      PI_KIT_REMOTE_OIDC_CLIENT_ID: ${PI_KIT_REMOTE_OIDC_CLIENT_ID:-}
+      PI_KIT_REMOTE_OIDC_CLIENT_SECRET: ${PI_KIT_REMOTE_OIDC_CLIENT_SECRET:-}
+      PI_KIT_REMOTE_OIDC_VIEWER_SUBJECTS: ${PI_KIT_REMOTE_OIDC_VIEWER_SUBJECTS:-}
+      PI_KIT_REMOTE_DATABASE_URL: ${PI_KIT_REMOTE_DATABASE_URL:-}
+      PI_KIT_REMOTE_TEAM_ENCRYPTION_KEY: ${PI_KIT_REMOTE_TEAM_ENCRYPTION_KEY:-}
+      PI_KIT_REMOTE_DB_CA_FILE: ${PI_KIT_REMOTE_DB_CA_FILE:-}
+      PI_KIT_REMOTE_DATABASE_URL_FILE: ${PI_KIT_REMOTE_DATABASE_URL_FILE:-}
+      PI_KIT_REMOTE_CONNECTOR_KEY_FILE: ${PI_KIT_REMOTE_CONNECTOR_KEY_FILE:-}
+      PI_KIT_REMOTE_OIDC_CLIENT_SECRET_FILE: ${PI_KIT_REMOTE_OIDC_CLIENT_SECRET_FILE:-}
+      PI_KIT_REMOTE_OIDC_REQUIRED_GROUP: ${PI_KIT_REMOTE_OIDC_REQUIRED_GROUP:-}
+      PI_KIT_REMOTE_OIDC_TEAM_CREATOR_GROUP: ${PI_KIT_REMOTE_OIDC_TEAM_CREATOR_GROUP:-}
+      PI_KIT_REMOTE_BROWSER_SESSION_LIMIT: ${PI_KIT_REMOTE_BROWSER_SESSION_LIMIT:-512}
+      PI_KIT_REMOTE_TEAM_KEYRING: ${PI_KIT_REMOTE_TEAM_KEYRING:-}
+      PI_KIT_REMOTE_TEAM_KEYRING_FILE: ${PI_KIT_REMOTE_TEAM_KEYRING_FILE:-}
+      PI_KIT_REMOTE_TRUSTED_PROXIES: ${PI_KIT_REMOTE_TRUSTED_PROXIES:-}
+      PI_KIT_REMOTE_TEAM_ENCRYPTION_KEY_FILE: ${PI_KIT_REMOTE_TEAM_ENCRYPTION_KEY_FILE:-}
+      PI_KIT_RUNNER_GITHUB_BINDINGS_FILE: ${PI_KIT_RUNNER_GITHUB_BINDINGS_FILE:-}
+      PI_KIT_RUNNER_GITHUB_ORIGIN: ${PI_KIT_RUNNER_GITHUB_ORIGIN:-https://github.com}
+      PI_KIT_REMOTE_WORKSPACE_GITHUB_ORIGIN: ${PI_KIT_REMOTE_WORKSPACE_GITHUB_ORIGIN:-https://github.com}
+      PI_KIT_RUNNER_GITHUB_API_ORIGIN: ${PI_KIT_RUNNER_GITHUB_API_ORIGIN:-https://api.github.com}
+    volumes:
+      - ${PI_KIT_REMOTE_TLS_DIR:?Set the directory that holds cert.pem and key.pem}:/tls:ro
+    ports:
+      - target: 8443
+        published: '0'
+        host_ip: 127.0.0.1
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('node:https').get({host:'127.0.0.1',port:8443,path:'/readyz',ca:require('node:fs').readFileSync('/tls/cert.pem')},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 2s
+      retries: 20

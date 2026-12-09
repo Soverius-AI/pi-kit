@@ -1,0 +1,25 @@
+{
+  "name": "remote-workspace-data",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-workspace/data/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-workspace", "type:data"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "options": {
+        "tsConfig": "libs/remote-workspace/data/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-workspace/data/src/**/*.spec.ts"],
+        "setupFiles": ["libs/remote-workspace/data/src/test-setup.ts"]
+      }
+    }
+  }
+}

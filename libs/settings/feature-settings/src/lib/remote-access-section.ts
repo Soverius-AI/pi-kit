@@ -7,13 +7,16 @@ import { toDataURL } from 'qrcode';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import type { RemoteAccessStatus, RemoteAccessSetupAction } from '@pi-kit/protocol';
+import { parseCloudOrigin } from '@pi-kit/remote-protocol';
+import { CloudLinkPanel } from './cloud-link';
 
 const PORT_STORAGE_KEY = 'pi-kit.remoteAccess.port';
+const CLOUD_ORIGIN_KEY = 'pi-kit.cloud.origin';
 
 /** Desktop-owned, explicitly enabled remote access. Pairing secrets stay in memory. */
 @Component({
   selector: 'pk-remote-access-section',
-  imports: [TranslocoPipe, DatePipe, PkIcon, PkSetting, PkTabs, PkTabPanel, CdkTrapFocus],
+  imports: [TranslocoPipe, DatePipe, PkIcon, PkSetting, PkTabs, PkTabPanel, CdkTrapFocus, CloudLinkPanel],
   templateUrl: './remote-access-section.html',
   styleUrl: './remote-access-section.css',
 })
@@ -26,6 +29,11 @@ export class RemoteAccessSection implements OnInit {
   // A web renderer must not synthesize a desktop bridge or use backend APIs as a fallback.
   private readonly bridge = window.piKit;
   protected readonly desktop = typeof this.bridge?.getRemoteAccessStatus === 'function';
+  protected readonly canOpenCloud = typeof this.bridge?.openCloudWorkspace === 'function';
+  protected readonly canLinkCloud = typeof this.bridge?.getCloudLink === 'function';
+  protected readonly cloudOrigin = signal(parseCloudOrigin(readStorage(CLOUD_ORIGIN_KEY, 'controller')) ?? '');
+  protected readonly cloudPending = signal(false);
+  protected readonly cloudError = signal<'invalid' | 'unavailable' | undefined>(undefined);
   protected readonly tab = signal(this.desktop ? 'connection' : 'environments');
   private readonly destroyRef = inject(DestroyRef);
   private generation = 0;
@@ -74,7 +82,11 @@ export class RemoteAccessSection implements OnInit {
   protected readonly failed = computed(
     () => !!this.actionError() || this.needsSetup() || this.status()?.state === 'error',
   );
-  protected readonly stateKey = computed(() => (this.needsSetup() ? 'setup' : (this.status()?.state ?? 'checking')));
+  protected readonly cloudManaged = computed(() => this.status()?.issue === 'cloud-sign-in-required');
+  protected readonly stateKey = computed(() => {
+    if (this.cloudManaged()) return 'managed';
+    return this.needsSetup() ? 'setup' : (this.status()?.state ?? 'checking');
+  });
   protected readonly canEnable = computed(() => {
     const status = this.status();
     return (
@@ -101,6 +113,26 @@ export class RemoteAccessSection implements OnInit {
           () => this.setupOpened.set(true),
         )
       : Promise.resolve();
+  }
+
+  protected async openCloud(value: string): Promise<void> {
+    if (!this.bridge?.openCloudWorkspace || this.cloudPending()) return;
+    const origin = parseCloudOrigin(value);
+    if (!origin) {
+      this.cloudError.set('invalid');
+      return;
+    }
+    this.cloudError.set(undefined);
+    this.cloudOrigin.set(origin);
+    writeStorage(CLOUD_ORIGIN_KEY, origin, 'controller');
+    this.cloudPending.set(true);
+    try {
+      await this.bridge.openCloudWorkspace(origin);
+    } catch {
+      this.cloudError.set('unavailable');
+    } finally {
+      this.cloudPending.set(false);
+    }
   }
 
   protected readonly servingUrl = computed(() => {

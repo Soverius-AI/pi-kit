@@ -3,6 +3,7 @@ import { TranslocoPipe } from '@pi-kit/i18n';
 import { Component, computed, effect, inject, signal, untracked, DestroyRef } from '@angular/core';
 import { AgentsPanel } from '@pi-kit/agents/feature-agents';
 import { ArtifactsPanel } from '@pi-kit/artifacts/feature-artifacts';
+import { cloudWorkbenchHost } from '@pi-kit/api';
 import { ChatStore, CommandRegistry } from '@pi-kit/chat/api';
 import { ChatPage } from '@pi-kit/chat/feature-chat';
 import { Palette } from '@pi-kit/chat/feature-composer';
@@ -214,7 +215,7 @@ export class App {
       if (source && !editing) untracked(() => this.learn.resume(source));
     });
     // A first run, or a pi with no model to talk to: the setup flow opens. Its code is a lazy chunk that loads only then.
-    void inject(OnboardingLaunch).check();
+    if (!cloudWorkbenchHost()) void inject(OnboardingLaunch).check();
     // The redaction settings (user patterns, folders where the pass is off) for the transcript.
     void inject(RedactionStore).load();
     inject(TailnetLinks).install();

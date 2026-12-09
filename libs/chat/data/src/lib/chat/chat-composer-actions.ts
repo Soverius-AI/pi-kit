@@ -1,6 +1,7 @@
 import type { Translate } from '@pi-kit/i18n';
 import { patchState } from '@ngrx/signals';
-import { chipOfCommand, pinnedChips, readPinnedChips, toBase64, withChip } from '@pi-kit/chat/util';
+import { chipOfCommand, pinnedChips, readPinnedChips, withChip } from '@pi-kit/chat/util';
+import { toBase64 } from '@pi-kit/ui';
 import { readStorage, writeStorage } from '@pi-kit/data-access';
 import { type ComposerChip } from '@pi-kit/protocol';
 import type { ComposerActionContext } from './chat-action-context';

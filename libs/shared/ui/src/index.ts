@@ -1,6 +1,12 @@
+export * as addProvider from './lib/add-provider';
+export * from './lib/composer/attachment-preview';
+export * from './lib/composer/base64';
+export * from './lib/composer/composer-frame';
 export * from './lib/context-policy';
 export * from './lib/diff';
 export * from './lib/menu/context-menu';
+export * from './lib/model-picker/model-panel';
+export * from './lib/model-picker/model-picker';
 export * from './lib/models';
 export * from './lib/onboarding';
 export * from './lib/path-drag';

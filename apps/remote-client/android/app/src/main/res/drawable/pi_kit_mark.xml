@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The design system's brand/mark-gold.svg, inset for Android's adaptive icon mask. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <group android:pivotX="50" android:pivotY="55" android:scaleX="0.74" android:scaleY="0.74" android:translateY="-5">
+        <path android:fillColor="#f6d98c" android:pathData="M12,30 L40,30 L22,41.5 Z" />
+        <path android:fillColor="#e6a94a" android:pathData="M12,30 L22,41.5 L12,41.5 Z" />
+        <path android:fillColor="#c58f3a" android:pathData="M22,41.5 L40,30 L52,41.5 Z" />
+        <path android:fillColor="#fbe3a0" android:pathData="M40,30 L68,30 L52,41.5 Z" />
+        <path android:fillColor="#b4772e" android:pathData="M52,41.5 L68,30 L68,41.5 Z" />
+        <path android:fillColor="#edbf63" android:pathData="M23,41.5 L34.5,41.5 L23,60 Z" />
+        <path android:fillColor="#b98332" android:pathData="M34.5,41.5 L34.5,76.5 L23,60 Z" />
+        <path android:fillColor="#e2a94c" android:pathData="M23,60 L34.5,76.5 L23,76.5 Z" />
+        <path android:fillColor="#f9dd93" android:pathData="M52,20 L63.5,20 L52,45 Z" />
+        <path android:fillColor="#d19a3c" android:pathData="M63.5,20 L63.5,50 L52,45 Z" />
+        <path android:fillColor="#e9b85a" android:pathData="M52,45 L63.5,50 L52,82 Z" />
+        <path android:fillColor="#a06f28" android:pathData="M63.5,50 L63.5,82 L52,82 Z" />
+        <path android:fillColor="#f4c96e" android:pathData="M63.5,58 L80,40 L88,48 Z" />
+        <path android:fillColor="#e2893f" android:pathData="M63.5,58 L88,48 L71.5,64 Z" />
+        <path android:fillColor="#dfa84a" android:pathData="M63.5,68 L71.5,63 L88,81 Z" />
+        <path android:fillColor="#c46b3a" android:pathData="M63.5,68 L88,81 L80,89 Z" />
+    </group>
+</vector>

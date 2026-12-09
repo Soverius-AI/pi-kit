@@ -140,8 +140,12 @@ export const ThreadSummarySchema = z
   .meta({ id: 'ThreadSummary' });
 export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
 
+export const ThreadTransferOriginSchema = z.object({ host: z.uuid(), thread: z.string() });
+export type ThreadTransferOrigin = z.infer<typeof ThreadTransferOriginSchema>;
+
 export const ThreadDetailSchema = ThreadSummarySchema.extend({
   sessionPath: z.string(),
+  transferOrigin: ThreadTransferOriginSchema.optional(),
 }).meta({ id: 'ThreadDetail' });
 export type ThreadDetail = z.infer<typeof ThreadDetailSchema>;
 

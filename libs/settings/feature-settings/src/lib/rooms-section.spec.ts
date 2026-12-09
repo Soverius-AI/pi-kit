@@ -1,7 +1,16 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ApiClient, EntryApiClient, a2aCard, instanceSetLook, provideMockApi, roomsHosts } from '@pi-kit/api';
+import {
+  ApiClient,
+  EntryApiClient,
+  a2aCard,
+  appSettingsSettings,
+  instanceSetLook,
+  provideMockApi,
+  roomsHosts,
+} from '@pi-kit/api';
 import { ViewPrefs } from '@pi-kit/data-access';
+import { CLOUD_HOST_POLICY_SETTING } from '@pi-kit/remote-protocol';
 import { A2aAgentsStore, SettingsStore } from '@pi-kit/settings/data';
 import { RoomsSection } from './rooms-section';
 
@@ -12,12 +21,15 @@ describe('Settings rooms', () => {
   const setLook = vi.fn(async (look: unknown) => look);
   const forOwner = vi.fn();
   const setPref = vi.fn();
+  const savedSettings = vi.fn<() => Promise<Record<string, unknown>>>();
 
   beforeEach(() => {
     vi.clearAllMocks();
+    savedSettings.mockResolvedValue({});
     TestBed.configureTestingModule({
       providers: [
         ...provideMockApi([
+          [appSettingsSettings, savedSettings, () => []],
           [
             roomsHosts,
             async () => [
@@ -94,6 +106,23 @@ describe('Settings rooms', () => {
     expect(sandbox.checked).toBe(false);
     sandbox.click();
     expect(setPref).toHaveBeenCalledWith('roomsSandbox', true);
+  });
+
+  it('identifies a Cloud lock and prevents local changes to the Rooms switch', async () => {
+    savedSettings.mockResolvedValue({
+      [CLOUD_HOST_POLICY_SETTING]: { policy: { roomsDisabled: true, attendantDisabled: false }, sync: 'cached' },
+    });
+    const fixture = TestBed.createComponent(RoomsSection);
+    fixture.detectChanges();
+    const toggle = fixture.nativeElement.querySelector('[data-testid=rooms-preview]') as HTMLInputElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(toggle.disabled).toBe(true);
+    });
+    expect(toggle.checked).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('Disabled by your team in pi-kit Cloud.');
+    toggle.click();
+    expect(setPref).not.toHaveBeenCalled();
   });
 
   it('saves a paired machine’s icon on that machine', async () => {

@@ -1,0 +1,12 @@
+services:
+  remote-api:
+    environment:
+      PI_KIT_RUNNER_LEASE_MS: '6000'
+      PI_KIT_RUNNER_GITHUB_BINDINGS_FILE: /tls/github-bindings.json
+      PI_KIT_RUNNER_GITHUB_ORIGIN: https://127.0.0.1:${PI_KIT_RUNNER_TEST_GIT_PORT:?Set the fixture port}
+      PI_KIT_RUNNER_GITHUB_API_ORIGIN: https://127.0.0.1:${PI_KIT_RUNNER_TEST_GIT_PORT:?Set the fixture port}
+      GIT_SSL_CAINFO: /tls/cert.pem
+    ports:
+      - target: ${PI_KIT_RUNNER_TEST_GIT_PORT:?Set the fixture port}
+        published: ${PI_KIT_RUNNER_TEST_GIT_PORT:?Set the fixture port}
+        host_ip: 127.0.0.1

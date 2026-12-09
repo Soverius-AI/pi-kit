@@ -1,0 +1,295 @@
+:host {
+  display: contents;
+}
+
+.mobile-header {
+  z-index: 4;
+  background: color-mix(in srgb, var(--pk-sheet) 94%, transparent);
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: var(--pk-safe-top) max(0.8rem, var(--pk-safe-right)) 0 max(0.9rem, var(--pk-safe-left));
+  min-height: calc(var(--pk-mobile-header-height) + var(--pk-safe-top));
+  border-bottom: 1px solid var(--pk-hair);
+}
+
+.mobile-brand,
+.mobile-account {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.mobile-brand {
+  font-size: 1rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.team-name {
+  overflow: hidden;
+  color: var(--pk-muted);
+  font-size: 0.79rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more-button {
+  flex: none;
+  padding: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.mobile-tabs {
+  --tab-accent: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  position: fixed;
+  z-index: 4;
+  inset-block-end: calc(var(--pk-safe-bottom) + var(--pk-mobile-tab-offset));
+  inset-inline: max(0.75rem, var(--pk-safe-left)) max(0.75rem, var(--pk-safe-right));
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  min-block-size: var(--pk-mobile-tab-height);
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--pk-outline);
+  border-radius: 1.65rem;
+  background: color-mix(in srgb, var(--pk-sheet) 91%, transparent);
+  box-shadow: var(--pk-shadow);
+  backdrop-filter: blur(18px) saturate(1.3);
+}
+
+.mobile-tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  gap: 0.125rem;
+  padding: 0.25rem 0;
+  border-radius: 1.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--pk-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-tabs button[aria-current] {
+  background: var(--tab-accent);
+  color: var(--color-primary);
+}
+
+.mobile-tabs button:active {
+  background: var(--pk-tint);
+}
+
+.mobile-tabs button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.tab-icon {
+  display: grid;
+  place-items: center;
+  min-block-size: 1.625rem;
+}
+
+:host-context(html:not([data-mobile-platform='android'])) .mobile-header {
+  backdrop-filter: blur(18px);
+}
+
+.mobile-menu-actions {
+  display: grid;
+  gap: 0.125rem;
+  margin-top: 0.65rem;
+}
+
+.account-switch {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding-inline: 0.375rem;
+  border-radius: var(--pk-mobile-button-radius, 0.75rem);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.account-switch:has(.team-name) {
+  background: var(--pk-tint);
+}
+
+.account-switch:active {
+  background: var(--pk-outline);
+}
+
+.account-switch .team-name {
+  min-width: 0;
+  padding-inline-start: 0.375rem;
+  color: var(--color-base-content);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.account-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 18%, var(--pk-sheet));
+  color: var(--color-primary);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.account-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem;
+  border-radius: 1rem;
+  background: var(--pk-tint);
+}
+
+.account-card .account-avatar {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1.125rem;
+}
+
+.account-copy {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.account-copy > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-copy strong {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.account-copy > span {
+  color: var(--pk-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.account-copy .status-dot {
+  display: inline-block;
+  margin-inline-end: 0.3rem;
+  vertical-align: middle;
+}
+
+.account-copy .online .status-dot {
+  color: var(--color-success);
+}
+
+.account-role {
+  align-self: start;
+  text-transform: capitalize;
+}
+
+:host-context(html[data-mobile-platform]) .mobile-brand {
+  flex: none;
+}
+
+.mobile-menu-actions > .sign-out {
+  margin-top: 0.5rem;
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.mobile-menu-actions > .sign-out:disabled {
+  opacity: 0.5;
+}
+
+:host-context(html[data-mobile-platform='ios']) .mobile-header {
+  background: color-mix(in srgb, var(--pk-desk) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+
+:host-context(html[data-mobile-platform='ios']) .mobile-brand {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:host-context(html[data-mobile-platform='android']) .mobile-header {
+  border-bottom-color: transparent;
+  background: var(--pk-desk);
+}
+
+:host-context(html[data-mobile-platform='android']) .mobile-brand {
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+:host-context(html[data-mobile-platform='android']) .mobile-tabs {
+  inset: auto 0 0;
+  min-block-size: var(--pk-mobile-nav-clearance);
+  max-inline-size: none;
+  padding: 0.25rem max(0.5rem, var(--pk-safe-right)) calc(0.25rem + var(--pk-safe-bottom))
+    max(0.5rem, var(--pk-safe-left));
+  border-width: 1px 0 0;
+  border-color: var(--pk-hair);
+  border-radius: 0;
+  background: var(--pk-raised);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:host-context(html[data-mobile-platform='android']) .mobile-tabs button {
+  gap: 0.15rem;
+  border-radius: 0.875rem;
+}
+
+:host-context(html[data-mobile-platform='android']) .mobile-tabs button[aria-current] {
+  background: transparent;
+  color: var(--color-base-content);
+}
+
+:host-context(html[data-mobile-platform='android']) .tab-icon {
+  inline-size: min(100%, 3.75rem);
+  min-block-size: 1.875rem;
+  border-radius: 999px;
+}
+
+:host-context(html[data-mobile-platform='android']) [aria-current] .tab-icon {
+  background: var(--tab-accent);
+  color: var(--color-primary);
+}
+
+:host-context(html[data-mobile-platform='android']) .account-avatar {
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-switch {
+    transition: none;
+  }
+}

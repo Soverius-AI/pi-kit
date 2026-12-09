@@ -67,3 +67,6 @@ export * from './room-phone';
 export * from './room-assistant';
 
 export * from './room-participants';
+export * from './branch-navigation';
+
+export * from './cloud-workbench';

@@ -1,0 +1,25 @@
+{
+  "name": "remote-runners-feature-runners",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-runners/feature-runners/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-runners", "type:feature"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "options": {
+        "tsConfig": "libs/remote-runners/feature-runners/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-runners/feature-runners/src/**/*.spec.ts"],
+        "setupFiles": ["libs/remote-runners/feature-runners/src/test-setup.ts"]
+      }
+    }
+  }
+}

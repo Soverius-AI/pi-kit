@@ -18,7 +18,7 @@ async function fixture(
   override?: { url: string; token: string },
   publicOrigin = origin,
   grants?: RemoteGrantStore,
-  extra?: { cookieScope?: string; peerAllowed?: boolean; previewOrigins?: string[] },
+  extra?: { cookieScope?: string; peerAllowed?: boolean; previewOrigins?: string[]; directAccessLocked?(): boolean },
 ) {
   const host = new URL(publicOrigin).host;
   const root = await mkdtemp(join(tmpdir(), 'remote-gateway-'));
@@ -70,6 +70,7 @@ async function fixture(
     rendererRoot: root,
     publicOrigin,
     grants,
+    directAccessLocked: extra?.directAccessLocked,
     previewOrigins: extra?.previewOrigins,
     ...(extra?.cookieScope ? { cookieScope: async () => extra.cookieScope! } : {}),
     backend: () => override ?? { url: `http://127.0.0.1:${address.port}`, token: 'MASTER-SECRET' },
@@ -231,6 +232,17 @@ describe('RemoteGateway', () => {
     expect((await call('/main.js')).status).toBe(200);
     expect((await call('/api/threads')).status).toBe(401);
     expect((await call('/phone/session')).status).toBe(401);
+  });
+
+  it('rejects a previously approved direct device as soon as the Cloud team locks direct access', async () => {
+    let locked = false;
+    const { call, pair } = await fixture(undefined, origin, undefined, { directAccessLocked: () => locked });
+    const session = await pair();
+    expect((await call('/api/threads', { headers: session.headers })).status).toBe(200);
+    locked = true;
+    expect((await call('/api/threads', { headers: session.headers })).status).toBe(403);
+    expect((await call('/phone/session', { headers: session.headers })).status).toBe(403);
+    expect((await call('/phone/pair', { method: 'POST', body: {} })).status).toBe(403);
   });
   it('serves install metadata and icons before pairing with a manifest-specific MIME and CSP', async () => {
     const f = await fixture();

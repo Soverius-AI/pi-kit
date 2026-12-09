@@ -1,0 +1,45 @@
+<section [attr.aria-label]="'cloud.teams.settings.label' | transloco" class="team-settings">
+  <pk-tabs #tabs [label]="'cloud.teams.settings.sections' | transloco" [(value)]="tab">
+    @if (owner()) {
+      <pk-tab-panel value="remotes" [label]="'cloud.common.computers' | transloco">
+        <pk-team-computers-panel
+          [team]="team()"
+          [cloud]="cloud()"
+          (addComputer)="addComputer.emit()"
+          (removalRequested)="remoteRemovalRequested.emit($event)"
+        />
+      </pk-tab-panel>
+      <pk-tab-panel value="members" [label]="'cloud.teams.members.tab' | transloco">
+        <pk-team-members-panel [team]="team()" [cloud]="cloud()" [active]="tabs.selected() === 'members'" />
+      </pk-tab-panel>
+    }
+    <pk-tab-panel value="policy" [label]="'cloud.teams.policy.tab' | transloco">
+      <pk-team-policy-panel
+        [team]="team()"
+        [cloud]="cloud()"
+        [active]="tabs.selected() === 'policy'"
+        [credentials]="workspaceCredentials().template"
+        [requiredSkill]="requiredSkill()"
+        (requiredSkillOpened)="showRequiredSkill()"
+        (computerSetup)="computerSetup.emit($event)"
+      />
+    </pk-tab-panel>
+    <pk-tab-panel value="runners" [label]="'cloud.runners.heading' | transloco">
+      <ng-container
+        [ngTemplateOutlet]="runners().template"
+        [ngTemplateOutletContext]="{ $implicit: tabs.selected() === 'runners' }"
+      />
+    </pk-tab-panel>
+    @if (owner()) {
+      <pk-tab-panel value="general" [label]="'cloud.teams.settings.manage' | transloco">
+        <pk-team-general-panel [team]="team()" (teamDeleted)="teamDeleted.emit($event)" />
+      </pk-tab-panel>
+    }
+    <pk-tab-panel value="usage" [label]="'cloud.usage.heading' | transloco">
+      <ng-container
+        [ngTemplateOutlet]="usage().template"
+        [ngTemplateOutletContext]="{ $implicit: tabs.selected() === 'usage' }"
+      />
+    </pk-tab-panel>
+  </pk-tabs>
+</section>

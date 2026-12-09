@@ -126,7 +126,7 @@
                 >
                   {{ 'settings.remoteAccessSection.retry' | transloco }}
                 </button>
-              } @else {
+              } @else if (!cloudManaged()) {
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
@@ -144,36 +144,38 @@
               }
             </div>
           </div>
-          <div pkSetting="remote-access-port">
-            @if (portLocked()) {
-              <p sub class="sub">{{ 'settings.remoteAccessSection.portLocked' | transloco }}</p>
-            }
-            @if (selectedPort() === undefined) {
-              <p sub class="sub err" role="alert" data-testid="remote-access-port-error">
-                {{ 'settings.remoteAccessSection.portInvalid' | transloco }}
-              </p>
-            }
-            <input
-              id="remote-access-port"
-              type="number"
-              min="1"
-              max="65535"
-              step="1"
-              inputmode="numeric"
-              class="input input-sm"
-              data-testid="remote-access-port"
-              aria-labelledby="lbl-remote-access-port"
-              aria-describedby="hint-remote-access-port"
-              [value]="port()"
-              [disabled]="portLocked()"
-              [attr.aria-invalid]="selectedPort() === undefined ? 'true' : null"
-              (input)="changePort($any($event.target).value)"
-            />
-          </div>
+          @if (!cloudManaged()) {
+            <div pkSetting="remote-access-port">
+              @if (portLocked()) {
+                <p sub class="sub">{{ 'settings.remoteAccessSection.portLocked' | transloco }}</p>
+              }
+              @if (selectedPort() === undefined) {
+                <p sub class="sub err" role="alert" data-testid="remote-access-port-error">
+                  {{ 'settings.remoteAccessSection.portInvalid' | transloco }}
+                </p>
+              }
+              <input
+                id="remote-access-port"
+                type="number"
+                min="1"
+                max="65535"
+                step="1"
+                inputmode="numeric"
+                class="input input-sm"
+                data-testid="remote-access-port"
+                aria-labelledby="lbl-remote-access-port"
+                aria-describedby="hint-remote-access-port"
+                [value]="port()"
+                [disabled]="portLocked()"
+                [attr.aria-invalid]="selectedPort() === undefined ? 'true' : null"
+                (input)="changePort($any($event.target).value)"
+              />
+            </div>
+          }
         }
       </section>
 
-      @if (status()?.state !== 'serving') {
+      @if (status()?.state !== 'serving' && !cloudManaged()) {
         <section class="pk-group" [attr.aria-label]="'settings.remoteAccessSection.statusTitle.setup' | transloco">
           @for (step of steps(); track $index) {
             <div class="row">
@@ -403,6 +405,65 @@
             <p class="row hint">{{ 'settings.remoteAccessSection.noDevices' | transloco }}</p>
           }
         </section>
+      </div>
+    </pk-tab-panel>
+  }
+  @if (canOpenCloud || canLinkCloud) {
+    <pk-tab-panel value="cloud" [label]="'settings.remoteAccessSection.cloud.title' | transloco">
+      <div class="tab">
+        @if (canLinkCloud) {
+          <pk-cloud-link (changed)="refresh()" />
+        }
+        @if (canOpenCloud) {
+          <section class="pk-group" aria-labelledby="desktop-cloud-title">
+            <header>
+              <div>
+                <h4 id="desktop-cloud-title">{{ 'settings.remoteAccessSection.cloud.workspaceTitle' | transloco }}</h4>
+                <p>{{ 'settings.remoteAccessSection.cloud.help' | transloco }}</p>
+              </div>
+            </header>
+            <form class="row" novalidate (submit)="$event.preventDefault(); openCloud(cloudUrl.value)">
+              <div class="min-w-0">
+                <label class="lbl" for="desktop-cloud-url">{{
+                  'settings.remoteAccessSection.cloud.url' | transloco
+                }}</label>
+                <p class="hint" id="desktop-cloud-url-hint">
+                  {{ 'settings.remoteAccessSection.cloud.urlHelp' | transloco }}
+                </p>
+              </div>
+              <div class="ctl ctl-w wrap cloud-control">
+                <input
+                  #cloudUrl
+                  id="desktop-cloud-url"
+                  type="url"
+                  class="input input-sm"
+                  [placeholder]="'settings.remoteAccessSection.cloud.placeholder' | transloco"
+                  required
+                  maxlength="2048"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  [value]="cloudOrigin()"
+                  [disabled]="cloudPending()"
+                  [attr.aria-invalid]="cloudError() === 'invalid' ? 'true' : null"
+                  [attr.aria-describedby]="
+                    cloudError() ? 'desktop-cloud-url-hint desktop-cloud-error' : 'desktop-cloud-url-hint'
+                  "
+                  (input)="cloudError.set(undefined)"
+                />
+                <button type="submit" class="btn btn-sm btn-primary" [disabled]="cloudPending()">
+                  <pk-icon name="globe" />
+                  {{ 'settings.remoteAccessSection.cloud.open' | transloco }}
+                </button>
+                @if (cloudError(); as error) {
+                  <p class="sub err" id="desktop-cloud-error" role="alert">
+                    {{ 'settings.remoteAccessSection.cloud.' + error | transloco }}
+                  </p>
+                }
+              </div>
+            </form>
+          </section>
+        }
       </div>
     </pk-tab-panel>
   }

@@ -18,6 +18,7 @@ export interface WorkerJob {
   from?: string;
   feedback?: string;
   round?: number;
+  unattended?: boolean;
   onThread: (threadId: string) => Promise<void>;
   onStarted?: (started: { branch: string | null; folder: string; note?: string }) => Promise<void>;
   onQuestion?: (questions: RoomTaskQuestion[]) => Promise<WorkerAnswers | undefined>;
@@ -88,7 +89,9 @@ export class RoomWorkerRunner {
           'stopped',
           folder,
           branch,
-          `The worker on “${job.title}” stopped at a question nobody could answer.`,
+          job.unattended
+            ? 'The agent needed clarification. Queue a new job with the missing details.'
+            : `The worker on “${job.title}” stopped at a question nobody could answer.`,
         );
       }
       if (result.status !== 'finished')
@@ -149,7 +152,9 @@ export class RoomWorkerRunner {
       job.feedback
         ? `This is round ${job.round ?? 2}. Your earlier work on this task is already committed in this worktree. The reviewer asks for these changes:\n\n${job.feedback}`
         : '',
-      'If something you need is not in the brief, ask with ask_user before guessing: the room’s lead or its owner answers.',
+      job.unattended
+        ? 'This job runs unattended. If essential information is missing, end with a report that asks for the missing details.'
+        : 'If something you need is not in the brief, ask with ask_user before guessing: the room’s lead or its owner answers.',
       'Work only in this worktree. Do not commit, push or switch branches; pi-kit commits your changes when you finish. End with a short report: what you changed, how you checked it, and anything left open.',
     ]
       .filter(Boolean)

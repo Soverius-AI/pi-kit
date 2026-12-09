@@ -79,11 +79,18 @@ interface ActiveRun {
  * pi's session file stays the source of truth. If it changed without us (the CLI continued the
  * session) `connect()` throws the log away and synthesises it from the file.
  */
+export interface ReplayProjection {
+  readonly header: string;
+  hydration(value: ReturnType<typeof hydrateThread>): Record<string, unknown>;
+  event(event: BaseEvent): BaseEvent;
+}
+
 @Injectable()
 export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModuleDestroy {
   private readonly active = new Map<string, ActiveRun>();
   /** Threads where pi started a turn while a run was still going (or still ending): followed once that run is over. */
   private readonly pendingTurns = new Set<string>();
+  private readonly projections: ReplayProjection[] = [];
   private readonly listeners: (() => void)[] = [];
   private destroyed = false;
   private readonly maintenance = new Set<Promise<void>>();
@@ -160,6 +167,10 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     }
     await Promise.allSettled([...this.maintenance]);
     await Promise.allSettled([...this.threadGates.values()]);
+  }
+
+  useReplayProjection(projection: ReplayProjection): void {
+    this.projections.push(projection);
   }
 
   useAgent(factory: () => AbstractAgent): void {
@@ -439,6 +450,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
 
   private connectForeground(request: AgentRunnerConnectRequest): Observable<BaseEvent> {
     const { threadId } = request;
+    const projection = this.projections.find(({ header }) => request.headers?.[header] === '1');
     return new Observable<BaseEvent>((subscriber) => {
       let follow: Subscription | undefined;
       let closed = false;
@@ -474,7 +486,8 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
             follow = run.live.subscribe({
               next: (item) => {
                 if (replaying) buffered.push(item);
-                else if (item.seq === undefined || item.seq > last) subscriber.next(item.event);
+                else if (item.seq === undefined || item.seq > last)
+                  subscriber.next(projection ? projection.event(item.event) : item.event);
               },
               complete: () => {
                 completed = true;
@@ -492,7 +505,8 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
               follow = run.live.subscribe({
                 next: (item) => {
                   if (replaying) buffered.push(item);
-                  else if (item.seq === undefined || item.seq > last) subscriber.next(item.event);
+                  else if (item.seq === undefined || item.seq > last)
+                    subscriber.next(projection ? projection.event(item.event) : item.event);
                 },
                 complete: () => {
                   completed = true;
@@ -518,7 +532,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
             const snapshot = {
               type: EventType.CUSTOM,
               name: THREAD_HYDRATION_EVENT,
-              value: { ...value, running: !!run },
+              value: { ...(projection ? projection.hydration(value) : value), running: !!run },
             } as BaseEvent;
             subscriber.next(this.withCursor(threadId, seq, snapshot));
             if (!run) {
@@ -546,7 +560,9 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
           }
           last = Math.max(last, stored.at(-1)?.seq ?? after ?? 0);
           replaying = false;
-          for (const item of buffered) if (item.seq === undefined || item.seq > last) subscriber.next(item.event);
+          for (const item of buffered)
+            if (item.seq === undefined || item.seq > last)
+              subscriber.next(projection ? projection.event(item.event) : item.event);
           if (!run || completed) subscriber.complete();
         });
       })().catch((error) => subscriber.error(error));

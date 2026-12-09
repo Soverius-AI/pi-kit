@@ -1,0 +1,132 @@
+<label class="field-group runner-group-picker">
+  <span>{{ 'cloud.runners.group.label' | transloco }}</span>
+  <select
+    #groupChoice
+    class="select select-sm"
+    [attr.aria-label]="'cloud.runners.group.label' | transloco"
+    [value]="group().id"
+    [disabled]="busy()"
+    (change)="groupPicked.emit(groupChoice.value)"
+  >
+    @for (option of groups(); track option.id) {
+      <option [value]="option.id">{{ option.name }}</option>
+    }
+  </select>
+</label>
+<section class="panel runner-card" [attr.aria-label]="'cloud.runners.machines.label' | transloco">
+  <h3>{{ 'cloud.runners.machines.heading' | transloco }}</h3>
+  <ul class="runner-list">
+    @for (runner of runners(); track runner.id) {
+      <li>
+        <div class="runner-machine">
+          <span class="runner-symbol"><pk-icon name="monitor" /></span>
+          <div>
+            <div class="runner-machine-title">
+              <strong>{{ runner.name }}</strong>
+              <span
+                class="badge badge-sm badge-soft"
+                [class.badge-success]="runner.status === 'online'"
+                [class.badge-warning]="runner.status === 'draining'"
+                [class.badge-error]="runner.status === 'revoked'"
+                >{{ labels.machine[runner.status] | transloco }}</span
+              >
+            </div>
+            <small
+              >{{ runner.platform }} / {{ runner.arch }} ·
+              {{ 'cloud.runners.machine.version' | transloco: { version: runner.version } }} ·
+              {{
+                (runner.lastSeen | date: 'short' : undefined : locale()) ??
+                  ('cloud.runners.machine.awaiting' | transloco)
+              }}</small
+            >
+          </div>
+        </div>
+        @if (owner() && runner.status !== 'revoked' && group().mode === 'machine') {
+          <div class="runner-actions">
+            @if (runner.status === 'draining') {
+              <button
+                class="btn btn-sm btn-outline"
+                type="button"
+                [disabled]="busy()"
+                (click)="machineChanged.emit({ id: runner.id, action: 'resume' })"
+              >
+                {{ 'cloud.runners.machine.resume' | transloco }}
+              </button>
+            } @else {
+              <button
+                class="btn btn-sm btn-outline"
+                type="button"
+                [disabled]="busy()"
+                (click)="machineChanged.emit({ id: runner.id, action: 'drain' })"
+              >
+                {{ 'cloud.runners.machine.drain' | transloco }}
+              </button>
+            }
+            <pk-remove-trigger
+              [label]="'cloud.runners.machine.revokeNamed' | transloco: { name: runner.name }"
+              [disabled]="busy()"
+              (pressed)="confirmationRequested.emit({ action: 'revoke', id: runner.id, name: runner.name })"
+            />
+          </div>
+        }
+      </li>
+    } @empty {
+      <li>{{ 'cloud.runners.machines.empty' | transloco }}</li>
+    }
+  </ul>
+</section>
+
+<section class="panel runner-card" [attr.aria-label]="'cloud.runners.jobs.label' | transloco">
+  <header class="runner-jobs-heading">
+    <h3>{{ 'cloud.runners.jobs.heading' | transloco }}</h3>
+  </header>
+  <div class="runner-jobs-grid">
+    <ul class="runner-job-list" [attr.aria-label]="'cloud.runners.jobs.list' | transloco">
+      @for (job of jobs(); track job.id) {
+        <li>
+          <button
+            type="button"
+            class="runner-job"
+            [attr.aria-label]="job.title"
+            [attr.aria-pressed]="jobId() === job.id"
+            (click)="jobPicked.emit(job.id)"
+          >
+            <strong>{{ job.title }}</strong>
+            <span class="runner-job-meta">
+              <span
+                class="badge badge-sm badge-soft"
+                [class.badge-success]="job.state === 'succeeded'"
+                [class.badge-error]="job.state === 'failed'"
+                [class.badge-warning]="job.state === 'running'"
+                >{{ labels.job[job.state] | transloco }}</span
+              >
+              @if (job.attempt) {
+                <small>{{ 'cloud.runners.job.attempt' | transloco: { number: job.attempt } }}</small>
+              }
+            </span>
+          </button>
+        </li>
+      } @empty {
+        <li class="runner-empty">{{ 'cloud.runners.jobs.empty' | transloco }}</li>
+      }
+    </ul>
+    <div class="runner-job-view">
+      @if (jobFailed()) {
+        <pk-notice tone="error" [text]="'cloud.runners.job.loadFailed' | transloco" />
+      }
+      @if (job(); as detail) {
+        <pk-runner-job-detail
+          [detail]="detail"
+          [owner]="owner()"
+          [canRun]="canRun()"
+          [busy]="busy()"
+          (confirmationRequested)="confirmationRequested.emit($event)"
+        />
+      } @else if (jobLoading()) {
+        <p class="runner-empty" role="status">{{ 'cloud.runners.job.loading' | transloco }}</p>
+      } @else if (!jobFailed()) {
+        <p class="runner-empty">{{ 'cloud.runners.job.select' | transloco }}</p>
+      }
+    </div>
+  </div>
+</section>

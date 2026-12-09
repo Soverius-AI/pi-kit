@@ -1,0 +1,168 @@
+<div class="settings-content">
+  <section class="panel">
+    <header class="settings-heading">
+      <div>
+        <h2><pk-icon name="lock" /> {{ 'cloud.teams.policy.heading' | transloco }}</h2>
+        <p>{{ 'cloud.teams.policy.help' | transloco }}</p>
+      </div>
+      @if (owner()) {
+        <button type="button" class="btn btn-sm btn-outline" (click)="editor.show('policy')">
+          {{ 'cloud.teams.policy.edit' | transloco }}
+        </button>
+      }
+    </header>
+    <ul class="settings-list">
+      <li>
+        <span class="row-title">{{ 'cloud.teams.policy.rooms' | transloco }}</span
+        >{{
+          (team().hostPolicy.roomsDisabled ? 'cloud.teams.policy.disabledByTeam' : 'cloud.teams.policy.managedLocally')
+            | transloco
+        }}
+      </li>
+      <li>
+        <span class="row-title">{{ 'cloud.teams.policy.attendant' | transloco }}</span
+        >{{
+          (team().hostPolicy.attendantDisabled
+            ? 'cloud.teams.policy.disabledByTeam'
+            : 'cloud.teams.policy.managedLocally'
+          ) | transloco
+        }}
+      </li>
+      <li>
+        <span class="row-title">{{ 'cloud.teams.policy.directAccess' | transloco }}</span
+        >{{
+          (team().hostPolicy.directAccessLocked
+            ? 'cloud.teams.policy.cloudSignInRequired'
+            : 'cloud.teams.policy.managedLocally'
+          ) | transloco
+        }}
+      </li>
+      <li>
+        <span class="row-title">{{ 'cloud.teams.policy.localModels' | transloco }}</span
+        >{{
+          (team().hostPolicy.localModelsDisabled ? 'cloud.teams.policy.disabledByTeam' : 'cloud.teams.policy.allowed')
+            | transloco
+        }}
+      </li>
+    </ul>
+  </section>
+  <div class="settings-grid">
+    <pk-team-skills
+      [team]="team()"
+      [requiredSkill]="requiredSkill()"
+      (requiredSkillOpened)="requiredSkillOpened.emit()"
+    />
+    <pk-team-provider-keys [team]="team()" />
+  </div>
+  @defer (when active()) {
+    <pk-team-session-archive [team]="team().id" [owner]="owner()" />
+  }
+  @if (owner() && active()) {
+    <section class="panel" [attr.aria-label]="'cloud.teams.setup.heading' | transloco">
+      <header class="settings-heading">
+        <div>
+          <h2><pk-icon name="monitor" /> {{ 'cloud.teams.setup.heading' | transloco }}</h2>
+          <p>{{ 'cloud.teams.setup.help' | transloco }}</p>
+        </div>
+      </header>
+      <ul class="settings-list">
+        @for (workspace of configurableWorkspaces(); track workspace.id) {
+          <li>
+            <span class="row-title"><pk-icon name="monitor" /> {{ workspace.name }}</span>
+            <div class="actions">
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                [attr.aria-label]="
+                  'cloud.workspace.setup.extend.addProviderTo' | transloco: { computer: workspace.name }
+                "
+                (click)="computerSetup.emit({ host: workspace.id, only: 'models' })"
+              >
+                {{ 'cloud.workspace.setup.extend.addProvider' | transloco }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                [attr.aria-label]="
+                  'cloud.workspace.setup.extend.addProjectTo' | transloco: { computer: workspace.name }
+                "
+                (click)="computerSetup.emit({ host: workspace.id, only: 'project' })"
+              >
+                {{ 'cloud.workspace.setup.extend.addProject' | transloco }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                [attr.aria-label]="'cloud.workspace.setup.extend.addSkillsTo' | transloco: { computer: workspace.name }"
+                (click)="computerSetup.emit({ host: workspace.id, only: 'skills' })"
+              >
+                {{ 'cloud.workspace.setup.extend.addSkills' | transloco }}
+              </button>
+            </div>
+          </li>
+        } @empty {
+          <li class="list-empty">{{ 'cloud.teams.setup.none' | transloco }}</li>
+        }
+      </ul>
+    </section>
+    <ng-container [ngTemplateOutlet]="credentials()" />
+  }
+</div>
+
+@if (editor.current()) {
+  <pk-cloud-dialog
+    [heading]="'cloud.teams.policy.editTitle' | transloco"
+    [closeLabel]="'cloud.common.close' | transloco"
+    [description]="'cloud.teams.policy.editHelp' | transloco"
+    [busy]="editor.busy()"
+    [problem]="editor.problem() | cloudText"
+    (dismissed)="editor.close()"
+  >
+    <form class="dialog-fields" (submit)="save($event)">
+      <label class="check-field">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          name="rooms-disabled"
+          [checked]="team().hostPolicy.roomsDisabled"
+        />
+        {{ 'cloud.teams.policy.disableRooms' | transloco }}
+      </label>
+      <label class="check-field">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          name="attendant-disabled"
+          [checked]="team().hostPolicy.attendantDisabled"
+        />
+        {{ 'cloud.teams.policy.disableAttendant' | transloco }}
+      </label>
+      <label class="check-field">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          name="direct-access-locked"
+          [checked]="team().hostPolicy.directAccessLocked"
+        />
+        {{ 'cloud.teams.policy.requireCloudSignIn' | transloco }}
+      </label>
+      <label class="check-field">
+        <input
+          type="checkbox"
+          class="toggle toggle-sm"
+          role="switch"
+          name="local-models-allowed"
+          [checked]="!team().hostPolicy.localModelsDisabled"
+        />
+        {{ 'cloud.teams.policy.allowLocalModels' | transloco }}
+      </label>
+      <p>{{ 'cloud.teams.policy.allowLocalModelsHelp' | transloco }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" (click)="editor.close()">{{ 'cloud.common.cancel' | transloco }}</button>
+        <button type="submit" class="btn btn-primary" [disabled]="editor.busy()">
+          {{ (editor.busy() ? 'cloud.common.saving' : 'cloud.teams.policy.save') | transloco }}
+        </button>
+      </div>
+    </form>
+  </pk-cloud-dialog>
+}

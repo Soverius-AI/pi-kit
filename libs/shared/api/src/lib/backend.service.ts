@@ -44,6 +44,11 @@ export function isDeviceConnection(): boolean {
   return servedAs() === 'device';
 }
 
+export function cloudWorkbenchHost(): string | undefined {
+  const host = document.querySelector('meta[name="pi-kit-cloud-host"]')?.getAttribute('content');
+  return host && /^[a-f0-9-]{36}$/.test(host) ? host : undefined;
+}
+
 /** A browser the owner signed in with `pi-kit open`: a one-time code in the fragment buys a token kept in this origin's storage. */
 function ownerConnection(): BackendConnection {
   let token: Promise<string> | undefined;
@@ -74,6 +79,15 @@ function ownerConnection(): BackendConnection {
 
 /** Electron resolves through preload; paired phones and the owner's browser use the gateway that served them. */
 export function createBackendConnection(devWebUrl = 'http://127.0.0.1:4300'): BackendConnection {
+  const host = cloudWorkbenchHost();
+  if (host) {
+    return {
+      mode: 'phone',
+      url: async () => `${location.origin}/api/remote/workbench/${host}`,
+      token: async () => '',
+      resume: async () => undefined,
+    };
+  }
   if (servedAs() === 'owner') return ownerConnection();
   if (isDeviceConnection()) {
     let nonce: Promise<string> | undefined;

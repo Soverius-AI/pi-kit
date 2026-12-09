@@ -1,0 +1,125 @@
+{
+  "name": "remote-client",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "pk",
+  "sourceRoot": "apps/remote-client/src",
+  "tags": ["scope:app"],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "inputs": ["production", "^production", "{workspaceRoot}/infra/workspace/install-workspace.sh"],
+      "outputs": ["{options.outputPath}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/apps/remote-client",
+        "browser": "apps/remote-client/src/main.ts",
+        "tsConfig": "apps/remote-client/tsconfig.app.json",
+        "assets": [
+          { "glob": "install-workspace.sh", "input": "infra/workspace", "output": "/" },
+          { "glob": "**/*.json", "input": "libs/shared/i18n/src/lib/translations", "output": "/i18n" },
+          { "glob": "favicon.ico", "input": "apps/renderer/public", "output": "/" },
+          { "glob": "mark-gold.svg", "input": "libs/shared/design-system/src/brand", "output": "/brand" }
+        ],
+        "styles": ["apps/remote-client/src/styles.css"],
+        "fileReplacements": [
+          { "replace": "node_modules/zod/v4/locales/index.js", "with": "apps/remote-client/src/zod-locales.js" }
+        ],
+        "allowedCommonJsDependencies": ["jsqr", "qrcode"]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "850kb",
+              "maximumError": "890kb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "configurations": {
+        "production": {
+          "buildTarget": "remote-client:build:production"
+        },
+        "development": {
+          "buildTarget": "remote-client:build:development"
+        }
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "options": {
+        "lintFilePatterns": ["apps/remote-client/src/**/*.{ts,html}"]
+      }
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "apps/remote-client/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["apps/remote-client/src/**/*.spec.ts"],
+        "setupFiles": ["apps/remote-client/src/test-setup.ts"]
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "remote-client:build",
+        "staticFilePath": "dist/apps/remote-client/browser",
+        "spa": true
+      }
+    },
+    "cap-sync": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node ../../node_modules/@capacitor/cli/bin/capacitor sync",
+        "cwd": "apps/remote-client"
+      }
+    },
+    "cap-build-android": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "cwd": "apps/remote-client",
+        "parallel": false,
+        "commands": [
+          "node ../../node_modules/@capacitor/cli/bin/capacitor sync android",
+          "./android/gradlew --project-dir android :app:assembleDebug"
+        ]
+      }
+    },
+    "cap-build-ios": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "cwd": "apps/remote-client",
+        "parallel": false,
+        "commands": [
+          "node ../../node_modules/@capacitor/cli/bin/capacitor sync ios",
+          "xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath ../../dist/apps/remote-client-ios CODE_SIGN_IDENTITY=- build"
+        ]
+      }
+    }
+  }
+}

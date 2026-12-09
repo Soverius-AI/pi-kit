@@ -1,0 +1,51 @@
+.manager-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.manager-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+.manager-row + .manager-row {
+  border-top: 1px solid var(--pk-hair);
+}
+.manager-row small,
+.muted {
+  color: var(--pk-muted);
+}
+.manager-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+.job-log {
+  max-height: 9rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--color-base-200);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.3rem 1rem;
+  margin: 0;
+}
+.facts dt {
+  color: var(--pk-muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

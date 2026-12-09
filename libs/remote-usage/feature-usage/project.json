@@ -1,0 +1,25 @@
+{
+  "name": "remote-usage-feature-usage",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-usage/feature-usage/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-usage", "type:feature"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "options": {
+        "tsConfig": "libs/remote-usage/feature-usage/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-usage/feature-usage/src/**/*.spec.ts"],
+        "setupFiles": ["libs/remote-usage/feature-usage/src/test-setup.ts"]
+      }
+    }
+  }
+}

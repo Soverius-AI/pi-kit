@@ -1,0 +1,133 @@
+@let cloud = account();
+@let signOutLabel = (paired() ? 'cloud.access.account.unpair' : 'cloud.common.signOut') | transloco;
+<aside
+  class="rail"
+  [class.collapsed]="collapsed()"
+  [attr.aria-label]="'cloud.workspace.nav.label' | transloco"
+  data-theme="pi-dark"
+>
+  @if (collapsed()) {
+    <span class="brand-mark" aria-hidden="true"></span>
+    <button
+      type="button"
+      class="btn rail-link rail-team"
+      [attr.aria-label]="'cloud.workspace.nav.teamAndLanguage' | transloco"
+      [title]="'cloud.workspace.nav.teamAndLanguage' | transloco"
+      (click)="menu.set(true)"
+    >
+      @if (initial()) {
+        {{ initial() }}
+      } @else {
+        <pk-icon name="globe" />
+      }
+    </button>
+  } @else {
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span> <span>{{ 'cloud.common.product' | transloco }}</span>
+    </div>
+
+    <pk-workspace-team-picker
+      [account]="cloud"
+      [selectedTeam]="selectedTeam()"
+      (selected)="teamSelected.emit($event)"
+    />
+  }
+  <nav class="rail-nav" [attr.aria-label]="'cloud.workspace.nav.sections' | transloco">
+    @for (link of links; track link.page) {
+      @if (link.page === 'workspace' || cloud?.teams?.length) {
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost rail-link"
+          [attr.aria-current]="page() === link.page ? 'page' : null"
+          [attr.aria-label]="collapsed() ? (link.name | transloco) : null"
+          [attr.title]="collapsed() ? (link.name | transloco) : null"
+          (click)="pageSelected.emit(link.page)"
+        >
+          <pk-icon [name]="link.icon" />
+          @if (!collapsed()) {
+            {{ link.name | transloco }}
+          }
+        </button>
+      }
+    }
+    @if (hasTeam()) {
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost rail-link"
+        [attr.aria-current]="page() === 'settings' ? 'page' : null"
+        [attr.aria-label]="collapsed() ? ('cloud.teams.settings.heading' | transloco) : null"
+        [attr.title]="collapsed() ? ('cloud.teams.settings.heading' | transloco) : null"
+        (click)="pageSelected.emit('settings')"
+      >
+        <pk-icon name="settings" />
+        @if (!collapsed()) {
+          {{ 'cloud.teams.settings.heading' | transloco }}
+        }
+      </button>
+    }
+    @if (securityUrl(); as url) {
+      <a
+        class="btn btn-sm btn-ghost rail-link"
+        [href]="url"
+        target="_blank"
+        rel="noopener"
+        [attr.aria-label]="collapsed() ? ('cloud.access.account.security' | transloco) : null"
+        [attr.title]="collapsed() ? ('cloud.access.account.security' | transloco) : null"
+      >
+        <pk-icon name="lock" />
+        @if (!collapsed()) {
+          {{ 'cloud.access.account.security' | transloco }}
+        }
+      </a>
+    }
+  </nav>
+  <div class="rail-actions">
+    @if (cloud?.teams?.length && cloud?.canCreateTeam) {
+      <button
+        type="button"
+        class="btn btn-sm rail-link"
+        [attr.aria-label]="collapsed() ? ('cloud.teams.create.heading' | transloco) : null"
+        [attr.title]="collapsed() ? ('cloud.teams.create.heading' | transloco) : null"
+        (click)="createTeam.emit()"
+      >
+        <pk-icon name="plus" />
+        @if (!collapsed()) {
+          {{ 'cloud.teams.create.heading' | transloco }}
+        }
+      </button>
+    }
+    @if (!collapsed()) {
+      <pk-language-switch />
+    }
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost rail-link"
+      [disabled]="signingOut()"
+      [attr.aria-label]="collapsed() ? signOutLabel : null"
+      [attr.title]="collapsed() ? signOutLabel : null"
+      (click)="signOut.emit()"
+    >
+      <pk-icon name="arrow-right" />
+      @if (!collapsed()) {
+        {{ signOutLabel }}
+      }
+    </button>
+  </div>
+</aside>
+@if (collapsed() && menu()) {
+  <pk-cloud-dialog
+    [heading]="'cloud.workspace.nav.teamAndLanguage' | transloco"
+    [closeLabel]="'cloud.common.close' | transloco"
+    (dismissed)="menu.set(false)"
+  >
+    <div class="rail-menu">
+      <pk-workspace-team-picker
+        [account]="cloud"
+        [selectedTeam]="selectedTeam()"
+        [compact]="true"
+        (selected)="chooseTeam($event)"
+      />
+      <pk-language-switch />
+    </div>
+  </pk-cloud-dialog>
+}

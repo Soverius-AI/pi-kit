@@ -54,9 +54,19 @@ function parseScripts(json: string | null): SetupScript[] | null {
   }
 }
 
+export interface SettingsOverlay {
+  readonly ready: Promise<void>;
+  readonly keys: readonly string[];
+  effectiveValue(key: string, value: unknown): unknown;
+  assertWritable(key: string): void;
+  onChanged(listener: () => void): () => void;
+}
+
 /** `workspaces` (known folders) and `settings` (UI preferences). */
 @Injectable()
 export class MetaRepository {
+  private readonly overlays: SettingsOverlay[] = [];
+  private readonly overlayListeners = new Set<() => void>();
   /** Owner of every local project/session; never derived from a label, path or selected UI target. */
   get instanceId(): string {
     return this.database.instanceId;
@@ -66,6 +76,22 @@ export class MetaRepository {
     @Optional() instance?: InstanceRepository,
   ) {
     void instance;
+  }
+
+  overlay(overlay: SettingsOverlay): void {
+    this.overlays.push(overlay);
+    overlay.onChanged(() => {
+      for (const listener of this.overlayListeners) listener();
+    });
+  }
+
+  onOverlayChanged(listener: () => void): () => void {
+    this.overlayListeners.add(listener);
+    return () => this.overlayListeners.delete(listener);
+  }
+
+  private async overlaysReady(): Promise<void> {
+    for (const overlay of this.overlays) await overlay.ready;
   }
 
   private get db() {
@@ -257,12 +283,18 @@ export class MetaRepository {
   }
 
   async getSetting(key: string): Promise<unknown> {
+    await this.overlaysReady();
     const row = (await this.db.prepare('SELECT value_json FROM settings WHERE key = ?').get(key)) as
       { value_json: string } | undefined;
-    return row ? JSON.parse(row.value_json) : undefined;
+    return this.overlays.reduce<unknown>(
+      (value, overlay) => overlay.effectiveValue(key, value),
+      row ? JSON.parse(row.value_json) : undefined,
+    );
   }
 
   async setSetting(key: string, value: unknown): Promise<void> {
+    await this.overlaysReady();
+    for (const overlay of this.overlays) overlay.assertWritable(key);
     await this.db
       .prepare(
         'INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json',
@@ -271,15 +303,26 @@ export class MetaRepository {
   }
 
   async deleteSetting(key: string): Promise<void> {
+    await this.overlaysReady();
+    for (const overlay of this.overlays) overlay.assertWritable(key);
     await this.db.prepare('DELETE FROM settings WHERE key = ?').run(key);
   }
 
   async allSettings(): Promise<Record<string, unknown>> {
+    await this.overlaysReady();
     const rows = (await this.db.prepare('SELECT key, value_json FROM settings').all()) as {
       key: string;
       value_json: string;
     }[];
-    return Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value_json)]));
+    const all: Record<string, unknown> = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value_json)]));
+    for (const overlay of this.overlays) {
+      for (const key of overlay.keys) {
+        const value = overlay.effectiveValue(key, all[key]);
+        if (value === undefined) delete all[key];
+        else all[key] = value;
+      }
+    }
+    return all;
   }
 
   async learningThreads(): Promise<Record<string, string>> {

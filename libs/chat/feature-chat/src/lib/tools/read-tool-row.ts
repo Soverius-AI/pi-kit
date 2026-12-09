@@ -1,7 +1,7 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
+import { Component, computed } from '@angular/core';
 import { PkActivityRow } from '@pi-kit/design-system';
-import { highlight, languageOf } from '@pi-kit/chat/ui';
+import { highlight, languageOf } from '@pi-kit/markdown';
 import { ToolRowBase, lineCount } from './tool-row-base';
 
 const MAX_LINES = 300;
@@ -10,7 +10,6 @@ const MAX_LINES = 300;
 @Component({
   selector: 'pk-read-tool-row',
   imports: [PkActivityRow, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
   template: `
     <pk-activity-row

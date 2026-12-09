@@ -1,0 +1,68 @@
+@if (models(); as files) {
+  @if (hardware(); as machine) {
+    <small class="muted">
+      {{
+        'cloud.workspace.localModels.installed.summary'
+          | transloco
+            : {
+                files: files.length,
+                free: (fit.size(machine.diskFreeBytes) | number: '1.0-1' : locale()),
+              }
+      }}
+    </small>
+  }
+  <ul class="manager-list">
+    @for (model of files; track model.id) {
+      <li class="manager-row">
+        <span class="manager-copy">
+          <strong class="mono">{{ model.file }}</strong>
+          <small>
+            {{
+              'cloud.workspace.localModels.size'
+                | transloco: { size: (fit.size(model.bytes) | number: '1.1-1' : locale()) }
+            }}
+            @if (model.source) {
+              · {{ model.source }}
+            }
+          </small>
+        </span>
+        @if (model.registered) {
+          <span class="badge badge-sm badge-soft badge-success">{{
+            'cloud.workspace.localModels.installed.registered' | transloco
+          }}</span>
+        }
+        <pk-remove-trigger
+          [label]="'cloud.workspace.localModels.installed.removeNamed' | transloco: { file: model.file }"
+          [disabled]="working()"
+          (pressed)="removing.set(model.id)"
+        />
+      </li>
+    } @empty {
+      <li class="manager-row">
+        <span class="muted">{{ 'cloud.workspace.localModels.installed.none' | transloco }}</span>
+        <button type="button" class="btn btn-sm" (click)="downloadRequested.emit()">
+          {{ 'cloud.workspace.localModels.download.tab' | transloco }}
+        </button>
+      </li>
+    }
+  </ul>
+} @else {
+  <p role="status">{{ 'cloud.workspace.localModels.installed.reading' | transloco }}</p>
+}
+@if (target(); as model) {
+  <pk-cloud-confirmation
+    [heading]="'cloud.workspace.localModels.installed.deleteHeading' | transloco"
+    [cancelLabel]="'cloud.common.cancel' | transloco"
+    [description]="
+      'cloud.workspace.localModels.installed.removeBody'
+        | transloco: { file: model.file, size: (fit.size(model.bytes) | number: '1.1-1' : locale()) }
+    "
+    [action]="'cloud.workspace.localModels.installed.delete' | transloco"
+    [busyAction]="'cloud.common.deleting' | transloco"
+    [destructive]="true"
+    [busy]="working()"
+    [problem]="problem()"
+    (dismissed)="removing.set('')"
+    (confirmed)="removeRequested.emit(model)"
+  />
+}

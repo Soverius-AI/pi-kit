@@ -558,7 +558,7 @@ describe('approve is the only writer of a skills folder', () => {
         .filter((f) => new RegExp(`from '(\\.|\\.\\.)/(?:[a-z-]+/)?${module}'`).test(readFileSync(f, 'utf8')))
         .map(rel)
         .sort();
-    // Restrict writers and the managed deletion module to user-facing entry points.
+    // Restrict writers and the managed deletion module to user-facing entry points and the Cloud team's required skills.
     expect(importersOf('skill-files')).toEqual([
       'learn/learn.service.ts',
       'learn/learned-skills.service.ts',
@@ -566,7 +566,11 @@ describe('approve is the only writer of a skills folder', () => {
       'skills/managed-skills.ts',
     ]);
     expect(importersOf('managed-skills')).toEqual(['skills/skills.controller.ts']);
-    expect(importersOf('skill-installer')).toEqual(['skills/skills.controller.ts']);
+    expect(importersOf('skill-installer')).toEqual([
+      'cloud-host/cloud-skills.service.ts',
+      'cloud-workspace/workspace-skill-settings.ts',
+      'skills/skills.controller.ts',
+    ]);
     // The attendant, the plugin host, the outcome watcher and the pi session layer are the background paths: none of them may import a writer or call the two writing methods.
     const background = /^(attendant|plugins|outcomes|pi|agui|watch)\//;
     const touchesAWriter = (text: string) =>

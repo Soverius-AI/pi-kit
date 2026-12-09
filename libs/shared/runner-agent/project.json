@@ -1,0 +1,18 @@
+{
+  "name": "runner-agent",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/runner-agent/src",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:util"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "options": {
+        "command": "vitest run",
+        "cwd": "libs/shared/runner-agent"
+      }
+    }
+  }
+}

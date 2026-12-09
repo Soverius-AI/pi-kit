@@ -1,9 +1,13 @@
 import type { RemoteAccessRequest, RemoteAccessStatus } from '@pi-kit/protocol';
+import { parseCloudOrigin, RemoteCapabilityTokenSchema } from '@pi-kit/remote-protocol';
+import { readFile } from 'node:fs/promises';
 import { toString as qrCode } from 'qrcode';
 import { callHost } from './cli-host';
 import type { CliContext, CliIo } from './service-cli';
 
-export const REMOTE_USAGE = `Phone and tailnet commands:
+export const REMOTE_USAGE = `Cloud, phone, and tailnet commands:
+  pi-kit remote cloud connect --url <origin> [--code-file <path>]   Link this computer to a Cloud team
+  pi-kit remote cloud disconnect               Disconnect this computer from Cloud
   pi-kit remote status              Whether this pi-kit is reachable on your tailnet (exit code 3: it is not)
   pi-kit remote enable [--port N]   Publish it on your tailnet with Tailscale Serve (the HTTPS port it used last, else 8443)
   pi-kit remote disable             Stop publishing it
@@ -17,6 +21,28 @@ export const REMOTE_USAGE = `Phone and tailnet commands:
 /** `pi-kit remote …`: Tailscale Serve publication, run by the host (ADR-0035). */
 export async function runRemoteCli(args: string[], io: CliIo, ctx: CliContext): Promise<number> {
   const [command = 'status', ...rest] = args;
+  if (command === 'cloud') {
+    const [action, flag, address, codeFlag, path] = rest;
+    if (action === 'disconnect' && rest.length === 1) {
+      await callHost(ctx, 'remote.cloud.disconnect');
+      io.out('Cloud disconnected. Remove this computer from Fleet if the team no longer needs it.\n');
+      return 0;
+    }
+    const codeFile = rest.length === 5 && codeFlag === '--code-file' ? path : undefined;
+    if (action !== 'connect' || flag !== '--url' || !address || (rest.length !== 3 && !codeFile)) return usage(io);
+    const origin = parseCloudOrigin(address);
+    if (!origin) throw new Error('Enter the HTTPS address of your pi-kit Cloud server.');
+    const secret = codeFile
+      ? await readFile(codeFile, 'utf8').catch(() => {
+          throw new Error('Could not read the Cloud setup code file.');
+        })
+      : await io.readSecret?.('Cloud setup code: ');
+    const code = RemoteCapabilityTokenSchema.safeParse(secret?.trim());
+    if (!code.success) throw new Error('Paste the setup code from your Cloud team.');
+    await callHost(ctx, 'remote.cloud.connect', { origin, code: code.data });
+    io.out('Cloud enrollment saved. This computer is connecting to pi-kit Cloud.\n');
+    return 0;
+  }
   if (command === 'status' && rest.length === 0) return report(io, await callHost(ctx, 'remote.status'));
   if (command === 'disable' && rest.length === 0) {
     await callHost(ctx, 'remote.stop');

@@ -1,0 +1,204 @@
+services:
+  pi-kit-cloud:
+    image: ${PI_KIT_CLOUD_IMAGE:?Set the pi-kit Cloud image loaded on this server}
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    environment:
+      PI_KIT_REMOTE_TLS_CERT: /run/pi-kit/tls/cert.pem
+      PI_KIT_REMOTE_TLS_KEY: /run/pi-kit/tls/key.pem
+      PI_KIT_REMOTE_CONNECTOR_KEY_FILE: /run/pi-kit/secrets/connector-key
+      PI_KIT_REMOTE_PUBLIC_URL: https://${PI_KIT_CLOUD_DOMAIN:?Set the public Cloud host name}
+      PI_KIT_REMOTE_OIDC_ISSUER: https://${PI_KIT_CLOUD_DOMAIN:?Set the public Cloud host name}/identity/realms/pi-kit
+      PI_KIT_REMOTE_OIDC_CLIENT_ID: pi-kit-remote
+      PI_KIT_REMOTE_OIDC_CLIENT_SECRET_FILE: /run/pi-kit/secrets/oidc-client-secret
+      PI_KIT_REMOTE_OIDC_REQUIRED_GROUP: /Cloud members
+      PI_KIT_REMOTE_OIDC_TEAM_CREATOR_GROUP: /Cloud team creators
+      PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED: ${PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED:-0}
+      PI_KIT_REMOTE_DATABASE_URL_FILE: /run/pi-kit/secrets/database-url
+      PI_KIT_REMOTE_DB_CA_FILE: /run/pi-kit/tls/ca.pem
+      PI_KIT_REMOTE_TEAM_KEYRING_FILE: /run/pi-kit/secrets/team-keyring
+      PI_KIT_REMOTE_SMTP_URL_FILE: ${PI_KIT_REMOTE_SMTP_URL_FILE:-}
+      PI_KIT_REMOTE_SMTP_CA_FILE: ${PI_KIT_REMOTE_SMTP_CA_FILE:-}
+      PI_KIT_REMOTE_MAIL_FROM: ${PI_KIT_REMOTE_MAIL_FROM:-}
+      PI_KIT_REMOTE_APNS_KEY_FILE: ${PI_KIT_REMOTE_APNS_KEY_FILE:-}
+      PI_KIT_REMOTE_APNS_KEY_ID: ${PI_KIT_REMOTE_APNS_KEY_ID:-}
+      PI_KIT_REMOTE_APNS_TEAM_ID: ${PI_KIT_REMOTE_APNS_TEAM_ID:-}
+      PI_KIT_REMOTE_APNS_ENVIRONMENT: ${PI_KIT_REMOTE_APNS_ENVIRONMENT:-production}
+      PI_KIT_REMOTE_FCM_SERVICE_ACCOUNT_FILE: ${PI_KIT_REMOTE_FCM_SERVICE_ACCOUNT_FILE:-}
+      PI_KIT_REMOTE_TRUSTED_PROXIES: ${PI_KIT_REMOTE_TRUSTED_PROXIES:?Set the proxy address on the shared network}
+      PI_KIT_REMOTE_BROWSER_SESSION_LIMIT: ${PI_KIT_REMOTE_BROWSER_SESSION_LIMIT:-512}
+      PI_KIT_RUNNER_GITHUB_BINDINGS_FILE: ${PI_KIT_RUNNER_GITHUB_BINDINGS_FILE:-}
+      PI_KIT_RUNNER_GITHUB_ORIGIN: ${PI_KIT_RUNNER_GITHUB_ORIGIN:-https://github.com}
+      PI_KIT_RUNNER_GITHUB_API_ORIGIN: ${PI_KIT_RUNNER_GITHUB_API_ORIGIN:-https://api.github.com}
+      PI_KIT_REMOTE_WORKSPACE_GITHUB_ORIGIN: ${PI_KIT_REMOTE_WORKSPACE_GITHUB_ORIGIN:-https://github.com}
+    volumes:
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/relay:/run/pi-kit:ro
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          require('node:https').get({hostname:'127.0.0.1',servername:'pi-kit-cloud.internal',
+          port:8443,ca:require('node:fs').readFileSync('/run/pi-kit/tls/ca.pem'),path:'/readyz'},
+          response=>process.exit(response.statusCode===200?0:1)).on('error',()=>process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      cloud-migrate:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    networks:
+      proxy:
+        aliases: [pi-kit-cloud-upstream]
+      cloud-data:
+    labels:
+      traefik.enable: 'false'
+
+  cloud-migrate:
+    image: ${PI_KIT_CLOUD_IMAGE:?Set the pi-kit Cloud image loaded on this server}
+    pull_policy: never
+    restart: 'no'
+    command: ['--migrate']
+    environment:
+      PI_KIT_REMOTE_OIDC_ISSUER: https://${PI_KIT_CLOUD_DOMAIN:?Set the public Cloud host name}/identity/realms/pi-kit
+      PI_KIT_REMOTE_MIGRATION_DATABASE_URL_FILE: /run/pi-kit/migration-url
+      PI_KIT_REMOTE_RUNTIME_DB_ROLE: remote_runtime
+      PI_KIT_REMOTE_DB_CA_FILE: /run/pi-kit/ca.pem
+    volumes:
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/migration:/run/pi-kit:ro
+    depends_on:
+      cloud-database:
+        condition: service_healthy
+    networks: [cloud-data]
+    labels:
+      traefik.enable: 'false'
+
+  cloud-database:
+    image: postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: remote
+      POSTGRES_PASSWORD_FILE: /run/pi-kit/admin-password
+    command:
+      [
+        'postgres',
+        '-c',
+        'ssl=on',
+        '-c',
+        'ssl_cert_file=/run/pi-kit/cert.pem',
+        '-c',
+        'ssl_key_file=/run/pi-kit/key.pem',
+        '-c',
+        'hba_file=/run/pi-kit/pg_hba.conf',
+      ]
+    volumes:
+      - cloud-postgres:/var/lib/postgresql
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/cloud-database:/run/pi-kit:ro
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/cloud-database/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'remote']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [cloud-data]
+    labels:
+      traefik.enable: 'false'
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6.4@sha256:0aae0de7fca85525f727d3354df17896092de8bb26ae4c12d89c77e5df8cbce4
+    restart: unless-stopped
+    entrypoint: ['/bin/bash', '-ec']
+    command:
+      - |
+        export KC_DB_PASSWORD="$$(cat /run/pi-kit/secrets/database-password)"
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/pi-kit/secrets/admin-password)"
+        exec /opt/keycloak/bin/kc.sh start --import-realm --spi-connections-http-client--default--socket-timeout-millis=15000
+    environment:
+      KC_HOSTNAME: https://${PI_KIT_CLOUD_DOMAIN:?Set the public Cloud host name}/identity
+      KC_HTTP_RELATIVE_PATH: /identity
+      KC_HTTPS_CERTIFICATE_FILE: /run/pi-kit/tls/cert.pem
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /run/pi-kit/tls/key.pem
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: ${PI_KIT_REMOTE_TRUSTED_PROXIES:?Set the proxy address on the shared network}
+      KC_DB: postgres
+      KC_DB_URL: 'jdbc:postgresql://identity-database:5432/keycloak?sslmode=verify-full&sslrootcert=/run/pi-kit/tls/ca.pem'
+      KC_DB_USERNAME: keycloak_app
+      KC_BOOTSTRAP_ADMIN_USERNAME: pikit-admin
+      KC_HEALTH_ENABLED: 'true'
+      KC_HTTP_MANAGEMENT_SCHEME: http
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+    volumes:
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/keycloak:/run/pi-kit:ro
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/keycloak/import:/opt/keycloak/data/import:ro
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/keycloak/themes:/opt/keycloak/themes:ro
+    depends_on:
+      identity-database:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r status <&3
+          [[ "$$status" = "HTTP/1.1 200"* ]]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks:
+      proxy:
+        aliases: [pi-kit-cloud-identity]
+      identity-data:
+    labels:
+      traefik.enable: 'false'
+
+  identity-database:
+    image: postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_PASSWORD_FILE: /run/pi-kit/admin-password
+    command:
+      [
+        'postgres',
+        '-c',
+        'ssl=on',
+        '-c',
+        'ssl_cert_file=/run/pi-kit/cert.pem',
+        '-c',
+        'ssl_key_file=/run/pi-kit/key.pem',
+        '-c',
+        'hba_file=/run/pi-kit/pg_hba.conf',
+      ]
+    volumes:
+      - identity-postgres:/var/lib/postgresql
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/identity-database:/run/pi-kit:ro
+      - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/identity-database/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'keycloak']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [identity-data]
+    labels:
+      traefik.enable: 'false'
+
+volumes:
+  cloud-postgres:
+  identity-postgres:
+
+networks:
+  proxy:
+    external: true
+    name: ${PI_KIT_CLOUD_PROXY_NETWORK:-coolify}
+  cloud-data:
+    internal: true
+  identity-data:
+    internal: true

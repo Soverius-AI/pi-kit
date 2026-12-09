@@ -1,0 +1,203 @@
+{{- $name := .Release.Name }}
+{{- $cloud := required "cloudOrigin is required" .Values.cloudOrigin | trimSuffix "/" }}
+{{- if not (hasPrefix "https://" $cloud) }}
+{{- fail "cloudOrigin must use HTTPS" }}
+{{- end }}
+{{- $group := required "groupId is required" .Values.groupId }}
+{{- $image := required "image is required" .Values.image }}
+{{- $secret := .Values.credentialsSecret }}
+{{- if and .Values.gitReadSecret (not (hasPrefix "https://" .Values.gitTokenRepository)) }}
+{{- fail "gitTokenRepository must be an HTTPS repository when gitReadSecret is set" }}
+{{- end }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ $name }}-metrics
+spec:
+  secretTargetRef:
+    - parameter: token
+      name: {{ $secret | quote }}
+      key: metrics
+    {{- if .Values.metricsTlsSecret }}
+    - parameter: ca
+      name: {{ .Values.metricsTlsSecret | quote }}
+      key: ca.pem
+    - parameter: cert
+      name: {{ .Values.metricsTlsSecret | quote }}
+      key: tls.crt
+    - parameter: key
+      name: {{ .Values.metricsTlsSecret | quote }}
+      key: tls.key
+    {{- end }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: {{ $name }}
+spec:
+  pollingInterval: {{ .Values.pollingInterval }}
+  minReplicaCount: 0
+  maxReplicaCount: {{ .Values.maxRunners }}
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 4
+  rollout:
+    strategy: gradual
+  scalingStrategy:
+    strategy: accurate
+  triggers:
+    - type: metrics-api
+      metadata:
+        url: {{ printf "%s/api/remote/runners/pools/%s/queue" $cloud $group | quote }}
+        targetValue: "1"
+        valueLocation: queue
+        authMode: {{ ternary "bearer,tls" "bearer" (ne .Values.metricsTlsSecret "") | quote }}
+      authenticationRef:
+        name: {{ $name }}-metrics
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: 2400
+    ttlSecondsAfterFinished: 300
+    template:
+      metadata:
+        labels:
+          app.kubernetes.io/name: pi-kit-runner
+          app.kubernetes.io/instance: {{ $name | quote }}
+      spec:
+        automountServiceAccountToken: false
+        restartPolicy: Never
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          fsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault
+        initContainers:
+          - name: enroll
+            image: {{ $image | quote }}
+            imagePullPolicy: {{ .Values.imagePullPolicy }}
+            args:
+              - enroll
+              - --url
+              - {{ $cloud | quote }}
+              - --pool
+              - {{ $group | quote }}
+              - --config
+              - /state/runner.json
+              - --token-file
+              - /bootstrap/token
+            securityContext: &locked
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            {{- if .Values.caSecret }}
+            env:
+              - name: NODE_EXTRA_CA_CERTS
+                value: /ca/ca.pem
+            {{- end }}
+            volumeMounts:
+              - name: bootstrap
+                mountPath: /bootstrap
+                readOnly: true
+              - name: profile
+                mountPath: /state
+              {{- if .Values.caSecret }}
+              - name: ca
+                mountPath: /ca
+                readOnly: true
+              {{- end }}
+        containers:
+          - name: worker
+            image: {{ $image | quote }}
+            imagePullPolicy: {{ .Values.imagePullPolicy }}
+            args: ["run", "--once", "--ephemeral", "--config", "/state/runner.json"]
+            securityContext: *locked
+            resources:
+              {{- toYaml .Values.coordinatorResources | nindent 14 }}
+            env:
+              - name: PI_KIT_RUNNER_EXECUTOR_VOLUME
+                value: /scratch
+              - name: TMPDIR
+                value: /scratch
+              {{- if .Values.provider }}
+              - name: PI_KIT_RUNNER_PROVIDER
+                value: {{ .Values.provider | quote }}
+              {{- end }}
+              {{- if .Values.caSecret }}
+              - name: NODE_EXTRA_CA_CERTS
+                value: /ca/ca.pem
+              - name: GIT_SSL_CAINFO
+                value: /ca/ca.pem
+              {{- end }}
+              {{- if .Values.agentConfigSecret }}
+              - name: PI_KIT_RUNNER_AGENT_CONFIG
+                value: /agent-config
+              {{- end }}
+              {{- if .Values.gitReadSecret }}
+              - name: PI_KIT_RUNNER_GIT_TOKEN_FILE
+                value: /git-token/token
+              - name: PI_KIT_RUNNER_GIT_TOKEN_REPOSITORY
+                value: {{ .Values.gitTokenRepository | quote }}
+              {{- end }}
+            volumeMounts:
+              - name: profile
+                mountPath: /state
+              - name: scratch
+                mountPath: /scratch
+              {{- if .Values.caSecret }}
+              - name: ca
+                mountPath: /ca
+                readOnly: true
+              {{- end }}
+              {{- if .Values.agentConfigSecret }}
+              - name: agent-config
+                mountPath: /agent-config
+                readOnly: true
+              {{- end }}
+              {{- if .Values.gitReadSecret }}
+              - name: git-token
+                mountPath: /git-token
+                readOnly: true
+              {{- end }}
+          - name: executor
+            image: {{ $image | quote }}
+            imagePullPolicy: {{ .Values.imagePullPolicy }}
+            args: ["execute", "--workspace", "/scratch", "--wait-for-work"]
+            securityContext: *locked
+            resources:
+              {{- toYaml .Values.resources | nindent 14 }}
+            volumeMounts:
+              - name: scratch
+                mountPath: /scratch
+              - name: executor-tmp
+                mountPath: /tmp
+        volumes:
+          - name: profile
+            emptyDir:
+              medium: Memory
+          - name: scratch
+            emptyDir: {}
+          - name: executor-tmp
+            emptyDir: {}
+          - name: bootstrap
+            secret:
+              secretName: {{ $secret | quote }}
+              items:
+                - key: bootstrap
+                  path: token
+          {{- if .Values.caSecret }}
+          - name: ca
+            secret:
+              secretName: {{ .Values.caSecret | quote }}
+          {{- end }}
+          {{- if .Values.agentConfigSecret }}
+          - name: agent-config
+            secret:
+              secretName: {{ .Values.agentConfigSecret | quote }}
+          {{- end }}
+          {{- if .Values.gitReadSecret }}
+          - name: git-token
+            secret:
+              secretName: {{ .Values.gitReadSecret | quote }}
+          {{- end }}

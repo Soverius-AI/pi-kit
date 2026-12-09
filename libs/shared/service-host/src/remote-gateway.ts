@@ -51,6 +51,7 @@ export class RemoteGateway implements RemoteAccessGateway {
     private readonly options: Pick<RemoteAccessOptions, 'rendererRoot' | 'backend' | 'grants' | 'cookieScope'> & {
       publicOrigin: string;
       previewOrigins?: readonly string[];
+      directAccessLocked?(): boolean;
     },
   ) {
     // Only canonical HTTPS Tailscale DNS origins; Serve uses a virtual tailnet port.
@@ -192,6 +193,8 @@ export class RemoteGateway implements RemoteAccessGateway {
       !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
     )
       return Http.json(res, 403, { error: 'Invalid host' });
+    if (this.options.directAccessLocked?.())
+      return Http.json(res, 403, { error: 'Sign in to pi-kit Cloud to access this managed computer remotely.' });
     const raw = req.url ?? '';
     const peerRequest = raw.startsWith('/peer/');
     if (peerRequest && req.headers.origin)

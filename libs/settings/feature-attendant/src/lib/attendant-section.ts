@@ -5,9 +5,10 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import type { AttendantAction, PatchAttendantSettings } from '@pi-kit/protocol';
 import { AttendantStore, ThreadsStore } from '@pi-kit/threads/api';
 import { PkSetting } from '@pi-kit/settings/api';
-import { AttendantSettingsStore, SettingsStore } from '@pi-kit/settings/data';
+import { AttendantSettingsStore, CloudHostPolicy, SettingsStore } from '@pi-kit/settings/data';
 import { PkTip, PkTabs, PkTabPanel, PkScrollArea } from '@pi-kit/design-system';
 import { UiStore } from '@pi-kit/data-access';
+import { ApiClient } from '@pi-kit/api';
 
 const kindLabels = (translate: Translate): Record<AttendantAction['kind'], string> => ({
   title: translate('settings.attendantSection.title'),
@@ -30,7 +31,14 @@ const kindLabels = (translate: Translate): Record<AttendantAction['kind'], strin
   imports: [PkSetting, PkTip, PkTabs, PkTabPanel, PkScrollArea, TranslocoPipe],
   template: `
     <div class="flex flex-col gap-5" data-testid="section-attendant">
-      <pk-tabs [label]="'settings.attendantSection.attendant' | transloco" [(value)]="tab">
+      @if (cloudPolicy()?.policy.attendantDisabled) {
+        <p class="hint" role="status">{{ 'settings.cloudHostPolicy.disabled' | transloco }}</p>
+      }
+      <pk-tabs
+        [label]="'settings.attendantSection.attendant' | transloco"
+        [(value)]="tab"
+        [style.display]="cloudPolicy()?.policy.attendantDisabled ? 'none' : null"
+      >
         @if (dialog.shows('attendant', 'attendant-model')) {
           <pk-tab-panel value="general" [label]="'shared.catalog.general' | transloco">
             <section class="pk-group" [attr.aria-label]="'settings.attendantSection.attendant' | transloco">
@@ -79,7 +87,9 @@ const kindLabels = (translate: Translate): Record<AttendantAction['kind'], strin
                     {{ 'settings.attendantSection.automaticTheCheapestModel' | transloco }}
                   </option>
                   @for (model of models(); track model.value) {
-                    <option [value]="model.value" [selected]="model.value === currentModel()">{{ model.label }}</option>
+                    <option [value]="model.value" [selected]="model.value === currentModel()">
+                      {{ model.label }}
+                    </option>
                   }
                 </select>
               </div>
@@ -356,6 +366,7 @@ export class AttendantSection implements OnInit, OnDestroy {
   protected readonly store = inject(AttendantSettingsStore);
   protected readonly attendant = inject(AttendantStore);
   protected readonly threads = inject(ThreadsStore);
+  protected readonly cloudPolicy = CloudHostPolicy.watch(inject(ApiClient).client).status;
 
   protected readonly tab = signal(inject(UiStore).settings()?.tab === 'attendant-activity' ? 'activity' : 'general');
 

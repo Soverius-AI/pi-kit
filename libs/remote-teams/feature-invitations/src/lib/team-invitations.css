@@ -1,0 +1,32 @@
+.invitation-list {
+  border-top: 1px solid var(--pk-hair);
+  display: grid;
+  gap: var(--pk-space, 12px);
+  padding: 18px;
+}
+
+.invitation-header,
+.invitation-rows li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.invitation-rows li {
+  border-top: 1px solid var(--pk-hair);
+  padding-block: 12px;
+}
+
+.invitation-person {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.invitation-person span {
+  color: var(--pk-muted);
+  font-size: 13px;
+}

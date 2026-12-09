@@ -54,6 +54,39 @@ describe('DesktopBridge', () => {
     ]);
   });
 
+  it('asks the service host a question of its own and hands on the events of a type someone listens to', async () => {
+    expect(await createBridge().hostRequest('host-question')).toBeUndefined();
+    process.env['PI_KIT_DESKTOP'] = '1';
+    const answer = { state: 'ready' };
+    const sent: { type: string; id: string; detail?: string }[] = [];
+    process.send = ((message: (typeof sent)[number]) => {
+      sent.push(message);
+      queueMicrotask(() =>
+        process.emit(
+          'message',
+          { type: 'desktop-answer', id: message.id, result: sent.length === 1 ? answer : null } as never,
+          undefined as never,
+        ),
+      );
+      return true;
+    }) as never;
+    const bridge = createBridge();
+    expect(await bridge.hostRequest('host-question')).toEqual(answer);
+    expect(await bridge.hostRequest('host-question', { detail: 'again' })).toBeNull();
+    expect(sent.map(({ type, detail }) => ({ type, detail }))).toEqual([
+      { type: 'host-question', detail: undefined },
+      { type: 'host-question', detail: 'again' },
+    ]);
+
+    const seen: unknown[] = [];
+    const stop = bridge.onHostEvent('host-event', (event) => seen.push(event['value']));
+    process.emit('message', { type: 'host-event', value: 1 } as never, undefined as never);
+    process.emit('message', { type: 'other-event', value: 2 } as never, undefined as never);
+    stop();
+    process.emit('message', { type: 'host-event', value: 3 } as never, undefined as never);
+    expect(seen).toEqual([1]);
+  });
+
   it('answers "not opened" with a reason when the backend was not started by the desktop app (dev:web, even with a fork channel)', async () => {
     process.send = vi.fn() as never; // the Nx dev server forks the backend with a channel, but no Electron is on the other end
     const bridge = createBridge();

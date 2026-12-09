@@ -2289,6 +2289,7 @@ export type Problem = {
     statusCode: number;
     message: string | Array<string>;
     error?: string;
+    code?: string;
 };
 
 export type ProjectFolders = {
@@ -3405,6 +3406,10 @@ export type ThreadDetail = {
         sourceThreadId: string;
     };
     sessionPath: string;
+    transferOrigin?: {
+        host: string;
+        thread: string;
+    };
 };
 
 export type ThreadDialog = {
@@ -16207,3 +16212,812 @@ export type A2aWellKnownCardResponses = {
 };
 
 export type A2aWellKnownCardResponse = A2aWellKnownCardResponses[keyof A2aWellKnownCardResponses];
+
+export type CloudModelsChatSupportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/internal/cloud/chat';
+};
+
+export type CloudModelsChatSupportErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+};
+
+export type CloudModelsChatSupportError = CloudModelsChatSupportErrors[keyof CloudModelsChatSupportErrors];
+
+export type CloudModelsChatSupportResponses = {
+    /**
+     * OK
+     */
+    200: {
+        desktopChat: true;
+    };
+};
+
+export type CloudModelsChatSupportResponse = CloudModelsChatSupportResponses[keyof CloudModelsChatSupportResponses];
+
+export type CloudModelsModelsData = {
+    body: {
+        policy: {
+            requiredSkills: Array<string>;
+            skillInstalls?: Array<{
+                name: string;
+                source: string;
+                commit: string;
+            }>;
+            keys: {
+                [key: string]: string;
+            };
+        };
+        command: {
+            type: 'models';
+            threadId: string;
+        } | {
+            type: 'setModel';
+            threadId: string;
+            operationId: string;
+            provider: string;
+            modelId: string;
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/api/internal/cloud/models';
+};
+
+export type CloudModelsModelsErrors = {
+    /**
+     * The provider or the model is unavailable under the team policy.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * The connector key is missing or wrong, or there is no such thread.
+     */
+    404: Problem;
+    /**
+     * A run holds the thread.
+     */
+    409: Problem;
+};
+
+export type CloudModelsModelsError = CloudModelsModelsErrors[keyof CloudModelsModelsErrors];
+
+export type CloudModelsModelsResponses = {
+    /**
+     * Created
+     */
+    201: ModelList;
+};
+
+export type CloudModelsModelsResponse = CloudModelsModelsResponses[keyof CloudModelsModelsResponses];
+
+export type CloudHostPolicyApplyData = {
+    body: {
+        policy: {
+            roomsDisabled: boolean;
+            attendantDisabled: boolean;
+            directAccessLocked?: boolean;
+            localModelsDisabled?: boolean;
+        };
+        revision?: number;
+        requiredSkills?: Array<string>;
+        skillInstalls?: Array<{
+            name: string;
+            source: string;
+            commit: string;
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/internal/cloud/host-policy';
+};
+
+export type CloudHostPolicyApplyErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * The connector key is missing or wrong, or this computer is not linked to Cloud.
+     */
+    404: Problem;
+    /**
+     * Cloud returned an older host policy.
+     */
+    409: Problem;
+};
+
+export type CloudHostPolicyApplyError = CloudHostPolicyApplyErrors[keyof CloudHostPolicyApplyErrors];
+
+export type CloudHostPolicyApplyResponses = {
+    /**
+     * OK
+     */
+    200: {
+        changed: boolean;
+        receipt?: {
+            revision: number;
+            skillsInstalled?: true;
+            localSkills?: true;
+        };
+    };
+};
+
+export type CloudHostPolicyApplyResponse = CloudHostPolicyApplyResponses[keyof CloudHostPolicyApplyResponses];
+
+export type CloudWorkspaceSetupData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/internal/cloud/workspace';
+};
+
+export type CloudWorkspaceSetupErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * This backend is not a Cloud workspace, or the connector key is missing or wrong.
+     */
+    404: Problem;
+};
+
+export type CloudWorkspaceSetupError = CloudWorkspaceSetupErrors[keyof CloudWorkspaceSetupErrors];
+
+export type CloudWorkspaceSetupResponses = {
+    /**
+     * OK
+     */
+    200: {
+        projects: Array<string>;
+        cloneProjects?: Array<string>;
+        cloneOrigin?: string;
+        canConfigure?: true;
+        canAddProjects?: true;
+        canCreateEmptyProjects?: true;
+        cloningProject?: string;
+        canSetUpLocalModels?: true;
+        localProviders?: Array<string>;
+    };
+};
+
+export type CloudWorkspaceSetupResponse = CloudWorkspaceSetupResponses[keyof CloudWorkspaceSetupResponses];
+
+export type CloudWorkspaceExecuteData = {
+    body: {
+        command: {
+            project: string;
+            empty?: true;
+            type: 'workspaceAddProject';
+        } | {
+            type: 'workspaceCheck';
+            project: string;
+        } | {
+            type: 'workspaceCreate';
+            input: {
+                project: string;
+                title: string;
+                operationId: string;
+            };
+        } | {
+            type: 'workspaceClone';
+            input: {
+                project: string;
+                operationId: string;
+                repository: string;
+                token?: string;
+            };
+            origin?: string;
+        } | {
+            type: 'workspaceCloneStatus';
+            input: {
+                project: string;
+                operationId: string;
+            };
+        };
+        policy?: {
+            requiredSkills: Array<string>;
+            skillInstalls?: Array<{
+                name: string;
+                source: string;
+                commit: string;
+            }>;
+            keys: {
+                [key: string]: string;
+            };
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/api/internal/cloud/workspace';
+};
+
+export type CloudWorkspaceExecuteErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * This backend is not a Cloud workspace, the connector key is missing or wrong, the project is not available or the command needs a team policy.
+     */
+    404: Problem;
+    /**
+     * The project, its checkout or its session is not in a state that allows the command.
+     */
+    409: Problem;
+};
+
+export type CloudWorkspaceExecuteError = CloudWorkspaceExecuteErrors[keyof CloudWorkspaceExecuteErrors];
+
+export type CloudWorkspaceExecuteResponses = {
+    /**
+     * Created
+     */
+    201: {
+        status: 'workspaceCloneState';
+        progress: {
+            state: 'cloning';
+        } | {
+            state: 'ready';
+        } | {
+            state: 'failed';
+            message: string;
+        } | {
+            state: 'unknown';
+        };
+    } | {
+        status: 'workspaceProjectAdded';
+        project: string;
+    } | {
+        status: 'workspaceCheck';
+        check: {
+            model: string | null;
+            issues: Array<string>;
+        };
+    } | {
+        status: 'workspaceCreated';
+        receipt: {
+            thread: string;
+            title: string;
+        };
+    };
+};
+
+export type CloudWorkspaceExecuteResponse = CloudWorkspaceExecuteResponses[keyof CloudWorkspaceExecuteResponses];
+
+export type CloudWorkspaceConfigureData = {
+    body: {
+        command: {
+            type: 'workspaceSettings';
+            scope: string;
+            input: {
+                action: 'overview';
+            } | {
+                action: 'models';
+            } | {
+                action: 'defaultModel';
+                model: {
+                    provider: string;
+                    modelId: string;
+                };
+            } | {
+                action: 'signIn';
+                login: {
+                    provider: string;
+                    type: 'api_key' | 'oauth';
+                };
+            } | {
+                action: 'loginEvents';
+                id: string;
+                cursor: number;
+            } | {
+                action: 'answer';
+                id: string;
+                answer: {
+                    promptId: string;
+                    value: string;
+                };
+            } | {
+                action: 'cancelLogin';
+                id: string;
+            } | {
+                action: 'signOut';
+                provider: string;
+            } | {
+                action: 'skillSearch';
+                query: {
+                    q: string;
+                };
+            } | {
+                action: 'skillPreview';
+                skill: {
+                    source: string;
+                    name: string;
+                };
+            } | {
+                action: 'skillInstall';
+                skill: {
+                    source: string;
+                    name: string;
+                    commit: string;
+                };
+            } | {
+                action: 'skillProgress';
+                id: string;
+            } | {
+                action: 'localServerTest';
+                baseUrl: string;
+            } | {
+                action: 'localServerSave';
+                provider?: string;
+                baseUrl: string;
+                models: Array<string>;
+            } | {
+                action: 'localRuntimeStatus';
+            } | {
+                action: 'localRuntimeHardware';
+            } | {
+                action: 'localRuntimeModels';
+            } | {
+                action: 'localRuntimeCatalog';
+                query?: string;
+                contextTokens?: number;
+            } | {
+                action: 'localRuntimeInstall';
+                tools: Array<'llama.cpp' | 'llama-swap'>;
+            } | {
+                action: 'localRuntimeDownload';
+                selection: string;
+                accept: true;
+            } | {
+                action: 'localRuntimeRetry';
+            } | {
+                action: 'localRuntimeDismiss';
+            } | {
+                action: 'localRuntimeCancel';
+            } | {
+                action: 'localRuntimeStart';
+            } | {
+                action: 'localRuntimeStop';
+            } | {
+                action: 'localRuntimeRemoveModel';
+                modelId: string;
+                accept: true;
+            };
+        };
+        policy?: {
+            requiredSkills: Array<string>;
+            skillInstalls?: Array<{
+                name: string;
+                source: string;
+                commit: string;
+            }>;
+            keys: {
+                [key: string]: string;
+            };
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/api/internal/cloud/workspace/configuration';
+};
+
+export type CloudWorkspaceConfigureErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * This backend is not a Cloud workspace, or the connector key is missing or wrong.
+     */
+    404: Problem;
+};
+
+export type CloudWorkspaceConfigureError = CloudWorkspaceConfigureErrors[keyof CloudWorkspaceConfigureErrors];
+
+export type CloudWorkspaceConfigureResponses = {
+    /**
+     * Created
+     */
+    201: {
+        status: 'workspaceSettings';
+        result: {
+            kind: 'overview';
+            providers: Array<{
+                id: string;
+                name: string;
+                methods: Array<'api_key' | 'oauth'>;
+                configured: boolean;
+                stored: boolean;
+            }>;
+            skills: Array<{
+                name: string;
+                enabled: boolean;
+            }>;
+            defaultModel: {
+                provider: string;
+                modelId: string;
+            } | null;
+        } | {
+            kind: 'models';
+            models: Array<{
+                provider: string;
+                modelId: string;
+                name: string;
+                local?: true;
+            }>;
+        } | {
+            kind: 'ok';
+        } | {
+            id: string;
+            kind: 'login';
+        } | {
+            kind: 'loginEvents';
+            events: Array<LoginEvent>;
+            cursor: number;
+        } | {
+            kind: 'skillSearch';
+            results: Array<SkillSearchResult>;
+            problem?: string;
+        } | {
+            id: string;
+            kind: 'skillPending';
+        } | {
+            kind: 'skillPreview';
+            detail: {
+                name: string;
+                source: string;
+                commit: string;
+                content: string;
+                warnings: Array<string>;
+            };
+        } | {
+            kind: 'skillInstalled';
+            name: string;
+        } | {
+            kind: 'failure';
+            message: string;
+            code?: 'host.local-models-off' | 'host.local-server-credentials' | 'host.local-server-invalid' | 'host.local-server-not-local' | 'host.run-policy-refused';
+        } | {
+            kind: 'localServerTest';
+            ok: boolean;
+            server?: 'llama-swap' | 'ollama' | 'openai';
+            baseUrl: string;
+            models: Array<string>;
+            error?: string;
+        } | {
+            kind: 'localServerSaved';
+            provider: string;
+            models: number;
+        } | {
+            kind: 'localRuntime';
+            engine: {
+                llamaSwap: boolean;
+                llamaServer: boolean;
+            };
+            unsupported: {
+                install?: 'container' | 'platform' | 'homebrew-missing';
+                download?: 'config-missing';
+                start?: 'engine-missing' | 'config-missing';
+            };
+            managed: {
+                state: 'stopped' | 'starting' | 'running' | 'failed';
+                listen: string;
+                canStart: boolean;
+                reason?: string;
+                error?: string;
+            };
+            job?: {
+                id: string;
+                kind: 'install' | 'download' | 'start' | 'benchmark' | 'reload';
+                state: 'running' | 'cancelling' | 'complete' | 'failed' | 'cancelled';
+                detail: string;
+                startedAt: number;
+                finishedAt?: number;
+                receivedBytes?: number;
+                totalBytes?: number;
+                error?: string;
+                log: Array<string>;
+                canRetry: boolean;
+                tools?: Array<'llama.cpp' | 'llama-swap'>;
+                download?: {
+                    repository: string;
+                    file: string;
+                    bytes: number;
+                };
+            };
+            error?: string;
+        } | {
+            kind: 'localHardware';
+            platform: string;
+            arch: string;
+            cpu: string;
+            cores: number;
+            ramBytes: number;
+            freeRamBytes: number;
+            diskFreeBytes: number;
+            acceleration: {
+                kind: 'metal' | 'cuda' | 'cpu';
+                name: string;
+                memoryBytes?: number;
+                sharedMemory: boolean;
+            };
+        } | {
+            kind: 'localModels';
+            models: Array<{
+                id: string;
+                file: string;
+                bytes: number;
+                source?: string;
+                registered: boolean;
+            }>;
+        } | {
+            kind: 'localCatalog';
+            models: Array<{
+                id: string;
+                repository: string;
+                file: string;
+                bytes: number;
+                license: string;
+                source: string;
+                downloads: number;
+                estimate: {
+                    contextTokens: number;
+                    memoryBytes: number;
+                    fitsMemory: boolean;
+                    fitsDisk: boolean;
+                    explanation: string;
+                };
+            }>;
+            notes: Array<string>;
+        } | {
+            kind: 'localModelRemoved';
+            removedBytes: number;
+            freeBytes: number;
+        };
+    };
+};
+
+export type CloudWorkspaceConfigureResponse = CloudWorkspaceConfigureResponses[keyof CloudWorkspaceConfigureResponses];
+
+export type CloudWorkspaceTrustData = {
+    body: {
+        project: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/internal/cloud/workspace/trust';
+};
+
+export type CloudWorkspaceTrustErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * This backend is not a Cloud workspace, the connector key is missing or wrong, or the project is not available.
+     */
+    404: Problem;
+};
+
+export type CloudWorkspaceTrustError = CloudWorkspaceTrustErrors[keyof CloudWorkspaceTrustErrors];
+
+export type CloudWorkspaceTrustResponses = {
+    /**
+     * Created
+     */
+    201: {
+        trusted: true;
+    };
+};
+
+export type CloudWorkspaceTrustResponse = CloudWorkspaceTrustResponses[keyof CloudWorkspaceTrustResponses];
+
+export type SessionTransferExecuteData = {
+    body: {
+        type: 'transferInspect';
+        threadId: string;
+    } | {
+        type: 'transferCheckout';
+        repository: {
+            repository: string;
+            commit: string;
+        };
+    } | {
+        type: 'transferRead';
+        threadId: string;
+        checkpoint: string;
+    } | {
+        type: 'transferImport';
+        input: {
+            id: string;
+            checkout: string;
+            sourceHost: string;
+            sourceThread: string;
+            history: {
+                source: {
+                    repository: string;
+                    commit: string;
+                    checkpoint: string;
+                    title: string;
+                    summary: string;
+                    messages: number;
+                    omitted: number;
+                    shortened: number;
+                };
+                messages: Array<{
+                    role: 'user' | 'assistant';
+                    text: string;
+                    timestamp: number;
+                }>;
+            };
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/api/internal/cloud/session-transfer';
+};
+
+export type SessionTransferExecuteErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * The connector key is missing or wrong, or the source session is unavailable.
+     */
+    404: Problem;
+    /**
+     * The source session or the destination checkout is not ready to be copied.
+     */
+    409: Problem;
+};
+
+export type SessionTransferExecuteError = SessionTransferExecuteErrors[keyof SessionTransferExecuteErrors];
+
+export type SessionTransferExecuteResponses = {
+    /**
+     * Created
+     */
+    201: {
+        status: 'transferSource';
+        source: {
+            repository: string;
+            commit: string;
+            checkpoint: string;
+            title: string;
+            summary: string;
+            messages: number;
+            omitted: number;
+            shortened: number;
+        };
+    } | {
+        status: 'transferCheckout';
+        checkout: {
+            key: string;
+            project: string;
+        };
+    } | {
+        status: 'transferHistory';
+        history: {
+            source: {
+                repository: string;
+                commit: string;
+                checkpoint: string;
+                title: string;
+                summary: string;
+                messages: number;
+                omitted: number;
+                shortened: number;
+            };
+            messages: Array<{
+                role: 'user' | 'assistant';
+                text: string;
+                timestamp: number;
+            }>;
+        };
+    } | {
+        status: 'transferComplete';
+        receipt: {
+            thread: string;
+            title: string;
+        };
+    };
+};
+
+export type SessionTransferExecuteResponse = SessionTransferExecuteResponses[keyof SessionTransferExecuteResponses];
+
+export type RunnerWorkExecuteData = {
+    body: {
+        repository: string;
+        commit: string;
+        branch: string;
+        title: string;
+        instruction: string;
+        requiredSkills?: Array<string>;
+        skillInstalls?: Array<{
+            name: string;
+            source: string;
+            commit: string;
+        }>;
+        keys?: {
+            [key: string]: string;
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/api/runner-work';
+};
+
+export type RunnerWorkExecuteErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * This backend is not the job-local backend of a runner.
+     */
+    404: Problem;
+};
+
+export type RunnerWorkExecuteError = RunnerWorkExecuteErrors[keyof RunnerWorkExecuteErrors];
+
+export type RunnerWorkExecuteResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'succeeded' | 'failed';
+        report: string;
+        diff: string;
+        check: 'passed' | 'failed' | 'skipped';
+        logs: Array<string>;
+        usage?: {
+            lines: Array<{
+                provider: string;
+                model: string;
+                requests: number;
+                input: number;
+                output: number;
+                cacheRead: number;
+                cacheWrite: number;
+                cost?: number;
+            }>;
+        };
+    };
+};
+
+export type RunnerWorkExecuteResponse = RunnerWorkExecuteResponses[keyof RunnerWorkExecuteResponses];

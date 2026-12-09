@@ -1,0 +1,156 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { Component, DestroyRef, OnInit, computed, inject, output, signal } from '@angular/core';
+import { ApiClient } from '@pi-kit/api';
+import { PkIcon, PkLogo } from '@pi-kit/design-system';
+import { Language, TranslocoPipe } from '@pi-kit/i18n';
+import {
+  CloudHostSetupLink,
+  parseCloudOrigin,
+  RemoteCapabilityTokenSchema,
+  type CloudHostLink,
+} from '@pi-kit/remote-protocol';
+import { QrCamera, type QrCameraLabels } from '@pi-kit/remote-ui';
+import { CloudHostPolicy } from '@pi-kit/settings/data';
+
+@Component({
+  selector: 'pk-cloud-link',
+  imports: [TranslocoPipe, PkIcon, PkLogo, CdkTrapFocus, QrCamera],
+  templateUrl: './cloud-link.html',
+  styleUrl: './cloud-link.css',
+})
+export class CloudLinkPanel implements OnInit {
+  readonly changed = output();
+  static readonly DEFAULT_ORIGIN = 'https://cloud.pi-kit.dev';
+  private static message(error: unknown): string {
+    const text = error instanceof Error ? error.message : String(error);
+    return text.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
+  }
+  private readonly bridge = window.piKit;
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly policy = CloudHostPolicy.held(inject(ApiClient).client);
+  protected readonly teamPolicy = this.policy.status;
+  protected readonly link = signal<CloudHostLink | null | undefined>(undefined);
+  protected readonly host = computed(() => {
+    const link = this.link();
+    return link ? new URL(link.origin).host : '';
+  });
+  protected readonly busy = signal(false);
+  protected readonly loadError = signal<string | undefined>(undefined);
+  protected readonly dialog = signal<'connect' | 'disconnect' | undefined>(undefined);
+  protected readonly dialogError = signal<string | undefined>(undefined);
+  protected readonly origin = signal(CloudLinkPanel.DEFAULT_ORIGIN);
+  protected readonly code = signal('');
+  protected readonly scanning = signal(false);
+  protected readonly acceptsSetupQr = (value: string): boolean => !!CloudHostSetupLink.parse(value);
+  private readonly language = inject(Language);
+  protected readonly cameraLabels = computed<QrCameraLabels>(() => ({
+    preview: this.language.t('settings.remoteAccessSection.cloudLink.camera.preview'),
+    chooseImage: this.language.t('settings.remoteAccessSection.cloudLink.camera.chooseImage'),
+    opening: this.language.t('settings.remoteAccessSection.cloudLink.camera.opening'),
+    scanning: this.language.t('settings.remoteAccessSection.cloudLink.camera.scanning'),
+    invalid: this.language.t('settings.remoteAccessSection.cloudLink.invalidQr'),
+    unreadable: this.language.t('settings.remoteAccessSection.cloudLink.camera.unreadable'),
+    unavailable: this.language.t('settings.remoteAccessSection.cloudLink.camera.unavailable'),
+    blocked: this.language.t('settings.remoteAccessSection.cloudLink.camera.blocked'),
+  }));
+  protected readonly checked = signal(false);
+  protected readonly originInvalid = computed(() => this.checked() && !parseCloudOrigin(this.origin()));
+  protected readonly codeInvalid = computed(
+    () => this.checked() && !RemoteCapabilityTokenSchema.safeParse(this.code().trim()).success,
+  );
+
+  ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.code.set(''));
+    void this.refresh();
+  }
+
+  protected async refresh(): Promise<void> {
+    if (!this.bridge?.getCloudLink || this.busy()) return;
+    this.busy.set(true);
+    this.loadError.set(undefined);
+    try {
+      const link = await this.bridge.getCloudLink();
+      if (this.destroyRef.destroyed) return;
+      this.link.set(link);
+      this.policy.link(!!link);
+    } catch (error) {
+      if (!this.destroyRef.destroyed) this.loadError.set(CloudLinkPanel.message(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected openConnect(): void {
+    this.reset();
+    this.dialog.set('connect');
+  }
+
+  protected openDisconnect(): void {
+    this.reset();
+    this.dialog.set('disconnect');
+  }
+
+  protected close(): void {
+    if (this.busy()) return;
+    this.dialog.set(undefined);
+    this.reset();
+  }
+
+  protected useSetupQr(value: string): void {
+    const setup = CloudHostSetupLink.parse(value);
+    if (!setup || !this.scanning()) return;
+    this.origin.set(setup.origin);
+    this.code.set(setup.code);
+    this.checked.set(false);
+    this.dialogError.set(undefined);
+    this.scanning.set(false);
+  }
+
+  protected async connect(): Promise<void> {
+    if (!this.bridge?.connectCloudLink || this.busy() || this.scanning()) return;
+    this.checked.set(true);
+    const origin = parseCloudOrigin(this.origin());
+    const code = this.code().trim();
+    if (!origin || !RemoteCapabilityTokenSchema.safeParse(code).success) return;
+    this.busy.set(true);
+    this.dialogError.set(undefined);
+    try {
+      await this.bridge.connectCloudLink({ origin, code });
+      this.changed.emit();
+      this.code.set('');
+      this.busy.set(false);
+      this.close();
+      await this.refresh();
+    } catch (error) {
+      if (!this.destroyRef.destroyed) this.dialogError.set(CloudLinkPanel.message(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async disconnect(): Promise<void> {
+    if (!this.bridge?.disconnectCloudLink || this.busy()) return;
+    this.busy.set(true);
+    this.dialogError.set(undefined);
+    try {
+      await this.bridge.disconnectCloudLink();
+      this.changed.emit();
+      this.link.set(null);
+      this.policy.link(false);
+      this.busy.set(false);
+      this.close();
+    } catch (error) {
+      if (!this.destroyRef.destroyed) this.dialogError.set(CloudLinkPanel.message(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private reset(): void {
+    this.scanning.set(false);
+    this.origin.set(CloudLinkPanel.DEFAULT_ORIGIN);
+    this.code.set('');
+    this.checked.set(false);
+    this.dialogError.set(undefined);
+  }
+}

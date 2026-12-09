@@ -1,0 +1,422 @@
+@let account = accounts.account(); @let detail = scopedTeam(); @let overview = workspace.overview();
+@if (compact() && !host() && account?.teams?.length) {
+  <div class="page-heading">
+    <h1>{{ 'cloud.common.workspace' | transloco }}</h1>
+  </div>
+}
+@if (detail && !detail.remotes.length) {
+  <section class="panel empty-state" aria-labelledby="connect-heading">
+    <span class="feature-icon"><pk-icon name="monitor" [size]="24" /></span>
+    @if (detail.role === 'owner') {
+      <h2 id="connect-heading">{{ 'cloud.teams.computers.connectFirst' | transloco }}</h2>
+      <p>{{ 'cloud.teams.computers.connectFirstHelp' | transloco: { team: detail.name } }}</p>
+      <button class="btn btn-primary" type="button" (click)="startRemoteSetup()">
+        {{ 'cloud.teams.computers.setUp' | transloco }}
+      </button>
+    } @else {
+      <h2 id="connect-heading">{{ 'cloud.teams.onboarding.member' | transloco: { team: detail.name } }}</h2>
+      <p>{{ 'cloud.teams.onboarding.memberHelp' | transloco }}</p>
+    }
+  </section>
+} @else if (host()) {
+  @let cloning = workspaceSetup()?.cloningProject;
+  @let canClone = !cloning && canCloneRepository() && !!workspaceSetup()?.cloneProjects?.length;
+  @let removable = removableRemote();
+  @let several = !!detail && detail.remotes.length > 1;
+  @let hasActions = several || !!removable || canClone || (workbench() && canAddProject()) || canConfigureWorkspace();
+  <ng-template #state>
+    <p
+      class="badge badge-sm badge-soft host-state"
+      [class.badge-success]="overview?.state === 'online'"
+      [class.badge-warning]="overview?.state === 'offline'"
+      role="status"
+    >
+      <span class="status-dot" aria-hidden="true"></span>
+      {{
+        (overview?.state === 'online'
+          ? 'cloud.workspace.computer.connected'
+          : overview?.state === 'offline'
+            ? 'cloud.workspace.computer.offline'
+            : 'cloud.common.connecting'
+        ) | transloco
+      }}
+    </p>
+  </ng-template>
+  @if (compact()) {
+    <section class="panel remote-bar" [attr.aria-label]="'cloud.workspace.computer.active' | transloco">
+      <div class="remote-title">
+        <span class="feature-icon"><pk-icon name="monitor" [size]="23" /></span>
+        <div>
+          @if (account && !account.teams.length) {
+            <h2>{{ activeRemoteName() }}</h2>
+          } @else {
+            <h1>{{ activeRemoteName() }}</h1>
+          }
+          <ng-container *ngTemplateOutlet="state" />
+        </div>
+      </div>
+      @if (workbench() && canStartSession()) {
+        <button
+          type="button"
+          class="btn btn-sm"
+          [attr.aria-label]="'cloud.workspace.sessions.new' | transloco"
+          (click)="newSession.set(true)"
+        >
+          <pk-icon name="plus" />
+        </button>
+      }
+      @if (several || removable || canClone || canAddProject() || canConfigureWorkspace()) {
+        <button
+          type="button"
+          class="btn btn-ghost"
+          [attr.aria-label]="'cloud.workspace.computer.actions' | transloco"
+          (click)="remoteActions.set(true)"
+        >
+          <pk-icon name="more" />
+        </button>
+      }
+      @if (remoteActions()) {
+        @defer {
+          <pk-cloud-dialog
+            [heading]="'cloud.workspace.computer.actions' | transloco"
+            [closeLabel]="'cloud.common.close' | transloco"
+            (dismissed)="remoteActions.set(false)"
+          >
+            <div class="dialog-copy">
+              @if (several && detail) {
+                <div class="remote-picker">
+                  <label for="remote">{{ 'cloud.workspace.computer.switch' | transloco }}</label>
+                  <select class="select select-sm" id="remote" (change)="remoteActions.set(false); switchHost($event)">
+                    @for (remote of detail.remotes; track remote.id) {
+                      <option [value]="remote.id" [selected]="remote.id === host()">{{ remote.name }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              @if (canClone) {
+                <button class="btn btn-sm" type="button" (click)="remoteActions.set(false); checkoutOpen.set('clone')">
+                  {{ 'cloud.workspace.checkout.clone' | transloco }}
+                </button>
+              }
+              @if (workbench() && canAddProject()) {
+                <button class="btn btn-sm" type="button" (click)="remoteActions.set(false); openAddProject()">
+                  {{ 'cloud.workspace.checkout.addProject' | transloco }}
+                </button>
+              }
+              @if (canConfigureWorkspace()) {
+                <button class="btn btn-sm btn-ghost" type="button" (click)="extendComputer('models')">
+                  {{ 'cloud.workspace.setup.extend.addProvider' | transloco }}
+                </button>
+                <button class="btn btn-sm btn-ghost" type="button" (click)="extendComputer('skills')">
+                  {{ 'cloud.workspace.setup.extend.addSkills' | transloco }}
+                </button>
+              }
+              @if (removable) {
+                <button class="btn btn-sm btn-ghost pk-danger-item" type="button" (click)="requestRemoval()">
+                  {{ 'cloud.teams.computers.remove' | transloco }}
+                </button>
+              }
+            </div>
+          </pk-cloud-dialog>
+        }
+      }
+      @if (cloning) {
+        <span role="status">{{ 'cloud.workspace.checkout.cloningInto' | transloco: { project: cloning } }}</span>
+      }
+    </section>
+  } @else if (focused()) {
+    <header class="focus-strip" [attr.aria-label]="'cloud.workspace.computer.active' | transloco">
+      <pk-icon name="monitor" />
+      <h1>{{ activeRemoteName() }}</h1>
+      <ng-container *ngTemplateOutlet="state" />
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm btn-square"
+        [attr.aria-label]="'cloud.workspace.focus.leave' | transloco"
+        [title]="
+          'cloud.common.shortcutHint'
+            | transloco: { action: 'cloud.workspace.focus.leave' | transloco, keys: focusKeys }
+        "
+        (click)="view.toggleFocus()"
+      >
+        <pk-icon name="minimize" />
+      </button>
+    </header>
+  } @else {
+    <ng-template pkCloudHeader="details">
+      <ng-container *ngTemplateOutlet="state" />
+      @if (cloning) {
+        <span class="header-note" role="status">{{
+          'cloud.workspace.checkout.cloningInto' | transloco: { project: cloning }
+        }}</span>
+      }
+    </ng-template>
+    <ng-template pkCloudHeader="actions">
+      @if (workbench() && canStartSession()) {
+        <button type="button" class="btn btn-sm" (click)="newSession.set(true)">
+          <pk-icon name="plus" /> {{ 'cloud.workspace.sessions.new' | transloco }}
+        </button>
+      }
+      @if (hasActions) {
+        <details #more pkViewportMenu class="dropdown dropdown-end">
+          <summary
+            class="btn btn-sm btn-ghost btn-square list-none"
+            [attr.aria-label]="'cloud.workspace.computer.actions' | transloco"
+            [title]="'cloud.workspace.computer.actions' | transloco"
+          >
+            <pk-icon name="more" />
+          </summary>
+          <ul
+            class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-64 p-1 z-40"
+          >
+            @if (several && detail) {
+              <li class="menu-picker">
+                <label for="remote">{{ 'cloud.workspace.computer.switch' | transloco }}</label>
+                <select class="select select-sm" id="remote" (change)="more.open = false; switchHost($event)">
+                  @for (remote of detail.remotes; track remote.id) {
+                    <option [value]="remote.id" [selected]="remote.id === host()">{{ remote.name }}</option>
+                  }
+                </select>
+              </li>
+            }
+            @if (canClone) {
+              <li>
+                <button type="button" (click)="checkoutOpen.set('clone')">
+                  {{ 'cloud.workspace.checkout.clone' | transloco }}
+                </button>
+              </li>
+            }
+            @if (workbench() && canAddProject()) {
+              <li>
+                <button type="button" (click)="openAddProject()">
+                  {{ 'cloud.workspace.checkout.addProject' | transloco }}
+                </button>
+              </li>
+            }
+            @if (canConfigureWorkspace()) {
+              <li>
+                <button type="button" (click)="extendComputer('models')">
+                  {{ 'cloud.workspace.setup.extend.addProvider' | transloco }}
+                </button>
+              </li>
+              <li>
+                <button type="button" (click)="extendComputer('skills')">
+                  {{ 'cloud.workspace.setup.extend.addSkills' | transloco }}
+                </button>
+              </li>
+            }
+            @if (removable) {
+              @if (several || canClone || (workbench() && canAddProject()) || canConfigureWorkspace()) {
+                <li></li>
+              }
+              <li>
+                <button type="button" class="text-error" (click)="requestRemoval()">
+                  {{ 'cloud.teams.computers.remove' | transloco }}
+                </button>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost btn-square"
+        [attr.aria-label]="'cloud.workspace.focus.enter' | transloco"
+        [title]="
+          'cloud.common.shortcutHint'
+            | transloco: { action: 'cloud.workspace.focus.enter' | transloco, keys: focusKeys }
+        "
+        (click)="view.toggleFocus()"
+      >
+        <pk-icon name="maximize" />
+      </button>
+    </ng-template>
+  }
+
+  @if (workbench() && (!native || thread())) {
+    @defer (on immediate) {
+      <pk-cloud-workbench
+        [host]="host()"
+        [thread]="thread()"
+        [mobileOrigin]="mobileOrigin()"
+        [reopen]="reopen.requests()"
+        [compact]="compact()"
+        [fill]="!compact()"
+      />
+    }
+  } @else {
+    <div class="panel workspace-grid" [class.has-thread]="thread()" [class.fill]="!compact()">
+      @defer (on immediate) {
+        <pk-cloud-sessions-pane
+          class="thread-pane"
+          [overview]="overview"
+          [selected]="thread()"
+          [canStart]="canStartSession()"
+          [canArchive]="canArchiveSessions()"
+          [canAddProject]="canAddProject()"
+          [(showArchived)]="showArchived"
+          (addProject)="openAddProject()"
+          (archiveRequested)="requestArchive($event)"
+          [emptyMessage]="sessionEmptyMessage()"
+          [connectionProblem]="workspace.error() | cloudText"
+          [(query)]="threadQuery"
+          (opened)="pickThread($event)"
+          (started)="openNewSession()"
+        />
+      } @placeholder {
+        <div class="thread-pane"></div>
+      }
+
+      <section class="transcript-pane" aria-labelledby="transcript-heading">
+        <header class="pane-heading transcript-heading">
+          <div>
+            @if (thread()) {
+              <button type="button" class="btn btn-sm btn-ghost back-to-threads" (click)="pickThread('')">
+                <pk-icon name="back" /> {{ 'cloud.workspace.transcript.back' | transloco }}
+              </button>
+            }
+            <h2 id="transcript-heading">
+              {{ threadTitle() || ('cloud.workspace.transcript.heading' | transloco) }}
+            </h2>
+          </div>
+          @if (transcript(); as view) {
+            @if (view.interrupt) {
+              <span class="badge badge-sm badge-soft badge-warning">{{
+                'cloud.workspace.transcript.awaiting' | transloco
+              }}</span>
+            } @else if (view.running) {
+              <span class="badge badge-sm badge-soft badge-success">{{
+                'cloud.workspace.transcript.running' | transloco
+              }}</span>
+            }
+          }
+        </header>
+        @if (threadError(); as problem) {
+          <pk-notice tone="error" [text]="problem | cloudText" />
+        }
+        @if (thread()) {
+          @if (transcript(); as view) {
+            @if (original(); as source) {
+              <button type="button" class="btn btn-sm btn-ghost" (click)="open(source)">
+                <pk-icon name="back" /> {{ 'cloud.workspace.transcript.openOriginal' | transloco }}
+              </button>
+            }
+            @if (view.runProblem) {
+              <pk-notice tone="error" [text]="view.runProblem" />
+            }
+            @defer (on immediate) {
+              <pk-workspace-transcript
+                class="messages"
+                [thread]="thread()"
+                [transcript]="view"
+                [readOnly]="!!readOnlyReason()"
+                (composingBranch)="workspaceComposerReady()"
+              />
+            }
+            @if (!readOnlyReason()) {
+              <div class="composer">
+                @if (view.interrupt; as interrupt) {
+                  @defer {
+                    <pk-workspace-approval
+                      [request]="interrupt"
+                      [busy]="commandPending()"
+                      (answered)="answer($event)"
+                    />
+                  }
+                }
+                @if (view.running || view.interrupt) {
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline btn-error"
+                    [disabled]="commandPending()"
+                    (click)="stop()"
+                  >
+                    <pk-icon name="stop" /> {{ 'cloud.workspace.transcript.stop' | transloco }}
+                  </button>
+                } @else {
+                  @defer (on immediate) {
+                    <pk-workspace-composer
+                      #workspaceComposer
+                      [extended]="overview?.state === 'online' && !!overview?.canUseDesktopChat"
+                    />
+                  }
+                }
+              </div>
+            } @else {
+              <div class="composer read-only"><pk-icon name="lock" /> {{ readOnlyReason() }}</div>
+            }
+          } @else {
+            <div class="empty-transcript">
+              <p role="status">{{ 'cloud.workspace.transcript.loading' | transloco }}</p>
+            </div>
+          }
+        } @else {
+          <div class="empty-transcript">
+            <span class="feature-icon"><pk-icon name="comment" [size]="24" /></span>
+            <h3>{{ 'cloud.workspace.transcript.choose' | transloco }}</h3>
+            @if (overview?.state === 'offline') {
+              <p>{{ 'cloud.workspace.transcript.offline' | transloco }}</p>
+            } @else {
+              <p>{{ 'cloud.workspace.transcript.chooseHelp' | transloco }}</p>
+            }
+          </div>
+        }
+      </section>
+    </div>
+  }
+  @if (archiveTarget(); as target) {
+    @defer {
+      <pk-cloud-confirmation
+        [cancelLabel]="'cloud.common.cancel' | transloco"
+        [heading]="
+          (target.archived ? 'cloud.workspace.sessions.archive' : 'cloud.workspace.sessions.restore') | transloco
+        "
+        [description]="
+          (target.archived ? 'cloud.workspace.sessions.archiveBody' : 'cloud.workspace.sessions.restoreBody')
+            | transloco: { title: target.thread.title }
+        "
+        [action]="
+          (target.archived ? 'cloud.workspace.sessions.archive' : 'cloud.workspace.sessions.restore') | transloco
+        "
+        [busyAction]="(target.archived ? 'cloud.common.archiving' : 'cloud.common.restoring') | transloco"
+        [destructive]="target.archived"
+        [busy]="archiveBusy()"
+        [problem]="archiveProblem() | cloudText"
+        (dismissed)="archiveTarget.set(null)"
+        (confirmed)="changeArchive(target)"
+      />
+    }
+  }
+  @if (checkoutOpen() && canCloneRepository()) {
+    @defer (on immediate) {
+      <pk-workspace-checkout
+        [host]="host()"
+        [hostName]="activeRemoteName()"
+        [projects]="workspaceSetup()?.cloneProjects ?? []"
+        [readyProjects]="workspaceProjects() ?? []"
+        [addProject]="checkoutOpen() === 'add'"
+        [canCreateEmpty]="!!workspaceSetup()?.canCreateEmptyProjects"
+        (closed)="checkoutOpen.set(null)"
+        (startSession)="openNewSession($event)"
+      />
+    }
+  }
+  @if (newSession() && canStartSession()) {
+    @defer (on immediate) {
+      <pk-new-workspace-session
+        [host]="host()"
+        [hostName]="activeRemoteName()"
+        [projects]="workspaceProjects() ?? []"
+        [initialProject]="newSessionProject()"
+        [canAddProject]="canAddProject()"
+        [canConfigure]="canConfigureWorkspace()"
+        (addProject)="openAddProject()"
+        (configure)="extendComputer('models')"
+        (closed)="newSession.set(false)"
+        (created)="sessionCreated($event)"
+      />
+    }
+  }
+} @else if (team() && !teams.error()) {
+  <p class="notice" role="status">{{ 'cloud.teams.loading' | transloco }}</p>
+}

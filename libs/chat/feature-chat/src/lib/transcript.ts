@@ -28,7 +28,8 @@ import { LearnStore, ThreadsStore, draftCardText, draftVerifiedNote, isNewThread
 import { ViewPrefs, ClockStore } from '@pi-kit/data-access';
 import { ChatStore, EMPTY_THREAD_PAGE, userContent } from '@pi-kit/chat/data';
 import { Interrupts } from '@pi-kit/chat/feature-interrupts';
-import { AgentLive, Prose, SkillChip } from '@pi-kit/chat/ui';
+import { AgentLive, SkillChip } from '@pi-kit/chat/ui';
+import { Prose } from '@pi-kit/markdown';
 import { NestedToolCalls } from './tools/nested-tool-calls';
 import { PkToolCall } from './tools/tool-call-scope';
 import { ReplayLoading } from './replay-loading';
@@ -184,7 +185,7 @@ export class Transcript {
   private readonly emptyLoader = inject(EMPTY_THREAD_PAGE, { optional: true });
   protected readonly emptyPage = signal<Type<unknown> | null>(null);
   /** The new-thread page says what to do in this thread; the plain empty-thread line is for the empty threads that page does not take (a CLI session, a worktree one). */
-  protected readonly onNewThreadPage = computed(() => isNewThread(this.threads.selected()));
+  protected readonly onNewThreadPage = computed(() => !!this.emptyLoader && isNewThread(this.threads.selected()));
   private readonly wantsEmptyPage = computed(() => !!this.chat.threadId() && this.chat.messages().length === 0);
 
   constructor() {

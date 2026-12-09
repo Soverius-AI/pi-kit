@@ -3,6 +3,7 @@ import type { StoredDeviceGrant } from './environments';
 /** Desktop-managed private access through Tailscale Serve. Never includes backend credentials. */
 export type RemoteAccessSetupAction = 'tailscale' | 'https' | 'authorize';
 export type RemoteAccessIssue =
+  | 'cloud-sign-in-required'
   | 'cli-unavailable'
   | 'connection-required'
   | 'https-required'

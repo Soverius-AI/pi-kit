@@ -9,6 +9,8 @@ import {
   type MapContext,
   mapEvent,
   mapUiEvent,
+  messagesSnapshot,
+  sessionToMessages,
   type PiEvent,
   reviewActivity,
   skillsActivity,
@@ -23,11 +25,13 @@ import {
   proxiedMcpRequestOf,
   reviewBatchOf,
   skillChipsOf,
+  TreeEntryIdSchema,
 } from '@pi-kit/protocol';
 import { Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { ResumeEntrySchema } from '@ag-ui/core/schemas';
 import type { PiDialogRequest } from '@pi-kit/protocol';
+import { type RunPolicy, RunPolicyScope } from '../pi/run-policy';
 import { type PiImage, type PiThreadInfo, PiSessionService } from '../pi/pi-session.service';
 import type { DialogAnswer } from '../pi/ui-bridge';
 import { expandChips } from './chip-expansion';
@@ -46,6 +50,7 @@ export interface PiAgentOptions {
   /** Working folder for a thread the app has not seen before, unless the run names one in `forwardedProps.cwd`. */
   defaultCwd: string;
   threads: ThreadResolver;
+  admitRun?: (threadId: string) => Promise<RunPolicy | undefined>;
   /**
    * Mapping state of runs that ended in an interrupt, by thread. The runtime clones the agent per request,
    * so the state that lets the resuming run continue the same assistant message lives here.
@@ -351,7 +356,8 @@ export class PiAgent extends AbstractAgent {
           }
 
           const typed = newestUserPrompt(input.messages);
-          const chips = typed ? skillChipsOf(input.forwardedProps) : [];
+          const governed = RunPolicyScope.current();
+          const chips = !governed && typed ? skillChipsOf(input.forwardedProps) : [];
           const prompt = typed ?? a2uiEventPrompt(input.messages);
           if (!prompt) return emit([finishedEvent(threadId, runId)]);
 
@@ -365,8 +371,17 @@ export class PiAgent extends AbstractAgent {
           });
           this.options.threads.sessionOpened(threadId, info);
 
+          let policy: RunPolicy | undefined;
+          try {
+            policy = this.options.admitRun ? await this.options.admitRun(threadId) : governed;
+          } catch (error) {
+            return fail(error instanceof Error ? error.message : 'The run policy could not be applied.', 'policy');
+          }
+          const refusal = governed ? this.sessions.runRefusal(threadId, governed) : undefined;
+          if (refusal) return fail(refusal, 'policy');
+
           if (this.sessions.isStreaming(threadId)) {
-            if (!behavior) return fail('This thread is already running.', 'busy');
+            if (!behavior || governed) return fail('This thread is already running.', 'busy');
             const queue = behavior === 'steer' ? this.sessions.steer : this.sessions.followUp;
             // Chips are expanded here too: pi expands only a leading `/skill:`, and the message is queued as text. A queued message
             // is not recorded as a `pi-kit.skills` entry (it would sit before the wrong prompt), so it reads as `/skill:name …` after a reload.
@@ -385,6 +400,26 @@ export class PiAgent extends AbstractAgent {
 
           if (this.options.beforePrompt && !(await this.options.beforePrompt(threadId)))
             return emit([finishedEvent(threadId, runId, true)]);
+
+          const branchFrom = (input.forwardedProps as { piKitBranchFrom?: unknown } | undefined)?.piKitBranchFrom;
+          if (branchFrom !== undefined) {
+            const target = TreeEntryIdSchema.safeParse(branchFrom);
+            const entry = target.success ? this.sessions.entry(threadId, target.data) : undefined;
+            if (
+              !target.success ||
+              entry?.type !== 'message' ||
+              (entry.message as { role?: unknown } | undefined)?.role !== 'user'
+            )
+              return fail('That turn is no longer available to branch from.');
+            if (this.sessions.pendingDialogs(threadId).length)
+              return fail('Answer or stop the pending request before branching.');
+            if ((await this.sessions.navigate(threadId, target.data, { publish: false })).cancelled)
+              return fail('The host cancelled branching.');
+            const mcpApp = this.sessions.mcpAppLookup(threadId);
+            emit([
+              messagesSnapshot(sessionToMessages(this.sessions.branch(threadId).entries, mcpApp ? { mcpApp } : {})),
+            ]);
+          }
 
           // Review comments: the structured batch goes into the session first, as a `custom` entry that pi
           // never sends to the model; the prompt carries the same comments as text. The transcript shows the batch as a chip.
@@ -431,7 +466,8 @@ export class PiAgent extends AbstractAgent {
             ...(mcpApp ? { mcpApp } : {}),
           });
           const interrupt = attach(ctx);
-          await settle(ctx, this.sessions.prompt(threadId, text, { images: prompt.images }), interrupt);
+          const start = () => this.sessions.prompt(threadId, text, { images: prompt.images });
+          await settle(ctx, policy ? RunPolicyScope.run(policy, start) : start(), interrupt);
         } catch (error) {
           fail(error instanceof Error ? error.message : String(error));
         }
