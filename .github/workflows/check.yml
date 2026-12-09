@@ -2,6 +2,8 @@ name: check
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -10,9 +12,13 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  NX_DAEMON: 'false'
+
 jobs:
-  check:
-    runs-on: macos-15
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6.1.0
@@ -21,7 +27,54 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run check
+      - run: node scripts/check.mjs files
+
+  projects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [build, lint, test]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6.1.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: scope
+        name: Check only the changed projects when the pull request stays inside apps, libs and doc
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed="$(git diff --name-only "$BASE" HEAD)"
+          if grep -qvE '^(apps|libs|doc)/|\.md$' <<<"$changed"; then
+            echo "A file outside apps, libs and doc changed: checking every project"
+          else
+            echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          fi
+      - run: node scripts/check.mjs ${{ matrix.group }}
+        env:
+          CHECK_BASE: ${{ steps.scope.outputs.base }}
+
+  desktop:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6.1.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec nx run-many -t build -p backend renderer desktop --output-style=static
       - run: node --test e2e/backend-lifecycle.e2e.mjs e2e/browser.desktop.e2e.mjs
 
   linux-desktop-updates:
