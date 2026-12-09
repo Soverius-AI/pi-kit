@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { RemoteAccessSetupAction } from '@pi-kit/protocol';
+import type { CloudHostLinkSetup } from '@pi-kit/remote-protocol';
 import { asOmarchyTheme, omarchyThemeFromArguments } from './omarchy-theme-handoff';
 
 /** The only surface the renderer gets from Electron. Keep it minimal. */
@@ -17,6 +18,11 @@ contextBridge.exposeInMainWorld('piKit', {
     ipcRenderer.invoke('pi-kit:browser-local-certificates', enabled),
   setBrowserViewport: (viewport: unknown): Promise<void> => ipcRenderer.invoke('pi-kit:browser-viewport', viewport),
   getRemoteAccessStatus: () => ipcRenderer.invoke('pi-kit:remote-access-status'),
+  openCloudWorkspace: (origin: string): Promise<void> => ipcRenderer.invoke('pi-kit:cloud-workspace-open', origin),
+  getCloudLink: () => ipcRenderer.invoke('pi-kit:cloud-link-status'),
+  connectCloudLink: (setup: CloudHostLinkSetup): Promise<void> =>
+    ipcRenderer.invoke('pi-kit:cloud-link-connect', { origin: setup.origin, code: setup.code }),
+  disconnectCloudLink: (): Promise<void> => ipcRenderer.invoke('pi-kit:cloud-link-disconnect'),
   openRemoteAccessSetup: (action: RemoteAccessSetupAction): Promise<void> =>
     ipcRenderer.invoke('pi-kit:remote-access-setup', action),
   startRemoteAccess: (port?: number) => ipcRenderer.invoke('pi-kit:remote-access-start', port),

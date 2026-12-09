@@ -6,6 +6,8 @@ import { QueryFlagSchema } from './query';
  * display order with the lane assignment already done, so the renderer draws and does no graph work.
  */
 
+export const TreeEntryIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+
 export const TreeRowKindSchema = z.enum(['root', 'turn', 'compaction', 'branch_summary', 'label', 'ghost']);
 export type TreeRowKind = z.infer<typeof TreeRowKindSchema>;
 

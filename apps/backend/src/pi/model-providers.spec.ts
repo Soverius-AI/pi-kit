@@ -22,6 +22,27 @@ describe('localAddress', () => {
     expect(localAddress('not a url')).toBeUndefined();
     expect(localAddress(undefined)).toBeUndefined();
   });
+
+  it('knows link-local addresses, IPv6 private ranges, `.local` and single-label names', () => {
+    expect(localAddress('http://169.254.10.2:8080/v1')).toBe('169.254.10.2:8080');
+    expect(localAddress('http://172.16.4.1/v1')).toBe('172.16.4.1');
+    expect(localAddress('http://[fd12:3456::1]:8080')).toBe('fd12:3456::1:8080');
+    expect(localAddress('http://[fe80::1]:8080')).toBe('fe80::1:8080');
+    expect(localAddress('http://studio.local:11434/v1')).toBe('studio.local:11434');
+    expect(localAddress('http://ollama:11434/v1')).toBe('ollama:11434');
+    expect(localAddress('http://local/v1')).toBe('local');
+    expect(localAddress('http://localhost.:8080')).toBe('localhost:8080');
+    expect(localAddress('http://2130706433:8080')).toBe('127.0.0.1:8080');
+  });
+
+  it('does not take a public name or address that only starts like a private one for local', () => {
+    expect(localAddress('http://10.example.com/v1')).toBeUndefined();
+    expect(localAddress('http://192.168.example.com/v1')).toBeUndefined();
+    expect(localAddress('http://172.32.0.1/v1')).toBeUndefined();
+    expect(localAddress('http://11.0.0.1/v1')).toBeUndefined();
+    expect(localAddress('http://[2001:db8::1]/v1')).toBeUndefined();
+    expect(localAddress('http://example.local.evil.com/v1')).toBeUndefined();
+  });
 });
 
 describe('modelProviders', () => {

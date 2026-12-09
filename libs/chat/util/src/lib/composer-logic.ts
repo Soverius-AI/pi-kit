@@ -140,16 +140,6 @@ export function parseSlash(text: string): { name: string; args: string } | undef
   return m ? { name: m[1], args: m[2] ?? '' } : undefined;
 }
 
-/** The base64 of a file, without the `data:` prefix. */
-export function toBase64(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 // ---- skill and prompt-template chips
 
 /** The identity of a chip: each skill or template is on a message once. */

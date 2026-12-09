@@ -1,0 +1,60 @@
+@if (error()) {
+  <pk-notice tone="error" [text]="error() | cloudText" />
+}
+<form class="dialog-fields" (submit)="submit($event)">
+  <label class="field-group">
+    {{ 'cloud.common.project' | transloco }}
+    <select class="select" [value]="project()" [disabled]="busy()" (change)="select($event)">
+      @for (name of projects(); track name) {
+        <option [value]="name">{{ name }}</option>
+      }
+    </select>
+  </label>
+  @if (canAddProject()) {
+    <div>
+      <button class="btn btn-sm btn-ghost" type="button" [disabled]="busy()" (click)="addProject.emit()">
+        {{ 'cloud.workspace.checkout.addProject' | transloco }}
+      </button>
+    </div>
+  }
+  @if (check(); as result) {
+    @if (result.issues.length) {
+      <div class="notice" role="status">
+        <strong>{{ 'cloud.workspace.newSession.setupProblem' | transloco }}</strong>
+        <ul>
+          @for (issue of result.issues; track issue) {
+            <li>{{ issue }}</li>
+          }
+        </ul>
+        @if (canConfigure()) {
+          <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="configure.emit()">
+            {{ 'cloud.workspace.newSession.configure' | transloco }}
+          </button>
+        }
+      </div>
+    } @else {
+      <p role="status">{{ 'cloud.workspace.newSession.ready' | transloco: { model: result.model } }}</p>
+    }
+  } @else if (busy()) {
+    <p role="status">{{ 'cloud.workspace.newSession.checking' | transloco }}</p>
+  }
+  <label class="field-group">
+    {{ 'cloud.workspace.newSession.title' | transloco }}
+    <input class="input" name="title" maxlength="120" required [readOnly]="busy()" />
+  </label>
+  <div class="dialog-actions">
+    @if (!embedded()) {
+      <button class="btn" type="button" [disabled]="busy()" (click)="closed.emit()">
+        {{ 'cloud.common.cancel' | transloco }}
+      </button>
+    }
+    @if (!ready() && !busy()) {
+      <button class="btn" type="button" (click)="verify()">
+        {{ 'cloud.workspace.newSession.recheck' | transloco }}
+      </button>
+    }
+    <button class="btn btn-primary" type="submit" [disabled]="busy() || !ready()">
+      {{ 'cloud.workspace.newSession.start' | transloco }}
+    </button>
+  </div>
+</form>

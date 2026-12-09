@@ -25,12 +25,14 @@
       "executor": "@nx/eslint:lint"
     },
     "test": {
-      "executor": "nx:run-commands",
+      "executor": "@angular/build:unit-test",
       "cache": true,
-      "inputs": ["default", "^production"],
       "options": {
-        "command": "vitest run",
-        "cwd": "libs/shared/ui"
+        "tsConfig": "libs/shared/ui/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/shared/ui/src/**/*.spec.ts"],
+        "setupFiles": ["libs/shared/ui/src/test-setup.ts"]
       }
     }
   }

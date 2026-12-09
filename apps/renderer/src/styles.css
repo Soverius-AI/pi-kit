@@ -13,6 +13,7 @@
 @import '../../../libs/shared/design-system/src/mobile.css';
 @source "./";
 @source "../../../libs/shared/ui/src";
+@source "../../../libs/shared/markdown/src";
 @source "../../../libs/threads";
 @source "../../../libs/settings";
 @source "../../../libs/onboarding";

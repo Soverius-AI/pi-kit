@@ -16,7 +16,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { ChatStore } from '@pi-kit/chat/data';
-import { FlaskIcon, ModelPanel } from '@pi-kit/chat/ui';
+import { FlaskIcon } from '@pi-kit/chat/ui';
+import { ModelPanel } from '@pi-kit/ui';
 import { EffortPanel } from '@pi-kit/chat/ui/effort';
 import { PkIcon, PkTip, PkSafeOverlay } from '@pi-kit/design-system';
 import { effortTip } from '@pi-kit/chat/util';

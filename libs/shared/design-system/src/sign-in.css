@@ -1,0 +1,145 @@
+.pk-auth-surface {
+  color-scheme: light;
+  --pk-auth-canvas: #f5f3ee;
+  --pk-auth-paper: #fffefa;
+  --pk-auth-ink: #24211d;
+  --pk-auth-muted: #625c53;
+  --pk-auth-line: #d9d3c8;
+  --pk-auth-field: #857868;
+  --pk-auth-gold: #e9b44c;
+  --pk-auth-gold-hover: #f2c56b;
+  --pk-auth-focus: #885c11;
+  --pk-auth-backdrop: #161513;
+  --pk-auth-backdrop-ink: #fff5e6;
+  --pk-auth-backdrop-muted: #c9c0b1;
+  --pk-auth-backdrop-line: #4d4438;
+  --pk-auth-radius: 0.625rem;
+  --pk-auth-inset: clamp(1.125rem, 3.75vw, 1.75rem);
+  --pk-auth-page-top: clamp(2.5rem, 17dvh, 10rem);
+  --pk-auth-page-bottom: 3rem;
+  --pk-auth-page-inline: clamp(1rem, 5vw, 3rem);
+  --pk-auth-control-height: 3rem;
+  margin: 0;
+  background: var(--pk-auth-canvas);
+  color: var(--pk-auth-ink);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.pk-auth-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: block;
+  min-block-size: 100dvh;
+  min-inline-size: 0;
+  padding-block: var(--pk-auth-page-top) var(--pk-auth-page-bottom);
+  padding-inline: var(--pk-auth-page-inline);
+  background:
+    radial-gradient(ellipse at 45% 110%, #473221, transparent 57%),
+    radial-gradient(ellipse at 96% 0%, #31271d, transparent 56%), var(--pk-auth-backdrop);
+}
+
+.pk-auth-stage::before,
+.pk-auth-stage::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.pk-auth-stage::before {
+  inset: 0;
+  background: radial-gradient(circle, rgb(243 204 138 / 19%) 0.75px, transparent 1.5px) center top / 2.5rem 2.5rem;
+  mask-image: radial-gradient(ellipse at 50% 35%, transparent 15%, #000 84%);
+}
+
+.pk-auth-stage::after {
+  inset: auto -48% 0;
+  block-size: clamp(24rem, 86dvh, 60rem);
+  background:
+    linear-gradient(90deg, rgb(252 213 151 / 24%) 1px, transparent 1px) center bottom / 4rem 4rem,
+    linear-gradient(rgb(252 213 151 / 24%) 1px, transparent 1px) center bottom / 4rem 4rem,
+    radial-gradient(ellipse at 55% 40%, rgb(233 180 76 / 14%), transparent 62%);
+  mask-image: radial-gradient(ellipse at 50% 92%, #000 13%, rgb(0 0 0 / 80%) 42%, transparent 75%);
+  transform: perspective(62rem) rotateX(49deg);
+  transform-origin: center bottom;
+}
+
+.pk-auth-frame {
+  display: grid;
+  grid-template: none / minmax(0, 1fr);
+  gap: 1.5rem;
+  inline-size: min(100%, 28rem);
+  margin-inline: auto;
+  padding: 0;
+}
+
+.pk-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 2rem;
+  color: var(--pk-auth-backdrop-ink);
+  font-size: 1.0625rem;
+  font-weight: 680;
+  letter-spacing: -0.035em;
+}
+
+.pk-auth-brand img {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.pk-auth-card {
+  min-inline-size: 0;
+  padding: var(--pk-auth-inset);
+  border: 1px solid var(--pk-auth-line);
+  border-radius: var(--pk-auth-radius);
+  background: var(--pk-auth-paper);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 16%);
+}
+
+.pk-auth-title {
+  margin: 0;
+  color: var(--pk-auth-ink);
+  font-size: clamp(1.75rem, 5vw, 2.125rem);
+  line-height: 1.12;
+  font-weight: 650;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+
+.pk-auth-primary {
+  min-block-size: var(--pk-auth-control-height);
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--pk-auth-gold);
+  color: var(--pk-auth-ink);
+  box-shadow: none;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.pk-auth-primary:hover {
+  background: var(--pk-auth-gold-hover);
+  color: var(--pk-auth-ink);
+}
+
+.pk-auth-surface :is(a, button, input, summary):focus-visible {
+  outline: 2px solid var(--pk-auth-focus);
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .pk-auth-surface {
+    --pk-auth-page-top: clamp(1.5rem, 7dvh, 3.5rem);
+    --pk-auth-page-bottom: 1.5rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .pk-auth-stage::before,
+  .pk-auth-stage::after {
+    display: none;
+  }
+}

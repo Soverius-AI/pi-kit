@@ -1,0 +1,23 @@
+{
+  "name": "remote-usage-data",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-usage/data/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-usage", "type:data"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/remote-usage/data/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-usage/data/src/**/*.spec.ts"]
+      }
+    }
+  }
+}

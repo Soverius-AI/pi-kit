@@ -1,0 +1,32 @@
+name: pi-kit-runner
+
+services:
+  runner:
+    image: ${PI_KIT_RUNNER_COORDINATOR_IMAGE:-pikit-runner-coordinator:local}
+    command: [run]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    group_add: ['${PI_KIT_RUNNER_DOCKER_GID:-0}']
+    tmpfs: [/tmp]
+    environment:
+      PI_KIT_RUNNER_EXECUTOR_IMAGE: ${PI_KIT_RUNNER_EXECUTOR_IMAGE:-pikit-runner:local}
+      PI_KIT_RUNNER_EXECUTOR_NETWORK: ${PI_KIT_RUNNER_EXECUTOR_NETWORK:-}
+      PI_KIT_RUNNER_EXECUTOR_SCRATCH_VOLUME: ${COMPOSE_PROJECT_NAME}_jobs
+      PI_KIT_RUNNER_PROVIDER: ${PI_KIT_RUNNER_PROVIDER:-}
+    volumes:
+      - type: bind
+        source: ${PI_KIT_RUNNER_DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
+      - profiles:/var/lib/pi-kit-runner
+      - jobs:/var/lib/pi-kit-runner-jobs
+
+volumes:
+  profiles:
+  jobs:
+    name: ${COMPOSE_PROJECT_NAME}_jobs

@@ -70,7 +70,9 @@ flowchart LR
 **The guard.** `APP_GUARD` in the root module rejects every request without `Authorization: Bearer <PI_KIT_TOKEN>`,
 compared in constant time. `@Public()` exempts a route; three routes use it: the generated-UI sandbox frame and the MCP
 App sandbox proxy, both iframe pages that cannot send a header, and the development-only token route. The document
-marks them `security: []`.
+marks them `security: []`. The internal Cloud routes (`internal/cloud/*`, tag `cloud-host`) also sit behind
+`ConnectorKeyGuard`; a controller says so in the document with `@ApiSecurity(CONNECTOR_KEY_SECURITY)` from
+`contract/`, which adds the `connectorKey` scheme (the `x-pi-kit-connector` header) beside the bearer token.
 
 **The pipe.** A parameter that names a schema is parsed with it, so the handler receives the parsed value with
 defaults applied and unknown keys of non-strict object schemas dropped. A missing body counts as `{}` where a schema is named, so an action route
@@ -235,6 +237,18 @@ the parent monitor. `contract/` is the request path above. `desktop/` is `Deskto
 request-and-answer channel over process IPC to the service host, which relays it to the attached desktop app, for what only
 the shell can do: open a path, reveal a file, drive the browser artifact, install an app update. It answers "unavailable"
 when no desktop app is attached (a server, a browser, `dev:web`, the tests).
+
+**The four hooks other domains attach through.** The kernel offers four generic extension points, and pi-kit Cloud
+(`cloud-host/`, `cloud-workspace/`, `session-transfer/`, `runner-work/`; [ADR-0040](adr/0040-cloud-relay-structure.md))
+is their only user so far. Apart from the root module, which loads them, the kernel imports neither those folders nor
+`@pi-kit/remote-protocol`.
+
+| Hook | Where | What it does |
+|---|---|---|
+| Run policy | `pi/run-policy.ts`, `PiSessionService.usePolicySource` | `RunPolicyScope` holds the credentials of one run (keys per provider, the local-model switch, its refusal sentences), a skill context for the system prompt and whether the session adopts the default model. Session and background-agent model runtimes resolve credentials through it (`scopeCredentials`); `bg-agents/agent-run-policies.ts` keeps the policy an agent was started under for its requests and its report turn. Outside a policy nothing changes |
+| Settings overlay | `MetaRepository.overlay` | A `SettingsOverlay` replaces the effective value of the keys it names, refuses writes to them, announces changes, and has a `ready` promise that every settings read and write awaits |
+| Replay projection | `PiAgentRunner.useReplayProjection` | A `connect` that sends the projection's header gets the hydration and the events through the projection |
+| Service-host channel | `DesktopBridge.hostRequest`, `onHostEvent` | A question to the service host, answered there and not by the desktop app, and the host's events by type; "unavailable" resolves to `undefined` |
 
 **`@pi-kit/protocol`.** The zod schemas and types of every request, response, stream line, AG-UI custom event and
 plugin message live in `libs/shared/protocol`, compiled into the backend and the renderer alike. A schema that is a

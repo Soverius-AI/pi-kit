@@ -1,0 +1,35 @@
+http:
+  routers:
+    pi-kit-cloud:
+      rule: Host(`${PI_KIT_CLOUD_DOMAIN}`)
+      entryPoints: [https]
+      service: pi-kit-cloud
+      tls:
+        certResolver: letsencrypt
+    pi-kit-cloud-identity:
+      rule: Host(`${PI_KIT_CLOUD_DOMAIN}`) && (Path(`/identity/realms/pi-kit`) || PathPrefix(`/identity/realms/pi-kit/`) || PathPrefix(`/identity/resources/`))
+      entryPoints: [https]
+      priority: 100
+      service: pi-kit-cloud-identity
+      tls:
+        certResolver: letsencrypt
+  services:
+    pi-kit-cloud:
+      loadBalancer:
+        serversTransport: pi-kit-cloud
+        servers:
+          - url: https://pi-kit-cloud-upstream:8443
+    pi-kit-cloud-identity:
+      loadBalancer:
+        serversTransport: pi-kit-cloud-identity
+        servers:
+          - url: https://pi-kit-cloud-identity:8443
+  serversTransports:
+    pi-kit-cloud:
+      serverName: pi-kit-cloud.internal
+      rootCAs:
+        - /traefik/pi-kit-cloud-ca.pem
+    pi-kit-cloud-identity:
+      serverName: pi-kit-identity.internal
+      rootCAs:
+        - /traefik/pi-kit-cloud-ca.pem

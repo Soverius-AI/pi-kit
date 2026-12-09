@@ -6,7 +6,16 @@ const lib = (name: string) => fileURLToPath(new URL(`../../libs/shared/${name}/s
 export default defineConfig({
   resolve: {
     alias: {
+      '@pi-kit/protocol/session': fileURLToPath(new URL('../../libs/shared/protocol/src/session.ts', import.meta.url)),
+      '@pi-kit/protocol/workspace': fileURLToPath(
+        new URL('../../libs/shared/protocol/src/workspace.ts', import.meta.url),
+      ),
+      '@pi-kit/protocol/packages': fileURLToPath(
+        new URL('../../libs/shared/protocol/src/packages.ts', import.meta.url),
+      ),
       '@pi-kit/protocol': lib('protocol'),
+      '@pi-kit/remote-protocol': lib('remote-protocol'),
+      '@pi-kit/hardened-git': lib('hardened-git'),
       '@pi-kit/pi-adapter': lib('pi-adapter'),
       '@pi-kit/secret-store': lib('secret-store'),
       '@pi-kit/service-host': lib('service-host'),

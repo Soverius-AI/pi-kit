@@ -17,6 +17,10 @@ import { McpModule } from '../mcp/mcp.module';
 import { PackagesModule } from '../packages/packages.module';
 import { PeersModule } from '../peers/peers.module';
 import { RoomsModule } from '../rooms/rooms.module';
+import { CloudHostModule } from '../cloud-host/cloud-host.module';
+import { CloudWorkspaceModule } from '../cloud-workspace/cloud-workspace.module';
+import { SessionTransferModule } from '../session-transfer/session-transfer.module';
+import { RunnerWorkModule } from '../runner-work/runner-work.module';
 import { SkillsModule } from '../skills/skills.module';
 import { SecretsModule, SecretStoreModule } from '../secrets/secrets.module';
 import { SessionModule } from '../session/session.module';
@@ -75,6 +79,10 @@ const config = loadConfig();
     BgAgentsModule,
     PeersModule,
     RoomsModule,
+    CloudHostModule,
+    CloudWorkspaceModule,
+    SessionTransferModule,
+    RunnerWorkModule,
   ],
   controllers: [HealthController, InstanceController, ...(config.dev ? [DevController] : [])],
   providers: [

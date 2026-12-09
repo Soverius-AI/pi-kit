@@ -1,0 +1,252 @@
+<div class="fleet-layout">
+  <section class="panel inventory" aria-labelledby="inventory-heading">
+    <header class="fleet-header">
+      <div>
+        <h2 id="inventory-heading">{{ 'cloud.workspace.fleet.heading' | transloco }}</h2>
+        <p>
+          {{ 'cloud.workspace.fleet.summary' | transloco: { online: online(), offline: visible().length - online() } }}
+        </p>
+      </div>
+      @if (addTeam() && account().remotes.length) {
+        <button type="button" class="btn btn-sm btn-primary" (click)="addRequested.emit(addTeam())">
+          <pk-icon name="plus" /> {{ 'cloud.workspace.setup.title' | transloco }}
+        </button>
+      }
+    </header>
+    <div class="fleet-toolbar" role="search" [attr.aria-label]="'cloud.workspace.fleet.searchRegion' | transloco">
+      <label class="input input-sm fleet-search">
+        <pk-icon name="search" />
+        <input
+          #remoteSearch
+          type="search"
+          [attr.aria-label]="'cloud.workspace.fleet.search' | transloco"
+          [placeholder]="'cloud.workspace.fleet.searchPlaceholder' | transloco"
+          [value]="query()"
+          (input)="query.set(remoteSearch.value)"
+        />
+      </label>
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost filters-toggle"
+        aria-controls="fleet-filters"
+        [attr.aria-expanded]="filtersOpen()"
+        (click)="filtersOpen.set(!filtersOpen())"
+      >
+        <pk-icon name="filter" />
+        {{ 'cloud.common.filters' | transloco }}
+        @if (activeFilters()) {
+          <span class="badge badge-xs badge-primary"
+            >{{ activeFilters()
+            }}<span class="sr-only"> {{ 'cloud.workspace.fleet.filtersActive' | transloco }}</span></span
+          >
+        }
+      </button>
+      <div class="fleet-filters" id="fleet-filters" [class.open]="filtersOpen()">
+        <select
+          #teamFilter
+          class="select select-sm"
+          [attr.aria-label]="'cloud.workspace.fleet.filterTeam' | transloco"
+          [value]="teamScope()"
+          (change)="team.set(teamFilter.value)"
+        >
+          <option value="">{{ 'cloud.common.allTeams' | transloco }}</option>
+          @for (option of account().teams; track option.id) {
+            <option [value]="option.id">{{ option.name }}</option>
+          }
+        </select>
+        <pk-segmented
+          [label]="'cloud.workspace.fleet.filterConnection' | transloco"
+          size="sm"
+          [options]="connections()"
+          [value]="status()"
+          (valueChange)="status.set($event ?? 'all')"
+        />
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost"
+          (click)="reset()"
+          [disabled]="!query() && !teamScope() && status() === 'all'"
+        >
+          {{ 'cloud.common.clearFilters' | transloco }}
+        </button>
+      </div>
+    </div>
+    @if (filtered().length) {
+      <div class="fleet-columns" aria-hidden="true">
+        <span>{{ 'cloud.common.computer' | transloco }}</span
+        ><span>{{ 'cloud.workspace.fleet.connection' | transloco }}</span
+        ><span>{{ 'cloud.workspace.fleet.activity' | transloco }}</span
+        ><span></span>
+      </div>
+      <ul class="remote-list">
+        @for (remote of filtered(); track remote.id) {
+          <li class="remote-row">
+            <button type="button" class="fleet-row" (click)="open(remote)">
+              <span class="remote-cell">
+                <span class="remote-icon"><pk-icon name="monitor" [size]="20" /></span>
+                <span class="row-copy"
+                  ><strong>{{ remote.name }}</strong
+                  ><small>{{ teamNames().get(remote.teamId) }}</small></span
+                >
+              </span>
+              <span class="badge badge-sm badge-soft" [class.badge-success]="remote.connected"
+                ><span class="status-dot"></span
+                >{{ (remote.connected ? 'cloud.common.online' : 'cloud.common.offline') | transloco }}</span
+              >
+              <span class="row-activity">
+                @if (remote.workspace && !remote.workspace.projects.length) {
+                  <span>{{ 'cloud.workspace.fleet.needsProject' | transloco }}</span>
+                }
+                @if (remote.waiting.length) {
+                  <span class="waiting">{{
+                    'cloud.workspace.fleet.waiting' | transloco: { count: remote.waiting.length }
+                  }}</span>
+                }
+                @if (remote.running) {
+                  <span>{{ 'cloud.workspace.fleet.running' | transloco: { count: remote.running } }}</span>
+                }
+                @if (remote.connected && remote.canControl === false) {
+                  <span>{{ 'cloud.common.readOnly' | transloco }}</span>
+                } @else if (remote.connected && !remote.waiting.length && !remote.running) {
+                  <span class="routine">{{ 'cloud.common.idle' | transloco }}</span>
+                }
+                <span [class.routine]="remote.policyState?.state === 'applied'">{{
+                  policyLabel(remote.policyState) | transloco
+                }}</span>
+              </span>
+              <pk-icon name="chevron-right" class="row-arrow" />
+            </button>
+            @if (ownedTeams().has(remote.teamId)) {
+              <span class="remote-actions">
+                <pk-remove-trigger
+                  [label]="'cloud.workspace.fleet.removeFromCloud' | transloco: { name: remote.name }"
+                  (pressed)="removeRequested.emit(remote)"
+                />
+                <button
+                  type="button"
+                  class="btn btn-ghost fleet-more"
+                  [attr.aria-label]="'cloud.workspace.fleet.actionsFor' | transloco: { name: remote.name }"
+                  (click)="activeRemote.set(remote)"
+                >
+                  <pk-icon name="more" />
+                </button>
+              </span>
+              @if (unfinished().has(remote.id)) {
+                <div class="remote-finish">
+                  <span>{{ 'cloud.workspace.setup.finishHelp' | transloco }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    [attr.aria-label]="'cloud.workspace.setup.finishFor' | transloco: { name: remote.name }"
+                    (click)="setUp(remote)"
+                  >
+                    {{ 'cloud.workspace.setup.finish' | transloco }}
+                  </button>
+                </div>
+              }
+            }
+          </li>
+        }
+      </ul>
+    } @else if (account().remotes.length) {
+      <p class="fleet-empty">{{ 'cloud.workspace.fleet.noMatch' | transloco }}</p>
+    } @else {
+      <div class="fleet-first">
+        <pk-empty-state
+          icon="monitor"
+          [heading]="'cloud.workspace.setup.empty.heading' | transloco"
+          [text]="(addTeam() ? 'cloud.workspace.setup.empty.owner' : 'cloud.workspace.setup.empty.member') | transloco"
+        >
+          @if (addTeam()) {
+            <button actions type="button" class="btn btn-primary" (click)="addRequested.emit(addTeam())">
+              <pk-icon name="plus" /> {{ 'cloud.workspace.setup.title' | transloco }}
+            </button>
+          }
+        </pk-empty-state>
+      </div>
+    }
+  </section>
+
+  <aside class="fleet-side" [attr.aria-label]="'cloud.workspace.fleet.activityLabel' | transloco">
+    <section class="panel" [class.review-empty]="!waiting().length" aria-labelledby="review-heading">
+      <header class="fleet-header">
+        <div>
+          <h2 id="review-heading">{{ 'cloud.workspace.fleet.needsReview' | transloco }}</h2>
+          <p>
+            {{
+              (waiting().length ? 'cloud.workspace.fleet.waitingHelp' : 'cloud.workspace.fleet.noneWaiting') | transloco
+            }}
+          </p>
+        </div>
+        <span class="badge badge-sm badge-soft" [class.badge-warning]="waiting().length">{{ waiting().length }}</span>
+      </header>
+      @if (waiting().length) {
+        <pk-scroll-area class="pk-scroll-area-flush" [label]="'cloud.workspace.fleet.waitingSessions' | transloco">
+          <ul class="review-list">
+            @for (item of waiting(); track item.remote.id + '/' + item.thread.id) {
+              <li>
+                <button type="button" class="review-row" (click)="open(item.remote, item.thread.id)">
+                  <pk-icon name="alert-circle" class="waiting" />
+                  <span class="row-copy"
+                    ><strong>{{ item.thread.title }}</strong
+                    ><small>{{ teamNames().get(item.remote.teamId) }} · {{ item.remote.name }}</small></span
+                  >
+                  <pk-icon name="arrow-right" />
+                </button>
+              </li>
+            }
+          </ul>
+        </pk-scroll-area>
+      }
+    </section>
+    @if (account().personal) {
+      <section class="panel">
+        <button type="button" class="review-row personal-row" (click)="opened.emit({ team: '', host: 'personal' })">
+          <pk-icon name="monitor" /><span class="row-copy"
+            ><strong>{{ 'cloud.common.personalComputer' | transloco }}</strong
+            ><small>{{ 'cloud.workspace.fleet.openPersonal' | transloco }}</small></span
+          ><pk-icon name="arrow-right" />
+        </button>
+      </section>
+    }
+  </aside>
+</div>
+
+@if (activeRemote(); as remote) {
+  <pk-cloud-dialog
+    [heading]="remote.name"
+    [closeLabel]="'cloud.common.close' | transloco"
+    (dismissed)="activeRemote.set(null)"
+  >
+    <div class="fleet-actions">
+      <button type="button" class="btn btn-ghost" (click)="activeRemote.set(null); open(remote)">
+        <pk-icon name="sidebar" /> {{ 'cloud.common.openComputer' | transloco }}
+      </button>
+      @if (ownedTeams().has(remote.teamId) && configurable(remote)) {
+        @if (unfinished().has(remote.id)) {
+          <button type="button" class="btn btn-ghost" (click)="setUp(remote)">
+            <pk-icon name="check" /> {{ 'cloud.workspace.setup.finish' | transloco }}
+          </button>
+        }
+        <button type="button" class="btn btn-ghost" (click)="setUp(remote, 'models')">
+          <pk-icon name="key-round" /> {{ 'cloud.workspace.setup.extend.addProvider' | transloco }}
+        </button>
+        <button type="button" class="btn btn-ghost" (click)="setUp(remote, 'project')">
+          <pk-icon name="folder-plus" /> {{ 'cloud.workspace.setup.extend.addProject' | transloco }}
+        </button>
+        <button type="button" class="btn btn-ghost" (click)="setUp(remote, 'skills')">
+          <pk-icon name="skill" /> {{ 'cloud.workspace.setup.extend.addSkills' | transloco }}
+        </button>
+      }
+      @if (ownedTeams().has(remote.teamId)) {
+        <button
+          type="button"
+          class="btn btn-ghost pk-danger-item"
+          (click)="activeRemote.set(null); removeRequested.emit(remote)"
+        >
+          {{ 'cloud.teams.computers.remove' | transloco }}
+        </button>
+      }
+    </div>
+  </pk-cloud-dialog>
+}

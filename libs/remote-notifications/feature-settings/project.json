@@ -1,0 +1,13 @@
+{
+  "name": "remote-notifications-feature-settings",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-notifications/feature-settings/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-notifications", "type:feature"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

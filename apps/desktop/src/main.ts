@@ -19,6 +19,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { delimiter, join } from 'node:path';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './app-protocol';
 import { AppUpdater, type AppUpdateAction } from './app-updater';
+import { CloudLinkIpc } from './cloud-link-ipc';
+import { CloudWorkspaceWindow } from './cloud-workspace-window';
 import {
   backgroundStatus,
   type BackendEndpoint,
@@ -159,6 +161,7 @@ const PUBLISHER = 'Soverius.AI GmbH';
  * windows (Windows, Linux) get this one explicitly.
  */
 const APP_ICON = join(__dirname, 'icon.png');
+const cloudWorkspace = new CloudWorkspaceWindow(APP_ICON);
 
 function trayInput(value: unknown): TrayThread[] {
   if (!Array.isArray(value)) return [];
@@ -209,7 +212,9 @@ function trayLabelsInput(copy: unknown) {
 }
 
 function rendererWindow(): BrowserWindow | undefined {
-  return BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && isRendererUrl(win.webContents.getURL()));
+  return BrowserWindow.getAllWindows().find(
+    (win) => !win.isDestroyed() && !cloudWorkspace.owns(win.webContents) && isRendererUrl(win.webContents.getURL()),
+  );
 }
 
 function showRenderer(threadId?: string): void {
@@ -404,7 +409,8 @@ function broadcast(status: WatchdogStatus): void {
     `backend ${status.state}${status.reason ? `: ${status.reason}` : ''}${status.delayMs ? `, next attempt in ${status.delayMs} ms` : ''} (restarts: ${status.restarts})`,
   );
   for (const win of BrowserWindow.getAllWindows())
-    if (!win.isDestroyed()) win.webContents.send('pi-kit:backend-status', status);
+    if (!win.isDestroyed() && !cloudWorkspace.owns(win.webContents))
+      win.webContents.send('pi-kit:backend-status', status);
   if (status.state === 'failed') void offerRetry(status);
 }
 
@@ -866,12 +872,22 @@ async function boot(): Promise<void> {
     () => shutdownStarted,
     async (action) => setup.open(action, await client.remote.setupUrl()),
   ).register(ipcMain);
+  new CloudLinkIpc(client.remote.cloud, fromRenderer, () => shutdownStarted).register(ipcMain);
   ipcMain.handle('pi-kit:tray-threads', (event, input: unknown, copy: unknown) => {
     if (!fromRenderer(event)) throw new Error('forbidden');
     const labels = trayLabelsInput(copy);
     trayThreads = trayInput(input);
     trayLabels = labels;
     updateTray();
+  });
+  ipcMain.handle('pi-kit:cloud-workspace-open', (event, origin: unknown) => {
+    if (
+      shutdownStarted ||
+      event.sender !== rendererWindow()?.webContents ||
+      event.senderFrame !== event.sender.mainFrame
+    )
+      throw new Error('forbidden');
+    return cloudWorkspace.open(origin);
   });
   ipcMain.handle('pi-kit:browser-local-certificates', (event, enabled: unknown) => {
     if (!fromRenderer(event)) throw new Error('forbidden');
@@ -1075,5 +1091,5 @@ function reopenWindow(): void {
   void win.loadURL(DEV_URL ?? `${APP_ORIGIN}/`);
 }
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) reopenWindow();
+  if (BrowserWindow.getAllWindows().every((win) => cloudWorkspace.owns(win.webContents))) reopenWindow();
 });

@@ -1,13 +1,13 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { CopilotChatAttachmentQueue, CopilotChatInput, injectChatState } from '@copilotkit/angular';
-import { PkAnsiText, PkChangesPill, PkComposerWell, PkIcon } from '@pi-kit/design-system';
+import { CopilotChatInput, injectChatState } from '@copilotkit/angular';
+import { PkAnsiText, PkChangesPill } from '@pi-kit/design-system';
 import { ChangesStore } from '@pi-kit/review/api';
 import { GraphStore } from '@pi-kit/session-tree/api';
 import { ChatStore, NEW_THREAD_COMPOSER, type NewThreadComposerSlots, VoiceStore } from '@pi-kit/chat/data';
 import { SkillChip } from '@pi-kit/chat/ui';
-import { AttachmentPreview } from './attachment-preview';
+import { ChatComposerFrame } from '@pi-kit/ui';
 import { ComposerField } from './composer-field';
 import { ComposerToolbar } from './composer-toolbar';
 import { QueueBar } from './queue-bar';
@@ -32,14 +32,11 @@ import { VoiceHint } from './voice-hint';
   // eslint-disable-next-line @angular-eslint/component-selector -- CopilotKit's view finds its input container by this tag (see above)
   selector: 'copilot-chat-view-input-container',
   imports: [
-    AttachmentPreview,
-    CopilotChatAttachmentQueue,
+    ChatComposerFrame,
     CopilotChatInput,
     NgComponentOutlet,
     PkAnsiText,
     PkChangesPill,
-    PkIcon,
-    PkComposerWell,
     QueueBar,
     SkillChip,
     VoiceHint,
@@ -57,55 +54,38 @@ import { VoiceHint } from './voice-hint';
           <ng-container *ngComponentOutlet="slots.row" />
         }
         <pk-queue-bar />
-        <pk-composer-well [mode]="chat.shellMode() ? 'shell' : 'prompt'">
-          @if (tree.branch(); as branch) {
-            <div class="flex items-center gap-2 px-3 pt-2 t-sm" role="status">
-              <span class="badge badge-info badge-outline">{{
-                'chat.inputContainer.branchingFromTurn' | transloco: { value1: branch.turn }
-              }}</span>
-              <span class="muted truncate">{{
-                'chat.inputContainer.yourMessageBecomesASiblingOfTurn' | transloco: { value1: branch.turn }
-              }}</span>
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs btn-square ml-auto"
-                [attr.aria-label]="'chat.inputContainer.cancelBranching' | transloco"
-                [title]="'chat.inputContainer.cancelBranchingEsc' | transloco"
-                (click)="tree.cancelBranch()"
-              >
-                <pk-icon name="close" size="16" />
-              </button>
-            </div>
-          }
-          <!-- One wrapping row: the skill and prompt-template chips, then CopilotKit's queue of images and @path chips. The queue stays in the DOM when the row is empty. -->
-          <div
-            class="pk-chip-strip"
-            data-testid="chip-strip"
-            [class.empty]="chat.chips().length === 0 && state.attachments().length === 0"
-          >
-            @for (chip of chat.chips(); track chip.kind + ':' + chip.name) {
-              <pk-skill-chip
-                [kind]="chip.kind"
-                [name]="chip.name"
-                [scope]="chip.scope"
-                [pinned]="chip.pinned"
-                (togglePin)="chat.togglePin(chip)"
-                (remove)="chat.removeChip(chip)"
-              />
-            }
-            <copilot-chat-attachment-queue
-              pkAttachmentPreview
-              [attachments]="state.attachments()"
-              (removeAttachment)="state.removeAttachment($event)"
+        @let branch = tree.branch();
+        <pk-chat-composer-frame
+          [mode]="chat.shellMode() ? 'shell' : 'prompt'"
+          [branchLabel]="branch ? ('chat.inputContainer.branchingFromTurn' | transloco: { value1: branch.turn }) : ''"
+          [branchHint]="
+            branch ? ('chat.inputContainer.yourMessageBecomesASiblingOfTurn' | transloco: { value1: branch.turn }) : ''
+          "
+          [cancelBranchLabel]="'chat.inputContainer.cancelBranching' | transloco"
+          [cancelBranchTitle]="'chat.inputContainer.cancelBranchingEsc' | transloco"
+          [hasChips]="!!chat.chips().length"
+          [attachments]="state.attachments()"
+          (removeAttachment)="state.removeAttachment($event)"
+          (cancelBranch)="tree.cancelBranch()"
+        >
+          @for (chip of chat.chips(); track chip.kind + ':' + chip.name) {
+            <pk-skill-chip
+              composerChip
+              [kind]="chip.kind"
+              [name]="chip.name"
+              [scope]="chip.scope"
+              [pinned]="chip.pinned"
+              (togglePin)="chat.togglePin(chip)"
+              (remove)="chat.removeChip(chip)"
             />
-          </div>
+          }
           <copilot-chat-input
             [textAreaComponent]="field"
             [toolbarComponent]="toolbar"
             [autoFocus]="false"
             [mode]="voice.recorderWanted() ? 'transcribe' : 'input'"
           />
-        </pk-composer-well>
+        </pk-chat-composer-frame>
 
         @for (widget of chat.belowWidgets(); track widget.key) {
           <div class="pk-widget pt-2">{{ widget.lines.join('\\n') }}</div>

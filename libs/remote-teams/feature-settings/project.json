@@ -1,0 +1,25 @@
+{
+  "name": "remote-teams-feature-settings",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-teams/feature-settings/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-teams", "type:feature"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "options": {
+        "tsConfig": "libs/remote-teams/feature-settings/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-teams/feature-settings/src/**/*.spec.ts"],
+        "setupFiles": ["libs/remote-teams/feature-settings/src/test-setup.ts"]
+      }
+    }
+  }
+}

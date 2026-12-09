@@ -1,0 +1,6 @@
+{
+  "name": "@pi-kit/remote-teams-feature-settings",
+  "version": "0.0.1",
+  "private": true,
+  "sideEffects": false
+}

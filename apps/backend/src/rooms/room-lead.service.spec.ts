@@ -8,6 +8,7 @@ import { ROOMS_SETTING_KEY, type RoomStreamLine } from '@pi-kit/protocol';
 import { RoomAssistant } from './room-assistant.service';
 import { RoomAssistantRepository } from '../db/room-assistant.repository';
 import { RoomMemory } from './room-memory';
+import { RoomsAvailability } from './rooms-availability';
 import type { RoomWorkspace } from './room-workspace.service';
 import { RoomPhoneService } from './room-phone.service';
 import { RoomPhoneRepository } from '../db/room-phone.repository';
@@ -258,7 +259,16 @@ describe('the room lead', () => {
         list: async () => [],
         files: async () => [],
       } as unknown as RoomWorkspace;
-      const assistant = new RoomAssistant(policy, notes, rooms, lead, workspace, bus, new RoomMemory(notes, bus));
+      const assistant = new RoomAssistant(
+        policy,
+        notes,
+        rooms,
+        lead,
+        workspace,
+        bus,
+        new RoomMemory(notes, bus),
+        new RoomsAvailability(meta),
+      );
       lead.setAssistant(assistant);
       const preference = 'I prefer concise replies with practical examples.';
       runHeadless.mockImplementationOnce(async () => {

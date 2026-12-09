@@ -1,0 +1,118 @@
+<section class="runner-page" [attr.aria-label]="'cloud.runners.label' | transloco">
+  <header class="runner-heading">
+    <div>
+      <h2>{{ 'cloud.runners.heading' | transloco }}</h2>
+      <p>{{ 'cloud.runners.help' | transloco }}</p>
+    </div>
+    <div class="runner-actions">
+      @if (owner()) {
+        <button class="btn btn-sm" type="button" [disabled]="busy()" (click)="open('group')">
+          <pk-icon name="plus" /> {{ 'cloud.runners.group.create' | transloco }}
+        </button>
+        @if (selectedGroup()) {
+          <button class="btn btn-sm" type="button" [disabled]="busy()" (click)="open('enroll')">
+            {{ 'cloud.runners.enroll.open' | transloco }}
+          </button>
+        }
+      }
+      @if (canRun() && selectedGroup()) {
+        <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="open('job')">
+          {{ 'cloud.runners.job.open' | transloco }}
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (problem() && !editor()) {
+    <pk-notice tone="error" [text]="problem() | cloudText" />
+  }
+  @if (message()) {
+    <p role="status">{{ message() | cloudText }}</p>
+  }
+  @if (dashboard.error()) {
+    <pk-notice tone="error" [text]="'cloud.runners.loadFailed' | transloco" />
+  }
+
+  @if (dashboard.hasValue()) {
+    @let inventory = dashboard.value();
+    @if (inventory) {
+      @if (selectedGroup(); as group) {
+        <pk-runner-dashboard
+          [groups]="inventory.groups"
+          [group]="group"
+          [runners]="selectedRunners()"
+          [jobs]="groupJobs()"
+          [jobId]="jobId()"
+          [job]="selectedJob.hasValue() ? selectedJob.value() : undefined"
+          [jobLoading]="selectedJob.isLoading()"
+          [jobFailed]="!!selectedJob.error()"
+          [owner]="owner()"
+          [canRun]="canRun()"
+          [busy]="busy()"
+          (groupPicked)="pickGroup($event)"
+          (jobPicked)="jobId.set($event)"
+          (machineChanged)="machine($event.id, $event.action)"
+          (confirmationRequested)="open($event)"
+        />
+      } @else {
+        <div class="panel runner-empty">
+          <h3>{{ 'cloud.runners.group.none' | transloco }}</h3>
+          <p>
+            {{ (owner() ? 'cloud.runners.group.noneOwner' : 'cloud.runners.group.noneMember') | transloco }}
+          </p>
+        </div>
+      }
+    }
+  } @else if (dashboard.isLoading()) {
+    <p role="status">{{ 'cloud.runners.loading' | transloco }}</p>
+  }
+</section>
+
+@if (editor(); as mode) {
+  @if (mode === 'group') {
+    <pk-runner-group-editor
+      [busy]="busy()"
+      [problem]="problem()"
+      (submitted)="createGroup($event)"
+      (dismissed)="close()"
+    />
+  } @else if (mode === 'enroll' || mode === 'job') {
+    @if (selectedGroup(); as group) {
+      @if (mode === 'job') {
+        <pk-runner-job-editor
+          [group]="group"
+          [busy]="busy()"
+          [problem]="problem()"
+          (submitted)="queueJob($event)"
+          (dismissed)="close()"
+        />
+      } @else {
+        <pk-runner-enrollment
+          [group]="group"
+          [origin]="origin()"
+          [grant]="grant()"
+          [pool]="pool()"
+          [busy]="busy()"
+          [problem]="problem()"
+          (submitted)="createGrant(group.id, $event)"
+          (poolRequested)="poolCredentials(group.id)"
+          (dismissed)="close()"
+        />
+      }
+    }
+  } @else {
+    @let title = confirmations[mode.action].title | transloco;
+    <pk-cloud-confirmation
+      [heading]="title"
+      [description]="confirmations[mode.action].body | transloco: { name: mode.name }"
+      [cancelLabel]="confirmations[mode.action].dismiss | transloco"
+      [action]="title"
+      [busyAction]="confirmations[mode.action].busy | transloco"
+      [destructive]="mode.action !== 'publish'"
+      [busy]="busy()"
+      [problem]="problem() | cloudText"
+      (dismissed)="close()"
+      (confirmed)="applyConfirmation(mode)"
+    />
+  }
+}

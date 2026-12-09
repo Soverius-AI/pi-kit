@@ -1,0 +1,13 @@
+{
+  "name": "remote-teams-feature-invitations",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-teams/feature-invitations/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-teams", "type:feature"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

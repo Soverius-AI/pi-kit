@@ -1,0 +1,23 @@
+{
+  "name": "remote-access-data",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-access/data/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-access", "type:data"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/remote-access/data/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-access/data/src/**/*.spec.ts"]
+      }
+    }
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "name": "remote-api",
+  "projectType": "application",
+  "sourceRoot": "apps/remote-api/src",
+  "tags": ["scope:backend"],
+  "targets": {
+    "build": {
+      "executor": "@nx/esbuild:esbuild",
+      "cache": true,
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/remote-api",
+        "main": "apps/remote-api/src/app/main.ts",
+        "tsConfig": "apps/remote-api/tsconfig.app.json",
+        "platform": "node",
+        "format": ["cjs"],
+        "target": "node24",
+        "bundle": true,
+        "thirdParty": true,
+        "generatePackageJson": false,
+        "esbuildConfig": "apps/backend/esbuild.config.cjs",
+        "assets": [{ "input": "apps/remote-api/drizzle", "glob": "**/*", "output": "drizzle" }]
+      }
+    },
+    "eslint:lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "verify-local": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build", "remote-client:build", "renderer:build", "remote-connector:build", "backend:build"],
+      "options": {
+        "command": "node infra/remote/verify-local.mjs"
+      }
+    },
+    "verify-workbench": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build", "remote-client:build", "renderer:build", "remote-connector:build", "backend:build"],
+      "options": {
+        "command": "node infra/remote/verify-local.mjs --workbench"
+      }
+    },
+    "verify-runners": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "build",
+        "remote-client:build",
+        "renderer:build",
+        "remote-connector:build",
+        "remote-runner:build",
+        "backend:build"
+      ],
+      "options": {
+        "parallel": false,
+        "commands": [
+          "node infra/runner/verify-executor.mjs",
+          "docker build --provenance=false -f infra/runner/Dockerfile -t pikit-runner:local dist/apps",
+          "node infra/remote/verify-local.mjs --runners"
+        ]
+      }
+    },
+    "verify-workspaces": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build", "remote-client:build", "renderer:build", "remote-connector:build", "backend:build"],
+      "options": {
+        "parallel": false,
+        "commands": [
+          "node infra/workspace/package-install.mjs",
+          "docker build --target workspace -f infra/runner/Dockerfile -t pikit-workspace:local dist/apps",
+          "node infra/remote/verify-local.mjs --workspaces"
+        ]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node ../../node_modules/vitest/vitest.mjs run",
+        "cwd": "apps/remote-api"
+      }
+    },
+    "test-postgres": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": ": \"${PI_KIT_CLOUD_TEST_DATABASE_URL:?Set a PostgreSQL superuser URL}\" && node ../../node_modules/vitest/vitest.mjs run $(grep -rl --include='*.spec.ts' SchemaTestDatabase src)",
+        "cwd": "apps/remote-api"
+      }
+    },
+    "db-generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node ../../node_modules/drizzle-kit/bin.cjs generate",
+        "cwd": "apps/remote-api"
+      }
+    },
+    "db-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node apps/remote-api/tools/migration-drift.mjs"
+      }
+    }
+  }
+}

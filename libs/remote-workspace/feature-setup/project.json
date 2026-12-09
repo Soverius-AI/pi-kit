@@ -1,0 +1,13 @@
+{
+  "name": "remote-workspace-feature-setup",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-workspace/feature-setup/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-workspace", "type:feature"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

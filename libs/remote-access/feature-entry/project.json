@@ -1,0 +1,24 @@
+{
+  "name": "remote-access-feature-entry",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-access/feature-entry/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-access", "type:feature"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/remote-access/feature-entry/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-access/feature-entry/src/**/*.spec.ts"],
+        "setupFiles": ["libs/remote-access/feature-entry/src/test-setup.ts"]
+      }
+    }
+  }
+}

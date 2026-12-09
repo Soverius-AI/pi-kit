@@ -16,6 +16,7 @@ import { RoomLeadService } from './room-lead.service';
 import { RoomTasksService } from './room-tasks.service';
 import { RoomWorkerRunner } from './room-worker-runner';
 import { RoomWorkerService } from './room-worker.service';
+import { RoomsAvailability } from './rooms-availability';
 import { RoomsEnabledGuard } from './rooms-enabled.guard';
 import { A2aController, A2aWellKnownController, RoomsController } from './rooms.controller';
 import { RoomA2aClient } from './room-a2a.client';
@@ -60,6 +61,7 @@ import { TranscribeModule } from '../transcribe/transcribe.module';
     RoomTasksService,
     RoomWorkerRunner,
     RoomWorkerService,
+    RoomsAvailability,
     RoomsEnabledGuard,
     RoomEnvironments,
     RoomDirectoryService,
@@ -101,5 +103,6 @@ import { TranscribeModule } from '../transcribe/transcribe.module';
     A2aController,
     A2aWellKnownController,
   ],
+  exports: [RoomWorkerRunner],
 })
 export class RoomsModule {}

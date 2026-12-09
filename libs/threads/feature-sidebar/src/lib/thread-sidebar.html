@@ -150,21 +150,13 @@
         (valueChange)="setMode($event === 'rooms' ? 'rooms' : 'threads')"
       />
     }
-    <label class="pk-search">
-      <pk-icon name="search" size="16" />
-      <input
-        #search
-        type="search"
-        [placeholder]="
-          (roomsMode() ? 'threads.threadSidebar.searchRooms' : 'threads.threadSidebar.searchThreads') | transloco
-        "
-        [attr.aria-label]="
-          (roomsMode() ? 'threads.threadSidebar.searchRooms' : 'threads.threadSidebar.searchThreads') | transloco
-        "
-        [pkTip]="('threads.threadSidebar.searchThreads54fa9' | transloco) + key('search-threads') + ')'"
-        [value]="query()"
-        (input)="query.set($any($event.target).value)"
-      />
+    <label
+      pkSessionSearch
+      for="thread-search"
+      [label]="(roomsMode() ? 'threads.threadSidebar.searchRooms' : 'threads.threadSidebar.searchThreads') | transloco"
+      [tip]="('threads.threadSidebar.searchThreads54fa9' | transloco) + key('search-threads') + ')'"
+      [(query)]="query"
+    >
       @if (!roomsMode()) {
         <details pkViewportMenu class="dropdown dropdown-end">
           <summary
@@ -484,7 +476,10 @@
         (drop)="drop($event, cwd)"
       >
         <div
-          class="pk-project-head"
+          pkSessionProjectHeading
+          [label]="project.workspace.name"
+          [letter]="letter(project.workspace.name)"
+          [hue]="hue(project.workspace.name)"
           role="button"
           tabindex="0"
           draggable="true"
@@ -497,11 +492,7 @@
           (dragstart)="dragStart($event, cwd)"
           (dragend)="dragEnd()"
         >
-          <pk-icon name="chevron-down" class="chev" />
-          <span class="pk-ptile" [attr.data-hue]="hue(project.workspace.name)" aria-hidden="true">{{
-            letter(project.workspace.name)
-          }}</span>
-          <span class="name">{{ project.workspace.name }}</span>
+          <pk-icon projectStart name="chevron-down" class="chev" />
           @if (view.expanded && project.workspace.branch; as branch) {
             <span
               class="branch"
@@ -681,18 +672,21 @@
                 @let status = statusOf(thread); @let ring = thread.state.context;
                 @let beside = gaugeBeside(thread, status);
                 <div
-                  class="pk-thread group cursor-pointer"
-                  role="button"
-                  tabindex="0"
-                  [class.opacity-60]="thread.archived"
-                  [attr.aria-current]="thread.id === store.selectedId() ? 'true' : null"
-                  [attr.data-thread]="thread.id"
-                  [attr.data-state]="thread.state.activity"
-                  [attr.data-unread]="status.kind === 'unread' ? 'true' : null"
-                  (click)="rowClick($event, thread)"
-                  (keydown.enter)="rowClick($event, thread)"
+                  pkSessionRow
+                  [sessionId]="thread.id"
+                  [label]="label(thread)"
+                  [selected]="thread.id === store.selectedId()"
+                  [archived]="thread.archived"
+                  [activity]="thread.state.activity"
+                  [status]="status"
+                  [stateLabel]="stateLabel(status, ring)"
+                  [stateTitle]="stateTitle(status, ring)"
+                  [context]="ring"
+                  [compact]="compact()"
+                  [titleEditor]="renaming() === thread.id ? renameTitle : undefined"
+                  (activated)="opened.emit($event)"
                 >
-                  @if (renaming() === thread.id) {
+                  <ng-template #renameTitle>
                     <input
                       #rename
                       pkFocusSelect
@@ -703,10 +697,8 @@
                       (keydown.escape)="renaming.set(undefined)"
                       (blur)="commitRename(thread, rename)"
                     />
-                  } @else {
-                    <span class="title" [title]="label(thread)">{{ label(thread) }}</span>
-                  }
-                  <span class="acts">
+                  </ng-template>
+                  <span class="acts" sessionActions>
                     <span class="when">{{ when(thread) }}</span>
                     <button
                       class="pk-ic opt"
@@ -898,7 +890,7 @@
 
                   <!-- The summary line: the attendant's summary, else the question a waiting thread asks (and the suggested answer), else the last answer's first line, else the count. -->
                   @let summary = summaryOf(thread);
-                  <span class="sum">
+                  <span class="sum" sessionSummary>
                     @if (summary.kind === 'question') {
                       <button
                         type="button"
@@ -931,86 +923,7 @@
                     }
                   </span>
 
-                  <!-- The status line: the state in words and colour, the small marks and the chips. -->
-                  <span class="f" data-testid="thread-status" [attr.data-kind]="status.kind">
-                    <span
-                      class="st"
-                      [attr.data-tone]="status.tone"
-                      [attr.data-testid]="
-                        status.kind === 'context' || status.kind === 'context-high' ? 'thread-gauge' : null
-                      "
-                      [attr.data-level]="
-                        status.kind === 'context' ? 'warn' : status.kind === 'context-high' ? 'err' : null
-                      "
-                      [pkTip]="compact() ? status.label : ''"
-                    >
-                      @switch (status.kind) {
-                        @case ('running') {
-                          <pk-run-ring
-                            class="run-ring"
-                            data-testid="thread-state"
-                            data-kind="running"
-                            [percent]="ring"
-                            [running]="true"
-                            [title]="
-                              ring === null
-                                ? ('threads.threadSidebar.running73989' | transloco)
-                                : ('threads.threadSidebar.runningContextTitle' | transloco: { percent: ring })
-                            "
-                            [label]="
-                              ring === null
-                                ? ('threads.threadSidebar.running73989' | transloco)
-                                : ('threads.threadSidebar.runningContextAria' | transloco: { percent: ring })
-                            "
-                          />
-                        }
-                        @case ('waiting') {
-                          <pk-icon
-                            name="help-circle"
-                            data-testid="thread-state"
-                            data-kind="waiting"
-                            [label]="'threads.threadSidebar.waitingForYourAnswer' | transloco"
-                          />
-                        }
-                        @case ('error') {
-                          <pk-icon
-                            name="alert-circle"
-                            data-testid="thread-state"
-                            data-kind="error"
-                            [label]="'threads.threadSidebar.theLastRunFailed' | transloco"
-                          />
-                        }
-                        @case ('aborted') {
-                          <pk-icon
-                            name="stop"
-                            data-testid="thread-state"
-                            data-kind="aborted"
-                            [label]="'threads.threadSidebar.theLastRunWasAborted' | transloco"
-                          />
-                        }
-                        @case ('unread') {
-                          <span
-                            class="dot"
-                            data-testid="thread-state"
-                            data-kind="unread"
-                            role="img"
-                            [attr.aria-label]="'threads.threadSidebar.finishedSinceYouLastLooked' | transloco"
-                          ></span>
-                        }
-                        @case ('context') {
-                          <pk-run-ring [percent]="ring" />
-                        }
-                        @case ('context-high') {
-                          <pk-run-ring [percent]="ring" />
-                        }
-                      }
-                      <span class="lbl"
-                        >{{ status.label }}
-                        @if (status.kind === 'running' && ring !== null) {
-                          · {{ ring }}%
-                        }
-                      </span>
-                    </span>
+                  <ng-container sessionMeta>
                     @if (beside; as lvl) {
                       <span
                         class="pk-gauge"
@@ -1090,7 +1003,7 @@
                         {{ learnChipText(suggestion.text) }}
                       </button>
                     }
-                  </span>
+                  </ng-container>
                 </div>
               }
             }

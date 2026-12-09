@@ -1,0 +1,189 @@
+@let enrollment = pending();
+@if (!connected()) {
+  @if (enrollment.grant; as grant) {
+    @if (enrollment.mode === 'desktop') {
+      <p>
+        {{ 'cloud.workspace.setup.connect.desktop.open' | transloco }}
+        <strong>{{ 'cloud.workspace.setup.connect.desktop.path' | transloco }}</strong>
+        {{ 'cloud.workspace.setup.connect.desktop.choose' | transloco }}
+        <strong>{{ 'cloud.workspace.setup.connect.desktop.connect' | transloco }}</strong
+        >{{ 'cloud.workspace.setup.connect.desktop.then' | transloco }}
+        <strong>{{ 'cloud.workspace.setup.connect.desktop.scan' | transloco }}</strong
+        >.
+      </p>
+      @if (qr(); as link) {
+        @defer {
+          <pk-qr-image
+            [value]="link"
+            [size]="184"
+            [label]="'cloud.workspace.setup.connect.qr' | transloco"
+            [fallback]="'cloud.workspace.setup.connect.qrFailed' | transloco"
+            [pending]="'cloud.common.qr.creating' | transloco"
+          />
+        }
+      }
+      <a
+        class="link"
+        href="https://github.com/Soverius-AI/pi-kit/releases/latest"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ 'cloud.workspace.setup.connect.download' | transloco }}
+      </a>
+    } @else {
+      <p>
+        {{
+          (enrollment.mode === 'docker'
+            ? 'cloud.workspace.setup.connect.dockerRun'
+            : 'cloud.workspace.setup.connect.headlessRun'
+          ) | transloco
+        }}
+      </p>
+      <label class="field-group">
+        {{ 'cloud.workspace.setup.connect.command' | transloco }}
+        <textarea class="textarea mono" rows="2" readonly [value]="installCommand()"></textarea>
+      </label>
+      @if (enrollment.mode === 'headless') {
+        <p>{{ 'cloud.workspace.setup.connect.installerHelp' | transloco }}</p>
+      }
+    }
+    <label class="field-group">
+      {{ 'cloud.workspace.setup.connect.code' | transloco }}
+      <input class="input mono" readonly type="password" [value]="grant.code" />
+    </label>
+    @if (enrollment.mode === 'desktop') {
+      <p>
+        {{ 'cloud.workspace.setup.connect.manualBefore' | transloco }} <strong>{{ relayOrigin() }}</strong>
+        {{ 'cloud.workspace.setup.connect.manualAfter' | transloco }}
+      </p>
+    } @else {
+      <p>{{ 'cloud.workspace.setup.connect.pasteCode' | transloco }}</p>
+    }
+    <div class="actions">
+      <button type="button" class="btn btn-sm" (click)="copy(grant.code, 'cloud.workspace.setup.connect.codeCopied')">
+        {{ 'cloud.workspace.setup.connect.copyCode' | transloco }}
+      </button>
+      @if (installCommand()) {
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          (click)="copy(installCommand(), 'cloud.workspace.setup.connect.commandCopied')"
+        >
+          {{ 'cloud.workspace.setup.connect.copyCommand' | transloco }}
+        </button>
+      }
+    </div>
+    <div class="actions items-center">
+      @if (expired()) {
+        <pk-notice tone="warning" [text]="'cloud.workspace.setup.connect.expired' | transloco" />
+      } @else {
+        <span>{{
+          'cloud.workspace.setup.connect.expires'
+            | transloco: { time: grant.expiresAt | date: 'shortTime' : undefined : locale() }
+        }}</span>
+      }
+      <button
+        type="button"
+        class="btn btn-sm"
+        [class.btn-ghost]="!expired()"
+        [class.btn-primary]="expired()"
+        [disabled]="busy()"
+        (click)="renew.emit()"
+      >
+        {{ 'cloud.workspace.setup.connect.newCode' | transloco }}
+      </button>
+    </div>
+  } @else if (enrollment.connector; as grant) {
+    @if (enrollment.mode === 'docker-manual') {
+      <p>{{ 'cloud.workspace.setup.connect.docker.image' | transloco }}</p>
+      <details>
+        <summary>{{ 'cloud.workspace.setup.connect.docker.build' | transloco }}</summary>
+        <div class="values">
+          <code>pnpm exec nx run-many -t build -p backend remote-connector</code>
+          <code>docker build --target workspace -f infra/runner/Dockerfile -t pikit-workspace:local dist/apps</code>
+        </div>
+      </details>
+      <ol>
+        <li>
+          {{ 'cloud.workspace.setup.connect.docker.saveFiles' | transloco }}
+          <code>~/.config/pi-kit/workspaces/</code>.
+        </li>
+        <li>{{ 'cloud.workspace.setup.connect.docker.start' | transloco }}</li>
+      </ol>
+      <details open>
+        <summary>{{ 'cloud.workspace.setup.connect.docker.files' | transloco }}</summary>
+        <div class="values">
+          <code>{{ dockerName(grant) }}.env</code>
+          <pre>{{ dockerEnvironment(grant) }}</pre>
+          <code>{{ dockerName(grant) }}.key</code>
+          <code>{{ grant.connectorKey }}</code>
+          <code>{{ dockerCommand(grant) }} up -d --wait</code>
+          <code>{{ dockerCommand(grant) }} exec workspace pi-kit-workspace status</code>
+        </div>
+      </details>
+      <div class="actions">
+        <button
+          type="button"
+          class="btn btn-sm"
+          (click)="copy(dockerEnvironment(grant), 'cloud.workspace.setup.connect.docker.envCopied')"
+        >
+          {{ 'cloud.workspace.setup.connect.docker.copyEnv' | transloco }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm"
+          (click)="copy(grant.connectorKey, 'cloud.workspace.setup.connect.connector.keyCopied')"
+        >
+          {{ 'cloud.workspace.setup.connect.connector.copyKey' | transloco }}
+        </button>
+      </div>
+    } @else {
+      <p>{{ 'cloud.workspace.setup.connect.connector.help' | transloco }}</p>
+      <ol>
+        <li>{{ 'cloud.workspace.setup.connect.connector.copyValues' | transloco }}</li>
+        <li>{{ 'cloud.workspace.setup.connect.connector.backend' | transloco }}</li>
+        <li>
+          {{ 'cloud.workspace.setup.connect.connector.run' | transloco }}
+          <code>node dist/apps/remote-connector/main.cjs --control</code>.
+        </li>
+      </ol>
+      <p>
+        {{ 'cloud.workspace.setup.connect.connector.set' | transloco }} <code>PI_KIT_MANAGED_REMOTE=1</code>
+        {{ 'cloud.workspace.setup.connect.connector.setAfter' | transloco }}
+      </p>
+      <div class="values">
+        <pre>{{ connectorSetup(grant) }}</pre>
+      </div>
+      <div class="actions">
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          (click)="copy(connectorSetup(grant), 'cloud.workspace.setup.connect.connector.copied')"
+        >
+          {{ 'cloud.workspace.setup.connect.connector.copy' | transloco }}
+        </button>
+      </div>
+    }
+    <pk-notice tone="info" [text]="'cloud.workspace.setup.connect.keyOnce' | transloco" />
+    <p>{{ 'cloud.workspace.setup.connect.manualNote' | transloco }}</p>
+  }
+  @if (copied()) {
+    <p role="status">{{ copied() | cloudText }}</p>
+  }
+}
+<p class="live" role="status" data-testid="connect-state" [attr.data-connected]="connected()">
+  @if (connected()) {
+    <span class="badge badge-sm badge-soft badge-success">
+      <span class="status-dot" aria-hidden="true"></span>{{ 'cloud.common.online' | transloco }}
+    </span>
+    {{
+      (projectReady()
+        ? 'cloud.workspace.setup.connect.connectedWithProject'
+        : 'cloud.workspace.setup.connect.connected'
+      ) | transloco
+    }}
+  } @else {
+    <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+    {{ 'cloud.workspace.setup.connect.waiting' | transloco }}
+  }
+</p>

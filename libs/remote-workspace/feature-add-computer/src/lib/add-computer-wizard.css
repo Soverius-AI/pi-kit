@@ -1,0 +1,43 @@
+.add-computer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--color-base-200);
+  color: var(--color-base-content);
+}
+.add-computer::backdrop {
+  background: var(--color-base-200);
+}
+.add-computer .pk-wizard-frame h2 {
+  font-size: 15px;
+  line-height: 22px;
+}
+.add-computer .dialog-fields,
+.add-computer-stack {
+  display: grid;
+  gap: 1rem;
+}
+.add-computer .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.add-computer :is(.input, .select, .textarea) {
+  max-width: 100%;
+}
+.add-computer .field-group > span {
+  color: var(--pk-muted);
+  font-weight: 400;
+}
+@media (max-width: 600px) {
+  .add-computer :is(.input, .select, .textarea) {
+    font-size: 1rem;
+  }
+}

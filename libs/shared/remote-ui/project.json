@@ -1,0 +1,23 @@
+{
+  "name": "shared-remote-ui",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/remote-ui/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:shared", "type:ui"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/shared/remote-ui/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/shared/remote-ui/src/**/*.spec.ts"]
+      }
+    }
+  }
+}

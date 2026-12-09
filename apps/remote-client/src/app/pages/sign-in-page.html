@@ -1,0 +1,101 @@
+@if (native) {
+  <pk-native-remote-entry
+    [restoring]="access.restoring()"
+    [signingIn]="access.signingIn()"
+    (hostedCloud)="access.signInHosted()"
+    (cloud)="dialogs.show('cloud', $event === 'invitation')"
+    (relay)="dialogs.show('pair')"
+  >
+    @if (access.expired()) {
+      <p class="notice" role="status">{{ 'cloud.access.expired.native' | transloco }}</p>
+    }
+    @if (access.error() || notices.message()) {
+      <pk-notice tone="error" [text]="access.error() || notices.message() | cloudText" />
+    }
+  </pk-native-remote-entry>
+} @else {
+  @let url = access.signInUrl(); @let invitation = invitations.token();
+  <main class="entry pk-auth-surface pk-auth-stage">
+    <div class="pk-auth-frame entry-frame">
+      <header class="pk-auth-brand">
+        <img src="brand/mark-gold.svg" width="32" height="32" alt="" />
+        <span>{{ 'cloud.common.product' | transloco }}</span>
+      </header>
+      <div class="entry-intro">
+        <h1 class="pk-auth-title" id="entry-heading">
+          @if (invitation) {
+            {{ 'cloud.access.entry.joinHeading' | transloco }}
+          } @else if (url) {
+            {{ 'cloud.access.entry.signInHeading' | transloco }}
+          } @else {
+            {{ 'cloud.access.entry.pairHeading' | transloco }}
+          }
+        </h1>
+        <p>
+          @if (invitation) {
+            {{ 'cloud.access.entry.joinHelp' | transloco }}
+          } @else if (url) {
+            {{ 'cloud.access.entry.signInHelp' | transloco }}
+          } @else {
+            {{ 'cloud.access.entry.pairHelp' | transloco }}
+          }
+        </p>
+      </div>
+      <div class="entry-content">
+        @if (url) {
+          <section class="pk-auth-card entry-team" aria-labelledby="team-access-heading">
+            <h2 id="team-access-heading">{{ 'cloud.access.entry.team' | transloco }}</h2>
+            @if (!invitation) {
+              <p class="entry-description">{{ 'cloud.access.entry.teamHelp' | transloco }}</p>
+            }
+            <a class="btn btn-primary pk-auth-primary sign-in-link" [href]="url">
+              {{ 'cloud.access.entry.signIn' | transloco }} <pk-icon name="arrow-right" />
+            </a>
+            @if (access.browserRegistrationUrl(); as registrationUrl) {
+              <a class="btn entry-register" [href]="registrationUrl">{{ 'cloud.access.entry.register' | transloco }}</a>
+            }
+            @if (invitation; as token) {
+              @defer (on immediate) {
+                <pk-invitation-qr [token]="token" />
+              }
+            } @else {
+              <p class="entry-hint">{{ 'cloud.access.entry.invitationHint' | transloco }}</p>
+            }
+            @if (access.switchAccount()) {
+              <p class="entry-hint">{{ 'cloud.access.entry.restartHint' | transloco }}</p>
+            }
+          </section>
+        }
+        <button
+          type="button"
+          class="pk-auth-card entry-pair"
+          aria-labelledby="pairing-label"
+          aria-describedby="pairing-description"
+          (click)="dialogs.show('pair')"
+        >
+          <span class="pairing-icon"><pk-icon name="monitor" [size]="18" /></span>
+          <span class="pairing-copy">
+            <strong id="pairing-label">{{ 'cloud.access.pairing.heading' | transloco }}</strong>
+            <span class="entry-description" id="pairing-description">{{
+              'cloud.access.pairing.entryHelp' | transloco
+            }}</span>
+          </span>
+          <pk-icon name="chevron-right" />
+        </button>
+        @if (access.expired()) {
+          <p class="notice" role="status">
+            {{ 'cloud.access.expired.browser' | transloco }}
+          </p>
+        }
+        @if (access.error() || notices.message()) {
+          <pk-notice tone="error" [text]="access.error() || notices.message() | cloudText" />
+        }
+        @if (access.unreachable()) {
+          <button type="button" class="btn" (click)="access.restore()">
+            {{ 'cloud.common.retry' | transloco }}
+          </button>
+        }
+      </div>
+    </div>
+  </main>
+}

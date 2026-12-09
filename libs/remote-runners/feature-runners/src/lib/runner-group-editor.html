@@ -1,0 +1,35 @@
+<pk-cloud-dialog
+  [heading]="'cloud.runners.group.create' | transloco"
+  [description]="'cloud.runners.group.createHelp' | transloco"
+  [closeLabel]="'cloud.common.close' | transloco"
+  [busy]="busy()"
+  [problem]="invalid() ?? problem() | cloudText"
+  (dismissed)="dismissed.emit()"
+>
+  <form class="runner-form" (submit)="submit($event)">
+    <label class="field-group"
+      >{{ 'cloud.runners.group.name' | transloco }}<input class="input input-sm" name="name" maxlength="80" required
+    /></label>
+    <label class="field-group"
+      >{{ 'cloud.runners.group.type' | transloco }}
+      <select class="select select-sm" [attr.aria-label]="'cloud.runners.group.type' | transloco" name="mode">
+        <option value="machine">{{ 'cloud.runners.group.machine' | transloco }}</option>
+        <option value="kubernetes">{{ 'cloud.runners.group.kubernetes' | transloco }}</option>
+      </select>
+    </label>
+    <label class="field-group"
+      >{{ 'cloud.runners.group.concurrency' | transloco
+      }}<input class="input input-sm" type="number" name="concurrency" value="1" min="1" max="20" required
+    /></label>
+    <label class="field-group runner-wide"
+      >{{ 'cloud.runners.group.repositories' | transloco
+      }}<textarea class="textarea" name="repositories" rows="2" required></textarea>
+    </label>
+    <div class="dialog-actions runner-wide">
+      <button type="button" class="btn" (click)="dismissed.emit()">{{ 'cloud.common.cancel' | transloco }}</button>
+      <button type="submit" class="btn btn-primary">
+        {{ (busy() ? 'cloud.common.creating' : 'cloud.runners.group.submit') | transloco }}
+      </button>
+    </div>
+  </form>
+</pk-cloud-dialog>

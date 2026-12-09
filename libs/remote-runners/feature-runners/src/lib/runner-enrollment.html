@@ -1,0 +1,150 @@
+<pk-cloud-dialog
+  [heading]="heading() | transloco"
+  [description]="'cloud.runners.enroll.group' | transloco: { group: group().name }"
+  [closeLabel]="'cloud.common.close' | transloco"
+  [busy]="busy()"
+  [problem]="invalid() ?? problem() | cloudText"
+  [wide]="true"
+  (dismissed)="dismissed.emit()"
+>
+  <div class="dialog-copy">
+    @if (group().mode === 'machine') {
+      @if (grant(); as enrollment) {
+        <p>
+          {{
+            'cloud.runners.enroll.instructions'
+              | transloco: { time: enrollment.expiresAt | date: 'shortTime' : undefined : locale() }
+          }}
+        </p>
+        <label class="field-group"
+          >{{ 'cloud.runners.enroll.token' | transloco
+          }}<input #tokenField class="input input-sm" type="password" readonly [value]="enrollment.token"
+        /></label>
+        <div class="runner-actions">
+          <button
+            class="btn btn-sm btn-outline"
+            type="button"
+            (click)="copyCredential(enrollment.token, 'cloud.runners.enroll.tokenCopied')"
+          >
+            {{ 'cloud.runners.enroll.copyToken' | transloco }}
+          </button>
+          <button
+            class="btn btn-sm btn-ghost"
+            type="button"
+            (click)="tokenField.type = tokenField.type === 'password' ? 'text' : 'password'"
+          >
+            {{
+              (tokenField.type === 'password' ? 'cloud.runners.enroll.revealToken' : 'cloud.runners.enroll.maskToken')
+                | transloco
+            }}
+          </button>
+          <button class="btn btn-sm btn-ghost" type="button" (click)="dismissed.emit()">
+            {{ 'cloud.runners.enroll.dismissToken' | transloco }}
+          </button>
+        </div>
+        <p role="status">{{ credentialStatus() | cloudText }}</p>
+        <pre><code>{{ setup() }}</code></pre>
+        @if (enrollment.platform !== 'linux') {
+          <p>{{ 'cloud.runners.enroll.serviceManager' | transloco }}</p>
+        }
+      } @else {
+        <form class="runner-form" (submit)="submit($event)">
+          <label class="field-group"
+            >{{ 'cloud.runners.enroll.name' | transloco
+            }}<input class="input input-sm" name="name" required maxlength="80"
+          /></label>
+          <label class="field-group"
+            >{{ 'cloud.runners.enroll.platform' | transloco }}
+            <select
+              class="select select-sm"
+              [attr.aria-label]="'cloud.runners.enroll.platform' | transloco"
+              name="platform"
+            >
+              <option value="linux">{{ 'cloud.runners.enroll.platforms.linux' | transloco }}</option>
+              <option value="darwin">{{ 'cloud.runners.enroll.platforms.darwin' | transloco }}</option>
+              <option value="win32">{{ 'cloud.runners.enroll.platforms.win32' | transloco }}</option>
+            </select>
+          </label>
+          <label class="field-group"
+            >{{ 'cloud.runners.enroll.arch' | transloco }}
+            <select class="select select-sm" [attr.aria-label]="'cloud.runners.enroll.arch' | transloco" name="arch">
+              <option value="x64">{{ 'cloud.runners.enroll.archs.x64' | transloco }}</option>
+              <option value="arm64">{{ 'cloud.runners.enroll.archs.arm64' | transloco }}</option>
+            </select>
+          </label>
+          <label class="field-group"
+            >{{ 'cloud.runners.enroll.labels' | transloco
+            }}<input
+              class="input input-sm"
+              name="labels"
+              [placeholder]="'cloud.runners.enroll.labelsPlaceholder' | transloco"
+          /></label>
+          <div class="dialog-actions runner-wide">
+            <button type="button" class="btn" (click)="dismissed.emit()">
+              {{ 'cloud.common.cancel' | transloco }}
+            </button>
+            <button class="btn btn-primary" type="submit">
+              {{ (busy() ? 'cloud.runners.enroll.generating' : 'cloud.runners.enroll.generate') | transloco }}
+            </button>
+          </div>
+        </form>
+      }
+    } @else {
+      <p>{{ 'cloud.runners.pool.instructions' | transloco }}</p>
+      <dl class="runner-facts">
+        <dt>{{ 'cloud.common.cloudUrl' | transloco }}</dt>
+        <dd>
+          <code>{{ origin() }}</code>
+        </dd>
+        <dt>{{ 'cloud.runners.pool.groupId' | transloco }}</dt>
+        <dd>
+          <code>{{ group().id }}</code>
+        </dd>
+      </dl>
+      @if (pool(); as credentials) {
+        <label class="field-group"
+          >{{ 'cloud.runners.pool.bootstrap' | transloco
+          }}<input #bootstrapField class="input input-sm" type="password" readonly [value]="credentials.bootstrap"
+        /></label>
+        <label class="field-group"
+          >{{ 'cloud.runners.pool.metrics' | transloco
+          }}<input #metricsField class="input input-sm" type="password" readonly [value]="credentials.metrics"
+        /></label>
+        <div class="runner-actions">
+          <button
+            class="btn btn-sm btn-outline"
+            type="button"
+            (click)="copyCredential(credentials.bootstrap, 'cloud.runners.pool.bootstrapCopied')"
+          >
+            {{ 'cloud.runners.pool.copyBootstrap' | transloco }}
+          </button>
+          <button
+            class="btn btn-sm btn-outline"
+            type="button"
+            (click)="copyCredential(credentials.metrics, 'cloud.runners.pool.metricsCopied')"
+          >
+            {{ 'cloud.runners.pool.copyMetrics' | transloco }}
+          </button>
+          <button
+            class="btn btn-sm btn-ghost"
+            type="button"
+            (click)="bootstrapField.type = metricsField.type = bootstrapField.type === 'password' ? 'text' : 'password'"
+          >
+            {{
+              (bootstrapField.type === 'password' ? 'cloud.runners.pool.reveal' : 'cloud.runners.pool.mask') | transloco
+            }}
+          </button>
+          <button class="btn btn-sm btn-ghost" type="button" (click)="dismissed.emit()">
+            {{ 'cloud.runners.pool.dismiss' | transloco }}
+          </button>
+        </div>
+        <p role="status">{{ credentialStatus() | cloudText }}</p>
+      } @else {
+        <button class="btn btn-sm btn-primary" type="button" [disabled]="busy()" (click)="poolRequested.emit()">
+          {{ (busy() ? 'cloud.runners.pool.issuing' : 'cloud.runners.pool.issue') | transloco }}
+        </button>
+        <p>{{ 'cloud.runners.pool.replaceWarning' | transloco }}</p>
+      }
+    }
+  </div>
+</pk-cloud-dialog>

@@ -1,0 +1,345 @@
+:host {
+  display: grid;
+  gap: var(--cloud-gap);
+  min-width: 0;
+}
+.activity-filters,
+.activity-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+.activity-search {
+  min-width: 0;
+}
+.activity-totals {
+  margin: 0;
+  background: var(--pk-desk);
+  border-block: 1px solid var(--pk-hair);
+}
+.activity-totals dt,
+.activity-description small,
+.activity-details small,
+.activity-note {
+  color: var(--pk-muted);
+  font-size: 13px;
+}
+.activity-totals dd {
+  margin: 4px 0 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+.activity-note {
+  padding: 12px 16px;
+}
+.activity-list li {
+  border-top: 1px solid var(--pk-hair);
+}
+.activity-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  width: 100%;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.activity-row:hover {
+  background: var(--pk-desk);
+}
+.activity-row:focus-visible {
+  outline-offset: -2px;
+}
+.activity-description,
+.activity-details {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.activity-details {
+  justify-items: end;
+}
+@media (max-width: 620px) {
+  .activity-row {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    column-gap: 8px;
+  }
+  .activity-description {
+    grid-area: 1 / 1;
+  }
+  .activity-details {
+    grid-area: 2 / 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .activity-details small {
+    white-space: nowrap;
+  }
+  .activity-arrow {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+.transfer-action {
+  padding: 0 16px 8px;
+}
+
+.activity-filters[hidden] {
+  display: none;
+}
+
+:host(.compact) {
+  gap: 0.75rem;
+}
+
+:host(.compact) .page-heading,
+.compact-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+:host(.compact) .page-heading h1 {
+  font-size: 1.65rem;
+  font-weight: 700;
+}
+
+:host(.compact) .page-heading .btn,
+.compact-filters .btn {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border-color: transparent;
+}
+
+.compact-filters {
+  padding: 0.55rem 0.55rem 0.55rem 0.75rem;
+}
+
+.compact-filters .activity-search {
+  flex: 1;
+}
+
+.compact-filters .input {
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
+:host(.compact) .activity-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+:host(.compact) .activity-row {
+  padding: 0.65rem 0.75rem;
+}
+
+:host(.compact) .transfer-action {
+  padding: 0 0.25rem 0 0;
+}
+
+:host(.compact) .transfer-action .btn {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: var(--pk-muted);
+}
+
+:host-context(html[data-mobile-platform]) .page-heading {
+  min-height: 2.75rem;
+}
+
+:host-context(html[data-mobile-platform]) .page-heading h1 {
+  overflow-wrap: anywhere;
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+:host-context(html[data-mobile-platform]) :is(.page-heading, .compact-filters) .btn {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: var(--pk-mobile-button-radius);
+  background-color: var(--pk-tint);
+  color: var(--color-base-content);
+  -webkit-tap-highlight-color: transparent;
+}
+
+:host-context(html[data-mobile-platform]) :is(.page-heading, .compact-filters) .btn:active {
+  background-color: var(--pk-outline);
+}
+
+:host-context(html[data-mobile-platform]) .page-heading .btn:disabled {
+  opacity: 0.45;
+}
+
+:host-context(html[data-mobile-platform]) .compact-filters .btn[aria-expanded='true'] {
+  background-color: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  color: var(--color-primary);
+}
+
+:host-context(html[data-mobile-platform]) .activity-panel {
+  display: grid;
+  gap: 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:host-context(html[data-mobile-platform]) .compact-filters {
+  padding: 0;
+}
+
+:host-context(html[data-mobile-platform]) .compact-filters .input {
+  height: 2.75rem;
+  border-color: transparent;
+  border-radius: var(--pk-mobile-button-radius);
+  background-color: var(--pk-tint);
+}
+
+:host-context(html[data-mobile-platform]) :is(.activity-filters, .activity-totals) {
+  padding: 0.875rem;
+  border: 1px solid var(--pk-hair);
+  border-radius: var(--pk-radius-sheet);
+  background: var(--pk-sheet);
+}
+
+:host-context(html[data-mobile-platform]) .activity-filters .select {
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
+:host-context(html[data-mobile-platform]) .activity-totals {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:host-context(html[data-mobile-platform]) .activity-note {
+  padding: 0 0.25rem;
+}
+
+:host-context(html[data-mobile-platform]) .activity-list {
+  overflow: hidden;
+  border: 1px solid var(--pk-hair);
+  border-radius: var(--pk-radius-sheet);
+  background: var(--pk-sheet);
+}
+
+:host-context(html[data-mobile-platform]) .activity-list li:first-child {
+  border-top: 0;
+}
+
+:host-context(html[data-mobile-platform]) .activity-row {
+  row-gap: 0.5rem;
+  min-height: 4rem;
+  padding: 0.8rem 0.75rem 0.8rem 1rem;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:host-context(html[data-mobile-platform]) .activity-row:active {
+  background: var(--pk-tint);
+}
+
+:host-context(html[data-mobile-platform]) .activity-row[data-activity='waiting'] {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+:host-context(html[data-mobile-platform]) [data-activity='running'] .badge:first-child {
+  --badge-color: var(--color-info);
+}
+
+:host-context(html[data-mobile-platform]) [data-activity='idle'][data-last-run='error'] .badge:first-child {
+  --badge-color: var(--color-error);
+}
+
+:host-context(html[data-mobile-platform]) .activity-description {
+  gap: 0.15rem;
+}
+
+:host-context(html[data-mobile-platform]) .activity-description :is(strong, span) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+:host-context(html[data-mobile-platform]) .activity-description strong {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+:host-context(html[data-mobile-platform]) .activity-description small {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+:host-context(html[data-mobile-platform]) .activity-description span {
+  margin-top: 0.15rem;
+  color: color-mix(in srgb, var(--color-base-content) 80%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+:host-context(html[data-mobile-platform]) .activity-details small {
+  margin-inline-start: auto;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+:host-context(html[data-mobile-platform]) .activity-arrow {
+  color: var(--pk-muted);
+}
+
+:host-context(html[data-mobile-platform]) li:has(.transfer-action) .activity-arrow {
+  display: none;
+}
+
+:host-context(html[data-mobile-platform]) .transfer-action {
+  padding: 0 0.375rem 0 0;
+}
+
+:host-context(html[data-mobile-platform]) .transfer-action .btn {
+  border-radius: var(--pk-mobile-button-radius);
+  -webkit-tap-highlight-color: transparent;
+}
+
+:host-context(html[data-mobile-platform]) .transfer-action .btn:active {
+  background-color: var(--pk-tint);
+}
+
+:host-context(html[data-mobile-platform='ios']) .page-heading h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+:host-context(html[data-mobile-platform='android']) .page-heading h1 {
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+:host-context(html[data-mobile-platform='android']) .activity-list {
+  display: grid;
+  gap: 0.5rem;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:host-context(html[data-mobile-platform='android']) .activity-list li {
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--pk-sheet);
+}
+
+:host-context(html[data-mobile-platform='android']) .activity-arrow {
+  display: none;
+}

@@ -1,0 +1,4 @@
+ALTER TABLE "remote_runner_attempt" DROP CONSTRAINT "remote_runner_attempt_state_check";--> statement-breakpoint
+ALTER TABLE "remote_usage_report" DROP CONSTRAINT "remote_usage_report_status_check";--> statement-breakpoint
+ALTER TABLE "remote_runner_attempt" ADD CONSTRAINT "remote_runner_attempt_state_check" CHECK ("remote_runner_attempt"."state" in ('running', 'lost', 'released', 'succeeded', 'failed', 'cancelled'));--> statement-breakpoint
+ALTER TABLE "remote_usage_report" ADD CONSTRAINT "remote_usage_report_status_check" CHECK ("remote_usage_report"."status" in ('measured', 'unavailable', 'released'));

@@ -3,6 +3,12 @@
 How the code is laid out and which import is allowed where. The reasoning is [ADR-0026](adr/0026-domain-structure-and-boundaries.md); this page is what to read before
 adding a file or a library. The shared kernel and the rules are built, every domain (`threads`, `settings`, `onboarding`, `update`, `chat`,
 `review`, `files`, `session-tree`, `artifacts`, `terminal`, `agents`, `mobile-devices`) is a set of libraries, and the renderer app holds the shell only.
+The optional Cloud relay (`apps/remote-api`, `apps/remote-client`, `apps/remote-connector`, `libs/remote-*` and
+`libs/shared/remote-protocol`) and its PostgreSQL schema are described in the [remote control architecture](remote-control-architecture.md#ownership-and-operation-boundaries).
+The Cloud client's domains (`remote-access`, `remote-teams`, `remote-workspace`, `remote-notifications`, `remote-runners`, `remote-usage`) follow the rules below; what
+each owns, and the kernel libraries they share (`@pi-kit/remote-cloud-http`, `@pi-kit/remote-ui`, `@pi-kit/remote-platform`), is in
+[Cloud client domains](remote-control-architecture.md#cloud-client-domains). Unlike the desktop window, the Cloud client has a route table
+(`apps/remote-client/src/app/app.routes.ts`): its pages are lazily loaded route components, listed under [Routes](remote-control-architecture.md#routes).
 
 ## The tree
 
@@ -18,9 +24,13 @@ apps/
 libs/
   shared/          the shared kernel, never imports a domain
     protocol/        zod schemas and types shared by backend and renderer       @pi-kit/protocol       type:util
-    design-system/   tokens, CSS, Angular primitives (pk-*, pkTip, pkItem, the code editor and its tokenizer)  @pi-kit/design-system  type:ui
-    ui/              what several domains show: the diff viewer, the context menu, models and thinking formatters,
+    design-system/   tokens, CSS, Angular primitives (pk-*, pkTip, pkItem, the code editor and its tokenizer) and the session pane's
+                     pieces both apps draw (the row, the search field, the project heading and its tile, the "Latest" pill)  @pi-kit/design-system  type:ui
+    ui/              what several domains show: the diff viewer, the context menu, models and thinking formatters, the model panel (the picker)
+                     with its sections and matcher, the composer frame (chips, attachments, the branch banner),
                      the settings catalog, keys and shortcuts, onboarding helpers, PATH_DRAG_TYPE  @pi-kit/ui  type:util
+    markdown/        the markdown renderer: pk-prose, the markdown service, code blocks and Mermaid diagrams (it reads ThemeStore,
+                     so it cannot be part of ui/ or design-system/, which data-access builds on)  @pi-kit/markdown  type:ui
     i18n/            Transloco setup and the English and German translations    @pi-kit/i18n           type:util
     api/             generated HTTP operations/models, authenticated transport, NDJSON framing @pi-kit/api type:api layer:transport
     data-access/     store traits ([ADR-0024](adr/0024-ngrx-signal-store.md)), toast,
@@ -35,7 +45,7 @@ libs/
     api/             ThreadsStore, TrustStore, AttendantStore, WorktreeStore, CoordinationStore, threadLabel, the ports ThreadShell and WorktreeReview
     data/            threads.store, trust.store, attendant.store, worktree.store, coordination.store, changed-count.store, outcome-menu.store, score.store, learn.store, learned.store (the record of learned skills), new-thread.store, ports
     util/            thread-groups, thread-state, fork-meta, sidebar, outcome, learn, where (the Where row's plan, menus, sentences and request) (pure)
-    ui/              FocusSelect (the inline rename field)
+    ui/              FocusSelect (the inline rename field); the row, search and project heading are design-system components
     feature-sidebar/ ThreadSidebar (the rail, quick actions, Needs you, project bands and thread rows) and TrustDialog (eager, part of the shell)
     feature-worktree/ the Sync with base / Merge back / Hand off dialog (lazy chunk)
     feature-new-thread/ the page of a thread without a message and its Where row (lazy chunk, provided to the chat page through two tokens of chat/data)
@@ -66,8 +76,8 @@ libs/
     api/             `export *` of chat/data: ChatStore, VoiceStore, CommandRegistry, the types (used by settings, files, review, session-tree, the shell)
     data/            ChatStore, CommandRegistry, ComposerExtensions, PaletteStore, UsageStore, VoiceStore, VoiceCapture, ThreadReplayAgent and
                      ThreadReplayCacheStore (the cached, delta-replayed thread log), the ports ChatTree and ChatConnectors, the slots
-    util/            transcript and turn models, composer parsing, usage and voice helpers, the model picker's sections, matcher and effort-flask levels, generative-UI labels (pure)
-    ui/              the model panel (the picker) and the effort flask, the skill chip, interrupt blocks, the markdown service, pk-prose (no store)
+    util/            transcript and turn models, composer parsing, usage and voice helpers, what pinning a model writes and the effort-flask levels, generative-UI labels (pure)
+    ui/              the effort flask and panel, the skill chip, the deliver chip, interrupt blocks, the live view of an agent (no store)
     feature-chat/    ChatPage: the CopilotKit page, the transcript and its virtual viewport, the tool-row and activity registrations
     feature-composer/ InputContainer (field, toolbar, model picker, queue bar, voice button and hint), ChatState, the agent's input container, ModelPicker (the composer chip and the header button), Palette, DialogHost
     feature-interrupts/ the interrupts section of the transcript
@@ -170,7 +180,7 @@ new domain to it).
   that only says `"sideEffects": false` (see "Barrels and the bundle" below), and either
   `src/test-setup.ts` (angular: the Angular unit-test builder with jsdom and vitest, like `shared-data-access`) or
   `vitest.config.mts` (node: plain vitest with the `@pi-kit/*` aliases read from `tsconfig.base.json`, like
-  `shared-ui`). It adds the `@pi-kit/<domain>/<type>[-<name>]` path to `tsconfig.base.json` and the domain to the
+  `files-util`). It adds the `@pi-kit/<domain>/<type>[-<name>]` path to `tsconfig.base.json` and the domain to the
   `domains` list. The generator's own test is `pnpm exec nx test tools-domain-lib`.
 - Specs sit next to the code (`*.spec.ts`). `pnpm run check` runs `build`, `eslint:lint` and `test` for every project, so a
   generated library is in the gate as soon as it exists. The Angular unit-test builder fails when a project has no
@@ -187,6 +197,16 @@ new domain to it).
   statically; the host that `@defer`s it imports it by relative path. Name clashes between a barrel's `export *`
   sources are a compile error (`TS2308`), which is how a state interface called `KeyWorkflow` and a component of the
   same name were found.
+- `@pi-kit/protocol/session`, `@pi-kit/protocol/workspace` and `@pi-kit/protocol/packages` are deep aliases to three files of `shared/protocol` for
+  `@pi-kit/remote-protocol`, which reuses the model list, provider login and skill search schemas. Importing the `@pi-kit/protocol` barrel there puts the whole
+  desktop protocol into the Cloud client's initial bundle (about 150 kB, over its budget), so keep the aliases, mirror them in the vitest configs that alias
+  `@pi-kit/protocol`, and do not use them elsewhere.
+- Three more things keep the Cloud client's initial bundle small (`apps/remote-client/project.json` holds its budget). The build replaces zod's locale index
+  with `apps/remote-client/src/zod-locales.js`, which exports English only: CopilotKit, AG-UI and a2ui import the whole `z` namespace in lazy chunks, and esbuild then
+  places all of zod's locales (about 290 kB) in the initial chunk. The shell reads the last opened computer and session from `WorkspaceView` and never imports
+  `RemoteWorkspaceStore`, so the workspace store and its schemas load with the first workspace page; a store that must be cleared when the connection ends says so
+  itself with `ConnectionScope.onLeave`. And `apps/remote-client/src/styles.css` excludes the daisyUI components Tailwind would emit for ordinary words in the code
+  (`@source not inline(...)`: `steps`, `tabs`, `tooltip`, ...); take a name out of that list before using it as a class in the Cloud client.
 - A domain library may not import the app, and the project graph may not have a cycle (`@nx/enforce-module-boundaries` reports
   it: `chat-data -> settings-api -> settings-data -> chat-api -> chat-data`). When two domains really read each other, one side
   uses the other's `api` and the other side declares a **port**: an abstract class in its `data` that it injects, which
@@ -212,6 +232,10 @@ new domain to it).
   model (`files/util`), the review message (`review/util`), the graph layout and tree model (`session-tree/util`), the session graph
   component (`session-tree/ui`), `forkMeta` (`threads/util`). What stayed: the formatters in `thinking.ts`, `models`, the diff viewer and
   rows (chat and review), the context menu, the settings catalog, keys and shortcuts, `onboarding` (several domains read them).
+- What the desktop and the Cloud client both draw is kernel code, because a Cloud domain may not import `chat` or `threads`: the session row, the search
+  field, the project heading and the "Latest" pill are design-system components that take every text as an input; the model panel with its pure
+  picker logic, the composer frame and `toBase64` are in `shared/ui` (its specs run in the Angular unit-test builder since it has component specs);
+  the markdown renderer is `shared/markdown`.
 - Tailwind scans the domain folders through the `@source` lines in `apps/renderer/src/styles.css`; a new domain whose templates
   use utility classes adds one.
 - `UiStore` moved from `core/` to `@pi-kit/data-access`: threads, settings and onboarding all read it (which dialog is

@@ -1,0 +1,76 @@
+@import '../../../libs/shared/design-system/src/fonts.css';
+@import '../../../libs/shared/design-system/src/preset.css';
+@import '../../../libs/shared/design-system/src/tokens.css';
+@import '../../../libs/shared/design-system/src/primitives.css';
+@import '../../../libs/shared/design-system/src/transcript.css';
+@import '../../../libs/shared/design-system/src/chat-composer.css';
+@import '../../../libs/shared/design-system/src/session-pane.css';
+@import '../../../libs/shared/design-system/src/icons.css';
+@import '../../../libs/shared/design-system/src/sign-in.css';
+@import '../../../libs/shared/design-system/src/wizard.css';
+@import '../../../libs/shared/remote-ui/src/cloud-primitives.css';
+@source './app';
+@source '../../../libs/shared/ui/src/lib/composer/composer-frame.ts';
+@source '../../../libs/shared/ui/src/lib/model-picker/model-panel.ts';
+@source '../../../libs/shared/remote-ui/src';
+@source '../../../libs/remote-access/feature-entry/src';
+@source '../../../libs/remote-teams/feature-invitations/src';
+@source '../../../libs/remote-teams/feature-settings/src';
+@source '../../../libs/remote-workspace/feature-fleet/src';
+@source '../../../libs/remote-workspace/feature-thread/src';
+@source '../../../libs/remote-workspace/feature-activity/src';
+@source '../../../libs/remote-workspace/feature-setup/src';
+@source '../../../libs/remote-workspace/feature-add-computer/src';
+@source '../../../libs/remote-notifications/feature-settings/src';
+@source '../../../libs/remote-runners/feature-runners/src';
+@source '../../../libs/remote-usage/feature-usage/src';
+@source '../../../libs/shared/design-system/src/lib/notice.ts';
+@source '../../../libs/shared/design-system/src/lib/composer-well.ts';
+@source '../../../libs/shared/design-system/src/lib/scroll-to-latest.ts';
+@source '../../../libs/shared/design-system/src/lib/session-project-heading.ts';
+@source '../../../libs/shared/design-system/src/lib/session-row.ts';
+@source '../../../libs/shared/design-system/src/lib/session-search.ts';
+@source not inline('{steps,step,tooltip,tab,tabs,range,list,diff,label,filter,status,swap,chat,aura,mask,avatar}');
+
+html {
+  background: var(--pk-desk);
+}
+
+html[data-mobile-platform] {
+  --pk-mobile-button-radius: 0.75rem;
+  font-family: -apple-system, system-ui, sans-serif;
+}
+
+html[data-mobile-platform='android'] {
+  --pk-device-tab-offset: 0px;
+  --pk-mobile-button-radius: 999px;
+  font-family: Roboto, system-ui, sans-serif;
+}
+
+.cloud-dialog .pk-picker {
+  position: static;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  translate: none;
+  animation: none;
+}
+
+.mobile-menu-actions .btn {
+  display: flex;
+  width: 100%;
+  min-height: 3rem;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.cloud-user-turn {
+  display: flex;
+  padding-top: 0;
+  flex-direction: column;
+  align-items: flex-end;
+}

@@ -1,0 +1,87 @@
+<pk-cloud-dialog
+  [heading]="'cloud.workspace.transfer.heading' | transloco"
+  [closeLabel]="'cloud.common.close' | transloco"
+  [description]="source().title || ('cloud.workspace.transfer.help' | transloco)"
+  [busy]="busy()"
+  [problem]="error() | cloudText"
+  (dismissed)="closed.emit()"
+>
+  <div class="dialog-copy transfer-content">
+    @if (receipt(); as completed) {
+      <p role="status">{{ 'cloud.workspace.transfer.done' | transloco }}</p>
+      <div class="dialog-actions">
+        <button class="btn btn-sm btn-primary" type="button" (click)="openDestination(completed)">
+          {{ 'cloud.workspace.transfer.openDestination' | transloco }}
+        </button>
+        <button class="btn btn-sm btn-outline" type="button" (click)="opened.emit(source())">
+          {{ 'cloud.workspace.transfer.openOriginal' | transloco }}
+        </button>
+      </div>
+    } @else {
+      <p>{{ 'cloud.workspace.transfer.intro' | transloco }}</p>
+      <div class="field-group">
+        <label for="transfer-target">{{ 'cloud.workspace.transfer.destination' | transloco }}</label>
+        <select
+          #destinationSelect
+          id="transfer-target"
+          class="select select-sm"
+          [disabled]="busy()"
+          [value]="destination()"
+          (change)="selectDestination(destinationSelect.value)"
+        >
+          <option value="">{{ 'cloud.workspace.transfer.choose' | transloco }}</option>
+          @for (candidate of candidates(); track candidate.id) {
+            <option [value]="candidate.id">{{ candidate.name }}</option>
+          }
+        </select>
+      </div>
+      @if (!candidates().length) {
+        <p>{{ 'cloud.workspace.transfer.none' | transloco }}</p>
+      }
+
+      @if (preview(); as check) {
+        <dl>
+          <div>
+            <dt>{{ 'cloud.workspace.transfer.project' | transloco }}</dt>
+            <dd>{{ check.checkout.project }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'cloud.workspace.transfer.commit' | transloco }}</dt>
+            <dd>
+              <code>{{ check.source.commit.slice(0, 12) }}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>{{ 'cloud.workspace.transfer.messages' | transloco }}</dt>
+            <dd>{{ check.source.messages }}</dd>
+          </div>
+        </dl>
+        @if (check.source.summary) {
+          <p>{{ check.source.summary }}</p>
+        }
+        @if (check.source.omitted || check.source.shortened) {
+          <p>{{ 'cloud.workspace.transfer.shortened' | transloco }}</p>
+        }
+        <p>{{ 'cloud.workspace.transfer.policy' | transloco }}</p>
+      }
+
+      <div class="dialog-actions">
+        <button class="btn btn-sm" type="button" (click)="closed.emit()">
+          {{ 'cloud.common.cancel' | transloco }}
+        </button>
+        @if (preview()) {
+          <button class="btn btn-sm btn-primary" type="button" [disabled]="busy() || !target()" (click)="copy()">
+            {{ (busy() ? 'cloud.workspace.transfer.copying' : 'cloud.workspace.transfer.copy') | transloco }}
+          </button>
+        } @else {
+          <button class="btn btn-sm btn-primary" type="button" [disabled]="busy() || !target()" (click)="check()">
+            {{ 'cloud.workspace.transfer.check' | transloco }}
+          </button>
+        }
+      </div>
+      @if (busy()) {
+        <p role="status">{{ 'cloud.workspace.transfer.waiting' | transloco }}</p>
+      }
+    }
+  </div>
+</pk-cloud-dialog>

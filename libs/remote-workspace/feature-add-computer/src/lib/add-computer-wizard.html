@@ -1,0 +1,259 @@
+<dialog #dialog class="add-computer" [attr.aria-label]="title()" (cancel)="cancel($event)">
+  <pk-wizard
+    [steps]="rail()"
+    [stepsLabel]="'cloud.workspace.setup.stepsLabel' | transloco"
+    [doneLabel]="'cloud.common.done' | transloco"
+    [closeLabel]="'cloud.common.close' | transloco"
+    (stepSelected)="go($event)"
+    (closed)="close()"
+  >
+    <span brand>{{ title() }}</span>
+    @switch (step()) {
+      @case ('where') {
+        <pk-wizard-step
+          [heading]="'cloud.workspace.setup.where.heading' | transloco"
+          [lead]="'cloud.workspace.setup.where.lead' | transloco"
+        >
+          <pk-computer-location
+            [teams]="ownedTeams()"
+            [team]="teamId()"
+            (teamChange)="pickTeam($event)"
+            [(mode)]="mode"
+            [name]="name()"
+            (renamed)="rename($event)"
+            (submitted)="enroll()"
+          />
+          @if (notice()) {
+            <pk-notice tone="info" [text]="notice() | cloudText" />
+          }
+          @if (problem()) {
+            <pk-notice tone="error" [text]="problem() | cloudText" />
+          }
+          <ng-container foot>
+            <button
+              type="button"
+              class="btn btn-sm btn-primary ml-auto"
+              [disabled]="enrollment.busy() || !name().trim()"
+              (click)="enroll()"
+            >
+              {{ 'cloud.common.continue' | transloco }}
+            </button>
+          </ng-container>
+        </pk-wizard-step>
+      }
+      @case ('connect') {
+        <pk-wizard-step
+          [heading]="'cloud.workspace.setup.connect.heading' | transloco: { name: hostName() }"
+          [lead]="'cloud.workspace.setup.connect.lead' | transloco: { team: teamName() }"
+        >
+          @if (pending(); as enrolled) {
+            <pk-computer-connect
+              [pending]="enrolled"
+              [relayOrigin]="relayOrigin()"
+              [connected]="connected()"
+              [projectReady]="hasProject()"
+              [busy]="enrollment.busy()"
+              (renew)="renew()"
+            />
+          } @else if (connected()) {
+            <p role="status" data-testid="connect-state" data-connected="true">
+              {{ 'cloud.workspace.setup.connect.connected' | transloco }}
+            </p>
+          } @else {
+            <pk-notice
+              tone="info"
+              data-testid="connect-offline"
+              [text]="'cloud.workspace.setup.connect.offline' | transloco: { name: hostName() }"
+            />
+          }
+          @if (problem()) {
+            <pk-notice tone="error" [text]="problem() | cloudText" />
+          }
+          <ng-container foot>
+            @if (pending() && !connected()) {
+              <button type="button" class="btn btn-sm btn-ghost" (click)="go('where')">
+                {{ 'cloud.common.back' | transloco }}
+              </button>
+            }
+            @if ((manual() || !pending()) && !connected()) {
+              <button type="button" class="btn btn-sm ml-auto" (click)="close()">
+                {{ 'cloud.workspace.setup.connect.finishLater' | transloco }}
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-sm btn-primary ml-auto"
+                [disabled]="!connected() || advancing()"
+                (click)="afterConnect()"
+              >
+                {{ 'cloud.common.continue' | transloco }}
+              </button>
+            }
+          </ng-container>
+        </pk-wizard-step>
+      }
+      @case ('models') {
+        <pk-wizard-step
+          [heading]="
+            (single() ? 'cloud.workspace.setup.extend.addProvider' : 'cloud.workspace.setup.models.heading') | transloco
+          "
+          [lead]="'cloud.workspace.setup.models.lead' | transloco: { computer: hostName() }"
+        >
+          @if (configurable()) {
+            <pk-computer-models
+              [host]="hostId()"
+              [hostName]="hostName()"
+              [teamProviders]="teamProviders()"
+              [localModelsOff]="localModelsOff()"
+              [canSetUpLocalModels]="!!remote()?.workspace?.canSetUpLocalModels"
+            />
+          } @else {
+            <pk-notice tone="info" [text]="'cloud.workspace.setup.notConfigurable' | transloco" />
+          }
+          <ng-container foot>
+            @if (single()) {
+              <button type="button" class="btn btn-sm btn-primary ml-auto" (click)="close()">
+                {{ 'cloud.common.done' | transloco }}
+              </button>
+            } @else {
+              @if (!hasModel()) {
+                <button type="button" class="btn btn-sm btn-ghost ml-auto" (click)="go('project')">
+                  {{ 'cloud.workspace.setup.skip' | transloco }}
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                [class.ml-auto]="hasModel()"
+                [disabled]="!hasModel()"
+                (click)="go('project')"
+              >
+                {{ 'cloud.common.continue' | transloco }}
+              </button>
+            }
+          </ng-container>
+        </pk-wizard-step>
+      }
+      @case ('project') {
+        <pk-wizard-step
+          [heading]="
+            (single() ? 'cloud.workspace.setup.extend.addProject' : 'cloud.workspace.setup.project.heading') | transloco
+          "
+          [lead]="'cloud.workspace.setup.project.lead' | transloco: { computer: hostName() }"
+        >
+          @if (configurable() || remote()?.workspace?.cloneProjects) {
+            <pk-computer-project
+              [host]="hostId()"
+              [hostName]="hostName()"
+              [workspace]="remote()?.workspace"
+              (completed)="refresh.emit()"
+            />
+          } @else {
+            <pk-notice tone="info" [text]="'cloud.workspace.setup.notConfigurable' | transloco" />
+          }
+          <ng-container foot>
+            @if (single()) {
+              <button type="button" class="btn btn-sm btn-primary ml-auto" (click)="close()">
+                {{ 'cloud.common.done' | transloco }}
+              </button>
+            } @else {
+              <button type="button" class="btn btn-sm btn-ghost" (click)="go('models')">
+                {{ 'cloud.common.back' | transloco }}
+              </button>
+              @if (!hasProject()) {
+                <button type="button" class="btn btn-sm btn-ghost ml-auto" (click)="go('start')">
+                  {{ 'cloud.workspace.setup.skip' | transloco }}
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                [class.ml-auto]="hasProject()"
+                [disabled]="!hasProject()"
+                (click)="go('start')"
+              >
+                {{ 'cloud.common.continue' | transloco }}
+              </button>
+            }
+          </ng-container>
+        </pk-wizard-step>
+      }
+      @case ('start') {
+        <pk-wizard-step
+          [heading]="'cloud.workspace.setup.start.heading' | transloco"
+          [lead]="'cloud.workspace.setup.start.lead' | transloco: { computer: hostName() }"
+        >
+          <div class="add-computer-stack">
+            @if (remote()?.workspace?.projects?.length && remote()?.canControl !== false) {
+              <section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.setup.start.first' | transloco">
+                <strong>{{ 'cloud.workspace.setup.start.first' | transloco }}</strong>
+                <pk-new-workspace-session-form
+                  [host]="hostId()"
+                  [hostName]="hostName()"
+                  [projects]="remote()?.workspace?.projects ?? []"
+                  [canConfigure]="configurable()"
+                  [embedded]="true"
+                  (configure)="go('models')"
+                  (created)="started($event)"
+                />
+              </section>
+            } @else {
+              <section class="pk-wizard-box">
+                <p>{{ 'cloud.workspace.setup.start.noProject' | transloco }}</p>
+                <div>
+                  <button type="button" class="btn btn-sm" (click)="go('project')">
+                    {{ 'cloud.workspace.setup.extend.addProject' | transloco }}
+                  </button>
+                </div>
+              </section>
+            }
+            <section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.setup.start.another' | transloco">
+              <strong>{{ 'cloud.workspace.setup.start.another' | transloco }}</strong>
+              <p>{{ 'cloud.workspace.setup.start.anotherHelp' | transloco: { team: teamName() } }}</p>
+              <div>
+                <button type="button" class="btn btn-sm" [disabled]="enrollment.busy()" (click)="addAnother()">
+                  {{ 'cloud.workspace.setup.start.another' | transloco }}
+                </button>
+              </div>
+            </section>
+          </div>
+          <ng-container foot>
+            <button type="button" class="btn btn-sm btn-ghost" (click)="go('project')">
+              {{ 'cloud.common.back' | transloco }}
+            </button>
+            <button type="button" class="btn btn-sm ml-auto" (click)="openComputer()">
+              {{ 'cloud.common.openComputer' | transloco }}
+            </button>
+          </ng-container>
+        </pk-wizard-step>
+      }
+      @case ('skills') {
+        <pk-wizard-step
+          [heading]="'cloud.workspace.setup.extend.addSkills' | transloco"
+          [lead]="'cloud.workspace.setup.skills.lead' | transloco: { computer: hostName() }"
+        >
+          @if (configurable()) {
+            <pk-computer-skills
+              [host]="hostId()"
+              [hostName]="hostName()"
+              [requiredSkills]="localSkills()"
+              (requireSkill)="require($event)"
+            />
+          } @else {
+            <pk-notice tone="info" [text]="'cloud.workspace.setup.notConfigurable' | transloco" />
+          }
+          <ng-container foot>
+            <button type="button" class="btn btn-sm btn-primary ml-auto" (click)="close()">
+              {{ 'cloud.common.done' | transloco }}
+            </button>
+          </ng-container>
+        </pk-wizard-step>
+      }
+      @default {
+        <pk-wizard-step [heading]="title()">
+          <p role="status">{{ 'cloud.workspace.configuration.reading' | transloco }}</p>
+        </pk-wizard-step>
+      }
+    }
+  </pk-wizard>
+</dialog>

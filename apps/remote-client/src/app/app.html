@@ -1,0 +1,160 @@
+@let account = accounts.account(); @let team = currentTeam(); @let connection = access.connection();
+<ng-template #outlet><router-outlet /></ng-template>
+@if (connection && console()) {
+  <div
+    class="console"
+    [class.mobile-console]="compact()"
+    [class.has-mobile-tabs]="compact() && account?.teams?.length"
+    [class.rail-collapsed]="!compact() && layout.collapsed()"
+    [class.focused]="focused()"
+  >
+    @if (compact()) {
+      @defer (on immediate) {
+        <pk-mobile-workspace-nav
+          [account]="account"
+          [native]="native"
+          [selectedTeam]="selectedTeam()"
+          [page]="page() ?? 'workspace'"
+          [hasTeam]="!!team"
+          [securityUrl]="securityUrl()"
+          [paired]="connection.mode === 'paired'"
+          [signingOut]="access.signingOut()"
+          (pageSelected)="navigation.open($event)"
+          (teamSelected)="navigation.openTeam($event)"
+          (accountAction)="openAccountDialog($event)"
+          (enrollmentRequested)="startRemoteSetup()"
+          (signOut)="access.signOut()"
+        />
+      }
+    } @else if (!focused()) {
+      @defer (on immediate) {
+        <pk-desktop-workspace-nav
+          [account]="account"
+          [collapsed]="layout.collapsed()"
+          [selectedTeam]="selectedTeam()"
+          [page]="page() ?? 'workspace'"
+          [hasTeam]="!!team"
+          [securityUrl]="securityUrl()"
+          [paired]="connection.mode === 'paired'"
+          [signingOut]="access.signingOut()"
+          (pageSelected)="navigation.open($event)"
+          (teamSelected)="navigation.openTeam($event)"
+          (createTeam)="dialogs.show('create')"
+          (signOut)="access.signOut()"
+        />
+      }
+    }
+
+    <div class="console-body">
+      @if (!compact() && !focused()) {
+        <header class="topbar">
+          @let sidebarLabel =
+            (layout.collapsed() ? 'cloud.workspace.nav.showSidebar' : 'cloud.workspace.nav.hideSidebar') | transloco;
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm btn-square"
+            [attr.aria-pressed]="!layout.collapsed()"
+            [attr.aria-label]="sidebarLabel"
+            [title]="'cloud.common.shortcutHint' | transloco: { action: sidebarLabel, keys: sidebarKeys }"
+            (click)="layout.toggle()"
+          >
+            <pk-icon name="sidebar" [size]="18" />
+          </button>
+          <div class="breadcrumb">
+            <pk-icon [name]="pageIcon()" [size]="18" />
+            @if (page() === 'fleet') {
+              <h1>{{ 'cloud.common.fleet' | transloco }}</h1>
+            } @else if (page() === 'activity') {
+              <h1>{{ 'cloud.common.sessions' | transloco }}</h1>
+            } @else {
+              <span>{{
+                team?.name ||
+                  ((account?.personal || host() ? 'cloud.common.personalComputers' : 'cloud.common.product')
+                    | transloco)
+              }}</span>
+              <pk-icon name="chevron-right" />
+              <h1>
+                {{
+                  page() === 'settings'
+                    ? ('cloud.teams.settings.heading' | transloco)
+                    : host()
+                      ? activeRemoteName()
+                      : ('cloud.common.workspace' | transloco)
+                }}
+              </h1>
+            }
+          </div>
+          @if (header.details(); as details) {
+            <div class="topbar-details"><ng-container *ngTemplateOutlet="details" /></div>
+          }
+          <div class="topbar-actions">
+            @if (team && page() !== 'fleet') {
+              <span class="badge badge-sm badge-ghost account-role">{{ roleKeys[team.role] | transloco }}</span>
+            }
+            @if (header.actions(); as actions) {
+              <ng-container *ngTemplateOutlet="actions" />
+            }
+          </div>
+        </header>
+      }
+
+      <main class="page">
+        @if (access.error()) {
+          <pk-notice tone="error" [text]="access.error() | cloudText" />
+        }
+        @if (teams.error()) {
+          <pk-notice tone="error" [text]="teams.error() | cloudText" />
+        }
+        @if (notices.message()) {
+          <p class="notice" role="status">{{ notices.message() | cloudText }}</p>
+        }
+        @if (accounts.stale() && !account) {
+          <p class="notice" role="status">{{ 'cloud.workspace.shell.cloudUnavailable' | transloco }}</p>
+        }
+        @if (navigation.loading(); as loading) {
+          <p class="notice" role="status">{{ loading | transloco }}</p>
+        }
+        <ng-container *ngTemplateOutlet="outlet" />
+      </main>
+    </div>
+  </div>
+} @else {
+  @if (native && !navigation.place().page) {
+    @defer (on immediate) {
+      <pk-native-remote-entry [restoring]="true" />
+    }
+  }
+  @if (navigation.loading(); as loading) {
+    <p class="notice" role="status">{{ loading | transloco }}</p>
+  }
+  <ng-container *ngTemplateOutlet="outlet" />
+}
+
+@if (teams.removal()) {
+  @defer (on immediate) {
+    <pk-computer-removal-dialog />
+  }
+}
+
+@switch (dialogs.open()) {
+  @case ('join') {
+    @defer (on immediate) {
+      <pk-join-team-dialog (closed)="dialogs.close()" />
+    }
+  }
+  @case ('create') {
+    @defer (on immediate) {
+      <pk-create-team-dialog (closed)="dialogs.close()" />
+    }
+  }
+  @case ('cloud') {
+    @defer (on immediate) {
+      <pk-native-cloud-dialog />
+    }
+  }
+  @case ('pair') {
+    @defer (on immediate) {
+      <pk-pair-device-dialog [native]="native" (paired)="dialogs.close()" (closed)="closeAccountDialog()" />
+    }
+  }
+}

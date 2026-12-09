@@ -1,0 +1,506 @@
+/* Shared styles for conversation turns, Markdown, code, and tool activity. */
+
+/* Turns */
+.copilot-open-generative-ui-container.pk-open-ui-sized {
+  height: var(--pk-open-ui-height) !important;
+}
+
+/* Turns carry no avatars: the user block's background is the only marker, captions show on hover. */
+.pk-turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 12px;
+}
+.pk-turn .who {
+  display: none;
+}
+.pk-turn:hover .pk-when,
+.pk-turn:focus-within .pk-when {
+  opacity: 1;
+}
+.pk-turn + .pk-turn {
+  margin-top: 32px;
+}
+/* A turn inside a display-contents wrapper component (the extensions' approval blocks) is spaced the same */
+.pk-measure > .contents > .pk-turn {
+  margin-top: 32px;
+}
+.pk-turn .body > * + * {
+  margin-top: 12px;
+}
+.pk-user {
+  background: var(--color-base-100);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+.pk-when {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pk-muted);
+  margin-top: 6px;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+/* Assistant prose (markdown) inside a turn: 15/24, measure from the shell, blocks 12 apart */
+.prose > * + * {
+  margin-top: 12px;
+}
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  font-weight: 500;
+  margin-top: 24px;
+}
+.prose h1 {
+  font-size: 22px;
+  line-height: 28px;
+}
+.prose h2 {
+  font-size: 17px;
+  line-height: 24px;
+}
+.prose h3,
+.prose h4 {
+  font-size: 15px;
+  line-height: 24px;
+}
+.prose ul,
+.prose ol {
+  padding-left: 24px;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li {
+  margin-top: 4px;
+}
+.prose a {
+  color: var(--color-info);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose blockquote {
+  border-left: 2px solid var(--color-base-300);
+  padding-left: 12px;
+  color: var(--pk-muted);
+}
+.prose hr {
+  border: 0;
+  height: 1px;
+  background: var(--color-base-300);
+  margin: 24px 0;
+}
+.prose pre {
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.prose pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.prose .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}
+.pk-code-block,
+.pk-diagram {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--color-base-300);
+  border-radius: 8px;
+  background: var(--color-base-100);
+  overflow: hidden;
+}
+.pk-code-toolbar,
+.pk-diagram-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-base-300);
+  color: var(--pk-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+.pk-code-toolbar {
+  justify-content: space-between;
+}
+.pk-markdown-action,
+.pk-diagram-toolbar button {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+.pk-markdown-action:hover,
+.pk-diagram-toolbar button:not(:disabled):hover,
+.pk-diagram-toolbar button[aria-pressed='true'] {
+  color: var(--color-base-content);
+  background: var(--color-base-200);
+}
+.pk-markdown-action:focus-visible,
+.pk-diagram-toolbar button:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+}
+.prose .pk-code-block > pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.pk-diagram > .pk-code-block {
+  border: 0;
+  border-radius: 0;
+}
+.pk-diagram-actions,
+.pk-diagram-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pk-diagram-actions {
+  margin-inline-start: auto;
+}
+.pk-diagram-toolbar button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.pk-diagram-dialog {
+  max-width: 100vw;
+  max-height: 100dvh;
+}
+.pk-diagram-fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--color-base-content);
+  background: var(--color-base-100);
+}
+.pk-diagram-fullscreen-toolbar {
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 10px 16px;
+  background: var(--color-base-200);
+}
+.pk-diagram-fullscreen-title {
+  font-weight: 500;
+  color: var(--color-base-content);
+}
+.pk-diagram-fullscreen-canvas {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pk-diagram-fullscreen-canvas:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: -2px;
+}
+.pk-diagram-fullscreen-image {
+  display: block;
+  margin-inline: auto;
+  padding: 24px;
+}
+.pk-diagram-fullscreen-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: 100%;
+  object-fit: contain;
+}
+.pk-diagram-preview {
+  min-height: min(80px, var(--pk-diagram-preview-height, min(360px, 50dvh)));
+  max-height: var(--pk-diagram-preview-height, min(360px, 50dvh));
+  padding: 16px;
+  overflow: auto;
+  text-align: center;
+}
+.pk-diagram-preview img {
+  display: block;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 100%;
+  max-height: max(1px, calc(var(--pk-diagram-preview-height, min(360px, 50dvh)) - 32px));
+  height: auto;
+  object-fit: contain;
+}
+.pk-diagram > .pk-code-block pre {
+  max-height: var(--pk-diagram-preview-height, min(360px, 50dvh));
+}
+.pk-diagram-preview [role='status'] {
+  color: var(--pk-muted);
+  font-size: 13px;
+}
+.pk-diagram-error,
+.pk-code-error {
+  display: block;
+  padding: 8px 12px;
+  color: var(--color-error);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+  display: block;
+  overflow-x: auto;
+}
+.prose th,
+.prose td {
+  border: 1px solid var(--color-base-300);
+  padding: 4px 8px;
+  text-align: left;
+}
+.prose th {
+  background: var(--color-base-100);
+  font-weight: 500;
+}
+.pk-caret > :last-child::after {
+  content: '▌';
+  margin-left: 2px;
+  animation: pk-blink 1.1s steps(1) infinite;
+}
+@keyframes pk-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.pk-user {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pk-user img {
+  max-height: 160px;
+  border-radius: 8px;
+  margin-top: 8px;
+  display: block;
+}
+/* A small image that opens the lightbox: the button is the image, nothing else. */
+.pk-thumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  border-radius: 8px;
+}
+.pk-thumb:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.pk-chip-strip copilot-chat-attachment-queue img {
+  cursor: zoom-in;
+}
+
+/* Syntax colours (highlight.js classes) from the theme tokens, on a base-100 surface.
+   Scoped to the assistant's markdown (.prose) and to tool output (.pk-out), and written to beat CopilotKit's own highlight theme: its
+   assistant message component injects an unscoped one-light / `.dark` one-dark stylesheet into <head> (ViewEncapsulation.None) after ours, so a
+   plain `.hljs-keyword` rule loses on source order whichever highlight.js copy produced the markup. :root adds one class of specificity to every rule
+   here, which also outranks its `.dark .hljs-*` rules, without !important. */
+:root :is(.prose, .pk-out) .hljs {
+  color: var(--color-base-content);
+  background: transparent;
+}
+:root :is(.prose, .pk-out) :is(.hljs-comment, .hljs-quote, .hljs-meta) {
+  color: var(--pk-muted);
+  font-style: italic;
+}
+:root :is(.prose, .pk-out) :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-name) {
+  color: var(--color-info);
+}
+:root :is(.prose, .pk-out) :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-template-variable) {
+  color: var(--color-success);
+}
+:root :is(.prose, .pk-out) :is(.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-variable, .hljs-link) {
+  color: var(--color-warning);
+  text-decoration: none;
+}
+:root
+  :is(.prose, .pk-out)
+  :is(
+    .hljs-title,
+    .hljs-section,
+    .hljs-built_in,
+    .hljs-type,
+    .hljs-selector-id,
+    .hljs-selector-class,
+    .hljs-class .hljs-title
+  ) {
+  color: var(--color-primary);
+}
+:root
+  :is(.prose, .pk-out)
+  :is(.hljs-params, .hljs-subst, .hljs-formula, .hljs-attr, .hljs-selector-attr, .hljs-selector-pseudo) {
+  color: inherit;
+}
+:root :is(.prose, .pk-out) .hljs-deletion {
+  color: var(--color-error);
+}
+:root :is(.prose, .pk-out) .hljs-emphasis {
+  font-style: italic;
+}
+:root :is(.prose, .pk-out) .hljs-strong {
+  font-weight: 500;
+}
+
+/* Activity list */
+.pk-activity {
+  border-left: 2px solid var(--color-base-300);
+  padding-left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pk-activity > * {
+  min-width: 0;
+}
+.pk-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--pk-muted);
+}
+.pk-step progress {
+  width: 64px;
+  height: 3px;
+}
+.pk-earlier {
+  font-size: 12px;
+  color: var(--pk-muted);
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.pk-earlier:hover {
+  color: var(--color-base-content);
+}
+
+.pk-row .sub {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pk-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: -2px;
+  padding-bottom: 4px;
+}
+.pk-row[data-state='running'] .sub {
+  color: var(--color-base-content);
+  opacity: 0.8;
+}
+.pk-row {
+  display: grid;
+  grid-template-columns: 8px auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 28px;
+  padding: 2px 8px 2px 0;
+  border-radius: 6px;
+}
+.pk-row:hover {
+  background: color-mix(in srgb, var(--color-base-content) 4%, transparent);
+}
+.pk-row .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--color-success);
+}
+.pk-row[data-state='running'] .dot {
+  background: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 25%, transparent);
+}
+.pk-row[data-state='error'] .dot {
+  background: var(--color-error);
+}
+.pk-row .tool {
+  font-weight: 500;
+}
+.pk-row .target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pk-muted);
+}
+.pk-row .stat {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--pk-muted);
+  white-space: nowrap;
+}
+.pk-row[role='button'] {
+  cursor: pointer;
+}
+.pk-row .stat .btn {
+  margin: -4px 0;
+}
+.pk-out {
+  margin: 2px 0 6px 18px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pk-out.patch,
+.pk-out.files {
+  background: var(--color-base-100);
+}
+.pk-out pre {
+  max-height: 320px;
+  overflow: auto;
+}
+.pk-out .meta {
+  color: var(--pk-muted);
+  font-size: 12px;
+  line-height: 16px;
+  padding: 0 12px 8px;
+}
+.pk-out .meta:first-child {
+  padding-top: 8px;
+}
+.pk-out.term {
+  background: var(--pk-sunken);
+  /* The sunken surface is dark in every built-in theme; a theme where it is not names its text. */
+  color: var(--pk-sunken-content, #d9dce2);
+}
+.pk-out pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.pk-out .add {
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
+  color: var(--color-success);
+  display: block;
+}
+.pk-out .del {
+  background: color-mix(in srgb, var(--color-error) 16%, transparent);
+  color: var(--color-error);
+  display: block;
+}
+.pk-out .hunk {
+  color: var(--pk-muted);
+  display: block;
+}

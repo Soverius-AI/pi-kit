@@ -101,6 +101,23 @@ export function skillBlock(skill: ChipSkill, resources: Pick<ChipResources, 'rea
   return `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${body}\n</skill>`;
 }
 
+export function requiredSkillContext(
+  names: readonly string[],
+  resources: ChipResources,
+): { context: string } | { unavailable: string } {
+  const blocks: string[] = [];
+  for (const name of new Set(names)) {
+    const skill = resources.skills.find((candidate) => candidate.name === name);
+    if (!skill) return { unavailable: name };
+    try {
+      blocks.push(skillBlock(skill, resources));
+    } catch {
+      return { unavailable: name };
+    }
+  }
+  return { context: blocks.join('\n\n') };
+}
+
 /**
  * The prompt text of a message with chips. `typed` is what the person wrote. A chip that names something pi does not have any more
  * (a skill removed since) is left out; an empty result is the typed text unchanged.

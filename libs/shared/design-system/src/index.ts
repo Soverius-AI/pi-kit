@@ -45,5 +45,12 @@ export * from './lib/slider';
 export * from './lib/scroll-area';
 export * from './lib/avatar';
 export * from './lib/env-look';
+export * from './lib/wizard';
+export * from './lib/project-tile';
+export * from './lib/scroll-to-latest';
+export * from './lib/session-project-heading';
+export * from './lib/session-row';
+export * from './lib/session-search';
+export * from './lib/remove-trigger';
 
 export * from './lib/folder-tree';

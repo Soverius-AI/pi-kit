@@ -1,0 +1,237 @@
+<section class="usage-page" [attr.aria-label]="'cloud.usage.label' | transloco">
+  <header class="usage-heading">
+    <div>
+      <h2>{{ 'cloud.usage.heading' | transloco }}</h2>
+      @if (!owner()) {
+        <p>{{ 'cloud.usage.mineHelp' | transloco }}</p>
+      }
+    </div>
+    <div class="usage-actions">
+      @if (owner()) {
+        <pk-segmented
+          [label]="'cloud.usage.scope.label' | transloco"
+          size="sm"
+          [options]="scopeOptions()"
+          [(value)]="scope"
+        />
+        @if (native) {
+          <button class="btn btn-sm btn-outline" type="button" [disabled]="exporting()" (click)="export()">
+            {{ 'cloud.usage.export' | transloco }}
+          </button>
+        } @else if (exportUrl(); as url) {
+          <a class="btn btn-sm btn-outline" [href]="url" download>{{ 'cloud.usage.export' | transloco }}</a>
+        }
+      }
+      @if (active()) {
+        <pk-usage-email-button
+          [api]="api()"
+          [filters]="query()"
+          [disabled]="!report.hasValue() || report.isLoading()"
+        />
+      }
+    </div>
+  </header>
+
+  <div class="usage-controls panel">
+    <div class="usage-filter-bar">
+      <pk-segmented
+        [label]="'cloud.usage.range.label' | transloco"
+        size="sm"
+        fit="scroll"
+        [options]="presetOptions()"
+        [value]="preset()"
+        (valueChange)="applyPreset($event)"
+      />
+      <button class="btn btn-sm btn-outline" type="button" (click)="showFilters()">
+        {{ 'cloud.common.filters' | transloco }}
+      </button>
+    </div>
+    @if (filters().project || filters().source || modelFiltered()) {
+      <ul class="usage-chips" [attr.aria-label]="'cloud.usage.filters.active' | transloco">
+        @if (filters().source; as source) {
+          <li>
+            {{ (source === 'runner' ? 'cloud.usage.source.runner' : 'cloud.usage.source.interactive') | transloco }}
+            <button
+              type="button"
+              class="btn btn-xs btn-ghost"
+              [attr.aria-label]="'cloud.usage.filters.clearSource' | transloco"
+              (click)="clearFilter('source')"
+            >
+              {{ 'cloud.usage.filters.clear' | transloco }}
+            </button>
+          </li>
+        }
+        @if (filters().project; as project) {
+          <li>
+            <span class="usage-name">{{ project }}</span>
+            <button
+              type="button"
+              class="btn btn-xs btn-ghost"
+              [attr.aria-label]="'cloud.usage.filters.clearProject' | transloco"
+              (click)="clearFilter('project')"
+            >
+              {{ 'cloud.usage.filters.clear' | transloco }}
+            </button>
+          </li>
+        }
+        @if (modelFiltered()) {
+          <li>
+            <span class="usage-name">{{ filters().provider }}{{ filters().model ? ' / ' + filters().model : '' }}</span>
+            <button
+              type="button"
+              class="btn btn-xs btn-ghost"
+              [attr.aria-label]="'cloud.usage.filters.clearModel' | transloco"
+              (click)="clearFilter('model')"
+            >
+              {{ 'cloud.usage.filters.clear' | transloco }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  @if (exportProblem(); as exportProblem) {
+    <pk-notice tone="error" [text]="exportProblem | cloudText" />
+  }
+  @if (reportProblem(); as reportProblem) {
+    <div class="usage-error">
+      <pk-notice tone="error" [text]="reportProblem | cloudText" />
+      <button type="button" class="btn btn-sm btn-outline" (click)="retry()" [disabled]="report.isLoading()">
+        {{ 'cloud.common.retry' | transloco }}
+      </button>
+    </div>
+  }
+  @if (report.isLoading() && !view()) {
+    <p class="usage-scope" role="status">{{ 'cloud.usage.loading' | transloco }}</p>
+  }
+
+  @if (view(); as usage) {
+    <p class="usage-scope" role="status">
+      {{ (usage.scope === 'team' ? 'cloud.usage.scope.team' : 'cloud.usage.scope.yours') | transloco }} ·
+      {{
+        'cloud.usage.range.period'
+          | transloco
+            : {
+                from: day(usage.from),
+                to: day(usage.to),
+              }
+      }}
+    </p>
+    @if (modelFiltered()) {
+      <p class="usage-scope">{{ 'cloud.usage.modelFilterNote' | transloco }}</p>
+    }
+    <pk-tabs [label]="'cloud.usage.sections.label' | transloco" [(value)]="section">
+      <pk-tab-panel value="overview" [label]="'cloud.usage.sections.overview' | transloco">
+        <pk-usage-overview
+          [report]="usage"
+          [modelFiltered]="modelFiltered()"
+          (drillDown)="focus($event)"
+          (showBreakdown)="openBreakdown($event)"
+        />
+      </pk-tab-panel>
+      <pk-tab-panel value="breakdown" [label]="'cloud.usage.sections.breakdown' | transloco">
+        <pk-usage-breakdown [report]="usage" [(dimension)]="dimension" (drillDown)="focus($event)" />
+      </pk-tab-panel>
+      <pk-tab-panel value="runners" [label]="'cloud.usage.sections.runners' | transloco">
+        <pk-usage-runner-report
+          [report]="usage"
+          [modelFiltered]="modelFiltered()"
+          (clearSource)="clearFilter('source')"
+        />
+      </pk-tab-panel>
+    </pk-tabs>
+  }
+</section>
+
+@if (editingFilters() && active()) {
+  <pk-cloud-dialog
+    [heading]="'cloud.usage.filters.heading' | transloco"
+    [description]="'cloud.usage.filters.help' | transloco"
+    [closeLabel]="'cloud.common.close' | transloco"
+    [problem]="problem() | cloudText"
+    (dismissed)="editingFilters.set(false)"
+  >
+    <form
+      class="usage-filters dialog-fields"
+      [attr.aria-label]="'cloud.usage.filters.heading' | transloco"
+      (submit)="applyFilters($event)"
+    >
+      <label class="field-group"
+        >{{ 'cloud.usage.filters.from' | transloco
+        }}<input class="input input-sm" type="date" name="from" required [value]="filters().from"
+      /></label>
+      <label class="field-group"
+        >{{ 'cloud.usage.filters.to' | transloco
+        }}<input class="input input-sm" type="date" name="to" required [value]="filters().to"
+      /></label>
+      <label class="field-group"
+        >{{ 'cloud.usage.filters.source' | transloco }}
+        <select
+          class="select select-sm"
+          name="source"
+          [attr.aria-label]="'cloud.usage.filters.sourceLabel' | transloco"
+        >
+          <option value="" [selected]="!filters().source">{{ 'cloud.usage.filters.allSources' | transloco }}</option>
+          <option value="interactive" [selected]="filters().source === 'interactive'">
+            {{ 'cloud.usage.source.interactive' | transloco }}
+          </option>
+          <option value="runner" [selected]="filters().source === 'runner'">
+            {{ 'cloud.usage.source.runner' | transloco }}
+          </option>
+        </select>
+      </label>
+      <label class="field-group"
+        >{{ 'cloud.common.project' | transloco }}
+        <select class="select select-sm" name="project" [attr.aria-label]="'cloud.common.project' | transloco">
+          <option value="" [selected]="!filters().project">{{ 'cloud.usage.filters.allProjects' | transloco }}</option>
+          @for (project of options().projects; track project) {
+            <option [value]="project" [selected]="filters().project === project">{{ project }}</option>
+          }
+        </select>
+      </label>
+      <label class="field-group"
+        >{{ 'cloud.usage.filters.provider' | transloco }}
+        <select
+          #providerSelect
+          class="select select-sm"
+          name="provider"
+          (change)="modelSelect.value = ''"
+          [attr.aria-label]="'cloud.usage.filters.provider' | transloco"
+        >
+          <option value="" [selected]="!filters().provider">
+            {{ 'cloud.usage.filters.allProviders' | transloco }}
+          </option>
+          @for (provider of options().providers; track provider) {
+            <option [value]="provider" [selected]="filters().provider === provider">
+              {{ provider }}
+            </option>
+          }
+        </select>
+      </label>
+      <label class="field-group"
+        >{{ 'cloud.common.model' | transloco }}
+        <select
+          #modelSelect
+          class="select select-sm"
+          name="model"
+          (change)="providerSelect.value = modelSelect.value.split('|')[0] || providerSelect.value"
+          [attr.aria-label]="'cloud.common.model' | transloco"
+        >
+          <option value="" [selected]="!selectedModel()">{{ 'cloud.usage.filters.allModels' | transloco }}</option>
+          @for (option of options().models; track modelKey(option)) {
+            <option [value]="modelKey(option)" [selected]="selectedModel() === modelKey(option)">
+              {{ option.provider }} / {{ option.model }}
+            </option>
+          }
+        </select>
+      </label>
+      <div class="dialog-actions">
+        <button class="btn" type="button" (click)="editingFilters.set(false)">
+          {{ 'cloud.common.cancel' | transloco }}
+        </button>
+        <button class="btn btn-primary" type="submit">{{ 'cloud.usage.filters.apply' | transloco }}</button>
+      </div>
+    </form>
+  </pk-cloud-dialog>
+}

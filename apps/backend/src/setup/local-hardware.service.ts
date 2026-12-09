@@ -52,6 +52,13 @@ export function localCommand(command: string, args: string[], timeout: number): 
   );
 }
 
+export interface LocalEngine {
+  llamaSwap: boolean;
+  llamaServer: boolean;
+  platform: string;
+  installable: boolean;
+}
+
 /** Read-only machine facts and a bounded scan of explicitly selected/common model folders. */
 @Injectable()
 export class LocalHardwareService {
@@ -67,6 +74,22 @@ export class LocalHardwareService {
     return Number(info.bavail) * Number(info.bsize);
   }
 
+  static installable(os: string, homebrew: boolean): boolean {
+    return (os === 'darwin' || os === 'linux') && homebrew;
+  }
+
+  async engine(): Promise<LocalEngine> {
+    const [llamaSwap, llamaServer, homebrew] = await Promise.all(
+      ['llama-swap', 'llama-server', 'brew'].map(async (name) => !!(await localExecutable(name))),
+    );
+    return {
+      llamaSwap,
+      llamaServer,
+      platform: platform(),
+      installable: LocalHardwareService.installable(platform(), homebrew),
+    };
+  }
+
   async detect(directory?: string, extraProbes: ReturnType<typeof defaultProbes> = []): Promise<LocalHardware> {
     const [tools, models, servers, diskFreeBytes, acceleration] = await Promise.all([
       Promise.all((['llama-server', 'llama-swap', 'brew'] as const).map((id) => this.tool(id))),
@@ -80,8 +103,10 @@ export class LocalHardwareService {
       platform() === 'linux' && !!(await localExecutable('apt-get')),
       tools.some((tool) => tool.id === 'brew' && !!tool.path),
     );
-    const supported =
-      (platform() === 'darwin' || platform() === 'linux') && tools.some((tool) => tool.id === 'brew' && tool.path);
+    const supported = LocalHardwareService.installable(
+      platform(),
+      tools.some((tool) => tool.id === 'brew' && !!tool.path),
+    );
     return {
       platform: platform(),
       arch: arch(),

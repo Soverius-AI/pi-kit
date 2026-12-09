@@ -1,5 +1,6 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import {
+  cloudWorkbenchHost,
   configureWorkbench,
   createBackendConnection,
   readWorkbenchFragment,
@@ -28,7 +29,9 @@ function currentSelection(): WorkbenchSelection | undefined {
 async function start(): Promise<void> {
   const entry = createBackendConnection();
   const [entryUrl, token] = await Promise.all([entry.url(), entry.token().catch(() => ''), prepareUiStorage()]);
-  const selection = readWorkbenchFragment(location.hash) ?? currentSelection();
+  const cloud = !!cloudWorkbenchHost();
+  const requestedThread = new URLSearchParams(location.search).get('thread');
+  const saved = readWorkbenchFragment(location.hash) ?? currentSelection();
   let entryId = readStorage('pi-kit.entryInstance', 'controller') ?? undefined;
   try {
     const response = await fetch(entryUrl + '/api/instance', {
@@ -43,7 +46,14 @@ async function start(): Promise<void> {
   } catch {
     /* The last known entry identity decides until the backend answers again. */
   }
-  const remoteOwner = selection && selection.instanceId !== entryId ? selection.instanceId : undefined;
+  const selection = cloud
+    ? entryId && requestedThread && /^[A-Za-z0-9_-]{1,128}$/.test(requestedThread)
+      ? { instanceId: entryId, threadId: requestedThread }
+      : saved?.instanceId === entryId
+        ? saved
+        : undefined
+    : saved;
+  const remoteOwner = !cloud && selection && selection.instanceId !== entryId ? selection.instanceId : undefined;
   configureWorkbench({ entryId, ownerId: selection?.instanceId ?? entryId, remote: !!remoteOwner, selection });
   window.addEventListener('hashchange', () => {
     const next = readWorkbenchFragment(location.hash),
@@ -57,7 +67,7 @@ async function start(): Promise<void> {
     )
       location.reload();
   });
-  if (remoteOwner) await prepareUiStorage(remoteOwner);
+  if (remoteOwner || (cloud && entryId)) await prepareUiStorage(remoteOwner ?? entryId);
   const backend = remoteOwner ? scopedBackendConnection(entry, remoteOwner) : entry;
   const url = await backend.url();
   await bootstrapApplication(App, buildAppConfig({ url, token }, backend, undefined, entry));

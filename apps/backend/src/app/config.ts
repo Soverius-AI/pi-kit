@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { agentDirOf } from '../pi/pi-resolution';
 
 export const DEFAULT_SHUTDOWN_POLICY = { parentPollMs: 1000, graceMs: 15_000 } as const;
 
@@ -37,6 +38,12 @@ export interface BackendConfig {
   defaultCwd: string;
   /** Folder for the SQLite database (`PI_KIT_DATA_DIR`, Electron passes its userData path). */
   dataDir: string;
+  workspaceRoot?: string;
+  managedHost?: { origin?: string; id?: string; key?: string };
+  cloudWorkspace?: { projects: string[]; gitOrigin?: string };
+  runnerWorkspace?: string;
+  searchPath?: string;
+  agentDir?: string;
   shutdown?: { parentPid?: number; parentPollMs: number; graceMs: number };
   skills?: Partial<SkillsConfig>;
   localRuntime?: {
@@ -83,6 +90,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig 
     dev: env['NODE_ENV'] === 'development',
     defaultCwd,
     dataDir,
+    workspaceRoot: env['PI_KIT_WORKSPACE_ROOT'] || undefined,
+    managedHost:
+      env['PI_KIT_MANAGED_REMOTE'] === '1'
+        ? {
+            origin: env['PI_KIT_REMOTE_URL'],
+            id: env['PI_KIT_REMOTE_HOST_ID'],
+            key: env['PI_KIT_REMOTE_CONNECTOR_KEY'],
+          }
+        : undefined,
+    cloudWorkspace:
+      env['PI_KIT_WORKSPACE'] === '1'
+        ? {
+            projects: (env['PI_KIT_WORKSPACE_PROJECTS'] ?? '').split(',').map((name) => name.trim()),
+            gitOrigin: env['PI_KIT_WORKSPACE_GITHUB_ORIGIN'],
+          }
+        : undefined,
+    runnerWorkspace: env['PI_KIT_RUNNER_WORKSPACE'] || undefined,
+    searchPath: env['PATH'],
+    agentDir: agentDirOf(env),
     shutdown,
   };
 }

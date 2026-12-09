@@ -1,0 +1,277 @@
+require 'fileutils'
+require 'json'
+require 'shellwords'
+
+APP_DIR = File.expand_path('..', __dir__)
+WORKSPACE_DIR = File.expand_path('../..', APP_DIR)
+OUTPUT_DIR = File.join(WORKSPACE_DIR, 'dist', 'mobile-fastlane')
+XCODE_PROJECT = File.join(APP_DIR, 'ios', 'App', 'App.xcodeproj')
+APP_IDENTIFIER = 'ai.soverius.pikit.remote'
+ANDROID_DIR = File.join(APP_DIR, 'android')
+
+private_lane :prepare_capacitor do |options|
+  Dir.chdir(WORKSPACE_DIR) do
+    sh('pnpm', 'exec', 'nx', 'run', 'remote-client:build:production')
+  end
+
+  Dir.chdir(APP_DIR) do
+    sh('node', '../../node_modules/@capacitor/cli/bin/capacitor', 'sync', options.fetch(:platform))
+  end
+end
+
+def build_number(value, name)
+  number = Integer((value || 1).to_s, 10, exception: false)
+  UI.user_error!("#{name} must be a positive integer") unless number&.positive?
+  number
+end
+
+def store_version(value)
+  return nil if value.to_s.empty?
+
+  UI.user_error!('app_version must look like 1.2 or 1.2.3') unless value.to_s.match?(/\A\d+\.\d+(\.\d+)?\z/)
+  value.to_s
+end
+
+def required_env(name)
+  value = ENV[name]
+  UI.user_error!("Set #{name} in the release environment") if value.to_s.strip.empty?
+  value
+end
+
+def required_file(name)
+  path = File.expand_path(required_env(name))
+  UI.user_error!("#{name} must point to a readable file") unless File.file?(path) && File.readable?(path)
+  path
+end
+
+def ios_build_options(output_dir, destination)
+  {
+    project: XCODE_PROJECT,
+    scheme: 'App',
+    configuration: 'Release',
+    destination: destination,
+    derived_data_path: File.join(OUTPUT_DIR, 'ios', 'derived-data'),
+    buildlog_path: File.join(output_dir, 'logs'),
+    output_directory: output_dir,
+    skip_profile_detection: true
+  }
+end
+
+def android_build_options(version_code, version_name)
+  properties = { 'piKitVersionCode' => version_code }
+  properties['piKitVersionName'] = version_name if version_name
+  java_home = ENV['JAVA_HOME']
+  unless java_home.to_s.empty?
+    properties['org.gradle.java.installations.auto-detect'] = false
+    properties['org.gradle.java.installations.paths'] = java_home
+  end
+
+  { project_dir: ANDROID_DIR, properties: properties }
+end
+
+def copy_android_artifact(artifact_path, filename)
+  source = File.join(ANDROID_DIR, 'app', 'build', 'outputs', artifact_path)
+  UI.user_error!("Gradle did not produce #{source}") unless File.file?(source)
+
+  directory = File.join(OUTPUT_DIR, 'android')
+  FileUtils.mkdir_p(directory)
+  destination = File.join(directory, filename)
+  FileUtils.cp(source, destination)
+  UI.success(destination)
+  destination
+end
+
+platform :ios do
+  desc 'Build an unsigned iPhone archive'
+  lane :build do |options|
+    number = build_number(options[:build_number], 'build_number')
+    prepare_capacitor(platform: 'ios')
+    output_dir = File.join(OUTPUT_DIR, 'ios')
+
+    build_app(
+      **ios_build_options(output_dir, 'generic/platform=iOS'),
+      archive_path: File.join(output_dir, 'pi-kit-remote.xcarchive'),
+      skip_codesigning: true,
+      skip_package_ipa: true,
+      xcargs: "CURRENT_PROJECT_VERSION=#{number}"
+    )
+  end
+
+  desc 'Build the app for the iOS Simulator'
+  lane :simulator do
+    prepare_capacitor(platform: 'ios')
+    output_dir = File.join(OUTPUT_DIR, 'ios')
+
+    build_app(
+      **ios_build_options(output_dir, 'generic/platform=iOS Simulator'),
+      codesigning_identity: '-',
+      skip_archive: true
+    )
+    UI.success(File.join(output_dir, 'derived-data', 'Build', 'Products', 'Release-iphonesimulator', 'App.app'))
+  end
+
+  desc 'Build and export a signed IPA for App Store Connect'
+  lane :release do |options|
+    number = build_number(options[:build_number], 'build_number')
+    team_id = ENV.fetch('PI_KIT_IOS_TEAM_ID', '')
+    UI.user_error!('Set PI_KIT_IOS_TEAM_ID to the Apple Developer team ID') unless team_id.match?(/\A[A-Z0-9]{10}\z/)
+
+    build_settings = ["CURRENT_PROJECT_VERSION=#{number}", "DEVELOPMENT_TEAM=#{team_id}"]
+    version = store_version(options[:app_version])
+    build_settings << "MARKETING_VERSION=#{version}" if version
+    keychain = ENV.fetch('PI_KIT_IOS_KEYCHAIN', '')
+    export_options = {}
+    export_options[:testFlightInternalTestingOnly] = true if options[:internal_testing_only]
+
+    unless keychain.empty?
+      profile = ENV.fetch('PI_KIT_IOS_PROFILE_NAME', '')
+      certificate = ENV.fetch('PI_KIT_IOS_SIGNING_CERT_SHA1', '')
+      password = ENV.fetch('PI_KIT_IOS_KEYCHAIN_PASSWORD', '')
+      unless File.file?(keychain) && !profile.empty? && certificate.match?(/\A[0-9A-Fa-f]{40}\z/) && !password.empty?
+        UI.user_error!('Set the iOS signing keychain, password, provisioning profile name, and certificate fingerprint')
+      end
+
+      build_settings += [
+        'CODE_SIGN_STYLE=Manual',
+        "CODE_SIGN_IDENTITY=#{certificate}",
+        "PROVISIONING_PROFILE_SPECIFIER=#{profile}",
+        "OTHER_CODE_SIGN_FLAGS=--keychain #{Shellwords.escape(keychain)}"
+      ]
+      export_options.merge!(
+        signingStyle: 'manual',
+        signingCertificate: certificate,
+        provisioningProfiles: { APP_IDENTIFIER => profile }
+      )
+    end
+
+    prepare_capacitor(platform: 'ios')
+    output_dir = File.join(OUTPUT_DIR, 'ios', 'release')
+
+    begin
+      unless keychain.empty?
+        unlocked = system('/usr/bin/security', 'unlock-keychain', '-p', password, keychain,
+                          out: File::NULL, err: File::NULL)
+        UI.user_error!('Could not unlock the iOS signing keychain') unless unlocked
+      end
+
+      build_app(
+        **ios_build_options(output_dir, 'generic/platform=iOS'),
+        archive_path: File.join(output_dir, 'pi-kit-remote.xcarchive'),
+        output_name: 'pi-kit-remote.ipa',
+        export_method: 'app-store',
+        export_team_id: team_id,
+        export_options: export_options,
+        xcargs: Shellwords.join(build_settings)
+      )
+    ensure
+      if unlocked && !system('/usr/bin/security', 'lock-keychain', keychain, out: File::NULL, err: File::NULL)
+        UI.important('Could not lock the iOS signing keychain after the build')
+      end
+    end
+  end
+
+  desc 'Build and submit to the internal TestFlight group using an API key'
+  lane :internal do |options|
+    UI.user_error!('Specify build_number for TestFlight') unless options.key?(:build_number)
+    number = build_number(options[:build_number], 'build_number')
+    upload_only = options[:upload_only] == true
+    distribute_only = options[:distribute_only] == true
+    UI.user_error!('Choose either upload_only or distribute_only') if upload_only && distribute_only
+    if distribute_only && options[:app_version].to_s.empty?
+      UI.user_error!('Specify app_version when distributing a previously uploaded build')
+    end
+
+    required_file('PI_KIT_IOS_KEYCHAIN') unless distribute_only
+    api_key = app_store_connect_api_key(
+      key_id: required_env('PI_KIT_ASC_API_KEY_ID'),
+      key_filepath: required_file('PI_KIT_ASC_API_KEY_PATH'),
+      issuer_id: ENV['PI_KIT_ASC_ISSUER_ID'].to_s.empty? ? nil : ENV['PI_KIT_ASC_ISSUER_ID'],
+      in_house: false
+    )
+    upload = {
+      api_key: api_key,
+      app_identifier: APP_IDENTIFIER,
+      app_platform: 'ios',
+      build_number: number.to_s,
+      distribute_only: distribute_only,
+      distribute_external: false,
+      skip_submission: false,
+      submit_beta_review: false,
+      skip_waiting_for_build_processing: upload_only,
+      wait_processing_timeout_duration: 1800
+    }
+
+    unless upload_only
+      encryption = required_env('PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION')
+      unless %w[true false].include?(encryption)
+        UI.user_error!('Set PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION to the approved true or false value')
+      end
+
+      app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+      UI.user_error!('The App Store Connect key cannot access pi-kit Remote') unless app
+      group_name = ENV.fetch('PI_KIT_TESTFLIGHT_GROUP', 'pi-kit Remote Internal')
+      group = app.get_beta_groups.find { |candidate| candidate.is_internal_group && candidate.name == group_name }
+      UI.user_error!("TestFlight internal group #{group_name.inspect} was not found") unless group
+      upload[:groups] = [group.id]
+      upload[:uses_non_exempt_encryption] = encryption == 'true'
+    end
+
+    if distribute_only
+      upload[:app_version] = options[:app_version]
+    else
+      upload[:ipa] = release(build_number: number, internal_testing_only: true, app_version: options[:app_version])
+    end
+    upload_to_testflight(**upload)
+  end
+end
+
+platform :android do
+  desc 'Build an Android App Bundle with the configured upload signing key, if available'
+  lane :build do |options|
+    version_code = build_number(options[:version_code], 'version_code')
+    version_name = store_version(options[:app_version])
+    prepare_capacitor(platform: 'android')
+    gradle(**android_build_options(version_code, version_name), task: ':app:bundleRelease')
+    copy_android_artifact('bundle/release/app-release.aab', 'pi-kit-remote.aab')
+  end
+
+  desc 'Build, sign and submit an Android App Bundle to Google Play internal testing'
+  lane :internal do |options|
+    UI.user_error!('Specify version_code for Google Play') unless options.key?(:version_code)
+    version_code = build_number(options[:version_code], 'version_code')
+    credentials = required_file('PI_KIT_PLAY_UPLOAD_CREDENTIALS')
+    begin
+      identity = JSON.parse(File.read(credentials))
+    rescue JSON::ParserError
+      UI.user_error!('PI_KIT_PLAY_UPLOAD_CREDENTIALS must contain a Google credentials JSON object')
+    end
+    unless identity.is_a?(Hash) && %w[service_account external_account].include?(identity['type'])
+      UI.user_error!('Use a Google service account or Workload Identity Federation credentials file')
+    end
+
+    required_file('PI_KIT_ANDROID_UPLOAD_KEYSTORE')
+    required_env('PI_KIT_ANDROID_UPLOAD_STORE_PASSWORD')
+    required_env('PI_KIT_ANDROID_UPLOAD_KEY_ALIAS')
+    required_env('PI_KIT_ANDROID_UPLOAD_KEY_PASSWORD')
+
+    upload_to_play_store(
+      aab: build(version_code: version_code, app_version: options[:app_version]),
+      json_key: credentials,
+      package_name: APP_IDENTIFIER,
+      track: 'internal',
+      release_status: 'completed',
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc 'Build an installable Android debug APK'
+  lane :apk do |options|
+    version_code = build_number(options[:version_code], 'version_code')
+    prepare_capacitor(platform: 'android')
+    gradle(**android_build_options(version_code, nil), task: ':app:assembleDebug')
+    copy_android_artifact('apk/debug/app-debug.apk', 'pi-kit-remote-debug.apk')
+  end
+end

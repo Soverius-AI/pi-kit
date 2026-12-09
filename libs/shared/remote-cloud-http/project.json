@@ -1,0 +1,22 @@
+{
+  "name": "shared-remote-cloud-http",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/remote-cloud-http/src",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:api", "layer:transport"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/shared/remote-cloud-http/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/shared/remote-cloud-http/src/**/*.spec.ts"]
+      }
+    }
+  }
+}

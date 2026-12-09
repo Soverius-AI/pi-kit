@@ -1,0 +1,212 @@
+<div class="usage-section">
+  @if (report().runners; as runners) {
+    @if (runners.truncated) {
+      <pk-notice tone="warning" [text]="'cloud.usage.runners.truncated' | transloco" />
+    }
+    <section class="usage-kpis" [attr.aria-label]="'cloud.usage.runners.reliability' | transloco">
+      <div class="usage-kpi panel">
+        <h3>{{ 'cloud.usage.runners.successRate' | transloco }}</h3>
+        <p class="usage-kpi-value">{{ format.successRate(runners.byState) }}</p>
+        <p class="usage-kpi-note">
+          {{
+            'cloud.usage.runners.successNote'
+              | transloco
+                : {
+                    succeeded: format.count(runners.byState.succeeded),
+                    failed: format.count(runners.byState.failed),
+                    jobs: format.count(runners.jobs),
+                  }
+          }}
+        </p>
+      </div>
+      <div class="usage-kpi panel">
+        <h3>{{ 'cloud.usage.runners.approved' | transloco }}</h3>
+        <p class="usage-kpi-value">{{ format.count(runners.outcomes.approved) }}</p>
+        <p class="usage-kpi-note">
+          {{
+            'cloud.usage.runners.pullRequestsNote'
+              | transloco: { count: format.count(runners.outcomes.pullRequestsOpened) }
+          }}
+        </p>
+      </div>
+      <div class="usage-kpi panel">
+        <h3>{{ 'cloud.usage.runners.costPerApproved' | transloco }}</h3>
+        @if (runners.approved.jobs === 0) {
+          <p class="usage-kpi-value">—</p>
+          <p class="usage-kpi-note">{{ 'cloud.usage.runners.noApproved' | transloco }}</p>
+        } @else if (runners.approved.numeratorComplete) {
+          <p class="usage-kpi-value">{{ format.costBound(runners.approved.perApprovedJobUsd ?? 0, false) }}</p>
+          <p class="usage-kpi-note">
+            {{
+              'cloud.usage.runners.approvedComplete'
+                | transloco
+                  : { jobs: format.count(runners.approved.jobs), attempts: format.count(runners.approved.attempts) }
+            }}
+          </p>
+        } @else {
+          <p class="usage-kpi-value">
+            {{
+              runners.approved.perApprovedJobUsd !== null
+                ? format.costBound(runners.approved.perApprovedJobUsd, true)
+                : ('cloud.common.unknown' | transloco)
+            }}
+          </p>
+          <p class="usage-kpi-note">
+            {{
+              'cloud.usage.runners.approvedIncomplete'
+                | transloco
+                  : {
+                      missing: format.count(runners.approved.missingAttempts),
+                      attempts: format.count(runners.approved.attempts),
+                      lines: format.count(runners.approved.unknownCostLines),
+                    }
+            }}
+          </p>
+        }
+      </div>
+      <div class="usage-kpi panel">
+        <h3>{{ 'cloud.usage.runners.timeToApproval' | transloco }}</h3>
+        <p class="usage-kpi-value">{{ format.duration(runners.timing.review.medianMs) }}</p>
+        <p class="usage-kpi-note">
+          {{
+            'cloud.usage.runners.approvalTiming'
+              | transloco
+                : {
+                    p90: format.duration(runners.timing.review.p90Ms),
+                    samples: format.count(runners.timing.review.samples),
+                  }
+          }}
+        </p>
+      </div>
+    </section>
+
+    <section class="panel usage-card" [attr.aria-label]="'cloud.usage.runners.throughput.label' | transloco">
+      <h3><pk-icon name="env-runner" /> {{ 'cloud.usage.runners.throughput.heading' | transloco }}</h3>
+      <dl class="usage-facts">
+        <div>
+          <dt>{{ 'cloud.usage.runners.jobs' | transloco }}</dt>
+          <dd>{{ format.count(runners.jobs) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'cloud.usage.runners.attempts' | transloco }}</dt>
+          <dd>{{ format.count(runners.attempts) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'cloud.usage.runners.retried' | transloco }}</dt>
+          <dd>{{ format.count(runners.retriedJobs) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'cloud.usage.runners.queueWait' | transloco }}</dt>
+          <dd>
+            {{ format.duration(runners.timing.queue.medianMs) }} / {{ format.duration(runners.timing.queue.p90Ms) }}
+          </dd>
+        </div>
+        <div>
+          <dt>{{ 'cloud.usage.runners.runTime' | transloco }}</dt>
+          <dd>{{ format.duration(runners.timing.run.medianMs) }} / {{ format.duration(runners.timing.run.p90Ms) }}</dd>
+        </div>
+      </dl>
+      @if (runners.legacyAttempts > 0) {
+        <p class="usage-note">
+          {{ 'cloud.usage.runners.legacy' | transloco: { count: format.count(runners.legacyAttempts) } }}
+        </p>
+      }
+    </section>
+
+    <div class="usage-grid">
+      <section class="panel usage-card" aria-labelledby="usage-stops">
+        <h3 id="usage-stops">{{ 'cloud.usage.runners.stops' | transloco }}</h3>
+        <ol class="usage-rank">
+          @for (stop of runners.stops; track stop.category) {
+            <li>
+              <span class="usage-rank-label">{{ format.stopLabel(stop.category) }}</span>
+              <span class="usage-rank-value">{{ format.count(stop.attempts) }}</span>
+              <span class="usage-share" aria-hidden="true" [attr.data-stop]="stop.category"
+                ><span [style.width.%]="format.share(stop.attempts, runners.attempts)"></span
+              ></span>
+            </li>
+          } @empty {
+            <li>{{ 'cloud.usage.runners.noAttempts' | transloco }}</li>
+          }
+        </ol>
+      </section>
+
+      <section class="panel usage-card" aria-labelledby="usage-outcomes">
+        <h3 id="usage-outcomes">{{ 'cloud.usage.runners.outcomes.heading' | transloco }}</h3>
+        <dl class="usage-facts">
+          <div>
+            <dt>{{ 'cloud.usage.runners.outcomes.diffPassed' | transloco }}</dt>
+            <dd>{{ format.count(runners.outcomes.diffValidationPassed) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'cloud.usage.runners.outcomes.diffFailed' | transloco }}</dt>
+            <dd>{{ format.count(runners.outcomes.diffValidationFailed) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'cloud.usage.runners.approved' | transloco }}</dt>
+            <dd>{{ format.count(runners.outcomes.approved) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'cloud.usage.runners.outcomes.pullRequests' | transloco }}</dt>
+            <dd>{{ format.count(runners.outcomes.pullRequestsOpened) }}</dd>
+          </div>
+          <div class="usage-unavailable">
+            <dt>{{ 'cloud.usage.runners.outcomes.tests' | transloco }}</dt>
+            <dd>{{ 'cloud.usage.runners.outcomes.notReported' | transloco }}</dd>
+          </div>
+          <div class="usage-unavailable">
+            <dt>{{ 'cloud.usage.runners.outcomes.merged' | transloco }}</dt>
+            <dd>{{ 'cloud.usage.runners.outcomes.notTracked' | transloco }}</dd>
+          </div>
+        </dl>
+        <p class="usage-note">
+          {{ 'cloud.usage.runners.outcomes.noteBefore' | transloco }} <code>git diff --check</code
+          >{{ 'cloud.usage.runners.outcomes.noteAfter' | transloco }}
+        </p>
+      </section>
+    </div>
+
+    <section class="panel usage-card" [attr.aria-label]="'cloud.usage.runners.unapproved.heading' | transloco">
+      <h3>{{ 'cloud.usage.runners.unapproved.heading' | transloco }}</h3>
+      <div class="usage-table-wrap">
+        <table class="table table-sm">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'cloud.usage.runners.jobs' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.runners.unapproved.count' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.runners.unapproved.spend' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.runners.unapproved.unmeasured' | transloco }}</th>
+              <th scope="col">{{ 'cloud.usage.runners.unapproved.unpriced' | transloco }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">{{ 'cloud.usage.runners.unapproved.failed' | transloco }}</th>
+              <td>{{ format.count(runners.failedOrCancelled.jobs) }}</td>
+              <td>{{ format.spendLabel(runners.failedOrCancelled) }}</td>
+              <td>{{ format.count(runners.failedOrCancelled.missingAttempts) }}</td>
+              <td>{{ format.count(runners.failedOrCancelled.unknownCostLines) }}</td>
+            </tr>
+            <tr>
+              <th scope="row">{{ 'cloud.usage.runners.unapproved.awaiting' | transloco }}</th>
+              <td>{{ format.count(runners.awaitingApproval.jobs) }}</td>
+              <td>{{ format.spendLabel(runners.awaitingApproval) }}</td>
+              <td>{{ format.count(runners.awaitingApproval.missingAttempts) }}</td>
+              <td>{{ format.count(runners.awaitingApproval.unknownCostLines) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else {
+    <pk-empty-state
+      icon="env-runner"
+      [heading]="'cloud.usage.runners.emptyHeading' | transloco"
+      [text]="'cloud.usage.runners.emptyText' | transloco"
+    >
+      <button actions type="button" class="btn btn-sm btn-outline" (click)="clearSource.emit()">
+        {{ 'cloud.usage.runners.include' | transloco }}
+      </button>
+    </pk-empty-state>
+  }
+</div>

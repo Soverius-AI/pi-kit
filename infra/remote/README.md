@@ -1,0 +1,302 @@
+# pi-kit remote add-on
+
+With Keycloak and a team database configured, the relay serves a browser workspace for all the remotes a user can access. Fleet shows connection status across teams and opens waiting threads directly. The Sessions pane uses the desktop search and session rows and groups sessions by the project names reported by the selected host. An owner or operator can send prompts, stop runs and answer approval dialogs on a host that has enabled remote commands.
+
+The add-on stays opt-in. The desktop and direct remote paths start as before. The separate connector uses the existing backend token on loopback and connects to the relay over WSS. The browser connects to the relay over HTTPS. Both network connections validate TLS. Personal pairing works independently of teams and defaults to viewing only.
+
+## Verify locally
+
+From the repository root, with Node 24, pnpm, OpenSSL and Docker Compose available, run:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm exec nx run remote-api:verify-local
+```
+
+The target builds the Cloud image from [Dockerfile](Dockerfile) and runs the relay and the migration job from it, beside Keycloak in production mode, its database and a separate team database in Docker. Keycloak and PostgreSQL run the image digests pinned in [compose.coolify.yaml](compose.coolify.yaml). Set `PI_KIT_CLOUD_IMAGE` to verify an image you have already built. A local scratch pi-kit backend uses a deterministic model fixture. The suite applies the Drizzle migrations to an empty team database and verifies TLS, runtime permissions, and relay ownership. It also covers Keycloak admission, personal pairing, cross-team denial, key rotation, policy enforcement, command audit, session activity and transfer, owner handover and operator recovery, direct access with the relay stopped, the mobile Keycloak handoff and team isolation, and browser sessions and sign-out across a graceful stop and a killed relay. The stack and scratch data are removed at the end.
+
+Run `pnpm exec nx run remote-api:verify-workbench` to check the hosted workbench on the same stack: the desktop workbench opened through Cloud, an image attachment, workspace-scoped access, opt-in session recording and the one-time native workbench handoff. The `cloud` workflow runs both targets on pull requests that change Cloud code.
+
+The mobile fixtures scan the invitation QR code through a simulated camera, sign in through Keycloak, and verify that **Sessions** opens with the invited team selected. The Docker suite also verifies that mobile session renewal survives a relay restart.
+
+## Use pi-kit on mobile
+
+Open **pi-kit Remote** and choose **Open pi-kit host** to use an existing computer over the private phone gateway.
+Paste the pairing link from **Settings → Remote access** and have the computer owner approve the device. The app
+reopens that computer's pi-kit workbench in an in-app view. **Sign in to pi-kit Cloud** connects team workspaces
+through their enrolled Cloud connectors.
+
+Cloud workspaces running the current connector can open the same pi-kit workbench. The relay checks team
+membership for reads, role and host control for writes, and supplies the effective team policy for each agent
+run. The browser and app receive session data over the relay without receiving the backend credential or team
+provider keys.
+
+Team owners can enable recording in **Team settings → Policy → Session history**. Managed hosts then send
+redacted pi-kit transcript snapshots for analysis, even without an open viewer. Saved messages are encrypted
+with the team keyring. Team members can download JSON from Session history. Stopping recording halts uploads
+and preserves saved history. An archive marks its snapshot as truncated when a conversation exceeds the
+recording limit.
+
+## Open pi-kit Cloud from desktop or mobile
+
+- On desktop, open **Settings → Remote access → pi-kit Cloud**. Enter your organization’s HTTPS Cloud URL and select **Open pi-kit Cloud**. Sign in with Keycloak in the Cloud window. Fleet lists your teams’ remotes and their connection status.
+- On Android or iOS, open **pi-kit Remote** and paste the invitation link into **Invitation link or Cloud URL**. If the invitation is open on another screen, select **Show invitation QR code** there and **Scan invitation QR code** in the app. The app scans the code on the device and fills in the Cloud address. You can also enter the Cloud URL directly.
+- Select **Sign in with your work account** and use the invited email address. After sign-in, accept the invitation to open the team's **Sessions** or see how to get started if the team has no computers yet. **Pair with a host** is available on the welcome screen for accountless access.
+
+Both apps remember the Cloud address. Mobile stores the signed-in session in Keychain on iOS and in encrypted, Keystore-backed storage on Android. The Cloud and identity provider certificates must be trusted by the device. Mobile sign-in uses the same Keycloak client and callback as browser sign-in and requires a Cloud relay that supports the mobile handoff.
+
+On a Cloud deployment with registration enabled, choose **Create an account** on the welcome screen or on the invitation screen. Keycloak verifies the email address before Cloud opens the workspace. On **Set up your workspace**, choose **Create team** to add your first computer, or **Use invitation link** to review and join an existing team. If you started from an invitation, verify your email in the sign-up tab to continue directly to the invitation. You can also reopen the original invite or paste it into Cloud after signing in.
+
+A mobile work session starts with a 30-minute lease. While the app is active, it can renew the lease for up to eight hours from sign-in. If the lease expires while a session draft is open, the app can recover the draft in memory after you sign back in to the same Cloud with the same account.
+
+## Manage account security
+
+On the Cloud website, open **Account security** in the sidebar. Under **Signing in**, set up a passkey on your device or scan the authenticator app QR code and enter the six-digit code. A configured authenticator app is required on subsequent password sign-ins.
+
+Existing Keycloak realms can enable passkeys in **Authentication → Policies → WebAuthn Passwordless Policy**. Use the Cloud hostname as the relying party ID, require user verification and discoverable credentials, and enable the **Webauthn Register Passwordless** action. Keep **Configure OTP** available and the **OTP Form** enabled in the browser's conditional second-factor flow. These settings let each user enroll from their account.
+
+For Google sign-in, create a Google OAuth **Web application** client with the redirect URI `https://<cloud-host>/identity/realms/pi-kit/broker/google/endpoint`. Add it as the Keycloak **Google** identity provider with alias `google`. Keep the default **first broker login** flow so existing accounts require explicit linking and verification before reuse. Store the client secret in the Keycloak vault. Leave **Trust email** off so Cloud keeps its verified-email requirement, and use a post-login flow that challenges users who already enrolled an authenticator app.
+
+## Build the Capacitor app locally
+
+- Android (JDK 21 and Android SDK 36) — `pnpm exec nx run remote-client:cap-build-android` produces `apps/remote-client/android/app/build/outputs/apk/debug/app-debug.apk`. Install the debug APK on a test device or emulator with `adb install -r`.
+- iOS 17 or later (macOS and Xcode) — `pnpm exec nx run remote-client:cap-build-ios` produces `dist/apps/remote-client-ios/Build/Products/Debug-iphonesimulator/App.app`. To sign and run on an iPhone, open `apps/remote-client/ios/App/App.xcodeproj` in Xcode and select a signing team.
+
+Each target builds and copies the shared Angular client and syncs the Capacitor plugins for its platform. Use `pnpm exec nx run remote-client:cap-sync` to sync both projects before building in Android Studio or Xcode.
+
+### Build with Fastlane
+
+Install the workspace's pnpm dependencies and use Ruby 3.3 or later with Bundler. iOS builds require macOS and Xcode. For Android, set `JAVA_HOME` to your JDK 21 installation and `ANDROID_HOME` to your Android SDK 36 installation.
+
+Run the lanes from `apps/remote-client`.
+
+```sh
+bundle install
+bundle exec fastlane ios build build_number:1
+bundle exec fastlane ios simulator
+bundle exec fastlane android build version_code:1
+bundle exec fastlane android apk
+```
+
+Each lane builds the Angular client and syncs Capacitor for its platform. The iOS `build` lane produces an unsigned device archive. The Android `build` lane produces an AAB, and `apk` produces an installable debug APK. Find the artifacts under `dist/mobile-fastlane` at the workspace root.
+
+### Prepare a beta build
+
+- **Apple TestFlight** — Set `PI_KIT_IOS_TEAM_ID` to the Apple Developer team authorized for `ai.soverius.pikit.remote`. With the distribution certificate and provisioning profile available to Xcode, run `bundle exec fastlane ios release build_number:2` from `apps/remote-client`. Use an unused build number for each upload. The profile needs the Push Notifications entitlement. The lane exports `dist/mobile-fastlane/ios/release/pi-kit-remote.ipa` for upload to App Store Connect.
+- **Google Play internal testing** — Supply `PI_KIT_ANDROID_UPLOAD_KEYSTORE` as an absolute path, along with `PI_KIT_ANDROID_UPLOAD_STORE_PASSWORD`, `PI_KIT_ANDROID_UPLOAD_KEY_ALIAS`, and `PI_KIT_ANDROID_UPLOAD_KEY_PASSWORD`, from the release secret store. Run `bundle exec fastlane android build version_code:2` with an unused version code. The lane signs `dist/mobile-fastlane/android/pi-kit-remote.aab` when the signing credentials are present. Keep the upload keystore outside the checkout.
+
+For Android builds that use push notifications, provide the Firebase app configuration at `apps/remote-client/android/app/google-services.json` before running Fastlane.
+
+For platform-sized team screenshots with seeded test data, set `PI_KIT_STORE_CAPTURE_DIR` to an absolute output directory and run `node infra/remote/verify-local.mjs --phone-web` after building the remote client, relay and renderer. The mobile fixture writes separate App Store and Google Play phone screenshots.
+
+## Deploy a local build with Coolify
+
+Build the relay and browser client from the checkout, then package their outputs for the deployment server's CPU architecture.
+
+```sh
+pnpm exec nx run-many -t build -p remote-api remote-client renderer backend remote-connector
+node infra/workspace/package-install.mjs
+docker build --platform linux/amd64 --provenance=false -f infra/remote/Dockerfile -t pi-kit-cloud:beta dist/apps
+docker image save pi-kit-cloud:beta | gzip -c | ssh your-coolify-server 'docker image load'
+```
+
+Run [init-coolify.py](init-coolify.py) as root on the deployment server, next to the three files it reads. Pass your public hostname with `--domain`. It provisions certificates and credentials under `/data/pi-kit-cloud`, installs the database role setup from [database-roles.sql](database-roles.sql) and [pg_hba.conf](pg_hba.conf), and prepares a Keycloak realm import with verified email and group claims. Rerunning the script keeps existing credentials and certificates. Use the same hostname and host directory in the script and in Coolify.
+
+```sh
+tar -C infra/remote -c init-coolify.py database-roles.sql pg_hba.conf traefik.coolify.yaml |
+  ssh your-coolify-server 'dir=$(mktemp -d) && tar -x -C "$dir" && python3 "$dir/init-coolify.py" --domain cloud.example.com; rm -rf "$dir"'
+```
+
+Build the Keycloak themes with `node infra/remote/build-keycloak-theme.mjs` and copy the `pi-kit-cloud` directory from `dist/apps/remote-identity/themes` to `/data/pi-kit-cloud/keycloak/themes` on the deployment server. The Compose service mounts the theme directory read-only. For an existing realm, set both **Login theme** and **Account theme** to **pi-kit-cloud** under **Realm settings → Themes** over private administration access.
+
+In Coolify, use a **Docker Compose Empty** service with [compose.coolify.yaml](compose.coolify.yaml). Set `PI_KIT_CLOUD_IMAGE` to the image loaded on the server, `PI_KIT_CLOUD_DOMAIN` to the public hostname, and `PI_KIT_REMOTE_TRUSTED_PROXIES` to Traefik's address on the shared network. All three are required. The stack starts two PostgreSQL services with independent named volumes, runs the Cloud migration once, and starts Keycloak and the relay. Each app uses its own database role, and migrations use a separate login. Keep `/data/pi-kit-cloud` alongside the database volumes when moving or restoring this deployment, since it holds the team keyring and identity client secret.
+
+Copy the CA certificate from `/data/pi-kit-cloud/pki/ca.pem` to `/data/coolify/proxy/pi-kit-cloud-ca.pem`. `init-coolify.py` renders [traefik.coolify.yaml](traefik.coolify.yaml) for your hostname to `/data/pi-kit-cloud/proxy/pi-kit-cloud.yaml`. Add that file's contents under **Servers → Proxy → Dynamic Configurations**. Traefik obtains the public certificate and verifies the upstream certificates of both services. The public route exposes the pi-kit realm and its sign-in assets. Use private server access for Keycloak administration.
+
+Store the SMTP URL in a relay secret file and set `PI_KIT_REMOTE_SMTP_URL_FILE` to its path inside the container, such as `/run/pi-kit/secrets/smtp-url`. Set `PI_KIT_REMOTE_MAIL_FROM` to the sender approved by the mail provider. Configure SMTP in the Keycloak realm too if Keycloak should send email verification and password messages.
+
+### Enable self-service registration
+
+1. Configure and test SMTP under **Realm settings → Email** in Keycloak. This sends email verification. Configure the relay’s SMTP settings too so team owners can send invitations.
+2. Under **Realm settings → Login**, enable **User registration**, **Email as username**, and **Verify email**. Keep duplicate email addresses disabled.
+3. Configure the realm’s default groups to include **Cloud members** and **Cloud team creators** so new accounts can create their own team. Joining an existing team still requires an invitation. On a fresh host, `init-coolify.py --enable-registration` sets these realm defaults in the import file. Change the settings in Keycloak directly for an existing realm.
+4. Set `PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED=1` on the relay and redeploy it. This exposes **Create an account** on the Cloud welcome screen. Complete a sign-up with a new email address and verify that it reaches **Set up your workspace**.
+
+Check `/readyz`, the realm discovery endpoint under `/identity/realms/pi-kit/.well-known/openid-configuration`, and the invitation flow before testing on a physical device.
+
+### Renew the internal certificates
+
+`init-coolify.py` prints when each internal certificate and the deployment CA expire. The certificates of the relay, Keycloak and both databases are valid for 825 days, the CA for ten years. Before a certificate expires, rerun the script with `--renew` and the same `--domain`:
+
+```sh
+tar -C infra/remote -c init-coolify.py database-roles.sql pg_hba.conf traefik.coolify.yaml |
+  ssh your-coolify-server 'dir=$(mktemp -d) && tar -x -C "$dir" && python3 "$dir/init-coolify.py" --domain cloud.example.com --renew; rm -rf "$dir"'
+```
+
+It reissues the four certificates from the existing CA with their existing private keys and changes nothing else: passwords, the team keyring, the realm import and the proxy configuration stay as they are. Restart the stack in Coolify afterwards so the relay, Keycloak and both databases load the new certificates. Traefik trusts the CA, which does not change, so its configuration needs no update.
+
+## Mobile App lock
+
+Open **App lock** from the welcome screen or **Account and workspace**. Turn it on and confirm with Face ID,
+Touch ID, or your Android device biometrics. After you leave pi-kit or reopen it, tap **Unlock**. If biometrics
+are unavailable at unlock time, use your device PIN or passcode. App lock also covers the workbench when you
+pair directly with a computer.
+
+App lock protects the app on that device. Signing in to Cloud still uses your organization's normal sign-in.
+Android 12 and earlier protect the app window from screenshots while App lock is on so the app stays private in Recents.
+
+## Mobile session notifications
+
+In the mobile app, open **Account and workspace → Notifications → Enable alerts** and allow notifications
+when the device asks. Alerts open the waiting session, where the normal chat handles replies and approvals.
+Local alerts work while the app is connected to a Cloud workspace or a paired relay with remote control enabled.
+The private phone gateway runs in an isolated view. Its sessions are outside the mobile notification feed.
+
+For background delivery, update the Cloud relay and its workspace connectors. Check that an unauthenticated
+`GET /api/remote/cloud/notifications` returns `401`. A `404` means the deployed relay does not serve the notification API.
+The relay uses the team
+database and keyring to store encrypted delivery tokens. Each delivery checks current team membership,
+verified email and remote-control access. Alerts contain a generic message, the Cloud origin and session
+routing IDs. They expire at the push provider after five minutes. Installations refresh on app use, expire
+after 30 days without refreshing, and are removed on sign-out. After session expiry, sign in again to answer.
+
+- **iOS** — Enable Push Notifications for `ai.soverius.pikit.remote` in Apple Developer and use a provisioning
+  profile with the corresponding entitlement. Mount an APNs token-signing key and set
+  `PI_KIT_REMOTE_APNS_KEY_FILE`, `PI_KIT_REMOTE_APNS_KEY_ID` and `PI_KIT_REMOTE_APNS_TEAM_ID`.
+  Use `PI_KIT_REMOTE_APNS_ENVIRONMENT=development` for development-signed devices.
+  TestFlight and App Store builds use the default `production` environment.
+- **Android** — Register `ai.soverius.pikit.remote` under the Firebase project and put its
+  `google-services.json` in `apps/remote-client/android/app/` before building. Enable the Firebase Cloud
+  Messaging API, grant a dedicated relay service account `roles/firebasecloudmessaging.admin` on that
+  Firebase project, and set
+  `PI_KIT_REMOTE_FCM_SERVICE_ACCOUNT_FILE` to the mounted JSON secret.
+- In Coolify, put deployment secrets under the relay's mounted secrets directory and use their container paths
+  under `/run/pi-kit/secrets/`. Run the migration and deploy the relay. Verify with a controlled team session
+  on each physical-device beta. Enable alerts, close the app, trigger an approval, and tap the delivered alert.
+  Confirm that the waiting session opens and accepts your answer.
+
+## Connect to a development relay
+
+The Compose file takes `PI_KIT_REMOTE_TLS_DIR` containing `cert.pem` and `key.pem`, and `PI_KIT_REMOTE_CONNECTOR_KEY` containing a random 32-byte base64url value. The relay runs as UID 1000 and needs read access to both files. Build `remote-api`, `remote-client` and `renderer`, then run `docker compose -f infra/remote/compose.yaml up -d --build` with those variables set. Compose builds the Cloud image from the same [Dockerfile](Dockerfile) as a deployment. Get the local address with `docker compose -f infra/remote/compose.yaml port remote-api 8443`.
+
+Build `remote-connector` and run `node dist/apps/remote-connector/main.cjs --pair` on the execution host. Supply the same connector key, the relay's HTTPS origin as `PI_KIT_REMOTE_URL`, and the localhost backend's `PI_KIT_PORT` and `PI_KIT_TOKEN`. Use a trusted certificate or set `NODE_EXTRA_CA_CERTS` to your development CA for the connector process. Open the HTTPS address in the browser and enter the newly generated pairing code. Codes are single use. Paired viewer sessions expire after 30 minutes or when the relay restarts.
+
+## Enable browser sign-in on a relay
+
+In Keycloak, create a confidential OIDC client with Standard Flow enabled, PKCE S256 required and the exact callback `https://your-relay.example/api/remote/auth/callback`. Configure the relay with these values:
+
+| Variable | Value |
+| --- | --- |
+| `PI_KIT_REMOTE_PUBLIC_URL` | The relay's browser origin, such as `https://your-relay.example`. |
+| `PI_KIT_REMOTE_OIDC_ISSUER` | The Keycloak realm's HTTPS issuer URL. |
+| `PI_KIT_REMOTE_OIDC_CLIENT_ID` | The confidential client's ID. |
+| `PI_KIT_REMOTE_OIDC_CLIENT_SECRET` | The confidential client's secret, injected from the deployment's secret store. |
+| `PI_KIT_REMOTE_OIDC_VIEWER_SUBJECTS` | Comma-separated Keycloak `sub` values permitted to view this relay's host. Use the user's stable subject ID. |
+| `PI_KIT_REMOTE_OIDC_REQUIRED_GROUP` | Optional exact Keycloak group path required for Cloud sign-in, such as `/Cloud members`. |
+| `PI_KIT_REMOTE_OIDC_TEAM_CREATOR_GROUP` | Optional exact Keycloak group path required to create teams. Admitted accounts can still join teams by invitation from an owner. |
+| `PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED` | Set to `1` once the Keycloak realm supports sign-up, default group assignment and email verification. Requires OIDC and a team database. |
+| `PI_KIT_REMOTE_BROWSER_SESSION_LIMIT` | Concurrent browser sessions per relay, from 4 to 10,000. Defaults to 512, with up to four sessions per account. Personal pairing has its own capacity. |
+| `PI_KIT_REMOTE_TRUSTED_PROXIES` | Optional comma-separated proxy IPs or CIDRs trusted to forward the client IP for sign-in limits. Set it to the actual ingress addresses when a reverse proxy sits in front of the relay. |
+
+Keycloak and the relay must be reachable over HTTPS with trusted certificates. Open the relay URL, select **Sign in with Keycloak**, and use an allowed account. The relay's session stays in an HttpOnly cookie for up to 30 minutes. **Sign out** ends the pi-kit session. Keycloak may retain its own SSO session. Leave `PI_KIT_REMOTE_OIDC_ISSUER` unset to use pairing by itself.
+
+With a team database, the relay also records each browser session in PostgreSQL as the SHA-256 digest of its cookie, the account's subject and sign-in flags, the verified email address if one was collected, and the fixed expiry. The cookie value is never stored. At startup against the same database, the relay applies its current viewer and mail settings to each stored session and keeps eligible sessions until their original expiry. Keycloak groups are checked again at the next sign-in. Sign-out and the replacement of a session at a new sign-in remove the record before the relay responds. If PostgreSQL is unavailable, sign-in fails, and sign-out ends the session on the running relay and asks the user to try again. Sign-ins that were in progress during a restart, paired sessions, and live streams don't survive it. The browser workspace reconnects its streams, and a user whose sign-in was interrupted selects **Sign in** again. Without a team database, every restart signs users out.
+
+When using either group setting, configure a Keycloak Group Membership mapper that includes full group paths in the signed ID token's `groups` claim. Cloud checks the group at sign-in and checks pi-kit team grants on access and command requests.
+
+## Set up the cloud workspace
+
+Provision a Cloud PostgreSQL database separate from Keycloak's database. Create a migration login that owns the Cloud schema and tables and a restricted runtime login with database access. The runtime login must lack `CREATE` privileges on `public`. If PostgreSQL grants `CREATE` on `public` to `PUBLIC` in the Cloud database, revoke that grant. For an existing installation, transfer ownership of the Cloud tables and their sequences to the migration login and back up the database before upgrading.
+
+1. Stop the active relay for this database. Run `node dist/apps/remote-api/main.js --migrate` with `PI_KIT_REMOTE_MIGRATION_DATABASE_URL`, `PI_KIT_REMOTE_OIDC_ISSUER`, and `PI_KIT_REMOTE_RUNTIME_DB_ROLE` set. The migration upgrades the schema and grants the runtime role table-level permissions. Repeating the command verifies already-applied migrations by checksum.
+2. Start the relay with `PI_KIT_REMOTE_DATABASE_URL` using the runtime login. The relay verifies the schema and issuer at startup. Both database logins use certificate and hostname verification. Set `PI_KIT_REMOTE_DB_CA_FILE` to the mounted CA bundle if PostgreSQL uses a private CA. Use direct PostgreSQL connections or session-mode pooling so the relay can hold its advisory lock for the lifetime of the database session.
+3. Configure `PI_KIT_REMOTE_TEAM_KEYRING` before managing provider credentials. Store the database URLs, confidential OIDC client secret, connector key and keyring in the deployment's secret store. Each of these settings supports a `_FILE` form with a path to a mounted secret, in place of its inline value.
+
+Check `/readyz` for traffic readiness and `/healthz` for process liveness. The deployment supports one active relay per Cloud database. A second relay refuses to start, and the serving relay closes its connections if it loses the database lock. A replacement relay starts once PostgreSQL has ended the previous relay's lock session, then loads current browser sessions before it accepts requests. Connectors and browser streams reconnect to it. This recovery procedure applies to a single relay. Requests fail until the replacement relay starts.
+
+The schema is defined in the relay's `*.schema.ts` files and applied from generated Drizzle migrations in `apps/remote-api/drizzle`. To upgrade, stop the relay, run `--migrate`, then start the upgraded relay. The relay refuses to start on a database whose applied migrations do not match its bundled ones. Each team has exactly one owner, and browser sessions are stored in the same database.
+
+## Onboard a team
+
+1. Sign in with your work account and verify your email. To join an existing team, open the invitation and select **Join team**. Cloud opens the invited team and opens its session automatically when the connected computer has just one. For teams with several connected computers, Cloud opens **Sessions** filtered to the invited team.
+2. After creating a team, choose **Set up a computer**. Name the computer, select **Continue**, then use **Copy connector setup** on the computer running pi-kit. The setup includes the relay URL, host ID, and connector key. Connect each backend instance to its owning team and use separate backend profiles and data directories for separate trust groups.
+3. Give both the connector and the host backend the enrollment’s `PI_KIT_REMOTE_HOST_ID`, `PI_KIT_REMOTE_CONNECTOR_KEY`, and `PI_KIT_REMOTE_URL`. Start the backend with `PI_KIT_MANAGED_REMOTE=1` to enable team management. Also give the connector the local backend’s `PI_KIT_PORT` and `PI_KIT_TOKEN`. Pass `--control` to enable prompts, stop and approvals. Both processes must trust the relay certificate.
+4. Save provider keys and required skills in **Team settings → Policy**. For a pinned installation, enter its source and commit once in Cloud. Enrolled hosts install that revision. If you enter a skill name only, the skill must already be available to the pi-kit project. Cloud prompts receive the team's policy and its scoped provider credentials. The host supplies required skills as model context. Key values are write-only in the browser and encrypted in PostgreSQL. Only enroll hosts trusted to use the keys.
+5. In **Team settings → Members**, choose **Invite by email** and select a role. Invitations expire after seven days. Resend sends a replacement email, and Revoke invalidates the link. Viewers can read threads and transcripts. Operators can also send commands. Owners manage remotes, memberships, and policy. Moving a member requires ownership of both teams. Access moves from the source team to the destination team, where the destination policy applies.
+6. To hand a team to someone else, add them as a member first. Then choose **Team settings → Members → Transfer ownership**, select the member and confirm. Each team has exactly one owner. The previous owner stays on the team as an operator, and the team audit records the handover. Member role edits, moves and removals never change the owner.
+
+Cloud uses the stable Keycloak subject internally and binds each managed account to a unique, verified email. Disable duplicate email addresses in the realm and include the verified email claim in ID tokens. After upgrading to email invitations, existing users sign in again to register their verified address and show their name in the roster. Team membership stays linked to their Keycloak account. Configure SMTP for invitations and resends.
+
+## Recover a team whose owner is unavailable
+
+If the only owner has left and can't sign in, a deployment operator can make an existing member the owner. Recovery requires the deployment migration credential. Stop the active relay, then run the following with the same `PI_KIT_REMOTE_MIGRATION_DATABASE_URL` and `PI_KIT_REMOTE_OIDC_ISSUER` as the migration:
+
+```sh
+node dist/apps/remote-api/main.js --recover-owner --team <team-id> \
+  --expected-owner <current-owner-subject> --new-owner <member-subject> --operator <ticket-or-handle>
+```
+
+The command checks the schema version and issuer and changes only the named team. It refuses if the relay is running, the team's owner is no longer `--expected-owner`, or the new owner isn't a member. Repeating a completed recovery changes nothing. The previous owner becomes an operator. The team audit records `owner.recovered` and `owner.replaced` with `deployment:<operator>` as the actor. To remove the previous owner, the new owner can do that in **Members** after the relay restarts.
+
+Teams can't be archived or deleted from Cloud yet.
+
+## Rotate encryption keys and read the audit trail
+
+`PI_KIT_REMOTE_TEAM_KEYRING` is a JSON object with an `active` key ID and a `keys` map from IDs to random 32-byte base64url keys. Each new credential is encrypted with the active key. For existing credential data, retain previous keys in the map. To adopt a deployment that used `PI_KIT_REMOTE_TEAM_ENCRYPTION_KEY`, include its value under `legacy` in the map and set the JSON `legacy` field to `"legacy"`, or keep the existing setting during the transition. Back up the keyring separately from PostgreSQL and retain the keys required by any backup you expect to restore.
+
+A signed-in team owner can `POST /api/remote/cloud/teams/:id/keys/rewrap` using the Cloud session cookie and the configured Cloud origin in the `Origin` header. The operation returns the number of updated model-provider keys, saved repository tokens, and session recordings in `rewrapped` and commits the team's updates together. Rewrap every team before retiring old keys from the live keyring.
+
+Repository tokens for Cloud workspace checkouts are stored encrypted in the Cloud database. Cloud and workspace images use the same configured GitHub origin for checkout. [Workspace setup](../workspace/README.md#clone-the-repository-from-cloud)
+
+A team owner can delete the team after confirming it. The deletion is recorded in a separate audit table that the runtime role can only read. Deleting a team removes its Cloud membership, credentials, runner history, and usage data. Workspaces retain their local files and sessions.
+
+Team owners can query `GET /api/remote/cloud/teams/:id/audit`. Pass the response's `next` cursor as `before` to page older entries. Command entries record the operation ID and outcome. When delivery is unknown, the browser reuses the operation ID for an unchanged prompt or approval retry, and the connector can recognize it within its replay window.
+
+## Run several always-on workspaces on one machine
+
+With Docker, one machine can host several persistent pi-kit workspaces. Enroll each as a separate remote and use its own profile volume. Team members can switch between those workspaces in Fleet. See the [workspace setup guide](../workspace/README.md).
+
+## Run jobs on enrolled machines
+
+Use **Team settings → Runners** to set up a dedicated machine or Kubernetes pool and assign work to a runner group. See the [runner setup guide](../runner/README.md) for installing, scaling, publishing, and testing.
+
+## Review team usage
+
+Open **Team settings → Usage**. Owners can see the whole team or their own activity and export a team CSV. Operators and viewers can see their own activity. Change the date range, project, execution source, provider, or model to investigate a subset. Dates use UTC. Historical usage stays with the team that dispatched the work.
+
+Upgrade the relay and run `--migrate` before upgrading runners. The report collects usage from the first metered run onward. An unpriced model or an attempt that did not send a measurement shows a coverage gap. The runner report includes diff validation, owner approvals, and pull requests opened. Test results and merges are unavailable.
+
+## Review session activity
+
+Open **Session activity** in Cloud to see recent work across remotes your account can access. Pick a team and a 7-day or 30-day window. Each report shows sessions that were updated in that window, recorded a Git outcome during it, or still need input or are running. It includes archived sessions. Select a row to open the original thread in Cloud or in the mobile app.
+
+The connector reads the host's session list on demand and returns up to 100 sessions per remote, with project names, existing host summaries when available, the latest run status, and recorded Git outcomes. The report shows its coverage, including offline remotes, older connectors, and truncation. Finishing a run and recording a Git outcome are separate events. The relay assembles reports on demand, and the full session transcript stays on its host.
+
+## Email a usage summary
+
+Set `PI_KIT_REMOTE_SMTP_URL_FILE` to a mounted secret containing an SMTP URL, and set `PI_KIT_REMOTE_MAIL_FROM` to the sender address. `PI_KIT_REMOTE_SMTP_URL` is available for environments that inject secrets directly. The relay uses STARTTLS for `smtp:` and implicit TLS for `smtps:`. Mount a private CA and set `PI_KIT_REMOTE_SMTP_CA_FILE` if your mail relay uses one. Keycloak must return `email` and `email_verified` in the ID token for the `email` scope. Users with verified addresses can choose **Email this report** in Usage.
+
+Run `pnpm exec nx run remote-api:verify-local` to exercise encrypted invitation and usage-report delivery to the local Mailpit inbox.
+
+## Continue a session on another remote
+
+In **Session activity**, choose **Continue on another remote**, pick a destination in the same team, and check the transfer. Both remotes need updated connectors with remote control enabled. Operators and owners can copy an idle session. The source and destination need clean Git checkouts at the same commit, with matching network origins and project paths within the repository. Open the destination project in pi-kit and approve its project trust before transferring.
+
+The copy carries redacted text from the active conversation branch, the available handoff summary, and source provenance. The destination uses its own credentials and team policy. The original conversation keeps its other branches, attachments, tool history and live execution state. The preview shows when the transfer size limit shortens the history. The receipt opens either copy. The destination thread keeps a link to the original, and retrying an unchanged transfer reuses its destination thread.
+
+## Manage settings across enrolled hosts
+
+In **Team settings → Policy → Managed host settings**, team owners can disable Rooms and Attendant across configured hosts. The host checks for policy updates about every five seconds. It blocks changes to locked settings through desktop, direct remote access, and the settings API. Removing a lock restores the previously saved local setting.
+
+Fleet and Enrolled remotes show whether the host backend confirmed the current policy revision. A different revision or a receipt older than 30 seconds shows as out of date. Older backends and newly enrolled hosts show as unconfirmed until the relay receives a receipt. A connector can be online before the backend confirms policy.
+
+The host saves the last accepted policy for that enrollment. During a Cloud outage, including after a restart, desktop and direct pairing can still browse and edit sessions and run models already configured on the host. Local chat turns and background agents continue to load the cached required skills. Missing required skills block model turns until the skills are available. Team provider keys are delivered only for Cloud runs and stay out of the host policy cache.
+
+A newly enrolled host keeps Rooms and Attendant disabled until it receives the first settings policy. Local model turns start after the host receives the required-skill list. Before that first sync, users can still open their local work. Update the relay and backend together to enable required-skill sync, and update the connector to forward authenticated Cloud run policy. Cached rules stay in force while the host is offline. A local administrator can disconnect Cloud management in desktop settings or remove the enrollment variables on a manually configured host. The operating system controls access to the host and its files.
+
+Run `node infra/remote/verify-local.mjs --policy-outage` against local builds of the relay, client, renderer, backend and connector to stop and restart the Docker relay, restart the enrolled backend while Cloud is unavailable, and verify that allowed local work continues under the saved policy.
+
+Team settings and grants persist in PostgreSQL. The relay records administrative and command metadata, while transcript history and execution stay on the host. The remote client shows a bounded recent transcript with live replies and tool status on updated connectors. The CopilotKit composer supports image attachments up to 1 MB per message, a model picker that follows team policy, and editing a turn to create a conversation branch. Update both the host backend and its connector to enable those controls. Older connectors provide a periodically refreshed transcript.
+
+See the [remote control architecture](../../doc/docs/remote-control-architecture.md) for deployment boundaries and production follow-up.

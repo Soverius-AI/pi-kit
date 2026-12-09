@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { RemoteAccessStatus } from '@pi-kit/protocol';
+import type { CloudHostLink, CloudHostLinkSetup } from '@pi-kit/remote-protocol';
 import { type HostDiscovery, liveDiscovery } from './discovery';
 import type { DatabaseBackup } from './database-reset';
 import { connectHostChannel, RpcError, type RpcPeer } from './host-channel';
@@ -187,6 +188,11 @@ export class HostClient {
   }
 
   readonly remote = {
+    cloud: {
+      status: () => this.peer.call<CloudHostLink | null>('remote.cloud.status'),
+      connect: (setup: CloudHostLinkSetup) => this.peer.call<void>('remote.cloud.connect', setup),
+      disconnect: () => this.peer.call<void>('remote.cloud.disconnect'),
+    },
     status: () => this.peer.call<RemoteAccessStatus>('remote.status'),
     start: (port?: number) => this.peer.call<RemoteAccessStatus>('remote.start', port),
     stop: () => this.peer.call<RemoteAccessStatus>('remote.stop'),

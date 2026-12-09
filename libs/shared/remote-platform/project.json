@@ -1,0 +1,23 @@
+{
+  "name": "shared-remote-platform",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/remote-platform/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:shared", "type:util"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/shared/remote-platform/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/shared/remote-platform/src/**/*.spec.ts"]
+      }
+    }
+  }
+}

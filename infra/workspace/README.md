@@ -1,0 +1,90 @@
+# Always-on pi-kit workspaces
+
+Run several interactive pi-kit workspaces on one Docker machine. Each appears as a separate remote in Cloud Fleet and keeps its projects, sessions, and agent profile in its own Docker volume. Use a separate enrollment and Compose project name for each workspace. The machine needs outbound HTTPS access to pi-kit Cloud. No incoming port or Tailscale connection is required.
+
+## Set up the first workspace
+
+1. In pi-kit Cloud, open **Team settings → Remotes → Connect a computer**. Select **Docker workspace**, **Desktop app with a UI**, or **Headless background service** before creating the setup code.
+2. Run the command on a machine with Docker and Docker Compose. Paste the setup code when prompted. The code expires after 30 minutes.
+3. When the workspace connects, open it from Fleet. **Add project** supports an empty project or a GitHub checkout. Choose **Providers** to connect a subscription or choose a default model. Team-managed skills are available in **Team settings → Policy → Workspace setup**.
+
+```sh
+curl -fsSL https://cloud.example.com/install-workspace.sh | sh -s -- https://cloud.example.com
+```
+
+Replace both addresses with your Cloud HTTPS origin, or copy the command from the setup dialog. The installer requires the origin as its first argument. For a private CA, set `CURL_CA_BUNDLE` for curl and `PI_KIT_WORKSPACE_CA_FILE` for the workspace. The installer stores files in `~/.config/pi-kit/workspaces/` and keeps each workspace in a separate Docker volume. Use `PI_KIT_SETUP_CODE_FILE` to read the code from a private file during unattended setup.
+
+The command above asks how pi-kit should run. To choose without a menu, pass `docker`, `desktop`, or `headless` after the Cloud origin. On macOS, desktop setup opens the installed app or the release download page. Connect through **Settings → Remote access → pi-kit Cloud**. Headless setup uses the installed pi-kit CLI or installs the official npm package, starts the user-level service, and redeems the setup code. Native Cloud projects live in a dedicated directory for the enrollment. They run as the user running pi-kit. Docker supplies container isolation.
+
+In **Providers**, use **Connect ChatGPT / Codex** on OpenAI or **Connect token plan** on the Qwen Token Plan edition and region matching your key. Choose **Choose default model** after connecting. Credentials are saved by the selected workspace. Existing team provider restrictions still apply.
+
+### Manual setup
+
+Choose **Docker workspace · manual setup** to use an organization's image or a local build. Build the image from the repository root, or set `PI_KIT_WORKSPACE_IMAGE` in the workspace's environment file to an image supplied by your organization.
+
+```sh
+pnpm exec nx run-many -t build -p backend remote-connector
+docker build --target workspace -f infra/runner/Dockerfile -t pikit-workspace:local dist/apps
+```
+
+1. In pi-kit Cloud, open **Team settings → Remotes**, select **Enroll remote**, and choose **Docker workspace · manual setup**. Name it for the team or project it serves.
+2. Save the environment and connector key separately using the paths in the dialog. Keep the key outside the repository in a private directory. The container runs as UID 1000 and needs read access to that file.
+3. Use the command from the dialog to start the workspace. Each workspace needs its own enrollment, environment file, and Compose project name. Set control to `0` for view-only access. With `1`, Cloud owners and operators can start and control sessions according to team policy.
+
+An equivalent environment file for a workspace named `engineering` looks like this.
+
+```dotenv
+PI_KIT_REMOTE_URL=https://cloud.example.com
+PI_KIT_REMOTE_HOST_ID=<host ID from Cloud>
+PI_KIT_REMOTE_CONNECTOR_KEY_FILE=/absolute/path/to/engineering-connector-key
+PI_KIT_WORKSPACE_CONTROL=1
+PI_KIT_WORKSPACE_PROJECTS=project
+```
+
+## Clone the repository from Cloud
+
+Start the container with the command from enrollment. When it connects, open the workspace and choose **Clone repository**. Select an empty approved project and enter a GitHub `owner/repository` or HTTPS URL. For a private repository, use a fine-grained GitHub token with **Only select repositories** and **Contents: Read**. [GitHub token setup](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+
+Enter the token for a single checkout, or save it from **Team settings → Policy → Repository tokens** and select **Use saved repository token** when cloning. Team owners can list repository names, replace tokens, and remove saved credentials. Cloud encrypts saved tokens in PostgreSQL with the team keyring and binds them to the team, GitHub origin, and exact repository. The browser never receives a saved token. The workspace uses the token only for the checkout, and the repository keeps its normal credential-free Git origin.
+
+The checkout runs on the workspace and keeps the repository in its project volume. Once it finishes, open **New session**. An authenticated team owner can automate the checkout using `POST /api/remote/cloud/hosts/:host/workspace/checkout` with `project`, `repository`, a UUID `operationId`, and either `useSavedToken: true` or a one-time `token` for private repos. Poll `GET /api/remote/cloud/hosts/:host/workspace/checkout/:operationId?project=project` for progress. The workspace remembers recent operation IDs so retries reuse the same checkout.
+
+Use a comma-separated list in `PI_KIT_WORKSPACE_PROJECTS` to approve multiple top-level directories. An occupied project stays available as-is. You can also bind-mount a prepared checkout into an approved folder, or use `pi-kit-workspace prepare PROJECT REPOSITORY` on the Docker machine. Review project extensions and configuration before trusting them locally with `pi-kit-workspace trust PROJECT`.
+
+## Set up the first session
+
+Choose the default model and credentials in **Team settings → Policy → Workspace setup**. On a manually managed workspace, the CLI also sets the default model.
+
+```sh
+docker compose -f infra/workspace/compose.yaml --env-file engineering.env -p engineering exec workspace pi-kit-workspace model PROVIDER MODEL
+```
+
+Set up the model's credential in **Team settings → Policy** and install any required skills in the workspace's `/var/lib/pi-kit/agent/skills` directory. For a custom model, provide its agent `models.json` before selecting it. From **Fleet**, open the workspace, select **New session**, and choose an approved project. The dialog checks trust, the configured model and credential, and required skills before enabling **Start session**. Send a first message to verify the provider end to end.
+
+`pi-kit-workspace status` checks the backend and reports the connector's Cloud connection. Fleet shows when a connected workspace still needs a project. A stopped connector process restarts independently while the backend keeps running.
+
+## Add a second workspace
+
+Create another Cloud enrollment for the same or a different team. Save its key separately and create `research.env` using its enrollment details. Start it with a different Compose project name.
+
+```sh
+docker compose -f infra/workspace/compose.yaml --env-file research.env -p research up -d --wait
+```
+
+Each workspace restarts when Docker restarts, unless it was explicitly stopped. To update the image or rotate the connector key, use `up -d --force-recreate --wait` with that workspace's existing project name. `down` stops and removes the workspace container and keeps its profile volume. Back up that volume to retain its sessions and files.
+
+For private Cloud certificates, mount the trusted CA read-only in a Compose override and set the service's `NODE_EXTRA_CA_CERTS` to its path inside the container.
+
+The workspace resolves `host.docker.internal` to the machine that runs Docker on every platform, Linux engines included. Use that name for a model server on the same machine, and let the server listen on an address containers can reach: on a Linux engine a server bound only to `127.0.0.1` is not reachable from a container.
+
+## Package the installer for a Cloud release
+
+Build the client, backend and connector, then run `node infra/workspace/package-install.mjs`. Serve the resulting browser directory. It contains the public shell script, the release checksum and the verified build context required to install on a fresh machine.
+
+## Verify with local Cloud
+
+```sh
+pnpm exec nx run remote-api:verify-workspaces
+```
+
+The test enrolls two containers, clones a private repository through a local Git fixture, checks model readiness, creates a session from Cloud, and sends a prompt to a local test model. It also checks read-only access, a retried creation, independent connector recovery, and checkout and session persistence after container replacement.

@@ -1,0 +1,37 @@
+<p><pk-icon name="alert-circle" /> {{ request().question }}</p>
+@if (request().method === 'confirm') {
+  <div class="actions">
+    <button
+      class="btn btn-sm btn-primary"
+      type="button"
+      [disabled]="busy()"
+      (click)="answered.emit({ confirmed: true })"
+    >
+      {{ 'cloud.workspace.approval.approve' | transloco }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      [disabled]="busy()"
+      (click)="answered.emit({ confirmed: false })"
+    >
+      {{ 'cloud.workspace.approval.deny' | transloco }}
+    </button>
+  </div>
+} @else {
+  <form class="field-group" (submit)="submit($event)">
+    <label for="answer">{{ 'cloud.workspace.approval.answer' | transloco }}</label>
+    @if (request().method === 'select') {
+      <select class="select select-sm" id="answer" name="answer" required>
+        @for (option of request().options; track option) {
+          <option [value]="option">{{ option }}</option>
+        }
+      </select>
+    } @else {
+      <textarea class="textarea textarea-sm" id="answer" name="answer" rows="3" maxlength="8000"></textarea>
+    }
+    <button class="btn btn-sm btn-primary" type="submit" [disabled]="busy()">
+      {{ 'cloud.workspace.approval.send' | transloco }}
+    </button>
+  </form>
+}

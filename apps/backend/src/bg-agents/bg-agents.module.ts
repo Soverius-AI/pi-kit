@@ -29,6 +29,7 @@ const threadHost = (
   worktrees: WorktreeService,
 ): ThreadHost => ({
   cwdOf: (id) => threads.cwdOf(id),
+  requiredSkillContext: (id) => sessions.requiredSkillContext(id, () => threads.openSession(id)),
   allowed: async (id) => {
     // The thread's project, not the folder pi runs in: a thread in a worktree works outside the project's folder and still belongs to it.
     const projectCwd = await threads.projectOf(id);

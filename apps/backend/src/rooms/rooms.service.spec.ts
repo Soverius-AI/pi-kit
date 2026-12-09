@@ -10,6 +10,7 @@ import { InstanceRepository } from '../db/instance.repository';
 import { MetaRepository } from '../db/meta.repository';
 import { RoomsRepository } from '../db/rooms.repository';
 import { ThreadsRepository } from '../db/threads.repository';
+import { RoomsAvailability } from './rooms-availability';
 import { RoomsEnabledGuard } from './rooms-enabled.guard';
 import { RepositoryIdentity } from './repository-identity';
 import { RoomsService } from './rooms.service';
@@ -189,7 +190,7 @@ describe('rooms', () => {
   });
 
   it('hides every room route until Rooms (preview) is on', async () => {
-    const guard = new RoomsEnabledGuard(meta);
+    const guard = new RoomsEnabledGuard(new RoomsAvailability(meta));
     await expect(guard.canActivate()).rejects.toBeInstanceOf(NotFoundException);
     await meta.setSetting(ROOMS_SETTING_KEY, 'yes');
     await expect(guard.canActivate()).rejects.toBeInstanceOf(NotFoundException);

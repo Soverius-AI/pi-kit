@@ -1,0 +1,225 @@
+/* Guided flow (`pk-wizard`, `pk-wizard-step`): the look of the first-run onboarding as a shell any flow can fill. A rail of numbered steps on the
+   left (a row above the card below 1024px) and one card at a time. Amber marks the step in progress and the primary action only. */
+.pk-wizard {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--color-base-200);
+  color: var(--color-base-content);
+}
+.pk-wizard-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pk-wizard-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 40px 32px;
+  overflow-y: auto;
+  border-right: 1px solid var(--pk-hair);
+  background: var(--color-base-100);
+}
+.pk-wizard-brand {
+  margin-bottom: 24px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 500;
+}
+.pk-wizard-brand:empty {
+  display: none;
+}
+.pk-wizard-grow {
+  flex: 1;
+}
+.pk-wizard-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-wizard-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  padding: 8px 0;
+  color: var(--pk-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.pk-wizard-step .num {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--pk-outline);
+  border-radius: 9999px;
+  font-size: 12px;
+}
+.pk-wizard-step .name {
+  padding: 3px 0 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.pk-wizard-step button.name {
+  cursor: pointer;
+}
+.pk-wizard-step button.name:hover {
+  text-decoration: underline;
+}
+.pk-wizard-step.done {
+  color: var(--color-base-content);
+}
+.pk-wizard-step.done .num {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+.pk-wizard-step.now {
+  color: var(--color-base-content);
+  font-weight: 500;
+}
+.pk-wizard-step.now .num {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.pk-wizard-step small {
+  display: block;
+  margin-top: 2px;
+  color: var(--pk-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+.pk-wizard-step small:empty {
+  display: none;
+}
+.pk-wizard-main {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: start;
+  min-height: 0;
+  padding: 48px 32px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pk-wizard-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+.pk-wizard-card {
+  width: min(720px, 100%);
+  min-width: 0;
+}
+.pk-wizard-frame {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.pk-wizard-frame > h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 500;
+}
+.pk-wizard-frame > h1:focus {
+  outline: none;
+}
+.pk-wizard-frame > .lead {
+  margin: 0 0 24px;
+  color: var(--pk-muted);
+}
+.pk-wizard-frame > .foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+.pk-wizard-frame > .foot:empty {
+  display: none;
+}
+.pk-wizard-box {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--pk-outline);
+  border-radius: 10px;
+  background: var(--color-base-100);
+}
+@media (max-width: 1023px) {
+  .pk-wizard {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .pk-wizard-single {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .pk-wizard-rail {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+    padding: max(16px, var(--pk-safe-top, 0px)) 16px 16px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--pk-hair);
+  }
+  .pk-wizard-brand {
+    margin: 0 16px 0 0;
+    font-size: 17px;
+    line-height: 24px;
+    white-space: nowrap;
+  }
+  .pk-wizard-grow {
+    display: none;
+  }
+  .pk-wizard-steps {
+    flex-direction: row;
+    gap: 16px;
+  }
+  .pk-wizard-step {
+    grid-template-columns: 24px auto;
+    align-items: center;
+    padding: 0;
+    white-space: nowrap;
+  }
+  .pk-wizard-step .name {
+    padding: 0;
+  }
+  .pk-wizard-step small {
+    display: none;
+  }
+  .pk-wizard-main {
+    padding: 24px 16px max(24px, var(--pk-safe-bottom, 0px));
+  }
+  .pk-wizard-single .pk-wizard-main {
+    padding-top: max(24px, var(--pk-safe-top, 0px));
+  }
+  .pk-wizard-frame > h1 {
+    margin-right: 40px;
+  }
+}
+@media (max-width: 600px) {
+  .pk-wizard-steps {
+    gap: 10px;
+  }
+  .pk-wizard-step:not(.now) {
+    grid-template-columns: 24px;
+  }
+  .pk-wizard-step:not(.now) .name {
+    display: none;
+  }
+  .pk-wizard .pk-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

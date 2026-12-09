@@ -1,0 +1,68 @@
+@let status = runtime.status();
+@if (library.problem() || runtime.problem(); as failure) {
+  <pk-notice tone="error" [text]="failure | cloudText" />
+}
+@if (library.removal(); as removal) {
+  <p role="status">
+    {{
+      'cloud.workspace.localModels.installed.removed'
+        | transloco
+          : {
+              size: (fit.size(removal.removedBytes) | number: '1.1-1' : locale()),
+              free: (fit.size(removal.freeBytes) | number: '1.1-1' : locale()),
+            }
+    }}
+  </p>
+}
+@if (status?.job; as job) {
+  <pk-local-model-job
+    [job]="job"
+    [busy]="runtime.busy()"
+    (cancelRequested)="runtime.cancel()"
+    (retryRequested)="runtime.retry()"
+    (dismissRequested)="runtime.dismiss()"
+  />
+}
+
+<pk-tabs [label]="'cloud.workspace.localModels.manager.label' | transloco" [(value)]="tab">
+  <pk-tab-panel
+    value="installed"
+    [label]="'cloud.workspace.localModels.installed.tab' | transloco"
+    [count]="library.models()?.length"
+  >
+    <pk-local-models-installed
+      [models]="library.models()"
+      [hardware]="library.hardware()"
+      [working]="working()"
+      [problem]="library.problem() | cloudText"
+      (removeRequested)="remove($event)"
+      (downloadRequested)="tab.set('download')"
+    />
+  </pk-tab-panel>
+
+  <pk-tab-panel value="download" [label]="'cloud.workspace.localModels.download.tab' | transloco">
+    <pk-local-model-download
+      [hardware]="library.hardware()"
+      [catalog]="library.catalog()"
+      [searching]="library.busy()"
+      [working]="working()"
+      [unsupported]="!!status?.unsupported?.download"
+      (searchRequested)="library.search($event)"
+      (downloadRequested)="download($event)"
+      (enginesRequested)="tab.set('engines')"
+    />
+  </pk-tab-panel>
+
+  <pk-tab-panel value="engines" [label]="'cloud.workspace.localModels.engines.tab' | transloco">
+    <pk-local-model-engines
+      [status]="status"
+      [working]="working()"
+      [refreshing]="runtime.busy()"
+      (installRequested)="runtime.install($event)"
+      (startRequested)="runtime.startServer()"
+      (stopRequested)="runtime.stopServer()"
+      (refreshRequested)="runtime.refresh()"
+      (serverChosen)="useServer.emit($event)"
+    />
+  </pk-tab-panel>
+</pk-tabs>

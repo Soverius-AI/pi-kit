@@ -1,0 +1,249 @@
+.runner-page,
+.runner-card,
+.runner-result {
+  display: grid;
+  gap: var(--pk-space-3, 0.75rem);
+  min-width: 0;
+}
+
+.runner-card {
+  padding: var(--pk-space-4, 1rem);
+}
+
+.runner-heading,
+.runner-actions,
+.runner-list li {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.runner-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.runner-actions {
+  justify-content: flex-start;
+}
+
+.runner-card .field-group,
+.runner-card .field-group :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.runner-facts dd,
+.runner-result p {
+  overflow-wrap: anywhere;
+}
+
+.runner-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.runner-list li {
+  padding-block: 0.55rem;
+}
+
+.runner-list li + li {
+  border-block-start: 1px solid var(--pk-hair);
+}
+
+.runner-list small {
+  display: block;
+}
+
+.runner-attempt p {
+  margin: 0;
+}
+
+.runner-attempt small,
+.runner-note {
+  display: block;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.runner-wide {
+  grid-column: 1 / -1;
+}
+
+.runner-page pre {
+  padding: 0.75rem;
+  max-height: 24rem;
+  margin: 0;
+  overflow: auto;
+  background: var(--pk-desk);
+}
+
+.runner-page summary {
+  cursor: pointer;
+}
+
+.runner-heading h2 {
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.runner-heading p,
+.runner-note,
+.runner-attempt small,
+.runner-empty {
+  color: var(--pk-muted);
+}
+
+.runner-group-picker {
+  width: min(100%, 24rem);
+}
+
+.runner-group-picker select {
+  width: 100%;
+}
+
+.runner-card h3,
+.runner-job-view h4,
+.runner-report h5 {
+  font-weight: 650;
+}
+
+.runner-card h3,
+.runner-job-view h4 {
+  font-size: 1rem;
+}
+
+.runner-machine,
+.runner-machine-title,
+.runner-job-meta {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.runner-machine-title,
+.runner-job-meta {
+  flex-wrap: wrap;
+}
+
+.runner-symbol {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 0.5rem;
+  background: var(--pk-desk);
+  color: var(--pk-muted);
+}
+
+.runner-machine small,
+.runner-job-meta small {
+  color: var(--pk-muted);
+}
+
+.runner-jobs-grid {
+  display: grid;
+  grid-template-columns: minmax(13rem, 0.85fr) minmax(0, 2fr);
+  border: 1px solid var(--pk-hair);
+  border-radius: 0.65rem;
+  overflow: hidden;
+}
+
+.runner-job-list {
+  list-style: none;
+  padding: 0.5rem;
+  margin: 0;
+  background: var(--pk-desk);
+  min-width: 0;
+}
+
+.runner-job {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  text-align: start;
+  border-radius: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  cursor: pointer;
+}
+
+.runner-job strong {
+  overflow-wrap: anywhere;
+}
+
+.runner-job:hover,
+.runner-job[aria-pressed='true'] {
+  background: var(--pk-sheet);
+}
+
+.runner-job[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--pk-hair);
+}
+
+.runner-job-view {
+  border-inline-start: 1px solid var(--pk-hair);
+  padding: 1rem;
+  min-width: 0;
+}
+
+.runner-empty {
+  padding: 0.6rem;
+}
+
+.runner-facts {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  border-block: 1px solid var(--pk-hair);
+  padding-block: 0.8rem;
+}
+
+.runner-facts dt {
+  color: var(--pk-muted);
+  font-size: 0.8rem;
+}
+
+.runner-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.runner-attempt,
+.runner-report,
+.runner-result details {
+  padding: 0.75rem;
+  border: 1px solid var(--pk-hair);
+  border-radius: 0.5rem;
+}
+
+.runner-report p {
+  white-space: pre-wrap;
+  margin-block-start: 0.35rem;
+}
+
+.runner-result details > :not(summary) {
+  margin-block-start: 0.5rem;
+}
+
+.runner-log {
+  padding-inline-start: 1.2rem;
+  list-style: disc;
+  color: var(--pk-muted);
+}
+
+@media (max-width: 760px) {
+  .runner-jobs-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .runner-job-view {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--pk-hair);
+  }
+}

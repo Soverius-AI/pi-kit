@@ -24,8 +24,8 @@ import {
   SettingsStore,
 } from '@pi-kit/settings/api';
 import { LocalRuntimeStore } from '@pi-kit/settings/data';
-import { addProvider, agoText, letters } from '@pi-kit/settings/util';
-import { credentialStoreText, serverLabel } from '@pi-kit/ui';
+import { agoText, letters } from '@pi-kit/settings/util';
+import { addProvider, credentialStoreText, serverLabel } from '@pi-kit/ui';
 
 import { LiteLlmConnectionPanel } from './litellm-connection';
 import { providerLogo } from './provider-logo';

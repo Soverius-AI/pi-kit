@@ -1,0 +1,153 @@
+<section class="panel">
+  <header class="settings-heading">
+    <div>
+      <h2><pk-icon name="skill" /> {{ 'cloud.teams.skills.heading' | transloco }}</h2>
+      <p>{{ 'cloud.teams.skills.help' | transloco }}</p>
+    </div>
+    @if (owner()) {
+      <div class="actions">
+        <button type="button" class="btn btn-sm btn-ghost" (click)="editor.show({ kind: 'local' })">
+          {{ 'cloud.teams.skills.editLocal' | transloco }}
+        </button>
+        <button type="button" class="btn btn-sm btn-primary" (click)="editor.show({ kind: 'install' })">
+          <pk-icon name="plus" /> {{ 'cloud.teams.skills.add' | transloco }}
+        </button>
+      </div>
+    }
+  </header>
+  <ul class="settings-list">
+    @for (skill of team().requiredSkills; track skill) {
+      <li>
+        @if (installs().get(skill); as install) {
+          <div class="skill-source">
+            <strong>{{ skill }}</strong>
+            <small [title]="install.commit"
+              >{{ install.source.slice(19, -4) }} · {{ install.commit.slice(0, 12) }}</small
+            >
+          </div>
+          <span class="badge badge-sm badge-soft badge-success">{{
+            'cloud.teams.skills.autoInstall' | transloco
+          }}</span>
+          @if (owner()) {
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              (click)="editor.show({ kind: 'install', install })"
+              [attr.aria-label]="'cloud.teams.skills.editInstallFor' | transloco: { name: skill }"
+            >
+              {{ 'cloud.common.edit' | transloco }}
+            </button>
+            <pk-remove-trigger
+              [label]="'cloud.teams.skills.removeNamed' | transloco: { name: skill }"
+              (pressed)="editor.show({ kind: 'remove', install })"
+            />
+          }
+        } @else {
+          <code class="row-title">{{ skill }}</code>
+          <span class="badge badge-sm badge-soft">{{ 'cloud.teams.skills.local' | transloco }}</span>
+          @if (owner()) {
+            <button type="button" class="btn btn-sm btn-ghost" (click)="editor.show({ kind: 'install', name: skill })">
+              {{ 'cloud.teams.skills.setSource' | transloco }}
+            </button>
+          }
+        }
+      </li>
+    } @empty {
+      <li class="list-empty">{{ 'cloud.teams.skills.none' | transloco }}</li>
+    }
+  </ul>
+</section>
+
+@if (editor.current(); as mode) {
+  @switch (mode.kind) {
+    @case ('install') {
+      <pk-cloud-dialog
+        [heading]="(mode.install ? 'cloud.teams.skills.editInstall' : 'cloud.teams.skills.add') | transloco"
+        [closeLabel]="'cloud.common.close' | transloco"
+        [description]="'cloud.teams.skills.installHelp' | transloco"
+        [busy]="editor.busy()"
+        [problem]="editor.problem() | cloudText"
+        (dismissed)="editor.close()"
+      >
+        <form class="dialog-fields" (submit)="saveInstall($event)">
+          <label class="field-group">
+            {{ 'cloud.teams.skills.name' | transloco }}
+            <input
+              class="input"
+              name="name"
+              required
+              maxlength="64"
+              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              [value]="mode.install?.name ?? mode.name ?? ''"
+              [readOnly]="!!(mode.install || mode.name)"
+            />
+          </label>
+          <label class="field-group">
+            {{ 'cloud.teams.skills.repository' | transloco }}
+            <input
+              class="input"
+              name="source"
+              required
+              [placeholder]="'cloud.common.repositoryPlaceholder' | transloco"
+              [value]="mode.install?.source ?? ''"
+            />
+          </label>
+          <label class="field-group">
+            {{ 'cloud.common.commitSha' | transloco }}
+            <input
+              class="input"
+              name="commit"
+              required
+              maxlength="64"
+              pattern="[a-f0-9]{40}|[a-f0-9]{64}"
+              [value]="mode.install?.commit ?? ''"
+            />
+          </label>
+          <div class="dialog-actions">
+            <button type="button" class="btn" (click)="editor.close()">{{ 'cloud.common.cancel' | transloco }}</button>
+            <button type="submit" class="btn btn-primary" [disabled]="editor.busy()">
+              {{ (editor.busy() ? 'cloud.common.saving' : 'cloud.teams.skills.saveInstall') | transloco }}
+            </button>
+          </div>
+        </form>
+      </pk-cloud-dialog>
+    }
+    @case ('local') {
+      <pk-cloud-dialog
+        [heading]="'cloud.teams.skills.editLocalTitle' | transloco"
+        [closeLabel]="'cloud.common.close' | transloco"
+        [description]="'cloud.teams.skills.editLocalHelp' | transloco"
+        [busy]="editor.busy()"
+        [problem]="editor.problem() | cloudText"
+        (dismissed)="editor.close()"
+      >
+        <form class="dialog-fields" (submit)="saveLocal($event)">
+          <label class="field-group">
+            {{ 'cloud.teams.skills.names' | transloco }}
+            <textarea class="textarea" name="skills" rows="5" [value]="localNames().join('\n')"></textarea>
+          </label>
+          <div class="dialog-actions">
+            <button type="button" class="btn" (click)="editor.close()">{{ 'cloud.common.cancel' | transloco }}</button>
+            <button type="submit" class="btn btn-primary" [disabled]="editor.busy()">
+              {{ (editor.busy() ? 'cloud.common.saving' : 'cloud.teams.skills.save') | transloco }}
+            </button>
+          </div>
+        </form>
+      </pk-cloud-dialog>
+    }
+    @case ('remove') {
+      <pk-cloud-confirmation
+        [heading]="'cloud.teams.skills.removeTitle' | transloco"
+        [cancelLabel]="'cloud.common.cancel' | transloco"
+        [description]="'cloud.teams.skills.removeBody' | transloco: { name: mode.install.name }"
+        [action]="'cloud.teams.skills.remove' | transloco"
+        [busyAction]="'cloud.common.removing' | transloco"
+        [destructive]="true"
+        [busy]="editor.busy()"
+        [problem]="editor.problem() | cloudText"
+        (dismissed)="editor.close()"
+        (confirmed)="remove(mode.install)"
+      />
+    }
+  }
+}

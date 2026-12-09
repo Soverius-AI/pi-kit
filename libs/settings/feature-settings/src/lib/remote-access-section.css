@@ -5,6 +5,10 @@
   display: grid;
   gap: 20px;
 }
+.cloud-control .input,
+.cloud-control .err {
+  width: 100%;
+}
 .step-number {
   display: inline-grid;
   place-items: center;

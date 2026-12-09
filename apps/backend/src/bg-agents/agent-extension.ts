@@ -14,6 +14,7 @@ import { createBashTool, createEditTool, createReadTool, createWriteTool } from 
 import { arr, lit, obj, opt, str, union } from '@earendil-works/pi-schema';
 import type { ProtectionBinding } from '../db/thread-protection.repository';
 import { ReadOnlyTools } from '../pi/read-only-tools';
+import { RunPolicyScope } from '../pi/run-policy';
 import type { AgentPermission } from './bg-agents.repository';
 import { type CleanupIntent, cleanupIntent, type Holds } from './process-job';
 import { answerLine, type AskInput, isOpen, newQuestion, type QuestionRecord } from './questions';
@@ -30,6 +31,7 @@ export type AgentRecord = JsonObject & {
   permission: AgentPermission;
   /** The thread's protection when the agent started; missing on records from before protection existed (Bypass). */
   protection?: ProtectionBinding;
+  restricted?: true;
   /** The folder it works in when not the thread's: its own worktree (`isolated`), kept with its facts for the removal. */
   worktree: { path: string; branch: string | null; projectCwd: string; base: string } | null;
   /** Model requests so far. */
@@ -87,8 +89,8 @@ export interface AgentHost {
   allowAll(agentId: string): Promise<void>;
   /** A tool call is about to run in the agent's folder: the Changes baseline and the coordination lease take it from here. */
   toolStarting(agentId: string, call: Pick<ToolHookCall, 'name' | 'arguments'>): Promise<void>;
-  /** Records usage and the turn count before every model request. */
-  beforeRequest(agentId: string): Promise<void>;
+  /** Records usage and the turn count before every model request; returns the skill context a run policy requires, if any. */
+  beforeRequest(agentId: string): Promise<string | undefined | void>;
   /** `agent_send` between agents of one thread; `agent_list` of the same thread. */
   sendFrom(fromId: string, toId: string, text: string, mode: 'steer' | 'followUp', requestId: string): Promise<void>;
   listFor(agentId: string): Promise<{ agentId: string; name: string; role: string; status: string }[]>;
@@ -252,10 +254,15 @@ export function createAgentExtension(host: AgentHost): Extension {
     ],
     hooks: [
       hook(GenerationTask, {
-        beforeRequest: async (_request, api, context) => {
+        beforeRequest: async (request, api, context) => {
           await host.holds.until(String(api.conversationId), context.abortSignal);
-          await host.beforeRequest(String(api.conversationId));
-          return undefined;
+          const instructions = await host.beforeRequest(String(api.conversationId));
+          if (!instructions) return;
+          const [first, ...remaining] = request.messages;
+          const section = `<${RunPolicyScope.SKILLS_SECTION}>\n${instructions}\n</${RunPolicyScope.SKILLS_SECTION}>`;
+          if (first?.role === 'system')
+            return { messages: [{ ...first, content: `${first.content}\n\n${section}` }, ...remaining] };
+          return { messages: [{ role: 'system', content: section, timestamp: Date.now() }, ...request.messages] };
         },
       }),
       hook(ToolTask, {

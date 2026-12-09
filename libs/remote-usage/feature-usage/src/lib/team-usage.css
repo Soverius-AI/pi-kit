@@ -1,0 +1,239 @@
+.usage-page {
+  --usage-bar: var(--color-primary);
+  --usage-partial: var(--color-warning);
+  --usage-line: var(--color-base-300);
+}
+
+.usage-page,
+.usage-page .usage-section,
+.usage-page .usage-card {
+  display: grid;
+  gap: var(--pk-space-3, 0.75rem);
+  min-width: 0;
+}
+
+.usage-page .usage-card {
+  padding: var(--pk-space-4, 1rem);
+}
+
+.usage-page .usage-card-head {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.usage-page :is(.usage-card-head, .usage-kpi) h3 {
+  margin: 0;
+}
+
+.usage-page .usage-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.usage-page .usage-section {
+  padding-block-start: var(--pk-space-3, 0.75rem);
+}
+
+.usage-page .usage-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--pk-space-3, 0.75rem);
+}
+
+@media (max-width: 39rem) {
+  .usage-page .usage-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.usage-page .usage-kpi {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  padding: var(--pk-space-4, 1rem);
+  min-width: 0;
+}
+
+.usage-page .usage-kpi h3 {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--pk-muted);
+}
+
+.usage-page .usage-kpi p {
+  margin: 0;
+}
+
+.usage-page .usage-kpi-value {
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.usage-page .usage-kpi-note,
+.usage-page .usage-delta {
+  font-size: 0.8rem;
+  color: var(--pk-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.usage-page .usage-delta:is([data-tone='up'], [data-tone='down']) {
+  color: var(--color-base-content);
+  font-weight: 500;
+}
+
+.usage-page .usage-kpi.usage-gap .usage-kpi-value,
+.usage-page .usage-gap dd,
+.usage-page .usage-gap-cell {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.usage-page .usage-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.usage-page .usage-facts dt {
+  font-size: 0.8rem;
+  color: var(--pk-muted);
+}
+
+.usage-page .usage-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.usage-page .usage-unavailable dd {
+  color: var(--pk-muted);
+  font-style: italic;
+}
+
+.usage-page .usage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--pk-space-3, 0.75rem);
+}
+
+.usage-page .usage-rank {
+  display: grid;
+  gap: 0.55rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.usage-page .usage-rank li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 0.75rem;
+  align-items: baseline;
+}
+
+.usage-page .usage-rank-name {
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.usage-page .usage-rank-name:hover {
+  text-decoration: underline;
+}
+
+.usage-page .usage-rank-name:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.usage-page .usage-rank-value {
+  font-size: 0.8rem;
+  color: var(--pk-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.usage-page .usage-share {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--usage-line);
+  overflow: hidden;
+}
+
+.usage-page .usage-share > span {
+  display: block;
+  height: 100%;
+  background: var(--usage-bar);
+}
+
+.usage-page
+  .usage-share:is(
+    [data-stop='agent_failed'],
+    [data-stop='diff_check_failed'],
+    [data-stop='lease_lost'],
+    [data-stop='timed_out']
+  )
+  > span {
+  background: var(--color-warning);
+}
+
+.usage-page .usage-share[data-stop='cancelled'] > span,
+.usage-page .usage-share[data-stop='running'] > span {
+  background: var(--pk-muted);
+}
+
+.usage-page .usage-rank-label {
+  overflow-wrap: anywhere;
+}
+
+.usage-page .usage-name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: start;
+}
+
+.usage-page .usage-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.usage-page .usage-table-wrap td,
+.usage-page .usage-table-wrap th {
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-page .usage-table-wrap th .btn {
+  height: auto;
+  min-height: 0;
+  padding-inline: 0.25rem;
+  font-weight: inherit;
+  justify-content: flex-start;
+}
+
+.usage-page .usage-note,
+.usage-page .usage-scope {
+  font-size: 0.85rem;
+  color: var(--pk-muted);
+  margin: 0;
+}

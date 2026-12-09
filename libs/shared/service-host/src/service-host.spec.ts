@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -56,11 +57,12 @@ async function startHost(
   backend: ReturnType<typeof fakeBackend>,
   healthy = true,
   extra: (dataDir: string) => Partial<ServiceHostDeps> = () => ({}),
+  entry: (dataDir: string) => string = () => 'main.js',
 ) {
   const dataDir = await mkdtemp(join(tmpdir(), 'pk-host-'));
   cleanup.push(() => rm(dataDir, { recursive: true, force: true }));
   const host = new ServiceHost(
-    { entry: 'main.js', origin: 'app://pi-kit', dataDir, cwd: dataDir, version: '0.0.0' },
+    { entry: entry(dataDir), origin: 'app://pi-kit', dataDir, cwd: dataDir, version: '0.0.0' },
     {
       allocate: async () => ({ url: 'http://127.0.0.1:1', port: 1, token: 't'.repeat(32) }),
       spawn: () => backend.running,
@@ -728,5 +730,316 @@ describe('a packaged host finds its install', () => {
       rendererRoot: join(install, 'renderer', 'browser'),
       version: '1.2.3',
     });
+  });
+});
+
+describe('ServiceHost direct access under a Cloud team', () => {
+  class Linked {
+    readonly remote = { setDirectAccessLocked: vi.fn(async () => undefined), dispose: async () => undefined };
+
+    deps(dataDir: string, locked?: boolean): Partial<ServiceHostDeps> {
+      mkdirSync(join(dataDir, 'cloud-host'), { recursive: true });
+      writeFileSync(
+        join(dataDir, 'cloud-host', 'connection.json'),
+        JSON.stringify({
+          origin: 'https://cloud.example.test',
+          id: randomUUID(),
+          key: 'k'.repeat(43),
+          ...(locked === undefined ? {} : { directAccessLocked: locked }),
+        }),
+      );
+      return { remote: this.remote as unknown as ServiceHostDeps['remote'] };
+    }
+  }
+
+  it('leaves direct access alone on a linked computer until the team locks it', async () => {
+    const linked = new Linked();
+    await startHost(fakeBackend(2000), true, (dataDir) => linked.deps(dataDir));
+    expect(linked.remote.setDirectAccessLocked.mock.calls).toEqual([[false]]);
+  });
+
+  it('applies the lock the backend reports, keeps it across a host restart and lifts it again', async () => {
+    const linked = new Linked();
+    const backend = fakeBackend(2000);
+    const { host, dataDir } = await startHost(backend, true, (dir) => linked.deps(dir));
+    await host.start();
+    backend.child.emit('message', { type: 'direct-access', id: 'd1', locked: true });
+    await vi.waitFor(() =>
+      expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'd1', result: {} }),
+    );
+    expect(linked.remote.setDirectAccessLocked).toHaveBeenLastCalledWith(true);
+    expect(JSON.parse(await readFile(join(dataDir, 'cloud-host', 'connection.json'), 'utf8'))).toMatchObject({
+      directAccessLocked: true,
+    });
+
+    const restarted = new Linked();
+    await startHost(fakeBackend(2000), true, (dir) => restarted.deps(dir, true));
+    expect(restarted.remote.setDirectAccessLocked.mock.calls).toEqual([[true]]);
+
+    backend.child.emit('message', { type: 'direct-access', id: 'd2', locked: false });
+    await vi.waitFor(() =>
+      expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'd2', result: {} }),
+    );
+    expect(linked.remote.setDirectAccessLocked).toHaveBeenLastCalledWith(false);
+  });
+
+  it('never locks direct access on a computer that is not linked to Cloud', async () => {
+    const remote = { setDirectAccessLocked: vi.fn(async () => undefined), dispose: async () => undefined };
+    const backend = fakeBackend(2000);
+    const { host } = await startHost(backend, true, () => ({
+      remote: remote as unknown as ServiceHostDeps['remote'],
+    }));
+    await host.start();
+    backend.child.emit('message', { type: 'direct-access', id: 'd1', locked: true });
+    await vi.waitFor(() =>
+      expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'd1', result: {} }),
+    );
+    expect(remote.setDirectAccessLocked.mock.calls.every(([locked]) => locked === false)).toBe(true);
+  });
+});
+
+describe('ServiceHost links the computer to Cloud while the backend runs', () => {
+  class Computer {
+    static readonly origin = 'https://cloud.example.test';
+    static readonly code = 'c'.repeat(43);
+    static readonly refusal = 'Wait for pi-kit to finish starting before changing the Cloud connection.';
+
+    readonly id = randomUUID();
+    readonly key = 'k'.repeat(43);
+    readonly remote = { setDirectAccessLocked: vi.fn(async () => undefined), dispose: async () => undefined };
+    readonly backends = [fakeBackend(2000), fakeBackend(2001)];
+    readonly stops = this.backends.map(({ running }) => vi.spyOn(running, 'stop'));
+    readonly timers: Array<() => void> = [];
+    readonly environments: unknown[] = [];
+    readonly redeem = vi.fn(async (_url: string, _request: RequestInit) => Response.json({ id: this.id }));
+    spawned = 0;
+    dataDir = '';
+    private path = '';
+    private host?: ServiceHost;
+
+    async open(linked: boolean, locked = false): Promise<void> {
+      vi.stubGlobal('fetch', this.redeem);
+      cleanup.push(async () => vi.unstubAllGlobals());
+      const { host, dataDir, path } = await startHost(
+        this.backends[0],
+        true,
+        (dir) => {
+          mkdirSync(join(dir, 'backend'), { recursive: true });
+          writeFileSync(
+            join(dir, 'backend', 'remote-connector.cjs'),
+            [
+              "const { writeFileSync } = require('node:fs');",
+              "const { join } = require('node:path');",
+              'const { PI_KIT_REMOTE_URL, PI_KIT_REMOTE_HOST_ID, PI_KIT_REMOTE_CONNECTOR_KEY, PI_KIT_PORT } = process.env;',
+              "writeFileSync(join(__dirname, 'connector.json'), JSON.stringify({",
+              '  pid: process.pid, args: process.argv.slice(2),',
+              '  origin: PI_KIT_REMOTE_URL, id: PI_KIT_REMOTE_HOST_ID, key: PI_KIT_REMOTE_CONNECTOR_KEY, port: PI_KIT_PORT,',
+              '}));',
+              'setInterval(() => undefined, 1000);',
+            ].join('\n'),
+          );
+          if (linked) {
+            mkdirSync(join(dir, 'cloud-host'), { recursive: true });
+            writeFileSync(
+              join(dir, 'cloud-host', 'connection.json'),
+              JSON.stringify({
+                origin: Computer.origin,
+                id: this.id,
+                key: this.key,
+                ...(locked ? { directAccessLocked: true } : {}),
+              }),
+            );
+          }
+          return {
+            spawn: (_endpoint, options) => {
+              this.environments.push(options.env);
+              return this.backends[this.spawned++].running;
+            },
+            remote: this.remote as unknown as ServiceHostDeps['remote'],
+            schedule: (fn) => {
+              this.timers.push(fn);
+              return () => undefined;
+            },
+          };
+        },
+        (dir) => join(dir, 'backend', 'main.js'),
+      );
+      this.host = host;
+      this.dataDir = dataDir;
+      this.path = path;
+      cleanup.push(async () => {
+        for (const backend of this.backends) backend.exit();
+        await host.stop();
+      });
+    }
+
+    async start(): Promise<void> {
+      await this.host?.start();
+    }
+
+    async call(method: string, payload?: unknown): Promise<unknown> {
+      const peer = await connectHostChannel(this.path, TOKEN);
+      try {
+        return await peer.call(method, payload);
+      } finally {
+        peer.close();
+      }
+    }
+
+    link(key = this.key) {
+      return {
+        origin: Computer.origin,
+        id: this.id,
+        key,
+        workspaceRoot: join(this.dataDir, 'cloud-workspaces', this.id),
+      };
+    }
+
+    events(backend = 0): unknown[] {
+      return this.backends[backend].child.received.filter(
+        (message) => (message as { type?: string }).type === 'cloud-link-event',
+      );
+    }
+
+    async connector(): Promise<{ pid: number; args: string[]; origin: string; id: string; key: string; port: string }> {
+      const started = join(this.dataDir, 'backend', 'connector.json');
+      await vi.waitFor(() => expect(existsSync(started)).toBe(true), { timeout: 10_000 });
+      const connector = await vi.waitFor(() => JSON.parse(readFileSync(started, 'utf8')));
+      rmSync(started);
+      return connector;
+    }
+
+    static async stopped(pid: number): Promise<void> {
+      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 10_000 });
+    }
+  }
+
+  it('links and unlinks without stopping or restarting the backend', async () => {
+    const computer = new Computer();
+    await computer.open(false);
+    await computer.start();
+    const [backend] = computer.backends;
+    backend.child.emit('message', { type: 'cloud-link', id: 'c1' });
+    await vi.waitFor(() =>
+      expect(backend.child.received).toEqual([{ type: 'desktop-answer', id: 'c1', result: null }]),
+    );
+
+    await computer.call('remote.cloud.connect', { origin: Computer.origin, code: Computer.code });
+    const [url, request] = computer.redeem.mock.calls[0];
+    expect(url).toBe(`${Computer.origin}/api/remote/cloud/workspace-enrollments/redeem`);
+    const key = (JSON.parse(String(request.body)) as { connectorKey: string }).connectorKey;
+    expect(computer.events()).toEqual([{ type: 'cloud-link-event', link: computer.link(key) }]);
+    expect(await computer.call('remote.cloud.status')).toEqual({ origin: Computer.origin, id: computer.id });
+    const connector = await computer.connector();
+    expect(connector).toMatchObject({ args: ['--control'], origin: Computer.origin, id: computer.id, key, port: '1' });
+    backend.child.emit('message', { type: 'cloud-link', id: 'c2' });
+    await vi.waitFor(() =>
+      expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'c2', result: computer.link(key) }),
+    );
+
+    await computer.call('remote.cloud.disconnect');
+    expect(computer.events()).toEqual([
+      { type: 'cloud-link-event', link: computer.link(key) },
+      { type: 'cloud-link-event', link: null },
+    ]);
+    await Computer.stopped(connector.pid);
+    expect(await computer.call('remote.cloud.status')).toBeNull();
+
+    await computer.call('remote.cloud.connect', { origin: Computer.origin, code: Computer.code });
+    expect(computer.events()).toHaveLength(3);
+    expect((await computer.connector()).pid).not.toBe(connector.pid);
+    expect(computer.spawned).toBe(1);
+    expect(computer.stops[0]).not.toHaveBeenCalled();
+    expect(await computer.call('status')).toMatchObject({
+      status: { state: 'running', restarts: 0 },
+      backendPid: 2000,
+    });
+  });
+
+  it('tells each backend the link once it runs, without Cloud entries in its environment', async () => {
+    const computer = new Computer();
+    await computer.open(true);
+    await computer.start();
+    expect(computer.events(0)).toEqual([{ type: 'cloud-link-event', link: computer.link() }]);
+    const first = await computer.connector();
+    expect(first).toMatchObject({ id: computer.id, key: computer.key });
+
+    const [backend, replacement] = computer.backends;
+    backend.child.emit('message', { type: 'backend-restart', id: 'r1' });
+    await vi.waitFor(() =>
+      expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'r1', result: {} }),
+    );
+    backend.exit();
+    await vi.waitFor(() => expect(computer.timers).toHaveLength(1));
+    await Computer.stopped(first.pid);
+    for (const timer of computer.timers.splice(0)) timer();
+    await vi.waitFor(() => expect(computer.events(1)).toEqual([{ type: 'cloud-link-event', link: computer.link() }]));
+    expect((await computer.connector()).pid).not.toBe(first.pid);
+    expect(computer.spawned).toBe(2);
+    replacement.child.emit('message', { type: 'cloud-link', id: 'c1' });
+    await vi.waitFor(() =>
+      expect(replacement.child.received).toContainEqual({ type: 'desktop-answer', id: 'c1', result: computer.link() }),
+    );
+    expect(computer.environments).toEqual([undefined, undefined]);
+  });
+
+  it('clears the direct-access lock when the computer is unlinked', async () => {
+    const computer = new Computer();
+    await computer.open(true);
+    await computer.start();
+    const [backend] = computer.backends;
+    backend.child.emit('message', { type: 'direct-access', id: 'd1', locked: true });
+    await vi.waitFor(() =>
+      expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'd1', result: {} }),
+    );
+    expect(computer.remote.setDirectAccessLocked).toHaveBeenLastCalledWith(true);
+    const connector = await computer.connector();
+
+    await computer.call('remote.cloud.disconnect');
+    expect(computer.remote.setDirectAccessLocked).toHaveBeenLastCalledWith(false);
+    expect(existsSync(join(computer.dataDir, 'cloud-host', 'connection.json'))).toBe(false);
+    expect(computer.events().at(-1)).toEqual({ type: 'cloud-link-event', link: null });
+    await Computer.stopped(connector.pid);
+
+    backend.child.emit('message', { type: 'direct-access', id: 'd2', locked: false });
+    await vi.waitFor(() =>
+      expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'd2', result: {} }),
+    );
+    expect(computer.remote.setDirectAccessLocked).toHaveBeenLastCalledWith(false);
+    expect(computer.stops[0]).not.toHaveBeenCalled();
+  });
+
+  it('refuses to link until the backend runs', async () => {
+    const computer = new Computer();
+    await computer.open(false);
+    await expect(
+      computer.call('remote.cloud.connect', { origin: Computer.origin, code: Computer.code }),
+    ).rejects.toThrow(Computer.refusal);
+    expect(computer.redeem).not.toHaveBeenCalled();
+    expect(await computer.call('remote.cloud.status')).toBeNull();
+  });
+
+  it('unlinks a computer whose backend does not run, lifts its saved direct-access lock and tells the backend once it runs', async () => {
+    const computer = new Computer();
+    await computer.open(true, true);
+    expect(computer.remote.setDirectAccessLocked.mock.calls).toEqual([[true]]);
+    expect(await computer.call('status')).not.toMatchObject({ status: { state: 'running' } });
+
+    await computer.call('remote.cloud.disconnect');
+    expect(computer.remote.setDirectAccessLocked).toHaveBeenLastCalledWith(false);
+    expect(existsSync(join(computer.dataDir, 'cloud-host', 'connection.json'))).toBe(false);
+    expect(await computer.call('remote.cloud.status')).toBeNull();
+    expect(computer.events()).toEqual([]);
+
+    await computer.start();
+    expect(computer.events()).toEqual([{ type: 'cloud-link-event', link: null }]);
+    expect(existsSync(join(computer.dataDir, 'backend', 'connector.json'))).toBe(false);
+  });
+
+  it('tells a backend of a computer that was never linked nothing about Cloud when it starts', async () => {
+    const computer = new Computer();
+    await computer.open(false);
+    await computer.start();
+    expect(computer.events()).toEqual([]);
   });
 });

@@ -10,3 +10,7 @@ pnpm-lock.yaml
 *.md
 doc/.docusaurus/
 doc/build/
+apps/remote-client/android/
+apps/remote-client/ios/
+infra/runner/chart/templates/
+apps/remote-api/drizzle/

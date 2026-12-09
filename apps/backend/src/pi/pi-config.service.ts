@@ -22,10 +22,12 @@ import { readMovableKeys } from '../setup/detect';
 import { removeConfiguredProvider } from '../setup/local-models';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 import { loadPi } from './load-pi';
+import { localAddress } from './model-providers';
 import { createModelRuntime } from './model-runtime';
 import { assertAnthropicApiKey, createApiKeyOnlyRuntime } from './anthropic-api-key-policy';
 import { piKeybindings, savePiKeybindings } from './pi-keybindings';
 import { PiSessionService } from './pi-session.service';
+import { RunPolicyScope } from './run-policy';
 
 type Pi = Awaited<ReturnType<typeof loadPi>>;
 /** pi's `AuthInteraction` and the prompts and events it carries, taken from the runtime's own signature. */
@@ -39,6 +41,13 @@ interface PendingPrompt {
   resolve: (value: string) => void;
   reject: (reason: unknown) => void;
   kind: string;
+}
+
+export interface AvailableModel {
+  provider: string;
+  id: string;
+  name: string;
+  local: boolean;
 }
 
 /** One provider sign-in in progress (API key or OAuth), driven by pi's `ModelRuntime.login`. */
@@ -193,6 +202,22 @@ export class PiConfigService {
 
   async modelList(): Promise<SettingsModel[]> {
     return this.models(await createModelRuntime(await loadPi()));
+  }
+
+  async availableModels(): Promise<AvailableModel[]> {
+    const runtime = await createModelRuntime(await loadPi());
+    return runtime.getAvailableSnapshot().map(({ provider, id, name, baseUrl }) => ({
+      provider,
+      id,
+      name,
+      local: !!localAddress(baseUrl),
+    }));
+  }
+
+  async providerLocality(provider: string): Promise<'local' | 'remote' | undefined> {
+    const runtime = await createApiKeyOnlyRuntime(await loadPi());
+    if (!runtime.getProvider(provider)) return undefined;
+    return RunPolicyScope.local(runtime, provider) ? 'local' : 'remote';
   }
 
   async settings(cwd: string): Promise<PiSettings> {

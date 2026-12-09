@@ -22,6 +22,8 @@ import { LOCK_FILE } from './durable-storage';
 import type { ProtectionBinding } from '../db/thread-protection.repository';
 import { SandboxPackage, type ThreadProtectionService } from '../pi/thread-protection.service';
 import { ThreadProtectionTesting } from '../pi/thread-protection.testing';
+import { type RunPolicy, RunPolicyScope } from '../pi/run-policy';
+import { AgentRunPolicies } from './agent-run-policies';
 
 let dir: string;
 let project: string;
@@ -63,6 +65,7 @@ const activityAfter = (events: BaseEvent[]): { docs: Record<string, Record<strin
       undefined,
     );
 const delivered: { threadId: string; content: string; details: unknown }[] = [];
+const deliveredUnder: (RunPolicy | undefined)[] = [];
 let runner: BgAgentRunner;
 const make = (protection = ThreadProtectionTesting.bypass()): BgAgentsService => {
   runner = new BgAgentRunner(new EventLogRepository(database));
@@ -72,8 +75,10 @@ const make = (protection = ThreadProtectionTesting.bypass()): BgAgentsService =>
     agents,
     {
       cwdOf: async () => project,
-      deliver: async (threadId, message) =>
-        void delivered.push({ threadId, content: message.content, details: message.details }),
+      deliver: async (threadId, message) => {
+        deliveredUnder.push(RunPolicyScope.current());
+        delivered.push({ threadId, content: message.content, details: message.details });
+      },
       allowed: async () => undefined,
       isolate: async () => {
         throw new Error('no worktrees here');
@@ -94,6 +99,7 @@ beforeEach(async () => {
   database = await DatabaseService.create({ dataDir: dir });
   agents = new BgAgentsRepository(database);
   delivered.length = 0;
+  deliveredUnder.length = 0;
   service = make();
 });
 afterEach(async () => {
@@ -101,6 +107,95 @@ afterEach(async () => {
   await service.close();
   await database.onApplicationShutdown();
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe('BgAgentsService under a run policy', () => {
+  const refusals = { credential: 'No policy credential.', local: 'Local models are off.' };
+  const watched = (responses: Parameters<typeof faux>[0]) => {
+    const made = faux(responses);
+    const requests: (RunPolicy | undefined)[] = [];
+    const models = new Proxy(made.models, {
+      get: (target, key) => {
+        const value: unknown = Reflect.get(target, key);
+        if (key !== 'streamSimple' || typeof value !== 'function') return value;
+        return (...args: unknown[]): unknown => {
+          requests.push(RunPolicyScope.current());
+          return Reflect.apply(value, target, args);
+        };
+      },
+    });
+    const provider = made.model.slice(0, made.model.indexOf('/'));
+    return { ...made, models, requests, team: { keys: { [provider]: 'team-key' }, refusals } };
+  };
+  const start = (model: string) =>
+    service.spawn({ threadId: 'governed', name: 'one', role: 'worker', brief: 'Work.', model });
+
+  it('sends the requests and the report turn of an agent started in a restricted run under that run policy', async () => {
+    const fixture = watched([fauxAssistantMessage('Done.')]);
+    await service.open(fixture.models);
+    const row = await RunPolicyScope.run({ ...fixture.team, skillContext: 'Skills.', adoptDefaultModel: true }, () =>
+      start(fixture.model),
+    );
+    await until(async () => delivered.length === 1, 'the ending told to the thread');
+    expect((await service.get(row.id))?.status).toBe('done');
+    expect(fixture.requests).toEqual([fixture.team]);
+    expect(deliveredUnder).toEqual([fixture.team]);
+  });
+
+  it('keeps an agent started outside a run policy outside one, although the store was opened inside a restricted run', async () => {
+    const fixture = watched([fauxAssistantMessage('Done.')]);
+    await RunPolicyScope.run(fixture.team, () => service.open(fixture.models));
+    await start(fixture.model);
+    await until(async () => delivered.length === 1, 'the ending told to the thread');
+    expect(fixture.requests).toEqual([undefined]);
+    expect(deliveredUnder).toEqual([undefined]);
+  });
+
+  it('refuses to start an agent on a model the run policy refuses, and to hand work to an agent from outside the policy', async () => {
+    const fixture = watched([fauxAssistantMessage('Done.')]);
+    await service.open(fixture.models);
+    const off = { keys: {}, localModelsDisabled: true, refusals };
+    await expect(RunPolicyScope.run(off, () => start(fixture.model))).rejects.toThrow('Local models are off.');
+    expect(await service.list('governed')).toEqual([]);
+    const row = await start(fixture.model);
+    await until(async () => (await service.get(row.id))?.status === 'done', 'the local agent done');
+    await expect(
+      RunPolicyScope.run(fixture.team, () => service.send(row.id, 'More.', 'followUp', 'second')),
+    ).rejects.toThrow(AgentRunPolicies.OUTSIDE);
+    expect(fixture.requests).toEqual([undefined]);
+  });
+
+  it('holds an agent of a restricted run after a restart, when its policy is gone: no request, no more work, only a stop', async () => {
+    const first = watched([
+      fauxAssistantMessage([fauxToolCall('ask', { question: 'Go on?', kind: 'user' })], { stopReason: 'toolUse' }),
+    ]);
+    await service.open(first.models);
+    const row = await RunPolicyScope.run(first.team, () => start(first.model));
+    await until(async () => (await service.userQuestions('governed')).length === 1, 'question waiting');
+    await service.close();
+    service = make();
+    const second = watched([fauxAssistantMessage('Never sent.')]);
+    await service.open(second.models);
+    expect((await service.get(row.id))?.status).toBe('blocked');
+    await expect(service.send(row.id, 'More.', 'followUp', 'second')).rejects.toThrow(AgentRunPolicies.ENDED);
+    await expect(service.resumeAgent(row.id)).rejects.toThrow(AgentRunPolicies.ENDED);
+    expect(second.requests).toEqual([]);
+    await service.stop(row.id);
+    expect((await service.get(row.id))?.status).toBe('stopped');
+  });
+
+  it('gives a finished agent of a restricted run no more work once a restart ended its policy', async () => {
+    const first = watched([fauxAssistantMessage('Done.')]);
+    await service.open(first.models);
+    const row = await RunPolicyScope.run(first.team, () => start(first.model));
+    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent done');
+    await service.close();
+    service = make();
+    const second = watched([fauxAssistantMessage('Never sent.')]);
+    await service.open(second.models);
+    await expect(service.send(row.id, 'More.', 'followUp', 'second')).rejects.toThrow(AgentRunPolicies.ENDED);
+    expect(second.requests).toEqual([]);
+  });
 });
 
 describe('BgAgentsService', () => {

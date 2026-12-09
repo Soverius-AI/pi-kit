@@ -1,4 +1,4 @@
-// Real HTTPS browser + production Angular + isolated backend. No Tailscale configuration or user credentials.
+// Real HTTPS browser + production Angular + isolated backend + local fake model. No Tailscale configuration or user credentials.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { RemoteGateway } from '../../libs/shared/service-host/src/remote-gateway';
 import { RemoteAccessStores } from '../../libs/shared/service-host/src/remote-access-store';
+import { FAKE_MODEL, FAKE_PROVIDER, registerFakeModel, startFakeModel } from './fake-model.mjs';
 import { bounded, startBackend, until, type Backend } from './instance';
 import QRCode from 'qrcode';
 import { assertPhoneLayout } from './phone-layout-probe';
@@ -20,11 +21,27 @@ async function main(): Promise<void> {
   await mkdir(join(scratch, 'project'), { recursive: true });
   await writeFile(join(scratch, 'project', 'phone-smoke.txt'), 'Phone file access works.\n');
   const token = randomBytes(32).toString('hex');
+  const asked = Promise.withResolvers<void>(),
+    held = Promise.withResolvers<void>();
+  let model: Awaited<ReturnType<typeof startFakeModel>> | undefined;
   let backend: Backend | undefined;
   let gateway: RemoteGateway | undefined;
   let tls: ReturnType<typeof httpsServer> | undefined;
   let phone: BrowserWindow | undefined;
   try {
+    model = await startFakeModel({
+      answer: () => {
+        asked.resolve();
+        return held.promise.then(() => 'Phone smoke answer.');
+      },
+    });
+    await mkdir(join(scratch, 'agent'), { recursive: true });
+    await writeFile(join(scratch, 'agent', 'models.json'), JSON.stringify({ providers: {} }));
+    registerFakeModel(join(scratch, 'agent'), model.url);
+    await writeFile(
+      join(scratch, 'agent', 'settings.json'),
+      JSON.stringify({ defaultProvider: FAKE_PROVIDER, defaultModel: FAKE_MODEL, defaultThinkingLevel: 'off' }),
+    );
     backend = await startBackend({ root, directory: scratch, token });
     const backendUrl = backend.url,
       project = backend.project;
@@ -236,7 +253,8 @@ async function main(): Promise<void> {
       async () => statuses.some((entry) => entry.path.endsWith('/agent/pi/connect') && entry.status === 200),
       'CopilotKit authenticated replay connection',
     );
-    await assertPhoneLayout(phone);
+    assert.equal(model.requests.length, 0, 'nothing reaches the model before the phone sends a message');
+    await assertPhoneLayout(phone, { asked: asked.promise, release: held.resolve });
     const worklet = await bounded(
       client.executeJavaScript(
         `(async () => {
@@ -288,12 +306,18 @@ async function main(): Promise<void> {
     );
     console.log('STEP stable environment, selected project/chat and device approval survived full restart');
     await gateway.revoke(pending.id);
-    assert.equal(await phone.webContents.executeJavaScript('fetch("/phone/session").then(r=>r.status)'), 401);
+    let revoked: number | undefined;
+    await until(async () => {
+      revoked = await client.executeJavaScript('fetch("/phone/session").then(r=>r.status)');
+      return true;
+    }, 'session status after revocation');
+    assert.equal(revoked, 401);
     try {
       await phone.loadURL(origin);
     } catch (error) {
       // A concurrent health poll can already be redirecting the revoked app to /phone.
-      if ((error as { code?: string }).code !== 'ERR_ABORTED') throw error;
+      const aborted = error as { code?: string; errno?: number };
+      if (aborted.code !== 'ERR_ABORTED' && aborted.errno !== -3) throw error;
     }
     await until(
       async () => (await client.executeJavaScript('document.querySelector("h1")?.textContent')) === 'Pair your device',
@@ -312,9 +336,12 @@ async function main(): Promise<void> {
     if (secure?.listening) await new Promise<void>((resolve) => secure.close(() => resolve()));
     await gateway?.close();
     await backend?.stop();
+    held.resolve();
+    await model?.stop();
   }
 }
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP phone.fixture.ts.net 127.0.0.1');
+app.on('window-all-closed', () => undefined);
 void main().then(
   () => app.exit(0),
   (error: unknown) => {

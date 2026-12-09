@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, unlinkSync } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { basename } from 'node:path';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
-import { redact } from '@pi-kit/protocol';
+import { redact, ThreadTransferOriginSchema, type ThreadTransferOrigin } from '@pi-kit/protocol';
 import { loadPi } from './load-pi';
 import { readOnlySession } from './read-only-session';
 
@@ -76,9 +78,10 @@ export async function importHistory(
   messages: readonly ImportedMessage[],
   origin: Record<string, unknown>,
   sessionDir?: string,
+  id?: string,
 ): Promise<NewPiSession> {
   const pi = await loadPi();
-  const manager = pi.SessionManager.create(cwd, sessionDir);
+  const manager = pi.SessionManager.create(cwd, sessionDir, id ? { id } : undefined);
   try {
     manager.appendCustomEntry('pi-kit.import', origin);
     for (const message of messages) {
@@ -116,6 +119,27 @@ export async function importHistory(
     const path = manager.getSessionFile();
     if (path && existsSync(path)) unlinkSync(path);
     throw error;
+  }
+}
+
+export const TRANSFER_FILE_PREFIX = 'transfer_';
+
+export async function readTransferOrigin(path: string): Promise<ThreadTransferOrigin | undefined> {
+  if (!basename(path).startsWith(TRANSFER_FILE_PREFIX)) return;
+  let file;
+  try {
+    file = await open(path, 'r');
+    const prefix = Buffer.alloc(16 * 1024);
+    const { bytesRead } = await file.read(prefix, 0, prefix.length, 0);
+    const entry = JSON.parse(prefix.subarray(0, bytesRead).toString('utf8').split('\n', 3)[1] ?? '');
+    if (entry?.type !== 'custom' || entry.customType !== 'pi-kit.import') return;
+    const origin = ThreadTransferOriginSchema.safeParse({ host: entry.data?.source, thread: entry.data?.thread });
+    if (origin.success) return origin.data;
+    return undefined;
+  } catch {
+    return undefined;
+  } finally {
+    await file?.close();
   }
 }
 

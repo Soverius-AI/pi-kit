@@ -1,8 +1,8 @@
 import { LOCALIZED_CHAT_LABELS } from './chat-labels';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input } from '@angular/core';
+import { Component, ElementRef, computed, inject, input } from '@angular/core';
 import { ChatState, CopilotChatView, provideCopilotChatConfiguration } from '@copilotkit/angular';
-import { PkBreadcrumbStrip, PkOutcomeBadge, type PkCrumb } from '@pi-kit/design-system';
+import { PkBreadcrumbStrip, PkOutcomeBadge, PkScrollToLatest, type PkCrumb } from '@pi-kit/design-system';
 import { registerGenUiRenderers } from '@pi-kit/chat/feature-genui';
 import { NewThreadStore, OutcomeMenuStore, ThreadsStore, outcomeTitle, threadLabel } from '@pi-kit/threads/api';
 import { GraphStore } from '@pi-kit/session-tree/api';
@@ -14,19 +14,15 @@ import { registerToolRenderers } from './tools/register';
 
 /** The `scrollToBottomButton` slot: the "↓ Latest" pill that sits above the composer while the thread is scrolled up. */
 @Component({
-  imports: [TranslocoPipe],
+  imports: [PkScrollToLatest, TranslocoPipe],
   selector: 'pk-scroll-to-bottom',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (chat.messages().length > 0) {
-      <button
-        type="button"
-        class="btn btn-sm shadow-float"
-        [attr.aria-label]="'chat.chatPage.scrollToBottom' | transloco"
-        (click)="clicked()"
-      >
-        {{ 'chat.chatPage.latest' | transloco }}
-      </button>
+      <pk-scroll-to-latest
+        [label]="'chat.chatPage.scrollToBottom' | transloco"
+        [text]="'chat.chatPage.latest' | transloco"
+        (pressed)="clicked()"
+      />
     }
   `,
 })
@@ -43,7 +39,7 @@ export class ScrollToBottom {
 }
 
 /** A slot that draws nothing (CopilotKit's gradient above the input, which the page's own background makes unnecessary). */
-@Component({ selector: 'pk-nothing', template: '', changeDetection: ChangeDetectionStrategy.OnPush })
+@Component({ selector: 'pk-nothing', template: '' })
 export class Nothing {}
 
 /**
@@ -54,7 +50,6 @@ export class Nothing {}
 @Component({
   selector: 'pk-chat',
   imports: [CopilotChatView, PkBreadcrumbStrip, PkOutcomeBadge, TranslocoPipe],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'pk-chat' },
   providers: [
     PkChatState,

@@ -100,6 +100,7 @@ export class AttendantService implements OnModuleInit, OnModuleDestroy {
   /** The day (local) a "cap reached" skip was logged for, so it is listed once, not at every run. */
   private capLoggedDay: string | undefined;
   private stopped = false;
+  private unsubscribePolicy?: () => void;
   /**
    * Every request in flight, with whose initiative it is. Switching the attendant off aborts all of its own (its loop and `complete` on its initiative, which can be in
    * flight at the same time), never a person's; the backend quitting aborts them all.
@@ -119,6 +120,14 @@ export class AttendantService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async onModuleInit(): Promise<void> {
+    this.unsubscribePolicy = this.meta.onOverlayChanged(() => {
+      void this.settings()
+        .then((settings) => {
+          if (!settings.enabled) this.stopAutomaticWork();
+          return this.schedule();
+        })
+        .catch((error: unknown) => this.logger.warn(`Could not reschedule the attendant: ${String(error)}`));
+    });
     this.events.onRunChange(async (threadId, change) => {
       if (change !== 'end' || !(await this.settings()).enabled || !(await this.settings()).when.onEnd) return;
       const timer = setTimeout(() => {
@@ -140,6 +149,7 @@ export class AttendantService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy(): void {
     this.stopped = true;
+    this.unsubscribePolicy?.();
     for (const controller of this.inFlight.keys()) controller.abort('cancelled' satisfies AbortReason);
     clearInterval(this.sweepTimer);
     for (const timer of this.timers) clearTimeout(timer);
@@ -172,11 +182,7 @@ export class AttendantService implements OnModuleInit, OnModuleDestroy {
     await this.schedule();
     // Switched off: what is queued is dropped and every request in flight on the attendant's own initiative is aborted, so not one more model call is made on it.
     // A person's request (`complete` with initiative `person`) goes on: they asked for it, and the switch is about what the attendant does by itself.
-    if (!next.enabled) {
-      this.queue.length = 0;
-      for (const [controller, initiative] of this.inFlight)
-        if (initiative === 'attendant') controller.abort('off' satisfies AbortReason);
-    }
+    if (!next.enabled) this.stopAutomaticWork();
     if (!next.enabled || !next.followUpSuggestions) {
       await this.repo.expirePrompts();
       await this.status.touchAll();
@@ -184,6 +190,12 @@ export class AttendantService implements OnModuleInit, OnModuleDestroy {
     // Switching it on takes a first look at the threads that most need one.
     if (next.enabled && !before.enabled) await this.sweep();
     return next;
+  }
+
+  private stopAutomaticWork(): void {
+    this.queue.length = 0;
+    for (const [controller, initiative] of this.inFlight)
+      if (initiative === 'attendant') controller.abort('off' satisfies AbortReason);
   }
 
   async statusReport(): Promise<AttendantStatus> {
@@ -210,9 +222,9 @@ export class AttendantService implements OnModuleInit, OnModuleDestroy {
 
   /** The sweep timer follows the settings: on while the attendant is on and `everyMinutes` is set. */
   private async schedule(): Promise<void> {
+    const settings = await this.settings();
     clearInterval(this.sweepTimer);
     this.sweepTimer = undefined;
-    const settings = await this.settings();
     if (this.stopped || !settings.enabled || settings.when.everyMinutes <= 0) return;
     this.sweepTimer = setInterval(() => {
       void this.sweep().catch((error: unknown) => this.logger.warn(`Attendant sweep failed: ${String(error)}`));

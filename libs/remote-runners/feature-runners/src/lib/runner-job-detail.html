@@ -1,0 +1,148 @@
+@let job = detail();
+<div class="runner-result">
+  <div>
+    <h4>{{ job.title }}</h4>
+    <p class="runner-note">
+      {{ job.repository }} · <code>{{ job.commit.slice(0, 12) }}</code>
+    </p>
+  </div>
+  @if (job.timing; as timing) {
+    <p class="runner-note">
+      {{
+        'cloud.runners.job.timing.queued' | transloco: { date: timing.queuedAt | date: 'short' : undefined : locale() }
+      }}
+      @if (timing.firstClaimedAt) {
+        ·
+        {{
+          'cloud.runners.job.timing.claimed'
+            | transloco: { date: timing.firstClaimedAt | date: 'short' : undefined : locale() }
+        }}
+      }
+      @if (timing.finishedAt) {
+        ·
+        {{
+          'cloud.runners.job.timing.finished'
+            | transloco: { date: timing.finishedAt | date: 'short' : undefined : locale() }
+        }}
+      }
+      @if (timing.approvedAt) {
+        ·
+        {{
+          'cloud.runners.job.timing.approved'
+            | transloco: { date: timing.approvedAt | date: 'short' : undefined : locale() }
+        }}
+      }
+    </p>
+  }
+  @for (attempt of job.attempts; track attempt.attempt) {
+    <div class="runner-attempt">
+      <p>
+        {{ 'cloud.runners.job.attempt' | transloco: { number: attempt.attempt } }} · {{ attempt.runner }} ·
+        {{ attemptState(attempt.state) | transloco }}
+      </p>
+      @if (attempt.coverage) {
+        <small>
+          @if (attempt.stop) {
+            {{ usageFormat.stopLabel(attempt.stop) }} ·
+          }
+          @if (attempt.claimedAt && attempt.finishedAt) {
+            {{ 'cloud.runners.attempt.ran' | transloco: { duration: duration(attempt.claimedAt, attempt.finishedAt) } }}
+            ·
+          }
+          {{ attemptUsage(attempt) }}
+        </small>
+      }
+    </div>
+  }
+  @if (canRun() && (job.state === 'running' || job.state === 'queued')) {
+    <button
+      class="btn btn-sm btn-outline"
+      type="button"
+      [disabled]="busy()"
+      (click)="confirmationRequested.emit({ action: 'cancel', id: job.id, name: job.title })"
+    >
+      {{ 'cloud.runners.confirm.cancel.title' | transloco }}
+    </button>
+  }
+  @if (job.outcomes; as outcomes) {
+    <dl class="runner-facts" [attr.aria-label]="'cloud.runners.outcomes.label' | transloco">
+      <div>
+        <dt>{{ 'cloud.runners.outcomes.diffValidation' | transloco }}</dt>
+        <dd>{{ labels.validation[outcomes.diffValidation] | transloco }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'cloud.runners.outcomes.tests' | transloco }}</dt>
+        <dd>{{ 'cloud.runners.outcomes.testsUnreported' | transloco }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'cloud.runners.outcomes.approval' | transloco }}</dt>
+        <dd>
+          @if (outcomes.approval; as approval) {
+            {{
+              'cloud.runners.outcomes.approvedBy'
+                | transloco: { date: approval.at | date: 'short' : undefined : locale() }
+            }}
+            <code>{{ approval.by }}</code>
+          } @else if (outcomes.pullRequest) {
+            {{ 'cloud.runners.outcomes.approvedUnrecorded' | transloco }}
+          } @else {
+            {{ 'cloud.runners.outcomes.notApproved' | transloco }}
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'cloud.runners.outcomes.pullRequest' | transloco }}</dt>
+        <dd>
+          {{
+            (outcomes.pullRequest ? 'cloud.runners.outcomes.opened' : 'cloud.runners.outcomes.notOpened') | transloco
+          }}
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'cloud.runners.outcomes.merge' | transloco }}</dt>
+        <dd>{{ 'cloud.runners.outcomes.notTracked' | transloco }}</dd>
+      </div>
+    </dl>
+  }
+  @if (job.result; as result) {
+    <section class="runner-report" [attr.aria-label]="'cloud.runners.report.heading' | transloco">
+      <h5>{{ 'cloud.runners.report.heading' | transloco }}</h5>
+      <p>{{ result.report }}</p>
+    </section>
+    <details>
+      <summary>{{ 'cloud.runners.report.log' | transloco }}</summary>
+      <p>
+        {{ 'cloud.runners.report.check' | transloco: { result: labels.check[result.check] | transloco } }}
+      </p>
+      <ul class="runner-log">
+        @for (line of result.logs; track $index) {
+          <li>{{ line }}</li>
+        }
+      </ul>
+    </details>
+    @if (result.diff) {
+      <details open>
+        <summary>{{ 'cloud.runners.report.diff' | transloco }}</summary>
+        <pre><code>{{ result.diff }}</code></pre>
+      </details>
+    }
+  }
+  @if (job.pullRequest) {
+    <a class="btn btn-sm btn-outline" [href]="job.pullRequest" target="_blank" rel="noopener noreferrer">{{
+      'cloud.runners.job.viewPullRequest' | transloco
+    }}</a>
+  } @else if (owner() && job.state === 'succeeded' && job.result?.diff) {
+    <details>
+      <summary>{{ 'cloud.runners.publish.summary' | transloco }}</summary>
+      <p>{{ 'cloud.runners.publish.help' | transloco }}</p>
+      <button
+        class="btn btn-sm btn-primary"
+        type="button"
+        [disabled]="busy()"
+        (click)="confirmationRequested.emit({ action: 'publish', id: job.id, name: job.title })"
+      >
+        {{ 'cloud.runners.publish.approve' | transloco }}
+      </button>
+    </details>
+  }
+</div>

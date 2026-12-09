@@ -1,0 +1,120 @@
+:host {
+  display: contents;
+}
+
+.rail {
+  --pk-desk: var(--color-base-200);
+  --pk-sheet: var(--color-base-100);
+  --pk-hair: color-mix(in srgb, var(--color-base-content) 14%, transparent);
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 1.5rem 1rem;
+  background: var(--pk-desk);
+  color: var(--color-base-content);
+  border-inline-end: 1px solid var(--pk-hair);
+}
+.rail .brand {
+  margin: 0 0.35rem 0.25rem;
+}
+
+.rail-nav {
+  display: grid;
+  gap: 0.25rem;
+}
+.rail-link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  color: var(--pk-muted);
+  text-align: left;
+}
+.rail-link:hover {
+  background: var(--pk-sheet);
+}
+.rail-link[aria-current] {
+  border-color: color-mix(in srgb, var(--color-primary) 24%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 11%, var(--pk-desk));
+  color: var(--color-base-content);
+}
+.rail-link[aria-current] .pk-icon {
+  color: var(--color-primary);
+}
+.rail-actions {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--pk-hair);
+}
+.rail-actions .rail-link {
+  width: 100%;
+}
+.rail.collapsed {
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+}
+.rail.collapsed > .brand-mark {
+  margin-block: 2px 4px;
+}
+.rail.collapsed :is(.rail-nav, .rail-actions) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.rail.collapsed .rail-actions {
+  padding-top: 8px;
+}
+.rail.collapsed .rail-link {
+  justify-content: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 8px;
+}
+.rail.collapsed .rail-link:hover {
+  background: var(--pk-tint);
+  color: var(--color-base-content);
+}
+.rail.collapsed .rail-link[aria-current] {
+  background: color-mix(in srgb, var(--color-base-content) 11%, transparent);
+}
+.rail-team {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-base-content);
+}
+.rail-menu {
+  display: grid;
+  gap: 1rem;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: fit-content;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  background: var(--color-primary);
+  mask: url('../../../../libs/shared/design-system/src/brand/mark.svg') center / contain no-repeat;
+}

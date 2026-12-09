@@ -1,0 +1,144 @@
+import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import type { RemoteNotificationDevice, RemoteOverview } from '@pi-kit/remote-protocol';
+import { BearerToken } from '../app/bearer-token';
+import { CloudProblem } from '../app/cloud-problem';
+import { Digest } from '../app/digest';
+import { RemoteAccessService } from '../identity/access.service';
+import { RemoteOidcService } from '../identity/oidc.service';
+import { NotificationDevices } from './notification-devices.service';
+import { PushProviders } from './push-providers';
+
+type WaitingThread = { host: string; thread: string; attention: string };
+export type MobileAccount = { session: string; subject: string; email: string };
+
+@Injectable()
+export class NotificationsService implements OnModuleInit, OnModuleDestroy {
+  static readonly HOSTS_PER_SWEEP = 20;
+
+  private readonly logger = new Logger(NotificationsService.name);
+  private readonly waiting = new Map<string, WaitingThread[]>();
+  private timer?: ReturnType<typeof setInterval>;
+  private active?: Promise<void>;
+  private pruneAt = 0;
+  private nextHost = 0;
+  private stopped = false;
+
+  constructor(
+    @Inject(NotificationDevices) private readonly devices: NotificationDevices,
+    @Inject(PushProviders) private readonly providers: PushProviders,
+    @Inject(RemoteOidcService) private readonly oidc: RemoteOidcService,
+    @Inject(RemoteAccessService) private readonly access: RemoteAccessService,
+  ) {}
+
+  get platforms(): { ios: boolean; android: boolean } {
+    return this.devices.enabled && this.oidc.publicOrigin ? this.providers.platforms : { ios: false, android: false };
+  }
+
+  onModuleInit(): void {
+    if (!Object.values(this.platforms).some(Boolean)) return;
+    this.timer = setInterval(() => {
+      this.active ??= this.check()
+        .catch((error: unknown) =>
+          this.logger.warn(
+            `Could not process mobile notification delivery (${error instanceof Error ? error.name : 'unknown'}).`,
+          ),
+        )
+        .finally(() => (this.active = undefined));
+    }, 5000);
+    this.timer.unref();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    this.stopped = true;
+    clearInterval(this.timer);
+    this.waiting.clear();
+    await this.active;
+  }
+
+  mobileAccount(authorization: string | undefined): MobileAccount {
+    const token = BearerToken.read(authorization);
+    const identity = this.access.session(authorization, undefined);
+    const principal = identity?.principal;
+    if (!token || identity?.mode !== 'mobile' || !principal?.canAccessTeams || !principal.verifiedEmail)
+      throw CloudProblem.unauthorized(
+        'notification.mobile-session-required',
+        'Sign in in the mobile app to manage notifications.',
+      );
+    return { session: Digest.sha256(token), subject: principal.subject, email: principal.verifiedEmail };
+  }
+
+  async register({ session, subject, email }: MobileAccount, device: RemoteNotificationDevice): Promise<void> {
+    if (!this.platforms[device.platform])
+      throw CloudProblem.unavailable(
+        'notification.platform-unavailable',
+        'Push notifications are unavailable for this platform.',
+      );
+    if (!(await this.devices.register(session, subject, email, device)))
+      throw CloudProblem.unauthorized('identity.mobile-session-expired', 'The mobile session expired. Sign in again.');
+  }
+
+  unregister({ session }: MobileAccount): Promise<void> {
+    return this.devices.remove(session);
+  }
+
+  observe(host: string, overview: RemoteOverview): void {
+    if (!this.timer || this.stopped) return;
+    const waiting: WaitingThread[] = [];
+    if (overview.state === 'online' && overview.canControl) {
+      for (const thread of overview.threads) {
+        if (thread.activity === 'waiting' && thread.attentionId)
+          waiting.push({ host, thread: thread.id, attention: thread.attentionId });
+      }
+    }
+    if (waiting.length) this.waiting.set(host, waiting);
+    else this.waiting.delete(host);
+  }
+
+  private async check(): Promise<void> {
+    const origin = this.oidc.publicOrigin;
+    if (!origin) return;
+    if (Date.now() > this.pruneAt) {
+      await this.devices.removeExpired();
+      this.pruneAt = Date.now() + 60 * 60_000;
+    }
+    const hosts = [...this.waiting.values()];
+    if (!hosts.length) return;
+    this.nextHost %= hosts.length;
+    const batch = [...hosts.slice(this.nextHost), ...hosts.slice(0, this.nextHost)]
+      .slice(0, NotificationsService.HOSTS_PER_SWEEP)
+      .flat();
+    this.nextHost += NotificationsService.HOSTS_PER_SWEEP;
+    const platforms = Object.entries(this.platforms)
+      .filter(([, enabled]) => enabled)
+      .map(([platform]) => platform);
+    const deliveries = await this.devices.due(batch, platforms);
+    await Promise.allSettled(
+      deliveries.map(async (delivery) => {
+        const { host, thread, team, attention, platform, locale } = delivery;
+        if (
+          this.stopped ||
+          !this.waiting.get(host)?.some((wait) => wait.thread === thread && wait.attention === attention)
+        )
+          return;
+        let token: string;
+        try {
+          token = this.devices.token(delivery);
+        } catch {
+          this.logger.warn('Could not read an encrypted notification token.');
+          await this.devices.complete(delivery, 'failed');
+          return;
+        }
+        const result = await this.providers.send(
+          { platform, token },
+          { type: 'pi-kit.session-attention', origin, team, host, thread },
+          attention,
+          locale,
+        );
+        await this.devices.complete(delivery, result);
+      }),
+    ).then((results) => {
+      if (results.some(({ status }) => status === 'rejected'))
+        this.logger.warn('Could not record mobile notification delivery.');
+    });
+  }
+}

@@ -13,6 +13,17 @@ and TLS; a Tailscale account and a connected tailnet are required. pi-kit does n
 Funnel ([ADR-0035](adr/0035-remote-access-over-the-tailnet.md)). `remote.pi-kit.dev` is a separate static
 [setup guide](remote-onboarding-site.md), not the remote application.
 
+[pi-kit Cloud](remote-control-architecture.md) is a separate, optional way to reach a computer: team members sign in and
+open enrolled computers through a relay. A computer can use both at once.
+
+## Connect an existing computer to Cloud
+
+In pi-kit Cloud, a team owner opens **Team settings → Remotes → Enroll remote** and chooses **Desktop app with a UI**. On a phone, find **Connect a computer** in **Account and workspace**. On the computer, open **pi-kit → Settings → Remote access → pi-kit Cloud → Connect → Scan setup QR**. Scan the code or choose an image of it, check the Cloud address, then select **Connect**. You can also enter the Cloud address and setup code manually. Choose **Headless background service** on a computer that should run without the desktop app, or **Docker workspace** for container isolation.
+
+Connecting does not restart the backend: running threads keep running, and the team's policy applies as soon as Cloud delivers it. Disconnecting does not restart it either; a run that is in flight finishes, and Rooms and the attendant return to your own settings. Direct access over Tailscale keeps working while the computer is linked, with the devices and instances the owner approved. A team owner can turn on **Require Cloud sign-in for remote access** under **Team settings → Host settings**; direct pairing is then suspended on the team's computers, including for previously approved devices, until the owner turns it off or the computer is disconnected from Cloud. Local desktop access can continue under the saved team policy when Cloud is unavailable. Keep pi-kit or its background service running to keep the computer available in Fleet. You can disconnect from the same settings tab and reconnect with a new code. A terminal on the computer can use `pi-kit remote cloud connect --url https://cloud.pi-kit.dev` and paste the code at the prompt.
+
+Open the connected workspace from Fleet. Use **Add project** to create an empty project or clone a repository. Use **Providers** to connect ChatGPT or a Qwen Token Plan on that host and choose a default model. Team provider restrictions still apply.
+
 ## How it works
 
 ```mermaid

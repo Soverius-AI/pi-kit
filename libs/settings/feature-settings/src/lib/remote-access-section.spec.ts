@@ -56,6 +56,7 @@ describe('Settings › Remote access', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    localStorage.removeItem('pi-kit.cloud.origin');
     window.piKit = previous;
   });
 
@@ -78,13 +79,49 @@ describe('Settings › Remote access', () => {
 
   it('is explicitly desktop-only in a browser and never installs a bridge', async () => {
     delete window.piKit;
-    const { q } = await render();
+    const { el, q } = await render();
     expect(q('desktop-only')?.textContent).toContain('desktop app');
     expect(q('start')).toBeNull();
     expect(q('refresh')).toBeNull();
     expect(q('download')?.getAttribute('href')).toBe('https://tailscale.com/download');
+    expect(el.querySelector('#desktop-cloud-url')).toBeNull();
     expect(getStatus).not.toHaveBeenCalled();
     expect(window.piKit).toBeUndefined();
+  });
+
+  it('opens only a validated Cloud origin and restores it when settings reopen', async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    Object.assign(window.piKit!, { openCloudWorkspace: open });
+    const { el, fixture, settle } = await render();
+    const cloudTab = [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) =>
+      tab.textContent.includes('pi-kit Cloud'),
+    );
+    cloudTab!.click();
+    await settle();
+    const input = el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
+    const form = input.form!;
+    for (const invalid of [
+      'http://cloud.example.com',
+      'https://user@cloud.example.com',
+      'https://cloud.example.com/#',
+    ]) {
+      input.value = invalid;
+      form.requestSubmit();
+      await settle();
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+    }
+    expect(open).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pi-kit.cloud.origin')).toBeNull();
+    input.value = 'https://Cloud.Example.com:8443/';
+    form.requestSubmit();
+    await settle();
+    expect(open).toHaveBeenCalledExactlyOnceWith('https://cloud.example.com:8443');
+    expect(start).not.toHaveBeenCalled();
+    fixture.destroy();
+    const reopened = await render();
+    expect(reopened.el.querySelector<HTMLInputElement>('#desktop-cloud-url')?.value).toBe(
+      'https://cloud.example.com:8443',
+    );
   });
 
   it('checks on open, shows stopped and version, and never starts automatically', async () => {

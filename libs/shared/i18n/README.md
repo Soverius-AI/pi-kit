@@ -23,3 +23,17 @@ interpolation names to both catalogs. The checker rejects dotted property names 
 `pnpm check:i18n` verifies catalog parity, parameters, literal references, and template copy.
 The check runs in `pnpm check` and when catalog changes are committed. Tests use the real
 catalogs through `@pi-kit/i18n/testing`; Angular projects inherit `src/test-providers.ts` and its cache inputs from `nx.json`.
+
+## Scopes
+
+A scope is a second catalog that only one app loads, so the desktop catalog does not grow with it.
+pi-kit Cloud is the `cloud` scope: `src/lib/translations/cloud/{en,de}.json`, without a `cloud` root in the file.
+Transloco merges it under its name, so code looks up `cloud.<domain>.<message>` like any other key.
+An app opts in with `provideLanguage(readPreference, ['cloud'])` and copies `translations/**/*.json` to `i18n/`;
+`Language` then loads `i18n/cloud/<language>.json` together with the main catalog, before the first render and on every switch.
+The desktop renderer provides no scope and never requests the file.
+`pnpm check:i18n` checks a scope with the rules of the main catalog, reads any `cloud.…` string literal as a key,
+and rejects a scoped key used outside the Cloud sources. The testing helpers include the scope.
+The Cloud client picks its language in `apps/remote-client/src/app/cloud-language.ts`: the choice saved in `localStorage`
+under `pi-kit.cloud.language`, else German when the browser's first language is German, else English. The switch in its
+account area calls `Language.activate`, so the interface changes without a reload.

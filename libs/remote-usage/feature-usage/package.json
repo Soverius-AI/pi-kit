@@ -1,0 +1,6 @@
+{
+  "name": "@pi-kit/remote-usage-feature-usage",
+  "version": "0.0.1",
+  "private": true,
+  "sideEffects": false
+}

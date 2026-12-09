@@ -91,7 +91,7 @@ export function notesAgent(body, { slowMs = 20_000 } = {}) {
  * `requests` collects the parsed request bodies, newest last.
  * @param {{ answer?: (body: object) => string | { text?: string, reasoning?: string, reasoningMs?: number, toolCalls?: { name: string, arguments: object }[] } | Promise<unknown>, port?: number }} [options]
  */
-export async function startFakeModel({ answer = () => CANNED_SKILL, port = 0 } = {}) {
+export async function startFakeModel({ answer = () => CANNED_SKILL, port = 0, host = '127.0.0.1' } = {}) {
   const requests = [];
   let calls = 0;
   const server = createServer((req, res) => {
@@ -110,7 +110,7 @@ export async function startFakeModel({ answer = () => CANNED_SKILL, port = 0 } =
         // not JSON: answer anyway
       }
       requests.push(body);
-      const given = await answer(body);
+      const given = await answer(body, req.headers);
       // A run that was stopped while the answer was slow has closed its side already.
       if (res.destroyed || res.socket?.destroyed) return;
       const text = typeof given === 'string' ? given : (given?.text ?? '');
@@ -145,9 +145,10 @@ export async function startFakeModel({ answer = () => CANNED_SKILL, port = 0 } =
           if (given.reasoningMs) await new Promise((resolve) => setTimeout(resolve, given.reasoningMs));
           if (res.destroyed || res.socket?.destroyed) return;
         }
-        for (let i = 0; i < text.length; i += 80) {
+        const chunkSize = typeof given === 'object' && given?.chunkSize > 0 ? given.chunkSize : 80;
+        for (let i = 0; i < text.length; i += chunkSize) {
           if (res.destroyed || res.socket?.destroyed) return;
-          send({ choices: [{ index: 0, delta: { content: text.slice(i, i + 80) }, finish_reason: null }] });
+          send({ choices: [{ index: 0, delta: { content: text.slice(i, i + chunkSize) }, finish_reason: null }] });
           if (typeof given !== 'string' && given?.chunkMs)
             await new Promise((resolve) => setTimeout(resolve, given.chunkMs));
         }
@@ -188,7 +189,7 @@ export async function startFakeModel({ answer = () => CANNED_SKILL, port = 0 } =
       }
     });
   });
-  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+  await new Promise((resolve) => server.listen(port, host, resolve));
   const { port: bound } = server.address();
   return {
     url: `http://127.0.0.1:${bound}/v1`,

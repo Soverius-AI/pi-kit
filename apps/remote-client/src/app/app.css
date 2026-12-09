@@ -1,0 +1,125 @@
+.console {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.console-body {
+  min-width: 0;
+}
+.console:not(.mobile-console) .console-body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.console:not(.mobile-console) .page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cloud-gap);
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0 max(var(--cloud-page), calc((100% - 1540px) / 2)) var(--cloud-page);
+  overflow-y: auto;
+}
+.console.rail-collapsed {
+  grid-template-columns: var(--pk-rail) minmax(0, 1fr);
+}
+.console.focused {
+  grid-template-columns: minmax(0, 1fr);
+}
+.console:not(.mobile-console) .page > router-outlet {
+  display: none;
+}
+.console:not(.mobile-console) .page > :is(pk-notice, .notice) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+}
+.console.focused .page {
+  gap: 0;
+  padding: 0;
+}
+.mobile-console {
+  --cloud-gap: 16px;
+  --pk-mobile-tab-height: 3.875rem;
+  --pk-mobile-tab-offset: var(--pk-device-tab-offset, 0.5rem);
+  --pk-mobile-nav-clearance: calc(var(--pk-mobile-tab-height) + var(--pk-mobile-tab-offset) + var(--pk-safe-bottom));
+  --pk-mobile-header-height: 3rem;
+  display: block;
+}
+.mobile-console .page {
+  gap: 12px;
+  padding: 0.9rem max(0.9rem, var(--pk-safe-right)) max(1rem, var(--pk-safe-bottom)) max(0.9rem, var(--pk-safe-left));
+}
+.has-mobile-tabs .page {
+  padding-block-end: calc(var(--pk-mobile-nav-clearance) + 1rem);
+}
+.topbar,
+.breadcrumb {
+  display: flex;
+  align-items: center;
+}
+.topbar {
+  flex: none;
+  gap: 8px;
+  min-width: 0;
+  height: var(--cloud-header);
+  padding-inline: var(--cloud-page);
+  overflow: hidden;
+}
+.topbar-details,
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topbar-details {
+  min-width: 0;
+  overflow: hidden;
+}
+.topbar-actions {
+  flex: none;
+}
+.topbar-actions {
+  margin-inline-start: auto;
+}
+.breadcrumb {
+  min-width: 0;
+  gap: 0.45rem;
+  color: var(--pk-muted);
+  font-weight: 500;
+}
+.breadcrumb span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.breadcrumb h1 {
+  overflow: hidden;
+  color: var(--color-base-content);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-role {
+  flex: none;
+  text-transform: capitalize;
+}
+.page {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  max-width: 1540px;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+@media (max-width: 850px) {
+  .console {
+    grid-template-columns: 175px minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,183 @@
+<section class="panel">
+  <header class="settings-heading">
+    <div>
+      <h2>{{ 'cloud.teams.members.heading' | transloco }}</h2>
+      <p>{{ 'cloud.teams.members.help' | transloco }}</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-sm btn-outline" (click)="editor.show({ kind: 'owner' })">
+        {{ 'cloud.teams.members.transfer' | transloco }}
+      </button>
+    </div>
+  </header>
+  <ul class="settings-list">
+    @for (member of team().members; track member.subject) {
+      <li>
+        <div>
+          <span class="row-title">{{ memberName(member) }}</span>
+          @if (member.email && member.name) {
+            <p class="member-email">{{ member.email }}</p>
+          }
+        </div>
+        <span class="badge badge-sm badge-ghost member-role">{{ roleKeys[member.role] | transloco }}</span>
+        @if (member.role !== 'owner') {
+          <div class="actions">
+            <button type="button" class="btn btn-sm btn-ghost" (click)="editor.show({ kind: 'role', member })">
+              {{ 'cloud.teams.members.editRole' | transloco }}
+            </button>
+            @if (destinations().length) {
+              <button type="button" class="btn btn-sm btn-ghost" (click)="editor.show({ kind: 'move', member })">
+                {{ 'cloud.teams.members.move' | transloco }}
+              </button>
+            }
+            <pk-remove-trigger
+              [label]="'cloud.teams.members.removeNamed' | transloco: { name: memberName(member) }"
+              (pressed)="editor.show({ kind: 'remove', member })"
+            />
+          </div>
+        }
+      </li>
+    }
+  </ul>
+  <pk-team-invitations [team]="team().id" [active]="active()" (refreshed)="store.refresh()" />
+</section>
+
+@if (editor.current(); as mode) {
+  @switch (mode.kind) {
+    @case ('role') {
+      <pk-cloud-dialog
+        [heading]="'cloud.teams.members.editRoleTitle' | transloco"
+        [closeLabel]="'cloud.common.close' | transloco"
+        [description]="'cloud.teams.members.editRoleHelp' | transloco"
+        [busy]="editor.busy()"
+        [problem]="editor.problem() | cloudText"
+        (dismissed)="editor.close()"
+      >
+        <form class="dialog-fields" (submit)="saveRole($event, mode.member)">
+          <p>{{ memberName(mode.member) }}</p>
+          <div class="field-group">
+            <label for="member-role">{{ 'cloud.teams.invitations.role' | transloco }}</label>
+            <select class="select" id="member-role" name="role">
+              <option value="viewer" [selected]="mode.member.role !== 'operator'">
+                {{ 'cloud.teams.roles.viewer' | transloco }}
+              </option>
+              <option value="operator" [selected]="mode.member.role === 'operator'">
+                {{ 'cloud.teams.roles.operator' | transloco }}
+              </option>
+            </select>
+          </div>
+          <div class="dialog-actions">
+            <button type="button" class="btn" (click)="editor.close()">{{ 'cloud.common.cancel' | transloco }}</button>
+            <button type="submit" class="btn btn-primary" [disabled]="editor.busy()">
+              {{ (editor.busy() ? 'cloud.common.saving' : 'cloud.teams.members.save') | transloco }}
+            </button>
+          </div>
+        </form>
+      </pk-cloud-dialog>
+    }
+    @case ('move') {
+      <pk-cloud-dialog
+        [heading]="'cloud.teams.members.moveTitle' | transloco"
+        [closeLabel]="'cloud.common.close' | transloco"
+        [description]="'cloud.teams.members.moveHelp' | transloco"
+        [busy]="editor.busy()"
+        [problem]="editor.problem() | cloudText"
+        (dismissed)="editor.close()"
+      >
+        <form class="dialog-fields" (submit)="move($event, mode.member)">
+          <p>{{ memberName(mode.member) }}</p>
+          <div class="field-group">
+            <label for="destination">{{ 'cloud.teams.members.destination' | transloco }}</label>
+            <select class="select" id="destination" name="destination" required>
+              <option value="">{{ 'cloud.teams.picker.select' | transloco }}</option>
+              @for (destination of destinations(); track destination.id) {
+                <option [value]="destination.id">{{ destination.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="move-role">{{ 'cloud.teams.members.destinationRole' | transloco }}</label>
+            <select class="select" id="move-role" name="role">
+              <option value="viewer" [selected]="mode.member.role === 'viewer'">
+                {{ 'cloud.teams.roles.viewer' | transloco }}
+              </option>
+              <option value="operator" [selected]="mode.member.role === 'operator'">
+                {{ 'cloud.teams.roles.operator' | transloco }}
+              </option>
+            </select>
+          </div>
+          <div class="dialog-actions">
+            <button type="button" class="btn" (click)="editor.close()">{{ 'cloud.common.cancel' | transloco }}</button>
+            <button type="submit" class="btn btn-primary" [disabled]="editor.busy()">
+              {{ (editor.busy() ? 'cloud.common.saving' : 'cloud.teams.members.move') | transloco }}
+            </button>
+          </div>
+        </form>
+      </pk-cloud-dialog>
+    }
+    @case ('owner') {
+      <pk-cloud-dialog
+        [heading]="'cloud.teams.members.transferTitle' | transloco"
+        [closeLabel]="'cloud.common.close' | transloco"
+        [description]="
+          successors().length
+            ? ('cloud.teams.members.transferHelp' | transloco: { team: team().name })
+            : ('cloud.teams.members.transferNone' | transloco)
+        "
+        [busy]="editor.busy()"
+        [problem]="editor.problem() | cloudText"
+        (dismissed)="editor.close()"
+      >
+        @if (successors().length) {
+          <form class="dialog-fields" (submit)="transfer($event)">
+            <div class="field-group">
+              <label for="new-owner">{{ 'cloud.teams.members.newOwner' | transloco }}</label>
+              <select class="select" id="new-owner" name="subject" required>
+                <option value="">{{ 'cloud.teams.members.select' | transloco }}</option>
+                @for (member of successors(); track member.subject) {
+                  <option [value]="member.subject">
+                    {{ memberName(member) }} · {{ roleKeys[member.role] | transloco }}
+                  </option>
+                }
+              </select>
+            </div>
+            <pk-notice tone="warning" [text]="'cloud.teams.members.transferWarning' | transloco" />
+            <label class="check-field">
+              <input type="checkbox" class="checkbox checkbox-sm" name="confirm" required />
+              {{ 'cloud.teams.members.transferConfirm' | transloco: { team: team().name } }}
+            </label>
+            <div class="dialog-actions">
+              <button type="button" class="btn" (click)="editor.close()">
+                {{ 'cloud.common.cancel' | transloco }}
+              </button>
+              <button type="submit" class="btn btn-primary" [disabled]="editor.busy()">
+                {{ (editor.busy() ? 'cloud.common.saving' : 'cloud.teams.members.transfer') | transloco }}
+              </button>
+            </div>
+          </form>
+        } @else {
+          <div class="dialog-copy">
+            <p>{{ 'cloud.teams.members.addFirst' | transloco }}</p>
+            <div class="dialog-actions">
+              <button type="button" class="btn" (click)="editor.close()">{{ 'cloud.common.close' | transloco }}</button>
+            </div>
+          </div>
+        }
+      </pk-cloud-dialog>
+    }
+    @case ('remove') {
+      <pk-cloud-confirmation
+        [heading]="'cloud.teams.members.removeTitle' | transloco"
+        [cancelLabel]="'cloud.common.cancel' | transloco"
+        [description]="'cloud.teams.members.removeBody' | transloco: { name: memberName(mode.member) }"
+        [action]="'cloud.teams.members.remove' | transloco"
+        [busyAction]="'cloud.common.removing' | transloco"
+        [destructive]="true"
+        [busy]="editor.busy()"
+        [problem]="editor.problem() | cloudText"
+        (dismissed)="editor.close()"
+        (confirmed)="remove(mode.member)"
+      />
+    }
+  }
+}

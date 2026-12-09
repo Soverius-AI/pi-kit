@@ -61,11 +61,11 @@ if (!values['skip-build']) {
     '-t',
     'build',
     '-p',
-    'renderer,backend,desktop,secret-cli,cli',
+    'renderer,backend,desktop,secret-cli,cli,remote-connector',
     '--configuration=production',
     '--skip-nx-cache',
   ]);
-  console.log(`built renderer, backend, desktop, secret-cli and cli in ${seconds(started)}`);
+  console.log(`built renderer, backend, desktop, secret-cli, cli and remote-connector in ${seconds(started)}`);
 }
 if (values['build-only']) process.exit(0);
 
@@ -135,6 +135,7 @@ cpSync(join(dist, 'apps/secret-cli/pi-kit-secret.cjs'), join(backendOut, 'pi-kit
 cpSync(join(dist, 'apps/desktop/service-host.cjs'), join(backendOut, 'service-host.cjs'));
 // The `pi-kit` command finds the host beside itself; Settings › General › Background installs its launcher on PATH.
 cpSync(join(dist, 'apps/cli/pi-kit.cjs'), join(backendOut, 'pi-kit.cjs'));
+cpSync(join(dist, 'apps/remote-connector/main.cjs'), join(backendOut, 'remote-connector.cjs'));
 
 // ---- one backend per target: the base plus that triple's natives
 const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;

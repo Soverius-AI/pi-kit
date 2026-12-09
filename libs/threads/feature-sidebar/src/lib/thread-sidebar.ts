@@ -41,11 +41,17 @@ import {
   PkEmptyState,
   PkIcon,
   PkOutcomeBadge,
+  PkProjectTile,
   PkRunRing,
   PkSegmented,
+  PkSessionProjectHeading,
+  PkSessionRow,
+  PkSessionSearch,
   PkTip,
   PkViewportMenu,
+  type PkAvatarHue,
   type PkSegmentOption,
+  type PkSessionStatus,
 } from '@pi-kit/design-system';
 import type { ProjectRef, Room, RoomDirectoryEntry, ThreadSuggestion, ThreadSummary } from '@pi-kit/protocol';
 import { OpenRoomStore, RoomsStore } from '@pi-kit/rooms/api';
@@ -69,7 +75,6 @@ import {
   type CollapsedTag,
   type NeedsItem,
   type StateKind,
-  type StatusLine,
   type ThreadGroup,
   SECTION_HEADERS_ABOVE,
   collapsedTags,
@@ -86,8 +91,6 @@ import {
   statusLine,
   summaryLine,
   threadLabel,
-  tileHue,
-  tileLetter,
   TileLetters,
 } from '@pi-kit/threads/util';
 import { formatCombo } from '@pi-kit/ui';
@@ -109,7 +112,7 @@ interface ProjectView {
 interface RailTile {
   cwd: string;
   name: string;
-  hue: ReturnType<typeof tileHue>;
+  hue: PkAvatarHue;
   letter: string;
   dot: 'run' | 'wait' | undefined;
   current: boolean;
@@ -135,6 +138,9 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
     PkOutcomeBadge,
     PkRunRing,
     PkSegmented,
+    PkSessionProjectHeading,
+    PkSessionRow,
+    PkSessionSearch,
     PkTip,
     PkViewportMenu,
     StartRoomDialog,
@@ -164,7 +170,7 @@ export class ThreadSidebar {
   protected readonly widthRange = SIDEBAR_WIDTH;
   protected readonly mcp = inject(ConnectorsStore);
   protected readonly updates = inject(UpdateStore);
-  private readonly search = viewChild.required<ElementRef<HTMLInputElement>>('search');
+  private readonly search = viewChild.required(PkSessionSearch);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly api = inject(ApiClient);
   protected readonly environments = inject(EnvironmentsStore);
@@ -270,7 +276,7 @@ export class ThreadSidebar {
         if (drawer) drawer.checked = true;
         const onRail = this.prefs.sidebarCollapsed() && window.innerWidth >= DRAWER_BELOW_PX;
         if (onRail) void this.prefs.toggleSidebar();
-        setTimeout(() => this.search().nativeElement.focus(), onRail ? 80 : 0);
+        setTimeout(() => this.search().focus(), onRail ? 80 : 0);
       });
     });
     // The rail opened the sidebar, or a notification selected a thread: scroll once the column and target row are ready.
@@ -392,7 +398,7 @@ export class ThreadSidebar {
       return {
         cwd: p.workspace.cwd,
         name: p.workspace.name,
-        hue: tileHue(p.workspace.name),
+        hue: PkProjectTile.hueOf(p.workspace.name),
         letter: this.letter(p.workspace.name),
         dot: waiting > 0 ? 'wait' : running > 0 ? 'run' : undefined,
         current: p.workspace.cwd === cwd,
@@ -424,8 +430,8 @@ export class ThreadSidebar {
       return {
         id: entry.room.id,
         entry,
-        hue: tileHue(entry.room.title),
-        letter: tileLetter(entry.room.title),
+        hue: PkProjectTile.hueOf(entry.room.title),
+        letter: PkProjectTile.letterOf(entry.room.title),
         waiting,
         offline: !entry.hostReachable,
         current: this.openRoom.roomId() === entry.room.id,
@@ -470,11 +476,11 @@ export class ThreadSidebar {
 
   protected readonly label = threadLabel.bind(undefined, this.i18n.t);
   protected readonly level = (pct: number | null) => contextLevel(pct, this.contextPolicy);
-  protected readonly hue = tileHue;
+  protected readonly hue = PkProjectTile.hueOf;
   private readonly projectLetters = computed(() =>
     TileLetters.distinct(this.store.workspaces().map((workspace) => workspace.name)),
   );
-  protected readonly letter = (name: string) => this.projectLetters().get(name) ?? tileLetter(name);
+  protected readonly letter = (name: string) => this.projectLetters().get(name) ?? PkProjectTile.letterOf(name);
   protected readonly summaryOf = summaryLine.bind(undefined, this.i18n.t);
 
   /** A shortcut as the keybindings have it, for a tooltip: "⌘⇧N". */
@@ -489,12 +495,12 @@ export class ThreadSidebar {
   }
 
   /** A row's state in words and colour (the status line). */
-  protected statusOf(thread: ThreadSummary): StatusLine {
+  protected statusOf(thread: ThreadSummary): PkSessionStatus {
     return statusLine(this.i18n.t, thread, { looking: thread.id === this.store.selectedId() }, this.contextPolicy);
   }
 
   /** A context ring beside a state that is not the context itself, from 70 %. */
-  protected gaugeBeside(thread: ThreadSummary, status: StatusLine): 'warn' | 'err' | undefined {
+  protected gaugeBeside(thread: ThreadSummary, status: PkSessionStatus): 'warn' | 'err' | undefined {
     // A running row carries context in its animated ring at every percentage, rather than adding a second gauge at 70%.
     if (status.kind === 'running') return undefined;
     return gaugeBesideStatus(thread, status, this.contextPolicy);
@@ -602,10 +608,18 @@ export class ThreadSidebar {
     }[kind];
   }
 
-  /** Opens the row's thread, unless the click was on one of its buttons, its menu or its rename field. */
-  protected rowClick(event: Event, thread: ThreadSummary): void {
-    if ((event.target as HTMLElement).closest('details, input, button')) return;
-    if (this.renaming() !== thread.id) this.opened.emit(thread.id);
+  protected stateLabel(status: PkSessionStatus, context: number | null): string {
+    if (status.kind === 'idle') return '';
+    return status.kind === 'running' && context !== null
+      ? this.i18n.t('threads.threadSidebar.runningContextAria', { percent: context })
+      : this.glyphLabel(status.kind);
+  }
+
+  protected stateTitle(status: PkSessionStatus, context: number | null): string {
+    if (status.kind !== 'running') return '';
+    return context === null
+      ? this.i18n.t('threads.threadSidebar.running73989')
+      : this.i18n.t('threads.threadSidebar.runningContextTitle', { percent: context });
   }
 
   // ---- Needs you

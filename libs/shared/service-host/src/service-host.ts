@@ -6,6 +6,7 @@ import { InstanceKeyRequestSchema } from '@pi-kit/protocol';
 import type { BackendEndpoint, Health, RunningBackend, SpawnOptions } from './backend';
 import type { HostLevel } from './discovery';
 import { DatabaseReset } from './database-reset';
+import { CloudLinkStore } from './cloud-link-store';
 import { RpcError, type RpcPeer } from './host-channel';
 import {
   type DesktopAnswer,
@@ -47,6 +48,7 @@ export type RemoteAccessControl = Pick<
   | 'rejectPairing'
   | 'revokeDevice'
   | 'setupUrl'
+  | 'setDirectAccessLocked'
   | 'restore'
   | 'dispose'
 >;
@@ -115,6 +117,7 @@ export function bundledVersion(hostDir: string): string {
 
 /** Owns the backend (one port and token for its life) whether or not a desktop is attached; the desktop asks for the first start so it can answer a broken database. */
 export class ServiceHost {
+  static readonly CLOUD_LINK_BUSY = 'Wait for pi-kit to finish starting before changing the Cloud connection.';
   private endpoint: BackendEndpoint | undefined;
   private watchdog: BackendWatchdog | undefined;
   private starting: Promise<{ bootId?: string }> | undefined;
@@ -129,6 +132,9 @@ export class ServiceHost {
   private keys: InstanceKeyStore;
   private activity: BackendActivity | undefined;
   private watchdogEnabled: boolean;
+  private readonly cloudLink: CloudLinkStore;
+  private cloudLinkChanging = false;
+  private cloudLinkUnannounced = false;
 
   constructor(
     private readonly config: HostConfig,
@@ -137,6 +143,7 @@ export class ServiceHost {
   ) {
     this.watchdogEnabled = WatchdogSettings.read(config.dataDir);
     this.keys = this.keyStore();
+    this.cloudLink = new CloudLinkStore(config.dataDir, config.entry, deps.log);
   }
 
   /** The backend's address, for phone access; fixed once `open()` resolved. */
@@ -146,6 +153,7 @@ export class ServiceHost {
 
   async open(): Promise<void> {
     this.endpoint = await this.deps.allocate();
+    await this.deps.remote?.setDirectAccessLocked(this.cloudLink.directAccessLocked);
     // A build without the renderer (development) has no browser door; the rest of the host does not depend on it.
     await this.deps.owner
       ?.listen()
@@ -228,6 +236,9 @@ export class ServiceHost {
     peer.handle('start', () => this.start());
     peer.handle('retry', () => this.watchdog?.retry());
     peer.handle('stop', () => void this.stop());
+    peer.handle('remote.cloud.status', () => this.cloudLink.status());
+    peer.handle('remote.cloud.connect', (value) => this.connectCloud(value));
+    peer.handle('remote.cloud.disconnect', () => this.changeCloudLink(() => this.cloudLink.disconnect()));
     peer.on('app-update-event', (event) => this.toBackend(undefined, { type: 'app-update-event', event }));
     const remote = this.deps.remote;
     if (!remote) return;
@@ -250,6 +261,7 @@ export class ServiceHost {
     if (this.stopping) return;
     this.stopping = true;
     this.deps.log('service host stopping');
+    this.cloudLink.stop();
     this.activity?.stop();
     await this.deps.remote?.dispose().catch(() => this.deps.log('Remote access could not shut down cleanly.'));
     await this.deps.owner?.close();
@@ -269,6 +281,35 @@ export class ServiceHost {
     if (this.watchdog) return Promise.resolve(this.bootId ? { bootId: this.bootId } : {});
     this.starting ??= this.firstStart().finally(() => (this.starting = undefined));
     return this.starting;
+  }
+
+  private async connectCloud(value: unknown): Promise<void> {
+    if (this.status.state !== 'running') throw new RpcError(ServiceHost.CLOUD_LINK_BUSY);
+    await this.changeCloudLink(() => this.cloudLink.enroll(value));
+  }
+
+  private async changeCloudLink(change: () => Promise<boolean>): Promise<void> {
+    if (this.cloudLinkChanging || this.stopping) throw new RpcError(ServiceHost.CLOUD_LINK_BUSY);
+    this.cloudLinkChanging = true;
+    try {
+      if (await change()) {
+        this.cloudLinkUnannounced = true;
+        try {
+          await this.deps.remote?.setDirectAccessLocked(this.cloudLink.directAccessLocked);
+        } finally {
+          this.announceCloudLink();
+        }
+      }
+    } finally {
+      this.cloudLinkChanging = false;
+    }
+  }
+
+  private announceCloudLink(): void {
+    if (this.stopping || this.status.state !== 'running' || !this.current || !this.endpoint) return;
+    this.cloudLinkUnannounced = false;
+    this.toBackend(undefined, { type: 'cloud-link-event', link: this.cloudLink.link() });
+    this.cloudLink.start(this.endpoint);
   }
 
   private async firstStart(): Promise<{ bootId?: string }> {
@@ -302,6 +343,8 @@ export class ServiceHost {
         now: () => this.deps.now(),
         report: (status) => {
           this.status = status;
+          if (status.state === 'running' && (this.cloudLink.status() || this.cloudLinkUnannounced))
+            this.announceCloudLink();
           this.desktop?.emit('status', status);
         },
       },
@@ -334,7 +377,10 @@ export class ServiceHost {
     running.child.on('message', (message: unknown) => this.fromBackend(generation, message));
     void running.exited.then(() => {
       this.backends.delete(generation);
-      if (this.current === running) this.current = undefined;
+      if (this.current === running) {
+        this.current = undefined;
+        this.cloudLink.stop();
+      }
     });
     this.deps.log(`backend started, pid ${running.child.pid}, ${running.url}`);
     this.desktop?.emit('spawned', { pid: running.child.pid });
@@ -357,6 +403,25 @@ export class ServiceHost {
   private async answer(generation: number, value: unknown): Promise<DesktopAnswer> {
     const message = fields(value);
     if (message?.['type'] === 'instance-key') return this.instanceKey(generation, message['keyRequest']);
+    if (message?.['type'] === 'cloud-link')
+      return generation !== this.generation || this.stopping
+        ? { error: 'The service host is stopping.', errorCode: 'unavailable' }
+        : { result: this.cloudLink.link() };
+    if (message?.['type'] === 'direct-access') {
+      const locked = message['locked'];
+      if (generation !== this.generation || this.stopping || typeof locked !== 'boolean')
+        return { error: 'The service host is stopping.', errorCode: 'unavailable' };
+      try {
+        await this.cloudLink.lockDirectAccess(locked);
+        const applied = this.deps.remote?.setDirectAccessLocked(this.cloudLink.directAccessLocked);
+        if (this.cloudLink.directAccessLocked) await applied;
+        else
+          void applied?.catch(() => this.deps.log('Remote access could not be restored after the Cloud lock ended.'));
+        return { result: {} };
+      } catch (error) {
+        return { error: error instanceof Error ? error.message : String(error), errorCode: 'failed' };
+      }
+    }
     if (message?.['type'] === 'watchdog' || message?.['type'] === 'backend-restart') {
       if (generation !== this.generation || this.stopping)
         return { error: 'The service host is stopping.', errorCode: 'unavailable' };

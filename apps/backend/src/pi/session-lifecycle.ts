@@ -18,6 +18,7 @@ import { type BrowserHook, browserSkillPath, createBrowserExtension } from './br
 import { type CoordinationHook, createCoordinationExtension } from './coordination-extension';
 import { createGenUiExtension, genUiSkillPath } from './genui-extension';
 import { loadPi, loadPiMcp } from './load-pi';
+import { RunPolicyScope } from './run-policy';
 import { createMcpTransport } from './mcp-transport';
 import { createModelRuntime } from './model-runtime';
 import type { PiPluginService } from './pi-plugin.service';
@@ -263,6 +264,7 @@ export class SessionLifecycle {
         createAgentTools({ threadId, host: () => this.hooks.agents() }),
         createGenUiExtension(),
         createAskUserExtension(),
+        RunPolicyScope.extension,
         ...(sandboxed ? [{ name: ThreadProtectionExtension.NAME, factory: sandboxed.factory, hidden: true }] : []),
         ...(readOnly
           ? [{ name: ReadOnlyTools.NAME, factory: ReadOnlyTools.factory(readOnlyServers, readOnly), hidden: true }]
@@ -273,7 +275,7 @@ export class SessionLifecycle {
       ],
     };
     finishPhase('resourcesSetup');
-    const modelRuntime = await createModelRuntime(pi);
+    const modelRuntime = RunPolicyScope.scopeCredentials(await createModelRuntime(pi));
     finishPhase('modelRuntime');
     const createRuntime: CreateAgentSessionRuntimeFactory = async (options) => {
       const services = await pi.createAgentSessionServices({

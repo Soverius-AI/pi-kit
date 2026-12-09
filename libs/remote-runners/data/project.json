@@ -1,0 +1,23 @@
+{
+  "name": "remote-runners-data",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/remote-runners/data/src",
+  "projectType": "library",
+  "prefix": "pk",
+  "tags": ["scope:remote-runners", "type:data"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/remote-runners/data/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-runners/data/src/**/*.spec.ts"]
+      }
+    }
+  }
+}

@@ -161,6 +161,34 @@ describe('doc/api/openapi.yaml, as the application builds it', () => {
     expect(open.sort()).toEqual(['get /api/genui-sandbox/frame.html', 'get /api/mcp-sandbox/proxy.html']);
   });
 
+  it('asks the internal Cloud routes for the connector key beside the token, and offers none of them to a paired device', () => {
+    const internal = Object.entries(document.paths)
+      .filter(([path]) => path.startsWith('/api/internal/cloud/') || path === '/api/runner-work')
+      .flatMap(([path, item]) =>
+        Object.entries(item as Record<string, { security?: unknown[]; 'x-remote'?: boolean }>).map(
+          ([method, operation]) => ({ route: `${method} ${path}`, operation }),
+        ),
+      );
+    const keyed = [{ bearer: [], connectorKey: [] }];
+    expect(Object.fromEntries(internal.map(({ route, operation }) => [route, operation.security]))).toEqual({
+      'get /api/internal/cloud/chat': undefined,
+      'post /api/internal/cloud/models': keyed,
+      'put /api/internal/cloud/host-policy': keyed,
+      'get /api/internal/cloud/workspace': keyed,
+      'post /api/internal/cloud/workspace': keyed,
+      'post /api/internal/cloud/workspace/configuration': keyed,
+      'post /api/internal/cloud/workspace/trust': keyed,
+      'post /api/internal/cloud/session-transfer': keyed,
+      'post /api/runner-work': undefined,
+    });
+    expect(internal.filter(({ operation }) => operation['x-remote'])).toEqual([]);
+    expect(document.components?.securitySchemes?.['connectorKey']).toMatchObject({
+      type: 'apiKey',
+      in: 'header',
+      name: 'x-pi-kit-connector',
+    });
+  });
+
   it('says what each operation does, in a sentence, under a tag', () => {
     for (const [path, item] of Object.entries(document.paths)) {
       for (const [method, operation] of Object.entries(

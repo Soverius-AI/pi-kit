@@ -23,5 +23,6 @@ import { LocalRuntimeService } from './local-runtime.service';
     LocalLlamaSwapProcessService,
     LocalRuntimeService,
   ],
+  exports: [LocalHardwareService, LocalModelCatalogService, LocalRuntimeService],
 })
 export class LocalRuntimeModule {}

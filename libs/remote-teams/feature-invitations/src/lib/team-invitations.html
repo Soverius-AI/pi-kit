@@ -1,0 +1,111 @@
+<section class="invitation-list" aria-labelledby="team-invite-heading">
+  <header class="invitation-header">
+    <div>
+      <h2 id="team-invite-heading">{{ 'cloud.teams.invitations.heading' | transloco }}</h2>
+      <p>{{ 'cloud.teams.invitations.help' | transloco }}</p>
+    </div>
+    <div class="actions">
+      @if (pending().length || list.error()) {
+        <button class="btn btn-sm" type="button" (click)="refresh()" [disabled]="list.isLoading()">
+          {{ 'cloud.common.refresh' | transloco }}
+        </button>
+      }
+      <button class="btn btn-sm btn-primary" type="button" (click)="open('send')" [disabled]="!available()">
+        <pk-icon name="plus" /> {{ 'cloud.teams.invitations.invite' | transloco }}
+      </button>
+    </div>
+  </header>
+
+  @if (list.error()) {
+    <pk-notice tone="error" [text]="'cloud.teams.invitations.unavailable' | transloco" />
+  } @else if (list.hasValue() && !available()) {
+    <pk-notice tone="warning" [text]="'cloud.teams.invitations.emailNotConfigured' | transloco" />
+  }
+  @if (status()) {
+    <p role="status">{{ status() | cloudText }}</p>
+  }
+  @if (!editor() && problem()) {
+    <pk-notice tone="error" [text]="problem() | cloudText" />
+  }
+  @if (pending().length) {
+    <ul class="invitation-rows">
+      @for (invitation of pending(); track invitation.id) {
+        <li>
+          <div class="invitation-person">
+            <strong>{{ invitation.email }}</strong>
+            <span
+              >{{
+                (invitation.role === 'viewer' ? 'cloud.teams.roles.viewer' : 'cloud.teams.roles.operator') | transloco
+              }}
+              · {{ inviteStatus(invitation) | transloco }}</span
+            >
+            @if (invitation.state === 'pending') {
+              <span>{{
+                'cloud.teams.invitations.expires'
+                  | transloco: { date: invitation.expiresAt | date: 'mediumDate' : undefined : locale() }
+              }}</span>
+            }
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn-sm" [disabled]="busy() || !available()" (click)="resend(invitation)">
+              {{ 'cloud.teams.invitations.resend' | transloco }}
+            </button>
+            <pk-remove-trigger
+              [label]="'cloud.teams.invitations.revokeNamed' | transloco: { email: invitation.email }"
+              [disabled]="busy()"
+              (pressed)="open(invitation)"
+            />
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+@if (editor(); as item) {
+  @if (item === 'send') {
+    <pk-cloud-dialog
+      [heading]="'cloud.teams.invitations.invite' | transloco"
+      [description]="'cloud.teams.invitations.inviteHelp' | transloco"
+      [closeLabel]="'cloud.common.close' | transloco"
+      [busy]="busy()"
+      [problem]="problem() | cloudText"
+      (dismissed)="close()"
+    >
+      <form class="dialog-fields" (submit)="send($event)">
+        <label class="field-group">
+          {{ 'cloud.teams.invitations.email' | transloco }}
+          <input class="input" type="email" name="email" maxlength="254" autocomplete="email" required />
+        </label>
+        <div class="field-group">
+          <label for="team-invite-role">{{ 'cloud.teams.invitations.role' | transloco }}</label>
+          <select class="select" id="team-invite-role" name="role">
+            <option value="viewer">{{ 'cloud.teams.invitations.viewerOption' | transloco }}</option>
+            <option value="operator">{{ 'cloud.teams.invitations.operatorOption' | transloco }}</option>
+          </select>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn" [disabled]="busy()" (click)="close()">
+            {{ 'cloud.common.cancel' | transloco }}
+          </button>
+          <button type="submit" class="btn btn-primary" [disabled]="busy()">
+            {{ (busy() ? 'cloud.common.sending' : 'cloud.teams.invitations.send') | transloco }}
+          </button>
+        </div>
+      </form>
+    </pk-cloud-dialog>
+  } @else {
+    <pk-cloud-confirmation
+      [heading]="'cloud.teams.invitations.revokeHeading' | transloco"
+      [description]="'cloud.teams.invitations.revokeHelp' | transloco: { email: item.email }"
+      [cancelLabel]="'cloud.common.cancel' | transloco"
+      [action]="'cloud.teams.invitations.revokeHeading' | transloco"
+      [busyAction]="'cloud.common.revoking' | transloco"
+      [destructive]="true"
+      [busy]="busy()"
+      [problem]="problem() | cloudText"
+      (dismissed)="close()"
+      (confirmed)="revoke(item)"
+    />
+  }
+}

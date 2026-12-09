@@ -1,0 +1,118 @@
+@if (status(); as runtime) {
+  <ul class="manager-list">
+    <li class="manager-row">
+      <code>llama.cpp</code>
+      <span class="badge badge-sm badge-soft" [class.badge-success]="runtime.engine.llamaServer">{{
+        (runtime.engine.llamaServer
+          ? 'cloud.workspace.localModels.engines.installed'
+          : 'cloud.workspace.localModels.engines.notInstalled'
+        ) | transloco
+      }}</span>
+    </li>
+    <li class="manager-row">
+      <code>llama-swap</code>
+      <span class="badge badge-sm badge-soft" [class.badge-success]="runtime.engine.llamaSwap">{{
+        (runtime.engine.llamaSwap
+          ? 'cloud.workspace.localModels.engines.installed'
+          : 'cloud.workspace.localModels.engines.notInstalled'
+        ) | transloco
+      }}</span>
+    </li>
+  </ul>
+  @if (missingTools().length) {
+    @switch (runtime.unsupported.install) {
+      @case ('container') {
+        <pk-notice tone="info" [text]="'cloud.workspace.localModels.unsupported.installContainer' | transloco" />
+      }
+      @case ('platform') {
+        <pk-notice tone="info" [text]="'cloud.workspace.localModels.unsupported.installPlatform' | transloco" />
+      }
+      @case ('homebrew-missing') {
+        <pk-notice tone="info" [text]="'cloud.workspace.localModels.unsupported.installHomebrew' | transloco" />
+      }
+      @default {
+        <p>{{ 'cloud.workspace.localModels.engines.installHelp' | transloco }}</p>
+        <div>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            [disabled]="working()"
+            (click)="installRequested.emit(missingTools())"
+          >
+            {{ 'cloud.workspace.localModels.engines.install' | transloco: { tools: missingTools().join(' + ') } }}
+          </button>
+        </div>
+      }
+    }
+  }
+  <section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.localModels.engines.service' | transloco">
+    <div class="flex flex-wrap items-center gap-2">
+      <strong>{{ 'cloud.workspace.localModels.engines.service' | transloco }}</strong>
+      <span
+        class="badge badge-sm badge-soft"
+        [class.badge-success]="runtime.managed.state === 'running'"
+        [class.badge-error]="runtime.managed.state === 'failed'"
+      >
+        @switch (runtime.managed.state) {
+          @case ('running') {
+            {{ 'cloud.workspace.localModels.engines.running' | transloco }}
+          }
+          @case ('starting') {
+            {{ 'cloud.workspace.localModels.engines.starting' | transloco }}
+          }
+          @case ('failed') {
+            {{ 'cloud.workspace.localModels.engines.failed' | transloco }}
+          }
+          @default {
+            {{ 'cloud.workspace.localModels.engines.stopped' | transloco }}
+          }
+        }
+      </span>
+      <code>{{ runtime.managed.listen }}</code>
+    </div>
+    <p>{{ 'cloud.workspace.localModels.engines.serviceHelp' | transloco }}</p>
+    @if (runtime.managed.error) {
+      <pk-notice tone="error" [text]="runtime.managed.error" />
+    }
+    @if (runtime.managed.state === 'running') {
+      <div class="actions">
+        <button type="button" class="btn btn-sm btn-primary" (click)="serverChosen.emit(serverAddress())">
+          {{ 'cloud.workspace.localModels.engines.use' | transloco }}
+        </button>
+        <button type="button" class="btn btn-sm" [disabled]="working()" (click)="stopRequested.emit()">
+          {{ 'cloud.workspace.localModels.engines.stop' | transloco }}
+        </button>
+      </div>
+    } @else if (runtime.unsupported.start === 'engine-missing') {
+      <p>{{ 'cloud.workspace.localModels.unsupported.startEngine' | transloco }}</p>
+    } @else if (runtime.unsupported.start === 'config-missing') {
+      <p>{{ 'cloud.workspace.localModels.unsupported.startConfig' | transloco }}</p>
+    } @else {
+      @if (runtime.managed.reason) {
+        <p>{{ runtime.managed.reason }}</p>
+      }
+      <div>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          [disabled]="working() || !runtime.managed.canStart"
+          (click)="startRequested.emit()"
+        >
+          {{
+            (runtime.managed.state === 'starting'
+              ? 'cloud.workspace.localModels.engines.startingAction'
+              : 'cloud.workspace.localModels.engines.start'
+            ) | transloco
+          }}
+        </button>
+      </div>
+    }
+  </section>
+} @else if (refreshing()) {
+  <p role="status">{{ 'cloud.workspace.localModels.engines.reading' | transloco }}</p>
+}
+<div>
+  <button type="button" class="btn btn-sm btn-ghost" [disabled]="refreshing()" (click)="refreshRequested.emit()">
+    {{ 'cloud.workspace.localModels.engines.checkAgain' | transloco }}
+  </button>
+</div>

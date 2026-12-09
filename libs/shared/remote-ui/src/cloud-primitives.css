@@ -1,0 +1,79 @@
+:root {
+  --cloud-header: 44px;
+  --cloud-page: 12px;
+  --cloud-gap: 12px;
+}
+h1 {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 500;
+}
+h2 {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 500;
+}
+h3,
+label {
+  font-weight: 500;
+}
+p:not(.badge) {
+  color: var(--pk-muted);
+}
+
+.field-group {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.field-group > button {
+  justify-self: start;
+  margin-top: 4px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.field-group :is(.input, .select, .textarea) {
+  min-width: 0;
+  width: 100%;
+}
+
+.panel {
+  background: var(--pk-sheet);
+  border: var(--border) solid var(--pk-hair);
+  border-radius: var(--pk-radius-sheet);
+  min-width: 0;
+}
+.notice {
+  padding: 8px 12px;
+  border: var(--border) solid var(--pk-hair);
+  border-radius: var(--radius-field);
+  background: var(--pk-sheet);
+}
+.badge {
+  white-space: nowrap;
+}
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-selector);
+  background: currentColor;
+  flex: none;
+}
+
+.feature-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-field);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--pk-sheet));
+  color: var(--color-primary);
+}
+.page-heading p {
+  overflow-wrap: anywhere;
+  margin-top: 0.45rem;
+}
