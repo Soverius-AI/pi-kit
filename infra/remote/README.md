@@ -117,6 +117,7 @@ A manual run (**Actions → cloud-release → Run workflow**, with a version) bu
 | `PI_KIT_REMOTE_TRUSTED_PROXIES` | Variable | Traefik's address on the shared Coolify network. Set on the service by the workflow. |
 | `PI_KIT_REMOTE_PRIVACY_URL` | Variable, optional | Privacy policy address shown in the Cloud client. |
 | `PI_KIT_REMOTE_OIDC_ADMIN_URL`, `PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE` | Variables, optional | Keycloak admin address and CA file for account deletion; see [Let people delete their account](#let-people-delete-their-account). Set them only after the relay's client has the `manage-users` role. |
+| `PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED` | Variable, optional | `1` shows **Create account** on the Cloud's sign-in page. Keycloak's realm must allow sign-up too; new accounts get the realm's default groups (**Cloud members** and **Cloud team creators**), so they can create their own teams and join others by invitation. |
 | `cloud-production` | Environment | The deploy job runs in it. Add required reviewers there to approve each deployment. |
 
 Keep the three secrets at repository level so that preflight can check them. Optional variables that are not set leave the service's current value alone. Secrets of the relay, Keycloak and the databases stay in `/data/pi-kit-cloud` on the server and never pass through the workflow.

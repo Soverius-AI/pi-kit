@@ -22,6 +22,7 @@ export class CloudRelease {
     'PI_KIT_REMOTE_PRIVACY_URL',
     'PI_KIT_REMOTE_OIDC_ADMIN_URL',
     'PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE',
+    'PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED',
   ];
 
   constructor({
