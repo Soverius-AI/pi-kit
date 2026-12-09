@@ -1,0 +1,1 @@
+The first release of pi-kit Remote: open the sessions on your pi-kit computers through pi-kit Cloud or by pairing directly, get an alert when a session needs you, and protect the app with App lock.

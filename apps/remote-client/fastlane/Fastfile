@@ -8,6 +8,24 @@ OUTPUT_DIR = File.join(WORKSPACE_DIR, 'dist', 'mobile-fastlane')
 XCODE_PROJECT = File.join(APP_DIR, 'ios', 'App', 'App.xcodeproj')
 APP_IDENTIFIER = 'ai.soverius.pikit.remote'
 ANDROID_DIR = File.join(APP_DIR, 'android')
+METADATA_DIR = File.expand_path('metadata', __dir__)
+SCREENSHOTS_DIR = File.expand_path('screenshots', __dir__)
+ANDROID_METADATA_DIR = File.join(METADATA_DIR, 'android')
+STORE_LOCALES = %w[en-US de-DE].freeze
+APP_STORE_LIMITS = {
+  'name' => 30,
+  'subtitle' => 30,
+  'promotional_text' => 170,
+  'description' => 4000,
+  'keywords' => 100,
+  'release_notes' => 4000
+}.freeze
+PLAY_LIMITS = {
+  'title' => 30,
+  'short_description' => 80,
+  'full_description' => 4000,
+  'changelogs/default' => 500
+}.freeze
 
 private_lane :prepare_capacitor do |options|
   Dir.chdir(WORKSPACE_DIR) do
@@ -42,6 +60,127 @@ def required_file(name)
   path = File.expand_path(required_env(name))
   UI.user_error!("#{name} must point to a readable file") unless File.file?(path) && File.readable?(path)
   path
+end
+
+def required_store_version(value)
+  version = store_version(value)
+  UI.user_error!('Specify app_version, for example app_version:1.0') unless version
+  version
+end
+
+def app_store_api_key
+  app_store_connect_api_key(
+    key_id: required_env('PI_KIT_ASC_API_KEY_ID'),
+    key_filepath: required_file('PI_KIT_ASC_API_KEY_PATH'),
+    issuer_id: ENV['PI_KIT_ASC_ISSUER_ID'].to_s.empty? ? nil : ENV['PI_KIT_ASC_ISSUER_ID'],
+    in_house: false
+  )
+end
+
+def play_credentials
+  credentials = required_file('PI_KIT_PLAY_UPLOAD_CREDENTIALS')
+  begin
+    identity = JSON.parse(File.read(credentials))
+  rescue JSON::ParserError
+    UI.user_error!('PI_KIT_PLAY_UPLOAD_CREDENTIALS must contain a Google credentials JSON object')
+  end
+  unless identity.is_a?(Hash) && %w[service_account external_account].include?(identity['type'])
+    UI.user_error!('Use a Google service account or Workload Identity Federation credentials file')
+  end
+  credentials
+end
+
+def play_release_status
+  status = ENV.fetch('PI_KIT_PLAY_RELEASE_STATUS', '').strip
+  status = 'completed' if status.empty?
+  UI.user_error!('Set PI_KIT_PLAY_RELEASE_STATUS to completed or draft') unless %w[completed draft].include?(status)
+  status
+end
+
+def export_compliance
+  encryption = required_env('PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION')
+  unless %w[true false].include?(encryption)
+    UI.user_error!('Set PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION to the approved true or false value')
+  end
+  encryption == 'true'
+end
+
+def review_information
+  names = {
+    first_name: 'PI_KIT_REVIEW_FIRST_NAME',
+    last_name: 'PI_KIT_REVIEW_LAST_NAME',
+    phone_number: 'PI_KIT_REVIEW_PHONE',
+    email_address: 'PI_KIT_REVIEW_EMAIL',
+    demo_user: 'PI_KIT_REVIEW_DEMO_USER',
+    demo_password: 'PI_KIT_REVIEW_DEMO_PASSWORD',
+    notes: 'PI_KIT_REVIEW_NOTES'
+  }
+  missing = names.values.select { |name| ENV[name].to_s.strip.empty? }
+  unless missing.empty?
+    UI.user_error!("Set #{missing.join(', ')} in the release environment before submitting for review")
+  end
+  names.transform_values { |name| ENV.fetch(name) }
+end
+
+def check_listing_texts(directory, limits)
+  problems = STORE_LOCALES.flat_map do |locale|
+    limits.filter_map do |name, limit|
+      path = File.join(directory, locale, "#{name}.txt")
+      next "#{path} is missing" unless File.file?(path)
+
+      length = File.read(path, encoding: 'UTF-8').strip.length
+      next "#{path} is empty" if length.zero?
+
+      "#{path} has #{length} characters, the limit is #{limit}" if length > limit
+    end
+  end
+  UI.user_error!("Fix the store texts:\n#{problems.join("\n")}") unless problems.empty?
+end
+
+def check_listing_images(patterns)
+  missing = patterns.reject { |pattern| Dir.glob(pattern).any? }
+  UI.user_error!("Add the store images:\n#{missing.join("\n")}") unless missing.empty?
+end
+
+def app_store_images
+  STORE_LOCALES.map { |locale| File.join(SCREENSHOTS_DIR, locale, '*.{png,jpg,jpeg}') }
+end
+
+def play_images
+  STORE_LOCALES.flat_map do |locale|
+    images = File.join(ANDROID_METADATA_DIR, locale, 'images')
+    [
+      File.join(images, 'phoneScreenshots', '*.{png,jpg,jpeg}'),
+      File.join(images, 'featureGraphic.png'),
+      File.join(images, 'icon.png')
+    ]
+  end
+end
+
+def app_store_listing(version)
+  {
+    api_key: app_store_api_key,
+    app_identifier: APP_IDENTIFIER,
+    app_version: version,
+    platform: 'ios',
+    metadata_path: METADATA_DIR,
+    skip_binary_upload: true,
+    automatic_release: false,
+    precheck_include_in_app_purchases: false,
+    force: true
+  }
+end
+
+def play_listing(version_code)
+  {
+    json_key: play_credentials,
+    package_name: APP_IDENTIFIER,
+    track: 'internal',
+    version_code: version_code,
+    metadata_path: ANDROID_METADATA_DIR,
+    skip_upload_apk: true,
+    skip_upload_aab: true
+  }
 end
 
 def ios_build_options(output_dir, destination)
@@ -79,6 +218,14 @@ def copy_android_artifact(artifact_path, filename)
   FileUtils.cp(source, destination)
   UI.success(destination)
   destination
+end
+
+desc 'Check the store texts and images against the stores\' limits without contacting a store'
+lane :listing_check do
+  check_listing_texts(METADATA_DIR, APP_STORE_LIMITS)
+  check_listing_texts(ANDROID_METADATA_DIR, PLAY_LIMITS)
+  check_listing_images(app_store_images + play_images)
+  UI.success('The store texts fit their limits and every locale has its images')
 end
 
 platform :ios do
@@ -182,14 +329,8 @@ platform :ios do
     end
 
     required_file('PI_KIT_IOS_KEYCHAIN') unless distribute_only
-    api_key = app_store_connect_api_key(
-      key_id: required_env('PI_KIT_ASC_API_KEY_ID'),
-      key_filepath: required_file('PI_KIT_ASC_API_KEY_PATH'),
-      issuer_id: ENV['PI_KIT_ASC_ISSUER_ID'].to_s.empty? ? nil : ENV['PI_KIT_ASC_ISSUER_ID'],
-      in_house: false
-    )
     upload = {
-      api_key: api_key,
+      api_key: app_store_api_key,
       app_identifier: APP_IDENTIFIER,
       app_platform: 'ios',
       build_number: number.to_s,
@@ -202,18 +343,14 @@ platform :ios do
     }
 
     unless upload_only
-      encryption = required_env('PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION')
-      unless %w[true false].include?(encryption)
-        UI.user_error!('Set PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION to the approved true or false value')
-      end
-
+      uses_encryption = export_compliance
       app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
       UI.user_error!('The App Store Connect key cannot access pi-kit Remote') unless app
       group_name = ENV.fetch('PI_KIT_TESTFLIGHT_GROUP', 'pi-kit Remote Internal')
       group = app.get_beta_groups.find { |candidate| candidate.is_internal_group && candidate.name == group_name }
       UI.user_error!("TestFlight internal group #{group_name.inspect} was not found") unless group
       upload[:groups] = [group.id]
-      upload[:uses_non_exempt_encryption] = encryption == 'true'
+      upload[:uses_non_exempt_encryption] = uses_encryption
     end
 
     if distribute_only
@@ -222,6 +359,39 @@ platform :ios do
       upload[:ipa] = release(build_number: number, internal_testing_only: true, app_version: options[:app_version])
     end
     upload_to_testflight(**upload)
+  end
+
+  desc 'Upload the App Store texts and screenshots for a version without submitting it'
+  lane :listing do |options|
+    version = required_store_version(options[:app_version])
+    check_listing_texts(METADATA_DIR, APP_STORE_LIMITS)
+    check_listing_images(app_store_images)
+
+    upload_to_app_store(
+      **app_store_listing(version),
+      screenshots_path: SCREENSHOTS_DIR,
+      overwrite_screenshots: true,
+      submit_for_review: false
+    )
+  end
+
+  desc 'Select an uploaded build and submit the version for App Store review, to be released by hand'
+  lane :review do |options|
+    version = required_store_version(options[:app_version])
+    UI.user_error!('Specify build_number of the uploaded build to submit') unless options.key?(:build_number)
+    number = build_number(options[:build_number], 'build_number')
+    uses_encryption = export_compliance
+    reviewer = review_information
+    check_listing_texts(METADATA_DIR, APP_STORE_LIMITS)
+
+    upload_to_app_store(
+      **app_store_listing(version),
+      build_number: number.to_s,
+      skip_screenshots: true,
+      app_review_information: reviewer,
+      submission_information: { export_compliance_uses_encryption: uses_encryption },
+      submit_for_review: true
+    )
   end
 end
 
@@ -239,16 +409,8 @@ platform :android do
   lane :internal do |options|
     UI.user_error!('Specify version_code for Google Play') unless options.key?(:version_code)
     version_code = build_number(options[:version_code], 'version_code')
-    credentials = required_file('PI_KIT_PLAY_UPLOAD_CREDENTIALS')
-    begin
-      identity = JSON.parse(File.read(credentials))
-    rescue JSON::ParserError
-      UI.user_error!('PI_KIT_PLAY_UPLOAD_CREDENTIALS must contain a Google credentials JSON object')
-    end
-    unless identity.is_a?(Hash) && %w[service_account external_account].include?(identity['type'])
-      UI.user_error!('Use a Google service account or Workload Identity Federation credentials file')
-    end
-
+    release_status = play_release_status
+    credentials = play_credentials
     required_file('PI_KIT_ANDROID_UPLOAD_KEYSTORE')
     required_env('PI_KIT_ANDROID_UPLOAD_STORE_PASSWORD')
     required_env('PI_KIT_ANDROID_UPLOAD_KEY_ALIAS')
@@ -259,9 +421,35 @@ platform :android do
       json_key: credentials,
       package_name: APP_IDENTIFIER,
       track: 'internal',
-      release_status: 'completed',
+      release_status: release_status,
       skip_upload_metadata: true,
       skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc 'Upload the Google Play texts, screenshots and graphics without changing a track'
+  lane :listing do |options|
+    UI.user_error!('Specify version_code of a build on the internal track') unless options.key?(:version_code)
+    version_code = build_number(options[:version_code], 'version_code')
+    check_listing_texts(ANDROID_METADATA_DIR, PLAY_LIMITS)
+    check_listing_images(play_images)
+
+    upload_to_play_store(**play_listing(version_code), skip_upload_changelogs: true)
+  end
+
+  desc 'Promote an internal build to a production draft that the owner sends for review in Play Console'
+  lane :review do |options|
+    UI.user_error!('Specify version_code of the internal build to promote') unless options.key?(:version_code)
+    version_code = build_number(options[:version_code], 'version_code')
+    check_listing_texts(ANDROID_METADATA_DIR, PLAY_LIMITS)
+
+    upload_to_play_store(
+      **play_listing(version_code),
+      track_promote_to: 'production',
+      track_promote_release_status: 'draft',
+      skip_upload_metadata: true,
       skip_upload_images: true,
       skip_upload_screenshots: true
     )

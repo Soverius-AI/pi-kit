@@ -1,0 +1,1 @@
+coding-agent,ki-assistent,entwickler,programmieren,sitzungen,genehmigungen,team,workbench,kopplung

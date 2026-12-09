@@ -1,0 +1,1 @@
+Die erste Version von pi-kit Remote: Öffne die Sitzungen auf deinen pi-kit-Computern über pi-kit Cloud oder per direkter Kopplung, lass dich benachrichtigen, wenn eine Sitzung dich braucht, und schütze die App mit der App-Sperre.

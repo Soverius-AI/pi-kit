@@ -1,0 +1,199 @@
+name: mobile-review
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: Upload the store listing, or submit a build for review
+        type: choice
+        options: [listing, review]
+        default: listing
+      platform:
+        description: Store to update
+        type: choice
+        options: [both, ios, android]
+        default: both
+      version:
+        description: Store version, for example 1.0
+        type: string
+        required: true
+      ios_build:
+        description: iOS build number already in App Store Connect (review only)
+        type: string
+      android_build:
+        description: Android version code on the internal track
+        type: string
+      confirm:
+        description: To submit for review, type "review" followed by the version, for example "review 1.0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-review
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.request.outputs.ios }}
+      android: ${{ steps.request.outputs.android }}
+    steps:
+      - id: request
+        name: Check the request and the store credentials
+        shell: bash
+        env:
+          STEP: ${{ inputs.step }}
+          PLATFORM: ${{ inputs.platform }}
+          VERSION: ${{ inputs.version }}
+          IOS_BUILD: ${{ inputs.ios_build }}
+          ANDROID_BUILD: ${{ inputs.android_build }}
+          CONFIRM: ${{ inputs.confirm }}
+          PI_KIT_ASC_API_KEY_BASE64: ${{ secrets.PI_KIT_ASC_API_KEY_BASE64 }}
+          PI_KIT_ASC_API_KEY_ID: ${{ secrets.PI_KIT_ASC_API_KEY_ID }}
+          PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION: ${{ vars.PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION }}
+          PI_KIT_PLAY_UPLOAD_CREDENTIALS: ${{ secrets.PI_KIT_PLAY_UPLOAD_CREDENTIALS }}
+          PI_KIT_REVIEW_FIRST_NAME: ${{ secrets.PI_KIT_REVIEW_FIRST_NAME }}
+          PI_KIT_REVIEW_LAST_NAME: ${{ secrets.PI_KIT_REVIEW_LAST_NAME }}
+          PI_KIT_REVIEW_PHONE: ${{ secrets.PI_KIT_REVIEW_PHONE }}
+          PI_KIT_REVIEW_EMAIL: ${{ secrets.PI_KIT_REVIEW_EMAIL }}
+          PI_KIT_REVIEW_DEMO_USER: ${{ secrets.PI_KIT_REVIEW_DEMO_USER }}
+          PI_KIT_REVIEW_DEMO_PASSWORD: ${{ secrets.PI_KIT_REVIEW_DEMO_PASSWORD }}
+          PI_KIT_REVIEW_NOTES: ${{ secrets.PI_KIT_REVIEW_NOTES }}
+        run: |
+          failed=0
+          fail() {
+            echo "::error::$1"
+            failed=1
+          }
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            fail "The store version must look like 1.0 or 1.0.1, got '$VERSION'"
+          fi
+          if [ "$STEP" = review ] && [ "$CONFIRM" != "review $VERSION" ]; then
+            fail "To submit for review, set confirm to 'review $VERSION'"
+          fi
+          ios=false
+          android=false
+          if [ "$PLATFORM" != android ]; then ios=true; fi
+          if [ "$PLATFORM" != ios ]; then android=true; fi
+          required=()
+          if [ "$ios" = true ]; then
+            required+=(PI_KIT_ASC_API_KEY_BASE64 PI_KIT_ASC_API_KEY_ID)
+            if [ "$STEP" = review ]; then
+              required+=(PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION PI_KIT_REVIEW_FIRST_NAME PI_KIT_REVIEW_LAST_NAME)
+              required+=(PI_KIT_REVIEW_PHONE PI_KIT_REVIEW_EMAIL PI_KIT_REVIEW_DEMO_USER PI_KIT_REVIEW_DEMO_PASSWORD)
+              required+=(PI_KIT_REVIEW_NOTES)
+              if ! [[ "$IOS_BUILD" =~ ^[1-9][0-9]*$ ]]; then
+                fail "Set ios_build to the build number to submit, got '$IOS_BUILD'"
+              fi
+            fi
+          fi
+          if [ "$android" = true ]; then
+            required+=(PI_KIT_PLAY_UPLOAD_CREDENTIALS)
+            if ! [[ "$ANDROID_BUILD" =~ ^[1-9][0-9]*$ ]]; then
+              fail "Set android_build to a version code on the internal track, got '$ANDROID_BUILD'"
+            fi
+          fi
+          for name in "${required[@]}"; do
+            if [ -z "${!name}" ]; then
+              fail "Required store setting $name is missing"
+            fi
+          done
+          {
+            echo "ios=$ios"
+            echo "android=$android"
+          } >> "$GITHUB_OUTPUT"
+          exit "$failed"
+
+  ios:
+    needs: preflight
+    if: needs.preflight.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: store-review
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: apps/remote-client
+      - name: Install the App Store Connect key
+        shell: bash
+        env:
+          PI_KIT_ASC_API_KEY_BASE64: ${{ secrets.PI_KIT_ASC_API_KEY_BASE64 }}
+        run: |
+          key="$RUNNER_TEMP/app-store-connect.p8"
+          printf '%s' "$PI_KIT_ASC_API_KEY_BASE64" | base64 --decode > "$key"
+          echo "PI_KIT_ASC_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+      - name: Upload the App Store texts and screenshots
+        if: inputs.step == 'listing'
+        working-directory: apps/remote-client
+        env:
+          PI_KIT_ASC_API_KEY_ID: ${{ secrets.PI_KIT_ASC_API_KEY_ID }}
+          PI_KIT_ASC_ISSUER_ID: ${{ secrets.PI_KIT_ASC_ISSUER_ID }}
+          VERSION: ${{ inputs.version }}
+        run: bundle exec fastlane ios listing "app_version:$VERSION"
+      - name: Submit the build for App Store review
+        if: inputs.step == 'review'
+        working-directory: apps/remote-client
+        env:
+          PI_KIT_ASC_API_KEY_ID: ${{ secrets.PI_KIT_ASC_API_KEY_ID }}
+          PI_KIT_ASC_ISSUER_ID: ${{ secrets.PI_KIT_ASC_ISSUER_ID }}
+          PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION: ${{ vars.PI_KIT_IOS_USES_NON_EXEMPT_ENCRYPTION }}
+          PI_KIT_REVIEW_FIRST_NAME: ${{ secrets.PI_KIT_REVIEW_FIRST_NAME }}
+          PI_KIT_REVIEW_LAST_NAME: ${{ secrets.PI_KIT_REVIEW_LAST_NAME }}
+          PI_KIT_REVIEW_PHONE: ${{ secrets.PI_KIT_REVIEW_PHONE }}
+          PI_KIT_REVIEW_EMAIL: ${{ secrets.PI_KIT_REVIEW_EMAIL }}
+          PI_KIT_REVIEW_DEMO_USER: ${{ secrets.PI_KIT_REVIEW_DEMO_USER }}
+          PI_KIT_REVIEW_DEMO_PASSWORD: ${{ secrets.PI_KIT_REVIEW_DEMO_PASSWORD }}
+          PI_KIT_REVIEW_NOTES: ${{ secrets.PI_KIT_REVIEW_NOTES }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.ios_build }}
+        run: bundle exec fastlane ios review "app_version:$VERSION" "build_number:$BUILD"
+      - name: Remove the App Store Connect key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/app-store-connect.p8"
+
+  android:
+    needs: preflight
+    if: needs.preflight.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: store-review
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: apps/remote-client
+      - name: Write the Google Play credentials
+        shell: bash
+        env:
+          PI_KIT_PLAY_UPLOAD_CREDENTIALS: ${{ secrets.PI_KIT_PLAY_UPLOAD_CREDENTIALS }}
+        run: |
+          credentials="$RUNNER_TEMP/google-play-upload.json"
+          printf '%s' "$PI_KIT_PLAY_UPLOAD_CREDENTIALS" > "$credentials"
+          echo "PI_KIT_PLAY_UPLOAD_CREDENTIALS=$credentials" >> "$GITHUB_ENV"
+      - name: Upload the Google Play texts, screenshots and graphics
+        if: inputs.step == 'listing'
+        working-directory: apps/remote-client
+        env:
+          BUILD: ${{ inputs.android_build }}
+        run: bundle exec fastlane android listing "version_code:$BUILD"
+      - name: Promote the internal build to a production draft
+        if: inputs.step == 'review'
+        working-directory: apps/remote-client
+        env:
+          BUILD: ${{ inputs.android_build }}
+        run: bundle exec fastlane android review "version_code:$BUILD"
+      - name: Remove the Google Play credentials
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/google-play-upload.json"

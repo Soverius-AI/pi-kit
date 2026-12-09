@@ -204,6 +204,7 @@ jobs:
           PI_KIT_ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.PI_KIT_ANDROID_UPLOAD_STORE_PASSWORD }}
           PI_KIT_ANDROID_UPLOAD_KEY_ALIAS: ${{ vars.PI_KIT_ANDROID_UPLOAD_KEY_ALIAS }}
           PI_KIT_ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.PI_KIT_ANDROID_UPLOAD_KEY_PASSWORD }}
+          PI_KIT_PLAY_RELEASE_STATUS: ${{ vars.PI_KIT_PLAY_RELEASE_STATUS || 'completed' }}
           BUILD: ${{ needs.preflight.outputs.build }}
           VERSION: ${{ needs.preflight.outputs.version }}
         run: bundle exec fastlane android internal "version_code:$BUILD" "app_version:$VERSION"
