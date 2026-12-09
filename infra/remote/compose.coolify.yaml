@@ -135,6 +135,8 @@ services:
       KC_HEALTH_ENABLED: 'true'
       KC_HTTP_MANAGEMENT_SCHEME: http
       KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      KC_VAULT: file
+      KC_VAULT_DIR: /run/pi-kit/vault
     volumes:
       - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/keycloak:/run/pi-kit:ro
       - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/keycloak/import:/opt/keycloak/data/import:ro
