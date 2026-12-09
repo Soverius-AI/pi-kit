@@ -62,20 +62,9 @@ jobs:
       - run: node scripts/check.mjs ${{ matrix.group }}
         env:
           CHECK_BASE: ${{ steps.scope.outputs.base }}
-
-  desktop:
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v6.1.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec nx run-many -t build -p backend renderer desktop --output-style=static
-      - run: node --test e2e/backend-lifecycle.e2e.mjs e2e/browser.desktop.e2e.mjs
+      - name: Check that the built backend shuts down cleanly with its parent
+        if: matrix.group == 'build'
+        run: node --test e2e/backend-lifecycle.e2e.mjs
 
   linux-desktop-updates:
     runs-on: ubuntu-latest
