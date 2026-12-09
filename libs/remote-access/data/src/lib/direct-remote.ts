@@ -37,6 +37,14 @@ export class DirectRemote {
     }
   }
 
+  forget(): void {
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {
+      return;
+    }
+  }
+
   async open(address: URL): Promise<void> {
     try {
       await this.platform.openRemote(address.href);

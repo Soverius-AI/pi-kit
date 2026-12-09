@@ -145,3 +145,10 @@
     margin-block-start: 0.625rem;
   }
 }
+
+.entry-privacy {
+  justify-self: start;
+  color: var(--pk-auth-backdrop-muted);
+  font-size: 0.875rem;
+  text-decoration: underline;
+}

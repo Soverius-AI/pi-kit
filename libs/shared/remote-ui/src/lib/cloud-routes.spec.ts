@@ -14,6 +14,13 @@ describe('CloudRoutes', () => {
     expect(CloudRoutes.toWorkspace({ thread })).toEqual(['/', 'workspace', 'sessions', thread]);
   });
 
+  it('addresses the account and the public page about deleting it', () => {
+    expect(CloudRoutes.toAccount()).toEqual(['/', 'account']);
+    expect(CloudRoutes.toAccountDeletion()).toEqual(['/', 'account', 'delete']);
+    expect(CloudRoutes.toAccountDeletion().slice(1).join('/')).toBe(CloudRoutes.accountDeletion);
+    expect(CloudRoutes.accountDeletionQuery).toEqual({ delete: 'confirm' });
+  });
+
   it('addresses a team, its computer and a session on that computer', () => {
     expect(CloudRoutes.toWorkspace({ team })).toEqual(['/', 'teams', team]);
     expect(CloudRoutes.toWorkspace({ team, host })).toEqual(['/', 'teams', team, 'computers', host]);

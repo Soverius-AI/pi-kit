@@ -97,6 +97,7 @@
       "denied": "Sign-in failed or your account does not have access to this Cloud.",
       "emailRequired": "Verify your email in your organization account, then sign in again.",
       "emailInUse": "This email is already linked to a different Cloud account. Sign in with that account or contact your administrator.",
+      "accountDeleted": "This account was deleted and its sign-in account is still being removed. You cannot sign in with it.",
       "unavailable": "Keycloak sign-in is unavailable. Try again or pair with your computer.",
       "failed": "Could not sign in. Try again.",
       "unverified": "Could not verify the sign-in result. Try again.",
@@ -168,7 +169,65 @@
       "security": "Account security",
       "unpair": "Unpair device",
       "heading": "Account and workspace",
-      "cloud": "Cloud account"
+      "cloud": "Cloud account",
+      "settings": "Account",
+      "settingsHelp": "Your privacy, your sign-in security and deleting your account.",
+      "links": "Privacy and security",
+      "securityHelp": "Password, passkeys and active sign-ins at your sign-in provider.",
+      "privacy": "Privacy policy",
+      "privacyHelp": "How this pi-kit Cloud handles your data.",
+      "delete": {
+        "heading": "Delete account",
+        "help": "Permanently delete your account, your team memberships and the teams you own.",
+        "body": "Your account, your team memberships, your sign-ins on all devices and your invitations are deleted for good. This cannot be undone.",
+        "teams": "You are the Owner of these teams. They are deleted with your account; transfer the Owner role first to keep one.",
+        "teamLoss": "Other members: {{members}} · Computers: {{computers}}",
+        "left": {
+          "one": "You also leave {{count}} other team. It continues without you.",
+          "other": "You also leave {{count}} other teams. They continue without you."
+        },
+        "anonymised": "Audit and usage records of your teams stay, but no longer name you.",
+        "identityDeleted": "Your sign-in account is deleted too.",
+        "identityKept": "Only your pi-kit Cloud data is deleted. Your sign-in account stays with your sign-in provider; delete it there if you no longer need it.",
+        "identityWhere": "Open your sign-in account",
+        "typeEmail": "Type {{email}} to confirm",
+        "emailMismatch": "Enter your email address exactly as shown.",
+        "signInFirst": "For your protection, sign in again before you delete your account. You then come back to this confirmation.",
+        "signInAgain": "Sign in again",
+        "previewFailed": "Could not check what deleting your account removes. Try again.",
+        "failed": "Could not delete your account. Try again.",
+        "done": {
+          "deleted": "Your account and your sign-in account were deleted.",
+          "pending": "Your account was deleted. Your sign-in account is being deleted.",
+          "kept": "Your pi-kit Cloud account was deleted. Your sign-in account still exists at your sign-in provider."
+        }
+      },
+      "deletePage": {
+        "heading": "Delete your pi-kit Cloud account",
+        "intro": "You can delete your account yourself at any time, in the browser or in the pi-kit Remote app.",
+        "removed": {
+          "heading": "What is deleted",
+          "account": "Your account with your name and email address.",
+          "memberships": "Your team memberships and your invitations.",
+          "signIns": "Your sign-ins on all browsers and devices, with their notification registrations.",
+          "teams": "Teams you are the Owner of. The confirmation lists them by name; transfer the Owner role first to keep a team.",
+          "identity": "Your sign-in account, when this Cloud manages it. Otherwise the confirmation says that it stays with your sign-in provider."
+        },
+        "kept": {
+          "heading": "What stays",
+          "records": "Audit and usage records of teams that continue. They no longer name you.",
+          "computers": "Files and sessions on your computers. They stay on those computers."
+        },
+        "steps": {
+          "heading": "How to delete your account",
+          "signIn": "Sign in to pi-kit Cloud.",
+          "open": "Open Account and choose Delete account.",
+          "confirm": "Check what is deleted, type your email address and confirm."
+        },
+        "signIn": "Sign in to delete your account",
+        "continue": "Continue to delete your account",
+        "paired": "This browser is paired with a computer and has no account to delete."
+      }
     },
     "appLock": {
       "heading": "App lock",
@@ -1413,6 +1472,7 @@
   },
   "usage": {
     "label": "Team usage",
+    "deletedAccount": "Deleted account",
     "heading": "Usage",
     "mineHelp": "Your usage in this team",
     "export": "Export team CSV",
@@ -1687,6 +1747,8 @@
     },
     "identity": {
       "account-required": "Sign in with an account to continue.",
+      "deletion-changed": "Your teams changed since this confirmation opened. Check the list again and confirm.",
+      "deletion-confirmation-invalid": "The email address does not match your account.",
       "locale-invalid": "Choose a supported language.",
       "mobile-request-invalid": "Invalid mobile sign-in request.",
       "mobile-result-invalid": "Invalid mobile sign-in result.",
@@ -1695,6 +1757,7 @@
       "origin-mismatch": "This request did not come from this pi-kit Cloud address. Open pi-kit Cloud at its own address and try again.",
       "pairing-code-invalid": "The pairing code is invalid or expired.",
       "pairing-code-required": "Enter the pairing code shown on the host.",
+      "recent-sign-in-required": "Sign in again to confirm it is you, then delete your account.",
       "registration-disabled": "Registration is not available on this server.",
       "session-required": "Your session expired. Sign in again.",
       "sign-in-disabled": "Sign-in is not set up on this server.",

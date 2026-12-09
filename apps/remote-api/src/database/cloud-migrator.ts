@@ -55,7 +55,8 @@ export class CloudMigrator {
     await tx`grant usage on schema public, drizzle to ${login}`;
     await tx`revoke all on ${tx(RuntimePrivileges.journal)} from ${login}`;
     await tx`grant select on ${tx(RuntimePrivileges.journal)} to ${login}`;
-    await tx`grant execute on function ${tx.unsafe(RuntimePrivileges.deleteTeam)} to ${login}`;
+    for (const callable of RuntimePrivileges.functions)
+      await tx`grant execute on function ${tx.unsafe(callable)} to ${login}`;
     for (const { table, privileges, sequences } of RuntimePrivileges.tables()) {
       await tx`revoke all on ${tx(table)} from ${login}`;
       await tx`grant ${tx.unsafe(privileges.join(', '))} on ${tx(table)} to ${login}`;

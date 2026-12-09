@@ -76,6 +76,8 @@ export class MobileCloudSession {
           throw new CloudProblem({ key: 'cloud.access.signIn.emailRequired' });
         case 'email-in-use':
           throw new CloudProblem({ key: 'cloud.access.signIn.emailInUse' });
+        case 'account-deleted':
+          throw new CloudProblem({ key: 'cloud.access.signIn.accountDeleted' });
         case 'unavailable':
           throw new CloudProblem({ key: 'cloud.access.signIn.temporarilyUnavailable' });
         default:
@@ -175,10 +177,29 @@ export class MobileCloudSession {
     return this.writeStorage(() => this.platform.clearSession());
   }
 
+  forget(): Promise<void> {
+    try {
+      localStorage.removeItem(sessionKey);
+    } catch {
+      return this.clear();
+    }
+    return this.clear();
+  }
+
+  async privacyUrl(origin: string): Promise<string> {
+    const response = await this.request(origin, '/session');
+    const identity = RemoteBrowserSessionSchema.safeParse(response.ok ? await response.json() : null);
+    return identity.data?.privacyUrl ?? '';
+  }
+
   private writeStorage(operation: () => Promise<void>): Promise<void> {
     const next = this.storage.then(operation);
     this.storage = next.catch(() => undefined);
     return next;
+  }
+
+  async retire(origin: string, token: string): Promise<void> {
+    await this.revoke(origin, token).catch(() => undefined);
   }
 
   private async revoke(origin: string, token: string): Promise<void> {

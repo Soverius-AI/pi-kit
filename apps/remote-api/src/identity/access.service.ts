@@ -22,6 +22,7 @@ export interface AccessSession {
   renewUntil?: number;
   revoked: AbortController;
   oidcIdTokenHint?: string;
+  authenticatedAt?: number;
   principal?: {
     subject: string;
     personal: boolean;
@@ -59,6 +60,7 @@ export class RemoteAccessService {
           renewUntil: stored.renewUntil,
           revoked: new AbortController(),
           principal,
+          authenticatedAt: stored.authenticatedAt,
         });
         restored++;
       }
@@ -86,17 +88,33 @@ export class RemoteAccessService {
     return { token, expiresAt };
   }
 
-  issueBrowserSession(principal: BrowserPrincipal, oidcIdTokenHint?: string): Promise<RemoteSession | undefined> {
-    return this.issueAccountSession(principal, 'browser', oidcIdTokenHint);
+  issueBrowserSession(
+    principal: BrowserPrincipal,
+    oidcIdTokenHint?: string,
+    authenticatedAt?: number,
+  ): Promise<RemoteSession | undefined> {
+    return this.issueAccountSession(principal, 'browser', authenticatedAt, oidcIdTokenHint);
   }
 
-  issueMobileSession(principal: BrowserPrincipal): Promise<(RemoteSession & { renewUntil?: number }) | undefined> {
-    return this.issueAccountSession(principal, 'mobile');
+  issueMobileSession(
+    principal: BrowserPrincipal,
+    authenticatedAt?: number,
+  ): Promise<(RemoteSession & { renewUntil?: number }) | undefined> {
+    return this.issueAccountSession(principal, 'mobile', authenticatedAt);
+  }
+
+  revokeAccount(subject: string): Promise<void> {
+    return this.exclusive(async () => {
+      for (const [key, session] of this.sessions) {
+        if (session.principal?.subject === subject) this.revokeHere(key);
+      }
+    });
   }
 
   private issueAccountSession(
     principal: BrowserPrincipal,
     mode: 'browser' | 'mobile',
+    authenticatedAt?: number,
     oidcIdTokenHint?: string,
   ): Promise<(RemoteSession & { renewUntil?: number }) | undefined> {
     return this.exclusive(async () => {
@@ -108,11 +126,18 @@ export class RemoteAccessService {
       const key = Digest.sha256(token);
       const expiresAt = now + SESSION_TTL;
       const renewUntil = mode === 'mobile' ? now + MOBILE_SESSION_MAX_AGE : undefined;
-      await this.store.issue(
-        { digest: key, expiresAt, principal, ...(mode === 'mobile' ? { mobile: true, renewUntil } : {}) },
+      const issued = await this.store.issue(
+        {
+          digest: key,
+          expiresAt,
+          principal,
+          ...(mode === 'mobile' ? { mobile: true, renewUntil } : {}),
+          ...(authenticatedAt ? { authenticatedAt } : {}),
+        },
         capacity.evicted,
         now,
       );
+      if (!issued) return undefined;
       for (const evicted of capacity.evicted) this.revokeHere(evicted);
       this.sessions.set(key, {
         mode,
@@ -121,6 +146,7 @@ export class RemoteAccessService {
         revoked: new AbortController(),
         principal,
         oidcIdTokenHint,
+        authenticatedAt,
       });
       return { token, expiresAt, ...(renewUntil ? { renewUntil } : {}) };
     });

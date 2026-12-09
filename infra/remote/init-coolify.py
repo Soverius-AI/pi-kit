@@ -138,6 +138,7 @@ def configure_realm(directory_path, domain, secret, registration_enabled):
             "secret": secret,
             "standardFlowEnabled": True,
             "directAccessGrantsEnabled": False,
+            "serviceAccountsEnabled": True,
             "redirectUris": [f"https://{domain}/api/remote/auth/callback"],
             "attributes": {"pkce.code.challenge.method": "S256"},
             "protocolMappers": [{
@@ -146,6 +147,12 @@ def configure_realm(directory_path, domain, secret, registration_enabled):
                 "protocolMapper": "oidc-group-membership-mapper",
                 "config": {"full.path": "true", "id.token.claim": "true", "claim.name": "groups"},
             }],
+        }],
+        "users": [{
+            "username": "service-account-pi-kit-remote",
+            "enabled": True,
+            "serviceAccountClientId": "pi-kit-remote",
+            "clientRoles": {"realm-management": ["manage-users"]},
         }],
     }
     if registration_enabled:

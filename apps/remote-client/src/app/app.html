@@ -66,6 +66,8 @@
               <h1>{{ 'cloud.common.fleet' | transloco }}</h1>
             } @else if (page() === 'activity') {
               <h1>{{ 'cloud.common.sessions' | transloco }}</h1>
+            } @else if (page() === 'account') {
+              <h1>{{ 'cloud.access.account.settings' | transloco }}</h1>
             } @else {
               <span>{{
                 team?.name ||
@@ -88,7 +90,7 @@
             <div class="topbar-details"><ng-container *ngTemplateOutlet="details" /></div>
           }
           <div class="topbar-actions">
-            @if (team && page() !== 'fleet') {
+            @if (team && page() !== 'fleet' && page() !== 'account') {
               <span class="badge badge-sm badge-ghost account-role">{{ roleKeys[team.role] | transloco }}</span>
             }
             @if (header.actions(); as actions) {

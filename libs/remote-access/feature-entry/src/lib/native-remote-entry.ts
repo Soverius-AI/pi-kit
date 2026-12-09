@@ -125,6 +125,11 @@ import { MobileTour } from './mobile-tour';
                 <button type="button" class="btn btn-ghost" [disabled]="signingIn()" (click)="relay.emit()">
                   {{ 'cloud.access.pairing.throughRelay' | transloco }}
                 </button>
+                @if (privacyUrl(); as url) {
+                  <a class="btn btn-ghost" [href]="url" target="_blank" rel="noopener">{{
+                    'cloud.access.account.privacy' | transloco
+                  }}</a>
+                }
               </div>
             </div>
           </div>
@@ -181,6 +186,7 @@ export class NativeRemoteEntry {
   readonly compact = input(false);
   readonly restoring = input(false);
   readonly signingIn = input(false);
+  readonly privacyUrl = input('');
   readonly hostedCloud = output<void>();
   readonly cloud = output<'invitation' | 'organization'>();
   readonly relay = output<void>();

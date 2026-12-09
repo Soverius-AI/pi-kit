@@ -81,17 +81,17 @@ export class SchemaCheck {
   }
 
   private static async assertGranted(tx: TransactionSql): Promise<void> {
-    const [access] = await tx<{ schemas: number; deleteTeam: boolean }[]>`
+    const [access] = await tx<{ schemas: number; callable: string[] }[]>`
       select
         (select count(*)::int from pg_namespace n
           where n.nspname in ('public', 'drizzle') and has_schema_privilege(n.oid, 'USAGE')) as schemas,
-        coalesce((select bool_and(has_function_privilege(p.oid, 'EXECUTE'))
+        array(select format('%s(%s)', p.proname, oidvectortypes(p.proargtypes))
           from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-          where n.nspname='public' and format('%s(%s)', p.proname, oidvectortypes(p.proargtypes))=${RuntimePrivileges.deleteTeam}
-        ), false) as "deleteTeam"
+          where n.nspname='public' and has_function_privilege(p.oid, 'EXECUTE')) as callable
     `;
     if (access?.schemas !== 2) SchemaCheck.missing('usage on the team database schemas');
-    if (!access?.deleteTeam) SchemaCheck.missing(`execute on ${RuntimePrivileges.deleteTeam}`);
+    const uncallable = RuntimePrivileges.functions.find((callable) => !access?.callable.includes(callable));
+    if (uncallable) SchemaCheck.missing(`execute on ${uncallable}`);
     const rows = await tx<HeldPrivileges[]>`
       select case n.nspname when 'public' then c.relname else format('%s.%s', n.nspname, c.relname) end as relation,
         array(

@@ -2,12 +2,16 @@
   <pk-native-remote-entry
     [restoring]="access.restoring()"
     [signingIn]="access.signingIn()"
+    [privacyUrl]="access.privacyUrl()"
     (hostedCloud)="access.signInHosted()"
     (cloud)="dialogs.show('cloud', $event === 'invitation')"
     (relay)="dialogs.show('pair')"
   >
     @if (access.expired()) {
       <p class="notice" role="status">{{ 'cloud.access.expired.native' | transloco }}</p>
+    }
+    @if (access.accountDeleted(); as identity) {
+      <p class="notice" role="status">{{ 'cloud.access.account.delete.done.' + identity | transloco }}</p>
     }
     @if (access.error() || notices.message()) {
       <pk-notice tone="error" [text]="access.error() || notices.message() | cloudText" />
@@ -87,6 +91,9 @@
             {{ 'cloud.access.expired.browser' | transloco }}
           </p>
         }
+        @if (access.accountDeleted(); as identity) {
+          <p class="notice" role="status">{{ 'cloud.access.account.delete.done.' + identity | transloco }}</p>
+        }
         @if (access.error() || notices.message()) {
           <pk-notice tone="error" [text]="access.error() || notices.message() | cloudText" />
         }
@@ -94,6 +101,11 @@
           <button type="button" class="btn" (click)="access.restore()">
             {{ 'cloud.common.retry' | transloco }}
           </button>
+        }
+        @if (access.privacyUrl(); as privacyUrl) {
+          <a class="entry-privacy" [href]="privacyUrl" target="_blank" rel="noopener">{{
+            'cloud.access.account.privacy' | transloco
+          }}</a>
         }
       </div>
     </div>

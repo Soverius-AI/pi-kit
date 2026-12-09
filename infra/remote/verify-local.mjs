@@ -130,6 +130,7 @@ try {
     PI_KIT_REMOTE_TEST_PUBLIC_URL: relay,
     PI_KIT_REMOTE_TEST_IDP_ORIGIN: identity,
     PI_KIT_REMOTE_TEST_ISSUER: issuer,
+    PI_KIT_REMOTE_TEST_ADMIN_URL: `${identity}/admin/realms/pi-kit-remote`,
     PI_KIT_REMOTE_TEST_CLIENT_SECRET: secret,
     PI_KIT_REMOTE_TEST_VIEWER_SUBJECT: `${subject},${personalSubject}`,
     PI_KIT_REMOTE_TEST_TEAM_DB_PASSWORD: randomBytes(32).toString('hex'),
@@ -174,6 +175,7 @@ try {
           secret,
           standardFlowEnabled: true,
           directAccessGrantsEnabled: false,
+          serviceAccountsEnabled: true,
           redirectUris: [`${relay}/api/remote/auth/callback`],
           attributes: { 'pkce.code.challenge.method': 'S256' },
           protocolMappers: [
@@ -194,6 +196,12 @@ try {
         user('personal-only', personalSubject, []),
         { ...user('unverified', randomUUID(), ['/Cloud members']), emailVerified: false },
         user('duplicate', randomUUID(), ['/Cloud members']),
+        {
+          username: 'service-account-pi-kit-remote-browser',
+          enabled: true,
+          serviceAccountClientId: 'pi-kit-remote-browser',
+          clientRoles: { 'realm-management': ['manage-users'] },
+        },
       ],
     }),
     { mode: 0o644 },
@@ -401,6 +409,12 @@ try {
       ? (browser) => Workspaces.verify({ ...browser, root, tls, project, dbFact })
       : undefined,
     relay,
+    identity: {
+      issuer,
+      adminUrl: `${identity}/admin/realms/pi-kit-remote`,
+      clientId: 'pi-kit-remote-browser',
+      secret,
+    },
     password,
     memberSubject,
     teamKey,

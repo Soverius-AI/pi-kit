@@ -1,10 +1,23 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CloudLocale } from '@pi-kit/remote-protocol';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { CloudDatabase, type CloudTransaction } from '../database/cloud-database';
 import { cloudAccounts } from './cloud-accounts.schema';
 
 export type AccountProfile = { subject: string; email?: string; name?: string };
+export type AccountRemoval = z.infer<typeof AccountRemovalSchema>;
+
+const AccountRemovalSchema = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.literal('missing') }),
+  z.object({ outcome: z.literal('changed') }),
+  z.object({
+    outcome: z.literal('deleted'),
+    hosts: z.array(z.uuid()),
+    teams: z.array(z.uuid()),
+    left: z.array(z.uuid()),
+  }),
+]);
 
 @Injectable()
 export class CloudAccountsRepository {
@@ -22,6 +35,16 @@ export class CloudAccountsRepository {
             is distinct from (excluded.email,excluded.display_name)`,
         }),
     );
+  }
+
+  async remove(subject: string, teams: readonly string[], identityPending: boolean): Promise<AccountRemoval> {
+    const [row] = await this.database.query((db) =>
+      db.execute<{ removal: unknown }>(
+        sql`select public.remote_delete_account(${subject}, ${`{${teams.join(',')}}`}::uuid[], ${identityPending})
+          as removal`,
+      ),
+    );
+    return AccountRemovalSchema.parse(row?.removal);
   }
 
   async matchesVerifiedEmail(subject: string, email: string): Promise<boolean> {

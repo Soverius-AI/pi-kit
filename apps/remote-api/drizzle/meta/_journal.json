@@ -29,6 +29,20 @@
       "when": 1796749618550,
       "tag": "0003_released_runner_attempt",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796803105885,
+      "tag": "0004_account_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796803106312,
+      "tag": "0005_delete_account_function",
+      "breakpoints": true
     }
   ]
 }

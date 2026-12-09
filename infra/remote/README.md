@@ -171,6 +171,22 @@ Store the SMTP URL in a relay secret file and set `PI_KIT_REMOTE_SMTP_URL_FILE` 
 
 Check `/readyz`, the realm discovery endpoint under `/identity/realms/pi-kit/.well-known/openid-configuration`, and the invitation flow before testing on a physical device.
 
+### Let people delete their account
+
+Every signed-in person can delete their Cloud account from the account page, and both app stores require it. The relay removes the account, its memberships, sessions, push devices and the invitations addressed to it, deletes the teams the person owns the same way **Delete team** does, and replaces the person's account ID with `deleted-account` in the audit, usage and runner records of the teams that remain. It asks for the account's email address and for a sign-in that is at most five minutes old.
+
+The relay can delete the sign-in account in Keycloak in the same step. This gives the relay's client one added privilege, so it is off until you configure it:
+
+1. Give the relay's client a service account with the `manage-users` role of the `realm-management` client and no other role. `init-coolify.py` writes this into the realm import of a new host. For a realm that already runs, open the client **pi-kit-remote** over private administration access, turn on **Service accounts roles** under **Settings → Capability config**, then assign `manage-users` under **Service accounts roles → Assign role → Filter by clients**. Keycloak has no permission for deleting alone, so this role is broader than the relay's use of it: whoever holds the client secret can also create users in this realm, change their email address and groups, set their password and end their sessions. It can't grant administrator roles or reach other realms. The relay only reads and deletes the one user who confirmed the deletion. It requests a token for each call and neither stores nor logs it. Keep the client secret as closely held as the Keycloak administrator password, and leave the admin address unset if you don't want the relay to hold this privilege.
+2. Set `PI_KIT_REMOTE_OIDC_ADMIN_URL` on the relay to the admin address of the realm. The public route doesn't expose the admin API. In the Coolify stack the relay reaches Keycloak on the internal `identity-admin` network: use `https://pi-kit-identity.internal:8443/identity/admin/realms/pi-kit` and set `PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE=/run/pi-kit/tls/ca.pem`.
+3. Redeploy the relay, sign in with a test account and open the deletion page. It states whether the sign-in account is deleted too.
+
+Without the admin address, with another identity provider, or when the role is missing, the relay deletes the Cloud data only and says so before the person confirms. The sign-in account then stays at the identity provider, and signing in again creates an empty Cloud account.
+
+The relay deletes the Cloud data first and the sign-in account second. If Keycloak doesn't answer, the person is told that the sign-in account follows, the relay refuses that account's sign-in, and it retries every minute and at each start until Keycloak confirms. Deleting the Keycloak user also removes its link to an external provider such as Google. It doesn't touch the Google account.
+
+Set `PI_KIT_REMOTE_PRIVACY_URL` to the HTTPS address of your privacy policy. The Cloud website and the mobile app link to it before and after sign-in.
+
 ### Renew the internal certificates
 
 `init-coolify.py` prints when each internal certificate and the deployment CA expire. The certificates of the relay, Keycloak and both databases are valid for 825 days, the CA for ten years. Before a certificate expires, rerun the script with `--renew` and the same `--domain`:
@@ -242,6 +258,9 @@ In Keycloak, create a confidential OIDC client with Standard Flow enabled, PKCE 
 | `PI_KIT_REMOTE_OIDC_REQUIRED_GROUP` | Optional exact Keycloak group path required for Cloud sign-in, such as `/Cloud members`. |
 | `PI_KIT_REMOTE_OIDC_TEAM_CREATOR_GROUP` | Optional exact Keycloak group path required to create teams. Admitted accounts can still join teams by invitation from an owner. |
 | `PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED` | Set to `1` once the Keycloak realm supports sign-up, default group assignment and email verification. Requires OIDC and a team database. |
+| `PI_KIT_REMOTE_OIDC_ADMIN_URL` | Optional HTTPS admin address of the Keycloak realm, such as `https://keycloak.internal:8443/admin/realms/pi-kit`. When set, deleting a Cloud account also deletes the Keycloak user. The client's service account needs the `manage-users` role of `realm-management`. Requires a team database. |
+| `PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE` | Optional CA bundle for the admin address when it uses an internal certificate. |
+| `PI_KIT_REMOTE_PRIVACY_URL` | Optional HTTPS address of the privacy policy. The client shows it on the sign-in and account pages. |
 | `PI_KIT_REMOTE_BROWSER_SESSION_LIMIT` | Concurrent browser sessions per relay, from 4 to 10,000. Defaults to 512, with up to four sessions per account. Personal pairing has its own capacity. |
 | `PI_KIT_REMOTE_TRUSTED_PROXIES` | Optional comma-separated proxy IPs or CIDRs trusted to forward the client IP for sign-in limits. Set it to the actual ingress addresses when a reverse proxy sits in front of the relay. |
 

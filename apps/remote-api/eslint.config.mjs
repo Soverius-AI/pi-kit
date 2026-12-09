@@ -5,7 +5,7 @@ const postgres = {
   message: 'Only src/database opens PostgreSQL connections. Inject CloudDatabase instead.',
 };
 const exported = [
-  'identity/(?:access|oidc|remote-principal|cloud-accounts|session-records)\\.service',
+  'identity/(?:access|account-removals|oidc|remote-principal|cloud-accounts|session-records)\\.service',
   'identity/(?:cloud-credentials|browser-session)',
   'teams/(?:teams|team-access|team-audit|team-hosts|team-members|team-policy|team-vault)\\.service',
   'hosts/host-connections\\.service',

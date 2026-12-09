@@ -3,6 +3,49 @@ import { AccountSecurity } from './account-security.mjs';
 import { Poll } from '../support/index.mjs';
 
 export class CloudRegistration {
+  static async mailFor(mailboxUrl, email, subject, since = 0) {
+    const message = await Poll.until('mail for the new Cloud account', async () => {
+      const { messages } = await (await fetch(mailboxUrl + '/api/v1/messages')).json();
+      return messages.find(
+        (message) =>
+          message.Subject === subject &&
+          Date.parse(message.Created) >= since &&
+          message.To.some(({ Address }) => Address === email),
+      );
+    });
+    return (await fetch(mailboxUrl + '/api/v1/message/' + message.ID)).json();
+  }
+
+  static async register(page, { email, password, mailboxUrl, request, since = 0 }) {
+    const context = page.context();
+    await page.getByRole('link', { name: 'Create an account', exact: true }).click();
+    const identityOrigin = new URL(page.url()).origin;
+    await page.locator('#firstName').fill('Cloud');
+    await page.locator('#lastName').fill('Fixture');
+    await page.locator('#email').fill(email);
+    assert.equal(await page.locator('#username').count(), 0, 'Registration should use the email as username.');
+    await page.locator('#password').fill(password);
+    await page.locator('#password-confirm').fill(password);
+    await page.getByRole('button', { name: 'Register', exact: true }).click();
+    await page.getByRole('heading', { name: /email verification/i }).waitFor();
+    assert.equal((await request(context, '/auth/session')).expiresAt, null);
+    const verification = await CloudRegistration.mailFor(mailboxUrl, email, 'Verify email', since);
+    const href = verification.HTML.match(/href="([^"]*\/login-actions\/action-token[^"]*)"/)?.[1];
+    assert(href, 'Keycloak should email an address verification link.');
+    const link = new URL(href.replaceAll('&amp;', '&'));
+    assert.equal(link.origin, identityOrigin);
+    await page.goto(link.href);
+  }
+
+  static inviteUrl(invitation) {
+    const prefix = 'Review invitation: ';
+    const url = invitation.Text.split(/\r?\n/)
+      .find((line) => line.startsWith(prefix))
+      ?.slice(prefix.length);
+    assert(url);
+    return url;
+  }
+
   static async verify({ browser, relay, mailboxUrl, password, request, capture }) {
     const creator = await browser.newContext({ locale: 'en-US', ignoreHTTPSErrors: true });
     const invitee = await browser.newContext({
@@ -14,36 +57,8 @@ export class CloudRegistration {
     const ownerEmail = 'new-owner@example.invalid';
     const inviteeEmail = 'new-invitee@example.invalid';
 
-    async function messageFor(email, subject) {
-      const message = await Poll.until('mail for the new Cloud account', async () => {
-        const { messages } = await (await fetch(mailboxUrl + '/api/v1/messages')).json();
-        return messages.find(
-          (message) => message.Subject === subject && message.To.some(({ Address }) => Address === email),
-        );
-      });
-      return (await fetch(mailboxUrl + '/api/v1/message/' + message.ID)).json();
-    }
-
-    async function register(page, email) {
-      const context = page.context();
-      await page.getByRole('link', { name: 'Create an account', exact: true }).click();
-      const identityOrigin = new URL(page.url()).origin;
-      await page.locator('#firstName').fill('Cloud');
-      await page.locator('#lastName').fill('Fixture');
-      await page.locator('#email').fill(email);
-      assert.equal(await page.locator('#username').count(), 0, 'Registration should use the email as username.');
-      await page.locator('#password').fill(password);
-      await page.locator('#password-confirm').fill(password);
-      await page.getByRole('button', { name: 'Register', exact: true }).click();
-      await page.getByRole('heading', { name: /email verification/i }).waitFor();
-      assert.equal((await request(context, '/auth/session')).expiresAt, null);
-      const verification = await messageFor(email, 'Verify email');
-      const href = verification.HTML.match(/href="([^"]*\/login-actions\/action-token[^"]*)"/)?.[1];
-      assert(href, 'Keycloak should email an address verification link.');
-      const link = new URL(href.replaceAll('&amp;', '&'));
-      assert.equal(link.origin, identityOrigin);
-      await page.goto(link.href);
-    }
+    const messageFor = (email, subject) => CloudRegistration.mailFor(mailboxUrl, email, subject);
+    const register = (page, email) => CloudRegistration.register(page, { email, password, mailboxUrl, request });
 
     try {
       const ownerPage = await creator.newPage();
@@ -62,11 +77,7 @@ export class CloudRegistration {
       const teamPath = '/cloud/teams/' + teams[0].id;
       await request(creator, teamPath + '/invitations', 'POST', { email: inviteeEmail, role: 'viewer' }, 204);
       const invitation = await messageFor(inviteeEmail, `Join ${teamName} on pi-kit Cloud`);
-      const invitationPrefix = 'Review invitation: ';
-      const inviteUrl = invitation.Text.split(/\r?\n/)
-        .find((line) => line.startsWith(invitationPrefix))
-        ?.slice(invitationPrefix.length);
-      assert(inviteUrl);
+      const inviteUrl = CloudRegistration.inviteUrl(invitation);
       assert.equal(new URL(inviteUrl).origin, relay);
 
       const invitedPage = await invitee.newPage();

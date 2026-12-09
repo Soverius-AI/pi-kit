@@ -6,4 +6,4 @@ export class ShellPages {
   ] as const;
 }
 
-export type ShellPage = (typeof ShellPages.links)[number]['page'] | 'settings';
+export type ShellPage = (typeof ShellPages.links)[number]['page'] | 'settings' | 'account';

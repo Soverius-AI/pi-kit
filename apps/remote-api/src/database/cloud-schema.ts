@@ -1,3 +1,4 @@
+import * as accountDeletions from '../identity/account-deletions.schema';
 import * as browserSessions from '../identity/browser-sessions.schema';
 import * as cloudAccounts from '../identity/cloud-accounts.schema';
 import * as notifications from '../notifications/notifications.schema';
@@ -13,6 +14,7 @@ import type { RuntimePrivilegeLimits } from './runtime-privileges';
 type SchemaModule = { readonly RUNTIME_PRIVILEGES?: RuntimePrivilegeLimits; readonly [name: string]: unknown };
 
 export const cloudSchemaModules: readonly SchemaModule[] = [
+  accountDeletions,
   browserSessions,
   cloudAccounts,
   installation,
@@ -26,6 +28,7 @@ export const cloudSchemaModules: readonly SchemaModule[] = [
 ];
 
 export const cloudSchema = {
+  ...accountDeletions,
   ...browserSessions,
   ...cloudAccounts,
   ...installation,

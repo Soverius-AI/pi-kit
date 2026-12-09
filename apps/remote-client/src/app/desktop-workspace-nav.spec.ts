@@ -35,6 +35,7 @@ describe('DesktopWorkspaceNav', () => {
     'Fleet',
     'Workspace',
     'Team settings',
+    'Account',
     'Account security',
     'Create team',
     'Sign out',
@@ -97,12 +98,19 @@ describe('DesktopWorkspaceNav', () => {
     fixture.componentInstance.createTeam.subscribe(created);
     fixture.componentInstance.signOut.subscribe(signedOut);
 
-    for (const name of ['Sessions', 'Fleet', 'Workspace', 'Team settings', 'Create team', 'Sign out'])
+    for (const name of ['Sessions', 'Fleet', 'Workspace', 'Team settings', 'Account', 'Create team', 'Sign out'])
       named(name)?.click();
 
-    expect(pages).toEqual(['activity', 'fleet', 'workspace', 'settings']);
+    expect(pages).toEqual(['activity', 'fleet', 'workspace', 'settings', 'account']);
     expect(created).toHaveBeenCalledTimes(1);
     expect(signedOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no account page to a paired device, which has no account', async () => {
+    fixture.componentRef.setInput('paired', true);
+    await show(false);
+
+    expect(named('Account')).toBeUndefined();
   });
 
   it('opens the team picker and the language from the collapsed rail and closes after a team is chosen', async () => {

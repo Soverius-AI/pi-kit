@@ -21,6 +21,7 @@ export const RemoteBrowserSessionSchema = z.object({
   signInOrigin: z.url().optional(),
   registrationEnabled: z.boolean().optional(),
   accountSecurityUrl: z.url({ protocol: /^https$/ }).optional(),
+  privacyUrl: z.url({ protocol: /^https$/ }).optional(),
   expiresAt: z.number().int().positive().nullable(),
 });
 

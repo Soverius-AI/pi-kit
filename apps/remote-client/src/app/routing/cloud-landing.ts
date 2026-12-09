@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Router, type UrlTree } from '@angular/router';
-import { RemoteAccessStore } from '@pi-kit/remote-access/data';
+import { AccountDeletionIntent, RemoteAccessStore } from '@pi-kit/remote-access/data';
 import { CloudAccountStore, TeamInvitationStore } from '@pi-kit/remote-teams/data';
 import { CloudRoutes } from '@pi-kit/remote-ui';
 
@@ -19,6 +19,8 @@ export class CloudLanding {
     const connection = this.access.connection();
     if (!connection) return this.entry();
     if (connection.mode === 'paired') return this.router.createUrlTree(CloudRoutes.toWorkspace());
+    if (AccountDeletionIntent.take())
+      return this.router.createUrlTree(CloudRoutes.toAccount(), { queryParams: CloudRoutes.accountDeletionQuery });
     if (this.invitations.token()) return this.router.createUrlTree(['/', CloudRoutes.invitation]);
     const account = await this.accounts.settle();
     if (!account?.teams.length) return this.router.createUrlTree(CloudRoutes.toWorkspace());

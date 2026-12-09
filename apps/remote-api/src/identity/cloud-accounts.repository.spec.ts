@@ -1,4 +1,5 @@
 import { CloudConfig } from '../app/cloud-config';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
@@ -82,6 +83,33 @@ describe.skipIf(!SchemaTestDatabase.url)('Cloud accounts repository', () => {
     await expect(
       fixture.runtime()`update remote_cloud_account set locale='fr' where subject='account-french'`,
     ).rejects.toThrow(/remote_cloud_account_locale_check/);
+  });
+
+  it('removes an account only through remote_delete_account and reports one that is already gone', async () => {
+    await accounts.bind('account-leaving', 'leaving@example.test', 'Leaving');
+    const team = await fixture.team('Kept', { 'account-leaving': 'viewer' });
+    await fixture.seed`insert into remote_team_audit (team_id, actor, action, target)
+      values (${team}, 'account-leaving', 'thread.prompt.requested', 'x')`;
+    const runtime = fixture.runtime();
+    const denied = { code: '42501' };
+    await expect(runtime`update remote_team_audit set actor='x'`).rejects.toMatchObject(denied);
+    await expect(runtime`delete from remote_cloud_account`).rejects.toMatchObject(denied);
+    await expect(runtime`insert into remote_account_deletion (subject) values ('x')`).rejects.toMatchObject(denied);
+    expect(await accounts.remove('account-leaving', [randomUUID()], true)).toEqual({ outcome: 'changed' });
+    expect(await accounts.remove('account-leaving', [], true)).toEqual({
+      outcome: 'deleted',
+      hosts: [],
+      teams: [],
+      left: [team],
+    });
+    expect(await accounts.remove('account-leaving', [], true)).toEqual({ outcome: 'missing' });
+    expect(await stored('account-leaving')).toEqual([]);
+    expect(await runtime`select subject from remote_account_deletion`).toEqual([{ subject: 'account-leaving' }]);
+    await runtime`delete from remote_account_deletion where subject='account-leaving'`;
+    expect(await fixture.seed`select actor from remote_team_audit where team_id=${team} order by id`).toEqual([
+      { actor: 'deleted-account' },
+      { actor: 'deleted-account' },
+    ]);
   });
 
   it('rejects every call while no team database is configured', async () => {

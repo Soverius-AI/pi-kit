@@ -7,8 +7,9 @@ export class WebCloudPlatform extends CloudPlatform {
   readonly native = false;
   readonly name = 'web';
 
-  signIn(): Promise<string | undefined> {
-    return this.unavailable();
+  signIn(url: string): Promise<string | undefined> {
+    window.location.assign(url);
+    return Promise.resolve(undefined);
   }
 
   loadSession(): Promise<string | undefined> {
