@@ -1,7 +1,7 @@
 services:
   pi-kit-cloud:
     image: ${PI_KIT_CLOUD_IMAGE:?Set the pi-kit Cloud image loaded on this server}
-    pull_policy: never
+    pull_policy: ${PI_KIT_CLOUD_PULL_POLICY:-missing}
     init: true
     restart: unless-stopped
     environment:
@@ -60,7 +60,7 @@ services:
 
   cloud-migrate:
     image: ${PI_KIT_CLOUD_IMAGE:?Set the pi-kit Cloud image loaded on this server}
-    pull_policy: never
+    pull_policy: ${PI_KIT_CLOUD_PULL_POLICY:-missing}
     restart: 'no'
     command: ['--migrate']
     environment:

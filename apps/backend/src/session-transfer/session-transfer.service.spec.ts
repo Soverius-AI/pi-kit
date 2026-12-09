@@ -131,9 +131,14 @@ class Computer {
   }
 
   async import(checkout: string, extra: Partial<RemoteTransferImport> = {}) {
+    const input = await this.importInput(checkout, extra);
+    return { input, result: await this.service.execute({ type: 'transferImport', input }) };
+  }
+
+  async importInput(checkout: string, extra: Partial<RemoteTransferImport> = {}): Promise<RemoteTransferImport> {
     const git = await TransferCheckout.identify(checkout);
     if (!git) throw new Error('The fixture checkout has no identity.');
-    const input: RemoteTransferImport = {
+    return {
       id: randomUUID(),
       checkout: TransferCheckout.digest(checkout),
       sourceHost: '5987f389-cc70-4bbd-95b3-d7a7798fb180',
@@ -155,7 +160,6 @@ class Computer {
       },
       ...extra,
     };
-    return { input, result: await this.service.execute({ type: 'transferImport', input }) };
   }
 }
 
@@ -294,11 +298,11 @@ describe('SessionTransferService', () => {
   it('refuses two different imports under one transfer id while the first is still running', async () => {
     const destination = computer.clone(computer.checkout('source'), 'destination');
     computer.project(destination);
-    const id = randomUUID();
-    const first = computer.import(destination, { id });
-    await expect(computer.import(destination, { id, sourceThread: 'another-thread' })).rejects.toBeInstanceOf(
-      ConflictException,
-    );
-    await expect(first).resolves.toMatchObject({ result: { status: 'transferComplete' } });
+    const input = await computer.importInput(destination);
+    const first = computer.service.execute({ type: 'transferImport', input });
+    await expect(
+      computer.service.execute({ type: 'transferImport', input: { ...input, sourceThread: 'another-thread' } }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(first).resolves.toMatchObject({ status: 'transferComplete' });
   });
 });

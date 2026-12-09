@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { CloudRelease } from './cloud-release.mjs';
+import { CoolifyService } from './coolify-service.mjs';
+
+class Deployment {
+  static uuid = 'c0olify5ervice';
+  static token = 'coolify-token-fixture';
+  static digest = 'a'.repeat(64);
+  static image = `ghcr.io/soverius-ai/pi-kit-cloud:1.4.0@sha256:${Deployment.digest}`;
+
+  calls = [];
+  variables = [{ key: 'PI_KIT_CLOUD_DOMAIN', value: 'cloud.example.com' }];
+  running = '1.3.0';
+  ready = true;
+  pollsUntilRestart = 2;
+  restarting = false;
+  refused = [];
+  log = [];
+
+  async start() {
+    this.server = createServer((request, response) => void this.answer(request, response));
+    await new Promise((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+    this.origin = `http://127.0.0.1:${this.server.address().port}`;
+  }
+
+  stop() {
+    return new Promise((resolve) => this.server.close(resolve));
+  }
+
+  release(overrides = {}) {
+    return new CloudRelease({
+      service: new CoolifyService({ url: this.origin + '/', token: Deployment.token, uuid: Deployment.uuid }),
+      origin: this.origin,
+      image: Deployment.image,
+      version: '1.4.0',
+      timeout: 2000,
+      interval: 5,
+      log: (line) => this.log.push(line),
+      ...overrides,
+    });
+  }
+
+  async answer(request, response) {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
+    const reply = (status, value) =>
+      response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
+    if (request.url === '/healthz') return this.health(reply);
+    if (request.url === '/readyz') return reply(this.ready ? 200 : 503, { status: this.ready ? 'ready' : 'down' });
+    this.calls.push({ method: request.method, url: request.url, body });
+    if (request.headers.authorization !== `Bearer ${Deployment.token}`)
+      return reply(401, { message: 'Unauthenticated.' });
+    const base = `/api/v1/services/${Deployment.uuid}`;
+    if (!request.url.startsWith(base)) return reply(404, { message: 'Service not found.' });
+    const route = `${request.method} ${request.url.slice(base.length)}`;
+    if (this.refused.includes(route)) return reply(403, { message: 'Invalid ability provided.' });
+    if (route === 'GET /envs') return reply(200, this.variables);
+    if (route === 'PATCH /envs') return this.update(body, reply);
+    if (route === 'POST /restart?latest=true') {
+      this.restarting = true;
+      return reply(200, { message: 'Service restarting request queued.' });
+    }
+    reply(404, { message: 'Not found.' });
+  }
+
+  update(body, reply) {
+    const variable = this.variables.find(({ key }) => key === body.key);
+    if (!variable) return reply(404, { message: 'Environment variable not found.' });
+    variable.value = body.value;
+    reply(201, variable);
+  }
+
+  health(reply) {
+    if (this.restarting && this.pollsUntilRestart-- <= 0) {
+      this.running = this.variables.find(({ key }) => key === CloudRelease.variable).value.match(/:([\d.]+)@/)[1];
+      this.restarting = false;
+    }
+    reply(200, this.running ? { status: 'ok', version: this.running } : { status: 'ok' });
+  }
+}
+
+describe('CloudRelease', () => {
+  let deployment;
+
+  beforeEach(async () => {
+    deployment = new Deployment();
+    await deployment.start();
+  });
+
+  afterEach(() => deployment.stop());
+
+  it('pins the service to the image, restarts it with a pull and waits for the relay to report the version', async () => {
+    deployment.variables.push({
+      key: CloudRelease.variable,
+      value: 'ghcr.io/soverius-ai/pi-kit-cloud:1.3.0@sha256:' + 'b'.repeat(64),
+    });
+    const result = await deployment.release().deploy();
+    assert.deepEqual(
+      deployment.calls.map(({ method, url }) => `${method} ${url}`),
+      [
+        `GET /api/v1/services/${Deployment.uuid}/envs`,
+        `PATCH /api/v1/services/${Deployment.uuid}/envs`,
+        `POST /api/v1/services/${Deployment.uuid}/restart?latest=true`,
+      ],
+    );
+    assert.deepEqual(deployment.calls[1].body, { key: CloudRelease.variable, value: Deployment.image });
+    assert.equal(deployment.running, '1.4.0');
+    assert.equal(result.previous, 'ghcr.io/soverius-ai/pi-kit-cloud:1.3.0@sha256:' + 'b'.repeat(64));
+    assert.match(
+      CloudRelease.summary(result, '1.4.0'),
+      /Previous image: `ghcr\.io\/soverius-ai\/pi-kit-cloud:1\.3\.0@sha256:b+`/,
+    );
+    assert(deployment.log.some((line) => line.endsWith('reports version 1.3.0, ready.')));
+  });
+
+  it('deploys when Coolify hides the current value from the token', async () => {
+    deployment.variables.push({ key: CloudRelease.variable });
+    const result = await deployment.release().deploy();
+    assert.equal(result.previous, undefined);
+    assert.match(CloudRelease.summary(result, '1.4.0'), /not revealed/);
+  });
+
+  it('deploys with a token that may not list variables', async () => {
+    deployment.variables.push({ key: CloudRelease.variable, value: 'old' });
+    deployment.refused = ['GET /envs'];
+    const result = await deployment.release().deploy();
+    assert.equal(result.previous, undefined);
+    assert.equal(deployment.running, '1.4.0');
+  });
+
+  it('stops when the token may not change variables', async () => {
+    deployment.variables.push({ key: CloudRelease.variable, value: 'old' });
+    deployment.refused = ['PATCH /envs'];
+    await assert.rejects(deployment.release().deploy(), /Coolify answered PATCH \/envs with HTTP 403/);
+    assert.equal(deployment.calls.length, 2);
+    assert.equal(deployment.running, '1.3.0');
+  });
+
+  it('reports a variable that Coolify does not know when the token may not list them', async () => {
+    deployment.refused = ['GET /envs'];
+    await assert.rejects(deployment.release().deploy(), /HTTP 404: .*Environment variable not found/);
+  });
+
+  it('changes nothing when the service has no image variable', async () => {
+    await assert.rejects(deployment.release().deploy(), /has no PI_KIT_CLOUD_IMAGE variable/);
+    assert.equal(deployment.calls.length, 1);
+  });
+
+  it('reports a refused token without repeating it', async () => {
+    const service = new CoolifyService({ url: deployment.origin, token: 'wrong-token', uuid: Deployment.uuid });
+    const failure = await deployment
+      .release({ service })
+      .deploy()
+      .catch((error) => error);
+    assert.match(failure.message, /Coolify answered GET \/envs with HTTP 401/);
+    assert(!failure.message.includes('wrong-token'));
+    assert.equal(deployment.calls.length, 1);
+  });
+
+  it('fails when the relay keeps reporting the previous version', async () => {
+    deployment.variables.push({ key: CloudRelease.variable, value: 'old' });
+    deployment.pollsUntilRestart = Infinity;
+    await assert.rejects(
+      deployment.release({ timeout: 60 }).deploy(),
+      /did not report version 1\.4\.0 in time\. Last state: version 1\.3\.0, ready\./,
+    );
+  });
+
+  it('waits for readiness after the version changes', async () => {
+    deployment.variables.push({ key: CloudRelease.variable, value: 'old' });
+    deployment.ready = false;
+    await assert.rejects(
+      deployment.release({ timeout: 60 }).deploy(),
+      /Last state: version 1\.4\.0, HTTP 503 on \/readyz\./,
+    );
+  });
+
+  it('keeps waiting while the relay is unreachable', async () => {
+    const stopped = new Deployment();
+    await stopped.start();
+    await stopped.stop();
+    const release = deployment.release({ origin: stopped.origin, timeout: 40 });
+    await assert.rejects(release.released(), /Last state: no answer \(ECONNREFUSED\)\./);
+  });
+
+  it('refuses an image that is not pinned to a digest', () => {
+    assert.throws(() => deployment.release({ image: 'ghcr.io/soverius-ai/pi-kit-cloud:1.4.0' }), /must be pinned/);
+  });
+
+  it('names every missing setting', () => {
+    assert.throws(
+      () =>
+        CloudRelease.fromEnvironment({
+          COOLIFY_URL: 'https://coolify.example.com',
+          PI_KIT_CLOUD_IMAGE: Deployment.image,
+        }),
+      /Missing Cloud release settings: COOLIFY_TOKEN, COOLIFY_CLOUD_UUID, PI_KIT_CLOUD_DOMAIN, PI_KIT_CLOUD_VERSION/,
+    );
+  });
+});

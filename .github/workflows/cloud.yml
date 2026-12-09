@@ -52,6 +52,8 @@ jobs:
           cache: pnpm
       - name: Check that the runner image pins the backend's native packages
         run: node --test infra/runner/natives/contract.spec.mjs
+      - name: Check the release deployment helper against a Coolify stub
+        run: node --test infra/support/cloud-release.spec.mjs
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - name: Check that the Cloud schema matches its migrations
