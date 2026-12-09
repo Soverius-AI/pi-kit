@@ -71,14 +71,14 @@ describe('DesktopWorkspaceNav', () => {
     expect(named('Team and language')).toBeUndefined();
   });
 
-  it('collapses and expands from a round switch beside the brand', async () => {
+  it('collapses and expands from a round switch on the sidebar edge', async () => {
     let toggles = 0;
     fixture.componentInstance.toggled.subscribe(() => toggles++);
     fixture.componentRef.setInput('toggleLabel', 'Hide sidebar');
     fixture.componentRef.setInput('toggleHint', 'Hide sidebar (Ctrl+B)');
     await show(false);
 
-    const expanded = element.querySelector<HTMLButtonElement>('aside .brand-row button.rail-toggle');
+    const expanded = element.querySelector<HTMLButtonElement>('aside button.rail-toggle');
     expect(expanded?.getAttribute('aria-label')).toBe('Hide sidebar');
     expect(expanded?.getAttribute('aria-expanded')).toBe('true');
     expect(expanded?.title).toBe('Hide sidebar (Ctrl+B)');

@@ -67,7 +67,7 @@
   gap: 8px;
   min-width: 0;
   height: var(--cloud-header);
-  padding-inline: var(--cloud-page);
+  padding-inline: calc(var(--cloud-page) + 14px) var(--cloud-page);
   overflow: hidden;
 }
 .topbar-details,
