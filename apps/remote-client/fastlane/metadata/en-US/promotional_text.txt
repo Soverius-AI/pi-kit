@@ -1,0 +1,1 @@
+Follow the sessions on your pi-kit computers from your phone: read along, answer requests and send the next message. Needs a computer running pi-kit.

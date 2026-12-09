@@ -1,0 +1,24 @@
+pi-kit Remote puts the sessions running on your pi-kit computers on your phone. Read what the agent is doing, answer when it asks, and send the next message while you are away from your desk.
+
+pi-kit Remote is a companion app. It needs a computer running pi-kit, the desktop app for the pi coding agent. That computer has to be linked to pi-kit Cloud or paired with your phone directly.
+
+WITH PI-KIT CLOUD
+• Sign in with your work account, or join a team with an invitation link or QR code.
+• See the sessions on your team's computers and which of them are waiting for a reply.
+• Open a session to read the conversation, send a message, attach images, approve or deny a request, or stop a run.
+• Start a new session in an approved project.
+• Open the full pi-kit workbench of a connected computer.
+• Use the hosted pi-kit Cloud or your organization's own Cloud server.
+
+What you can do depends on your role in the team. An Owner or Operator sends messages and answers requests where the computer allows remote control. A Viewer reads along.
+
+PAIRED DIRECTLY
+• Copy the pairing link from Settings → Remote access in pi-kit on your computer and paste it into the app. You need no account for this.
+• The computer's owner approves your phone once. After that the app opens that computer's pi-kit workbench.
+• Direct pairing runs over your own Tailscale network. Your phone and the computer both have to be connected to it.
+
+ON YOUR PHONE
+• Alerts when a session needs a reply or an approval. Tap an alert to open the session.
+• App lock with Face ID, Touch ID or your device passcode.
+• Your sign-in is kept in the device's secure storage.
+• English and German.
