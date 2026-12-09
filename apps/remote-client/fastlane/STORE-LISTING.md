@@ -37,7 +37,7 @@ None of these is in the repository, and none was invented. Add the files or set 
 | Review contact: first name, last name, phone, email         | `PI_KIT_REVIEW_FIRST_NAME`, `PI_KIT_REVIEW_LAST_NAME`, `PI_KIT_REVIEW_PHONE`, `PI_KIT_REVIEW_EMAIL`                                    |
 | Reviewer demo account and notes                             | `PI_KIT_REVIEW_DEMO_USER`, `PI_KIT_REVIEW_DEMO_PASSWORD`, `PI_KIT_REVIEW_NOTES`; in Play Console under **App content → App access**    |
 | Google Play contact email, and optionally website and phone | Play Console, **Store settings**                                                                                                       |
-| Account deletion URL                                        | Play Console, **Data safety** (see the open questions)                                                                                 |
+| Account deletion URL                                        | Play Console, **Data safety**: `https://<Cloud host>/account/delete`                                                                   |
 
 ## Data practices
 
@@ -73,7 +73,7 @@ Third parties that receive data:
 ### Open questions
 
 - **Who operates the Cloud the app reaches by default?** The app offers `cloud.pi-kit.dev` as the hosted Cloud (`libs/remote-access/data/src/lib/access/access-state.ts:31`). If the publisher operates it, every "Yes" above is data the publisher collects. For an organization's own server the data goes to that organization.
-- **Account creation and deletion.** A Cloud with registration enabled lets a person create an account from the sign-in page. Both stores then require a way to delete the account: Apple inside the app, Google also as a web address. No account deletion exists in the app or the relay.
+- **Account creation and deletion.** A Cloud with registration enabled lets a person create an account from the sign-in page. Both stores then require a way to delete the account: Apple inside the app, Google also as a web address. The app offers **Account → Delete account**, and `/account/delete` on the Cloud host starts it from the web without signing in first. The sign-in account in Keycloak is deleted too only when the Cloud sets `PI_KIT_REMOTE_OIDC_ADMIN_URL` (see `infra/remote/README.md`); otherwise only the Cloud data is deleted and the app says so.
 - **Retention.** The code sets none for accounts, audit, usage or session history. Push devices expire when they are not refreshed.
 - **Server and proxy access logs** depend on the deployment and are not in this repository.
 - **Whether stored session history counts as linked to a person** is a judgement. Declaring it as linked is the cautious answer.
