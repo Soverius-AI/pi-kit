@@ -104,7 +104,7 @@ The `cloud-release` workflow then does the rest:
 1. **Preflight.** It reads the version from the tag and stops with one line per missing setting.
 2. **Build and verify.** It builds [Dockerfile](Dockerfile) once from the tagged commit, with the workspace installer bundle, and runs the schema drift check, the PostgreSQL relay specs, `remote-api:verify-local` and `remote-api:verify-workbench` against that image.
 3. **Publish.** It pushes the verified image to `ghcr.io/soverius-ai/pi-kit-cloud:<version>` and records its digest in the run summary.
-4. **Deploy.** It sets `PI_KIT_CLOUD_IMAGE` on the Coolify service to `ghcr.io/soverius-ai/pi-kit-cloud:<version>@sha256:<digest>`, asks Coolify to pull and restart the service, and waits up to ten minutes until `https://<host>/healthz` reports the version and `/readyz` answers. The job fails otherwise.
+4. **Deploy.** It replaces the Coolify service's compose file with [compose.coolify.yaml](compose.coolify.yaml) from the tagged commit, sets the settings below and `PI_KIT_CLOUD_IMAGE` to `ghcr.io/soverius-ai/pi-kit-cloud:<version>@sha256:<digest>` (creating any variable the service does not have yet), asks Coolify to pull and restart the service, and waits up to ten minutes until `https://<host>/healthz` reports the version and `/readyz` answers. The job fails otherwise. Nothing about the service has to be changed by hand in Coolify.
 
 A manual run (**Actions → cloud-release → Run workflow**, with a version) builds, verifies and publishes the image and deploys nothing. It refuses a version whose tag already names another commit.
 
@@ -113,10 +113,13 @@ A manual run (**Actions → cloud-release → Run workflow**, with a version) bu
 | `COOLIFY_URL` | Secret | Base URL of Coolify. The desktop release already uses it. |
 | `COOLIFY_TOKEN` | Secret | Coolify API token with the `write` and `deploy` permissions. With `read` and `read:sensitive`, the run summary also names the image it replaced. |
 | `COOLIFY_CLOUD_UUID` | Secret | UUID of the Cloud Docker Compose service in Coolify. |
-| `PI_KIT_CLOUD_DOMAIN` | Variable | Public Cloud hostname, the same value as in Coolify. |
+| `PI_KIT_CLOUD_DOMAIN` | Variable | Public Cloud hostname. Set on the Coolify service by the workflow. |
+| `PI_KIT_REMOTE_TRUSTED_PROXIES` | Variable | Traefik's address on the shared Coolify network. Set on the service by the workflow. |
+| `PI_KIT_REMOTE_PRIVACY_URL` | Variable, optional | Privacy policy address shown in the Cloud client. |
+| `PI_KIT_REMOTE_OIDC_ADMIN_URL`, `PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE` | Variables, optional | Keycloak admin address and CA file for account deletion; see [Let people delete their account](#let-people-delete-their-account). Set them only after the relay's client has the `manage-users` role. |
 | `cloud-production` | Environment | The deploy job runs in it. Add required reviewers there to approve each deployment. |
 
-Keep the three secrets at repository level so that preflight can check them. The Coolify service needs a `PI_KIT_CLOUD_IMAGE` variable before the first release. The workflow updates it and does not create it.
+Keep the three secrets at repository level so that preflight can check them. Optional variables that are not set leave the service's current value alone. Secrets of the relay, Keycloak and the databases stay in `/data/pi-kit-cloud` on the server and never pass through the workflow.
 
 The server pulls the image itself. A package that the workflow creates is private, so sign the server in once as the user Coolify connects with: `docker login ghcr.io` with a GitHub token that has `read:packages`. A public package needs no sign-in.
 
