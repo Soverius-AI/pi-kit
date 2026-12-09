@@ -23,6 +23,11 @@ on:
       android_build:
         description: Android version code on the internal track
         type: string
+      release:
+        description: After App Store approval, release by hand or automatically (iOS review only)
+        type: choice
+        options: [manual, automatic]
+        default: manual
       confirm:
         description: To submit for review, type "review" followed by the version, for example "review 1.0"
         type: string
@@ -154,7 +159,8 @@ jobs:
           PI_KIT_REVIEW_NOTES: ${{ secrets.PI_KIT_REVIEW_NOTES }}
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.ios_build }}
-        run: bundle exec fastlane ios review "app_version:$VERSION" "build_number:$BUILD"
+          RELEASE: ${{ inputs.release }}
+        run: bundle exec fastlane ios review "app_version:$VERSION" "build_number:$BUILD" "release:$RELEASE"
       - name: Remove the App Store Connect key
         if: always()
         shell: bash

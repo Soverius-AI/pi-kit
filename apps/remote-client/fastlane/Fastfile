@@ -388,17 +388,19 @@ platform :ios do
     )
   end
 
-  desc 'Select an uploaded build and submit the version for App Store review, to be released by hand'
+  desc 'Select an uploaded build and submit the version for App Store review, released by hand unless release:automatic'
   lane :review do |options|
     version = required_store_version(options[:app_version])
     UI.user_error!('Specify build_number of the uploaded build to submit') unless options.key?(:build_number)
     number = build_number(options[:build_number], 'build_number')
+    release = options.fetch(:release, 'manual').to_s
+    UI.user_error!("release must be manual or automatic, got '#{release}'") unless %w[manual automatic].include?(release)
     uses_encryption = export_compliance
     reviewer = review_information
     check_listing_texts(METADATA_DIR, APP_STORE_LIMITS)
 
     upload_to_app_store(
-      **app_store_listing(version),
+      **app_store_listing(version).merge(automatic_release: release == 'automatic'),
       build_number: number.to_s,
       skip_screenshots: true,
       app_review_information: reviewer,
