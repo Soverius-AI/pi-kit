@@ -9,14 +9,19 @@ export class CoolifyService {
       if (error.status === 403) return undefined;
       throw error;
     });
-    if (!variables) return undefined;
-    const found = variables.find((variable) => variable.key === key);
-    if (!found) throw new Error(`The Coolify service has no ${key} variable. Add it to the service in Coolify once.`);
-    return found.real_value ?? found.value ?? undefined;
+    const found = variables?.find((variable) => variable.key === key);
+    return found?.real_value ?? found?.value ?? undefined;
   }
 
   async setVariable(key, value) {
-    await this.call('PATCH', '/envs', { key, value });
+    await this.call('PATCH', '/envs', { key, value }).catch((error) => {
+      if (error.status !== 404) throw error;
+      return this.call('POST', '/envs', { key, value });
+    });
+  }
+
+  async setCompose(compose) {
+    await this.call('PATCH', '', { docker_compose_raw: Buffer.from(compose).toString('base64') });
   }
 
   async restart() {

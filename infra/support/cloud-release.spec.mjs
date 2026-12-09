@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { CloudRelease } from './cloud-release.mjs';
 import { CoolifyService } from './coolify-service.mjs';
 
@@ -59,6 +60,14 @@ class Deployment {
     if (this.refused.includes(route)) return reply(403, { message: 'Invalid ability provided.' });
     if (route === 'GET /envs') return reply(200, this.variables);
     if (route === 'PATCH /envs') return this.update(body, reply);
+    if (route === 'POST /envs') {
+      this.variables.push({ key: body.key, value: body.value });
+      return reply(201, { uuid: `env-${body.key}` });
+    }
+    if (route === 'PATCH ') {
+      this.compose = Buffer.from(body.docker_compose_raw, 'base64').toString();
+      return reply(200, { uuid: Deployment.uuid });
+    }
     if (route === 'POST /restart?latest=true') {
       this.restarting = true;
       return reply(200, { message: 'Service restarting request queued.' });
@@ -139,14 +148,78 @@ describe('CloudRelease', () => {
     assert.equal(deployment.running, '1.3.0');
   });
 
-  it('reports a variable that Coolify does not know when the token may not list them', async () => {
-    deployment.refused = ['GET /envs'];
-    await assert.rejects(deployment.release().deploy(), /HTTP 404: .*Environment variable not found/);
+  it('creates the image variable when the service does not have it yet', async () => {
+    const result = await deployment.release().deploy();
+    assert.deepEqual(
+      deployment.calls.map(({ method, url }) => `${method} ${url}`),
+      [
+        `GET /api/v1/services/${Deployment.uuid}/envs`,
+        `PATCH /api/v1/services/${Deployment.uuid}/envs`,
+        `POST /api/v1/services/${Deployment.uuid}/envs`,
+        `POST /api/v1/services/${Deployment.uuid}/restart?latest=true`,
+      ],
+    );
+    assert.equal(result.previous, undefined);
+    assert.equal(deployment.running, '1.4.0');
   });
 
-  it('changes nothing when the service has no image variable', async () => {
-    await assert.rejects(deployment.release().deploy(), /has no PI_KIT_CLOUD_IMAGE variable/);
-    assert.equal(deployment.calls.length, 1);
+  it('applies the compose file and the forwarded settings before the image, then restarts', async () => {
+    deployment.variables.push({ key: CloudRelease.variable, value: 'old' });
+    const compose = 'services:\n  pi-kit-cloud:\n    image: ${PI_KIT_CLOUD_IMAGE:?}\n';
+    await deployment
+      .release({
+        compose,
+        variables: {
+          PI_KIT_CLOUD_DOMAIN: 'cloud.example.com',
+          PI_KIT_REMOTE_PRIVACY_URL: 'https://example.com/privacy',
+        },
+      })
+      .deploy();
+    assert.deepEqual(
+      deployment.calls.map(({ method, url, body }) => `${method} ${url.split('/').pop()} ${body?.key ?? ''}`.trim()),
+      [
+        'GET envs',
+        `PATCH ${Deployment.uuid}`,
+        'PATCH envs PI_KIT_CLOUD_DOMAIN',
+        'PATCH envs PI_KIT_REMOTE_PRIVACY_URL',
+        'POST envs PI_KIT_REMOTE_PRIVACY_URL',
+        `PATCH envs ${CloudRelease.variable}`,
+        'POST restart?latest=true',
+      ],
+    );
+    assert.equal(deployment.compose, compose);
+    assert.equal(deployment.variables.find(({ key }) => key === 'PI_KIT_CLOUD_DOMAIN').value, 'cloud.example.com');
+    assert.equal(deployment.running, '1.4.0');
+  });
+
+  it('restarts nothing when the token may not change the compose file', async () => {
+    deployment.variables.push({ key: CloudRelease.variable, value: 'old' });
+    deployment.refused = ['PATCH '];
+    await assert.rejects(
+      deployment.release({ compose: 'services: {}\n' }).deploy(),
+      /Coolify answered PATCH {2}with HTTP 403/,
+    );
+    assert(!deployment.calls.some(({ url }) => url.includes('restart')));
+    assert.equal(deployment.running, '1.3.0');
+  });
+
+  it('reads the compose file from the repository and forwards only the settings that are set', () => {
+    const release = CloudRelease.fromEnvironment({
+      COOLIFY_URL: 'https://coolify.example.com',
+      COOLIFY_TOKEN: Deployment.token,
+      COOLIFY_CLOUD_UUID: Deployment.uuid,
+      PI_KIT_CLOUD_DOMAIN: 'cloud.example.com',
+      PI_KIT_CLOUD_IMAGE: Deployment.image,
+      PI_KIT_CLOUD_VERSION: '1.4.0',
+      PI_KIT_REMOTE_TRUSTED_PROXIES: '10.0.1.5',
+      PI_KIT_REMOTE_PRIVACY_URL: '',
+      PI_KIT_CLOUD_COMPOSE: fileURLToPath(new URL('../remote/compose.coolify.yaml', import.meta.url)),
+    });
+    assert.match(release.compose, /pull_policy: \$\{PI_KIT_CLOUD_PULL_POLICY:-missing\}/);
+    assert.deepEqual(release.variables, {
+      PI_KIT_CLOUD_DOMAIN: 'cloud.example.com',
+      PI_KIT_REMOTE_TRUSTED_PROXIES: '10.0.1.5',
+    });
   });
 
   it('reports a refused token without repeating it', async () => {
@@ -197,7 +270,7 @@ describe('CloudRelease', () => {
           COOLIFY_URL: 'https://coolify.example.com',
           PI_KIT_CLOUD_IMAGE: Deployment.image,
         }),
-      /Missing Cloud release settings: COOLIFY_TOKEN, COOLIFY_CLOUD_UUID, PI_KIT_CLOUD_DOMAIN, PI_KIT_CLOUD_VERSION/,
+      /Missing Cloud release settings: COOLIFY_TOKEN, COOLIFY_CLOUD_UUID, PI_KIT_CLOUD_DOMAIN, PI_KIT_CLOUD_VERSION, PI_KIT_REMOTE_TRUSTED_PROXIES/,
     );
   });
 });

@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { CoolifyService } from './coolify-service.mjs';
@@ -13,15 +13,36 @@ export class CloudRelease {
     'PI_KIT_CLOUD_DOMAIN',
     'PI_KIT_CLOUD_IMAGE',
     'PI_KIT_CLOUD_VERSION',
+    'PI_KIT_REMOTE_TRUSTED_PROXIES',
+  ];
+  static compose = 'infra/remote/compose.coolify.yaml';
+  static forwarded = [
+    'PI_KIT_CLOUD_DOMAIN',
+    'PI_KIT_REMOTE_TRUSTED_PROXIES',
+    'PI_KIT_REMOTE_PRIVACY_URL',
+    'PI_KIT_REMOTE_OIDC_ADMIN_URL',
+    'PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE',
   ];
 
-  constructor({ service, origin, image, version, timeout = 600_000, interval = 10_000, log = console.log }) {
+  constructor({
+    service,
+    origin,
+    image,
+    version,
+    compose,
+    variables = {},
+    timeout = 600_000,
+    interval = 10_000,
+    log = console.log,
+  }) {
     if (!CloudRelease.reference.test(image))
       throw new Error(`The image must be pinned as name:tag@sha256:digest, got '${image}'.`);
     this.service = service;
     this.origin = origin.replace(/\/+$/, '');
     this.image = image;
     this.version = version;
+    this.compose = compose;
+    this.variables = variables;
     this.target = `version ${version}, ready`;
     this.timeout = timeout;
     this.interval = interval;
@@ -36,6 +57,10 @@ export class CloudRelease {
       origin: `https://${env.PI_KIT_CLOUD_DOMAIN}`,
       image: env.PI_KIT_CLOUD_IMAGE,
       version: env.PI_KIT_CLOUD_VERSION,
+      compose: readFileSync(env.PI_KIT_CLOUD_COMPOSE || CloudRelease.compose, 'utf8'),
+      variables: Object.fromEntries(
+        CloudRelease.forwarded.filter((name) => env[name]).map((name) => [name, env[name]]),
+      ),
     });
   }
 
@@ -47,6 +72,14 @@ export class CloudRelease {
     const before = await this.reported();
     this.log(`${this.origin} reports ${before} before the deployment.`);
     if (before === this.target) this.log('The relay already reports this version, so the restart cannot be observed.');
+    if (this.compose) {
+      await this.service.setCompose(this.compose);
+      this.log(`Applied ${CloudRelease.compose} to the Coolify service.`);
+    }
+    for (const [key, value] of Object.entries(this.variables)) {
+      await this.service.setVariable(key, value);
+      this.log(`Set ${key}.`);
+    }
     await this.service.setVariable(CloudRelease.variable, this.image);
     this.log(`Set ${CloudRelease.variable} to ${this.image}.`);
     this.log(`Coolify: ${await this.service.restart()}`);
