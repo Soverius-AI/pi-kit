@@ -14,6 +14,7 @@ const ClaimsSchema = z
     canCreateTeam: z.boolean(),
     mobile: z.literal(true).optional(),
     renewUntil: z.number().int().positive().optional(),
+    authenticatedAt: z.number().int().positive().optional(),
     verifiedEmail: z.email().max(254).optional(),
   })
   .strict();
@@ -50,6 +51,7 @@ export class PostgresBrowserSessionStore implements BrowserSessionStore {
         digest: row.digest,
         expiresAt: row.expiresAt.getTime(),
         ...(claims.data.mobile ? { mobile: true, renewUntil: claims.data.renewUntil } : {}),
+        ...(claims.data.authenticatedAt ? { authenticatedAt: claims.data.authenticatedAt } : {}),
         principal: {
           subject: row.subject,
           personal,
@@ -63,20 +65,29 @@ export class PostgresBrowserSessionStore implements BrowserSessionStore {
   }
 
   async issue(
-    { digest, expiresAt, principal, mobile, renewUntil }: StoredBrowserSession,
+    { digest, expiresAt, principal, mobile, renewUntil, authenticatedAt }: StoredBrowserSession,
     evicted: readonly string[],
     now: number,
-  ) {
+  ): Promise<boolean> {
     const { subject, ...claims } = principal;
-    await this.database.transaction(async (tx) => {
+    return this.database.transaction(async (tx) => {
+      if (principal.canAccessTeams) {
+        const [account] = await tx
+          .select({ subject: cloudAccounts.subject })
+          .from(cloudAccounts)
+          .where(eq(cloudAccounts.subject, subject))
+          .for('share');
+        if (!account) return false;
+      }
       await tx.delete(browserSessions).where(lte(browserSessions.expiresAt, new Date(now)));
       if (evicted.length) await tx.delete(browserSessions).where(inArray(browserSessions.tokenDigest, [...evicted]));
       await tx.insert(browserSessions).values({
         tokenDigest: digest,
         subject,
-        claims: ClaimsSchema.parse({ ...claims, mobile, renewUntil }),
+        claims: ClaimsSchema.parse({ ...claims, mobile, renewUntil, authenticatedAt }),
         expiresAt: new Date(expiresAt),
       });
+      return true;
     });
   }
 

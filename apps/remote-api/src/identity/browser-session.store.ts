@@ -8,6 +8,7 @@ export type StoredBrowserSession = {
   principal: BrowserPrincipal;
   mobile?: boolean;
   renewUntil?: number;
+  authenticatedAt?: number;
 };
 
 export type MobileSessionRenewal = {
@@ -20,7 +21,7 @@ export type MobileSessionRenewal = {
 
 export interface BrowserSessionStore {
   load(now: number): Promise<StoredBrowserSession[]>;
-  issue(session: StoredBrowserSession, evicted: readonly string[], now: number): Promise<void>;
+  issue(session: StoredBrowserSession, evicted: readonly string[], now: number): Promise<boolean>;
   renewMobile(renewal: MobileSessionRenewal): Promise<boolean>;
   revoke(digest: string): Promise<void>;
 }
@@ -32,8 +33,8 @@ export class VolatileBrowserSessionStore implements BrowserSessionStore {
     return [];
   }
 
-  async issue(): Promise<void> {
-    return undefined;
+  async issue(): Promise<boolean> {
+    return true;
   }
 
   async renewMobile(): Promise<boolean> {

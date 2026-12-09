@@ -65,6 +65,21 @@
         }
       </button>
     }
+    @if (cloud && !paired()) {
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost rail-link"
+        [attr.aria-current]="page() === 'account' ? 'page' : null"
+        [attr.aria-label]="collapsed() ? ('cloud.access.account.settings' | transloco) : null"
+        [attr.title]="collapsed() ? ('cloud.access.account.settings' | transloco) : null"
+        (click)="pageSelected.emit('account')"
+      >
+        <pk-icon name="user" />
+        @if (!collapsed()) {
+          {{ 'cloud.access.account.settings' | transloco }}
+        }
+      </button>
+    }
     @if (securityUrl(); as url) {
       <a
         class="btn btn-sm btn-ghost rail-link"

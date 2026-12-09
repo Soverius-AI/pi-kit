@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { AccountsModule } from '../accounts/accounts.module';
 import { ArchiveModule } from '../archive/archive.module';
 import { CredentialsModule } from '../credentials/credentials.module';
 import { DatabaseModule } from '../database/database.module';
@@ -27,6 +28,7 @@ import { HealthController } from './health.controller';
     RunnersModule,
     UsageModule,
     NotificationsModule,
+    AccountsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: CloudProblemFilter }],

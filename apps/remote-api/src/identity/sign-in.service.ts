@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { RemoteSession } from '@pi-kit/remote-protocol';
+import { CloudConfig } from '../app/cloud-config';
 import { CloudProblem } from '../app/cloud-problem';
 import { RemoteAccessService } from './access.service';
 import { MobileSignInService } from './mobile-sign-in.service';
@@ -16,6 +17,7 @@ export class SignInService {
     @Inject(RemoteOidcService) private readonly oidc: RemoteOidcService,
     @Inject(RemoteAccessService) private readonly access: RemoteAccessService,
     @Inject(MobileSignInService) private readonly mobile: MobileSignInService,
+    @Inject(CloudConfig) private readonly config: CloudConfig,
   ) {}
 
   get registrationEnabled(): boolean {
@@ -28,6 +30,7 @@ export class SignInService {
       signInOrigin: this.oidc.publicOrigin,
       registrationEnabled: this.oidc.registrationEnabled,
       accountSecurityUrl: this.oidc.accountSecurityUrl,
+      privacyUrl: this.config.privacyUrl,
       expiresAt: this.access.session(undefined, browserSession)?.expiresAt ?? null,
     };
   }
@@ -72,10 +75,19 @@ export class SignInService {
       mobile ? this.mobile.redirect(mobile, { error: reason }) : `/?signIn=${reason}`;
     try {
       const result = await this.oidc.complete(input.login, input.query);
-      if (mobile) return { redirect: result ? this.mobile.authorize(mobile, result.principal) : refused('denied') };
+      if (mobile)
+        return {
+          redirect: result
+            ? this.mobile.authorize(mobile, result.principal, result.authenticatedAt)
+            : refused('denied'),
+        };
       if (result) {
         await this.access.revokeBrowserSession(input.browserSession);
-        const session = await this.access.issueBrowserSession(result.principal, result.idTokenHint);
+        const session = await this.access.issueBrowserSession(
+          result.principal,
+          result.idTokenHint,
+          result.authenticatedAt,
+        );
         if (session)
           return { redirect: '/', session: { token: session.token, maxAge: session.expiresAt - Date.now() } };
       }

@@ -31,6 +31,20 @@ export class CloudGuards {
     return access.connection() ? true : landing.entry();
   };
 
+  static readonly restored: CanActivateFn = async () => {
+    await inject(RemoteAccessStore).restore();
+    return true;
+  };
+
+  static readonly account: CanActivateFn = async () => {
+    const access = inject(RemoteAccessStore);
+    const landing = inject(CloudLanding);
+    await access.restore();
+    const connection = access.connection();
+    if (!connection) return landing.entry();
+    return connection.mode === 'paired' ? landing.home() : true;
+  };
+
   static readonly invited: CanActivateFn = async () => {
     const access = inject(RemoteAccessStore);
     const invitations = inject(TeamInvitationStore);

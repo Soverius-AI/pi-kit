@@ -1,7 +1,12 @@
 import { Component, computed, inject, input, model, output } from '@angular/core';
 import { PkEmptyState, PkNotice } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
-import type { UsageCoverage, UsageReport, UsageTotals } from '@pi-kit/remote-protocol';
+import {
+  DELETED_ACCOUNT_SUBJECT,
+  type UsageCoverage,
+  type UsageReport,
+  type UsageTotals,
+} from '@pi-kit/remote-protocol';
 import type { UsageDrillDown } from './usage-drill-down';
 import { UsagePresentation } from './usage-presentation';
 
@@ -61,7 +66,7 @@ export class UsageBreakdown {
       case 'people':
         return usage.byActor.map(({ actor, coverage, ...totals }) => ({
           key: actor,
-          label: actor,
+          label: actor === DELETED_ACCOUNT_SUBJECT ? this.language.t('cloud.usage.deletedAccount') : actor,
           totals,
           coverage,
         }));

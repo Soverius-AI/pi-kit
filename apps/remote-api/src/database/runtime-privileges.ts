@@ -9,7 +9,7 @@ export type TableGrant = { table: string; privileges: readonly TablePrivilege[];
 export class RuntimePrivileges {
   static readonly unlimited: readonly TablePrivilege[] = ['select', 'insert', 'update', 'delete'];
   static readonly journal = 'drizzle.__drizzle_migrations';
-  static readonly deleteTeam = 'remote_delete_team(uuid, text, text)';
+  static readonly functions = ['remote_delete_team(uuid, text, text)', 'remote_delete_account(text, uuid[], boolean)'];
 
   static tables(): TableGrant[] {
     return cloudSchemaModules

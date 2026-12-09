@@ -110,6 +110,7 @@ export const PK_ICON_NAMES = [
   'terminal',
   'trash',
   'tree',
+  'user',
   'warning',
   'worktree',
 ] as const;

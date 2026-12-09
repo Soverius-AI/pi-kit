@@ -28,6 +28,14 @@ export class RemotePrincipalService {
     return principal;
   }
 
+  signedIn(auth: CloudCredentials, write = false) {
+    const session = this.accountSession(auth, write);
+    const principal = session.principal;
+    if (!principal?.canAccessTeams || !principal.verifiedEmail)
+      throw CloudProblem.notFound('identity.teams-unavailable');
+    return { subject: principal.subject, email: principal.verifiedEmail, authenticatedAt: session.authenticatedAt };
+  }
+
   teamCreator(auth: CloudCredentials) {
     const principal = this.account(auth, true);
     if (!principal.canCreateTeam)
@@ -66,10 +74,16 @@ export class RemotePrincipalService {
   }
 
   private accountPrincipal(auth: CloudCredentials, write: boolean) {
+    const { principal } = this.accountSession(auth, write);
+    if (!principal) throw CloudProblem.unauthorized('identity.account-required');
+    return principal;
+  }
+
+  private accountSession(auth: CloudCredentials, write: boolean): AccessSession {
     if (!this.database.enabled) throw CloudProblem.notFound('identity.teams-unavailable');
     const session = this.requireSession(auth.authorization, auth.cookies);
     if (!session.principal) throw CloudProblem.unauthorized('identity.account-required');
     if (write) this.checkWriteOrigin(session, auth.origin);
-    return session.principal;
+    return session;
   }
 }

@@ -9,7 +9,7 @@ import { Digest } from '../app/digest';
 const HANDOFF_TTL = 60_000;
 const HANDOFF_LIMIT = 512;
 
-type Handoff = MobileLogin & { principal: BrowserPrincipal; expiresAt: number };
+type Handoff = MobileLogin & { principal: BrowserPrincipal; authenticatedAt?: number; expiresAt: number };
 
 @Injectable()
 export class MobileSignInService {
@@ -23,7 +23,7 @@ export class MobileSignInService {
     return url.href;
   }
 
-  authorize(login: MobileLogin, principal: BrowserPrincipal): string {
+  authorize(login: MobileLogin, principal: BrowserPrincipal, authenticatedAt?: number): string {
     if (!principal.canAccessTeams) return this.redirect(login, { error: 'denied' });
     const now = Date.now();
     for (const [key, pending] of this.codes) {
@@ -32,7 +32,7 @@ export class MobileSignInService {
     if (this.codes.size >= HANDOFF_LIMIT) return this.redirect(login, { error: 'unavailable' });
 
     const code = randomBytes(32).toString('base64url');
-    this.codes.set(Digest.sha256(code), { ...login, principal, expiresAt: now + HANDOFF_TTL });
+    this.codes.set(Digest.sha256(code), { ...login, principal, authenticatedAt, expiresAt: now + HANDOFF_TTL });
     return this.redirect(login, { code });
   }
 
@@ -43,6 +43,6 @@ export class MobileSignInService {
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     if (challenge !== handoff.challenge) return;
     this.codes.delete(key);
-    return this.access.issueMobileSession(handoff.principal);
+    return this.access.issueMobileSession(handoff.principal, handoff.authenticatedAt);
   }
 }

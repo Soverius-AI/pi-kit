@@ -79,6 +79,43 @@ describe('MobileCloudSession', () => {
     expect(mobile.savedOrigin()).toBe(origin);
   });
 
+  it('says that the account was deleted when its sign-in account still awaits removal', async () => {
+    const signIn = (login: string) =>
+      Promise.resolve(
+        'ai.soverius.pikit.remote:/auth?' +
+          new URLSearchParams({ state: new URL(login).searchParams.get('state') ?? '', error: 'account-deleted' }),
+      );
+
+    await expect(session({ signIn }).signIn(origin, false)).rejects.toMatchObject({
+      detail: { key: 'cloud.access.signIn.accountDeleted' },
+    });
+  });
+
+  it('forgets the saved session and the Cloud address the person chose', async () => {
+    const clearSession = vi.fn(() => Promise.resolve());
+    localStorage.setItem('pi-kit.cloud.origin', origin);
+
+    await session({ clearSession }).forget();
+
+    expect(clearSession).toHaveBeenCalledOnce();
+    expect(localStorage.getItem('pi-kit.cloud.origin')).toBeNull();
+  });
+
+  it('reads the privacy policy a Cloud names, and none where it names none or cannot be reached', async () => {
+    const cloud = session({});
+    expect(await cloud.privacyUrl(origin)).toBe('');
+    answers['/session'] = {
+      signInEnabled: true,
+      signInOrigin: origin,
+      privacyUrl: 'https://example.com/privacy',
+      expiresAt: null,
+    };
+    expect(await cloud.privacyUrl(origin)).toBe('https://example.com/privacy');
+    answers['/session'] = { signInEnabled: true, signInOrigin: origin, expiresAt: null };
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+    await expect(cloud.privacyUrl(origin)).rejects.toBeDefined();
+  });
+
   it('removes a saved session the device can never read, once it has reported it', async () => {
     const clearSession = vi.fn(async () => undefined);
     const mobile = session({

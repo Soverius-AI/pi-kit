@@ -14,12 +14,23 @@ export class CloudRoutes {
   static readonly setup = 'setup';
   static readonly extend = 'extend';
   static readonly desktopSetup = 'setup/desktop';
+  static readonly account = 'account';
+  static readonly accountDeletion = 'account/delete';
+  static readonly accountDeletionQuery: Readonly<Record<string, string>> = { delete: 'confirm' };
   static readonly settingsTabs: readonly string[] = ['remotes', 'members', 'policy', 'runners', 'general', 'usage'];
   static readonly setupSteps: readonly string[] = ['connect', 'models', 'project', 'start'];
   static readonly extensions: readonly string[] = ['models', 'project', 'skills'];
 
   static toFleet(): string[] {
     return ['/', this.fleet];
+  }
+
+  static toAccount(): string[] {
+    return ['/', this.account];
+  }
+
+  static toAccountDeletion(): string[] {
+    return ['/', this.account, 'delete'];
   }
 
   static toSessions(): string[] {

@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { RemoteVerifiedEmailSchema } from '@pi-kit/remote-protocol';
 import * as oidc from 'openid-client';
 import { CloudConfig, type OidcSettings } from '../app/cloud-config';
+import { AccountDeletionsRepository } from './account-deletions.repository';
 import type { BrowserPrincipal } from './browser-session.store';
 import { CloudAccountsService } from './cloud-accounts.service';
 import { type AccessSession } from './access.service';
@@ -21,11 +22,12 @@ interface Login {
   verifier: string;
   client: string;
   mobile?: MobileLogin;
+  forced: boolean;
   expiresAt: number;
 }
 
 export class CloudEmailSignInError extends Error {
-  constructor(readonly reason: 'email-required' | 'email-in-use') {
+  constructor(readonly reason: 'email-required' | 'email-in-use' | 'account-deleted') {
     super(reason);
   }
 }
@@ -39,6 +41,7 @@ export class RemoteOidcService {
 
   constructor(
     @Inject(CloudAccountsService) private readonly accounts: CloudAccountsService,
+    @Inject(AccountDeletionsRepository) private readonly deletions: AccountDeletionsRepository,
     @Inject(CloudConfig) config: CloudConfig,
   ) {
     this.config = config.oidc;
@@ -96,7 +99,16 @@ export class RemoteOidcService {
       throw new Error('Too many pending browser logins.');
     }
     const maxAge = prompt === 'create' ? REGISTRATION_TTL : LOGIN_TTL;
-    this.logins.set(Digest.sha256(id), { state, nonce, verifier, client, mobile, expiresAt: Date.now() + maxAge });
+    const forced = prompt === 'login';
+    this.logins.set(Digest.sha256(id), {
+      state,
+      nonce,
+      verifier,
+      client,
+      mobile,
+      forced,
+      expiresAt: Date.now() + maxAge,
+    });
     const url = oidc.buildAuthorizationUrl(provider, {
       redirect_uri: config.callback.href,
       scope: config.managed ? 'openid email profile' : 'openid',
@@ -105,6 +117,7 @@ export class RemoteOidcService {
       code_challenge: challenge,
       code_challenge_method: 'S256',
       ...(prompt ? { prompt } : {}),
+      ...(forced ? { max_age: '0' } : {}),
     });
     return { id, url: url.href, maxAge };
   }
@@ -158,10 +171,16 @@ export class RemoteOidcService {
     }
   }
 
+  async serviceToken(): Promise<string | undefined> {
+    const config = this.config;
+    if (!config) return undefined;
+    return (await oidc.clientCredentialsGrant(await this.provider(config))).access_token;
+  }
+
   async complete(
     id: string | undefined,
     query: string,
-  ): Promise<{ principal: BrowserPrincipal; idTokenHint?: string } | undefined> {
+  ): Promise<{ principal: BrowserPrincipal; idTokenHint?: string; authenticatedAt?: number } | undefined> {
     const config = this.config;
     if (!config || !id) return undefined;
     const key = Digest.sha256(id);
@@ -183,6 +202,9 @@ export class RemoteOidcService {
     const personal = config.subjects.has(subject);
     const allowed = config.managed && (!config.requiredGroup || groups.includes(config.requiredGroup));
     if (!personal && !allowed) return undefined;
+    if (allowed && (await this.deletions.awaited(subject))) throw new CloudEmailSignInError('account-deleted');
+    const authenticated =
+      typeof claims.auth_time === 'number' ? claims.auth_time * 1000 : login.forced ? Date.now() : undefined;
     const email =
       claims.email_verified === true && allowed ? RemoteVerifiedEmailSchema.safeParse(claims.email) : undefined;
     const name = typeof claims.name === 'string' ? claims.name.trim().slice(0, 120) || null : null;
@@ -199,6 +221,7 @@ export class RemoteOidcService {
         canCreateTeam: canAccessTeams && (!config.teamCreatorGroup || groups.includes(config.teamCreatorGroup)),
       },
       ...(login.mobile ? {} : { idTokenHint: tokens.id_token }),
+      ...(authenticated ? { authenticatedAt: authenticated } : {}),
     };
   }
 }

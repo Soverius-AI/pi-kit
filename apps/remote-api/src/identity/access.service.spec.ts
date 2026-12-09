@@ -16,9 +16,10 @@ afterEach(() => {
 
 function durableStore() {
   const rows = new Map<string, StoredBrowserSession>();
-  const store: BrowserSessionStore & { rows: typeof rows; failing: boolean } = {
+  const store: BrowserSessionStore & { rows: typeof rows; failing: boolean; accountless: boolean } = {
     rows,
     failing: false,
+    accountless: false,
     async load(now) {
       if (store.failing) throw new Error('database unavailable');
       return [...rows.values()].filter(({ expiresAt }) => expiresAt > now).sort((a, b) => a.expiresAt - b.expiresAt);
@@ -26,7 +27,9 @@ function durableStore() {
     async issue(session, evicted, now) {
       if (store.failing) throw new Error('database unavailable');
       for (const [key, row] of rows) if (row.expiresAt <= now || evicted.includes(key)) rows.delete(key);
+      if (store.accountless) return false;
       rows.set(session.digest, structuredClone(session));
+      return true;
     },
     async renewMobile({ digest, subject, email, now, expiresAt }) {
       if (store.failing) throw new Error('database unavailable');
@@ -223,4 +226,37 @@ it('fails closed when the session store is unavailable', async () => {
   store.failing = false;
   await access.revokeBrowserSession(session!.token);
   expect(store.rows.size).toBe(0);
+});
+
+it('keeps the time of the sign-in on a session across a restart', async () => {
+  const store = durableStore();
+  const signedInAt = Date.now() - 60_000;
+  const access = new RemoteAccessService(store, new CloudConfig({}));
+  const browser = await access.issueBrowserSession(firstUser, undefined, signedInAt);
+  const mobile = await access.issueMobileSession(firstUser, signedInAt);
+  const silent = await access.issueBrowserSession(firstUser);
+  expect(access.session(undefined, browser?.token)?.authenticatedAt).toBe(signedInAt);
+  expect(access.session(`Bearer ${mobile?.token}`, undefined)?.authenticatedAt).toBe(signedInAt);
+  expect(access.session(undefined, silent?.token)?.authenticatedAt).toBeUndefined();
+  const restarted = new RemoteAccessService(store, new CloudConfig({}));
+  await restarted.hydrate();
+  expect(restarted.session(undefined, browser?.token)?.authenticatedAt).toBe(signedInAt);
+  expect(restarted.session(undefined, silent?.token)?.authenticatedAt).toBeUndefined();
+});
+
+it('ends every session of a deleted account at once and issues none for an account that is gone', async () => {
+  const store = durableStore();
+  const access = new RemoteAccessService(store, new CloudConfig({}));
+  const browser = await access.issueBrowserSession(firstUser);
+  const mobile = await access.issueMobileSession(firstUser);
+  const other = await access.issueBrowserSession({ ...firstUser, subject: 'other' });
+  const live = access.session(undefined, browser?.token);
+  await access.revokeAccount(firstUser.subject);
+  expect(live?.revoked.signal.aborted).toBe(true);
+  expect(access.session(undefined, browser?.token)).toBeUndefined();
+  expect(access.session(`Bearer ${mobile?.token}`, undefined)).toBeUndefined();
+  expect(access.session(undefined, other?.token)?.principal?.subject).toBe('other');
+  store.accountless = true;
+  expect(await access.issueBrowserSession(firstUser)).toBeUndefined();
+  expect(await access.issueMobileSession(firstUser)).toBeUndefined();
 });

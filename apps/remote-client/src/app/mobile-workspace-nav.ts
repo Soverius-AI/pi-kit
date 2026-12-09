@@ -62,9 +62,9 @@ export class MobileWorkspaceNav {
     this.teamSelected.emit(id);
   }
 
-  protected openSettings(): void {
+  protected openPage(page: ShellPage): void {
     this.menu.set(null);
-    this.pageSelected.emit('settings');
+    this.pageSelected.emit(page);
   }
 
   protected connectComputer(): void {

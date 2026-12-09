@@ -97,6 +97,7 @@
       "denied": "Die Anmeldung ist fehlgeschlagen oder dein Konto hat keinen Zugriff auf diese Cloud.",
       "emailRequired": "Bestätige deine E-Mail-Adresse in deinem Organisationskonto und melde dich dann erneut an.",
       "emailInUse": "Diese E-Mail-Adresse ist bereits mit einem anderen Cloud-Konto verknüpft. Melde dich mit diesem Konto an oder wende dich an deinen Administrator.",
+      "accountDeleted": "Dieses Konto wurde gelöscht und sein Anmeldekonto wird noch entfernt. Du kannst dich damit nicht anmelden.",
       "unavailable": "Die Keycloak-Anmeldung ist nicht verfügbar. Versuche es erneut oder kopple dich mit deinem Computer.",
       "failed": "Anmeldung fehlgeschlagen. Versuche es erneut.",
       "unverified": "Das Anmeldeergebnis konnte nicht geprüft werden. Versuche es erneut.",
@@ -168,7 +169,65 @@
       "security": "Kontosicherheit",
       "unpair": "Gerät entkoppeln",
       "heading": "Konto und Workspace",
-      "cloud": "Cloud-Konto"
+      "cloud": "Cloud-Konto",
+      "settings": "Konto",
+      "settingsHelp": "Dein Datenschutz, deine Anmeldesicherheit und das Löschen deines Kontos.",
+      "links": "Datenschutz und Sicherheit",
+      "securityHelp": "Passwort, Passkeys und aktive Anmeldungen bei deinem Anmeldeanbieter.",
+      "privacy": "Datenschutzerklärung",
+      "privacyHelp": "Wie diese pi-kit Cloud mit deinen Daten umgeht.",
+      "delete": {
+        "heading": "Konto löschen",
+        "help": "Lösche dein Konto, deine Team-Mitgliedschaften und die Teams, deren Owner du bist, dauerhaft.",
+        "body": "Dein Konto, deine Team-Mitgliedschaften, deine Anmeldungen auf allen Geräten und deine Einladungen werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+        "teams": "Du bist Owner dieser Teams. Sie werden mit deinem Konto gelöscht; übertrage vorher die Owner-Rolle, um eines zu behalten.",
+        "teamLoss": "Weitere Mitglieder: {{members}} · Computer: {{computers}}",
+        "left": {
+          "one": "Du verlässt außerdem {{count}} weiteres Team. Es besteht ohne dich weiter.",
+          "other": "Du verlässt außerdem {{count}} weitere Teams. Sie bestehen ohne dich weiter."
+        },
+        "anonymised": "Audit- und Nutzungseinträge deiner Teams bleiben erhalten, nennen dich aber nicht mehr.",
+        "identityDeleted": "Dein Anmeldekonto wird ebenfalls gelöscht.",
+        "identityKept": "Nur deine Daten in pi-kit Cloud werden gelöscht. Dein Anmeldekonto bleibt bei deinem Anmeldeanbieter; lösche es dort, wenn du es nicht mehr brauchst.",
+        "identityWhere": "Dein Anmeldekonto öffnen",
+        "typeEmail": "Gib zur Bestätigung {{email}} ein",
+        "emailMismatch": "Gib deine E-Mail-Adresse genau wie angezeigt ein.",
+        "signInFirst": "Melde dich zu deinem Schutz erneut an, bevor du dein Konto löschst. Danach kommst du zu dieser Bestätigung zurück.",
+        "signInAgain": "Erneut anmelden",
+        "previewFailed": "Es konnte nicht geprüft werden, was beim Löschen deines Kontos entfernt wird. Versuche es erneut.",
+        "failed": "Dein Konto konnte nicht gelöscht werden. Versuche es erneut.",
+        "done": {
+          "deleted": "Dein Konto und dein Anmeldekonto wurden gelöscht.",
+          "pending": "Dein Konto wurde gelöscht. Dein Anmeldekonto wird gerade gelöscht.",
+          "kept": "Dein Konto in pi-kit Cloud wurde gelöscht. Dein Anmeldekonto besteht weiter bei deinem Anmeldeanbieter."
+        }
+      },
+      "deletePage": {
+        "heading": "Dein pi-kit-Cloud-Konto löschen",
+        "intro": "Du kannst dein Konto jederzeit selbst löschen, im Browser oder in der App pi-kit Remote.",
+        "removed": {
+          "heading": "Was gelöscht wird",
+          "account": "Dein Konto mit deinem Namen und deiner E-Mail-Adresse.",
+          "memberships": "Deine Team-Mitgliedschaften und deine Einladungen.",
+          "signIns": "Deine Anmeldungen in allen Browsern und auf allen Geräten, samt ihren Benachrichtigungsregistrierungen.",
+          "teams": "Teams, deren Owner du bist. Die Bestätigung nennt sie beim Namen; übertrage vorher die Owner-Rolle, um ein Team zu behalten.",
+          "identity": "Dein Anmeldekonto, wenn diese Cloud es verwaltet. Andernfalls sagt dir die Bestätigung, dass es bei deinem Anmeldeanbieter bleibt."
+        },
+        "kept": {
+          "heading": "Was bleibt",
+          "records": "Audit- und Nutzungseinträge von Teams, die weiter bestehen. Sie nennen dich nicht mehr.",
+          "computers": "Dateien und Sitzungen auf deinen Computern. Sie bleiben auf diesen Computern."
+        },
+        "steps": {
+          "heading": "So löschst du dein Konto",
+          "signIn": "Melde dich bei pi-kit Cloud an.",
+          "open": "Öffne „Konto“ und wähle „Konto löschen“.",
+          "confirm": "Prüfe, was gelöscht wird, gib deine E-Mail-Adresse ein und bestätige."
+        },
+        "signIn": "Anmelden, um dein Konto zu löschen",
+        "continue": "Weiter zum Löschen deines Kontos",
+        "paired": "Dieser Browser ist mit einem Computer gekoppelt und hat kein Konto, das gelöscht werden könnte."
+      }
     },
     "appLock": {
       "heading": "App-Sperre",
@@ -1413,6 +1472,7 @@
   },
   "usage": {
     "label": "Nutzung des Teams",
+    "deletedAccount": "Gelöschtes Konto",
     "heading": "Nutzung",
     "mineHelp": "Deine Nutzung in diesem Team",
     "export": "Team-CSV exportieren",
@@ -1687,6 +1747,8 @@
     },
     "identity": {
       "account-required": "Melde dich mit einem Konto an, um fortzufahren.",
+      "deletion-changed": "Deine Teams haben sich geändert, seit diese Bestätigung geöffnet wurde. Prüfe die Liste erneut und bestätige.",
+      "deletion-confirmation-invalid": "Die E-Mail-Adresse passt nicht zu deinem Konto.",
       "locale-invalid": "Wähle eine unterstützte Sprache.",
       "mobile-request-invalid": "Ungültige Anmeldeanfrage der mobilen App.",
       "mobile-result-invalid": "Ungültiges Anmeldeergebnis der mobilen App.",
@@ -1695,6 +1757,7 @@
       "origin-mismatch": "Diese Anfrage kam nicht von dieser pi-kit-Cloud-Adresse. Öffne pi-kit Cloud unter seiner eigenen Adresse und versuche es erneut.",
       "pairing-code-invalid": "Der Kopplungscode ist ungültig oder abgelaufen.",
       "pairing-code-required": "Gib den Kopplungscode ein, den der Computer anzeigt.",
+      "recent-sign-in-required": "Melde dich erneut an, um zu bestätigen, dass du es bist, und lösche dann dein Konto.",
       "registration-disabled": "Die Registrierung ist auf diesem Server nicht verfügbar.",
       "session-required": "Deine Sitzung ist abgelaufen. Melde dich erneut an.",
       "sign-in-disabled": "Die Anmeldung ist auf diesem Server nicht eingerichtet.",

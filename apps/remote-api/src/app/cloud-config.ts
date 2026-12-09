@@ -149,11 +149,24 @@ export class CloudConfig {
       const managed = this.teamDatabaseConfigured;
       if (!clientId || !secret || (!subjects.size && !managed))
         throw new Error('OIDC requires a client ID, secret and a team database or explicit viewer subjects.');
+      const realm = /\/realms\/([^/]+)\/?$/;
+      const admin = this.env['PI_KIT_REMOTE_OIDC_ADMIN_URL']
+        ? this.httpsUrl('PI_KIT_REMOTE_OIDC_ADMIN_URL')
+        : undefined;
+      const adminRealm = admin && /\/admin\/realms\/([^/]+)\/?$/.exec(admin.pathname)?.[1];
+      if (admin && !(managed && adminRealm && adminRealm === realm.exec(issuer.pathname)?.[1]))
+        throw new Error(
+          "PI_KIT_REMOTE_OIDC_ADMIN_URL must be the admin address of the issuer's Keycloak realm, and needs a team database.",
+        );
       return {
         issuer,
-        accountSecurityUrl: /\/realms\/[^/]+\/?$/.test(issuer.pathname)
+        accountSecurityUrl: realm.test(issuer.pathname)
           ? new URL(issuer.pathname.replace(/\/$/, '') + '/account/account-security/signing-in', issuer).href
           : undefined,
+        admin: admin && {
+          users: new URL(admin.pathname.replace(/\/?$/, '/users/'), admin).href,
+          caFile: this.env['PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE'] || undefined,
+        },
         publicOrigin: publicUrl.origin,
         callback: new URL(CloudConfig.CALLBACK_PATH, publicUrl),
         clientId,
@@ -165,6 +178,12 @@ export class CloudConfig {
         registrationEnabled: managed && this.env['PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED'] === '1',
       };
     });
+  }
+
+  get privacyUrl(): string | undefined {
+    return this.once('privacyUrl', () =>
+      this.env['PI_KIT_REMOTE_PRIVACY_URL'] ? this.httpsUrl('PI_KIT_REMOTE_PRIVACY_URL').href : undefined,
+    );
   }
 
   get teamKeys(): { keyring: string | undefined; previous: string | undefined } {

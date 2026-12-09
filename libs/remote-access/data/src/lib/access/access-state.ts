@@ -1,4 +1,5 @@
 import type { CloudMessage } from '@pi-kit/remote-cloud-http';
+import type { AccountDeletionResult } from '@pi-kit/remote-protocol';
 
 export interface RemoteMobileConnection {
   mode: 'mobile';
@@ -18,8 +19,10 @@ export const initialAccess = {
   browserOrigin: '',
   browserRegistrationUrl: '',
   accountSecurityUrl: '',
+  privacyUrl: '',
   connection: null as RemoteConnection | null,
   expired: false,
+  accountDeleted: null as AccountDeletionResult['identity'] | null,
   restoring: false,
   unreachable: false,
   signingIn: false,
@@ -34,6 +37,7 @@ export class AccessPolicy {
     ['denied', 'cloud.access.signIn.denied'],
     ['email-required', 'cloud.access.signIn.emailRequired'],
     ['email-in-use', 'cloud.access.signIn.emailInUse'],
+    ['account-deleted', 'cloud.access.signIn.accountDeleted'],
     ['unavailable', 'cloud.access.signIn.unavailable'],
   ]);
 }

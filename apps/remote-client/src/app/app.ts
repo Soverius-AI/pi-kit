@@ -46,6 +46,7 @@ export class App {
     workspace: 'sidebar',
     settings: 'settings',
     activity: 'comment',
+    account: 'user',
   } as const;
   private readonly language = inject(Language);
   private readonly view = inject(WorkspaceView);

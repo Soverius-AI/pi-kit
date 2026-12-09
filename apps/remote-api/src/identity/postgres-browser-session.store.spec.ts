@@ -122,12 +122,22 @@ describe.skipIf(!SchemaTestDatabase.url)('PostgreSQL browser session store', () 
     const renamed = Sessions.browser('member-a', Sessions.now + 5000, 'old@example.test');
     const unknown = Sessions.browser('member-gone', Sessions.now + 6000, 'gone@example.test');
     const personal = Sessions.browser('member-b', Sessions.now + 7000);
-    for (const session of [renamed, unknown, personal]) await store.issue(session, [], Sessions.now);
+    await fixture.account('member-gone', 'gone@example.test');
+    for (const session of [renamed, unknown, personal]) expect(await store.issue(session, [], Sessions.now)).toBe(true);
+    await fixture.seed`delete from remote_cloud_account where subject='member-gone'`;
     expect((await store.load(Sessions.now)).map(({ principal }) => principal)).toEqual([
       { subject: 'member-a', personal: false, canAccessTeams: false, canCreateTeam: false },
       { subject: 'member-gone', personal: false, canAccessTeams: false, canCreateTeam: false },
       { subject: 'member-b', personal: false, canAccessTeams: false, canCreateTeam: false },
     ]);
+  });
+
+  it('issues no session for a team account that does not exist, and keeps the time of the sign-in', async () => {
+    const gone = Sessions.browser('member-gone', Sessions.now + 5000, 'gone@example.test');
+    expect(await store.issue(gone, [], Sessions.now)).toBe(false);
+    const signedIn = { ...Sessions.mobile('member-a', Sessions.now + 6000, 'a@example.test'), authenticatedAt: 1234 };
+    expect(await store.issue(signedIn, [], Sessions.now)).toBe(true);
+    expect(await store.load(Sessions.now)).toEqual([signedIn]);
   });
 
   it('treats a row it cannot read as signed out', async () => {
@@ -222,7 +232,7 @@ describe.skipIf(!SchemaTestDatabase.url)('PostgreSQL browser session store', () 
     );
     const session = Sessions.mobile('member-a', Sessions.now + 5000, 'a@example.test');
     expect(await disabled.load(Sessions.now)).toEqual([]);
-    await expect(disabled.issue(session, [], Sessions.now)).resolves.toBeUndefined();
+    await expect(disabled.issue(session, [], Sessions.now)).resolves.toBe(true);
     await expect(disabled.revoke(session.digest)).resolves.toBeUndefined();
     expect(
       await disabled.renewMobile({

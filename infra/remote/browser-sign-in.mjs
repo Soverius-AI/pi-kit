@@ -4,6 +4,7 @@ import jsQR from 'jsqr';
 import { chromium, devices, webkit } from 'playwright';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { AccountDeletion } from './account-deletion.mjs';
 import { MobileInvitation } from './mobile-invitation.mjs';
 import { MobileSignIn } from './mobile-sign-in.mjs';
 import { CloudRegistration } from './registration.mjs';
@@ -62,6 +63,7 @@ export class BrowserSignIn {
     verifyPolicyOutage,
     mailboxUrl,
     relay,
+    identity,
     password,
     memberSubject,
     teamKey,
@@ -131,6 +133,7 @@ export class BrowserSignIn {
         return text && JSON.parse(text);
       }
       await CloudRegistration.verify({ browser, relay, mailboxUrl, password, request, capture: BrowserSignIn.capture });
+      await AccountDeletion.verify({ browser, relay, mailboxUrl, password, request, identity });
       const outsider = await browser.newContext({ locale: 'en-US', ignoreHTTPSErrors: true });
       const outsidePage = await outsider.newPage();
       await outsidePage.goto(relay);

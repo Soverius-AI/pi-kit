@@ -13,6 +13,8 @@ services:
       PI_KIT_REMOTE_DB_CA_FILE: /tls/team-db.pem
       PI_KIT_REMOTE_OIDC_REQUIRED_GROUP: /Cloud members
       PI_KIT_REMOTE_OIDC_TEAM_CREATOR_GROUP: /Cloud team creators
+      PI_KIT_REMOTE_OIDC_ADMIN_URL: ${PI_KIT_REMOTE_TEST_ADMIN_URL:?Set the fixture realm's admin address}
+      PI_KIT_REMOTE_PRIVACY_URL: https://example.invalid/privacy
       PI_KIT_REMOTE_TEAM_KEYRING: ${PI_KIT_REMOTE_TEST_KEYRING:?Set the fixture keyring}
     depends_on:
       team-postgres: { condition: service_healthy }

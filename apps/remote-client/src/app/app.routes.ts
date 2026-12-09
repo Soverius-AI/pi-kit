@@ -17,6 +17,18 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./pages/desktop-setup-page').then((page) => page.DesktopSetupPage),
   },
   {
+    path: CloudRoutes.accountDeletion,
+    canActivate: [CloudGuards.restored],
+    data: { page: 'entry' },
+    loadComponent: () => import('./pages/account-deletion-page').then((page) => page.AccountDeletionPage),
+  },
+  {
+    path: CloudRoutes.account,
+    canActivate: [CloudGuards.account],
+    data: { page: 'account' },
+    loadComponent: () => import('./pages/account-page').then((page) => page.AccountPage),
+  },
+  {
     path: CloudRoutes.invitation,
     canActivate: [CloudGuards.invited],
     data: { page: 'entry', loading: 'cloud.teams.join.opening' },

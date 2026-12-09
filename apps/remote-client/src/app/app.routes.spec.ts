@@ -21,6 +21,7 @@ describe('appRoutes', () => {
     [`${computerUrl}/extend/skills`, 'workspace', { team, computer, only: 'skills' }],
     ['/workspace', 'workspace', {}],
     [`/workspace/sessions/${thread}`, 'workspace', { session: thread }],
+    ['/account', 'account', {}],
   ];
   const teamPages = destinations.filter(([url]) => url.startsWith(teamUrl)).map(([url]) => url);
   const wizard = [
@@ -79,6 +80,11 @@ describe('appRoutes', () => {
       expect(client.access.error()).toEqual({ key: 'cloud.access.signIn.denied' });
     });
 
+    it('says on the sign-in page that a deleted account cannot sign in while its sign-in account is removed', async () => {
+      expect(await client.open('/?signIn=account-deleted')).toBe('/sign-in');
+      expect(client.access.error()).toEqual({ key: 'cloud.access.signIn.accountDeleted' });
+    });
+
     it('drops the sign-in result once the user is signed in', async () => {
       client.signIn();
 
@@ -110,6 +116,14 @@ describe('appRoutes', () => {
 
       expect(await client.open('/#invite=short')).toBe('/fleet');
       expect(client.invitations.token()).toBeNull();
+    });
+
+    it('sends a user who signed in to delete the account straight to the confirmation, once', async () => {
+      sessionStorage.setItem('pi-kit.cloud.account-deletion', '1');
+      client.signIn();
+
+      expect(await client.open('/')).toBe('/account?delete=confirm');
+      expect(await client.open('/')).toBe('/fleet');
     });
 
     it('sends a paired device to the personal workspace, whatever it was invited to', async () => {
@@ -170,6 +184,25 @@ describe('appRoutes', () => {
       expect(client.router.url).toBe('/setup/desktop');
       expect(page.page()).toBe('entry');
       expect(client.requests).toEqual([]);
+    });
+
+    it.each([
+      ['a visitor', false],
+      ['a signed-in user', true],
+    ])('shows the page about deleting an account to %s', async (_who, signedIn) => {
+      if (signedIn) client.signIn();
+
+      const page = await client.page('/account/delete');
+
+      expect(client.router.url).toBe('/account/delete');
+      expect(page.page()).toBe('entry');
+      expect(client.sent('GET /api/remote/auth/session')).toBe(1);
+    });
+
+    it('keeps the account page from a paired device, which has no account', async () => {
+      client.access.activate(CloudClient.paired());
+
+      expect(await client.open('/account?delete=confirm')).toBe('/workspace');
     });
 
     it('shows the invitation to a signed-in user who holds one', async () => {
@@ -431,6 +464,16 @@ describe('appRoutes', () => {
       expect(url(['/', CloudRoutes.signIn])).toBe('/sign-in');
       expect(url(['/', CloudRoutes.invitation])).toBe('/invitation');
       expect(url(['/', ...CloudRoutes.desktopSetup.split('/')])).toBe('/setup/desktop');
+    });
+
+    it('addresses the account, its confirmation and the page about deleting it', () => {
+      expect(url(CloudRoutes.toAccount())).toBe('/account');
+      expect(
+        client.router.serializeUrl(
+          client.router.createUrlTree(CloudRoutes.toAccount(), { queryParams: CloudRoutes.accountDeletionQuery }),
+        ),
+      ).toBe('/account?delete=confirm');
+      expect(url(CloudRoutes.toAccountDeletion())).toBe('/' + CloudRoutes.accountDeletion);
     });
 
     it.each(

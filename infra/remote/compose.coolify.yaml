@@ -15,6 +15,9 @@ services:
       PI_KIT_REMOTE_OIDC_REQUIRED_GROUP: /Cloud members
       PI_KIT_REMOTE_OIDC_TEAM_CREATOR_GROUP: /Cloud team creators
       PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED: ${PI_KIT_REMOTE_OIDC_REGISTRATION_ENABLED:-0}
+      PI_KIT_REMOTE_OIDC_ADMIN_URL: ${PI_KIT_REMOTE_OIDC_ADMIN_URL:-}
+      PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE: ${PI_KIT_REMOTE_OIDC_ADMIN_CA_FILE:-}
+      PI_KIT_REMOTE_PRIVACY_URL: ${PI_KIT_REMOTE_PRIVACY_URL:-}
       PI_KIT_REMOTE_DATABASE_URL_FILE: /run/pi-kit/secrets/database-url
       PI_KIT_REMOTE_DB_CA_FILE: /run/pi-kit/tls/ca.pem
       PI_KIT_REMOTE_TEAM_KEYRING_FILE: /run/pi-kit/secrets/team-keyring
@@ -55,6 +58,7 @@ services:
       proxy:
         aliases: [pi-kit-cloud-upstream]
       cloud-data:
+      identity-admin:
     labels:
       traefik.enable: 'false'
 
@@ -156,6 +160,8 @@ services:
       proxy:
         aliases: [pi-kit-cloud-identity]
       identity-data:
+      identity-admin:
+        aliases: [pi-kit-identity.internal]
     labels:
       traefik.enable: 'false'
 
@@ -201,4 +207,6 @@ networks:
   cloud-data:
     internal: true
   identity-data:
+    internal: true
+  identity-admin:
     internal: true

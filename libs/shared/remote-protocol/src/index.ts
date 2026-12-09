@@ -1,3 +1,4 @@
+export * from './account-deletion';
 export * from './activity';
 export * from './chat-commands';
 export * from './cloud-error';

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CloudLocale } from '@pi-kit/remote-protocol';
 import type { CloudTransaction } from '../database/cloud-database';
-import { CloudAccountsRepository, type AccountProfile } from './cloud-accounts.repository';
+import { CloudAccountsRepository, type AccountProfile, type AccountRemoval } from './cloud-accounts.repository';
 
 @Injectable()
 export class CloudAccountsService {
@@ -22,6 +22,10 @@ export class CloudAccountsService {
 
   async matchesVerifiedEmail(subject: string, email: string | undefined): Promise<boolean> {
     return !!email && (await this.accounts.matchesVerifiedEmail(subject, email));
+  }
+
+  remove(subject: string, teams: readonly string[], identityPending: boolean): Promise<AccountRemoval> {
+    return this.accounts.remove(subject, teams, identityPending);
   }
 
   profiles(subjects: readonly string[]): Promise<AccountProfile[]> {

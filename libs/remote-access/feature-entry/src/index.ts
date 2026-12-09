@@ -4,3 +4,6 @@ export * from './lib/pair-device-dialog';
 export * from './lib/mobile-tour';
 export * from './lib/mobile-app-lock-settings';
 export * from './lib/language-switch';
+export * from './lib/account-settings';
+export * from './lib/account-deletion';
+export * from './lib/account-deletion-guide';

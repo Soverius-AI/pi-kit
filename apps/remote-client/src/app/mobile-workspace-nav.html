@@ -115,7 +115,7 @@
           </button>
         }
         @if (hasTeam()) {
-          <button type="button" class="btn btn-ghost" (click)="openSettings()">
+          <button type="button" class="btn btn-ghost" (click)="openPage('settings')">
             <pk-icon name="settings" /> {{ 'cloud.teams.settings.heading' | transloco }}
           </button>
         }
@@ -129,6 +129,11 @@
         } @else if (paired() && native()) {
           <button type="button" class="btn btn-ghost" (click)="openAccount('cloud')">
             <pk-icon name="globe" /> {{ 'cloud.access.native.signIn' | transloco }}
+          </button>
+        }
+        @if (cloud && !paired()) {
+          <button type="button" class="btn btn-ghost" (click)="openPage('account')">
+            <pk-icon name="user" /> {{ 'cloud.access.account.settings' | transloco }}
           </button>
         }
         @if (securityUrl(); as url) {

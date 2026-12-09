@@ -23,6 +23,7 @@ export class SignInPage {
   protected readonly native = inject(CloudPlatform).native;
 
   constructor() {
+    void this.access.describe();
     if (this.native && this.access.switchAccount() && this.invitations.mobile()) this.dialogs.show('cloud', true);
   }
 }

@@ -30,7 +30,7 @@ export function withAccessSession() {
       const activate = (connection: RemoteConnection): RemoteConnection => {
         if (connection.mode === 'mobile')
           CloudHttp.setMobileSession({ origin: connection.origin, token: connection.session.token });
-        patchState(store, { connection, error: null, expired: false, switchAccount: false });
+        patchState(store, { connection, error: null, expired: false, accountDeleted: null, switchAccount: false });
         scheduleExpiry(connection);
         return connection;
       };
@@ -45,11 +45,11 @@ export function withAccessSession() {
               redirect: 'error',
             });
             if (!response.ok) throw new CloudProblem({ key: 'cloud.access.entry.unreachable' });
-            const { signInEnabled, signInOrigin, registrationEnabled, accountSecurityUrl, expiresAt } =
+            const { signInEnabled, signInOrigin, registrationEnabled, accountSecurityUrl, privacyUrl, expiresAt } =
               RemoteBrowserSessionSchema.parse(await response.json());
             if (signal.aborted) return true;
             const signInOriginUrl = parseCloudOrigin(signInOrigin ?? origin);
-            patchState(store, { browserOrigin: signInOriginUrl ?? origin });
+            patchState(store, { browserOrigin: signInOriginUrl ?? origin, privacyUrl: privacyUrl ?? '' });
             if (signInEnabled && signInOriginUrl) {
               patchState(store, {
                 browserSignInUrl: `${signInOriginUrl}/api/remote/auth/login`,

@@ -9,6 +9,7 @@ it('derives the runtime privileges of every table from the schema modules', () =
   const keep = ['select', 'insert', 'update'];
   const append = ['select', 'insert'];
   expect(RuntimePrivileges.tables().map(({ table, privileges }) => [table, privileges])).toEqual([
+    ['remote_account_deletion', ['select', 'delete']],
     ['remote_browser_session', ['select', 'insert', 'delete']],
     ['remote_cloud_account', keep],
     ['remote_installation', ['select']],

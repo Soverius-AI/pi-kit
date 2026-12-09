@@ -96,13 +96,10 @@
   gap: 1rem;
   padding: 1.25rem 1.25rem 1rem;
 }
-.cloud-confirm .cloud-confirm-body,
-.cloud-confirm .cloud-confirm-problem {
+.cloud-confirm :is(p, li) {
   font-size: 0.875rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;
-}
-.cloud-confirm .cloud-confirm-body {
   color: var(--color-base-content);
 }
 .cloud-confirm .cloud-confirm-problem {
@@ -210,8 +207,7 @@
   padding: 0.25rem max(1.25rem, var(--pk-safe-right)) 1.25rem max(1.25rem, var(--pk-safe-left));
 }
 
-:is(html[data-mobile-platform], .compact-layout) .cloud-confirm-body,
-:is(html[data-mobile-platform], .compact-layout) .cloud-confirm-problem {
+:is(html[data-mobile-platform], .compact-layout) .cloud-confirm :is(p, li) {
   font-size: 0.9rem;
   line-height: 1.45;
 }

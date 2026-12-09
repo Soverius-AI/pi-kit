@@ -24,6 +24,7 @@ export class CloudNavigation {
     'activity',
     'workspace',
     'settings',
+    'account',
     'entry',
   ];
   private static readonly loadingDelayMs = 150;
@@ -104,6 +105,7 @@ export class CloudNavigation {
     if (page === 'fleet') return CloudRoutes.toFleet();
     if (page === 'activity') return CloudRoutes.toSessions();
     if (page === 'settings') return team ? CloudRoutes.toSettings(team) : CloudRoutes.toWorkspace();
+    if (page === 'account') return CloudRoutes.toAccount();
     const account = this.accounts.account();
     const host = this.view.computer();
     const thread = this.view.session() || undefined;
