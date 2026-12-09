@@ -6,6 +6,20 @@
   [attr.aria-label]="'cloud.workspace.nav.label' | transloco"
   data-theme="pi-dark"
 >
+  <button
+    type="button"
+    class="rail-toggle"
+    [attr.aria-expanded]="!collapsed()"
+    [attr.aria-label]="toggleLabel()"
+    [title]="toggleHint()"
+    (click)="toggled.emit()"
+  >
+    @if (collapsed()) {
+      <pk-icon name="chevron-right" [size]="14" />
+    } @else {
+      <pk-icon name="chevron-left" [size]="14" />
+    }
+  </button>
   @if (collapsed()) {
     <span class="brand-mark" aria-hidden="true"></span>
     <button

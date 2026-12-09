@@ -13,7 +13,7 @@
   flex-direction: column;
   gap: 24px;
   height: 100dvh;
-  overflow-y: auto;
+  z-index: 3;
   padding: 1.5rem 1rem;
   background: var(--pk-desk);
   color: var(--color-base-content);
@@ -22,10 +22,48 @@
 .rail .brand {
   margin: 0 0.35rem 0.25rem;
 }
+.rail-toggle {
+  position: absolute;
+  top: 26px;
+  right: -13px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 22%, transparent);
+  border-radius: 999px;
+  background: var(--pk-desk);
+  color: var(--pk-muted);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+  opacity: 0.3;
+  transition: opacity 150ms ease;
+}
+.rail.collapsed .rail-toggle {
+  top: 11px;
+}
+.rail:hover .rail-toggle,
+.rail-toggle:focus-visible {
+  opacity: 1;
+}
+.rail-toggle:hover,
+.rail-toggle:focus-visible {
+  border-color: color-mix(in srgb, var(--color-base-content) 32%, transparent);
+  color: var(--color-base-content);
+}
+.rail-toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
 
 .rail-nav {
   display: grid;
+  align-content: start;
   gap: 0.25rem;
+  min-height: 0;
+  overflow-y: auto;
 }
 .rail-link {
   display: flex;

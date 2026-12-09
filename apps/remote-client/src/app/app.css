@@ -8,6 +8,7 @@
   min-width: 0;
 }
 .console:not(.mobile-console) .console-body {
+  --cloud-start: calc(var(--cloud-page) + 14px);
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -20,7 +21,8 @@
   min-height: 0;
   max-width: none;
   margin: 0;
-  padding: 0 max(var(--cloud-page), calc((100% - 1540px) / 2)) var(--cloud-page);
+  padding: 0 max(var(--cloud-page), calc((100% - 1540px) / 2)) var(--cloud-page)
+    max(var(--cloud-start), calc((100% - 1540px) / 2));
   overflow-y: auto;
 }
 .console.rail-collapsed {
@@ -67,7 +69,7 @@
   gap: 8px;
   min-width: 0;
   height: var(--cloud-header);
-  padding-inline: var(--cloud-page);
+  padding-inline: var(--cloud-start, var(--cloud-page)) var(--cloud-page);
   overflow: hidden;
 }
 .topbar-details,

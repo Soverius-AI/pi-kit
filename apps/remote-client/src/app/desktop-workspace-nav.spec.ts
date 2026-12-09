@@ -62,13 +62,38 @@ describe('DesktopWorkspaceNav', () => {
 
     expect(element.querySelector('aside')?.classList.contains('collapsed')).toBe(false);
     for (const name of destinations) expect(named(name)?.textContent?.trim()).toBe(name);
-    expect(element.querySelectorAll('aside [title]')).toHaveLength(0);
+    expect(element.querySelectorAll('aside .rail-link[title]')).toHaveLength(0);
     expect(named('Fleet')?.getAttribute('aria-current')).toBe('page');
     expect(named('Workspace')?.getAttribute('aria-current')).toBeNull();
     expect(element.querySelector('aside select[aria-label="Workspace team"]')).not.toBeNull();
     expect(element.querySelector('aside pk-language-switch')).not.toBeNull();
     expect(element.querySelector('aside')?.textContent).toContain('pi-kit Cloud');
     expect(named('Team and language')).toBeUndefined();
+  });
+
+  it('collapses and expands from a round switch on the sidebar edge', async () => {
+    let toggles = 0;
+    fixture.componentInstance.toggled.subscribe(() => toggles++);
+    fixture.componentRef.setInput('toggleLabel', 'Hide sidebar');
+    fixture.componentRef.setInput('toggleHint', 'Hide sidebar (Ctrl+B)');
+    await show(false);
+
+    const expanded = element.querySelector<HTMLButtonElement>('aside button.rail-toggle');
+    expect(expanded?.getAttribute('aria-label')).toBe('Hide sidebar');
+    expect(expanded?.getAttribute('aria-expanded')).toBe('true');
+    expect(expanded?.title).toBe('Hide sidebar (Ctrl+B)');
+    expect(expanded?.querySelector('pk-icon')?.getAttribute('name')).toBe('chevron-left');
+    expanded?.click();
+    expect(toggles).toBe(1);
+
+    fixture.componentRef.setInput('toggleLabel', 'Show sidebar');
+    await show(true);
+    const collapsed = element.querySelector<HTMLButtonElement>('aside button.rail-toggle');
+    expect(collapsed?.getAttribute('aria-label')).toBe('Show sidebar');
+    expect(collapsed?.getAttribute('aria-expanded')).toBe('false');
+    expect(collapsed?.querySelector('pk-icon')?.getAttribute('name')).toBe('chevron-right');
+    collapsed?.click();
+    expect(toggles).toBe(2);
   });
 
   it('keeps every destination as a named icon in the collapsed rail and marks the current page', async () => {
