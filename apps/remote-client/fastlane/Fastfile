@@ -171,6 +171,18 @@ def app_store_listing(version)
   }
 end
 
+def app_review_detail(version)
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: app_store_api_key)
+  app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+  edit = app&.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+  UI.user_error!("App Store Connect has no editable version #{version}") unless edit&.version_string == version
+  begin
+    edit.fetch_app_store_review_detail
+  rescue RuntimeError
+    edit.create_app_store_review_detail(attributes: { demo_account_required: true })
+  end
+end
+
 def play_listing(version_code)
   {
     json_key: play_credentials,
@@ -366,6 +378,7 @@ platform :ios do
     version = required_store_version(options[:app_version])
     check_listing_texts(METADATA_DIR, APP_STORE_LIMITS)
     check_listing_images(app_store_images)
+    app_review_detail(version)
 
     upload_to_app_store(
       **app_store_listing(version),
