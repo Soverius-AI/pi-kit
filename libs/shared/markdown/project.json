@@ -16,6 +16,7 @@
         "tsConfig": "libs/shared/markdown/tsconfig.spec.json",
         "buildTarget": "renderer:build:development",
         "runner": "vitest",
+        "isolate": true,
         "include": ["libs/shared/markdown/src/**/*.spec.ts"],
         "setupFiles": ["libs/shared/markdown/src/test-setup.ts"]
       }
