@@ -90,9 +90,51 @@ For Android builds that use push notifications, provide the Firebase app configu
 
 For platform-sized team screenshots with seeded test data, set `PI_KIT_STORE_CAPTURE_DIR` to an absolute output directory and run `node infra/remote/verify-local.mjs --phone-web` after building the remote client, relay and renderer. The mobile fixture writes separate App Store and Google Play phone screenshots.
 
+## Release pi-kit Cloud with a tag
+
+Push a tag named `cloud-v<version>` from the commit to release. The version has three numbers.
+
+```sh
+git tag cloud-v1.0.1
+git push origin cloud-v1.0.1
+```
+
+The `cloud-release` workflow then does the rest:
+
+1. **Preflight.** It reads the version from the tag and stops with one line per missing setting.
+2. **Build and verify.** It builds [Dockerfile](Dockerfile) once from the tagged commit, with the workspace installer bundle, and runs the schema drift check, the PostgreSQL relay specs, `remote-api:verify-local` and `remote-api:verify-workbench` against that image.
+3. **Publish.** It pushes the verified image to `ghcr.io/soverius-ai/pi-kit-cloud:<version>` and records its digest in the run summary.
+4. **Deploy.** It sets `PI_KIT_CLOUD_IMAGE` on the Coolify service to `ghcr.io/soverius-ai/pi-kit-cloud:<version>@sha256:<digest>`, asks Coolify to pull and restart the service, and waits up to ten minutes until `https://<host>/healthz` reports the version and `/readyz` answers. The job fails otherwise.
+
+A manual run (**Actions → cloud-release → Run workflow**, with a version) builds, verifies and publishes the image and deploys nothing. It refuses a version whose tag already names another commit.
+
+| Setting | Kind | Value |
+| --- | --- | --- |
+| `COOLIFY_URL` | Secret | Base URL of Coolify. The desktop release already uses it. |
+| `COOLIFY_TOKEN` | Secret | Coolify API token with the `write` and `deploy` permissions. With `read` and `read:sensitive`, the run summary also names the image it replaced. |
+| `COOLIFY_CLOUD_UUID` | Secret | UUID of the Cloud Docker Compose service in Coolify. |
+| `PI_KIT_CLOUD_DOMAIN` | Variable | Public Cloud hostname, the same value as in Coolify. |
+| `cloud-production` | Environment | The deploy job runs in it. Add required reviewers there to approve each deployment. |
+
+Keep the three secrets at repository level so that preflight can check them. The Coolify service needs a `PI_KIT_CLOUD_IMAGE` variable before the first release. The workflow updates it and does not create it.
+
+The server pulls the image itself. A package that the workflow creates is private, so sign the server in once as the user Coolify connects with: `docker login ghcr.io` with a GitHub token that has `read:packages`. A public package needs no sign-in.
+
+### What a deployment does
+
+Coolify recreates every container of the service, so Cloud is unavailable for about one to two minutes while Keycloak starts. The previous relay stops first. The migration job then runs from the new image, and the relay starts only after it succeeds. Connectors and browsers reconnect by themselves.
+
+If the migration fails, the relay stays stopped and Cloud is down until a working image is deployed. A failed migration is rolled back in the database, so the previous image starts again.
+
+### Roll back
+
+Open the `cloud-release` run of the previous tag and re-run its `deploy` job. It deploys the image that run verified, by digest. You can also set `PI_KIT_CLOUD_IMAGE` in Coolify to the previous reference from that run's summary and restart the service with **Pull latest images**.
+
+A rollback is safe only while the database schema is unchanged. Once a release has applied a migration, an older image refuses the newer schema and its relay does not start. Restore the Cloud database from a backup taken before that release, or fix forward with a new tag.
+
 ## Deploy a local build with Coolify
 
-Build the relay and browser client from the checkout, then package their outputs for the deployment server's CPU architecture.
+Use this route when GitHub Actions or the registry is unavailable. Build the relay and browser client from the checkout, then package their outputs for the deployment server's CPU architecture.
 
 ```sh
 pnpm exec nx run-many -t build -p remote-api remote-client renderer backend remote-connector
@@ -100,6 +142,10 @@ node infra/workspace/package-install.mjs
 docker build --platform linux/amd64 --provenance=false -f infra/remote/Dockerfile -t pi-kit-cloud:beta dist/apps
 docker image save pi-kit-cloud:beta | gzip -c | ssh your-coolify-server 'docker image load'
 ```
+
+In Coolify, set `PI_KIT_CLOUD_IMAGE` to the loaded image and `PI_KIT_CLOUD_PULL_POLICY` to `never`, then restart the service. Remove `PI_KIT_CLOUD_PULL_POLICY` again before the next tag release. An image built this way reports no version on `/healthz`.
+
+## Prepare the Coolify server
 
 Run [init-coolify.py](init-coolify.py) as root on the deployment server, next to the three files it reads. Pass your public hostname with `--domain`. It provisions certificates and credentials under `/data/pi-kit-cloud`, installs the database role setup from [database-roles.sql](database-roles.sql) and [pg_hba.conf](pg_hba.conf), and prepares a Keycloak realm import with verified email and group claims. Rerunning the script keeps existing credentials and certificates. Use the same hostname and host directory in the script and in Coolify.
 
@@ -110,7 +156,7 @@ tar -C infra/remote -c init-coolify.py database-roles.sql pg_hba.conf traefik.co
 
 Build the Keycloak themes with `node infra/remote/build-keycloak-theme.mjs` and copy the `pi-kit-cloud` directory from `dist/apps/remote-identity/themes` to `/data/pi-kit-cloud/keycloak/themes` on the deployment server. The Compose service mounts the theme directory read-only. For an existing realm, set both **Login theme** and **Account theme** to **pi-kit-cloud** under **Realm settings → Themes** over private administration access.
 
-In Coolify, use a **Docker Compose Empty** service with [compose.coolify.yaml](compose.coolify.yaml). Set `PI_KIT_CLOUD_IMAGE` to the image loaded on the server, `PI_KIT_CLOUD_DOMAIN` to the public hostname, and `PI_KIT_REMOTE_TRUSTED_PROXIES` to Traefik's address on the shared network. All three are required. The stack starts two PostgreSQL services with independent named volumes, runs the Cloud migration once, and starts Keycloak and the relay. Each app uses its own database role, and migrations use a separate login. Keep `/data/pi-kit-cloud` alongside the database volumes when moving or restoring this deployment, since it holds the team keyring and identity client secret.
+In Coolify, use a **Docker Compose Empty** service with [compose.coolify.yaml](compose.coolify.yaml). Set `PI_KIT_CLOUD_IMAGE` to a released image such as `ghcr.io/soverius-ai/pi-kit-cloud:1.0.1` (each tag release then replaces it), `PI_KIT_CLOUD_DOMAIN` to the public hostname, and `PI_KIT_REMOTE_TRUSTED_PROXIES` to Traefik's address on the shared network. All three are required. The stack starts two PostgreSQL services with independent named volumes, runs the Cloud migration once, and starts Keycloak and the relay. Each app uses its own database role, and migrations use a separate login. Keep `/data/pi-kit-cloud` alongside the database volumes when moving or restoring this deployment, since it holds the team keyring and identity client secret.
 
 Copy the CA certificate from `/data/pi-kit-cloud/pki/ca.pem` to `/data/coolify/proxy/pi-kit-cloud-ca.pem`. `init-coolify.py` renders [traefik.coolify.yaml](traefik.coolify.yaml) for your hostname to `/data/pi-kit-cloud/proxy/pi-kit-cloud.yaml`. Add that file's contents under **Servers → Proxy → Dynamic Configurations**. Traefik obtains the public certificate and verifies the upstream certificates of both services. The public route exposes the pi-kit realm and its sign-in assets. Use private server access for Keycloak administration.
 
@@ -213,7 +259,7 @@ Provision a Cloud PostgreSQL database separate from Keycloak's database. Create 
 2. Start the relay with `PI_KIT_REMOTE_DATABASE_URL` using the runtime login. The relay verifies the schema and issuer at startup. Both database logins use certificate and hostname verification. Set `PI_KIT_REMOTE_DB_CA_FILE` to the mounted CA bundle if PostgreSQL uses a private CA. Use direct PostgreSQL connections or session-mode pooling so the relay can hold its advisory lock for the lifetime of the database session.
 3. Configure `PI_KIT_REMOTE_TEAM_KEYRING` before managing provider credentials. Store the database URLs, confidential OIDC client secret, connector key and keyring in the deployment's secret store. Each of these settings supports a `_FILE` form with a path to a mounted secret, in place of its inline value.
 
-Check `/readyz` for traffic readiness and `/healthz` for process liveness. The deployment supports one active relay per Cloud database. A second relay refuses to start, and the serving relay closes its connections if it loses the database lock. A replacement relay starts once PostgreSQL has ended the previous relay's lock session, then loads current browser sessions before it accepts requests. Connectors and browser streams reconnect to it. This recovery procedure applies to a single relay. Requests fail until the replacement relay starts.
+Check `/readyz` for traffic readiness and `/healthz` for process liveness. `/healthz` also reports the released version of an image built by the release workflow. The deployment supports one active relay per Cloud database. A second relay refuses to start, and the serving relay closes its connections if it loses the database lock. A replacement relay starts once PostgreSQL has ended the previous relay's lock session, then loads current browser sessions before it accepts requests. Connectors and browser streams reconnect to it. This recovery procedure applies to a single relay. Requests fail until the replacement relay starts.
 
 The schema is defined in the relay's `*.schema.ts` files and applied from generated Drizzle migrations in `apps/remote-api/drizzle`. To upgrade, stop the relay, run `--migrate`, then start the upgraded relay. The relay refuses to start on a database whose applied migrations do not match its bundled ones. Each team has exactly one owner, and browser sessions are stored in the same database.
 

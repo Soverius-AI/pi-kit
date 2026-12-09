@@ -1,0 +1,169 @@
+name: cloud-release
+
+on:
+  push:
+    tags: ['cloud-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Cloud version, for example 1.0.1
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-release
+  cancel-in-progress: false
+
+env:
+  NX_DAEMON: 'false'
+  IMAGE: ghcr.io/soverius-ai/pi-kit-cloud
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      postgres: ${{ steps.pinned.outputs.postgres }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: release
+        name: Read the Cloud version and check the deployment settings
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_CLOUD_UUID: ${{ secrets.COOLIFY_CLOUD_UUID }}
+          PI_KIT_CLOUD_DOMAIN: ${{ vars.PI_KIT_CLOUD_DOMAIN }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version="${GITHUB_REF_NAME#cloud-v}"
+          else
+            version="$REQUESTED_VERSION"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The Cloud version must look like 1.0.1 (tag cloud-v1.0.1), got '$version'"
+            exit 1
+          fi
+          missing=0
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            for name in COOLIFY_URL COOLIFY_TOKEN COOLIFY_CLOUD_UUID PI_KIT_CLOUD_DOMAIN; do
+              if [ -z "${!name}" ]; then
+                echo "::error::Required Cloud release setting $name is missing"
+                missing=1
+              fi
+            done
+          else
+            tagged="$(git ls-remote origin "refs/tags/cloud-v$version" "refs/tags/cloud-v$version^{}" | tail -n 1 | cut -f 1)"
+            if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag cloud-v$version already names commit $tagged; run this workflow from that tag or choose a new version"
+              missing=1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          exit "$missing"
+      - id: pinned
+        run: node infra/support/pinned-images.mjs >> "$GITHUB_OUTPUT"
+
+  image:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+    services:
+      postgres:
+        image: ${{ needs.preflight.outputs.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6.1.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Check the release deployment helper against a Coolify stub
+        run: node --test infra/support/cloud-release.spec.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Check that the Cloud schema matches its migrations
+        run: pnpm exec nx run remote-api:db-check --output-style=static
+      - name: Check the relay repositories against PostgreSQL
+        run: pnpm exec nx run remote-api:test-postgres --output-style=static
+        env:
+          PI_KIT_CLOUD_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      - name: Build the relay, the Cloud client, the workbench and the workspace installer
+        run: |
+          pnpm exec nx run-many -t build -p remote-api remote-client renderer backend remote-connector --output-style=static
+          node infra/workspace/package-install.mjs
+      - name: Build the Cloud image once
+        run: |
+          docker build --provenance=false -f infra/remote/Dockerfile \
+            --build-arg "PI_KIT_CLOUD_VERSION=$VERSION" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            -t "$IMAGE:$VERSION" dist/apps
+          echo "PI_KIT_CLOUD_IMAGE=$IMAGE:$VERSION" >> "$GITHUB_ENV"
+      - name: Check the Cloud stack end to end on this image
+        run: pnpm exec nx run remote-api:verify-local --output-style=static
+      - name: Check the hosted workbench end to end on this image
+        run: pnpm exec nx run remote-api:verify-workbench --output-style=static
+      - id: publish
+        name: Publish the verified image and record its digest
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+          docker push "$PI_KIT_CLOUD_IMAGE"
+          digest="$(docker buildx imagetools inspect "$PI_KIT_CLOUD_IMAGE" --format '{{.Manifest.Digest}}')"
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The registry did not return a digest for $PI_KIT_CLOUD_IMAGE, got '$digest'"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "### pi-kit Cloud $VERSION published"
+            echo
+            echo "- Image: \`$PI_KIT_CLOUD_IMAGE@$digest\`"
+            echo "- Commit: \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cloud-v') }}
+    needs: [preflight, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cloud-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Point Coolify at the verified image and wait for the relay to report this version
+        run: node infra/support/cloud-release.mjs
+        env:
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_CLOUD_UUID: ${{ secrets.COOLIFY_CLOUD_UUID }}
+          PI_KIT_CLOUD_DOMAIN: ${{ vars.PI_KIT_CLOUD_DOMAIN }}
+          PI_KIT_CLOUD_IMAGE: ${{ env.IMAGE }}:${{ needs.preflight.outputs.version }}@${{ needs.image.outputs.digest }}
+          PI_KIT_CLOUD_VERSION: ${{ needs.preflight.outputs.version }}

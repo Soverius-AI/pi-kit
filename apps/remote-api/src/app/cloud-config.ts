@@ -100,6 +100,10 @@ export class CloudConfig {
     }));
   }
 
+  get version(): string | undefined {
+    return this.env['PI_KIT_CLOUD_VERSION'] || undefined;
+  }
+
   get trustedProxies(): string[] {
     return (this.env['PI_KIT_REMOTE_TRUSTED_PROXIES'] ?? '')
       .split(',')
