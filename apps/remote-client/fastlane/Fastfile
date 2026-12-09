@@ -368,7 +368,7 @@ platform :ios do
     if distribute_only
       upload[:app_version] = options[:app_version]
     else
-      upload[:ipa] = release(build_number: number, internal_testing_only: true, app_version: options[:app_version])
+      upload[:ipa] = release(build_number: number, app_version: options[:app_version])
     end
     upload_to_testflight(**upload)
   end
