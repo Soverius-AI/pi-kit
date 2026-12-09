@@ -37,7 +37,7 @@ describe('App shell layout', () => {
     return event;
   };
   const query = (selector: string): HTMLElement | null => element.querySelector<HTMLElement>(selector);
-  const toggle = (): HTMLElement | null => query('header.topbar button[aria-pressed]');
+  const toggle = (): HTMLElement | null => query('aside.rail button.rail-toggle');
   const narrow = (): void => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       (media: string) =>
@@ -68,7 +68,8 @@ describe('App shell layout', () => {
 
     expect(query('.console')?.className).toBe('console');
     expect(query('aside.rail')?.classList.contains('collapsed')).toBe(false);
-    expect(toggle()?.getAttribute('aria-pressed')).toBe('true');
+    expect(query('header.topbar button')).toBeNull();
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
     expect(toggle()?.getAttribute('aria-label')).toBe('Hide sidebar');
     expect(toggle()?.getAttribute('title')).toMatch(/^Hide sidebar \((⌘|Ctrl\+)B\)$/);
   });
@@ -116,7 +117,7 @@ describe('App shell layout', () => {
     await settle();
     expect(query('.console')?.classList.contains('rail-collapsed')).toBe(true);
     expect(query('aside.rail')?.classList.contains('collapsed')).toBe(true);
-    expect(toggle()?.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
     expect(toggle()?.getAttribute('aria-label')).toBe('Show sidebar');
     expect(localStorage.getItem('pi-kit.cloud.sidebar-collapsed')).toBe('on');
 

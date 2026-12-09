@@ -41,13 +41,6 @@ import { ShellLayout } from './shell-layout';
   ],
 })
 export class App {
-  private static readonly icons = {
-    fleet: 'monitor',
-    workspace: 'sidebar',
-    settings: 'settings',
-    activity: 'comment',
-    account: 'user',
-  } as const;
   private readonly language = inject(Language);
   private readonly view = inject(WorkspaceView);
   protected readonly layout = inject(ShellLayout);
@@ -70,7 +63,6 @@ export class App {
     return page === 'entry' ? null : page;
   });
   protected readonly console = computed(() => !!this.access.connection() && !!this.page());
-  protected readonly pageIcon = computed(() => App.icons[this.page() ?? 'workspace']);
   protected readonly selectedTeam = computed(() => this.navigation.place().team || this.teams.selected());
   protected readonly currentTeam = computed(() => {
     const team = this.teams.team();
