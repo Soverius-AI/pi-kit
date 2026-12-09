@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -77,6 +77,9 @@ async function currentDir(colors: string | undefined, name = 'tokyo-night'): Pro
   await mkdir(join(current, 'theme'));
   if (colors !== undefined) await writeFile(join(current, 'theme', 'colors.toml'), colors);
   await writeFile(join(current, 'theme.name'), `${name}\n`);
+  const settled = new Date(Date.now() - 60_000);
+  await utimes(join(current, 'theme'), settled, settled);
+  await utimes(join(current, 'theme.name'), settled, settled);
   return current;
 }
 
