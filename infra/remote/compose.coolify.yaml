@@ -120,6 +120,10 @@ services:
       - |
         export KC_DB_PASSWORD="$$(cat /run/pi-kit/secrets/database-password)"
         export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/pi-kit/secrets/admin-password)"
+        (umask 077 && mkdir -p "$$KC_VAULT_DIR" &&
+          printf '%s' "$$PI_KIT_KEYCLOAK_GOOGLE_CLIENT_SECRET" > "$$KC_VAULT_DIR/pi-kit_googleClientSecret" &&
+          printf '%s' "$$PI_KIT_KEYCLOAK_SMTP_PASSWORD" > "$$KC_VAULT_DIR/pi-kit_smtpPassword")
+        unset PI_KIT_KEYCLOAK_GOOGLE_CLIENT_SECRET PI_KIT_KEYCLOAK_SMTP_PASSWORD
         exec /opt/keycloak/bin/kc.sh start --import-realm --spi-connections-http-client--default--socket-timeout-millis=15000
     environment:
       KC_HOSTNAME: https://${PI_KIT_CLOUD_DOMAIN:?Set the public Cloud host name}/identity
@@ -136,7 +140,9 @@ services:
       KC_HTTP_MANAGEMENT_SCHEME: http
       KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
       KC_VAULT: file
-      KC_VAULT_DIR: /run/pi-kit/vault
+      KC_VAULT_DIR: /opt/keycloak/data/vault
+      PI_KIT_KEYCLOAK_GOOGLE_CLIENT_SECRET: ${PI_KIT_KEYCLOAK_GOOGLE_CLIENT_SECRET:?Set the Google sign-in client secret}
+      PI_KIT_KEYCLOAK_SMTP_PASSWORD: ${PI_KIT_KEYCLOAK_SMTP_PASSWORD:?Set the SMTP password for Keycloak's email}
     volumes:
       - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/keycloak:/run/pi-kit:ro
       - ${PI_KIT_CLOUD_DIR:-/data/pi-kit-cloud}/keycloak/import:/opt/keycloak/data/import:ro

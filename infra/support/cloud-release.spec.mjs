@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -212,6 +213,8 @@ describe('CloudRelease', () => {
       PI_KIT_CLOUD_IMAGE: Deployment.image,
       PI_KIT_CLOUD_VERSION: '1.4.0',
       PI_KIT_REMOTE_TRUSTED_PROXIES: '10.0.1.5',
+      PI_KIT_KEYCLOAK_GOOGLE_CLIENT_SECRET: 'google-secret',
+      PI_KIT_KEYCLOAK_SMTP_PASSWORD: 'smtp-secret',
       PI_KIT_REMOTE_PRIVACY_URL: '',
       PI_KIT_CLOUD_COMPOSE: fileURLToPath(new URL('../remote/compose.coolify.yaml', import.meta.url)),
     });
@@ -219,7 +222,24 @@ describe('CloudRelease', () => {
     assert.deepEqual(release.variables, {
       PI_KIT_CLOUD_DOMAIN: 'cloud.example.com',
       PI_KIT_REMOTE_TRUSTED_PROXIES: '10.0.1.5',
+      PI_KIT_KEYCLOAK_GOOGLE_CLIENT_SECRET: 'google-secret',
+      PI_KIT_KEYCLOAK_SMTP_PASSWORD: 'smtp-secret',
     });
+  });
+
+  it('gives Keycloak its vault from the forwarded secrets', () => {
+    const compose = readFileSync(new URL('../remote/compose.coolify.yaml', import.meta.url), 'utf8');
+    assert.match(compose, /KC_VAULT: file/);
+    assert.match(compose, /KC_VAULT_DIR: \/opt\/keycloak\/data\/vault/);
+    for (const name of ['PI_KIT_KEYCLOAK_GOOGLE_CLIENT_SECRET', 'PI_KIT_KEYCLOAK_SMTP_PASSWORD'])
+      assert.match(compose, new RegExp(`${name}: \\$\\{${name}:\\?`));
+  });
+
+  it('logs the names of forwarded secrets but never their values', async () => {
+    deployment.variables.push({ key: CloudRelease.variable, value: 'old' });
+    await deployment.release({ variables: { PI_KIT_KEYCLOAK_SMTP_PASSWORD: 'smtp-secret' } }).deploy();
+    assert(deployment.log.includes('Set PI_KIT_KEYCLOAK_SMTP_PASSWORD.'));
+    assert(!deployment.log.join('\n').includes('smtp-secret'));
   });
 
   it('reports a refused token without repeating it', async () => {
@@ -270,7 +290,7 @@ describe('CloudRelease', () => {
           COOLIFY_URL: 'https://coolify.example.com',
           PI_KIT_CLOUD_IMAGE: Deployment.image,
         }),
-      /Missing Cloud release settings: COOLIFY_TOKEN, COOLIFY_CLOUD_UUID, PI_KIT_CLOUD_DOMAIN, PI_KIT_CLOUD_VERSION, PI_KIT_REMOTE_TRUSTED_PROXIES/,
+      /Missing Cloud release settings: COOLIFY_TOKEN, COOLIFY_CLOUD_UUID, PI_KIT_CLOUD_DOMAIN, PI_KIT_CLOUD_VERSION, PI_KIT_REMOTE_TRUSTED_PROXIES, PI_KIT_KEYCLOAK_GOOGLE_CLIENT_SECRET, PI_KIT_KEYCLOAK_SMTP_PASSWORD/,
     );
   });
 });
