@@ -28,9 +28,14 @@
       }
     } @else if (!focused()) {
       @defer (on immediate) {
+        @let sidebarLabel =
+          (layout.collapsed() ? 'cloud.workspace.nav.showSidebar' : 'cloud.workspace.nav.hideSidebar') | transloco;
         <pk-desktop-workspace-nav
           [account]="account"
           [collapsed]="layout.collapsed()"
+          [toggleLabel]="sidebarLabel"
+          [toggleHint]="'cloud.common.shortcutHint' | transloco: { action: sidebarLabel, keys: sidebarKeys }"
+          (toggled)="layout.toggle()"
           [selectedTeam]="selectedTeam()"
           [page]="page() ?? 'workspace'"
           [hasTeam]="!!team"
@@ -48,18 +53,6 @@
     <div class="console-body">
       @if (!compact() && !focused()) {
         <header class="topbar">
-          @let sidebarLabel =
-            (layout.collapsed() ? 'cloud.workspace.nav.showSidebar' : 'cloud.workspace.nav.hideSidebar') | transloco;
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm btn-square"
-            [attr.aria-pressed]="!layout.collapsed()"
-            [attr.aria-label]="sidebarLabel"
-            [title]="'cloud.common.shortcutHint' | transloco: { action: sidebarLabel, keys: sidebarKeys }"
-            (click)="layout.toggle()"
-          >
-            <pk-icon name="sidebar" [size]="18" />
-          </button>
           <div class="breadcrumb">
             @if (page() === 'fleet') {
               <h1>{{ 'cloud.common.fleet' | transloco }}</h1>

@@ -10,6 +10,16 @@
     <span class="brand-mark" aria-hidden="true"></span>
     <button
       type="button"
+      class="rail-toggle"
+      aria-expanded="false"
+      [attr.aria-label]="toggleLabel()"
+      [title]="toggleHint()"
+      (click)="toggled.emit()"
+    >
+      <pk-icon name="chevron-right" [size]="14" />
+    </button>
+    <button
+      type="button"
       class="btn rail-link rail-team"
       [attr.aria-label]="'cloud.workspace.nav.teamAndLanguage' | transloco"
       [title]="'cloud.workspace.nav.teamAndLanguage' | transloco"
@@ -22,8 +32,20 @@
       }
     </button>
   } @else {
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span> <span>{{ 'cloud.common.product' | transloco }}</span>
+    <div class="brand-row">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span> <span>{{ 'cloud.common.product' | transloco }}</span>
+      </div>
+      <button
+        type="button"
+        class="rail-toggle"
+        aria-expanded="true"
+        [attr.aria-label]="toggleLabel()"
+        [title]="toggleHint()"
+        (click)="toggled.emit()"
+      >
+        <pk-icon name="chevron-left" [size]="14" />
+      </button>
     </div>
 
     <pk-workspace-team-picker

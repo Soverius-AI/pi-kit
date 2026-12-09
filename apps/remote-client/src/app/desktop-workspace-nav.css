@@ -19,8 +19,34 @@
   color: var(--color-base-content);
   border-inline-end: 1px solid var(--pk-hair);
 }
-.rail .brand {
-  margin: 0 0.35rem 0.25rem;
+.rail .brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem 0.35rem;
+}
+.rail-toggle {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--pk-hair);
+  border-radius: 999px;
+  background: var(--pk-sheet);
+  color: var(--pk-muted);
+  cursor: pointer;
+}
+.rail-toggle:hover,
+.rail-toggle:focus-visible {
+  border-color: color-mix(in srgb, var(--color-base-content) 32%, transparent);
+  color: var(--color-base-content);
+}
+.rail-toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .rail-nav {

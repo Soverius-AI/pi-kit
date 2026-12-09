@@ -23,6 +23,9 @@ export class DesktopWorkspaceNav {
   readonly paired = input(false);
   readonly signingOut = input(false);
   readonly collapsed = input(false);
+  readonly toggleLabel = input('');
+  readonly toggleHint = input('');
+  readonly toggled = output();
   readonly pageSelected = output<ShellPage>();
   readonly teamSelected = output<string>();
   readonly createTeam = output();
