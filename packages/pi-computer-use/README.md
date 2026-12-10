@@ -49,7 +49,7 @@ What counts as looking comes from each tool's own `readOnlyHint` and `risk` from
 
 ## Notes
 
-- The SDK is pre-1.0 and pinned (`0.62.1`).
+- The SDK is pre-1.0 and pinned (`0.73.7`).
 - Cua's installers send install telemetry; this package does not use them. Check Cua's documentation for what the SDK itself reports.
 - The optional `cua-perception` add-on bundles AGPL models and is not used.
 - The one saved choice (on or off) is `<agent dir>/computer-use.json`.
