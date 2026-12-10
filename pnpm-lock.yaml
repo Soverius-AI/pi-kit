@@ -6,19 +6,17 @@ settings:
 
 overrides:
   zod: 4.6.7
-  '@ag-ui/client': 1.0.4
-  '@ag-ui/core': 1.0.4
-  '@ag-ui/encoder': 1.0.4
-  '@ag-ui/proto': 1.0.4
-  '@a2ui/web_core': 0.15.0
-  '@copilotkit/core': 1.88.0
-  '@copilotkit/shared': 1.88.0
+  '@ag-ui/client': 1.0.5
+  '@ag-ui/core': 1.0.5
+  '@ag-ui/encoder': 1.0.5
+  '@ag-ui/proto': 1.0.5
+  '@copilotkit/core': 2.0.0-rc.75
+  '@copilotkit/shared': 2.0.0-rc.75
 
 patchedDependencies:
-  '@a2ui/web_core@0.15.0': a7529c162ea914c53c75cef56b53ee88a093f91364953c6e75db8ddcef5d2339
-  '@ag-ui/client@1.0.4': a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019
-  '@copilotkit/angular@0.6.0': 226f72acf646d5c0e341b2f4998fd9b43f4a781c0ee4922df3b40e2c00cb2fbe
-  '@copilotkit/core@1.88.0': 0671957073ce81f313b5f6474b904d1d74b3efbd4d649fc83dc856cd109d6de4
+  '@ag-ui/client@1.0.5': ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a
+  '@copilotkit/angular@2.0.0-rc.75': 23376e1b76a044642efe648426dc5be771a65b8b61f1bc2201c738ddb27a5e42
+  '@copilotkit/core@2.0.0-rc.75': 84d591f04d8fa755b30e395423cc0e18fb87453e878a2d91deff0752a534a516
   '@stibbons/chat-adapter-signal@0.1.0': 7a9d96de000c8c5440e9d30598b08926d82871b295891ee66b4db4bae8dd4862
   chat-adapter-baileys@2.1.0: e526ab7b444072cbcadf3dc077a432baf566cc8831df746f9c84208485a6b037
   zod-to-json-schema@3.25.2: cd2ce6230b359650273558f02a8d8421fa374506bca463b3c3056a5010264a25
@@ -30,15 +28,12 @@ importers:
       '@a2a-js/sdk':
         specifier: 1.3.0
         version: 1.3.0(@bufbuild/protobuf@2.16.0)(express@5.2.1(supports-color@10.2.2))
-      '@a2ui/web_core':
-        specifier: 0.15.0
-        version: 0.15.0(patch_hash=a7529c162ea914c53c75cef56b53ee88a093f91364953c6e75db8ddcef5d2339)
       '@ag-ui/client':
-        specifier: 1.0.4
-        version: 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
+        specifier: 1.0.5
+        version: 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
       '@ag-ui/core':
-        specifier: 1.0.4
-        version: 1.0.4(zod@4.6.7)
+        specifier: 1.0.5
+        version: 1.0.5(zod@4.6.7)
       '@angular/cdk':
         specifier: 22.2.3
         version: 22.2.3(@angular/common@22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1))(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(@angular/forms@22.2.3(@angular/common@22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1))(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(@angular/platform-browser@22.2.3(@angular/common@22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1))(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3)))(rxjs@7.8.1))(@angular/platform-browser@22.2.3(@angular/common@22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1))(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3)))(rxjs@7.8.1)
@@ -88,17 +83,17 @@ importers:
         specifier: 4.44.0
         version: 4.44.0(ai@6.0.308(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)
       '@copilotkit/angular':
-        specifier: 0.6.0
-        version: 0.6.0(patch_hash=226f72acf646d5c0e341b2f4998fd9b43f4a781c0ee4922df3b40e2c00cb2fbe)(9a21d114eb24efcd0b5db08e3ef0a1a5)
+        specifier: 2.0.0-rc.75
+        version: 2.0.0-rc.75(patch_hash=23376e1b76a044642efe648426dc5be771a65b8b61f1bc2201c738ddb27a5e42)(370833be9ffdb82ce585e0844b895169)
       '@copilotkit/core':
-        specifier: 1.88.0
-        version: 1.88.0(patch_hash=0671957073ce81f313b5f6474b904d1d74b3efbd4d649fc83dc856cd109d6de4)(@ag-ui/core@1.0.4(zod@4.6.7))
+        specifier: 2.0.0-rc.75
+        version: 2.0.0-rc.75(patch_hash=84d591f04d8fa755b30e395423cc0e18fb87453e878a2d91deff0752a534a516)
       '@copilotkit/runtime':
-        specifier: 1.88.0
-        version: 1.88.0(20372e69e3a18e4cd320a5c523d3fe0a)
+        specifier: 2.0.0-rc.75
+        version: 2.0.0-rc.75(@opentelemetry/api@1.9.1)(@types/express@5.0.6)(ai@6.0.308(zod@4.6.7))(debug@4.4.3(supports-color@10.2.2))(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)
       '@copilotkit/shared':
-        specifier: 1.88.0
-        version: 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
+        specifier: 2.0.0-rc.75
+        version: 2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))
       '@earendil-works/chord':
         specifier: 1.9.0
         version: 1.9.0(esbuild@0.28.2)(ws@8.22.0)
@@ -477,71 +472,47 @@ packages:
       pg:
         optional: true
 
-  '@a2ui/web_core@0.15.0':
-    resolution: {integrity: sha512-S3k9rAJ9O55z5TlDeWy22ly3yQnDLO+XBWihlL5JQSuyxaCUmd7jgFnxO4eq/Bn6dSgdBF0WG8cve/euMoz8SA==}
-
   '@ag-ui/a2ui-middleware@0.0.16':
     resolution: {integrity: sha512-Q/yUAZWGzQDip2aVxfeCu2+HmfcPJrw6XOQwGeX9znxqC/S9xzdBpH/c8eVWZvab6KyxitfgaKBzUyPOkBFj4Q==}
     peerDependencies:
-      '@ag-ui/client': 1.0.4
+      '@ag-ui/client': 1.0.5
       rxjs: 7.8.1
-
-  '@ag-ui/a2ui-toolkit@0.0.4':
-    resolution: {integrity: sha512-9VPmgpCAsFVICk7z23kh+Kp/BwYMxw0D0KGjOiKXhm1MAH+Wid2iC3yKsXso+q7UZZiyhWgeDUSgaAkltyLmGg==}
 
   '@ag-ui/a2ui-toolkit@0.0.5':
     resolution: {integrity: sha512-klYOXh+L+X8yM0EdrHJGrKmh7G1bKBvO/Zo4ryl6w5JlkXCrqkCeiSLtwB3UeN2Z1w61y1eMmzWn92q9c4/D8w==}
 
-  '@ag-ui/client@1.0.4':
-    resolution: {integrity: sha512-bACZj5CG/B6coQL54/LT0b29RjoyZf7k+XTs1c4+PBpsZbCYCNQ/TVDE5ffvmZvZ4NnH2Zc+JjbIeGdNdYJu8w==}
+  '@ag-ui/client@1.0.5':
+    resolution: {integrity: sha512-p+j69TEs9vN8JHlBEQYVNgHuTnWYCWRGWpSxk6cuamQ3POdhp3Nf0pf6cTit1P827rOf22ypdbR+M5pbvqlD9A==}
     peerDependencies:
       zod: 4.6.7
 
-  '@ag-ui/core@1.0.4':
-    resolution: {integrity: sha512-Z/G3UXYRyZ/1LcOtCCf6RJiFPTjRqaNublW/kQ7wsfiP4Qw5oIVmvO6NkUQYoqCoMXuXggyD3MMH2Td5OVKECQ==}
+  '@ag-ui/core@1.0.5':
+    resolution: {integrity: sha512-W7xg7E/bVco3svYxZCp3CMqJ6/fB15U7yAaMS3mhLCwwlJXFzZJ/bGwMqnNrx6Afmj1WmnjFKzliYds+KFXMMQ==}
     peerDependencies:
       zod: 4.6.7
     peerDependenciesMeta:
       zod:
         optional: true
 
-  '@ag-ui/encoder@1.0.4':
-    resolution: {integrity: sha512-fq5kqj+kCFtpLhBhfLjv55DRTKdbduFg6Wcsw4VL3uCABSQhH+PLC36vMjbjZdDp9q+mgVrGhRvaW+JdkdfVog==}
+  '@ag-ui/encoder@1.0.5':
+    resolution: {integrity: sha512-SKg5jOF2FCVMcl1nSNlk4hZdX9jV5Jg2nce5+jxY7lLSsMkBNMXvEpxZdQ1oWef3YI8OJCyB3cADUI3eyzplhA==}
     peerDependencies:
       zod: 4.6.7
-
-  '@ag-ui/langgraph@0.0.44':
-    resolution: {integrity: sha512-6FthYxO7ZJa1CuvU0/ajP4FmPW1TojJi4y19wUER3iSBibwPbDRHD9ZzGwTu82ZeM+OTeAmzGwlLfYf3zJMPgQ==}
-    peerDependencies:
-      '@ag-ui/client': 1.0.4
-      '@ag-ui/core': 1.0.4
 
   '@ag-ui/mcp-apps-middleware@0.1.1':
     resolution: {integrity: sha512-bX02Hly+9oKTsBT+4RG7ntY9HSF1O+ysRHgXbkKY+ZNVYTCrtpiwgzUfQ1MqMPhBLbZUaVBh9uNfLVxU0maaNQ==}
     peerDependencies:
-      '@ag-ui/client': 1.0.4
+      '@ag-ui/client': 1.0.5
       rxjs: 7.8.1
 
   '@ag-ui/mcp-middleware@0.0.2':
     resolution: {integrity: sha512-+CwY9SUjXTvk1h77/nqpXEPj79i/Gt0G7ZEcZLlYsJHJkYYC8IG9yN/tiR++HS1Qb1R46btomrgoBfpBvpGwDw==}
     peerDependencies:
-      '@ag-ui/client': 1.0.4
+      '@ag-ui/client': 1.0.5
       rxjs: 7.8.1
 
-  '@ag-ui/proto@1.0.4':
-    resolution: {integrity: sha512-+OAa2w1ELijSwNgNGvMDCIx5rFO+1NQDpwzoq1oXwE4L0qWciZnhIisocVzAKjtH7Ac/ONSyYR1t4qG3kMzRkw==}
-    peerDependencies:
-      zod: 4.6.7
-
-  '@ai-sdk/anthropic@2.0.109':
-    resolution: {integrity: sha512-mVWsrIffl6tNnXiryWNWp6HRZKjbFvpeLDqJCpjx/jUY5duvOCCxLEe/XJPOHmKUaC7AGIuG7ODTeA7mXlTnXw==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: 4.6.7
-
-  '@ai-sdk/anthropic@3.0.132':
-    resolution: {integrity: sha512-NJgcAuJzPhadLRBhk+dH4uzK30P1Ch0HlJXXPQFXzrDUkhY6hFLP3XlZjqQYgNRvy2jjLZ2rMW/2n4V+hSOYVQ==}
-    engines: {node: '>=18'}
+  '@ag-ui/proto@1.0.5':
+    resolution: {integrity: sha512-HFtYEapXepL3VtCkN2YS1KO5wndjJ8+86d3Qag3EeGp1EKxljZW/hRWN3HiILUTVI5cJ3CqGXBycE1/IAKQsGA==}
     peerDependencies:
       zod: 4.6.7
 
@@ -551,57 +522,11 @@ packages:
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/google-vertex@3.0.182':
-    resolution: {integrity: sha512-e1t+aDXSwLPJflK2GyCAXy45+fCHbcTe2LesD7IvTafZDxnKWUwC9rIj7oX2u+/pCmFWbNNwht9yc2D6QUD/3A==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: 4.6.7
-
-  '@ai-sdk/google@2.0.103':
-    resolution: {integrity: sha512-wTXHLESaBsFqkeSVVv0HxBOV4SwtpshjToxGjFlz2TIw9qj0C+0LJhdJypyUMbQD6Up5kWY4AcxZvI9qsAlO0g==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: 4.6.7
-
-  '@ai-sdk/google@3.0.134':
-    resolution: {integrity: sha512-srYpwuBnK9eo9RhAGcW5zTSvAiNPqymzZYzZbzMOOcEzd8j42sIHYTMI/RqIXbCfYhpAFCb5YfJHPRuF22M9UA==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: 4.6.7
-
-  '@ai-sdk/mcp@1.0.96':
-    resolution: {integrity: sha512-8Me4azLST43ZG/VRgVsbxXcxSCcIjETUYdWG2tDcmXNXRhoBH9TweiNlgVu9MayPXrn1LVM6j3rH3r+QXOZW0Q==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: 4.6.7
-
-  '@ai-sdk/openai-compatible@1.0.58':
-    resolution: {integrity: sha512-IqsKBBEBtfZD38GZaLnpAq8aSJu1774UPX3vm2hirKnf5SS0uvXQVYtGFRWKHcOOPvtxELTCd/wL4oEfhvn4Jw==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: 4.6.7
-
-  '@ai-sdk/openai@3.0.129':
-    resolution: {integrity: sha512-yyCEHzOj8Y+yGTWeOKYesHRZazb6PdfrHCutf6X+CCn3fgI4pbhMqALAziv24Yq9j13pDfNeHBgZr7n8J0ByFg==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: 4.6.7
-
-  '@ai-sdk/provider-utils@3.0.41':
-    resolution: {integrity: sha512-xpURVGQud+AEOZ/uRZTBU0eVy2+dt/y/dUEp9ewjW3eTM6yu0vThzTvduhOSabpn6AExewg8WJW04P4D6USVXw==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: 4.6.7
-
   '@ai-sdk/provider-utils@4.0.60':
     resolution: {integrity: sha512-Gcz4TiHMtSn2fQtAMFKtIXb9WCeqXV3j7MhHvb4qG5yjWPB6w60WF0db6U9hMCGE3RoUb4w7sLVGMpOloDj+Rg==}
     engines: {node: '>=18.17'}
     peerDependencies:
       zod: 4.6.7
-
-  '@ai-sdk/provider@2.0.5':
-    resolution: {integrity: sha512-cmG40u10QFEUrYXWYom6Lo6DLR+pND3wWABTTT9Nf7zg9F7BD46KNj+STekndp9Kg5ZAIPA0WxmTI0IwRvKvvQ==}
-    engines: {node: '>=18'}
 
   '@ai-sdk/provider@3.0.19':
     resolution: {integrity: sha512-5lWq7zSfRaU5ylDESn3sDQjgGl2AI1vjZKO/6JY3aFW70ct4zcP1kN+ZUYOuTXr28fVsYbyu2YFhddLdIgQFZQ==}
@@ -2199,16 +2124,28 @@ packages:
   '@colordx/core@5.8.0':
     resolution: {integrity: sha512-cG0QJAO6VkaRUlIb0zOzX9gfJgs1pjoOL9gZ/PK1kfvBs0GCkADu5oQh6gPxXgQnZ3gV575h+lQRC0NlMDTclA==}
 
-  '@copilotkit/angular@0.6.0':
-    resolution: {integrity: sha512-R6UdRYN0/uSkYpIgORBBYUdOGMZOWBlnQ7bF/Oa2HFbXoUxcIKLRbTXnE1yJcuiMYoZhDScNCvoliiw+88pHFg==}
+  '@copilotkit/angular@2.0.0-rc.75':
+    resolution: {integrity: sha512-nV2q8ZbeBBrU722z7Oouvfjz+NeTkcJ5vfrc8UkpR1vL6dJA/LAP+iNIoJpzBccLlPnU7TuxvirhTAZtFaTbwA==}
+    engines: {node: '>=20'}
     peerDependencies:
       '@angular/cdk': ^22.0.0
       '@angular/common': ^22.0.0
       '@angular/core': ^22.0.0
+      chart.js: ^4.4.0
+      lucide: ^0.525.0
+      maplibre-gl: ^5.0.0
       rxjs: ^7.8.0
+    peerDependenciesMeta:
+      chart.js:
+        optional: true
+      lucide:
+        optional: true
+      maplibre-gl:
+        optional: true
 
-  '@copilotkit/channels-core@0.12.0':
-    resolution: {integrity: sha512-v0lzyO48oIu7hRMhgJBD6hZMb0cfzd5ZJ4e2i9gCixlhPAYoT6pVzTtUZ6Trhd5qc/qYEYbEnJe82E+QTVOvUA==}
+  '@copilotkit/channels-core@0.14.0-rc.6':
+    resolution: {integrity: sha512-gKXmDXtU7YYl7011SNPBqzEKUnUmbHaq1NC+ukBqZ8g6Mn16wbtxFmpS8nfeF7Q4S944/RSQfJjp60xDjOrPaA==}
+    engines: {node: ^20.19.3 || >=22.13.0}
     peerDependencies:
       react: '>=18'
       takumi-js: ^2.7.3
@@ -2218,14 +2155,17 @@ packages:
       takumi-js:
         optional: true
 
-  '@copilotkit/channels-intelligence@0.12.0':
-    resolution: {integrity: sha512-m7zQgNlJ3qrmf4Dzc1FwkB1r7p+1nzTEhZvoMc42vI5Y3ejNTyjgGG6jgxym9lZFsT7Rp4ScDHCDkpYJ6IN+og==}
+  '@copilotkit/channels-intelligence@0.14.0-rc.6':
+    resolution: {integrity: sha512-Vrf3kG5/Pi35wtpQVhT0rvWOpwrUixFqYHqaz3uAJAaHwM5vvzA55S9Wq5I5IZoPYopmJoTbof+ONxkPtWHLlQ==}
+    engines: {node: ^20.19.3 || >=22.13.0}
 
-  '@copilotkit/channels-slack@0.12.0':
-    resolution: {integrity: sha512-dsh9sXp11ZOlazgGKcJJqleX7/MwX3HmxuV77qoxM1RhlHsYRHmWt7EkIQWmmZ5V3m1Sdm5hAbxhpisxIRqeJQ==}
+  '@copilotkit/channels-slack@0.14.0-rc.6':
+    resolution: {integrity: sha512-byvjS4RlIbLEebmqqAGCeYaIMOdp5WzPEMTIwlR7AzCVADlHWxBc4t7ClNHpk66w2SsjCGtMyoigbTmPhSFREQ==}
+    engines: {node: ^20.19.3 || >=22.13.0}
 
-  '@copilotkit/channels-teams@0.12.0':
-    resolution: {integrity: sha512-Xy2nnX/Xz5ABRV7xukeQ6/wsI6SMslDPV4yXZ/+IGcG+eWMnXskx/RYq6ajUsN/u/1D9aO3F5vTttLSvqSHD0w==}
+  '@copilotkit/channels-teams@0.14.0-rc.6':
+    resolution: {integrity: sha512-iEvaTqpu8weJocwULpUvquzQsVSkOOqqkETHF18yvNnRQ3EShiI4O2/pSUECF0fGEjA4KCSVeSZJ+Bd0/f5q+A==}
+    engines: {node: ^20.19.3 || >=22.13.0}
     peerDependencies:
       '@microsoft/agents-activity': ^1.5.3
       '@microsoft/agents-hosting': ^1.5.3
@@ -2238,74 +2178,63 @@ packages:
       express:
         optional: true
 
-  '@copilotkit/channels-ui@0.12.0':
-    resolution: {integrity: sha512-B021RyY4qChyb6Oc6zE4V5idvtm1jL7b8ixvt7FsF6GlydyNqeu5l2lAfyW1A0+SXx467dzAJANIOyANCrmysw==}
+  '@copilotkit/channels-ui@0.14.0-rc.6':
+    resolution: {integrity: sha512-U5xH1+VC8WPXHng65CvFA/4LlBh3XvtBLStPRTyTg5xecdvdjBHZqZgUbJac8O2mBC9Ib+2J/pgM23pBzvR8og==}
+    engines: {node: ^20.19.3 || >=22.13.0}
 
-  '@copilotkit/core@1.88.0':
-    resolution: {integrity: sha512-AEQugNGPlUtd5N7pM/brnl++SLmDvbTxkARNHC77bgEAhWe0jG6HeXOjAgS97GbZ2IT++VUkU+j2qaGl5OpasA==}
+  '@copilotkit/core@2.0.0-rc.75':
+    resolution: {integrity: sha512-uOxMmFWkkijbdqLUTpQHa/5/xMF0PdliQY5guxxjY6Eqit3ZbpYig6prFZRv2wsiZKnWify7NcTZ1B+UDtzahw==}
     engines: {node: '>=20'}
 
-  '@copilotkit/learning@1.88.0':
-    resolution: {integrity: sha512-FiWajmWvaX7aQYjb6fsVh/bfGrP3wvDYFJIPiR5/gThDARHDQnsbFKYifeShzh4EbyKQWoyt9YrOEJtbXgnpQQ==}
+  '@copilotkit/learning@2.0.0-rc.75':
+    resolution: {integrity: sha512-EDSBMfbl1sAqUR4KjpDxw3gJqCmVGllLv0+4K3wcALbeJRsHzX9KJzyFhJJlQ1Kh7X/31VRKQrM1FW9efOLbnQ==}
     engines: {node: '>=20'}
 
   '@copilotkit/license-verifier@0.5.0':
     resolution: {integrity: sha512-vrwKtIpYwF0FT9ZoYASH8owa2cGV0dhDvJGaCRaRMStwDxpc6DRdydKkhx8cWZXyBRxEYcq/Vygv4JvevhQQdQ==}
 
-  '@copilotkit/mcp-apps-renderer@1.79.1':
-    resolution: {integrity: sha512-deEGFQNcBkZD+/I9eVceQKTr7RMNb1BckNxrsjXbCA8T9HuID+P3DXVb5enxuDiuu8DHUZFRQ7um2SzpreSlJA==}
-    peerDependencies:
-      '@ag-ui/client': 1.0.4
-      zod: 4.6.7
-
-  '@copilotkit/runtime@1.88.0':
-    resolution: {integrity: sha512-o2e4pqXF7bCpKxau4Cs4VZGlfKSeUQW6F18VfGHtjhjrHo6/8sYqRcaj0fugHVpzTU0CDDho4bQFJGbQsX/vaw==}
+  '@copilotkit/markdown@2.0.0-rc.75':
+    resolution: {integrity: sha512-5UFKFDoLKnpxV42U607q7HjHgiUfmZOBuCZ6cbg3/HMsvniTqGLEQ8ZMOCJ8WX+tOP4WhA0g3W7vZ3x7bI4S/g==}
     engines: {node: '>=20'}
     peerDependencies:
-      '@anthropic-ai/sdk': '>=0.57.0'
-      '@langchain/aws': '>=0.1.9'
-      '@langchain/community': '>=0.3.58'
-      '@langchain/core': '>=0.3.66'
-      '@langchain/google-gauth': '>=0.1.0'
-      '@langchain/langgraph-sdk': '>=0.1.2'
-      '@langchain/openai': '>=0.4.2'
-      express: ^4.18.0 || ^5.0.0
-      groq-sdk: '>=0.3.0 <1.0.0'
-      langchain: '>=0.3.3'
-      openai: ^4.85.1 || >=5.0.0
+      react: '>=18'
+      react-native: '>=0.70'
+      vue: '>=3'
     peerDependenciesMeta:
-      '@anthropic-ai/sdk':
+      react:
         optional: true
-      '@langchain/aws':
+      react-native:
         optional: true
-      '@langchain/community':
-        optional: true
-      '@langchain/google-gauth':
-        optional: true
-      '@langchain/langgraph-sdk':
-        optional: true
-      '@langchain/openai':
-        optional: true
-      express:
-        optional: true
-      groq-sdk:
-        optional: true
-      langchain:
+      vue:
         optional: true
 
-  '@copilotkit/shared@1.88.0':
-    resolution: {integrity: sha512-EnTWP9hj6at+VjcY7whS6E2tnEty0wr3zK76l+kn69VNKb+5owOkebiW+AmPfwHNYXdAUWgy8g7UckjW0YM/bw==}
-    peerDependencies:
-      '@ag-ui/core': 1.0.4
-
-  '@copilotkit/web-components@1.79.1':
-    resolution: {integrity: sha512-6fE3n9FYamezF2eRY/q5WuL/b4QN77AWK6sh2PSS2YOPN7s8BxozMH80B9uIKh7gapHWjdA7O1p30urd2QFtUA==}
+  '@copilotkit/mcp-apps-renderer@2.0.0-rc.75':
+    resolution: {integrity: sha512-ybSHqejNZ+pI/1MrMDBo54XFfMTITfCZcouIcHefO7LKc3Wt9uplgKfgX88o8b1iNhlG9KSaBLw3KmPCNMATng==}
     engines: {node: '>=20'}
     peerDependencies:
-      lit: ^3.3.2
+      '@ag-ui/client': 1.0.5
 
-  '@copilotkit/web-inspector@1.79.1':
-    resolution: {integrity: sha512-MTyGWBE0dSWsSVmRlhziYDMKF2oF7ndtO2+Ern/2ZW/dhjjkAKNa2J/dNMghDyZWUCpDkvNTMHi6XMc9DZB0KQ==}
+  '@copilotkit/runtime@2.0.0-rc.75':
+    resolution: {integrity: sha512-IFax7R7t1c4chfWDUqvVkgoNgil0NkF+OBhnaOttl5QiT5QCUnk33Z7NLaoAwQaEiNlAeakXPKi2bLD4QJn4ZQ==}
+    engines: {node: ^20.19.3 || >=22.13.0}
+    peerDependencies:
+      ai: '>=6.0.104'
+    peerDependenciesMeta:
+      ai:
+        optional: true
+
+  '@copilotkit/shared@2.0.0-rc.75':
+    resolution: {integrity: sha512-9Iisd/2MESfXBfG/BOivMPjOvP4MKYhyyn3/J877VsEYdYTu/tQOsmKkSGuchUGw0ePYfz5dmMBk0E7q39nI3w==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@ag-ui/core': 1.0.5
+
+  '@copilotkit/web-components@2.0.0-rc.75':
+    resolution: {integrity: sha512-PAe0EMOW7s4vtwrJnavnrCHQTxAwusFZ3h141UkXmfloNcViM0T6Opi7ZsdMTqTBhVA2gOfIYxx175OMfsyvOA==}
+    engines: {node: '>=20'}
+
+  '@copilotkit/web-inspector@2.0.0-rc.75':
+    resolution: {integrity: sha512-gmjsccZFh7vlpU7S/59xx0ZaC4/fzicumEqAdyhfkFtLuT6+NCw9KIvxEqwsYElwlqx0LCR2ALFJeKyyHGW9vg==}
     engines: {node: '>=20'}
 
   '@csstools/color-helpers@6.1.2':
@@ -2480,18 +2409,6 @@ packages:
 
   '@emnapi/wasi-threads@1.2.1':
     resolution: {integrity: sha512-uTII7OYF+/Mes/MrcIOYp5yOtSMLBWSIoLPpcgwipoiKbli6k322tcoFsxoIIxPDqW01SQGAgko4EzZi2BNv2w==}
-
-  '@envelop/core@5.6.1':
-    resolution: {integrity: sha512-KEbJ7yrAA+W7IY9MZzpZJ77w/72ndaV/16+hhPapd+0Ohjqffl0mmF3QWy62/m3nRP4qidD+1eiEjJhS/O38Tg==}
-    engines: {node: '>=18.0.0'}
-
-  '@envelop/instrumentation@1.0.1':
-    resolution: {integrity: sha512-FuexE2qd3Yc1Kh1DjTliwGxb9kyyv4ySBNnfJOxnQasVmGdcqX6AkkO5sIMxLWFRftp8PErOcIn2dQW/1RwytQ==}
-    engines: {node: '>=18.0.0'}
-
-  '@envelop/types@5.2.2':
-    resolution: {integrity: sha512-nl9cmUh8F+2/NNzpcLjzNqtaVn0m8XSzzxrPU2ByHhlz4Hqlc5QBfRsemZkoJMKrMviJXyJYdKZiUP1o70F3Kw==}
-    engines: {node: '>=18.0.0'}
 
   '@esbuild-kit/core-utils@3.3.2':
     resolution: {integrity: sha512-sPRAnw9CdSsRmEtnsl2WXWdyquogVpB3yZ3dgwJfe8zrOzTsV7cJvmwrKVa+0ma5BoiGJ+BoqkMvawbayKUsqQ==}
@@ -2993,13 +2910,6 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fastify/busboy@2.1.1':
-    resolution: {integrity: sha512-vBZP4NlzfOlerQTnba4aqZoMhE/a9HY7HRqoOPaETQcSQuWEIyZMHGfVu6w9wGtGK5fED5qRs2DteVCjOH60sA==}
-    engines: {node: '>=14'}
-
-  '@fastify/busboy@3.2.3':
-    resolution: {integrity: sha512-fmo/IKgkenPzz3qTKG+sIUXdF/Kv83AkvvOXJHPTHJeKJbat8SsL1ihUaFaDotqoEl4UZ1Lf8Eb/3vK6eaWX2A==}
-
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
     engines: {node: '>=22.0.0'}
@@ -3008,54 +2918,6 @@ packages:
     peerDependenciesMeta:
       '@modelcontextprotocol/sdk':
         optional: true
-
-  '@graphql-tools/executor@2.0.5':
-    resolution: {integrity: sha512-9pdJ4YPRKlBbLi19dqpvrQ9NAnJyD3Oj2hBGEnl07hLstq0tnFuKg6r30qCO4UmEfTPk5AVALHEzDcDhFzt/fg==}
-    engines: {node: '>=16.0.0'}
-    peerDependencies:
-      graphql: ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
-
-  '@graphql-tools/merge@9.2.8':
-    resolution: {integrity: sha512-OsCEmJ9RIMT4LB/1jBbyKHe7pMIlfGhLAQ0FVNaZqteydDUC+rTI9wZ+yaKqxQpPOFFycD+UtMhovg19lPq92Q==}
-    engines: {node: '>=16.0.0'}
-    peerDependencies:
-      graphql: ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
-
-  '@graphql-tools/schema@10.1.5':
-    resolution: {integrity: sha512-F0Onw0ZBREakKGqcgsKhdSCjOXgmntzQWL0QA+/WrwKmnJ7nJRyGKUJavwuVZL2TrXblaIUvQxm4t1h3FuA3cA==}
-    engines: {node: '>=16.0.0'}
-    peerDependencies:
-      graphql: ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
-
-  '@graphql-tools/utils@12.1.0':
-    resolution: {integrity: sha512-+mOuIX7u83/BHG0L9JviMzKid1j35cxOWhLoox47TXHAJ6Tnn30RgrmEQPmk1FhmaQbhJEcwYBDVyieUvZopJw==}
-    engines: {node: '>=16.0.0'}
-    peerDependencies:
-      graphql: ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
-
-  '@graphql-typed-document-node/core@3.2.0':
-    resolution: {integrity: sha512-mB9oAsNCm9aM3/SOv4YtBMqZbYj10R7dkq8byBqxGY/ncFwhf2oQzMV+LCRlWoDSEBJ3COiR1yeDvMtsoOsuFQ==}
-    peerDependencies:
-      graphql: ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
-
-  '@graphql-yoga/logger@2.0.2':
-    resolution: {integrity: sha512-k2QGHCcH10O+GGe1sgXn0paaP9GCK91wxkuNQaA4IvXBF/RcdBLaX15UeZLW9kMG8kfz7bL0r4Yu+BXYe0JOaw==}
-    engines: {node: '>=18.0.0'}
-
-  '@graphql-yoga/plugin-defer-stream@3.24.6':
-    resolution: {integrity: sha512-+XaCfgsbgysrsHuliFR4RsB1PP0hV5dryxRD3oYg7CnfQ7d0ieVFWi5or5Y6vI/dyMkQ0QLTE+hE6elUl/zBPg==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      graphql: ^15.2.0 || ^16.0.0 || ^17.0.0
-      graphql-yoga: ^5.24.6
-
-  '@graphql-yoga/subscription@5.1.1':
-    resolution: {integrity: sha512-I48DpyPTxYzmO5TwvKOXxiLI/tsbyeYNhb4/6/oJEBn6nlb8snHL0G0Fw1LC2ApNW1QKYuCPRDTp9yUwVBqhNQ==}
-    engines: {node: '>=18.0.0'}
-
-  '@graphql-yoga/typed-event-target@3.0.3':
-    resolution: {integrity: sha512-j/EgVfZSzKA2lVeiZ0un8E2eVIqWa9Woyqta4A40ht1M93ui9CDVHU6pmphoQTpFa92BNbMVexXdOtMQk8LCjA==}
-    engines: {node: '>=18.0.0'}
 
   '@hapi/address@5.1.1':
     resolution: {integrity: sha512-A+po2d/dVoY7cYajycYI43ZbYMXukuopIsqCjh5QzsBCipDtdofHntljDlpccMjIfTy6UOkg+5KPriwYch2bXA==}
@@ -3855,38 +3717,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@langchain/core@1.2.18':
-    resolution: {integrity: sha512-ccwixbasSfP0ZGEUsN0/qdA1PK3GBzA1fwSi7PlQpvnT78/chR5FAKcodsvSk8imUNP/SWWeWnBG2VDrR1JLJQ==}
-    engines: {node: '>=20'}
-
-  '@langchain/langgraph-checkpoint@1.2.0':
-    resolution: {integrity: sha512-a9F1tO/bKGS4AlLR0FVa859oImD0iQiQLAAPkP66Nnp7a5dXPgys2IpzdJQ9slKiVznsSAFjxxNCmM25dBOvWA==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      '@langchain/core': ^1.1.48
-
-  '@langchain/langgraph-sdk@1.12.4':
-    resolution: {integrity: sha512-DuYk7HbajphOzBBtZYm+4LpCZuHj1/Csqepej5Ro1PJvchotA+bjg9XLh9LRsbz5j49Tl3owNoUp9ezj0lMCXA==}
-    peerDependencies:
-      '@langchain/core': ^1.1.48
-      react: ^18 || ^19
-      react-dom: ^18 || ^19
-    peerDependenciesMeta:
-      react:
-        optional: true
-      react-dom:
-        optional: true
-
-  '@langchain/langgraph@1.5.0':
-    resolution: {integrity: sha512-nYBV1vkWtAdU9GFDzdnPKiEMZVXerqCadRcyRtjTnd6Z4nIPmyB4SGSKioQFjSWBZK6nd/RIoyQVhjnLpw9oxQ==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      '@langchain/core': ^1.1.48
-      zod: 4.6.7
-
-  '@langchain/protocol@0.0.19':
-    resolution: {integrity: sha512-9hKcRrH7cBX6gfutdfXPoft1OCchHe4FEpALoDJMl5Qu+n/YG5ynZmyu8+8cxORlPwHBoKTxggvXz+76M1yX1Q==}
-
   '@leichtgewicht/ip-codec@2.0.5':
     resolution: {integrity: sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw==}
 
@@ -3899,9 +3729,6 @@ packages:
 
   '@lit-labs/ssr-dom-shim@1.6.0':
     resolution: {integrity: sha512-VHb0ALPMTlgKjM6yIxxoQNnpKyUKLD04VzeQdsiXkMqkvYlAHxq9glGLmgbb889/1GsohSOAjvQYoiBppXFqrQ==}
-
-  '@lit/context@1.1.6':
-    resolution: {integrity: sha512-M26qDE6UkQbZA2mQ3RjJ3Gzd8TxP+/0obMgE5HfkfLhEEyYE3Bui4A5XHiGPjy0MUGAyxB3QgVuw2ciS0kHn6A==}
 
   '@lit/reactive-element@2.1.2':
     resolution: {integrity: sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==}
@@ -3947,10 +3774,6 @@ packages:
 
   '@lukeed/ms@2.0.2':
     resolution: {integrity: sha512-9I2Zn6+NJLfaGoz9jN3lpwDgAYvfGeNYdbAIjJOqzs4Tpc+VU3Jqq4IofSUBKajiDS8k9fZIg18/z13mpk1bsA==}
-    engines: {node: '>=8'}
-
-  '@lukeed/uuid@2.0.1':
-    resolution: {integrity: sha512-qC72D4+CDdjGqJvkFMMEAtancHUQ7/d/tAiHf64z8MopFDmcrtbcJuerDtFceuAfQJ2pDSfCKCtbqoGBNnwg0w==}
     engines: {node: '>=8'}
 
   '@malept/cross-spawn-promise@2.0.0':
@@ -4897,9 +4720,6 @@ packages:
   '@pondwader/socks5-server@1.0.10':
     resolution: {integrity: sha512-bQY06wzzR8D2+vVCUoBsr5QS2U6UgPUQRmErNwtsuI6vLcyRKkafjkr3KxbtGFf9aBBIV2mcvlsKD1UYaIV+sg==}
 
-  '@preact/signals-core@1.14.4':
-    resolution: {integrity: sha512-HNB6HYeYKhQbJ1aKl+YRjrS4+QWHLKX6qKoUsfS/m0vqzsVaEBiZiaKbG/e+NKk2ch5ALQr/ihWaMHxiCuuWHA==}
-
   '@protobuf-ts/protoc@2.11.1':
     resolution: {integrity: sha512-mUZJaV0daGO6HUX90o/atzQ6A7bbN2RSuHtdwo8SSF2Qoe3zHwa4IHyCN1evftTeHfLmdz+45qo47sL+5P8nyg==}
     hasBin: true
@@ -4933,9 +4753,6 @@ packages:
 
   '@remix-run/node-fetch-server@0.13.3':
     resolution: {integrity: sha512-UfjOXed/DQteaM5VyTfqTeGpHwyL2J5aoRGY6cydip4tt1ehNNeSwuXCC7AEGE0RWBs/7bgKxYkL/B/+UDe4AA==}
-
-  '@repeaterjs/repeater@3.1.0':
-    resolution: {integrity: sha512-TaoVksZRSx2KWYYpyLQtMQXXeS98VsgZImzW65xmiVgbYhXLk+aEsmzPLirqVuE4/XuUapH2iMtxUzaBNDzdSQ==}
 
   '@rolldown/binding-android-arm-eabi@1.2.14':
     resolution: {integrity: sha512-aWR+XKH9+rW7m5fWq/5360J3mHycrx/o6xZM2DQFdJnTMdyP7/WzxPjhtLbVWdKo2y612/4U1bWqb3HQhiF7vg==}
@@ -5139,16 +4956,6 @@ packages:
     resolution: {integrity: sha512-DY8wv/LtNf3YD/EEoFdER4ihMyw5yywuOQEKasm4d2uBJ5peGIWV3LXJXXqD7b4WVC8xS1eUAjingyWfI9reHw==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0, npm: ^6.11.0 || ^7.5.6 || >=8.0.0, yarn: '>= 1.13.0'}
 
-  '@segment/analytics-core@1.8.2':
-    resolution: {integrity: sha512-5FDy6l8chpzUfJcNlIcyqYQq4+JTUynlVoCeCUuVz+l+6W0PXg+ljKp34R4yLVCcY5VVZohuW+HH0VLWdwYVAg==}
-
-  '@segment/analytics-generic-utils@1.2.0':
-    resolution: {integrity: sha512-DfnW6mW3YQOLlDQQdR89k4EqfHb0g/3XvBXkovH1FstUN93eL1kfW9CsDcVQyH3bAC5ZsFyjA/o/1Q2j0QeoWw==}
-
-  '@segment/analytics-node@2.3.0':
-    resolution: {integrity: sha512-fOXLL8uY0uAWw/sTLmezze80hj8YGgXXlAfvSS6TUmivk4D/SP0C0sxnbpFdkUzWg2zT64qWIZj26afEtSnxUA==}
-    engines: {node: '>=20'}
-
   '@silvia-odwyer/photon-node@0.3.4':
     resolution: {integrity: sha512-bnly4BKB3KDTFxrUIcgCLbaeVVS8lrAkri1pEzskpmxu9MdfGQTy8b8EgcD83ywD3RPMsIulY8xJH5Awa+t9fA==}
 
@@ -5224,6 +5031,39 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@standard_ui/a2ui@0.5.1':
+    resolution: {integrity: sha512-4uUPhjj7BpYuiitADf51aS3YeCg/LLTw3vdLgFmFmE7spHe1Bm1BGwFP+HtzAUV0rA8xYVVLNp5mnvcE2BRmkg==}
+    engines: {node: '>=20'}
+
+  '@standard_ui/ag-ui@0.5.1':
+    resolution: {integrity: sha512-NbPlDq6+ff83isjGGlVNe9/ZhlEvijBFq7YjGoi2fiOUZlQE39QCMvrvFZtKuBvxgP3IMIDWGJgRUbrkDEOFzg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@ag-ui/client': 1.0.5
+      '@ag-ui/core': 1.0.5
+      rxjs: ^7.8.0
+      zod: 4.6.7
+    peerDependenciesMeta:
+      '@ag-ui/client':
+        optional: true
+      rxjs:
+        optional: true
+
+  '@standard_ui/client@0.5.1':
+    resolution: {integrity: sha512-fl3G3inqSftNenv/QEESA/s6/ZoRSy8T8hEZTn1pV7mmd7RXp7UqNabyxpk0wFy82kynpFVqx+eaY/MqGnrCUA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      zod: 4.6.7
+
+  '@standard_ui/core@0.5.1':
+    resolution: {integrity: sha512-ZNiJPN1T7PPZ/Aw9Fc+l59QtICObo7spDGbcl9Jsu6VuQ9VepLnUhxnuyI4QxQ5Fba0WqfTrN1dJrm/Gdtt5tg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      zod: 4.6.7
+    peerDependenciesMeta:
+      zod:
+        optional: true
 
   '@stibbons/chat-adapter-signal@0.1.0':
     resolution: {integrity: sha512-ImrNvKnhlCq4zUdso6Mg9BQRtHtN00o8fB6Wzx7vu7h7fMfmSeCpYUmkJR5hedeZ/aQi3mCNsTc0c+pe1kIWDA==}
@@ -5330,6 +5170,21 @@ packages:
   '@tailwindcss/postcss@4.3.3':
     resolution: {integrity: sha512-JTSZZGQi1AyKirbLN3azmjVzef92tcX7h+iSqPdaeStyFpGpDlKvvpxeOE8njhbUanbRwr3z8DyzhICWnMtQeg==}
 
+  '@tanstack/ai-event-client@1.2.0':
+    resolution: {integrity: sha512-TvGe2ph27AiDjqCbERQu7ots/Q1E747JO5oPigw/t3wG0H9BRGmobPQGVI7ti4hjx3dcHTzOKgBweeyzTxQqRg==}
+
+  '@tanstack/ai-utils@1.1.0':
+    resolution: {integrity: sha512-li47v/794azVLourgteS/+jjH/ZF+cIp/3RMVA1VybtKAFiMy3ZGxREU10OzfUghMzYLdfpK2l6ahvlWxNVHug==}
+
+  '@tanstack/ai@1.12.0':
+    resolution: {integrity: sha512-pJteqTml3a7NcYZqpL/AvH4t2AXg3o+j6gOKomZfoPG4UnQr/XslHflw8dEzZ1Z/LE3znF8tVLP3sqYYR34QqQ==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@opentelemetry/api': '>=1.9.0'
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
+
   '@tanstack/angular-virtual@6.1.8':
     resolution: {integrity: sha512-2RCvPv5xfU25fDzKnp7k6oKky+QP1woGLxJDpCQB01eWisw5S+tgzeNj9SIvVXxWt6G8a0589MP3oTRhA+EIMg==}
     peerDependencies:
@@ -5427,9 +5282,6 @@ packages:
 
   '@types/connect@3.4.38':
     resolution: {integrity: sha512-K6uROf1LD88uDQqJCktA4yzL1YYAK6NgfsI0v/mTgyPKWsX1CnJ0XPSDhViejru1GcRkLWb8RlzFYJRqGUbaug==}
-
-  '@types/cors@2.8.19':
-    resolution: {integrity: sha512-mFNylyeyqN93lfe/9CSxOGREz8cpzAhH+E93xJ4xWQf62V8sQ/24reV2nyzUWM6H6Xji+GGHpkbLe7pVoUEskg==}
 
   '@types/d3-array@3.2.2':
     resolution: {integrity: sha512-hOLWVbm7uRza0BYXpIIW5pxfrKe0W+D5lrFiAEYR+pb6w3N2SwSMaJbXdUfSEv+dT4MfHBLtn5js0LAWaO6otw==}
@@ -5981,38 +5833,6 @@ packages:
   '@webassemblyjs/wast-printer@1.14.1':
     resolution: {integrity: sha512-kPSSXE6De1XOR820C90RIo2ogvZG+c3KiHzqUoO/F34Y2shGzesfqv7o57xrxovZJH/MetF5UjroJ/R/3isoiw==}
 
-  '@whatwg-node/disposablestack@0.0.6':
-    resolution: {integrity: sha512-LOtTn+JgJvX8WfBVJtF08TGrdjuFzGJc4mkP8EdDI8ADbvO7kiexYep1o8dwnt0okb0jYclCDXF13xU7Ge4zSw==}
-    engines: {node: '>=18.0.0'}
-
-  '@whatwg-node/disposablestack@0.1.0':
-    resolution: {integrity: sha512-ok0A9+D+mdeb3w1GNCpVr+2gVVLRWKo9Ywm/whNsoWSNfNg3jNxS0/wUF6NSUYbfOtFGu2wZgJnLjasbaQEfvA==}
-    engines: {node: '>=22.15.0'}
-
-  '@whatwg-node/events@0.1.2':
-    resolution: {integrity: sha512-ApcWxkrs1WmEMS2CaLLFUEem/49erT3sxIVjpzU5f6zmVcnijtDSrhoK2zVobOIikZJdH63jdAXOrvjf6eOUNQ==}
-    engines: {node: '>=18.0.0'}
-
-  '@whatwg-node/fetch@0.10.13':
-    resolution: {integrity: sha512-b4PhJ+zYj4357zwk4TTuF2nEe0vVtOrwdsrNo5hL+u1ojXNhh1FgJ6pg1jzDlwlT4oBdzfSwaBwMCtFCsIWg8Q==}
-    engines: {node: '>=18.0.0'}
-
-  '@whatwg-node/node-fetch@0.8.6':
-    resolution: {integrity: sha512-BDMdYFcerLQkwA2RTldxOqRCs6ZQD1S7UgP3pUdGUkcbgTrP/V5ko77ZkCww9DHmC4lpoYuwigGfQYj285gMvA==}
-    engines: {node: '>=18.0.0'}
-
-  '@whatwg-node/promise-helpers@1.3.2':
-    resolution: {integrity: sha512-Nst5JdK47VIl9UcGwtv2Rcgyn5lWtZ0/mhRQ4G8NN2isxpq2TO30iqHzmwoJycjWuyUfg3GFXqP/gFHXeV57IA==}
-    engines: {node: '>=16.0.0'}
-
-  '@whatwg-node/promise-helpers@2.0.0':
-    resolution: {integrity: sha512-/i9CS0Z96o+cPwaYoAyVxAThDiUX1wV3tDmNWPJbn+vtdR+JftuCDg1NGCXBrzIYVDGkJ8uT6ctwmrBOUzOpKQ==}
-    engines: {node: '>=22.15.0'}
-
-  '@whatwg-node/server@0.11.0':
-    resolution: {integrity: sha512-VSdkwnJRr8Yv9UgB2aXB3VUPWwd6Oqnn0hycFwhg9pZgWxJXb7JmhsiXe9tmpMwjHFxli12PGcz9aI63YYloGQ==}
-    engines: {node: '>=18.0.0'}
-
   '@workflow/serde@4.1.0-beta.2':
     resolution: {integrity: sha512-8kkeoQKLDaKXefjV5dbhBj2aErfKp1Mc4pb6tj8144cF+Em5SPbyMbyLCHp+BVrFfFVCBluCtMx+jjvaFVZGww==}
 
@@ -6115,10 +5935,6 @@ packages:
   abbrev@5.0.0:
     resolution: {integrity: sha512-/XrFJgzQQQHpti1raDJC6m4ws6aNktmjBlhk8Fdlk7LwCEuDoieEJJY9OFHjfiFJFFRM2tK+Ky/IsfbbmlMu1w==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
-
-  abort-controller@3.0.0:
-    resolution: {integrity: sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg==}
-    engines: {node: '>=6.5'}
 
   accepts@1.3.8:
     resolution: {integrity: sha512-PYAthTa2m2VKxuvSD3DPC/Gy+U+sOA1LAuT8mkmRuvw+NACSaeXEQ+NHcVF7rONl6qcaxV3Uuemwawk+7+SJLw==}
@@ -6560,9 +6376,6 @@ packages:
   buffer@5.7.1:
     resolution: {integrity: sha512-EHcyIPBQ4BSGlvjB16k5KgAJ27CIsHY/2JBmCRReo48y9rQ3MaUzWX3KVlBa4U7MyX02HdVj0K7C3WaB3ju7FQ==}
 
-  buffer@6.0.3:
-    resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
-
   builder-util-runtime@9.7.0:
     resolution: {integrity: sha512-g/kR520giAFYkSXTzcmF3kqQq7wi8F6N6SzeDgZrqTBN+VHdmgWOyTdD1yD7AATDId/yXLvuP34CxW46/BwCdw==}
     engines: {node: '>=12.0.0'}
@@ -6787,10 +6600,6 @@ packages:
     resolution: {integrity: sha512-JQHZ2QMW6l3aH/j6xCqQThY/9OH4D/9ls34cgkUBiEeocRTU04tHfKPBsUK1PqZCUQM7GiA0IIXJSuXHI64Kbg==}
     engines: {node: '>=0.8'}
 
-  clsx@2.1.1:
-    resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
-    engines: {node: '>=6'}
-
   co@4.6.0:
     resolution: {integrity: sha512-QVb0dM5HvG+uaxitm8wONl7jltx8dqhfU33DcqtOZcLSVIKSDDLDi7+0LbAKiyI8hD9u42m2YxXSkMGWThaecQ==}
     engines: {iojs: '>= 1.0.0', node: '>= 0.12.0'}
@@ -6993,10 +6802,6 @@ packages:
 
   cross-dirname@0.1.0:
     resolution: {integrity: sha512-+R08/oI0nl3vfPcqftZRpytksBXDzOUveBq/NBVx0sUp1axwzPQrKinNx5yd5sxPu8j1wIy8AfnVQ+5eFdha6Q==}
-
-  cross-inspect@1.0.1:
-    resolution: {integrity: sha512-Pcw1JTvZLSJH83iiGWt6fRcT+BjZlCDRVwYLbUcHzv/CRpB7r0MlSrGbIyQvVSNyGnbt7G4AXuyCiDR3POvZ1A==}
-    engines: {node: '>=16.0.0'}
 
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
@@ -7268,9 +7073,6 @@ packages:
   data-urls@8.0.0:
     resolution: {integrity: sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ==}
     engines: {node: ^22.14.0 || >=24.0.0}
-
-  dateformat@4.6.3:
-    resolution: {integrity: sha512-2P0p0pFGzHS5EMnhdxQi7aJN+iMheud0UhG4dlE1DLAlvL8JHjJJTX/CSm4JXwV0Ka5nGk3zC5mcb5bUQUxxMA==}
 
   dayjs@1.11.23:
     resolution: {integrity: sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==}
@@ -7601,10 +7403,6 @@ packages:
       sqlite3:
         optional: true
 
-  dset@3.1.4:
-    resolution: {integrity: sha512-2QF/g9/zTaPDc3BjNcVTGoBbXBgYfMTTceLaYcFJ/W9kggFUkhxD/hMEeuLKbugyef9SqAx8cpgwlIP/jinUTA==}
-    engines: {node: '>=4'}
-
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
@@ -7899,10 +7697,6 @@ packages:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
 
-  event-target-shim@5.0.1:
-    resolution: {integrity: sha512-i/2XbnSz/uxRCU6+NdVJgKWDTM427+MqYbkQzD321DuCQJUqOuJKIA0IM2+W2xtYHdKOmZ4dR6fExsd4SXL+WQ==}
-    engines: {node: '>=6'}
-
   eventemitter3@4.0.7:
     resolution: {integrity: sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw==}
 
@@ -7959,9 +7753,6 @@ packages:
 
   extend@3.0.2:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
-
-  fast-copy@3.1.0:
-    resolution: {integrity: sha512-IuCOCDFM1F/s4LtG7Bjr3yUUwPHybyhqN74xk2cMYoP51vVeErMy8+6HGFchi/+45lW8uzhs6lBeEqks2GWt6A==}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -8021,6 +7812,9 @@ packages:
   fetch-blob@3.2.0:
     resolution: {integrity: sha512-7yAQpD2UMJzLi1Dqv7qFYnPbaPx7ZfFK6PiIxQ4PfkGPyNyl2Ugx+a/umUonmKqjhM4DnfbMvdX6otXq83soQQ==}
     engines: {node: ^12.20 || >= 14.13}
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   figures@3.2.0:
     resolution: {integrity: sha512-yaduQFRKLXYOGgEn6AZau90j3ggSOyiqXU0F9JZfeXYhNa+Jk4X+s45A2zg5jns87GAFa34BBm2kXw4XpNcbdg==}
@@ -8290,27 +8084,6 @@ packages:
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
-  graphql-query-complexity@0.12.0:
-    resolution: {integrity: sha512-fWEyuSL6g/+nSiIRgIipfI6UXTI7bAxrpPlCY1c0+V3pAEUo1ybaKmSBgNr1ed2r+agm1plJww8Loig9y6s2dw==}
-    peerDependencies:
-      graphql: ^14.6.0 || ^15.0.0 || ^16.0.0
-
-  graphql-scalars@1.26.0:
-    resolution: {integrity: sha512-o7BnU5yxAFUWTMKpC5yshB12DjzzoxLgEBO9OpOAcxodWrL3sPldD/fqVQoIfcqPH8OclyQilLtg3/7ZRqQUVQ==}
-    engines: {node: '>=10'}
-    peerDependencies:
-      graphql: ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
-
-  graphql-yoga@5.24.6:
-    resolution: {integrity: sha512-IpRSnLfxbv1oiNTghzYjb0QPCn4p1y+8uoXJ0MkC5aNJAko2PSba89ByJXHIxoQAILZ3PKZaVcaEtlDJw4YQxw==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      graphql: ^15.2.0 || ^16.0.0 || ^17.0.0
-
-  graphql@16.14.2:
-    resolution: {integrity: sha512-Chq1s4CY7jmh8gO2qvLIJyfCDIN+EHLFW/9iShnp1z8FjBQMoodWP1kDC36VAMXXIvAjj4ARa7ntfAV2BrjsbA==}
-    engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
-
   hachure-fill@0.5.2:
     resolution: {integrity: sha512-3GKBOn+m2LX9iq+JC1064cSFprJY4jL1jCXTcpnfER5HYE2l/4EfWSGzkPa/ZDBmYI0ZOEj5VHV/eKnPGkHuOg==}
 
@@ -8346,9 +8119,6 @@ packages:
   he@1.2.0:
     resolution: {integrity: sha512-F/1DnUGPopORZi0ni+CvrCgHQ5FyEAHRLSApuYWMmrbSwoN2Mn/7k+Gl38gJnR7yyDZk6WLXwiGod1JOWNDKGw==}
     hasBin: true
-
-  help-me@5.0.0:
-    resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
   highlight.js@10.7.3:
     resolution: {integrity: sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==}
@@ -8856,21 +8626,11 @@ packages:
     resolution: {integrity: sha512-2mD929bUVKUhOLQQEVhlf6EZ0Mlo0DeRb5MO7cViR9AXLtBauuccEtB1py9Ocxpo/P7ucnh442iY/iOwrh3IQw==}
     engines: {node: '>= 20'}
 
-  jose@5.10.0:
-    resolution: {integrity: sha512-s+3Al/p9g32Iq+oqXxkW//7jk2Vig6FF1CFqzVXoTUXt2qz89YWbL+OwS17NFYEvxC35n0FKeGO2LGYSxeM2Gg==}
-
   jose@6.2.12:
     resolution: {integrity: sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw==}
 
   jose@6.2.19:
     resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
-
-  joycon@3.1.1:
-    resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
-    engines: {node: '>=10'}
-
-  js-tiktoken@1.0.21:
-    resolution: {integrity: sha512-biOj/6M5qdgx5TKjDnFT1ymSpM5tbd3ylwDtrQvFQSu0Z7bBYko2dF+W/aUkXUPuk6IVpRxk/3Q2sHOzGlS36g==}
 
   js-tokens@10.0.0:
     resolution: {integrity: sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q==}
@@ -9022,32 +8782,6 @@ packages:
 
   koffi@3.3.7:
     resolution: {integrity: sha512-Vrq4UwAE19HPLMou8m7HGCELiTE3l9D+r1nA7XwVHUTNaRdymPM+kzkkD2VGxlyjI2qZTb9tMDaFn7kfZ72v3Q==}
-
-  langchain@1.5.18:
-    resolution: {integrity: sha512-JSOQrWvMZ4d7AZH9HXB311cVhGa1nbDVkV5bvIa4WWdxwlHTm0Wi15aGEnutJcs0vW2wTEUk4mAS2ukNHKbIBA==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      '@langchain/core': ^1.2.18
-
-  langsmith@0.11.0:
-    resolution: {integrity: sha512-NMyaEhfHKAVPdXR8jqP1in4BAr2RhJTmBsH+ZzhvBDTxWUsuaprnJxkRe/3NY5d2+wCaPtzbDK2Myhh6vg2q7w==}
-    peerDependencies:
-      '@opentelemetry/api': '*'
-      '@opentelemetry/exporter-trace-otlp-proto': '*'
-      '@opentelemetry/sdk-trace-base': '*'
-      openai: '*'
-      ws: '>=7'
-    peerDependenciesMeta:
-      '@opentelemetry/api':
-        optional: true
-      '@opentelemetry/exporter-trace-otlp-proto':
-        optional: true
-      '@opentelemetry/sdk-trace-base':
-        optional: true
-      openai:
-        optional: true
-      ws:
-        optional: true
 
   launch-editor@2.14.2:
     resolution: {integrity: sha512-NHJEb30MGBCkmZXLZwz25t37QR4aY03ZzPYUJXOJaOa92uWwExI9SBQUuIznBYc1xkD7cJNGX7oc3Nl3sq2kQQ==}
@@ -9336,10 +9070,6 @@ packages:
   lodash.escaperegexp@4.1.2:
     resolution: {integrity: sha512-TM9YBvyC84ZxE3rgfefxUWiQKLilstD6k7PTGt6wfbtXF8ixIJLOL3VYyV/z+ZiPLsVxAsKAFVwWlWeb2Y8Yyw==}
 
-  lodash.get@4.4.2:
-    resolution: {integrity: sha512-z+Uw/vLuy6gQe8cfaFWD7p0wVv8fJl3mbzXh33RS+0oW2wvUqiRXiQ69gLWSLpgB5/6sU+r6BlQR0MBILadqTQ==}
-    deprecated: This package is deprecated. Use the optional chaining (?.) operator instead.
-
   lodash.includes@4.3.0:
     resolution: {integrity: sha512-W3Bx6mdkRTGtlJISOvVD/lbqjTlPPUDTMnlXZFnVwi9NKJ6tiAk6LVdlhZMm17VZisqhKcgzpO5Wz91PCt5b0w==}
 
@@ -9417,9 +9147,6 @@ packages:
     resolution: {integrity: sha512-Jo6dJ04CmSjuznwJSS3pUeWmd/H0ffTlkXXgwZi+eq1UCmqQwCh+eLsYOYCwY991i2Fah4h1BEMCx4qThGbsiA==}
     engines: {node: '>=10'}
 
-  lucide@0.525.0:
-    resolution: {integrity: sha512-sfehWlaE/7NVkcEQ4T9JD3eID8RNMIGJBBUq9wF3UFiJIrcMKRbU3g1KGfDk4svcW7yw8BtDLXaXo02scDtUYQ==}
-
   magic-string@0.30.17:
     resolution: {integrity: sha512-sNPKHvyjVf7gyjwS4xGTaW/mCnF8wnjtifKBEhxfZ7E/S8tQ0rssrwGNn6q8JH/ohItJfSQp9mBtQYuTlH5QnA==}
 
@@ -9448,11 +9175,6 @@ packages:
     engines: {node: '>=18'}
     peerDependencies:
       marked: '>=15.0.0'
-
-  marked@12.0.2:
-    resolution: {integrity: sha512-qXUm7e/YKFoqFPYPa3Ukg9xlI5cyAtGmyEIzMfW//m6kXwCy2Ps9DYf5ioijFKQ8qyuscrHoY04iJGctu2Kg0Q==}
-    engines: {node: '>= 18'}
-    hasBin: true
 
   marked@16.4.2:
     resolution: {integrity: sha512-TI3V8YYWvkVf3KJe1dRkpnjs68JUPyEa5vjKrp1XEEJUAOaQc+Qj+L1qWbPd0SJuAdQkFU0h73sXXqwDYxsiDA==}
@@ -9829,10 +9551,6 @@ packages:
     resolution: {integrity: sha512-uR/mHK6eyfl8h3jVCobF5b38Mfg1IDJMiBxIVbmm5F+G1OXEFcUpQHveO84tJBAqvY93GCRY2R4kDyx7s06Rug==}
     engines: {node: '>=18'}
 
-  mustache@4.2.0:
-    resolution: {integrity: sha512-71ippSywq5Yb7/tVYyGbkBggbU8H3u5Rz56fH60jGFgr8uHwxs+aSKeqmluIVzM0m0kB7xQjKS6qPfd0b2ZoqQ==}
-    hasBin: true
-
   mute-stream@3.0.0:
     resolution: {integrity: sha512-dkEJPVvun4FryqBmZ5KhDo0K9iDXAwn08tMLDinNdRBNPcYEDiWYysLcc6k3mjTMlbP9KyylvRpd4wFtwrT9rw==}
     engines: {node: ^20.17.0 || >=22.9.0}
@@ -9917,15 +9635,6 @@ packages:
     resolution: {integrity: sha512-/jKZoMpw0F8GRwl4/eLROPA3cfcXtLApP0QzLmUT/HuPCZWyB7IY9ZrMeKw2O/nFIqPQB3PVM9aYm0F312AXDQ==}
     engines: {node: '>=10.5.0'}
     deprecated: Use your platform's native DOMException instead
-
-  node-fetch@2.7.0:
-    resolution: {integrity: sha512-c4FRfUm/dbcWZ7U+1Wq0AwCyFL+3nt2bEw05wfxSz+DWpWsitgmSgYmy2dQdWyKC1694ELPqMs/YzUSNozLt8A==}
-    engines: {node: 4.x || >=6.0.0}
-    peerDependencies:
-      encoding: ^0.1.0
-    peerDependenciesMeta:
-      encoding:
-        optional: true
 
   node-fetch@3.3.2:
     resolution: {integrity: sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==}
@@ -10184,10 +9893,6 @@ packages:
     resolution: {integrity: sha512-hEt02O4hUct5wtwg4H4KcWgDdm+l1bOaEy/hWzd8xtXB9BqxTWBBhb+2ImAtH4Cv4rPjV76xN3Zumqk3k3AhhQ==}
     engines: {node: '>=16.17'}
 
-  p-retry@7.1.1:
-    resolution: {integrity: sha512-J5ApzjyRkkf601HpEeykoiCvzHQjWxPAHhyjFcEUP2SWq0+35NKh8TLhpLw+Dkq5TZBFvUM6UigdE9hIVYTl5w==}
-    engines: {node: '>=20'}
-
   p-retry@8.0.1:
     resolution: {integrity: sha512-NAigyu8hfvJe7MsS18mnc4is0MZtau3QMdBklaJKK23oBQb6occO3UPM3vHmTckW8KhfyjMZaUOqdTFEYliHgg==}
     engines: {node: '>=22'}
@@ -10319,19 +10024,8 @@ packages:
   pino-abstract-transport@2.0.0:
     resolution: {integrity: sha512-F63x5tizV6WCh4R6RHyi2Ml+M70DNRXt/+HANowMflpgGFMAym/VKm6G7ZOQRjqN7XbGxK1Lg9t6ZrtzOaivMw==}
 
-  pino-abstract-transport@3.0.0:
-    resolution: {integrity: sha512-wlfUczU+n7Hy/Ha5j9a/gZNy7We5+cXp8YL+X+PG8S0KXxw7n/JXA3c46Y0zQznIJ83URJiwy7Lh56WLokNuxg==}
-
-  pino-pretty@11.3.0:
-    resolution: {integrity: sha512-oXwn7ICywaZPHmu3epHGU2oJX4nPmKvHvB/bwrJHlGcbEWaVcotkpyVHMKLKmiVryWYByNp0jpgAcXpFJDXJzA==}
-    hasBin: true
-
   pino-std-serializers@7.1.0:
     resolution: {integrity: sha512-BndPH67/JxGExRgiX1dX0w1FvZck5Wa4aal9198SrRhZjH3GxKQUKIBnYJTdj2HDN3UQAS06HlfcSbQj2OHmaw==}
-
-  pino@10.4.0:
-    resolution: {integrity: sha512-bk1ZMTwG/Vymx+zPoa28MhNzucFvXJWp3csrSuxuHPSMeUettaCoQ5Jvg07mtC4JGNpcfTwz41oVCnNgBK9+vA==}
-    hasBin: true
 
   pino@9.14.0:
     resolution: {integrity: sha512-8OEwKp5juEvb/MjpIc4hjqfgCNysrS94RIOMXYvpYCdm/jglrKEiAYmiumbmGhCvs+IcInsphYDFwqrjr7398w==}
@@ -10676,10 +10370,6 @@ packages:
   process-warning@5.1.1:
     resolution: {integrity: sha512-oCkNVj4OKnKEcocVBcDfiIugN1/cE6rgfT3nCtzeqZPA8+rIxMaQ0xXzIkGP8Gj2qUaP1UR7uhJ1VD8lUCpzCg==}
 
-  process@0.11.10:
-    resolution: {integrity: sha512-cdGef/drWFoydD1JsMzuFf8100nZl+GT+yacc2bEced5f9Rjk4z+WtFUTBu9PhOi9j/jfmBPu0mMEY4wIdAF8A==}
-    engines: {node: '>= 0.6.0'}
-
   progress@2.0.3:
     resolution: {integrity: sha512-7PiHtLll5LdnKIMw100I+8xJXR5gW2QwWYkT6iJva0bXitZKa/XMrSbdmg3r2Xnaidz9Qumd0VPaMrZlF9V9sA==}
     engines: {node: '>=0.4.0'}
@@ -10798,10 +10488,6 @@ packages:
     resolution: {integrity: sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==}
     engines: {node: '>= 6'}
 
-  readable-stream@4.8.0:
-    resolution: {integrity: sha512-2jhTTU3Eilp/2DMT71gbcoqC35eQHasMJH0RHkYxwlxIv3+FR6Y5xAFZIwEGLxKkjZYEFlsiMNIdwUqjK2lLHQ==}
-    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
-
   readdirp@3.6.0:
     resolution: {integrity: sha512-hOS089on8RduqdbhvQ5Z37A0ESjsqz6qnRcffsMU3495FuTdqSm+7bhJ29JvIOsBDEEnan5DPu9t3To9VRlMzA==}
     engines: {node: '>=8.10.0'}
@@ -10818,17 +10504,9 @@ packages:
     resolution: {integrity: sha512-57frrGM/OCTLqLOAh0mhVA9VBMHd+9U7Zb2THMGdBUoZVOtGbJzjxsYGDJ3A9AYYCP4hn6y1TVbaOfzWtm5GFg==}
     engines: {node: '>= 12.13.0'}
 
-  real-require@1.0.0:
-    resolution: {integrity: sha512-P4nbQYQfePJxRSmY+v/KINxVucm4NF3p3s7pJveMTtom52FR4YGltUQLB8idDXwDDWW+eYrWDFbuzUnjoWHF7g==}
-
   rechoir@0.8.0:
     resolution: {integrity: sha512-/vxpCXddiX8NGfGO/mTafwjq4aFa/71pvamip0++IQk3zG8cbCj0fifNPrjjF1XMXUne91jL9OoxmdykoEtifQ==}
     engines: {node: '>= 10.13.0'}
-
-  redos-detector@6.1.4:
-    resolution: {integrity: sha512-lPlka1rEH6kK42gtgokvvxMmpAvyc28DcRjQbGxeP5RJsJWgAduBOdGedVCDPdSyCr4ay/JDxq3nGYsJZyt8tA==}
-    engines: {node: '>=16.0.0'}
-    hasBin: true
 
   reflect-metadata@0.2.2:
     resolution: {integrity: sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==}
@@ -10849,10 +10527,6 @@ packages:
 
   regjsgen@0.8.0:
     resolution: {integrity: sha512-RvwtGe3d7LvWiDQXeQw8p5asZUmfU1G/l6WbUXeHta7Y2PEIvBTwH6E2EfmYUK8pxcxEdEmaomqyp0vZZ7C+3Q==}
-
-  regjsparser@0.13.0:
-    resolution: {integrity: sha512-NZQZdC5wOE/H3UT28fVGL+ikOZcEzfMGk/c3iN9UGxzWHMa1op7274oyiUVrAG4B2EuFhus8SvkaYnhvW92p9Q==}
-    hasBin: true
 
   regjsparser@0.13.4:
     resolution: {integrity: sha512-EWV80YgFaVgFrjGCAsV7oybp4GOxbls5RzBg8OB0nKEVXsBJR1JlV8Di1JhCROg3MzTfe1RI8yitIm1eOs68iA==}
@@ -11332,9 +11006,6 @@ packages:
   secure-compare@3.0.1:
     resolution: {integrity: sha512-AckIIV90rPDcBcglUwXPF3kg0P0qmPsPXAj6BBEENQE1p5yA1xfmDJzfi1Tappj37Pv2mVbKpL3Z1T+Nn7k1Qw==}
 
-  secure-json-parse@2.7.0:
-    resolution: {integrity: sha512-6aU+Rwsezw7VR8/nyvKTx8QpWH9FrcYiXXlqC4z5d5XQBDRqtbfsRjnwGyqbi3gddNtWHuEk9OANUotL26qKUw==}
-
   select-hose@2.0.0:
     resolution: {integrity: sha512-mEugaLK+YfkijB4fx0e6kImuJdCIt2LxCRcbEYPqRGCs4F2ogyfZU5IAZRdjCP8JPq2AtdNoC/Dux63d9Kiryg==}
 
@@ -11683,9 +11354,6 @@ packages:
     resolution: {integrity: sha512-eNRKgb3z66Yp3D2CixVujOUvXLFUTij/zVnV8KRyvFdQwpz7I5DS8UfRkTeLzb64u+dkzDSdelE24izu+zSSUg==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  tailwind-merge@2.6.1:
-    resolution: {integrity: sha512-Oo6tHdpZsGpkKG88HJ8RR1rg/RdnEkQEfMoEk2x1XRI3F1AxeU+ijRXpiVUF4UbLfcxxRGw6TbUINKYdWVsQTQ==}
-
   tailwindcss@4.3.3:
     resolution: {integrity: sha512-gOhV3P7ufE62QDGg1zVaTgCR+EtPv92k2nIhVcVKcLmxT1sUBsQGhnZj175j+MqRt4zLF7ic+sCYjfhxMxj7YQ==}
 
@@ -11772,10 +11440,6 @@ packages:
   thread-stream@3.2.0:
     resolution: {integrity: sha512-zLBvqpwr4Esa0kRjcrzGU6zL25lePWaCLMx0RQFrmteozIfeNdaMLpG5U7PeHzvlFkAWaRKA9/KVW4F60iB+qw==}
 
-  thread-stream@4.2.0:
-    resolution: {integrity: sha512-e2zZ96wSChazBsbENf/Pcm/4swHt2cEKQ92rhUjkL9GCKiTDJIaTBenjE/m9DXi0QBmTMDkFDdOomUy20A1tDQ==}
-    engines: {node: '>=20'}
-
   through2@4.0.2:
     resolution: {integrity: sha512-iOqSav00cVxEEICeD7TjLB1sueEL+81Wpzp2bY17uZjZN0pWZPuo4suZ/61VujxmqSGFfgOcNuTZ85QJwNZQpw==}
 
@@ -11829,9 +11493,6 @@ packages:
   tough-cookie@6.0.2:
     resolution: {integrity: sha512-exgYmnmL/sJpR3upZfXG5PoatXQii55xAiXGXzY+sROLZ/Y+SLcp9PgJNI9Vz37HpQ74WvDcLT8eqm+kV3FzrA==}
     engines: {node: '>=16'}
-
-  tr46@0.0.3:
-    resolution: {integrity: sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==}
 
   tr46@7.0.0:
     resolution: {integrity: sha512-BcDSDW+SIGWVOns1Zm6Yg91q9AEj7eaID0QDY9oIqJD1A8dscNwMcl9Sms2DeuWCNov1X0/oXanHGYQBSLwZsg==}
@@ -11920,17 +11581,6 @@ packages:
     resolution: {integrity: sha512-t0rzBq87m3fVcduHDUFhKmyyX+9eo6WQjZvf51Ea/M0Q7+T374Jp1aUiyUl0GKxp8M/OETVHSDvmkyPgvX+X2w==}
     engines: {node: '>=10'}
 
-  type-graphql@2.0.0-rc.1:
-    resolution: {integrity: sha512-HCu4j3jR0tZvAAoO7DMBT3MRmah0DFRe5APymm9lXUghXA0sbhiMf6SLRafRYfk0R0KiUQYRduuGP3ap1RnF1Q==}
-    engines: {node: '>= 18.12.0'}
-    peerDependencies:
-      class-validator: '>=0.14.0'
-      graphql: ^16.8.1
-      graphql-scalars: ^1.22.4
-    peerDependenciesMeta:
-      class-validator:
-        optional: true
-
   type-is@1.6.18:
     resolution: {integrity: sha512-TkRKr9sUTxEH8MdfuCSP7VizJyzRNMjj2J2do2Jr3Kym598JVdEksuzPQCnlFPW4ky9Q+iA+ma9BGm06XQBy8g==}
     engines: {node: '>= 0.6'}
@@ -11967,10 +11617,6 @@ packages:
 
   undici-types@7.24.6:
     resolution: {integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==}
-
-  undici@5.29.0:
-    resolution: {integrity: sha512-raqeBD6NQK4SkWhQzeYKd1KmIG6dllBOTt55Rmkt4HtI9mwdWtJljnrXjAFUBLTSN67HWrOIZ3EPF4kjUw80Bg==}
-    engines: {node: '>=14.0'}
 
   undici@6.29.1:
     resolution: {integrity: sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==}
@@ -12068,9 +11714,6 @@ packages:
   url-join@4.0.1:
     resolution: {integrity: sha512-jk1+QP6ZJqyOiuEI9AEWQfju/nB2Pw466kbA0LEZljHwKeMgd9WrAEgEGxjPDD2+TNbbb37rTyhEfrCXfuKXnA==}
 
-  urlpattern-polyfill@10.1.0:
-    resolution: {integrity: sha512-IGjKp/o0NL3Bso1PymYURCJxMPNAf/ILOpendP9f5B6e1rTJgdgiOvgfoT8VxCAdY+Wisb9uhGaJJf3yZ2V9nw==}
-
   utf8-byte-length@1.0.5:
     resolution: {integrity: sha512-Xn0w3MtiQ6zoz2vFyUVruaCL53O/DwUvkEeOvj+uulMm0BkUGYWmBYVyElqZaSLhY6ZD0ulfU3aBra2aVT4xfA==}
 
@@ -12093,9 +11736,6 @@ packages:
   v8-to-istanbul@9.3.0:
     resolution: {integrity: sha512-kiGUalWN+rgBJ/1OHZsBtU4rXZOfj/7rKQxULKlIzwzQSvMJUUNgPwJEEh7gU6xEVxC0ahoOBvN2YI8GH6FNgA==}
     engines: {node: '>=10.12.0'}
-
-  validate-color@2.2.4:
-    resolution: {integrity: sha512-Znolz+b6CwW6eBXYld7MFM3O7funcdyRfjKC/X9hqYV/0VcC5LB/L45mff7m3dIn9wdGdNOAQ/fybNuD5P/HDw==}
 
   validate-npm-package-name@8.0.0:
     resolution: {integrity: sha512-SCv6OOV6Xj2/3cXy3dGmADluJTNcL3o7hZAglNPTe+WYuEuvxgJzxPrSDLZhF+CwyQOubqgecjMmTJGMVLWjYQ==}
@@ -12282,9 +11922,6 @@ packages:
   webcrypto-core@1.9.2:
     resolution: {integrity: sha512-gsXecm82UQNlTBURJGuqOWy1Ww08S3kZUcr3aOJS02Pk0xLtkfeUAVC0u0xhgdonFme80edSJUIJyuvL/7250Q==}
 
-  webidl-conversions@3.0.1:
-    resolution: {integrity: sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==}
-
   webidl-conversions@8.0.1:
     resolution: {integrity: sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==}
     engines: {node: '>=20'}
@@ -12421,9 +12058,6 @@ packages:
   whatwg-url@17.3.0:
     resolution: {integrity: sha512-KwOAJrpf+GTgBvcBQJcP38sMF0DsQKdwtG+TxM2pW44P6E5k0hDbWrDmyuJDIF0Uef0aQq0ZoJs+5oI+k8ddhg==}
     engines: {node: ^22.14.0 || >=24.0.0}
-
-  whatwg-url@5.0.0:
-    resolution: {integrity: sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==}
 
   which-module@2.0.1:
     resolution: {integrity: sha512-iBdZ57RDvnOR9AGBhML2vFZf7h8vmBjhoaZqODJBFWHVtKkDmKuHai3cx5PgVMrX5YDNp27AofYbAwctSS+vhQ==}
@@ -12666,32 +12300,20 @@ snapshots:
       '@bufbuild/protobuf': 2.16.0
       express: 5.2.1(supports-color@10.2.2)
 
-  '@a2ui/web_core@0.15.0(patch_hash=a7529c162ea914c53c75cef56b53ee88a093f91364953c6e75db8ddcef5d2339)':
-    dependencies:
-      '@lit/context': 1.1.6
-      '@preact/signals-core': 1.14.4
-      lit: 3.3.3
-      redos-detector: 6.1.4
-      validate-color: 2.2.4
-      zod: 4.6.7
-      zod-to-json-schema: 3.25.2(patch_hash=cd2ce6230b359650273558f02a8d8421fa374506bca463b3c3056a5010264a25)(zod@4.6.7)
-
-  '@ag-ui/a2ui-middleware@0.0.16(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(rxjs@7.8.1)':
+  '@ag-ui/a2ui-middleware@0.0.16(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(rxjs@7.8.1)':
     dependencies:
       '@ag-ui/a2ui-toolkit': 0.0.5
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
       clarinet: 0.12.6
       rxjs: 7.8.1
 
-  '@ag-ui/a2ui-toolkit@0.0.4': {}
-
   '@ag-ui/a2ui-toolkit@0.0.5': {}
 
-  '@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)':
+  '@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)':
     dependencies:
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
-      '@ag-ui/encoder': 1.0.4(zod@4.6.7)
-      '@ag-ui/proto': 1.0.4(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@ag-ui/encoder': 1.0.5(zod@4.6.7)
+      '@ag-ui/proto': 1.0.5(zod@4.6.7)
       '@types/uuid': 10.0.0
       compare-versions: 6.1.1
       fast-json-patch: 3.1.1
@@ -12700,38 +12322,19 @@ snapshots:
       uuid: 11.1.1
       zod: 4.6.7
 
-  '@ag-ui/core@1.0.4(zod@4.6.7)':
+  '@ag-ui/core@1.0.5(zod@4.6.7)':
     optionalDependencies:
       zod: 4.6.7
 
-  '@ag-ui/encoder@1.0.4(zod@4.6.7)':
+  '@ag-ui/encoder@1.0.5(zod@4.6.7)':
     dependencies:
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
-      '@ag-ui/proto': 1.0.4(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@ag-ui/proto': 1.0.5(zod@4.6.7)
       zod: 4.6.7
 
-  '@ag-ui/langgraph@0.0.44(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(@ag-ui/core@1.0.4(zod@4.6.7))(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)':
+  '@ag-ui/mcp-apps-middleware@0.1.1(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@cfworker/json-schema@4.1.1)(rxjs@7.8.1)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
-      '@ag-ui/a2ui-toolkit': 0.0.4
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
-      '@langchain/core': 1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-      '@langchain/langgraph-sdk': 1.12.4(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))
-      langchain: 1.5.18(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-      partial-json: 0.1.7
-      rxjs: 7.8.1
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-      - '@opentelemetry/exporter-trace-otlp-proto'
-      - '@opentelemetry/sdk-trace-base'
-      - openai
-      - react
-      - react-dom
-      - ws
-
-  '@ag-ui/mcp-apps-middleware@0.1.1(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(@cfworker/json-schema@4.1.1)(rxjs@7.8.1)(supports-color@10.2.2)(zod@4.6.7)':
-    dependencies:
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)
       rxjs: 7.8.1
     transitivePeerDependencies:
@@ -12739,9 +12342,9 @@ snapshots:
       - supports-color
       - zod
 
-  '@ag-ui/mcp-middleware@0.0.2(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(@cfworker/json-schema@4.1.1)(rxjs@7.8.1)(supports-color@10.2.2)(zod@4.6.7)':
+  '@ag-ui/mcp-middleware@0.0.2(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@cfworker/json-schema@4.1.1)(rxjs@7.8.1)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)
       rxjs: 7.8.1
     transitivePeerDependencies:
@@ -12749,23 +12352,11 @@ snapshots:
       - supports-color
       - zod
 
-  '@ag-ui/proto@1.0.4(zod@4.6.7)':
+  '@ag-ui/proto@1.0.5(zod@4.6.7)':
     dependencies:
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
       '@bufbuild/protobuf': 2.16.0
       '@protobuf-ts/protoc': 2.11.1
-      zod: 4.6.7
-
-  '@ai-sdk/anthropic@2.0.109(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 2.0.5
-      '@ai-sdk/provider-utils': 3.0.41(zod@4.6.7)
-      zod: 4.6.7
-
-  '@ai-sdk/anthropic@3.0.132(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.19
-      '@ai-sdk/provider-utils': 4.0.60(zod@4.6.7)
       zod: 4.6.7
 
   '@ai-sdk/gateway@3.0.216(zod@4.6.7)':
@@ -12774,58 +12365,7 @@ snapshots:
       '@ai-sdk/provider-utils': 4.0.60(zod@4.6.7)
       '@vercel/oidc': 3.2.0
       zod: 4.6.7
-
-  '@ai-sdk/google-vertex@3.0.182(supports-color@10.2.2)(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/anthropic': 2.0.109(zod@4.6.7)
-      '@ai-sdk/google': 2.0.103(zod@4.6.7)
-      '@ai-sdk/openai-compatible': 1.0.58(zod@4.6.7)
-      '@ai-sdk/provider': 2.0.5
-      '@ai-sdk/provider-utils': 3.0.41(zod@4.6.7)
-      google-auth-library: 10.9.1(supports-color@10.2.2)
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - supports-color
-
-  '@ai-sdk/google@2.0.103(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 2.0.5
-      '@ai-sdk/provider-utils': 3.0.41(zod@4.6.7)
-      zod: 4.6.7
-
-  '@ai-sdk/google@3.0.134(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.19
-      '@ai-sdk/provider-utils': 4.0.60(zod@4.6.7)
-      zod: 4.6.7
-
-  '@ai-sdk/mcp@1.0.96(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.19
-      '@ai-sdk/provider-utils': 4.0.60(zod@4.6.7)
-      cross-spawn: 7.0.6
-      pkce-challenge: 5.0.1
-      zod: 4.6.7
-
-  '@ai-sdk/openai-compatible@1.0.58(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 2.0.5
-      '@ai-sdk/provider-utils': 3.0.41(zod@4.6.7)
-      zod: 4.6.7
-
-  '@ai-sdk/openai@3.0.129(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.19
-      '@ai-sdk/provider-utils': 4.0.60(zod@4.6.7)
-      zod: 4.6.7
-
-  '@ai-sdk/provider-utils@3.0.41(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 2.0.5
-      '@standard-schema/spec': 1.1.0
-      eventsource-parser: 3.1.1
-      undici: 5.29.0
-      zod: 4.6.7
+    optional: true
 
   '@ai-sdk/provider-utils@4.0.60(zod@4.6.7)':
     dependencies:
@@ -12834,10 +12374,7 @@ snapshots:
       eventsource-parser: 3.1.1
       undici: 6.29.1
       zod: 4.6.7
-
-  '@ai-sdk/provider@2.0.5':
-    dependencies:
-      json-schema: 0.4.0
+    optional: true
 
   '@ai-sdk/provider@3.0.19':
     dependencies:
@@ -15051,66 +14588,53 @@ snapshots:
 
   '@colordx/core@5.8.0': {}
 
-  '@copilotkit/angular@0.6.0(patch_hash=226f72acf646d5c0e341b2f4998fd9b43f4a781c0ee4922df3b40e2c00cb2fbe)(9a21d114eb24efcd0b5db08e3ef0a1a5)':
+  '@copilotkit/angular@2.0.0-rc.75(patch_hash=23376e1b76a044642efe648426dc5be771a65b8b61f1bc2201c738ddb27a5e42)(370833be9ffdb82ce585e0844b895169)':
     dependencies:
-      '@a2ui/web_core': 0.15.0(patch_hash=a7529c162ea914c53c75cef56b53ee88a093f91364953c6e75db8ddcef5d2339)
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
       '@angular/cdk': 22.2.3(@angular/common@22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1))(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(@angular/forms@22.2.3(@angular/common@22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1))(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(@angular/platform-browser@22.2.3(@angular/common@22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1))(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3)))(rxjs@7.8.1))(@angular/platform-browser@22.2.3(@angular/common@22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1))(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3)))(rxjs@7.8.1)
       '@angular/common': 22.2.3(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))(rxjs@7.8.1)
       '@angular/core': 22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3)
-      '@copilotkit/core': 1.88.0(patch_hash=0671957073ce81f313b5f6474b904d1d74b3efbd4d649fc83dc856cd109d6de4)(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/mcp-apps-renderer': 1.79.1(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(@ag-ui/core@1.0.4(zod@4.6.7))(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/web-components': 1.79.1(lit@3.3.3)
-      '@copilotkit/web-inspector': 1.79.1(@ag-ui/core@1.0.4(zod@4.6.7))(zod@4.6.7)
-      '@jetbrains/websandbox': 1.4.3
-      clsx: 2.1.1
-      dompurify: 3.4.17
-      highlight.js: 11.12.0
+      '@copilotkit/core': 2.0.0-rc.75(patch_hash=84d591f04d8fa755b30e395423cc0e18fb87453e878a2d91deff0752a534a516)
+      '@copilotkit/markdown': 2.0.0-rc.75
+      '@copilotkit/mcp-apps-renderer': 2.0.0-rc.75(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@ag-ui/core@1.0.5(zod@4.6.7))(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)
+      '@copilotkit/shared': 2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))
+      '@copilotkit/web-components': 2.0.0-rc.75
+      '@copilotkit/web-inspector': 2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))(zod@4.6.7)
       katex: 0.16.47
-      marked: 12.0.2
       rxjs: 7.8.1
-      tailwind-merge: 2.6.1
-      tslib: 2.8.1
       zod: 4.6.7
-      zod-to-json-schema: 3.25.2(patch_hash=cd2ce6230b359650273558f02a8d8421fa374506bca463b3c3056a5010264a25)(zod@4.6.7)
     transitivePeerDependencies:
       - '@cfworker/json-schema'
-      - encoding
-      - lit
       - react
       - react-dom
+      - react-native
       - supports-color
+      - vue
 
-  '@copilotkit/channels-core@0.12.0(zod@4.6.7)':
+  '@copilotkit/channels-core@0.14.0-rc.6(zod@4.6.7)':
     dependencies:
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
-      '@copilotkit/channels-ui': 0.12.0(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/core': 1.88.0(patch_hash=0671957073ce81f313b5f6474b904d1d74b3efbd4d649fc83dc856cd109d6de4)(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
-      zod-to-json-schema: 3.25.2(patch_hash=cd2ce6230b359650273558f02a8d8421fa374506bca463b3c3056a5010264a25)(zod@4.6.7)
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@copilotkit/channels-ui': 0.14.0-rc.6
+      '@copilotkit/shared': 2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))
     transitivePeerDependencies:
-      - encoding
       - zod
 
-  '@copilotkit/channels-intelligence@0.12.0(@ag-ui/core@1.0.4(zod@4.6.7))(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)':
+  '@copilotkit/channels-intelligence@0.14.0-rc.6(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@copilotkit/channels-core': 0.12.0(zod@4.6.7)
-      '@copilotkit/channels-slack': 0.12.0(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)
-      '@copilotkit/channels-teams': 0.12.0(express@5.2.1(supports-color@10.2.2))(zod@4.6.7)
-      '@copilotkit/channels-ui': 0.12.0(@ag-ui/core@1.0.4(zod@4.6.7))
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@copilotkit/channels-core': 0.14.0-rc.6(zod@4.6.7)
+      '@copilotkit/channels-slack': 0.14.0-rc.6(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)
+      '@copilotkit/channels-teams': 0.14.0-rc.6(express@5.2.1(supports-color@10.2.2))(zod@4.6.7)
+      '@copilotkit/channels-ui': 0.14.0-rc.6
       phoenix: 1.8.15
     transitivePeerDependencies:
-      - '@ag-ui/core'
       - '@microsoft/agents-activity'
       - '@microsoft/agents-hosting'
       - '@types/express'
       - bufferutil
       - debug
-      - encoding
       - express
       - react
       - supports-color
@@ -15118,14 +14642,12 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@copilotkit/channels-slack@0.12.0(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)':
+  '@copilotkit/channels-slack@0.14.0-rc.6(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
-      '@copilotkit/channels-core': 0.12.0(zod@4.6.7)
-      '@copilotkit/channels-ui': 0.12.0(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/core': 1.88.0(patch_hash=0671957073ce81f313b5f6474b904d1d74b3efbd4d649fc83dc856cd109d6de4)(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@copilotkit/channels-core': 0.14.0-rc.6(zod@4.6.7)
+      '@copilotkit/channels-ui': 0.14.0-rc.6
       '@slack/bolt': 4.7.3(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@slack/types': 2.22.0
       '@slack/web-api': 7.19.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
@@ -15134,174 +14656,127 @@ snapshots:
       - '@types/express'
       - bufferutil
       - debug
-      - encoding
       - react
       - supports-color
       - takumi-js
       - utf-8-validate
       - zod
 
-  '@copilotkit/channels-teams@0.12.0(express@5.2.1(supports-color@10.2.2))(zod@4.6.7)':
+  '@copilotkit/channels-teams@0.14.0-rc.6(express@5.2.1(supports-color@10.2.2))(zod@4.6.7)':
     dependencies:
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
-      '@copilotkit/channels-core': 0.12.0(zod@4.6.7)
-      '@copilotkit/channels-ui': 0.12.0(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/core': 1.88.0(patch_hash=0671957073ce81f313b5f6474b904d1d74b3efbd4d649fc83dc856cd109d6de4)(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@copilotkit/channels-core': 0.14.0-rc.6(zod@4.6.7)
+      '@copilotkit/channels-ui': 0.14.0-rc.6
       rxjs: 7.8.1
     optionalDependencies:
       express: 5.2.1(supports-color@10.2.2)
     transitivePeerDependencies:
-      - encoding
       - react
       - takumi-js
       - zod
 
-  '@copilotkit/channels-ui@0.12.0(@ag-ui/core@1.0.4(zod@4.6.7))':
-    dependencies:
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
-    transitivePeerDependencies:
-      - '@ag-ui/core'
-      - encoding
+  '@copilotkit/channels-ui@0.14.0-rc.6': {}
 
-  '@copilotkit/core@1.88.0(patch_hash=0671957073ce81f313b5f6474b904d1d74b3efbd4d649fc83dc856cd109d6de4)(@ag-ui/core@1.0.4(zod@4.6.7))':
+  '@copilotkit/core@2.0.0-rc.75(patch_hash=84d591f04d8fa755b30e395423cc0e18fb87453e878a2d91deff0752a534a516)':
     dependencies:
-      '@a2ui/web_core': 0.15.0(patch_hash=a7529c162ea914c53c75cef56b53ee88a093f91364953c6e75db8ddcef5d2339)
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@copilotkit/learning': 1.88.0
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@copilotkit/learning': 2.0.0-rc.75
+      '@copilotkit/shared': 2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))
+      '@jetbrains/websandbox': 1.4.3
+      '@standard_ui/a2ui': 0.5.1(zod@4.6.7)
+      '@standard_ui/ag-ui': 0.5.1(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@ag-ui/core@1.0.5(zod@4.6.7))(rxjs@7.8.1)(zod@4.6.7)
+      '@standard_ui/client': 0.5.1(zod@4.6.7)
       '@tanstack/pacer': 0.20.1
       jsonrepair: 3.15.0
       phoenix: 1.8.15
       rxjs: 7.8.1
       zod: 4.6.7
-      zod-to-json-schema: 3.25.2(patch_hash=cd2ce6230b359650273558f02a8d8421fa374506bca463b3c3056a5010264a25)(zod@4.6.7)
-    transitivePeerDependencies:
-      - '@ag-ui/core'
-      - encoding
 
-  '@copilotkit/learning@1.88.0': {}
+  '@copilotkit/learning@2.0.0-rc.75': {}
 
   '@copilotkit/license-verifier@0.5.0': {}
 
-  '@copilotkit/mcp-apps-renderer@1.79.1(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(@ag-ui/core@1.0.4(zod@4.6.7))(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)':
+  '@copilotkit/markdown@2.0.0-rc.75': {}
+
+  '@copilotkit/mcp-apps-renderer@2.0.0-rc.75(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@ag-ui/core@1.0.5(zod@4.6.7))(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)':
     dependencies:
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@copilotkit/shared': 2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))
       '@modelcontextprotocol/ext-apps': 1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7)
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
       - '@ag-ui/core'
       - '@cfworker/json-schema'
-      - encoding
       - react
       - react-dom
       - supports-color
 
-  '@copilotkit/runtime@1.88.0(20372e69e3a18e4cd320a5c523d3fe0a)':
+  '@copilotkit/runtime@2.0.0-rc.75(@opentelemetry/api@1.9.1)(@types/express@5.0.6)(ai@6.0.308(zod@4.6.7))(debug@4.4.3(supports-color@10.2.2))(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)':
     dependencies:
-      '@ag-ui/a2ui-middleware': 0.0.16(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(rxjs@7.8.1)
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
-      '@ag-ui/encoder': 1.0.4(zod@4.6.7)
-      '@ag-ui/langgraph': 0.0.44(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(@ag-ui/core@1.0.4(zod@4.6.7))(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-      '@ag-ui/mcp-apps-middleware': 0.1.1(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(@cfworker/json-schema@4.1.1)(rxjs@7.8.1)(supports-color@10.2.2)(zod@4.6.7)
-      '@ag-ui/mcp-middleware': 0.0.2(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(@cfworker/json-schema@4.1.1)(rxjs@7.8.1)(supports-color@10.2.2)(zod@4.6.7)
-      '@ai-sdk/anthropic': 3.0.132(zod@4.6.7)
-      '@ai-sdk/google': 3.0.134(zod@4.6.7)
-      '@ai-sdk/google-vertex': 3.0.182(supports-color@10.2.2)(zod@4.6.7)
-      '@ai-sdk/mcp': 1.0.96(zod@4.6.7)
-      '@ai-sdk/openai': 3.0.129(zod@4.6.7)
+      '@ag-ui/a2ui-middleware': 0.0.16(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(rxjs@7.8.1)
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@ag-ui/encoder': 1.0.5(zod@4.6.7)
+      '@ag-ui/mcp-apps-middleware': 0.1.1(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@cfworker/json-schema@4.1.1)(rxjs@7.8.1)(supports-color@10.2.2)(zod@4.6.7)
+      '@ag-ui/mcp-middleware': 0.0.2(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@cfworker/json-schema@4.1.1)(rxjs@7.8.1)(supports-color@10.2.2)(zod@4.6.7)
       '@cfworker/json-schema': 4.1.1
-      '@copilotkit/channels-core': 0.12.0(zod@4.6.7)
-      '@copilotkit/channels-intelligence': 0.12.0(@ag-ui/core@1.0.4(zod@4.6.7))(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)
+      '@copilotkit/channels-core': 0.14.0-rc.6(zod@4.6.7)
+      '@copilotkit/channels-intelligence': 0.14.0-rc.6(@types/express@5.0.6)(debug@4.4.3(supports-color@10.2.2))(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)
       '@copilotkit/license-verifier': 0.5.0
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@graphql-yoga/plugin-defer-stream': 3.24.6(graphql-yoga@5.24.6(graphql@16.14.2))(graphql@16.14.2)
-      '@hono/node-server': 1.19.17(hono@4.13.13)
-      '@langchain/core': 1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
+      '@copilotkit/shared': 2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)
       '@remix-run/node-fetch-server': 0.13.3
-      '@scarf/scarf': 1.4.0
-      '@segment/analytics-node': 2.3.0
-      '@types/cors': 2.8.19
-      ai: 6.0.308(zod@4.6.7)
-      class-transformer: 0.5.1
-      class-validator: 0.14.4
-      cors: 2.8.6
-      graphql: 16.14.2
-      graphql-scalars: 1.26.0(graphql@16.14.2)
-      graphql-yoga: 5.24.6(graphql@16.14.2)
-      hono: 4.13.13
-      openai: 7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7)
-      partial-json: 0.1.7
+      '@standard_ui/a2ui': 0.5.1(zod@4.6.7)
+      '@standard_ui/ag-ui': 0.5.1(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@ag-ui/core@1.0.5(zod@4.6.7))(rxjs@7.8.1)(zod@4.6.7)
+      '@tanstack/ai': 1.12.0(@opentelemetry/api@1.9.1)(zod@4.6.7)
+      fflate: 0.8.4
       phoenix: 1.8.15
-      pino: 10.4.0
-      pino-pretty: 11.3.0
-      reflect-metadata: 0.2.2
       rxjs: 7.8.1
-      type-graphql: 2.0.0-rc.1(class-validator@0.14.4)(graphql-scalars@1.26.0(graphql@16.14.2))(graphql@16.14.2)
-      uuid: 11.1.1
-      ws: 8.22.0
-      yauzl: 2.10.0
+      semver: 7.8.5
       zod: 4.6.7
     optionalDependencies:
-      '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
-      '@langchain/langgraph-sdk': 1.12.4(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))
-      express: 5.2.1(supports-color@10.2.2)
-      langchain: 1.5.18(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
+      ai: 6.0.308(zod@4.6.7)
     transitivePeerDependencies:
       - '@microsoft/agents-activity'
       - '@microsoft/agents-hosting'
       - '@opentelemetry/api'
-      - '@opentelemetry/exporter-trace-otlp-proto'
-      - '@opentelemetry/sdk-trace-base'
       - '@types/express'
       - bufferutil
       - debug
-      - encoding
+      - express
       - react
-      - react-dom
       - supports-color
       - takumi-js
       - utf-8-validate
 
-  '@copilotkit/shared@1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))':
+  '@copilotkit/shared@2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))':
     dependencies:
-      '@ag-ui/a2ui-middleware': 0.0.16(@ag-ui/client@1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7))(rxjs@7.8.1)
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@ag-ui/core': 1.0.4(zod@4.6.7)
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
       '@copilotkit/license-verifier': 0.5.0
-      '@segment/analytics-node': 2.3.0
       '@standard-schema/spec': 1.1.0
-      clarinet: 0.12.6
-      graphql: 16.14.2
       partial-json: 0.1.7
-      rxjs: 7.8.1
-      uuid: 11.1.1
       zod: 4.6.7
-      zod-to-json-schema: 3.25.2(patch_hash=cd2ce6230b359650273558f02a8d8421fa374506bca463b3c3056a5010264a25)(zod@4.6.7)
-    transitivePeerDependencies:
-      - encoding
 
-  '@copilotkit/web-components@1.79.1(lit@3.3.3)':
+  '@copilotkit/web-components@2.0.0-rc.75':
     dependencies:
       lit: 3.3.3
 
-  '@copilotkit/web-inspector@1.79.1(@ag-ui/core@1.0.4(zod@4.6.7))(zod@4.6.7)':
+  '@copilotkit/web-inspector@2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      '@ag-ui/client': 1.0.4(patch_hash=a4dd90fe597c9cf24e496bc57840ded54b7c51136e304038476dc82141b90019)(zod@4.6.7)
-      '@copilotkit/core': 1.88.0(patch_hash=0671957073ce81f313b5f6474b904d1d74b3efbd4d649fc83dc856cd109d6de4)(@ag-ui/core@1.0.4(zod@4.6.7))
-      '@copilotkit/shared': 1.88.0(@ag-ui/core@1.0.4(zod@4.6.7))
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      '@copilotkit/core': 2.0.0-rc.75(patch_hash=84d591f04d8fa755b30e395423cc0e18fb87453e878a2d91deff0752a534a516)
+      '@copilotkit/markdown': 2.0.0-rc.75
+      '@copilotkit/shared': 2.0.0-rc.75(@ag-ui/core@1.0.5(zod@4.6.7))
       lit: 3.3.3
-      lucide: 0.525.0
-      marked: 12.0.2
-      semver: 7.8.5
     transitivePeerDependencies:
       - '@ag-ui/core'
-      - encoding
+      - react
+      - react-native
+      - vue
       - zod
 
   '@csstools/color-helpers@6.1.2': {}
@@ -15613,23 +15088,6 @@ snapshots:
       tslib: 2.8.1
     optional: true
 
-  '@envelop/core@5.6.1':
-    dependencies:
-      '@envelop/instrumentation': 1.0.1
-      '@envelop/types': 5.2.2
-      '@whatwg-node/promise-helpers': 1.3.2
-      tslib: 2.8.1
-
-  '@envelop/instrumentation@1.0.1':
-    dependencies:
-      '@whatwg-node/promise-helpers': 1.3.2
-      tslib: 2.8.1
-
-  '@envelop/types@5.2.2':
-    dependencies:
-      '@whatwg-node/promise-helpers': 1.3.2
-      tslib: 2.8.1
-
   '@esbuild-kit/core-utils@3.3.2':
     dependencies:
       esbuild: 0.18.20
@@ -15900,10 +15358,6 @@ snapshots:
     optionalDependencies:
       '@noble/hashes': 2.4.0
 
-  '@fastify/busboy@2.1.1': {}
-
-  '@fastify/busboy@3.2.3': {}
-
   '@google/genai@3.6.1(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)':
     dependencies:
       google-auth-library: 10.9.1(supports-color@10.2.2)
@@ -15916,63 +15370,6 @@ snapshots:
       - bufferutil
       - supports-color
       - utf-8-validate
-
-  '@graphql-tools/executor@2.0.5(graphql@16.14.2)':
-    dependencies:
-      '@graphql-tools/utils': 12.1.0(graphql@16.14.2)
-      '@graphql-typed-document-node/core': 3.2.0(graphql@16.14.2)
-      '@repeaterjs/repeater': 3.1.0
-      '@whatwg-node/disposablestack': 0.1.0
-      '@whatwg-node/promise-helpers': 2.0.0
-      graphql: 16.14.2
-      tslib: 2.8.1
-
-  '@graphql-tools/merge@9.2.8(graphql@16.14.2)':
-    dependencies:
-      '@graphql-tools/utils': 12.1.0(graphql@16.14.2)
-      graphql: 16.14.2
-      tslib: 2.8.1
-
-  '@graphql-tools/schema@10.1.5(graphql@16.14.2)':
-    dependencies:
-      '@graphql-tools/merge': 9.2.8(graphql@16.14.2)
-      '@graphql-tools/utils': 12.1.0(graphql@16.14.2)
-      graphql: 16.14.2
-      tslib: 2.8.1
-
-  '@graphql-tools/utils@12.1.0(graphql@16.14.2)':
-    dependencies:
-      '@graphql-typed-document-node/core': 3.2.0(graphql@16.14.2)
-      '@whatwg-node/promise-helpers': 2.0.0
-      cross-inspect: 1.0.1
-      graphql: 16.14.2
-      tslib: 2.8.1
-
-  '@graphql-typed-document-node/core@3.2.0(graphql@16.14.2)':
-    dependencies:
-      graphql: 16.14.2
-
-  '@graphql-yoga/logger@2.0.2':
-    dependencies:
-      tslib: 2.8.1
-
-  '@graphql-yoga/plugin-defer-stream@3.24.6(graphql-yoga@5.24.6(graphql@16.14.2))(graphql@16.14.2)':
-    dependencies:
-      '@graphql-tools/utils': 12.1.0(graphql@16.14.2)
-      graphql: 16.14.2
-      graphql-yoga: 5.24.6(graphql@16.14.2)
-
-  '@graphql-yoga/subscription@5.1.1':
-    dependencies:
-      '@graphql-yoga/typed-event-target': 3.0.3
-      '@repeaterjs/repeater': 3.1.0
-      '@whatwg-node/events': 0.1.2
-      tslib: 2.8.1
-
-  '@graphql-yoga/typed-event-target@3.0.3':
-    dependencies:
-      '@repeaterjs/repeater': 3.1.0
-      tslib: 2.8.1
 
   '@hapi/address@5.1.1':
     dependencies:
@@ -16807,48 +16204,6 @@ snapshots:
   '@koromix/koffi-win32-x64@3.3.7':
     optional: true
 
-  '@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)':
-    dependencies:
-      '@cfworker/json-schema': 4.1.1
-      '@standard-schema/spec': 1.1.0
-      js-tiktoken: 1.0.21
-      langsmith: 0.11.0(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-      mustache: 4.2.0
-      p-queue: 6.6.2
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-      - '@opentelemetry/exporter-trace-otlp-proto'
-      - '@opentelemetry/sdk-trace-base'
-      - openai
-      - ws
-
-  '@langchain/langgraph-checkpoint@1.2.0(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))':
-    dependencies:
-      '@langchain/core': 1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-
-  '@langchain/langgraph-sdk@1.12.4(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))':
-    dependencies:
-      '@langchain/core': 1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-      '@langchain/protocol': 0.0.19
-      '@types/json-schema': 7.0.15
-      p-queue: 9.3.5
-      p-retry: 7.1.1
-
-  '@langchain/langgraph@1.5.0(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))(zod@4.6.7)':
-    dependencies:
-      '@langchain/core': 1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-      '@langchain/langgraph-checkpoint': 1.2.0(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))
-      '@langchain/langgraph-sdk': 1.12.4(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))
-      '@langchain/protocol': 0.0.19
-      '@standard-schema/spec': 1.1.0
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - react
-      - react-dom
-
-  '@langchain/protocol@0.0.19': {}
-
   '@leichtgewicht/ip-codec@2.0.5': {}
 
   '@listr2/prompt-adapter-inquirer@4.2.7(@inquirer/prompts@8.7.2(@types/node@24.19.2))(@types/node@24.19.2)(listr2@11.1.0)':
@@ -16860,10 +16215,6 @@ snapshots:
       - '@types/node'
 
   '@lit-labs/ssr-dom-shim@1.6.0': {}
-
-  '@lit/context@1.1.6':
-    dependencies:
-      '@lit/reactive-element': 2.1.2
 
   '@lit/reactive-element@2.1.2':
     dependencies:
@@ -16893,10 +16244,6 @@ snapshots:
   '@lukeed/csprng@1.1.0': {}
 
   '@lukeed/ms@2.0.2': {}
-
-  '@lukeed/uuid@2.0.1':
-    dependencies:
-      '@lukeed/csprng': 1.1.0
 
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:
@@ -17640,7 +16987,8 @@ snapshots:
       - '@swc-node/register'
       - '@swc/core'
 
-  '@opentelemetry/api@1.9.1': {}
+  '@opentelemetry/api@1.9.1':
+    optional: true
 
   '@oxc-parser/binding-android-arm-eabi@0.150.0':
     optional: true
@@ -17882,8 +17230,6 @@ snapshots:
 
   '@pondwader/socks5-server@1.0.10': {}
 
-  '@preact/signals-core@1.14.4': {}
-
   '@protobuf-ts/protoc@2.11.1': {}
 
   '@protobufjs/aspromise@1.1.2': {}
@@ -17907,8 +17253,6 @@ snapshots:
   '@protobufjs/utf8@1.1.2': {}
 
   '@remix-run/node-fetch-server@0.13.3': {}
-
-  '@repeaterjs/repeater@3.1.0': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.14':
     optional: true
@@ -18013,29 +17357,6 @@ snapshots:
       typescript: 6.0.3
     transitivePeerDependencies:
       - chokidar
-
-  '@segment/analytics-core@1.8.2':
-    dependencies:
-      '@lukeed/uuid': 2.0.1
-      '@segment/analytics-generic-utils': 1.2.0
-      dset: 3.1.4
-      tslib: 2.8.1
-
-  '@segment/analytics-generic-utils@1.2.0':
-    dependencies:
-      tslib: 2.8.1
-
-  '@segment/analytics-node@2.3.0':
-    dependencies:
-      '@lukeed/uuid': 2.0.1
-      '@segment/analytics-core': 1.8.2
-      '@segment/analytics-generic-utils': 1.2.0
-      buffer: 6.0.3
-      jose: 5.10.0
-      node-fetch: 2.7.0
-      tslib: 2.8.1
-    transitivePeerDependencies:
-      - encoding
 
   '@silvia-odwyer/photon-node@0.3.4': {}
 
@@ -18158,6 +17479,31 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
+  '@standard_ui/a2ui@0.5.1(zod@4.6.7)':
+    dependencies:
+      '@standard_ui/core': 0.5.1(zod@4.6.7)
+    transitivePeerDependencies:
+      - zod
+
+  '@standard_ui/ag-ui@0.5.1(@ag-ui/client@1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7))(@ag-ui/core@1.0.5(zod@4.6.7))(rxjs@7.8.1)(zod@4.6.7)':
+    dependencies:
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@standard_ui/client': 0.5.1(zod@4.6.7)
+      '@standard_ui/core': 0.5.1(zod@4.6.7)
+      zod: 4.6.7
+    optionalDependencies:
+      '@ag-ui/client': 1.0.5(patch_hash=ff3e95c835cebf3360474bb10ce93423815aa7e5dc427b9760c216013b381b6a)(zod@4.6.7)
+      rxjs: 7.8.1
+
+  '@standard_ui/client@0.5.1(zod@4.6.7)':
+    dependencies:
+      '@standard_ui/core': 0.5.1(zod@4.6.7)
+      zod: 4.6.7
+
+  '@standard_ui/core@0.5.1(zod@4.6.7)':
+    optionalDependencies:
+      zod: 4.6.7
+
   '@stibbons/chat-adapter-signal@0.1.0(patch_hash=7a9d96de000c8c5440e9d30598b08926d82871b295891ee66b4db4bae8dd4862)(ai@6.0.308(zod@4.6.7))(chat@4.44.0(ai@6.0.308(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@chat-adapter/shared': 4.44.0(ai@6.0.308(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)
@@ -18244,6 +17590,26 @@ snapshots:
       '@tailwindcss/oxide': 4.3.3
       postcss: 8.5.30
       tailwindcss: 4.3.3
+
+  '@tanstack/ai-event-client@1.2.0':
+    dependencies:
+      '@tanstack/devtools-event-client': 0.4.4
+
+  '@tanstack/ai-utils@1.1.0': {}
+
+  '@tanstack/ai@1.12.0(@opentelemetry/api@1.9.1)(zod@4.6.7)':
+    dependencies:
+      '@ag-ui/core': 1.0.5(zod@4.6.7)
+      '@cfworker/json-schema': 4.1.1
+      '@standard-schema/spec': 1.1.0
+      '@tanstack/ai-event-client': 1.2.0
+      '@tanstack/ai-utils': 1.1.0
+      fast-json-patch: 3.1.1
+      partial-json: 0.1.7
+    optionalDependencies:
+      '@opentelemetry/api': 1.9.1
+    transitivePeerDependencies:
+      - zod
 
   '@tanstack/angular-virtual@6.1.8(@angular/core@22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.1)(zone.js@0.16.3))':
     dependencies:
@@ -18357,10 +17723,6 @@ snapshots:
       '@types/node': 24.19.2
 
   '@types/connect@3.4.38':
-    dependencies:
-      '@types/node': 24.19.2
-
-  '@types/cors@2.8.19':
     dependencies:
       '@types/node': 24.19.2
 
@@ -18854,7 +18216,8 @@ snapshots:
       d3-selection: 3.0.1
       d3-transition: 3.0.2(d3-selection@3.0.1)
 
-  '@vercel/oidc@3.2.0': {}
+  '@vercel/oidc@3.2.0':
+    optional: true
 
   '@vitejs/plugin-basic-ssl@2.3.0(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(less@4.8.1(supports-color@10.2.2))(sass-embedded@1.104.1)(sass@1.104.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
@@ -18951,48 +18314,6 @@ snapshots:
       '@webassemblyjs/ast': 1.14.1
       '@xtuc/long': 4.2.2
 
-  '@whatwg-node/disposablestack@0.0.6':
-    dependencies:
-      '@whatwg-node/promise-helpers': 1.3.2
-      tslib: 2.8.1
-
-  '@whatwg-node/disposablestack@0.1.0':
-    dependencies:
-      '@whatwg-node/promise-helpers': 2.0.0
-      tslib: 2.8.1
-
-  '@whatwg-node/events@0.1.2':
-    dependencies:
-      tslib: 2.8.1
-
-  '@whatwg-node/fetch@0.10.13':
-    dependencies:
-      '@whatwg-node/node-fetch': 0.8.6
-      urlpattern-polyfill: 10.1.0
-
-  '@whatwg-node/node-fetch@0.8.6':
-    dependencies:
-      '@fastify/busboy': 3.2.3
-      '@whatwg-node/disposablestack': 0.0.6
-      '@whatwg-node/promise-helpers': 1.3.2
-      tslib: 2.8.1
-
-  '@whatwg-node/promise-helpers@1.3.2':
-    dependencies:
-      tslib: 2.8.1
-
-  '@whatwg-node/promise-helpers@2.0.0':
-    dependencies:
-      tslib: 2.8.1
-
-  '@whatwg-node/server@0.11.0':
-    dependencies:
-      '@envelop/instrumentation': 1.0.1
-      '@whatwg-node/disposablestack': 0.0.6
-      '@whatwg-node/fetch': 0.10.13
-      '@whatwg-node/promise-helpers': 1.3.2
-      tslib: 2.8.1
-
   '@workflow/serde@4.1.0-beta.2': {}
 
   '@xmldom/xmldom@0.8.15': {}
@@ -19054,10 +18375,6 @@ snapshots:
   abbrev@5.0.0:
     optional: true
 
-  abort-controller@3.0.0:
-    dependencies:
-      event-target-shim: 5.0.1
-
   accepts@1.3.8:
     dependencies:
       mime-types: 2.1.35
@@ -19098,6 +18415,7 @@ snapshots:
       '@ai-sdk/provider-utils': 4.0.60(zod@4.6.7)
       '@opentelemetry/api': 1.9.1
       zod: 4.6.7
+    optional: true
 
   ajv-draft-04@1.0.0(ajv@8.20.0):
     optionalDependencies:
@@ -19594,11 +18912,6 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  buffer@6.0.3:
-    dependencies:
-      base64-js: 1.5.1
-      ieee754: 1.2.1
-
   builder-util-runtime@9.7.0(supports-color@10.2.2):
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
@@ -19796,7 +19109,8 @@ snapshots:
 
   clarinet@0.12.6: {}
 
-  class-transformer@0.5.1: {}
+  class-transformer@0.5.1:
+    optional: true
 
   class-validator@0.14.4:
     dependencies:
@@ -19852,8 +19166,6 @@ snapshots:
       mimic-response: 1.0.1
 
   clone@1.0.4: {}
-
-  clsx@2.1.1: {}
 
   co@4.6.0: {}
 
@@ -20039,10 +19351,6 @@ snapshots:
 
   cross-dirname@0.1.0:
     optional: true
-
-  cross-inspect@1.0.1:
-    dependencies:
-      tslib: 2.8.1
 
   cross-spawn@7.0.6:
     dependencies:
@@ -20378,8 +19686,6 @@ snapshots:
     transitivePeerDependencies:
       - '@noble/hashes'
 
-  dateformat@4.6.3: {}
-
   dayjs@1.11.23: {}
 
   debug@2.6.9(supports-color@10.2.2):
@@ -20588,8 +19894,6 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       postgres: 3.4.9
-
-  dset@3.1.4: {}
 
   dts-resolver@3.0.0: {}
 
@@ -20959,8 +20263,6 @@ snapshots:
 
   etag@1.8.1: {}
 
-  event-target-shim@5.0.1: {}
-
   eventemitter3@4.0.7: {}
 
   eventemitter3@5.0.4: {}
@@ -21102,8 +20404,6 @@ snapshots:
 
   extend@3.0.2: {}
 
-  fast-copy@3.1.0: {}
-
   fast-deep-equal@3.1.3: {}
 
   fast-json-patch@3.1.1: {}
@@ -21156,6 +20456,8 @@ snapshots:
     dependencies:
       node-domexception: 1.0.0
       web-streams-polyfill: 3.3.3
+
+  fflate@0.8.4: {}
 
   figures@3.2.0:
     dependencies:
@@ -21498,34 +20800,6 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  graphql-query-complexity@0.12.0(graphql@16.14.2):
-    dependencies:
-      graphql: 16.14.2
-      lodash.get: 4.4.2
-
-  graphql-scalars@1.26.0(graphql@16.14.2):
-    dependencies:
-      graphql: 16.14.2
-      tslib: 2.8.1
-
-  graphql-yoga@5.24.6(graphql@16.14.2):
-    dependencies:
-      '@envelop/core': 5.6.1
-      '@envelop/instrumentation': 1.0.1
-      '@graphql-tools/executor': 2.0.5(graphql@16.14.2)
-      '@graphql-tools/schema': 10.1.5(graphql@16.14.2)
-      '@graphql-tools/utils': 12.1.0(graphql@16.14.2)
-      '@graphql-yoga/logger': 2.0.2
-      '@graphql-yoga/subscription': 5.1.1
-      '@whatwg-node/fetch': 0.10.13
-      '@whatwg-node/promise-helpers': 1.3.2
-      '@whatwg-node/server': 0.11.0
-      graphql: 16.14.2
-      lru-cache: 10.4.3
-      tslib: 2.8.1
-
-  graphql@16.14.2: {}
-
   hachure-fill@0.5.2: {}
 
   handle-thing@2.0.1: {}
@@ -21554,8 +20828,6 @@ snapshots:
       function-bind: 1.1.2
 
   he@1.2.0: {}
-
-  help-me@5.0.0: {}
 
   highlight.js@10.7.3: {}
 
@@ -22223,17 +21495,9 @@ snapshots:
       '@hapi/topo': 6.0.2
       '@standard-schema/spec': 1.1.0
 
-  jose@5.10.0: {}
-
   jose@6.2.12: {}
 
   jose@6.2.19: {}
-
-  joycon@3.1.1: {}
-
-  js-tiktoken@1.0.21:
-    dependencies:
-      base64-js: 1.5.1
 
   js-tokens@10.0.0: {}
 
@@ -22423,30 +21687,6 @@ snapshots:
       '@koromix/koffi-win32-ia32': 3.3.7
       '@koromix/koffi-win32-x64': 3.3.7
     optional: true
-
-  langchain@1.5.18(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0):
-    dependencies:
-      '@langchain/core': 1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-      '@langchain/langgraph': 1.5.0(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))(zod@4.6.7)
-      '@langchain/langgraph-checkpoint': 1.2.0(@langchain/core@1.2.18(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0))
-      langsmith: 0.11.0(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0)
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-      - '@opentelemetry/exporter-trace-otlp-proto'
-      - '@opentelemetry/sdk-trace-base'
-      - openai
-      - react
-      - react-dom
-      - ws
-
-  langsmith@0.11.0(@opentelemetry/api@1.9.1)(openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7))(ws@8.22.0):
-    dependencies:
-      p-queue: 6.6.2
-    optionalDependencies:
-      '@opentelemetry/api': 1.9.1
-      openai: 7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(undici@8.12.4)(ws@8.22.0)(zod@4.6.7)
-      ws: 8.22.0
 
   launch-editor@2.14.2:
     dependencies:
@@ -22708,8 +21948,6 @@ snapshots:
 
   lodash.escaperegexp@4.1.2: {}
 
-  lodash.get@4.4.2: {}
-
   lodash.includes@4.3.0: {}
 
   lodash.isboolean@3.0.3: {}
@@ -22774,8 +22012,6 @@ snapshots:
     dependencies:
       yallist: 4.0.0
 
-  lucide@0.525.0: {}
-
   magic-string@0.30.17:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -22804,8 +22040,6 @@ snapshots:
   marked-cjk-friendly@0.1.2(marked@18.0.11):
     dependencies:
       marked: 18.0.11
-
-  marked@12.0.2: {}
 
   marked@16.4.2: {}
 
@@ -23354,8 +22588,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  mustache@4.2.0: {}
-
   mute-stream@3.0.0: {}
 
   nanoid@3.3.20: {}
@@ -23457,10 +22689,6 @@ snapshots:
       semver: 7.8.5
 
   node-domexception@1.0.0: {}
-
-  node-fetch@2.7.0:
-    dependencies:
-      whatwg-url: 5.0.0
 
   node-fetch@3.3.2:
     dependencies:
@@ -23856,10 +23084,6 @@ snapshots:
       is-network-error: 1.3.2
       retry: 0.13.1
 
-  p-retry@7.1.1:
-    dependencies:
-      is-network-error: 1.3.2
-
   p-retry@8.0.1:
     dependencies:
       is-network-error: 1.3.2
@@ -23964,42 +23188,7 @@ snapshots:
     dependencies:
       split2: 4.2.0
 
-  pino-abstract-transport@3.0.0:
-    dependencies:
-      split2: 4.2.0
-
-  pino-pretty@11.3.0:
-    dependencies:
-      colorette: 2.0.20
-      dateformat: 4.6.3
-      fast-copy: 3.1.0
-      fast-safe-stringify: 2.1.1
-      help-me: 5.0.0
-      joycon: 3.1.1
-      minimist: 1.2.8
-      on-exit-leak-free: 2.1.2
-      pino-abstract-transport: 2.0.0
-      pump: 3.0.4
-      readable-stream: 4.8.0
-      secure-json-parse: 2.7.0
-      sonic-boom: 4.2.1
-      strip-json-comments: 3.1.1
-
   pino-std-serializers@7.1.0: {}
-
-  pino@10.4.0:
-    dependencies:
-      '@pinojs/redact': 0.4.0
-      atomic-sleep: 1.0.0
-      on-exit-leak-free: 2.1.2
-      pino-abstract-transport: 3.0.0
-      pino-std-serializers: 7.1.0
-      process-warning: 5.1.1
-      quick-format-unescaped: 4.0.4
-      real-require: 1.0.0
-      safe-stable-stringify: 2.5.0
-      sonic-boom: 4.2.1
-      thread-stream: 4.2.0
 
   pino@9.14.0:
     dependencies:
@@ -24345,8 +23534,6 @@ snapshots:
 
   process-warning@5.1.1: {}
 
-  process@0.11.10: {}
-
   progress@2.0.3: {}
 
   promise-retry@2.0.1:
@@ -24478,14 +23665,6 @@ snapshots:
       string_decoder: 1.3.0
       util-deprecate: 1.0.2
 
-  readable-stream@4.8.0:
-    dependencies:
-      abort-controller: 3.0.0
-      buffer: 6.0.3
-      events: 3.3.0
-      process: 0.11.10
-      string_decoder: 1.3.0
-
   readdirp@3.6.0:
     dependencies:
       picomatch: 2.3.2
@@ -24496,15 +23675,9 @@ snapshots:
 
   real-require@0.2.0: {}
 
-  real-require@1.0.0: {}
-
   rechoir@0.8.0:
     dependencies:
       resolve: 1.22.13
-
-  redos-detector@6.1.4:
-    dependencies:
-      regjsparser: 0.13.0
 
   reflect-metadata@0.2.2: {}
 
@@ -24526,10 +23699,6 @@ snapshots:
       unicode-match-property-value-ecmascript: 2.2.1
 
   regjsgen@0.8.0: {}
-
-  regjsparser@0.13.0:
-    dependencies:
-      jsesc: 3.1.0
 
   regjsparser@0.13.4:
     dependencies:
@@ -24969,8 +24138,6 @@ snapshots:
 
   secure-compare@3.0.1: {}
 
-  secure-json-parse@2.7.0: {}
-
   select-hose@2.0.0: {}
 
   selfsigned@5.5.0:
@@ -25384,8 +24551,6 @@ snapshots:
     dependencies:
       '@pkgr/core': 0.3.6
 
-  tailwind-merge@2.6.1: {}
-
   tailwindcss@4.3.3: {}
 
   tapable@2.3.3: {}
@@ -25458,10 +24623,6 @@ snapshots:
     dependencies:
       real-require: 0.2.0
 
-  thread-stream@4.2.0:
-    dependencies:
-      real-require: 1.0.0
-
   through2@4.0.2:
     dependencies:
       readable-stream: 3.6.2
@@ -25510,8 +24671,6 @@ snapshots:
   tough-cookie@6.0.2:
     dependencies:
       tldts: 7.4.18
-
-  tr46@0.0.3: {}
 
   tr46@7.0.0:
     dependencies:
@@ -25587,19 +24746,6 @@ snapshots:
 
   type-fest@0.21.3: {}
 
-  type-graphql@2.0.0-rc.1(class-validator@0.14.4)(graphql-scalars@1.26.0(graphql@16.14.2))(graphql@16.14.2):
-    dependencies:
-      '@graphql-yoga/subscription': 5.1.1
-      '@types/node': 24.19.2
-      '@types/semver': 7.8.0
-      graphql: 16.14.2
-      graphql-query-complexity: 0.12.0(graphql@16.14.2)
-      graphql-scalars: 1.26.0(graphql@16.14.2)
-      semver: 7.8.5
-      tslib: 2.8.1
-    optionalDependencies:
-      class-validator: 0.14.4
-
   type-is@1.6.18:
     dependencies:
       media-typer: 0.3.0
@@ -25635,10 +24781,6 @@ snapshots:
   uint8array-extras@1.6.0: {}
 
   undici-types@7.24.6: {}
-
-  undici@5.29.0:
-    dependencies:
-      '@fastify/busboy': 2.1.1
 
   undici@6.29.1: {}
 
@@ -25755,8 +24897,6 @@ snapshots:
 
   url-join@4.0.1: {}
 
-  urlpattern-polyfill@10.1.0: {}
-
   utf8-byte-length@1.0.5: {}
 
   util-deprecate@1.0.2: {}
@@ -25772,8 +24912,6 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       '@types/istanbul-lib-coverage': 2.0.6
       convert-source-map: 2.0.0
-
-  validate-color@2.2.4: {}
 
   validate-npm-package-name@8.0.0: {}
 
@@ -25915,8 +25053,6 @@ snapshots:
       '@peculiar/utils': 2.0.3
       asn1js: 3.0.10
       tslib: 2.8.1
-
-  webidl-conversions@3.0.1: {}
 
   webidl-conversions@8.0.1: {}
 
@@ -26152,11 +25288,6 @@ snapshots:
       webidl-conversions: 8.0.1
     transitivePeerDependencies:
       - '@noble/hashes'
-
-  whatwg-url@5.0.0:
-    dependencies:
-      tr46: 0.0.3
-      webidl-conversions: 3.0.1
 
   which-module@2.0.1: {}
 

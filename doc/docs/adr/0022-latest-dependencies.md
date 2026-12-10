@@ -22,7 +22,7 @@ must match the user's CLI because they share session files.
   `node_modules`, `strictPeerDependencies: false`, `autoInstallPeers: true`, an `allowBuilds` list and a
   `minimumReleaseAge`. Versions inside that window are deferred.
 - One copy of a shared class: a package that CopilotKit or AG-UI pins exactly stays on that version.
-- Exact-version pnpm patches may adapt a dependency (zod 4 for A2UI and the SDK, KaTeX fonts, the grammar registry;
+- Exact-version pnpm patches may adapt a dependency (KaTeX fonts, the precedence of local agents, AG-UI parser limits;
   [patches/README.md](https://github.com/Soverius-AI/pi-kit/blob/main/patches/README.md)); zod resolves to one pinned
   4.x everywhere; there is no zod 3 boundary.
 - GitHub Actions are referenced by major version; this is the one place where "exact" is not applied.
@@ -31,7 +31,6 @@ must match the user's CLI because they share session files.
   - `rxjs` 7.8.1: `@ag-ui/client` pins it; a second copy makes `Observable` types incompatible in `PiAgent.run()`.
   - `webpack-dev-server` 5.x: `@nx/webpack` peers on `^5.0.0`.
   - `@types/node` 24.x: the runtime is Node 24 (and Electron's Node 24); newer types describe APIs that are not there.
-  - `@a2ui/web_core` 0.10.4: `@copilotkit/angular` pins exactly 0.10.4; a second copy gives two unrelated `Catalog` classes.
   - `@ag-ui/client`, `@ag-ui/core` 1.0.2: CopilotKit's runtime pins 1.0.2; one `AbstractAgent`.
   - `katex` 0.16.x: CopilotKit declares `^0.16.22`; the 0.19 line is outside that range.
   - `mermaid` 11.17.2, overridden in `doc/`: `@mermaid-js/layout-elk` is built against Mermaid 11; with 12 only the first diagram of a page renders.

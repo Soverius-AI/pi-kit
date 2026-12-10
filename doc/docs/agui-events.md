@@ -14,9 +14,9 @@ agents use the same machinery under the agent id `pi-bg`; they have [their own p
 | Layer | Where | Role |
 | --- | --- | --- |
 | HTTP | `apps/backend/src/agui/agui.controller.ts` | `ALL /api/copilotkit/*`: turns the Express request into a fetch `Request` and pipes the SSE body chunk by chunk |
-| Runtime | `agui.service.ts` | `CopilotRuntime` with the agents `pi` (`PiAgent`) and `pi-bg` (`BgAgent`), the runner `PiAgentRunner`, A2UI and Open Generative UI on `pi` |
+| Runtime | `agui.service.ts` | `CopilotRuntime` with the agents `pi` (`PiAgent`) and `pi-bg` (`BgAgent`), the runner `PiAgentRunner`, Open Generative UI on `pi`; the runtime's generative UI middleware is off (pi owns `render_ui`) |
 | Agent | `pi-agent.ts` | Maps pi session events to AG-UI events; owns interrupts, resume, steer and follow-up, followed turns and the MCP App relay |
-| Middleware | `run-with-middleware.ts` | Runs the agent's middleware chain (A2UI actions, Open Generative UI) without CopilotKit's client-side state reducer |
+| Middleware | `run-with-middleware.ts` | Runs the agent's middleware chain (Open Generative UI) without CopilotKit's client-side state reducer |
 | Runner | `pi-agent-runner.ts` | Replaces `InMemoryAgentRunner`: the run lock, the event log, live fan-out, connect and hydration, stop, the end-of-run snapshot, compaction |
 | Mapping | `libs/shared/pi-adapter` (`map.ts`, `ui-events.ts`, `event-log.ts`) | Pure functions: `mapEvent`, `mapUiEvent`, `interruptFinished`, `closeRun`, `compactableIndices` |
 | Storage | `apps/backend/src/db/event-log.repository.ts` | `thread_events` (the log) and `runs` (one row per run; the partial unique index `runs_one_active` is the lock) |
@@ -58,7 +58,7 @@ sequenceDiagram
 
 `PiAgent.run` handles five kinds of run:
 
-1. **Prompt.** The newest user message (or an A2UI action turned into a prompt). Records the review batch and skill
+1. **Prompt.** The newest user message (a click on a generated surface arrives as one, written by CopilotKit). Records the review batch and skill
    chips as `pi.review` / `pi.skills` activities, expands `@file` references, then prompts pi.
 2. **Queued input.** pi is streaming and `forwardedProps.streamingBehavior` is `steer` or `followUp`: the text goes to pi's
    queue and the run ends at once. These requests skip the lock and are not logged.
@@ -89,7 +89,7 @@ same way.
 | `TEXT_MESSAGE_START` / `CONTENT` / `END` | `map.ts` | The first text block takes the assistant id, later ones `<id>:<index>` |
 | `REASONING_START`, `REASONING_MESSAGE_*`, `REASONING_END` | `map.ts` | Timestamps give "Thought for Ns" |
 | `TOOL_CALL_START` / `ARGS` / `END`, `TOOL_CALL_RESULT` | `map.ts`, `closeRun` | |
-| `ACTIVITY_SNAPSHOT` | `map.ts`, `ui-events.ts` | `pi.tool`, `pi.bash`, `pi.diff`, `pi.compaction`, `pi.turn_usage`, `pi.review`, `pi.skills`, `pi.widget`, `open-generative-ui`, `a2ui-surface`, `mcp-apps`; always `replace: true` |
+| `ACTIVITY_SNAPSHOT` | `map.ts`, `ui-events.ts` | `pi.tool`, `pi.bash`, `pi.diff`, `pi.compaction`, `pi.turn_usage`, `pi.review`, `pi.skills`, `pi.widget`, `open-generative-ui`, `generative-ui-surface`, `mcp-apps`; always `replace: true` |
 | `ACTIVITY_DELTA` | CopilotKit's Open Generative UI middleware | |
 | `MESSAGES_SNAPSHOT` | The runner at the end of a run, after a branch move, when the log is rebuilt | Built from pi's session file; carries pi entry ids |
 | `SUBAGENT_STARTED` / `FINISHED` | `pi-agent.ts` | Wraps `agent_spawn` results and background-agent messages |
@@ -160,7 +160,7 @@ expired dialog.
 
 | Kind | Produced by | Activity | Rendered by |
 | --- | --- | --- | --- |
-| A2UI | pi's `render_a2ui` tool (`details.a2ui_operations`); clicks come back as A2UI actions and become prompts | `a2ui-surface` | CopilotKit's A2UI renderer with pi-kit's catalog (`libs/chat/feature-genui`) |
+| A2UI 1.0 | pi's `render_ui` tool (`details.a2ui_operations`, checked against CopilotKit's standard catalog); clicks come back as user messages CopilotKit writes | `generative-ui-surface` | CopilotKit's generative UI with its standard catalog (`provideGenerativeUI({ ui: standardUI })`) |
 | Open Generative UI | `generateSandboxedUi`; the middleware streams snapshots and deltas while arguments arrive | `open-generative-ui` | A sandboxed iframe from `/api/genui-sandbox/frame.html` |
 | MCP Apps | A tool result whose server and tool link a `ui://` resource | `mcp-apps` | `feature-genui`'s MCP App host; the app's own requests are relay runs |
 

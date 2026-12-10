@@ -1,6 +1,7 @@
 import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { OpenRoomStore, ROOM_DIALOG, ROOM_LEAD_CONTROLS, ROOM_MCP_APP, ROOM_PROSE } from '@pi-kit/rooms/api';
 import { provideCopilotKit, ɵCOPILOTKIT_INSPECTOR_DEVELOPMENT_MODE } from '@copilotkit/angular';
+import { provideGenerativeUI, standardUI } from '@copilotkit/angular/generative-ui';
 import { provideMCPApps } from '@copilotkit/angular/mcp-apps';
 import { BACKEND_CONNECTION, ENTRY_CONNECTION, cloudWorkbenchHost, type BackendConnection } from '@pi-kit/api';
 import {
@@ -14,7 +15,7 @@ import {
 } from '@pi-kit/chat/api';
 import { Transcript } from '@pi-kit/chat/feature-chat';
 import { AgentInputContainer, ThreadModelPicker } from '@pi-kit/chat/feature-composer';
-import { piKitA2uiCatalog, PkA2uiLoading, PkRoomMcpApp, provideOpenUiSandbox } from '@pi-kit/chat/feature-genui';
+import { piKitGenerativeUITheme, PkGenUiCard, PkRoomMcpApp, provideOpenUiSandbox } from '@pi-kit/chat/feature-genui';
 import { COPILOT_INSPECTOR_AT_START, readInspectorPreference, readStorage, ViewPrefs } from '@pi-kit/data-access';
 import { PK_THINKING_OPEN } from '@pi-kit/design-system';
 import { ChangesStore } from '@pi-kit/review/api';
@@ -72,12 +73,11 @@ export function buildAppConfig(
         },
         // <cpk-web-inspector> covers part of the page and takes pointer events, so it is off unless Settings › Advanced turns it on (read at load).
         enableInspector: inspector,
-        // pi's built-in render_a2ui tool and bundled pi-ui skill supply its generation contract.
-        // Browser-provided schemas/context are not forwarded to pi.
-        a2ui: { catalog: piKitA2uiCatalog, includeSchema: false, loadingComponent: PkA2uiLoading },
         openGenerativeUI: {},
       }),
-      // CopilotKit 0.6.0 only mounts the inspector when `isDevMode()`, and an explicit `enableInspector: true` does not override that; the packaged app is a
+      // pi's built-in render_ui tool and bundled pi-ui skill supply the generation contract; the surfaces arrive as A2UI 1.0 activities.
+      provideGenerativeUI({ ui: standardUI, theme: piKitGenerativeUITheme, chatCard: PkGenUiCard }),
+      // CopilotKit only mounts the inspector when `isDevMode()`, and an explicit `enableInspector: true` does not override that; the packaged app is a
       // production build, so the switch also answers CopilotKit's (internal) development-mode token. Pinned with the package.
       ...(inspector ? [{ provide: ɵCOPILOTKIT_INSPECTOR_DEVELOPMENT_MODE, useValue: true }] : []),
       // MCP Apps: host info, capabilities and the idle timeout of apps. The transcript draws them with

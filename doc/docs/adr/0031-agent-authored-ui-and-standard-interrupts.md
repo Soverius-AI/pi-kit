@@ -1,6 +1,6 @@
 # ADR-0031: Agent-authored A2UI and Open Generative UI, with standard AG-UI interrupts
 
-Status: Accepted
+Status: Accepted; the `render_a2ui` contract is superseded by [ADR-0041](0041-a2ui-1-on-copilotkit-2.md)
 Date: 2026-10-18
 
 ## Context

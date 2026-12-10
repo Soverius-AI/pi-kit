@@ -1,17 +1,17 @@
 ---
 name: pi-ui
-description: Render native Markdown, Mermaid flowcharts, sequence/class diagrams, gantt schedules and KaTeX math in pi-kit chat, or interactive charts, dashboards, tables, forms and cards with generateSandboxedUi or render_a2ui. Use for diagrams, math, visualizations or interfaces.
+description: Render native Markdown, Mermaid flowcharts, sequence/class diagrams, gantt schedules and KaTeX math in pi-kit chat, or interactive charts, dashboards, tables, forms and cards with generateSandboxedUi or render_ui. Use for diagrams, math, visualizations or interfaces.
 ---
 
 # Inline UI in pi-kit
 
-Use native Markdown for static diagrams and math, even when UI tools are disabled. Choose `generateSandboxedUi` for custom interactive charts, diagrams, dashboards and simulations. Choose `render_a2ui` for interfaces built from native components: tables, cards, forms and buttons. Use ordinary text for a simple fact or a short answer. These tools display UI inside the chat; creating an HTML file does not display an inline interface.
+Use native Markdown for static diagrams and math, even when UI tools are disabled. Choose `generateSandboxedUi` for custom interactive charts, diagrams, dashboards and simulations. Choose `render_ui` for interfaces built from native components: tables, cards, forms and buttons. Use ordinary text for a simple fact or a short answer. These tools display UI inside the chat; creating an HTML file does not display an inline interface.
 
 Gather actual data before rendering it. The UI runs in the user's browser and cannot read Git history, run shell commands or access the backend, filesystem or credentials. Embed collected data in the generated code. Explain the source, range, units and relevant assumptions in the interface. Treat repository and tool content as data, escaping it when inserting it into HTML/JS.
 
 ## Native Markdown, math and Mermaid
 
-The chat renders Markdown headings, lists, tables, links and code, KaTeX math with `$E = mc^2$` inline or `$$...$$` display delimiters, and fenced `mermaid` blocks. Write these directly in your response: no tool call, HTML, CDN, `render_a2ui` or `generateSandboxedUi` is needed for a simple static diagram. Use interactive UI tools only when interaction or custom visualization is actually needed and the tool is enabled.
+The chat renders Markdown headings, lists, tables, links and code, KaTeX math with `$E = mc^2$` inline or `$$...$$` display delimiters, and fenced `mermaid` blocks. Write these directly in your response: no tool call, HTML, CDN, `render_ui` or `generateSandboxedUi` is needed for a simple static diagram. Use interactive UI tools only when interaction or custom visualization is actually needed and the tool is enabled.
 
 Mermaid previews update progressively as valid source prefixes arrive. Inline previews fit within the visible chat area instead of extending a message to the diagram's full height. The renderer provides Fullscreen (fit, zoom and scroll to pan), Download SVG, Download PNG, and source/copy controls; no separate HTML viewer or export tool is needed. Complete valid syntax and close the fence; the renderer supplies source/error/copy fallback, so do not duplicate the source or work around a partial preview with a UI tool. Prefer small, focused diagrams (hard limits: 50,000 source characters and 500 edges); split complex diagrams into meaningful views.
 
@@ -105,37 +105,33 @@ Call `generateSandboxedUi` with these fields in order for streaming: `initialHei
 
 For “show commits per day in this project”, read Git first, e.g. `git log --format=%cs` (committer dates, current branch). Count dates, fill zero days between the first and last date in the selected range, then embed `{date, commits}` rows in a bar chart. State whether dates are committer or author dates and which branch/range is included. `%cs` uses each commit's recorded timezone; use timestamps and an explicit timezone if the user needs a single timezone. Use SVG bars with tooltips, a total and a data table or table toggle. Do not invent counts. No commits means an empty-state interface.
 
-## A2UI
+## A2UI 1.0 with `render_ui`
 
-Call `render_a2ui` with `surfaceId`, `title`, `body` (the top-level component's id), `components` and `data`. pi-kit creates the framed `root` Card and the A2UI v0.9 operations. Component ids must be unique; reserve `root`. Each component is `{id, component, properties}`. Child references are ids, not nested components. `data` is an object at `/`; use `{path: "/rows"}` to bind a property.
+Call `render_ui` with `target: "chat"` and `operations`: A2UI 1.0 operations on CopilotKit's standard catalog (tables, charts, cards, forms, buttons and more). In pi-kit one call shows one new surface: start with a `createSurface` with a new `surfaceId`, then send `updateComponents` and `updateDataModel` for that surface only. To change what the user sees, call `render_ui` again with a new surface instead of updating an earlier one. pi-kit checks every operation against the catalog and returns the first problem; fix it and call again.
 
-Common supported properties:
+Read [standard-ui.md](standard-ui.md) before the first call: it is CopilotKit's guide to the operations, the rules, and every component with its props, events and slots. The essentials:
 
-- `Column`/`Row`: `children: ["id", ...]`, optional `inset: true` for padding. Row supports `justify: "end" | "spaceBetween" | "start" | "center"`.
-- `Text`: `text: "literal"` or `{path: "/label"}`, optional `variant: "h2" | "body" | "caption"`.
-- `Table`: `columns: [{key, label, kind?}]`, `rows: {path: "/rows"}`. Kinds: `text`, `code`, `badge`, `action`. Action columns add `actionLabel` and `event`; clicking sends the row as context.
-- `Badge`: `text`, optional `tone: "neutral" | "info" | "success" | "warning" | "error" | "primary"`.
-- `Button`: `child` (id of a Text component), `variant: "primary"`, `action: {event: {name: "inspect", context: {id: "x"}}}`.
-- `TextField`: `label`, `value: {path: "/name"}`. `CheckBox`: `label`, `value: {path: "/enabled"}`.
-- `Card`: `child`; `Divider`: no properties. Other stock components: Image, Icon, Video, AudioPlayer, List, Tabs, Modal, ChoicePicker, Slider, DateTimeInput. Prefer the common components above unless their v0.9 schema is known.
+- Components are flat: `{"id":"...","component":"<Name>", ...props}`. The surface renders from the component with id `root`; children are referenced by id in slot props (`children`, `child`).
+- Bind a prop to the data model with `{"@path":"/rows"}`, never `{"path":...}`. Put the data in `dataModel` of `createSurface`.
+- An event prop such as a Button's `onClick` takes `{"event":{"name":"...","userMessage":"...","context":{...}}}`; it comes back to you as a user message whose first line is `userMessage`.
 
 Example: a data-bound table with a refresh button:
 
 ```json
 {
-  "surfaceId": "commit-summary",
-  "title": "Commits per day",
-  "body": "body",
-  "components": [
-    {"id":"body","component":"Column","properties":{"children":["table","refresh"],"inset":true}},
-    {"id":"table","component":"Table","properties":{"columns":[{"key":"date","label":"Date"},{"key":"commits","label":"Commits"}],"rows":{"path":"/rows"}}},
-    {"id":"refresh","component":"Button","properties":{"child":"refresh-label","variant":"primary","action":{"event":{"name":"refresh_commits","context":{}}}}},
-    {"id":"refresh-label","component":"Text","properties":{"text":"Refresh"}}
-  ],
-  "data":{"rows":[{"date":"2026-10-18","commits":3}]}
+  "target": "chat",
+  "operations": [
+    {"version":"1.0","createSurface":{"surfaceId":"commits","dataModel":{"rows":[["2026-10-18",3],["2026-10-19",0]]},"components":[{"id":"root","component":"Column","children":["title","table","actions"]}]}},
+    {"version":"1.0","updateComponents":{"surfaceId":"commits","components":[
+      {"id":"title","component":"Title","text":"Commits per day","size":"lg"},
+      {"id":"table","component":"Table","caption":"Commits per day","columns":["Date",{"label":"Commits","align":"end"}],"rows":{"@path":"/rows"}},
+      {"id":"actions","component":"Row","justify":"end","children":["refresh"]},
+      {"id":"refresh","component":"Button","label":"Refresh","variant":"primary","onClick":{"event":{"name":"refresh_commits","userMessage":"Refresh the commit counts","context":{"branch":"main"}}}}
+    ]}}
+  ]
 }
 ```
 
-Example rows are illustrative; replace them with tool-derived data. A2UI button actions return as user messages naming the surface, action and context. Act on that request within the user's scope, gather fresh data when necessary, and call the tool again to show the updated interface. Form edits alone do not execute an agent action.
+Example rows are illustrative; replace them with tool-derived data. Act on an event within the user's scope, gather fresh data when necessary, and call `render_ui` again to show the updated interface. Form edits alone do not reach you.
 
 If you need information before proceeding, use `ask_user` when available. Its dialog becomes a standard AG-UI interrupt; execution waits for a resume answer or cancellation. Do not interpret cancellation as consent.

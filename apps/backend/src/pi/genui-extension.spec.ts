@@ -8,13 +8,22 @@ import { EventType } from '@ag-ui/core';
 import { EventSchemas } from '@ag-ui/core/schemas';
 import { createMapContext, mapEvent, sessionToMessages } from '@pi-kit/pi-adapter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGenUiExtension, GENUI_SECTION, genUiSkillPath } from './genui-extension';
+import { GenerativeUISurfaceContentSchema } from '@copilotkit/core/generative-ui';
+import * as copilotkit from '@copilotkit/shared/generative-ui';
+import {
+  A2UI_VERSION,
+  GENUI_CHAT_TARGET,
+  GENUI_SURFACE_ACTIVITY,
+  RENDER_UI_TOOL,
+  STANDARD_CATALOG_ID,
+} from '@pi-kit/protocol';
+import { createGenUiExtension, GENUI_SECTION, genUiSkillPath, StandardUi } from './genui-extension';
 
 afterEach(() => vi.unstubAllEnvs());
 function mount() {
   const tools: ToolDefinition[] = [];
   const hooks = new Map<string, (event: { systemPromptOptions: { sections: Record<string, string> } }) => void>();
-  const getActiveTools = vi.fn(() => ['render_a2ui', 'generateSandboxedUi']);
+  const getActiveTools = vi.fn(() => ['render_ui', 'generateSandboxedUi']);
   createGenUiExtension()({
     registerTool: (tool: ToolDefinition) => tools.push(tool),
     getActiveTools,
@@ -49,12 +58,12 @@ describe('built-in UI tools', () => {
         sessionManager: pi.SessionManager.inMemory(base),
         settingsManager: pi.SettingsManager.inMemory({}),
       }));
-      expect(session.getActiveToolNames()).toEqual(expect.arrayContaining(['render_a2ui', 'generateSandboxedUi']));
+      expect(session.getActiveToolNames()).toEqual(expect.arrayContaining(['render_ui', 'generateSandboxedUi']));
       expect(loader.getSkills().skills.find((skill) => skill.name === 'pi-ui')).toBeDefined();
       expect(session.systemPrompt).toContain('pi-ui');
       const before = await session.extensionRunner.emitBeforeAgentStart(
         { messageType: 'user', prompt: 'Show a commit chart' },
-        { cwd: base, selectedTools: ['render_a2ui', 'generateSandboxedUi'] },
+        { cwd: base, selectedTools: ['render_ui', 'generateSandboxedUi'] },
       );
       expect(before.systemPromptOptions.sections[GENUI_SECTION]).toContain('Gather real data');
       const withoutTools = await session.extensionRunner.emitBeforeAgentStart(
@@ -70,46 +79,109 @@ describe('built-in UI tools', () => {
     }
   });
 
-  it('produces a framed, data-bound v0.9 A2UI surface and rejects broken references', async () => {
+  it('shows one new A2UI 1.0 surface per call, the same live and restored, in the shape CopilotKit reads', async () => {
     const tool = mount().tools[0];
-    const args = {
-      surfaceId: 'commits',
-      title: 'Commits per day',
-      body: 'table',
-      components: [
-        {
-          id: 'table',
-          component: 'Table',
-          properties: { columns: [{ key: 'commits', label: 'Commits' }], rows: { path: '/rows' } },
+    const operations = [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: 'commits',
+          dataModel: { rows: [['2026-10-18', 3]] },
+          components: [{ id: 'root', component: 'Column', children: ['table'] }],
         },
-      ],
-      data: { rows: [{ commits: 3 }] },
-    };
-    const result = await execute(tool, args);
+      },
+      {
+        version: '1.0',
+        updateComponents: {
+          surfaceId: 'commits',
+          components: [{ id: 'table', component: 'Table', columns: ['Date', 'Commits'], rows: { '@path': '/rows' } }],
+        },
+      },
+    ];
+    const result = await execute(tool, { target: 'chat', operations });
     expect(result.details).toMatchObject({
       a2ui_operations: [
-        { version: 'v0.9', createSurface: { surfaceId: 'commits' } },
-        {
-          updateComponents: {
-            components: [
-              { id: 'root', component: 'Card', child: 'table' },
-              { id: 'table', component: 'Table' },
-            ],
-          },
-        },
-        { updateDataModel: { path: '/', value: args.data } },
+        { version: '1.0', createSurface: { surfaceId: 'ui-c1', catalogId: 'copilotkit/standard@1' } },
+        { version: '1.0', updateComponents: { surfaceId: 'ui-c1' } },
       ],
     });
-    await expect(execute(tool, { ...args, body: 'missing' })).rejects.toThrow(/body/);
+    const events = mapEvent(
+      {
+        type: 'tool_execution_end',
+        toolCallId: 'c1',
+        toolName: 'render_ui',
+        args: { operations },
+        result,
+        isError: false,
+      },
+      createMapContext({ threadId: 't', runId: 'r' }),
+    );
+    const live = events.find(
+      (event) =>
+        event.type === EventType.ACTIVITY_SNAPSHOT &&
+        (event as { activityType?: string }).activityType === 'generative-ui-surface',
+    ) as unknown as { messageId: string; content: unknown };
+    expect(live.messageId).toBe('generative-ui-surface-c1');
+    expect(live.content).toMatchObject({ surfaceId: 'ui-c1', target: 'chat', status: 'ready', rejected: [] });
+    expect(GenerativeUISurfaceContentSchema.safeParse(live.content).success).toBe(true);
+    const restored = sessionToMessages([
+      {
+        type: 'message',
+        id: 'a',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'c1', name: 'render_ui', arguments: { operations } }],
+        },
+      },
+      {
+        type: 'message',
+        id: 'r',
+        message: { role: 'toolResult', toolCallId: 'c1', toolName: 'render_ui', ...result, isError: false },
+      },
+    ]).find((message) => message.role === 'activity' && message.activityType === 'generative-ui-surface');
+    expect(restored).toMatchObject({ id: live.messageId, content: live.content });
+  });
+
+  it('refuses what is not one new surface of the standard catalog, with the reason', async () => {
+    const tool = mount().tools[0];
+    const create = {
+      version: '1.0',
+      createSurface: { surfaceId: 's', components: [{ id: 'root', component: 'Column', children: [] }] },
+    };
+    await expect(
+      execute(tool, { operations: [{ version: '1.0', updateDataModel: { surfaceId: 's', value: {} } }] }),
+    ).rejects.toThrow(/createSurface/);
+    await expect(
+      execute(tool, { operations: [create, { version: '1.0', deleteSurface: { surfaceId: 's' } }] }),
+    ).rejects.toThrow(/deleteSurface is not allowed/);
+    await expect(
+      execute(tool, { operations: [create, { version: '1.0', updateDataModel: { surfaceId: 'other', value: {} } }] }),
+    ).rejects.toThrow(/must target surface s/);
     await expect(
       execute(tool, {
-        ...args,
-        components: [{ id: 'table', component: 'Column', properties: { children: ['missing'] } }],
+        operations: [
+          create,
+          { version: '1.0', updateComponents: { surfaceId: 's', components: [{ id: 'x', component: 'Nope' }] } },
+        ],
       }),
-    ).rejects.toThrow(/Unknown child/);
+    ).rejects.toThrow(/unknown component "Nope"/);
     await expect(
-      execute(tool, { ...args, components: [{ id: 'root', component: 'Text', properties: { text: 'x' } }] }),
-    ).rejects.toThrow(/reserve root/);
+      execute(tool, { operations: [{ version: 'v0.9', createSurface: { surfaceId: 's' } }] }),
+    ).rejects.toThrow();
+  });
+
+  it("keeps pi-kit's wire constants equal to CopilotKit's", () => {
+    expect([STANDARD_CATALOG_ID, A2UI_VERSION, GENUI_SURFACE_ACTIVITY, GENUI_CHAT_TARGET, RENDER_UI_TOOL]).toEqual([
+      copilotkit.STANDARD_CATALOG_ID,
+      copilotkit.A2UI_VERSION,
+      copilotkit.GENERATIVE_UI_ACTIVITY_TYPE,
+      copilotkit.GENERATIVE_UI_CHAT_TARGET,
+      copilotkit.GENERATIVE_UI_RENDER_TOOL,
+    ]);
+  });
+
+  it("ships CopilotKit's own guide to the standard catalog next to the skill", async () => {
+    await expect(StandardUi.guide()).toMatchFileSnapshot('../assets/skills/pi-ui/standard-ui.md');
   });
 
   it('emits completed Open UI and restores identical content from the persisted result', async () => {
@@ -187,9 +259,9 @@ describe('built-in UI tools', () => {
   it('advertises native Markdown even without UI tools and only names enabled tools', () => {
     const { getActiveTools, hooks } = mount();
     const event = { systemPromptOptions: { sections: {} as Record<string, string> } };
-    getActiveTools.mockReturnValue(['render_a2ui']);
+    getActiveTools.mockReturnValue(['render_ui']);
     hooks.get('before_agent_start')?.(event);
-    expect(event.systemPromptOptions.sections[GENUI_SECTION]).toContain('Available UI tools: render_a2ui.');
+    expect(event.systemPromptOptions.sections[GENUI_SECTION]).toContain('Available UI tools: render_ui.');
     getActiveTools.mockReturnValue([]);
     hooks.get('before_agent_start')?.(event);
     const native = event.systemPromptOptions.sections[GENUI_SECTION];
@@ -199,6 +271,6 @@ describe('built-in UI tools', () => {
     expect(native).toContain('bundled pi-ui skill');
     expect(native).toContain('Generated UI tools are disabled');
     expect(native).not.toContain('Available UI tools:');
-    expect(native).not.toContain('Prefer render_a2ui');
+    expect(native).not.toContain('Prefer render_ui');
   });
 });

@@ -10,7 +10,7 @@ export class ThreadProtectionExtension {
   static readonly NAME = 'thread-protection';
   static readonly SOURCE = `<inline:${ThreadProtectionExtension.NAME}>`;
   private static readonly HOST_TOOLS = new Set<string>([
-    'render_a2ui',
+    'render_ui',
     'generateSandboxedUi',
     'ask_user',
     'agent_spawn',

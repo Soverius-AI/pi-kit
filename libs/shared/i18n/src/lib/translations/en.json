@@ -796,12 +796,6 @@
       "theFollowUpFailed": "The follow-up failed: ",
       "theMCPAppResourceContainsInvalidBase64": "The MCP App resource contains invalid base64 content."
     },
-    "a2uiCatalog": {
-      "renderedFromA2UI": "Rendered from A2UI"
-    },
-    "a2uiLoading": {
-      "generatingUI": "Generating UI"
-    },
     "deliverChip": {
       "howAMessageSentDuringTheRun": "How a message sent during the run is delivered: steer the current turn, or follow up after it.",
       "deliver": "Deliver, ",
@@ -1157,9 +1151,6 @@
       "skillType": "skill",
       "extensionType": "extension"
     },
-    "genui": {
-      "generatedUI": "Generated UI"
-    },
     "transcriptModel": {
       "summaryOfTheBranchYouLeft": "Summary of the branch you left"
     },
@@ -1297,6 +1288,10 @@
         "turn_limit": "The agent reached its turn limit",
         "unknown": "The run ended without an answer ({{value1}})"
       }
+    },
+    "genuiCard": {
+      "generatedUI": "Generated UI",
+      "renderedFromA2UI": "Rendered from A2UI"
     }
   },
   "threads": {

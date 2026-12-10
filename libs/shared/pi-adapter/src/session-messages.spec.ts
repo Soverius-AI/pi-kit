@@ -359,7 +359,7 @@ describe('sessionToMessages (edge cases)', () => {
 });
 
 describe('sessionToMessages (generative UI)', () => {
-  const ops = [{ version: 'v0.9', createSurface: { surfaceId: 's1', catalogId: 'c' } }];
+  const ops = [{ version: '1.0', createSurface: { surfaceId: 's1', catalogId: 'copilotkit/standard@1' } }];
   const turn = (details: unknown, text = 'Showed it.', callName = 'show'): PiSessionEntry[] => [
     {
       type: 'message',
@@ -384,33 +384,32 @@ describe('sessionToMessages (generative UI)', () => {
   const surfaces = (out: Message[], type: string) =>
     out.filter((m) => m.role === 'activity' && (m as { activityType?: string }).activityType === type);
 
-  it('rebuilds an a2ui-surface activity from details.a2ui_operations or from a JSON result text, under the id the stream used', () => {
+  it('rebuilds a generative-ui-surface activity from details.a2ui_operations or from a JSON result text, under the id the stream used', () => {
+    const content = {
+      surfaceId: 's1',
+      target: 'chat',
+      catalogId: 'copilotkit/standard@1',
+      operations: ops,
+      status: 'ready',
+      rejected: [],
+    };
     const fromDetails = sessionToMessages(turn({ a2ui_operations: ops }));
-    expect(surfaces(fromDetails, 'a2ui-surface')).toEqual([
-      { id: 'a2ui-surface-call1', role: 'activity', activityType: 'a2ui-surface', content: { a2ui_operations: ops } },
+    expect(surfaces(fromDetails, 'generative-ui-surface')).toEqual([
+      { id: 'generative-ui-surface-call1', role: 'activity', activityType: 'generative-ui-surface', content },
     ]);
     const fromText = sessionToMessages(turn(undefined, JSON.stringify({ a2ui_operations: ops })));
-    expect(surfaces(fromText, 'a2ui-surface')[0]).toMatchObject({
-      id: 'a2ui-surface-call1',
-      content: { a2ui_operations: ops },
+    expect(surfaces(fromText, 'generative-ui-surface')[0]).toMatchObject({
+      id: 'generative-ui-surface-call1',
+      content,
     });
-    expect(surfaces(sessionToMessages(turn({ other: 1 })), 'a2ui-surface')).toHaveLength(0);
+    expect(surfaces(sessionToMessages(turn({ other: 1 })), 'generative-ui-surface')).toHaveLength(0);
   });
 
-  it('rebuilds a stored surface with its data as an object, whichever way the extension wrote it', () => {
-    const specs = [{ spec: 'export.spec.ts:41' }];
-    const model = (path: string, value: unknown) => ({
-      version: 'v0.9',
-      updateDataModel: { surfaceId: 's1', path, value },
+  it('rebuilds a surface stored by an older release (A2UI v0.9) as an error surface', () => {
+    const older = [{ version: 'v0.9', createSurface: { surfaceId: 's1', catalogId: 'c' } }];
+    expect(surfaces(sessionToMessages(turn({ a2ui_operations: older })), 'generative-ui-surface')[0]).toMatchObject({
+      content: { surfaceId: 'call1', operations: [], status: 'error', rejected: [{ index: 0 }] },
     });
-    const contentOf = (details: unknown) =>
-      (
-        surfaces(sessionToMessages(turn(details)), 'a2ui-surface')[0] as unknown as {
-          content: { a2ui_operations: unknown[] };
-        }
-      ).content.a2ui_operations;
-    expect(contentOf({ a2ui_operations: [...ops, model('/specs', specs)] })).toEqual([...ops, model('/', { specs })]);
-    expect(contentOf({ a2ui_operations: [...ops, model('/', { specs })] })).toEqual([...ops, model('/', { specs })]);
   });
 
   it('rebuilds an mcp-apps activity when the lookup knows the tool, with the stored result and the call input', () => {

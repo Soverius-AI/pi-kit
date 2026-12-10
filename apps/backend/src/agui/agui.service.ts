@@ -53,10 +53,10 @@ export class AguiService {
       agents: { pi: this.agent, 'pi-bg': new BgAgent() },
       // Durable threads: runs, replay and stop go through our runner, not the in-memory one.
       runner,
-      // A2UI: advertised to the browser so it mounts the A2UI renderer, and the middleware turns a click on
-      // a surface into the message pair PiAgent prompts with. pi owns its render_a2ui tool and bundled skill;
-      // frontend-injected tools are not forwarded to pi. Surfaces come from tool results (`a2ui_operations`).
-      a2ui: { agents: ['pi'], injectA2UITool: false },
+      // Generative UI: pi owns its render_ui tool and bundled skill, and its tool results become `generative-ui-surface`
+      // activities in pi-kit's own mapping, so they persist with the session. The runtime's middleware would give pi a
+      // second render_ui tool that pi cannot run; a click on a surface reaches pi as the user message CopilotKit adds.
+      generativeUI: false,
       // pi registers generateSandboxedUi itself; CopilotKit transforms its argument stream into UI activities.
       openGenerativeUI: { agents: ['pi'] },
     });

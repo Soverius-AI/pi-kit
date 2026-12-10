@@ -796,12 +796,6 @@
       "theFollowUpFailed": "Die Folgeaktion ist fehlgeschlagen: ",
       "theMCPAppResourceContainsInvalidBase64": "Die MCP-App-Ressource enthält ungültige Base64-Inhalte."
     },
-    "a2uiCatalog": {
-      "renderedFromA2UI": "Gerendert von A2UI"
-    },
-    "a2uiLoading": {
-      "generatingUI": "UI wird generiert"
-    },
     "deliverChip": {
       "howAMessageSentDuringTheRun": "Wie eine während des Durchlaufs gesendete Nachricht zugestellt wird: den aktuellen Durchgang steuern oder danach folgen.",
       "deliver": "Zustellen, ",
@@ -1157,9 +1151,6 @@
       "skillType": "Skill",
       "extensionType": "Erweiterung"
     },
-    "genui": {
-      "generatedUI": "Generierte UI"
-    },
     "transcriptModel": {
       "summaryOfTheBranchYouLeft": "Zusammenfassung des Zweigs, den du verlassen hast"
     },
@@ -1297,6 +1288,10 @@
         "turn_limit": "Der Agent hat sein Limit an Runden erreicht",
         "unknown": "Der Lauf endete ohne Antwort ({{value1}})"
       }
+    },
+    "genuiCard": {
+      "generatedUI": "Generierte UI",
+      "renderedFromA2UI": "Gerendert von A2UI"
     }
   },
   "threads": {
