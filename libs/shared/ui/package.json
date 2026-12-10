@@ -10,6 +10,6 @@
     "@pi-kit/design-system": "0.0.1",
     "@pi-kit/protocol": "0.0.1",
     "@pi-kit/i18n": "0.0.1",
-    "@copilotkit/angular": "0.6.0"
+    "@copilotkit/angular": "2.0.0-rc.75"
   }
 }

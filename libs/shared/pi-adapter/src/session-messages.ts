@@ -1,11 +1,12 @@
 import { toolImages } from './tool-images';
 import type { InputContent, Message } from '@ag-ui/core';
 import {
-  A2UI_SURFACE_ACTIVITY,
+  GENUI_SURFACE_ACTIVITY,
   MCP_APPS_ACTIVITY,
   a2uiOperationsOf,
   activityId,
   genUiId,
+  genUiSurfaceContent,
   mcpServerHash,
   type PiActivityContent,
   type PiActivityType,
@@ -15,7 +16,6 @@ import {
   type SkillsEntry,
   SkillsEntrySchema,
 } from '@pi-kit/protocol';
-import { normalizeA2uiOperations } from './a2ui';
 import { OPEN_GENERATIVE_UI_ACTIVITY, openGenerativeUiOf } from '@pi-kit/protocol';
 import { addedFileHunks, parseUnifiedPatch } from './diff';
 
@@ -315,14 +315,13 @@ function genUiActivities(
       content: openUi,
     } as Message);
   // Both conventions: pi-kit's `details.a2ui_operations` and a result text that is the AG-UI JSON container.
-  const found = a2uiOperationsOf({ details: message.details, text });
-  const operations = found && normalizeA2uiOperations(found);
+  const operations = a2uiOperationsOf({ details: message.details, text });
   if (operations) {
     out.push({
-      id: genUiId.a2uiSurface(id),
+      id: genUiId.surface(id),
       role: 'activity',
-      activityType: A2UI_SURFACE_ACTIVITY,
-      content: { a2ui_operations: operations },
+      activityType: GENUI_SURFACE_ACTIVITY,
+      content: genUiSurfaceContent(id, operations),
     } as Message);
   }
   const { server, tool } = message.details ?? {};

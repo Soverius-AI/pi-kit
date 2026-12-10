@@ -111,6 +111,11 @@ export class MobileDeviceSession {
     this.send({ kind: 'hinge', angle });
   }
 
+  rotate(direction: 'clockwise' | 'counterclockwise'): void {
+    if (this.locked()) return;
+    this.send({ kind: 'rotate', direction });
+  }
+
   async release(): Promise<void> {
     const deviceId = this.deviceId();
     this.close();

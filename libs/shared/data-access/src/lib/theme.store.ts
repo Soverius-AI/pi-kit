@@ -119,6 +119,7 @@ export const ThemeStore = signalStore(
         // Together with `data-theme`, so a transition's snapshots show each theme whole.
         transition.apply(theme, () => {
           root.setAttribute('data-scheme', scheme);
+          root.classList.toggle('dark', scheme === 'dark');
           for (const name of written) if (!(name in tokens)) root.style.removeProperty(name);
           for (const [name, color] of Object.entries(tokens)) root.style.setProperty(name, color);
           written = Object.keys(tokens);

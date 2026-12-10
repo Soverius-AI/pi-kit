@@ -1524,7 +1524,7 @@
   display: block;
   border: 1px solid var(--color-base-300);
   border-radius: 10px;
-  overflow: hidden;
+  overflow: clip;
   background: var(--color-base-100);
 }
 .pk-genui .bar {
@@ -1556,106 +1556,6 @@
   border: 0;
   background: transparent;
   color-scheme: normal;
-}
-/* A2UI surface: CopilotKit's `copilot-a2ui-activity-renderer` draws it, the catalog's root `Card` (apps/renderer/src/app/genui/a2ui-catalog.ts)
-   is the `pk-genui` frame above, and `.pk-a2ui` on that frame themes CopilotKit's own components (Text, Button, TextField, ...) through their `--a2ui-*`
-   variables. Our own components (Row, Column, Badge, Table) are daisyUI markup. */
-.copilot-a2ui-surface-renderer-layout {
-  display: block;
-}
-.pk-a2ui {
-  font-size: 14px;
-  line-height: 22px;
-  --a2ui-color-primary: var(--color-primary);
-  --a2ui-color-on-primary: var(--color-primary-content);
-  --a2ui-color-surface: var(--color-base-100);
-  --a2ui-color-border: var(--color-base-300);
-  --a2ui-color-muted: var(--pk-muted);
-  --a2ui-color-error: var(--color-error);
-  --a2ui-color-input: var(--color-base-100);
-  --a2ui-color-on-input: var(--color-base-content);
-  --a2ui-color-placeholder: var(--color-base-200);
-  --a2ui-color-placeholder-highlight: var(--color-base-300);
-  --a2ui-border-radius: var(--radius-field);
-  /* Spacing is the container's business (`inset`): a button or a rule brings no margin of its own, so a table, a rule and a padded footer sit edge to edge */
-  --a2ui-spacing-m: 0px;
-  --a2ui-list-gap: 8px;
-  --a2ui-card-padding: 12px;
-  --a2ui-card-shadow: none;
-  --a2ui-button-padding: 0 12px;
-  --a2ui-button-border-radius: var(--radius-field);
-  --a2ui-input-padding: 0 12px;
-  --a2ui-font-size-s: 13px;
-  --a2ui-font-size-xs: 12px;
-}
-/* The reset of Tailwind leaves headings and form controls unstyled: give CopilotKit's components the type of the rest of the app */
-.pk-a2ui button,
-.pk-a2ui input,
-.pk-a2ui textarea,
-.pk-a2ui select {
-  font: inherit;
-}
-.pk-a2ui h1,
-.pk-a2ui h2,
-.pk-a2ui h3,
-.pk-a2ui h4,
-.pk-a2ui h5 {
-  margin: 0;
-  font-weight: 500;
-}
-.pk-a2ui h1 {
-  font-size: 20px;
-  line-height: 28px;
-}
-.pk-a2ui h2 {
-  font-size: 18px;
-  line-height: 26px;
-}
-.pk-a2ui h3,
-.pk-a2ui h4,
-.pk-a2ui h5 {
-  font-size: 16px;
-  line-height: 24px;
-}
-.pk-a2ui copilot-a2ui-text .text {
-  white-space: pre-wrap;
-}
-.pk-a2ui copilot-a2ui-text .caption {
-  font-size: 12px;
-  line-height: 16px;
-}
-.pk-a2ui copilot-a2ui-button .button {
-  min-height: 32px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 22px;
-}
-.pk-a2ui copilot-a2ui-button .button.primary {
-  border-color: transparent;
-}
-.pk-a2ui copilot-a2ui-text-field {
-  gap: 4px;
-}
-.pk-a2ui copilot-a2ui-text-field .label {
-  font-weight: 400;
-}
-.pk-a2ui copilot-a2ui-text-field .input {
-  min-height: 32px;
-}
-.pk-a2ui input[type='checkbox'],
-.pk-a2ui input[type='radio'],
-.pk-a2ui input[type='range'] {
-  accent-color: var(--color-primary);
-}
-.pk-a2ui table.table th {
-  font-weight: 500;
-  color: var(--pk-muted);
-  font-size: 12px;
-  line-height: 16px;
-}
-.pk-a2ui table.table code {
-  font-family: var(--pk-font-mono);
-  font-size: 13px;
 }
 
 /* MCP servers panel (dialog) */
@@ -3888,7 +3788,7 @@ pk-onboarding-strip {
 }
 html[data-density='compact'] .pk-turn + .pk-turn,
 html[data-density='compact'] .pk-measure > .contents > .pk-turn {
-  margin-top: 20px;
+  margin-top: 10px;
 }
 html[data-density='compact'] .pk-transcript {
   padding-top: 16px;
@@ -3989,11 +3889,20 @@ html[data-tool-output='collapsed'] .pk-out pre {
 .pk-well pk-composer-field {
   display: block;
 }
+.pk-chat .cpk-chat-view-feed,
+.pk-chat .cpk-chat-input-wrapper {
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.pk-chat pk-scroll-to-bottom {
+  pointer-events: auto;
+}
 
-/* The transcript: the pieces of a turn are siblings, spaced as one turn (32 between turns, 12 inside, 0 within an activity list) */
+/* The transcript: the pieces of a turn are siblings, spaced as one turn (16 between turns, 8 inside, 0 within an activity list) */
 pk-transcript.pk-messages {
   display: block;
-  padding: 24px var(--pk-gutter) 0;
+  padding: 8px var(--pk-gutter) 0;
 }
 .pk-messages copilot-chat-message-view {
   display: block;
@@ -4002,7 +3911,7 @@ pk-transcript.pk-messages {
   display: flex;
   flex-direction: column;
   max-width: var(--pk-measure);
-  margin: -32px auto 0;
+  margin: -16px auto 0;
 }
 .pk-virtual-transcript {
   overflow-anchor: none;
@@ -4027,10 +3936,10 @@ pk-transcript.pk-messages {
   display: contents;
 }
 .pk-messages pk-turn {
-  margin-top: 32px;
+  margin-top: 16px;
 }
 .pk-messages pk-turn[data-cont='turn'] {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .pk-messages pk-turn[data-cont='activity'],
 .pk-messages pk-turn[data-cont='usage'] {
@@ -4044,7 +3953,7 @@ pk-transcript.pk-messages {
 }
 .pk-messages pk-marker,
 .pk-messages .pk-marker {
-  margin-top: 24px;
+  margin-top: 16px;
 }
 .pk-messages copilot-chat-user-message,
 .pk-messages copilot-chat-assistant-message {
@@ -4059,6 +3968,7 @@ pk-transcript.pk-messages {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  padding-top: 0;
 }
 .pk-messages pk-prose {
   display: block;
@@ -4077,9 +3987,14 @@ pk-transcript[data-usage='show'] .pk-usage {
 /* The toolbars under a message (copy, edit, branches / copy, regenerate, thumbs): icon buttons, shown with the turn's hover */
 .pk-messages .pk-actions {
   display: block;
+  visibility: visible;
   margin-top: 2px;
   opacity: 0;
   transition: opacity 120ms ease-out;
+}
+.pk-messages .pk-actions,
+.pk-messages .pk-actions > div {
+  width: auto;
 }
 /* A user block's buttons share the row of its caption (the caption left, the buttons right) instead of taking a row of their own */
 .pk-messages pk-turn {

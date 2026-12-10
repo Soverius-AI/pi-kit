@@ -1,6 +1,6 @@
 # ADR-0011: Generative UI through CopilotKit's A2UI renderer and pi-kit's MCP Apps host
 
-Status: Accepted
+Status: Accepted; the A2UI catalog, frame and middleware are superseded by [ADR-0041](0041-a2ui-1-on-copilotkit-2.md)
 Date: 2026-10-16
 
 ## Context

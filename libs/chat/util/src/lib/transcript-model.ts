@@ -13,7 +13,7 @@ import type { ComposerChip, PiActivityContent, ReviewComment } from '@pi-kit/pro
  * - a `pi.compaction` or `pi.branch_summary` activity message is a marker between blocks, a user `pi.bash` activity a shell block;
  * - a `pi.review` activity message belongs to the user message before it (its comments become that block's `review`);
  * - so does a `pi.skills` activity message: its chips become that block's `skills`, drawn over the text;
- * - an `a2ui-surface` or `mcp-apps` activity message (generated UI) is an item of the assistant block it arrived in;
+ * - a `generative-ui-surface` or `mcp-apps` activity message (generated UI) is an item of the assistant block it arrived in;
  * - a `pi.turn_usage` activity message adds its request to the usage of the assistant block before it. Everything between two
  *   user messages is one block, so the text, tool calls and further text of a turn share one gap and one usage line.
  * Everything else (tool results, system messages, the other activity messages) is looked up by id where it
@@ -80,7 +80,7 @@ export interface GenUiItem {
 }
 
 /** The activity types that are generated UI inside the transcript. */
-export const GENUI_ACTIVITY_TYPES: readonly string[] = ['a2ui-surface', 'mcp-apps', 'open-generative-ui'];
+export const GENUI_ACTIVITY_TYPES: readonly string[] = ['generative-ui-surface', 'mcp-apps', 'open-generative-ui'];
 
 export type AssistantItem = ThinkItem | TextItem | ActivityItem | GenUiItem;
 

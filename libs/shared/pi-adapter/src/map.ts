@@ -1,17 +1,17 @@
 import { toolImages } from './tool-images';
 import { type BaseEvent, EventType } from '@ag-ui/core';
 import {
-  A2UI_SURFACE_ACTIVITY,
+  GENUI_SURFACE_ACTIVITY,
   MCP_APPS_ACTIVITY,
   a2uiOperationsOf,
   activityId,
   genUiId,
+  genUiSurfaceContent,
   mcpServerHash,
   type PiActivityContent,
   type PiActivityType,
   type PiCustomEvent,
 } from '@pi-kit/protocol';
-import { normalizeA2uiOperations } from './a2ui';
 import { OPEN_GENERATIVE_UI_ACTIVITY, openGenerativeUiOf } from '@pi-kit/protocol';
 import { addedFileHunks, parseUnifiedPatch } from './diff';
 import type { PiAssistantMessage, PiAssistantMessageEvent, PiEvent, PiMessage, PiToolResult } from './pi-events';
@@ -607,8 +607,7 @@ function onToolExecutionEnd(event: PiEvent, ctx: MapContext): BaseEvent[] {
 /**
  * Generative UI a finished tool call asks:
  * - `details.open_generative_ui` (the arguments of a `generateSandboxedUi` call) becomes an `open-generative-ui` activity.
- * - `details.a2ui_operations` becomes an `a2ui-surface` activity. (A result whose *text* is the JSON container is
- *   left to the runtime's A2UI middleware, which looks for exactly that in `TOOL_CALL_RESULT`.)
+ * - `details.a2ui_operations` (or a result text that is the JSON container) becomes a `generative-ui-surface` activity.
  * - a call to an MCP tool that links a `ui://` resource becomes an `mcp-apps` activity with the call's result and input.
  */
 function genUiActivities(
@@ -629,14 +628,13 @@ function genUiActivities(
       content: openUi,
       replace: true,
     } as BaseEvent);
-  const found = a2uiOperationsOf({ details });
-  const operations = found && normalizeA2uiOperations(found);
+  const operations = a2uiOperationsOf({ details, text });
   if (operations) {
     out.push({
       type: EventType.ACTIVITY_SNAPSHOT,
-      messageId: genUiId.a2uiSurface(id),
-      activityType: A2UI_SURFACE_ACTIVITY,
-      content: { a2ui_operations: operations },
+      messageId: genUiId.surface(id),
+      activityType: GENUI_SURFACE_ACTIVITY,
+      content: genUiSurfaceContent(id, operations),
       replace: true,
     } as BaseEvent);
   }

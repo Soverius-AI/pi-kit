@@ -118,7 +118,7 @@ Code blocks: mono 13 / 20. Sentence case everywhere; no all-caps labels; no lett
 - Panel padding 16; dense lists 12 horizontal, 8 vertical; menus 4 around items.
 - Header rows are 48 tall with content vertically centred; status bar 28.
 - The chat column and the side panel are inset 8 from the top and right window edges (`--pk-inset`); the sidebar and the status bar are not inset.
-- Transcript: 32 between turns, 12 between blocks inside a turn, gutter 24 (16 under 768px).
+- Transcript: 16 between turns, 8 between blocks inside a turn, gutter 24 (16 under 768px).
 - Nothing is spaced by eye: pick a step.
 
 ### Shape and depth
@@ -397,18 +397,15 @@ Shared primitives and feature views use daisyUI classes and the shared tokens; s
   review mode it holds the file tabs instead. A thread in a worktree starts the strip with its **branch crumb** ([ADR-0020](adr/0020-worktrees-and-coordination.md)): the 12px branch glyph and the branch name in the text colour (not the info colour,
   which is for fork points), its tooltip the base and the folder.
 - **Generated UI frame** ([ADR-0011](adr/0011-generative-ui-and-mcp.md)) a hairline box, radius 10, around A2UI surfaces and MCP Apps in
-  the transcript: a 36px bar (status dot for MCP Apps, title in 500, a badge for a count, the tool in muted, and
-  on the right in xs muted what it is: "Rendered from A2UI", "MCP app, sandboxed"), then the surface. The bar
-  is the app's and says where the UI comes from; a surface can set its title and badge, never that label. For A2UI,
-  the frame is the catalog's root `Card`, drawn inside CopilotKit's own A2UI renderer, and carries the turn's
-  attributes like any other piece. The catalog's `Row`, `Column`, `Badge` and `Table` are daisyUI classes
-  (`table table-sm`, `badge`), flush by default so a table and a hairline run edge to edge, `inset` pads a container
-  12px; the other components are CopilotKit's, themed by `.pk-a2ui` through its `--a2ui-*` variables (the tokens as
-  colours, no margins of their own, controls at the 32px height of `btn-sm` and `input-sm`, headings in the 500
-  weight at 20/18/16px). A surface writes its data as an object (`updateDataModel` at `/` with `{ specs: [...] }`).
-  MCP Apps draw on the base-200 page colour and receive the theme as MCP Apps style variables.
-  The catalog and MCP renderer live in `libs/chat/feature-genui/src/lib/a2ui-catalog.ts` and `mcp-app.ts`; the shared frame is `libs/shared/design-system/src/lib/genui-frame.ts`.
-  Open generative UI uses CopilotKit's renderer with the Websandbox loader in `libs/chat/feature-genui/src/lib/open-ui-sandbox.ts`, bootstrapped from the backend rather than `srcdoc`; it is not the A2UI catalog frame.
+  the transcript: a 36px bar (status dot for MCP Apps, title in 500, the tool in muted, and on the right in xs muted what it is:
+  "Rendered from A2UI", "MCP app, sandboxed"), then the surface or the app. The bar is the app's and says where the UI comes from. MCP Apps draw on the
+  base-200 page colour and receive the theme as MCP Apps style variables. The MCP renderer lives in
+  `libs/chat/feature-genui/src/lib/mcp-app.ts`; the frame is `libs/shared/design-system/src/lib/genui-frame.ts`.
+- **A2UI surfaces** ([ADR-0041](adr/0041-a2ui-1-on-copilotkit-2.md)) are CopilotKit's standard components in that frame
+  (`PkGenUiCard`, the `chatCard` of `provideGenerativeUI`, which also carries the turn's attributes), themed through their `--a2ui-*` variables, which `piKitGenerativeUITheme`
+  (`libs/chat/feature-genui/src/lib/generative-ui-theme.ts`) maps to the tokens with `var(...)`, so light and dark
+  follow the active theme.
+  Open generative UI uses CopilotKit's renderer with the Websandbox loader in `libs/chat/feature-genui/src/lib/open-ui-sandbox.ts`, bootstrapped from the backend rather than `srcdoc`.
 - **MCP servers** ([ADR-0011](adr/0011-generative-ui-and-mcp.md)) is a section of Settings, opened from the sidebar's MCP count, `/mcp` or `/connect`, not a separate server-status dialog. It lists configured catalog connectors and custom servers as `pk-item` rows with status in words, scope, tool count and exposure. Sign-in and error details expand within their row; Edit and More expose server actions. The header's **+** opens Add a server. The files view offers editing for the user and project `mcp.json` files. See **List pages** and **Server form**.
 - **Diff viewer** ([ADR-0012](adr/0012-panels-review-settings-and-trust.md)) mono 13/20 in a base-100 box: header with path, origin and ±counts;
   rows of comment gutter (28), old and new line numbers (44 each, muted), code. Added and removed

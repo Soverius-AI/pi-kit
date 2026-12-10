@@ -17,7 +17,6 @@ import {
   subagentRunIdOf,
 } from '@pi-kit/pi-adapter';
 import {
-  A2UI_EVENT_TOOL_NAME,
   isProxiedMcpRun,
   parseAgentQuestionId,
   type PiDialogAnswer,
@@ -114,7 +113,7 @@ export class PiAgent extends AbstractAgent {
       transport: { streaming: true, resumable: true },
       tools: { supported: true, clientProvided: false },
       humanInTheLoop: { supported: true, interrupts: true, approvals: true },
-      custom: { a2ui: true, openGenerativeUI: true },
+      custom: { generativeUI: true, openGenerativeUI: true },
     };
   }
 
@@ -355,10 +354,9 @@ export class PiAgent extends AbstractAgent {
             return await settle(ctx, this.sessions.whenPromptDone(threadId), interrupt);
           }
 
-          const typed = newestUserPrompt(input.messages);
+          const prompt = newestUserPrompt(input.messages);
           const governed = RunPolicyScope.current();
-          const chips = !governed && typed ? skillChipsOf(input.forwardedProps) : [];
-          const prompt = typed ?? a2uiEventPrompt(input.messages);
+          const chips = !governed && prompt ? skillChipsOf(input.forwardedProps) : [];
           if (!prompt) return emit([finishedEvent(threadId, runId)]);
 
           const target = await this.options.threads.prepareRun(threadId, resolveCwd(input, this.options.defaultCwd));
@@ -456,13 +454,13 @@ export class PiAgent extends AbstractAgent {
 
           const text = expandFileRefs(info.cwd, fileRefsOf(input)) + body;
           const mcpApp = this.sessions.mcpAppLookup(threadId);
-          // The client already has what the user typed; a click on a surface made a prompt it has not seen, so pi's echo of it is shown.
+          // The client already has the prompt (what the user typed, or the message CopilotKit made of a click on a surface), so pi's echo of it is skipped.
           const ctx = createMapContext({
             threadId,
             runId,
             model: info.model,
             thinkingLevel: info.thinkingLevel,
-            skipUserMessages: typed ? 1 : 0,
+            skipUserMessages: 1,
             ...(mcpApp ? { mcpApp } : {}),
           });
           const interrupt = attach(ctx);
@@ -576,23 +574,6 @@ function resolveCwd(input: RunAgentInput, fallback: string): string {
 interface UserPrompt {
   text: string;
   images: PiImage[];
-}
-
-/**
- * The prompt for a click on an A2UI surface. The runtime's A2UI middleware turns
- * `forwardedProps.a2uiAction` into an assistant `log_a2ui_event` tool call followed by a tool message that says what
- * the user did; pi has no such tool, so the run prompts with that text instead.
- */
-export function a2uiEventPrompt(messages: Message[]): UserPrompt | undefined {
-  const last = messages.at(-1);
-  if (last?.role !== 'tool') return undefined;
-  const call = messages.find(
-    (m) =>
-      m.role === 'assistant' &&
-      m.toolCalls?.some((c) => c.id === last.toolCallId && c.function.name === A2UI_EVENT_TOOL_NAME),
-  );
-  if (!call || typeof last.content !== 'string' || !last.content.trim()) return undefined;
-  return { text: `The user used the interface you showed them. ${last.content.trim()}`, images: [] };
 }
 
 /** The text and inline images of the last message, if that message is from the user. */

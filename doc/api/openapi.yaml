@@ -21221,6 +21221,20 @@ components:
           required:
             - kind
             - angle
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - rotate
+            direction:
+              type: string
+              enum:
+                - clockwise
+                - counterclockwise
+          required:
+            - kind
+            - direction
     MobileDeviceInputBatch:
       type: object
       properties:

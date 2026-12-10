@@ -4,35 +4,42 @@ import { z } from 'zod';
  * Generative UI on the wire. Unlike the `pi.*` activities these two activity types are
  * CopilotKit's own, so their names and content shapes are the ones its renderers read:
  *
- * - `a2ui-surface`: `{ a2ui_operations: [...] }` (A2UI v0.9 `createSurface` / `updateComponents` /
- *   `updateDataModel` messages). The runtime's A2UI middleware makes it from a tool result whose JSON text has an
- *   `a2ui_operations` array; `sessionToMessages()` makes the same message from a stored result, so history agrees
- *   with the live stream. Message id `a2ui-surface-<toolCallId>`.
+ * - `generative-ui-surface`: `{ surfaceId, target, catalogId, operations, status, rejected }`, A2UI 1.0 operations
+ *   (`createSurface` / `updateComponents` / `updateDataModel`) on CopilotKit's standard catalog. pi's `render_ui`
+ *   tool keeps them in `details.a2ui_operations`; the live stream and `sessionToMessages()` make the same message
+ *   from that result, so history agrees with the live stream. One surface per tool call, message id
+ *   `generative-ui-surface-<toolCallId>`. Operations of another A2UI version (v0.9 results of older pi-kit releases)
+ *   make an `error` surface that says so.
  * - `mcp-apps`: `{ serverHash, serverId, resourceUri, result, toolInput }`, one per call of an MCP tool whose
  *   definition links a `ui://` resource. Message id `mcp-app:<toolCallId>`.
  *
  * CopilotKit's third, `open-generative-ui` (a `generateSandboxedUi` call), is in `genui-tools.ts`.
- *
- * The data model of a surface is an object. An `updateDataModel` writes
- * `{ path: '/', value: { specs: [...] } }` (an object at the root or at a path), not the bare array at `/specs`,
- * because CopilotKit's A2UI renderer reveals a surface only after it has seen a data update whose `value` is an
- * object with something in it. `@pi-kit/pi-adapter` (`normalizeA2uiOperations`) rewrites a bare value at a path into the
- * object at the parent path, so an extension written to the old convention keeps rendering at once; a surface that
- * arrives as the JSON text of a tool result goes through the runtime's A2UI middleware and is not rewritten, so
- * its data has to follow the convention.
  */
 
-export const A2UI_SURFACE_ACTIVITY = 'a2ui-surface';
+export const GENUI_SURFACE_ACTIVITY = 'generative-ui-surface';
 export const MCP_APPS_ACTIVITY = 'mcp-apps';
-/** The key CopilotKit's A2UI middleware looks for in a tool result. */
+/** Where pi's `render_ui` result keeps its operations. */
 export const A2UI_OPERATIONS_KEY = 'a2ui_operations';
+export const A2UI_VERSION = '1.0';
+export const STANDARD_CATALOG_ID = 'copilotkit/standard@1';
+export const GENUI_CHAT_TARGET = 'chat';
+export const OLDER_A2UI_REASON = 'This interface was made with an older A2UI version and cannot be shown anymore.';
 
 export const genUiId = {
-  a2uiSurface: (toolCallId: string) => `a2ui-surface-${toolCallId}`,
+  surface: (toolCallId: string) => `generative-ui-surface-${toolCallId}`,
   mcpApp: (toolCallId: string) => `mcp-app:${toolCallId}`,
 };
 
 export type A2uiOperation = Record<string, unknown>;
+
+export interface GenUiSurfaceContent {
+  surfaceId: string;
+  target: string;
+  catalogId: string;
+  operations: A2uiOperation[];
+  status: 'ready' | 'error';
+  rejected: { index: number; reason: string }[];
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -62,9 +69,20 @@ export function a2uiOperationsOf(result: { details?: unknown; text?: string }): 
   }
 }
 
-/** The text of a tool result as the A2UI middleware needs it: JSON with the operations, whatever the source. */
-export const a2uiResultText = (operations: A2uiOperation[]): string =>
-  JSON.stringify({ [A2UI_OPERATIONS_KEY]: operations });
+export function genUiSurfaceContent(toolCallId: string, operations: A2uiOperation[]): GenUiSurfaceContent {
+  const create = operations[0]?.['createSurface'];
+  const surfaceId = isRecord(create) && typeof create['surfaceId'] === 'string' ? create['surfaceId'] : undefined;
+  const base = { target: GENUI_CHAT_TARGET, catalogId: STANDARD_CATALOG_ID };
+  if (surfaceId && operations.every((op) => op['version'] === A2UI_VERSION))
+    return { ...base, surfaceId, operations, status: 'ready', rejected: [] };
+  return {
+    ...base,
+    surfaceId: toolCallId,
+    operations: [],
+    status: 'error',
+    rejected: [{ index: 0, reason: OLDER_A2UI_REASON }],
+  };
+}
 
 /** A tool result as an MCP App sees it (`ui/notifications/tool-result`): an MCP `CallToolResult` without `_meta`. */
 export const McpAppResultSchema = z
@@ -131,10 +149,3 @@ export function uiResourceUriOf(meta: unknown): string | undefined {
   const uri = typeof nested === 'string' ? nested : typeof flat === 'string' ? flat : undefined;
   return uri?.startsWith('ui://') ? uri : undefined;
 }
-
-/**
- * The prompt for pi when the user acted on an A2UI surface. The runtime's A2UI middleware turns
- * `forwardedProps.a2uiAction` into an assistant `log_a2ui_event` tool call plus a tool message with this text;
- * `PiAgent` has no use for the pair, so it prompts with the text.
- */
-export const A2UI_EVENT_TOOL_NAME = 'log_a2ui_event';

@@ -36,7 +36,7 @@ before(async () => {
       const lastUser = messages.findLastIndex((message) => message.role === 'user');
       const prompt = userTextOf(body);
       const turn = messages.slice(lastUser + 1);
-      if (/User performed action/.test(prompt)) return 'Refreshed the commit summary.';
+      if (/Refresh the commit summary/.test(prompt)) return 'Refreshed the commit summary.';
       if (/Warmup/.test(prompt)) return 'Ready for the next request.';
       if (/Ask location/.test(prompt)) {
         if (!turn.some((message) => message.role === 'tool'))
@@ -53,34 +53,39 @@ before(async () => {
       if (results.length > 1) return 'Displayed commits per day from Git.';
       const rows = counts(String(results[0].content));
       if (/A2UI table/.test(prompt))
-        return tool('render_a2ui', {
-          surfaceId: 'commits-table',
-          title: 'Commits per day',
-          body: 'body',
-          data: { rows },
-          components: [
-            { id: 'body', component: 'Column', properties: { children: ['table', 'button'], inset: true } },
+        return tool('render_ui', {
+          target: 'chat',
+          operations: [
             {
-              id: 'table',
-              component: 'Table',
-              properties: {
-                columns: [
-                  { key: 'date', label: 'Date' },
-                  { key: 'commits', label: 'Commits' },
+              version: '1.0',
+              createSurface: {
+                surfaceId: 'commits-table',
+                dataModel: { rows: rows.map((row) => [row.date, row.commits]) },
+                components: [{ id: 'root', component: 'Column', children: ['table', 'button'] }],
+              },
+            },
+            {
+              version: '1.0',
+              updateComponents: {
+                surfaceId: 'commits-table',
+                components: [
+                  {
+                    id: 'table',
+                    component: 'Table',
+                    caption: 'Commits per day',
+                    columns: ['Date', 'Commits'],
+                    rows: { '@path': '/rows' },
+                  },
+                  {
+                    id: 'button',
+                    component: 'Button',
+                    label: 'Refresh commits',
+                    variant: 'primary',
+                    onClick: { event: { name: 'refresh_commits', userMessage: 'Refresh the commit summary' } },
+                  },
                 ],
-                rows: { path: '/rows' },
               },
             },
-            {
-              id: 'button',
-              component: 'Button',
-              properties: {
-                child: 'label',
-                variant: 'primary',
-                action: { event: { name: 'refresh_commits', context: {} } },
-              },
-            },
-            { id: 'label', component: 'Text', properties: { text: 'Refresh commits' } },
           ],
         });
       const max = Math.max(1, ...rows.map((row) => row.commits));
@@ -169,7 +174,7 @@ describe('built-in generated UI and standard pi interrupts', () => {
     const built = fileURLToPath(new URL('../dist/apps/renderer/browser/', import.meta.url));
     // A document fulfilled by Playwright has no loopback address classification; allow its loopback API calls.
     await app.context.grantPermissions(['local-network-access'], { origin: env.base });
-    const csp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' ${env.api}; frame-src ${env.api}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
+    const csp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' https:; worker-src 'self' blob:; connect-src 'self' ${env.api} https://tiles.openfreemap.org; frame-src ${env.api}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
     await page.route(`${env.base}/**`, async (route) => {
       const file = join(built, decodeURIComponent(new URL(route.request().url()).pathname));
       await route.fulfill({
@@ -210,42 +215,45 @@ describe('built-in generated UI and standard pi interrupts', () => {
     assert.deepEqual(app.errors, []);
   });
 
-  it('renders a native A2UI table from the same Git data, persists it, and forwards a button action', async () => {
+  it('renders an A2UI 1.0 table from the same Git data, persists it, and sends a button event to pi', async () => {
     const { page, h } = app;
     await h.newThread();
     await h.startPrompt('A2UI table: show commits per day with a refresh button.');
-    const table = page.locator('copilot-a2ui-activity-renderer table');
+    const table = page.locator('copilot-generative-ui-activity table');
     await table.waitFor();
     await idle();
     const expected = counts(git('log', '--format=%cs'));
+    const cells = () =>
+      table
+        .locator('tbody tr')
+        .evaluateAll((rows) =>
+          rows.map((row) => [...row.querySelectorAll('td, th')].map((cell) => cell.textContent.trim())),
+        );
     await table
       .locator('tbody tr')
       .nth(expected.length - 1)
       .waitFor({ timeout: 10_000 })
       .catch(async (error) => {
-        console.error(
-          'A2UI table:',
-          await page.locator('pk-a2ui-table').evaluate((el) => window.ng?.getComponent(el)?.props()),
-          app.errors,
-        );
+        console.error('A2UI table:', await table.innerHTML(), app.errors);
         throw error;
       });
     assert.deepEqual(
-      await table
-        .locator('tbody tr')
-        .evaluateAll((rows) =>
-          rows.map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent.trim())),
-        ),
+      await cells(),
       expected.map((row) => [row.date, String(row.commits)]),
     );
     await page.reload();
     await table.waitFor();
-    const action = page.waitForRequest(
-      (request) => request.method() === 'POST' && request.postData()?.includes('refresh_commits'),
+    assert.deepEqual(
+      await cells(),
+      expected.map((row) => [row.date, String(row.commits)]),
+    );
+    const event = page.waitForRequest(
+      (request) => request.method() === 'POST' && !!request.postData()?.includes('Refresh the commit summary'),
     );
     await page.getByRole('button', { name: 'Refresh commits' }).click();
-    const request = await action;
-    assert.equal(request.postDataJSON().forwardedProps.a2uiAction.userAction.name, 'refresh_commits');
+    await event;
+    await page.locator('pk-transcript').getByText('Refreshed the commit summary.', { exact: true }).waitFor();
+    assert.ok(fake.requests.some((request) => /^Refresh the commit summary/.test(userTextOf(request))));
     await idle();
     assert.deepEqual(app.errors, []);
   });

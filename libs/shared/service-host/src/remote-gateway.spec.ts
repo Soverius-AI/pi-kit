@@ -335,7 +335,9 @@ describe('RemoteGateway', () => {
     expect(index.headers['content-security-policy']).toContain("style-src 'self' 'unsafe-inline';");
     expect(index.headers['content-security-policy']).toContain("font-src 'self' data:;");
     expect(index.headers['content-security-policy']).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
-    expect(index.headers['content-security-policy']).toContain("connect-src 'self'; frame-src 'none'");
+    expect(index.headers['content-security-policy']).toContain(
+      "connect-src 'self' https://tiles.openfreemap.org; frame-src 'none'",
+    );
   });
   it('lets a paired browser finish or skip onboarding without bypassing cookie, CSRF, or Origin checks', async () => {
     const { call, pair, upstreamPaths } = await fixture();
