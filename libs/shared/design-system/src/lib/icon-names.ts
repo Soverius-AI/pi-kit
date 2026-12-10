@@ -80,6 +80,8 @@ export const PK_ICON_NAMES = [
   'refresh',
   'reload',
   'room',
+  'rotate-left',
+  'rotate-right',
   'search',
   'settings',
   'settings-advanced',

@@ -5527,6 +5527,8 @@
       "running": "(running)",
       "home": "Home",
       "lock": "Lock",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
       "fold": "Fold",
       "opening": "Opening angle",
       "folded": "Folded",

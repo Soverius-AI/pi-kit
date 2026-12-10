@@ -5527,6 +5527,8 @@
       "running": "(läuft)",
       "home": "Home",
       "lock": "Sperren",
+      "rotateLeft": "Nach links drehen",
+      "rotateRight": "Nach rechts drehen",
       "fold": "Falten",
       "opening": "Öffnungswinkel",
       "folded": "Zugeklappt",

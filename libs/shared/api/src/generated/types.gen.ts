@@ -1555,6 +1555,9 @@ export type MobileDeviceInput = {
 } | {
     kind: 'hinge';
     angle: number;
+} | {
+    kind: 'rotate';
+    direction: 'clockwise' | 'counterclockwise';
 };
 
 export type MobileDeviceInputBatch = {
