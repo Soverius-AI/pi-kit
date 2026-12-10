@@ -101,6 +101,9 @@ export class DurableSandbox implements ExecutionEnv {
   flushFile(path: string, context: Context): FileResult<void> {
     return this.rpc('flushFile', [path], context);
   }
+  flushDir(path: string, context: Context): FileResult<void> {
+    return this.rpc('flushDir', [path], context);
+  }
   renameFile(source: string, destination: string, context: Context): FileResult<void> {
     return this.rpc('renameFile', [source, destination], context);
   }

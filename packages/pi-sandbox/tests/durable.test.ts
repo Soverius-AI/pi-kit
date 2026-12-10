@@ -50,6 +50,16 @@ test('watch is a typed capability refusal', async () =>
     assert.equal(result.error.code, 'not_supported');
   }));
 
+test('flushDir reaches the worker and refuses a file', async () =>
+  withEnv(async (env) => {
+    await env.createDir('sub', undefined, ctx);
+    assert.equal((await env.writeFile('sub/file.txt', 'x', ctx)).ok, true);
+    assert.equal((await env.flushDir('sub', ctx)).ok, true);
+    const file = await env.flushDir('sub/file.txt', ctx);
+    assert.ok(!file.ok);
+    assert.equal(file.error.code, 'not_directory');
+  }));
+
 test('cancelling one command leaves its sibling running', async () =>
   withEnv(async (env) => {
     const controller = new AbortController();

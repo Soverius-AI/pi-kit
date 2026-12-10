@@ -18,6 +18,7 @@ const providerMarks = new Map<string, string>([
   ['google-vertex', 'google'],
   ['google-gemini-cli', 'google'],
   ['google-antigravity', 'google'],
+  ['google-ai-ultra', 'google'],
   ['cohere', 'cohere'],
   ['perplexity', 'perplexity'],
   ['xai', 'xai'],

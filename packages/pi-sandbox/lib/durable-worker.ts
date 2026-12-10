@@ -279,6 +279,9 @@ export class DurableWorkerHandler {
       case 'flushFile':
         result = await this.env.flushFile(string(args[0]), context);
         break;
+      case 'flushDir':
+        result = await this.env.flushDir(string(args[0]), context);
+        break;
       case 'renameFile':
         result = await this.env.renameFile(string(args[0]), string(args[1]), context);
         break;

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, unlinkSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { redact, ThreadTransferOriginSchema, type ThreadTransferOrigin } from '@pi-kit/protocol';
 import { loadPi } from './load-pi';
@@ -156,7 +156,7 @@ export async function forkSession(sourcePath: string, targetCwd: string): Promis
  */
 export async function cloneSession(sourcePath: string, entryId?: string): Promise<NewPiSession> {
   const pi = await loadPi();
-  const source = pi.SessionManager.open(sourcePath);
+  const source = pi.SessionManager.open(sourcePath, dirname(sourcePath));
   const leaf = entryId ?? source.getLeafId();
   if (!leaf) throw new Error('The session has no entries to clone.');
   const path = source.createBranchedSession(leaf);
