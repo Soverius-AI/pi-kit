@@ -92,6 +92,12 @@ describe('provider status', () => {
     await expect(service().startLogin('anthropic', 'oauth')).rejects.toThrow('paid Claude Console API key');
   });
 
+  it('offers the Google AI Ultra plan as a subscription sign-in', async () => {
+    const overview = await service().overview(agent);
+    const ultra = overview.providers.find((p) => p.id === 'google-ai-ultra');
+    expect(ultra).toMatchObject({ name: 'Google AI Ultra plan', methods: ['oauth'], subscription: true });
+  });
+
   it('counts a provider with a usable model: the keyed local server from models.json, and every provider that has a stored credential', async () => {
     const usable = await service().usableProviders();
     const local = usable.find((p) => p.id === 'llama-swap');

@@ -43,16 +43,16 @@ overrides:
   '@copilotkit/shared': 1.88.0
 minimumReleaseAgeExclude:
   - electron@44.9.0
-  - '@earendil-works/chord@1.6.0'
-  - '@earendil-works/pi-agent-core@1.6.0'
-  - '@earendil-works/pi-ai@1.6.0'
-  - '@earendil-works/pi-codemode@1.6.0'
-  - '@earendil-works/pi-coding-agent@1.6.0'
-  - '@earendil-works/pi-durable@1.6.0'
-  - '@earendil-works/pi-mcp@1.6.0'
-  - '@earendil-works/pi-schema@1.6.0'
-  - '@earendil-works/pi-telemetry@1.6.0'
-  - '@earendil-works/pi-tui@1.6.0'
+  - '@earendil-works/chord@1.9.0'
+  - '@earendil-works/pi-agent-core@1.9.0'
+  - '@earendil-works/pi-ai@1.9.0'
+  - '@earendil-works/pi-codemode@1.9.0'
+  - '@earendil-works/pi-coding-agent@1.9.0'
+  - '@earendil-works/pi-durable@1.9.0'
+  - '@earendil-works/pi-mcp@1.9.0'
+  - '@earendil-works/pi-schema@1.9.0'
+  - '@earendil-works/pi-telemetry@1.9.0'
+  - '@earendil-works/pi-tui@1.9.0'
   # Allow the 0.95.2 release before these verified Cua artifacts clear the 24-hour age gate.
   - '@trycua/cua-driver@0.62.1'
   - '@trycua/cua-driver-darwin-arm64@0.62.1'
