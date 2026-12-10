@@ -1,7 +1,16 @@
 diff --git a/dist/fesm2022/copilotkit-angular.mjs b/dist/fesm2022/copilotkit-angular.mjs
-index 97c3e8a7dbf7af99fbad0f739cb35ebbf7be0748..d63338113c369c7f7301d3f06bc3c5c3fc2320e8 100644
+index 97c3e8a7dbf7af99fbad0f739cb35ebbf7be0748..3f461df55d814354aff5df318a76a6ce24c60274 100644
 --- a/dist/fesm2022/copilotkit-angular.mjs
 +++ b/dist/fesm2022/copilotkit-angular.mjs
+@@ -6109,7 +6109,7 @@ class CopilotChatAssistantMessage {
+ 
+       <ng-template #markdown>
+         <!-- Markdown Renderer -->
+-        <div class="cpk-markdown cpk-assistant-message-markdown">
++        <div class="cpk-assistant-message-markdown">
+           @if (
+             markdownRendererTemplate ||
+             markdownRendererComponent() ||
 @@ -6252,7 +6252,7 @@ class CopilotChatAssistantMessage {
          }
        }
@@ -11,6 +20,15 @@ index 97c3e8a7dbf7af99fbad0f739cb35ebbf7be0748..d63338113c369c7f7301d3f06bc3c5c3
  }
  i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "22.0.0", ngImport: i0, type: CopilotChatAssistantMessage, decorators: [{
              type: Component,
+@@ -6295,7 +6295,7 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "22.0.0", ngImpor
+ 
+       <ng-template #markdown>
+         <!-- Markdown Renderer -->
+-        <div class="cpk-markdown cpk-assistant-message-markdown">
++        <div class="cpk-assistant-message-markdown">
+           @if (
+             markdownRendererTemplate ||
+             markdownRendererComponent() ||
 @@ -6438,7 +6438,7 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "22.0.0", ngImpor
          }
        }

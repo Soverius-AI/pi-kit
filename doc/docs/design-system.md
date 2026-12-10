@@ -118,7 +118,7 @@ Code blocks: mono 13 / 20. Sentence case everywhere; no all-caps labels; no lett
 - Panel padding 16; dense lists 12 horizontal, 8 vertical; menus 4 around items.
 - Header rows are 48 tall with content vertically centred; status bar 28.
 - The chat column and the side panel are inset 8 from the top and right window edges (`--pk-inset`); the sidebar and the status bar are not inset.
-- Transcript: 32 between turns, 12 between blocks inside a turn, gutter 24 (16 under 768px).
+- Transcript: 16 between turns, 8 between blocks inside a turn, gutter 24 (16 under 768px).
 - Nothing is spaced by eye: pick a step.
 
 ### Shape and depth

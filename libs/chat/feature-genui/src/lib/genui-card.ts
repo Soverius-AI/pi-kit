@@ -4,6 +4,7 @@ import {
   CopilotGenerativeUISurfaceView,
   type CopilotGenerativeUIChatCard,
 } from '@copilotkit/angular/generative-ui';
+import { ThemeStore } from '@pi-kit/data-access';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { PkGenUiFrame, PkTurn } from '@pi-kit/design-system';
 import { PkGenUiTurn } from './genui-turn';
@@ -22,7 +23,11 @@ type Rejected = ReturnType<CopilotGenerativeUIChatCard['rejected']>;
         [label]="'chat.genuiCard.renderedFromA2UI' | transloco"
       >
         @if (!surface().failed) {
-          <copilot-generative-ui-surface-view class="block p-3" [surface]="surface()" />
+          @for (theme of [theme()]; track theme) {
+            <div class="p-3">
+              <copilot-generative-ui-surface-view [surface]="surface()" />
+            </div>
+          }
         }
         @for (problem of rejected(); track $index) {
           <p role="alert" class="px-3 pb-3 text-sm text-error">{{ problem.reason }}</p>
@@ -40,4 +45,5 @@ export class PkGenUiCard {
 
   private readonly renderer = inject(CopilotGenerativeUIActivityRenderer, { optional: true });
   protected readonly messageId = computed(() => this.renderer?.message()?.id);
+  protected readonly theme = inject(ThemeStore).theme;
 }

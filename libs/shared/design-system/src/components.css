@@ -1524,7 +1524,7 @@
   display: block;
   border: 1px solid var(--color-base-300);
   border-radius: 10px;
-  overflow: hidden;
+  overflow: clip;
   background: var(--color-base-100);
 }
 .pk-genui .bar {
@@ -3788,7 +3788,7 @@ pk-onboarding-strip {
 }
 html[data-density='compact'] .pk-turn + .pk-turn,
 html[data-density='compact'] .pk-measure > .contents > .pk-turn {
-  margin-top: 20px;
+  margin-top: 10px;
 }
 html[data-density='compact'] .pk-transcript {
   padding-top: 16px;
@@ -3889,11 +3889,20 @@ html[data-tool-output='collapsed'] .pk-out pre {
 .pk-well pk-composer-field {
   display: block;
 }
+.pk-chat .cpk-chat-view-feed,
+.pk-chat .cpk-chat-input-wrapper {
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.pk-chat pk-scroll-to-bottom {
+  pointer-events: auto;
+}
 
-/* The transcript: the pieces of a turn are siblings, spaced as one turn (32 between turns, 12 inside, 0 within an activity list) */
+/* The transcript: the pieces of a turn are siblings, spaced as one turn (16 between turns, 8 inside, 0 within an activity list) */
 pk-transcript.pk-messages {
   display: block;
-  padding: 24px var(--pk-gutter) 0;
+  padding: 8px var(--pk-gutter) 0;
 }
 .pk-messages copilot-chat-message-view {
   display: block;
@@ -3902,7 +3911,7 @@ pk-transcript.pk-messages {
   display: flex;
   flex-direction: column;
   max-width: var(--pk-measure);
-  margin: -32px auto 0;
+  margin: -16px auto 0;
 }
 .pk-virtual-transcript {
   overflow-anchor: none;
@@ -3927,10 +3936,10 @@ pk-transcript.pk-messages {
   display: contents;
 }
 .pk-messages pk-turn {
-  margin-top: 32px;
+  margin-top: 16px;
 }
 .pk-messages pk-turn[data-cont='turn'] {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .pk-messages pk-turn[data-cont='activity'],
 .pk-messages pk-turn[data-cont='usage'] {
@@ -3944,7 +3953,7 @@ pk-transcript.pk-messages {
 }
 .pk-messages pk-marker,
 .pk-messages .pk-marker {
-  margin-top: 24px;
+  margin-top: 16px;
 }
 .pk-messages copilot-chat-user-message,
 .pk-messages copilot-chat-assistant-message {
@@ -3959,6 +3968,7 @@ pk-transcript.pk-messages {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  padding-top: 0;
 }
 .pk-messages pk-prose {
   display: block;
@@ -3981,6 +3991,10 @@ pk-transcript[data-usage='show'] .pk-usage {
   margin-top: 2px;
   opacity: 0;
   transition: opacity 120ms ease-out;
+}
+.pk-messages .pk-actions,
+.pk-messages .pk-actions > div {
+  width: auto;
 }
 /* A user block's buttons share the row of its caption (the caption left, the buttons right) instead of taking a row of their own */
 .pk-messages pk-turn {

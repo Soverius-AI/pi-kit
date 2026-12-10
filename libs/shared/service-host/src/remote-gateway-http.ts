@@ -48,7 +48,7 @@ export class Http {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader(
       'Content-Security-Policy',
-      `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src ${previewOrigins.length ? previewOrigins.join(' ') : "'none'"}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`,
+      `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' https:; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; frame-src ${previewOrigins.length ? previewOrigins.join(' ') : "'none'"}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`,
     );
   }
 

@@ -174,7 +174,7 @@ describe('built-in generated UI and standard pi interrupts', () => {
     const built = fileURLToPath(new URL('../dist/apps/renderer/browser/', import.meta.url));
     // A document fulfilled by Playwright has no loopback address classification; allow its loopback API calls.
     await app.context.grantPermissions(['local-network-access'], { origin: env.base });
-    const csp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' ${env.api}; frame-src ${env.api}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
+    const csp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' https:; worker-src 'self' blob:; connect-src 'self' ${env.api} https://tiles.openfreemap.org; frame-src ${env.api}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
     await page.route(`${env.base}/**`, async (route) => {
       const file = join(built, decodeURIComponent(new URL(route.request().url()).pathname));
       await route.fulfill({

@@ -2,6 +2,9 @@ import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@
 import { OpenRoomStore, ROOM_DIALOG, ROOM_LEAD_CONTROLS, ROOM_MCP_APP, ROOM_PROSE } from '@pi-kit/rooms/api';
 import { provideCopilotKit, ɵCOPILOTKIT_INSPECTOR_DEVELOPMENT_MODE } from '@copilotkit/angular';
 import { provideGenerativeUI, standardUI } from '@copilotkit/angular/generative-ui';
+import { provideGenerativeUIChart } from '@copilotkit/angular/generative-ui/chart';
+import { provideGenerativeUIIcons } from '@copilotkit/angular/generative-ui/icons';
+import { provideGenerativeUIMap } from '@copilotkit/angular/generative-ui/map';
 import { provideMCPApps } from '@copilotkit/angular/mcp-apps';
 import { BACKEND_CONNECTION, ENTRY_CONNECTION, cloudWorkbenchHost, type BackendConnection } from '@pi-kit/api';
 import {
@@ -77,6 +80,9 @@ export function buildAppConfig(
       }),
       // pi's built-in render_ui tool and bundled pi-ui skill supply the generation contract; the surfaces arrive as A2UI 1.0 activities.
       provideGenerativeUI({ ui: standardUI, theme: piKitGenerativeUITheme, chatCard: PkGenUiCard }),
+      provideGenerativeUIChart(),
+      provideGenerativeUIIcons(),
+      provideGenerativeUIMap(),
       // CopilotKit only mounts the inspector when `isDevMode()`, and an explicit `enableInspector: true` does not override that; the packaged app is a
       // production build, so the switch also answers CopilotKit's (internal) development-mode token. Pinned with the package.
       ...(inspector ? [{ provide: ɵCOPILOTKIT_INSPECTOR_DEVELOPMENT_MODE, useValue: true }] : []),

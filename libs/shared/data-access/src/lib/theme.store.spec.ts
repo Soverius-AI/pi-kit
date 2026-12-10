@@ -40,6 +40,7 @@ describe('ThemeStore', () => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.removeAttribute('data-scheme');
+    document.documentElement.classList.remove('dark');
     document.documentElement.removeAttribute('style');
     api.all.mockClear();
     api.set.mockClear();
@@ -140,6 +141,7 @@ describe('ThemeStore', () => {
     expect(theme.theme()).toBe(preference);
     expect(theme.isDark()).toBe(isDark);
     expect(document.documentElement.getAttribute('data-theme')).toBe(preference);
+    expect(document.documentElement.classList.contains('dark')).toBe(isDark);
   });
 
   it.each([

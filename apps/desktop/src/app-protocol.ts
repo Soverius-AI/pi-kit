@@ -15,7 +15,7 @@ export function registerAppScheme(): void {
 
 /**
  * Serves the static Angular build from `root` on app://pi-kit/ with an SPA fallback and a strict
- * CSP that only lets the page talk to its own origin and to the backend.
+ * CSP that only lets the page talk to its own origin, the backend and OpenFreeMap's map tiles, and load https images and media.
  */
 export function serveRenderer(root: string, backendUrl: string): void {
   const csp = [
@@ -23,8 +23,10 @@ export function serveRenderer(root: string, backendUrl: string): void {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
-    "img-src 'self' data:",
-    `connect-src 'self' ${backendUrl}`,
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' https:",
+    "worker-src 'self' blob:",
+    `connect-src 'self' ${backendUrl} https://tiles.openfreemap.org`,
     // MCP Apps: only the backend's sandbox proxy may be framed, never a page the app does not serve.
     `frame-src ${backendUrl}`,
     "object-src 'none'",

@@ -61,7 +61,7 @@ it('renders math and Mermaid, copies source, changes theme, and survives cold hy
   await page.evaluate((backend) => {
     const policy = document.createElement('meta');
     policy.httpEquiv = 'Content-Security-Policy';
-    policy.content = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${backend}; object-src 'none'; base-uri 'self'`;
+    policy.content = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' https:; worker-src 'self' blob:; font-src 'self'; connect-src 'self' ${backend} https://tiles.openfreemap.org; object-src 'none'; base-uri 'self'`;
     document.head.append(policy);
   }, env.api);
   const prose = page.locator('pk-transcript pk-prose').last();
