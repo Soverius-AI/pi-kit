@@ -97,7 +97,7 @@ jobs:
   ios:
     needs: preflight
     if: needs.preflight.outputs.ios == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

@@ -32,7 +32,7 @@ The job reads three GitHub repository secrets:
 | Secret | Purpose |
 |---|---|
 | `COOLIFY_URL` | The Coolify instance URL. |
-| `COOLIFY_TOKEN` | An API token permitted to update and deploy the application. |
+| `COOLIFY_ONBOARDING_TOKEN` | A Coolify API token with the `write` and `deploy` permissions, scoped to the project of this application only. The Cloud release has its own token (`COOLIFY_TOKEN`). |
 | `COOLIFY_ONBOARDING_UUID` | The target Coolify application's identifier. |
 
 If any secret is missing, the job emits a notice and skips deployment. Triggering the API does not prove that the

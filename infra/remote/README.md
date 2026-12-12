@@ -111,7 +111,7 @@ A manual run (**Actions → cloud-release → Run workflow**, with a version) bu
 | Setting | Kind | Value |
 | --- | --- | --- |
 | `COOLIFY_URL` | Secret | Base URL of Coolify. The desktop release already uses it. |
-| `COOLIFY_TOKEN` | Secret | Coolify API token with the `write` and `deploy` permissions. With `read` and `read:sensitive`, the run summary also names the image it replaced. |
+| `COOLIFY_TOKEN` | Secret | Coolify API token with the `write` and `deploy` permissions, scoped to the Cloud project; the desktop release deploys remote.pi-kit.dev with its own `COOLIFY_ONBOARDING_TOKEN`. With `read` and `read:sensitive`, the run summary also names the image it replaced. |
 | `COOLIFY_CLOUD_UUID` | Secret | UUID of the Cloud Docker Compose service in Coolify. |
 | `PI_KIT_CLOUD_DOMAIN` | Variable | Public Cloud hostname. Set on the Coolify service by the workflow. |
 | `PI_KIT_REMOTE_TRUSTED_PROXIES` | Variable | Traefik's address on the shared Coolify network. Set on the service by the workflow. |
