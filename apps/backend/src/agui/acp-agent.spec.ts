@@ -15,6 +15,7 @@ import { RunPolicyScope } from '../pi/run-policy';
 import { ThreadProtectionTesting } from '../pi/thread-protection.testing';
 import { ThreadsService } from '../threads/threads.service';
 import { ThreadStatusService } from '../threads/thread-status.service';
+import { AcpProvidersController } from './acp-providers.controller';
 import { AcpSessions } from './acp-agent';
 import { AguiService } from './agui.service';
 import { PiAgentRunner } from './pi-agent-runner';
@@ -27,10 +28,10 @@ vi.mock('node:child_process', async (original) => {
   return {
     ...child,
     spawn: (file: string, args: string[], options: import('node:child_process').SpawnOptions) => {
-      if (file === realpathSync(process.execPath) && args.join(' ') === 'acp') {
+      if (file === realpathSync(process.execPath) && (args.length === 0 || args.join(' ') === 'acp')) {
         expect(options.shell).toBe(false);
         expect(options.env?.['PI_KIT_TOKEN']).toBeUndefined();
-        return child.spawn(process.execPath, [join(__dirname, 'fixtures/agent.mjs')], options);
+        return child.spawn(process.execPath, [join(__dirname, 'fixtures/agent.mjs'), ...args], options);
       }
       return child.spawn(file, args, options);
     },
@@ -241,7 +242,8 @@ it.each(['load', 'resume'])('uses session/%s after restart without duplicating h
   if (method === 'resume') writeFileSync(join(cwd, 'resume'), '');
   await start();
   await run('two');
-  expect(wire().find((item) => item.method === 'session/' + method).params.sessionId).toBe('server-private-id');
+  const original = wire().find((item) => item.method === 'session/prompt').params.sessionId;
+  expect(wire().find((item) => item.method === 'session/' + method).params.sessionId).toBe(original);
   expect(messages(await replay()).map((m) => 'content' in m && m.content)).toEqual([
     'one',
     'answer one',
@@ -360,4 +362,51 @@ it('drains a running ACP prompt on shutdown and releases its lock', async () => 
   await runner.onModuleDestroy();
   expect((await result).at(-1)).toMatchObject({ type: EventType.RUN_ERROR, code: 'aborted' });
   expect(await log.staleRuns()).toEqual([]);
+});
+
+it.each([
+  ['codex', 'PI_KIT_CODEX_ACP_PATH', 'Codex'],
+  ['claude-code', 'PI_KIT_CLAUDE_AGENT_ACP_PATH', 'Claude Code'],
+] as const)(
+  'uses the bound %s adapter without arguments, even if the request names another provider',
+  async (agentId, variable, name) => {
+    vi.stubEnv(variable, process.execPath);
+    vi.stubEnv('PI_KIT_AGY_PATH', './unavailable');
+    const controller = new AcpProvidersController(config as never);
+    expect(controller.list()).toContainEqual({ id: agentId, installed: true });
+    expect(controller.list()).toContainEqual({ id: 'antigravity', installed: false });
+    expect(() => RunPolicyScope.relayed.run(true, () => controller.list())).toThrow(/local host/);
+    const target = await threads.create(cwd, undefined, undefined, undefined, { harness: { kind: 'acp', agentId } });
+    threadId = target.id;
+    const events = await run('ask', { forwardedProps: { agentId: 'antigravity', command: 'ignored' } });
+    expect(JSON.stringify(events.at(-1))).toContain(name);
+    expect(readFileSync(join(cwd, 'args.json'), 'utf8')).toBe('[]');
+    expect((await threads.open(threadId)).harness).toEqual({ kind: 'acp', agentId });
+    await runner.stop({ threadId } as never);
+  },
+);
+
+it('refuses arbitrary commands as provider IDs', async () => {
+  await expect(
+    threads.create(cwd, undefined, undefined, undefined, { harness: { kind: 'acp', agentId: './untrusted' } }),
+  ).rejects.toThrow(/Unknown local agent/);
+});
+
+it('keeps two threads with the same agent in the same folder independent', async () => {
+  vi.stubEnv('PI_KIT_CLAUDE_AGENT_ACP_PATH', process.execPath);
+  const create = () =>
+    threads.create(cwd, undefined, undefined, undefined, {
+      harness: { kind: 'acp', agentId: 'claude-code' },
+    });
+  const first = await create();
+  threadId = first.id;
+  await run('ask');
+  const pending = (await threads.open(first.id)).state.dialog;
+  expect(pending?.method).toBe('select');
+  const second = await create();
+  threadId = second.id;
+  expect((await run('other')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect((await threads.open(first.id)).state.dialog).toEqual(pending);
+  expect((await rows.get(first.id))?.acpSessionId).not.toEqual((await rows.get(second.id))?.acpSessionId);
+  await runner.stop({ threadId: first.id } as never);
 });

@@ -1,4 +1,5 @@
 import { inject } from '@angular/core';
+import { harnessName } from '@pi-kit/protocol';
 import { Language } from '@pi-kit/i18n';
 import { computed, linkedSignal } from '@angular/core';
 import { type SignalStoreFeatureType, signalStoreFeature, type, withComputed, withLinkedState } from '@ngrx/signals';
@@ -22,6 +23,7 @@ export function withChatComposerView<_>() {
           ? thread
           : undefined;
       });
+      const agentName = computed(() => harnessName(acpThread()?.harness));
       // ---- the menus: the first provider that recognises the text before the caret decides what the menu shows
       const active = computed<{ provider: CompletionProvider; token: CompletionToken; key: string } | undefined>(() => {
         if (acpThread()) return undefined;
@@ -41,6 +43,7 @@ export function withChatComposerView<_>() {
       const hasThread = computed(() => !!store.threadId());
       return {
         acpThread,
+        agentName,
         /** Advisory text for the main thread only. Attachments, drafts and pending work take precedence. */
         followUp: computed(() => {
           const selected = store._threads.selected();
@@ -104,7 +107,7 @@ export function withChatComposerView<_>() {
         placeholder: computed(() => {
           const override = store.placeholderOverride();
           return acpThread()
-            ? translate('chat.composerField.messageToAntigravity')
+            ? translate('chat.composerField.messageToAgent', { name: agentName() })
             : !hasThread()
               ? translate('chat.withChatComposerView.openOrStartAThreadFirst')
               : override
@@ -127,6 +130,7 @@ export function withChatComposerView<_>() {
           if (acpThread())
             return translate(
               store.waitingForAnswer() ? 'chat.composerToolbar.agentWaiting' : 'chat.composerToolbar.localAgent',
+              { name: agentName() },
             );
           if (store.waitingForAnswer()) return translate('chat.withChatComposerView.piIsWaitingForYourAnswerAbove');
           if (store.proseQuestion()) return translate('chat.withChatComposerView.piAskedAQuestionReplyBelow');

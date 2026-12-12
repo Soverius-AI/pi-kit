@@ -1,0 +1,172 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ApiClient, provideMockApi, threadsList } from '@pi-kit/api';
+import { ClockStore, EnvironmentsStore, HealthStore, ToastStore } from '@pi-kit/data-access';
+import { idleState, thread } from '@pi-kit/testing';
+import { ThreadShell } from './ports';
+import { ThreadInboxStore } from './thread-inbox.store';
+import { ThreadsStore } from './threads.store';
+
+const self = { instanceId: 'alpha', name: 'Alpha' };
+const peer = { peerId: 'beta', name: 'Beta', state: 'active' };
+const waiting = (instanceId: string, id = 'd1', options = ['Once', 'Deny']) =>
+  thread('same', { instanceId, state: idleState({ activity: 'waiting', dialog: { id, method: 'select', options } }) });
+
+describe('ThreadInboxStore', () => {
+  const local = signal([waiting('alpha')]);
+  const manager = signal({ self, peers: [peer] });
+  const now = signal(0);
+  const state = signal('ok');
+  const list = vi.fn(async () => [waiting('beta')]);
+  const answerWaiting = vi.fn(async () => undefined);
+  const show = vi.fn();
+  const forOwner = vi.fn(() => TestBed.inject(ApiClient).client);
+  async function load() {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideMockApi([[threadsList, list, () => []]]),
+        {
+          provide: EnvironmentsStore,
+          useValue: {
+            manager,
+            ownerId: () => self.instanceId,
+            ownerName: () => self.name,
+            ownerMissing: () => false,
+            context: { remote: false },
+            groups: signal([]),
+            api: { forOwner },
+          },
+        },
+        {
+          provide: ThreadsStore,
+          useValue: { visibleProjects: () => [{ workspace: { name: 'Project' }, threads: local() }] },
+        },
+        { provide: ClockStore, useValue: { now } },
+        { provide: HealthStore, useValue: { state } },
+        { provide: ThreadShell, useValue: { answerWaiting } },
+        { provide: ToastStore, useValue: { show } },
+      ],
+    });
+    const inbox = TestBed.inject(ThreadInboxStore);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+    return inbox;
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    now.set(Date.now());
+    local.set([waiting('alpha')]);
+    manager.set({ self, peers: [peer] });
+    state.set('ok');
+    list.mockReset().mockResolvedValue([waiting('beta')]);
+    forOwner.mockClear();
+    answerWaiting.mockClear();
+    show.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  it('answers only the requested owner once even with identical thread and dialog ids', async () => {
+    const inbox = await load();
+    expect(inbox.attention().map((row) => row.host)).toEqual(['Alpha', 'Beta']);
+    const remote = inbox.attention()[1];
+    await Promise.all([inbox.answer(remote, remote.chips[0]), inbox.answer(remote, remote.chips[0])]);
+    expect(forOwner).toHaveBeenCalledWith('beta');
+    expect(answerWaiting).toHaveBeenCalledExactlyOnceWith(waiting('beta'), 'd1', { value: 'Once' }, undefined, 'beta');
+  });
+
+  it.each([waiting('beta', 'd2'), waiting('beta', 'd1', ['Other']), waiting('alpha')])(
+    'rejects a changed dialog, changed option or different owner on re-read',
+    async (changed) => {
+      const inbox = await load();
+      const remote = inbox.attention()[1];
+      list.mockResolvedValue([changed]);
+      await inbox.answer(remote, remote.chips[0]);
+      expect(show).toHaveBeenCalledOnce();
+      expect(answerWaiting).not.toHaveBeenCalled();
+    },
+  );
+
+  it('removes unavailable owners, never queues answers and drops rows on unpair', async () => {
+    const inbox = await load();
+    const remote = inbox.attention()[1];
+    list.mockRejectedValueOnce(new Error('unavailable'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(inbox.offline().map((host) => host.name)).toEqual(['Beta']);
+    expect(inbox.rows().map((row) => row.host)).toEqual(['Alpha']);
+    await inbox.answer(remote, remote.chips[0]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(inbox.rows()).toHaveLength(2);
+    manager.set({ self, peers: [] });
+    await inbox.answer(remote, remote.chips[0]);
+    expect(answerWaiting).not.toHaveBeenCalled();
+    state.set('error');
+    expect(inbox.rows()).toEqual([]);
+  });
+
+  it('drops an approval if the pairing disappears during its preflight', async () => {
+    const inbox = await load();
+    const remote = inbox.attention()[1];
+    list.mockImplementationOnce(async () => {
+      manager.set({ self, peers: [] });
+      return [waiting('beta')];
+    });
+    await inbox.answer(remote, remote.chips[0]);
+    expect(answerWaiting).not.toHaveBeenCalled();
+    expect(inbox.rows().map((item) => item.host)).toEqual(['Alpha']);
+  });
+
+  it('shows remote ACP questions as read-only and excludes archived threads', async () => {
+    list.mockResolvedValue([
+      { ...waiting('beta'), harness: { kind: 'acp', agentId: 'claude-code' } },
+      thread('archive', { instanceId: 'beta', archived: true }),
+    ]);
+    const inbox = await load();
+    expect(inbox.rows()).toHaveLength(2);
+    expect(inbox.rows()[1]).toMatchObject({ localOnly: true, agent: 'Claude Code', chips: [] });
+  });
+
+  it('persists device triage by owner, expires snooze and reopens without touching archive or run state', async () => {
+    let inbox = await load();
+    inbox.triage(inbox.rows()[0], 60_000);
+    expect(inbox.attention().map((row) => row.host)).toEqual(['Beta']);
+    inbox.triage(inbox.rows()[1], 'settle');
+    inbox = await load();
+    expect(inbox.attention()).toEqual([]);
+    inbox.setView('snoozed');
+    expect(inbox.visible().map((row) => row.host)).toEqual(['Alpha']);
+    now.set(Date.now() + 60_001);
+    TestBed.tick();
+    expect(inbox.attention().map((row) => row.host)).toEqual(['Alpha']);
+    inbox.setView('settled');
+    inbox.triage(inbox.visible()[0], 'reopen');
+    expect(inbox.attention()).toHaveLength(2);
+    expect(local()).toEqual([waiting('alpha')]);
+    expect(answerWaiting).not.toHaveBeenCalled();
+  });
+
+  it('wakes early on another question, an error, and a new result but ignores metadata edits', async () => {
+    const inbox = await load();
+    const alpha = () => inbox.rows().find((row) => row.host === 'Alpha')!;
+    inbox.triage(alpha(), 60_000);
+    local.set([waiting('alpha', 'd2')]);
+    expect(alpha().mark).toBeUndefined();
+    inbox.triage(alpha(), 'settle');
+    local.set([thread('same', { instanceId: 'alpha', state: idleState({ lastRun: 'error', lastRunId: 'new' }) })]);
+    expect(alpha()).toMatchObject({ kind: 'error', mark: undefined });
+    inbox.triage(alpha(), 'settle');
+    local.update(([row]) => [{ ...row, title: 'Renamed', updatedAt: 10 }]);
+    expect(alpha().mark?.until).toBeNull();
+    local.set([
+      thread('same', {
+        instanceId: 'alpha',
+        state: idleState({ lastRun: 'finished', lastRunId: 'newer', unread: true }),
+      }),
+    ]);
+    expect(alpha()).toMatchObject({ kind: 'unread', mark: undefined });
+  });
+});

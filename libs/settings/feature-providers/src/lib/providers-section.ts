@@ -8,7 +8,7 @@ import { PkIcon, PkItem, PkQuota, PkTip } from '@pi-kit/design-system';
 import { LoginFlow, PiSettingsStore, ProviderCardsStore, SecretsStore, SettingsStore } from '@pi-kit/settings/api';
 import { type ProviderRow, environmentRows, letters, modelCountText, providerRows } from '@pi-kit/settings/util';
 import { addProvider } from '@pi-kit/ui';
-import { ProviderUsageStore, ToastStore } from '@pi-kit/data-access';
+import { AcpProvidersStore, ProviderUsageStore, ToastStore } from '@pi-kit/data-access';
 import { AddProviderWizard } from './add-provider-wizard';
 
 import { providerLogo, type ProviderLogo } from './provider-logo';
@@ -38,6 +38,8 @@ import { providerLogo, type ProviderLogo } from './provider-logo';
   templateUrl: './providers-section.html',
 })
 export class ProvidersSection {
+  protected readonly setup = signal<string | undefined>(undefined);
+  protected readonly acp = inject(AcpProvidersStore);
   protected readonly i18n = inject(Language);
   readonly usageRefreshMs = input(60_000);
   protected readonly dialog = inject(SettingsStore);
@@ -131,6 +133,7 @@ export class ProvidersSection {
 
   /** Returning from adding funds must bypass both usage caches. */
   protected refreshUsage(): void {
+    void this.acp.refresh();
     void this.usage.refresh(this.usageIds(), true);
   }
 

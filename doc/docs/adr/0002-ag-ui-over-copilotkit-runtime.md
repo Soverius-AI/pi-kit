@@ -42,13 +42,22 @@ The public foreground route stays `pi`. The runner reads the thread binding on t
 runs, replay and stop, including headless runs. `AcpAgent` shares the middleware, run lock,
 workspace snapshot and event log. The background route `pi-bg` still serves pi background agents.
 
-The desktop offers Antigravity in the new thread menu. Install and sign in to the
-[Antigravity CLI](https://antigravity.google/docs/cli/acp/) on the host. The backend looks for
-`agy` in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. Set `PI_KIT_AGY_PATH` on
-the host to an absolute executable path for another installation. The executable must be
-outside the workspace. The backend starts it with the single argument `acp` in the trusted
-thread folder and supplies no provider credentials. Relayed requests, managed hosts and
-threads requiring pi's sandbox or run policy cannot launch the CLI.
+On the desktop, **Settings → Providers → Local ACP agents** checks for known executables
+without launching them. Each switch controls visibility in **New thread** on this host.
+Hiding an agent leaves existing threads bound to it. Detection checks installation only.
+Install the adapter and configure its account on the host.
+
+| Agent | Command | Optional absolute executable path |
+|---|---|---|
+| [Antigravity](https://antigravity.google/docs/cli/acp/) | `agy acp` | `PI_KIT_AGY_PATH` |
+| [Codex](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | `PI_KIT_CODEX_ACP_PATH` |
+| [Claude Code](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | `PI_KIT_CLAUDE_AGENT_ACP_PATH` |
+
+The backend resolves a preset from known host installation directories or its path override.
+The executable must be outside the workspace. The backend supplies fixed arguments and a
+limited environment without provider credentials. It runs the adapter in the trusted thread
+folder. Relayed requests, managed hosts and threads requiring pi's sandbox or run policy
+cannot launch the agent.
 
 `AcpSession` negotiates the protocol and capabilities over stdio with the official TypeScript
 SDK. It sends text and exposes the model, mode and effort options the agent advertises.

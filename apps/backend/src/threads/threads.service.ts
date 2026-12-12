@@ -13,6 +13,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { buildSessionTree } from '@pi-kit/pi-adapter';
+import { acpProvider } from '@pi-kit/protocol';
 import type {
   NewLocal,
   NewWorktree,
@@ -221,7 +222,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     const harness = options.harness ?? { kind: 'pi' };
     if (harness.kind === 'acp') {
       RunPolicyScope.assertLocal(this.config);
-      if (harness.agentId !== 'antigravity') throw new BadRequestException('Unknown local agent.');
+      if (!acpProvider(harness.agentId)) throw new BadRequestException('Unknown local agent.');
     }
     this.requireDirectory(cwd);
     const id = options.id ?? randomUUID();

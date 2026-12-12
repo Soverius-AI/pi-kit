@@ -67,6 +67,7 @@ export function computeThreadState(f: StateFacts): ThreadState {
     outcome: f.outcome ?? null,
     draft: f.draft ?? null,
     ...(f.agentQuestions?.length ? { agentQuestions: [...f.agentQuestions] } : {}),
+    ...(!f.running && f.lastRun?.runId ? { lastRunId: f.lastRun.runId } : {}),
     ...(f.running && f.lastRun?.runId ? { run: f.lastRun.runId } : {}),
   };
 }

@@ -3,6 +3,81 @@
   @if (!wizard()) {
     <pk-login-flow />
   }
+  @if (acp.local) {
+    <section class="pk-group" data-setting="providers" data-testid="acp-providers" aria-labelledby="acp-heading">
+      <header>
+        <div>
+          <h4 id="acp-heading">{{ 'settings.providersSection.acpTitle' | transloco }}</h4>
+          <p>{{ 'settings.providersSection.acpDescription' | transloco }}</p>
+        </div>
+        <button type="button" class="btn btn-sm" [disabled]="acp.loading()" (click)="acp.refresh()">
+          {{ 'settings.providersSection.acpRefresh' | transloco }}
+        </button>
+      </header>
+      @if (acp.failed()) {
+        <div class="row text-error" role="alert">{{ 'settings.providersSection.acpError' | transloco }}</div>
+      } @else {
+        <div role="list">
+          @for (provider of acp.providers(); track provider.id) {
+            <div pkItem role="listitem" [attr.data-acp-provider]="provider.id">
+              @if (providerLogo(provider.id); as image) {
+                <img tile class="provider-logo" [class.provider-logo--color]="image.color" [src]="image.src" alt="" />
+              }
+              <ng-container nm>
+                {{ provider.name }}
+                <span class="chip" [class.ok]="provider.installed" [class.off]="!provider.installed">
+                  {{
+                    (acp.loading()
+                      ? 'settings.providersSection.acpChecking'
+                      : provider.installed
+                        ? 'settings.providersSection.acpInstalled'
+                        : 'settings.providersSection.acpMissing'
+                    ) | transloco
+                  }}
+                </span>
+              </ng-container>
+              <ng-container ds
+                ><code>{{ provider.executable }} {{ provider.args.join(' ') }}</code></ng-container
+              >
+              <button
+                type="button"
+                act
+                class="btn btn-sm btn-ghost"
+                [attr.aria-expanded]="setup() === provider.id"
+                (click)="setup.set(setup() === provider.id ? undefined : provider.id)"
+              >
+                {{ 'settings.providersSection.acpSetup' | transloco }}
+              </button>
+              <input
+                act
+                #toggle
+                type="checkbox"
+                class="toggle toggle-sm toggle-primary"
+                [checked]="provider.installed && provider.shown"
+                [attr.aria-label]="'settings.providersSection.acpShow' | transloco: { name: provider.name }"
+                [pkTip]="'settings.providersSection.acpShow' | transloco: { name: provider.name }"
+                [disabled]="!provider.installed || acp.loading()"
+                (change)="acp.show(provider.id, toggle.checked)"
+              />
+            </div>
+            @if (setup() === provider.id) {
+              <div class="px-4 pb-4 text-sm flex flex-col gap-2 break-words">
+                @if (provider.id === 'antigravity') {
+                  <p>{{ 'settings.providersSection.acpAgy' | transloco }}</p>
+                } @else {
+                  <p>{{ 'settings.providersSection.acpAdapter' | transloco: { name: provider.name } }}</p>
+                  <code class="select-all rounded bg-base-200 p-2 break-all"
+                    >npm install -g &#64;agentclientprotocol/{{ provider.executable }}</code
+                  >
+                }
+                <p>{{ 'settings.providersSection.acpPath' | transloco: { path: provider.pathVariable } }}</p>
+              </div>
+            }
+          }
+        </div>
+      }
+    </section>
+  }
   @if (cards.providers()) {
     @if (secrets.status(); as sec) {
       @if (sec.available && sec.movable.length > 0) {

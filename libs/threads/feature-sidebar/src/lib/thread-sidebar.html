@@ -11,6 +11,15 @@
   >
     <pk-icon name="plus" size="18" />
   </button>
+  <button
+    type="button"
+    class="btn btn-ghost btn-sm btn-square"
+    [pkTip]="'threads.inbox.title' | transloco"
+    [attr.aria-label]="'threads.inbox.title' | transloco"
+    (click)="inbox.open()"
+  >
+    <pk-icon name="monitor" size="18" />
+  </button>
   @if (needs().total > 0) {
     <button
       class="pk-rail-needs"
@@ -265,18 +274,23 @@
                 >
               </button>
             </li>
-            @if (desktop) {
+            @if (acp.local) {
+              @for (provider of acp.choices(); track provider.id) {
+                <li>
+                  <button
+                    type="button"
+                    [attr.data-testid]="'new-' + provider.id"
+                    [disabled]="!store.workspace()"
+                    (click)="menuAgent($event, provider.id)"
+                  >
+                    <span class="flex-1 text-left">{{ provider.name }}</span>
+                    <span class="text-xs text-muted">{{ 'threads.threadSidebar.localAgent' | transloco }}</span>
+                  </button>
+                </li>
+              }
               <li>
-                <button
-                  type="button"
-                  data-testid="new-antigravity"
-                  [disabled]="!store.workspace()"
-                  (click)="menuAntigravity($event)"
-                >
-                  <span class="flex-1 text-left"
-                    >{{ 'chat.composerToolbar.antigravity' | transloco }}
-                    <span class="block text-xs text-muted">{{ 'threads.threadSidebar.localAgent' | transloco }}</span>
-                  </span>
+                <button type="button" data-testid="manage-acp" (click)="manageAgents($event)">
+                  <pk-icon name="settings" size="14" />{{ 'threads.threadSidebar.manageAcp' | transloco }}
                 </button>
               </li>
             }
@@ -413,6 +427,26 @@
     </div>
   }
 
+  @if (!roomsMode()) {
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm mx-2 mt-1 flex justify-start gap-2"
+      data-testid="open-inbox"
+      (click)="inbox.open()"
+    >
+      <pk-icon name="monitor" size="15" />
+      {{ 'threads.inbox.title' | transloco }}
+      <span class="grow"></span>
+      @if (inbox.offline().length) {
+        <span class="text-xs text-warning">{{
+          'threads.inbox.offlineCount' | transloco: { count: inbox.offline().length }
+        }}</span>
+      }
+      <span class="badge badge-sm" [class.badge-primary]="inbox.attention().length > 0">{{
+        inbox.attention().length
+      }}</span>
+    </button>
+  }
   <div class="pk-projects" data-testid="projects">
     <!-- Needs you: every thread waiting on the person, across the projects, with the answer as a chip. Absent when nothing waits. -->
     @if (needs().total > 0) {
@@ -968,7 +1002,7 @@
                     }
                     @if (thread.harness?.kind === 'acp') {
                       <span class="badge badge-xs badge-outline" data-testid="harness-badge">{{
-                        'chat.composerToolbar.antigravity' | transloco
+                        harnessName(thread.harness)
                       }}</span>
                     }
                     @if (thread.worktree?.exists) {
@@ -1306,11 +1340,14 @@
       <h3 id="delete-title" class="font-medium text-lg">{{ 'threads.threadSidebar.deleteThisThread' | transloco }}</h3>
       <p class="py-3 text-sm">
         @if (thread.harness?.kind === 'acp') {
-          {{ 'threads.threadSidebar.deleteLocalHistory' | transloco: { value1: label(thread) } }}
+          {{
+            'threads.threadSidebar.deleteLocalHistory'
+              | transloco: { value1: label(thread), name: harnessName(thread.harness) }
+          }}
         } @else {
           {{ 'threads.threadSidebar.andItsPiSessionFileAreMoved' | transloco: { value1: label(thread) } }}
+          <code>pi --resume</code>.
         }
-        <code>pi --resume</code>.
       </p>
       @if (thread.worktree?.exists) {
         <ng-container *ngTemplateOutlet="worktreeChoice; context: { $implicit: thread }" />
@@ -1422,4 +1459,8 @@
 }
 @if (creatingRoom()) {
   <pk-new-room-dialog (closed)="creatingRoom.set(false)" (created)="roomCreated($event)" />
+}
+
+@if (inbox.opened()) {
+  <pk-thread-inbox (selected)="opened.emit($event)" />
 }

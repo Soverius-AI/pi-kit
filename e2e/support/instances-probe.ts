@@ -120,8 +120,32 @@ async function main() {
       'approved PWA',
     );
     step('approved PWA');
-    const ref = { instanceId: beta.id, cwd: beta.project, threadId: thread.id };
-    await phone.loadURL(alpha.origin + '/#' + new URLSearchParams({ workbench: JSON.stringify(ref) }));
+    const inboxPage = phone.webContents;
+    await gamma.owner('/api/threads', 'POST', { cwd: gamma.project, title: 'Only Gamma' });
+    const local = await alpha.owner('/api/threads', 'POST', { cwd: alpha.project, title: 'Only Alpha' });
+    await inboxPage.executeJavaScript(`
+      document.querySelector('#t-threads').checked=true;
+      document.querySelector('[data-testid="open-inbox"]').click();
+    `);
+    await until(
+      async () => await inboxPage.executeJavaScript(`!!document.querySelector('[data-testid="inbox-all"]')`),
+      'inbox opens',
+    );
+    await inboxPage.executeJavaScript(`document.querySelector('[data-testid="inbox-all"]').click()`);
+    await until(
+      async () =>
+        await inboxPage.executeJavaScript(`(() => {
+      const inbox = document.querySelector('[data-testid="thread-inbox"]');
+      return inbox?.querySelector('[data-owner="${alpha.id}"][data-thread="${local.id}"]')?.textContent.includes('Only Alpha') &&
+        inbox?.querySelector('[data-owner="${beta.id}"][data-thread="${thread.id}"]')?.textContent.includes('Only Beta') &&
+        !inbox.querySelector('[data-owner="${gamma.id}"]') && inbox.scrollWidth <= inbox.clientWidth + 1;
+    })()`),
+      'one inbox with both authorized hosts',
+    );
+    step('combined inbox before switching hosts');
+    await inboxPage.executeJavaScript(
+      `document.querySelector('[data-owner="${beta.id}"][data-thread="${thread.id}"] > button').click()`,
+    );
     await until(
       async () =>
         await phone!.webContents.executeJavaScript(

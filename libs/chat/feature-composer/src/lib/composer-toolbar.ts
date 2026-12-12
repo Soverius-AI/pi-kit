@@ -45,10 +45,10 @@ import { PkIcon } from '@pi-kit/design-system';
       <div class="pk-composer-settings" data-testid="acp-settings">
         @if (thread.historyOnly) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="chat.restartAcp()">
-            {{ 'chat.composerToolbar.newAcpThread' | transloco }}
+            {{ 'chat.composerToolbar.newAcpThread' | transloco: { name: chat.agentName() } }}
           </button>
         } @else {
-          <span class="text-xs font-medium">{{ 'chat.composerToolbar.antigravity' | transloco }}</span>
+          <span class="text-xs font-medium">{{ chat.agentName() }}</span>
           @for (option of thread.harnessOptions; track option.id) {
             @if (option.choices.length > 1) {
               <select

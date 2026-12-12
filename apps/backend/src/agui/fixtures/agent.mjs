@@ -1,7 +1,9 @@
-import { appendFileSync, existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-const sessionId = 'server-private-id';
+writeFileSync('args.json', JSON.stringify(process.argv.slice(2)));
+let sessionId;
 const write = (value) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...value }) + '\n');
 const reply = (id, result) => write({ id, result });
 const update = (sessionUpdate, data) =>
@@ -54,10 +56,12 @@ for await (const line of createInterface({ input: process.stdin })) {
       });
       break;
     case 'session/new':
+      sessionId = 'server-private-id-' + randomUUID();
       reply(id, { sessionId, configOptions, modes });
       break;
     case 'session/load':
     case 'session/resume':
+      sessionId = params.sessionId;
       text('duplicate from history');
       reply(id, { configOptions });
       break;

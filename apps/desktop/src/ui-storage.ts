@@ -18,6 +18,8 @@ const allowed = (key: string): boolean => {
       'pi-kit.showUsage',
       'pi-kit.copilotInspector',
       'pi-kit.entryInstance',
+      'pi-kit.acp-hidden.v1',
+      'pi-kit.inbox.v1',
       'pi-kit.workbench-ref.v1',
       'pi-kit.preview-dismissals.v1',
       'pi-kit.preview-auto-open.v1',

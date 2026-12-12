@@ -56,7 +56,9 @@ import { UiStore } from '@pi-kit/data-access';
         #field
         rows="2"
         [attr.aria-label]="
-          (chat.acpThread() ? 'chat.composerField.messageToAntigravity' : 'chat.composerField.messageToPi') | transloco
+          chat.acpThread()
+            ? ('chat.composerField.messageToAgent' | transloco: { name: chat.agentName() })
+            : ('chat.composerField.messageToPi' | transloco)
         "
         [readOnly]="!!chat.acpThread()?.historyOnly"
         autocomplete="off"

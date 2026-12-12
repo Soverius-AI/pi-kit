@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { delimiter, isAbsolute, join, relative, sep } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import {
   client,
@@ -18,51 +18,78 @@ import {
 } from '@agentclientprotocol/sdk/unstable';
 import { type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { interruptFinished, type PendingDialog } from '@pi-kit/pi-adapter';
-import type { HarnessOption } from '@pi-kit/protocol';
+import type { AcpProvider, HarnessOption } from '@pi-kit/protocol';
 import { AcpEvents } from './acp-events';
 
-/** Never search a project's PATH or accept a command, arguments or environment from the client. */
-function launch(cwd: string) {
-  const name = process.platform === 'win32' ? 'agy.exe' : 'agy';
-  const override = process.env['PI_KIT_AGY_PATH'];
-  const candidates = override
-    ? [override]
-    : [join(homedir(), '.local', 'bin', name), join('/opt/homebrew/bin', name), join('/usr/local/bin', name)];
-  for (const candidate of candidates) {
+/** Resolve only host installations. Never search arbitrary PATH entries or accept launch details from a client. */
+export function acpExecutable(provider: AcpProvider, cwd?: string): string | undefined {
+  const name = provider.executable + (process.platform === 'win32' ? '.exe' : '');
+  const override = process.env[provider.pathVariable];
+  const home = homedir();
+  const nvm = join(home, '.nvm', 'versions', 'node');
+  const bins = [
+    join(home, '.local', 'bin'),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    '/usr/bin',
+    join(home, '.npm-global', 'bin'),
+    join(home, '.volta', 'bin'),
+    ...(process.env['PATH'] ?? '')
+      .split(delimiter)
+      .filter((dir) => /^v[0-9.]+[/\\]bin$/.test(relative(nvm, dir)) && isAbsolute(dir)),
+  ];
+  for (const candidate of override ? [override] : bins.map((bin) => join(bin, name))) {
     if (!isAbsolute(candidate)) continue;
     try {
       const file = realpathSync(candidate);
-      const path = relative(realpathSync(cwd), file);
-      if (!path.startsWith('..' + sep) && !isAbsolute(path)) continue;
+      if (cwd) {
+        const path = relative(realpathSync(cwd), file);
+        if (!path.startsWith('..' + sep) && !isAbsolute(path)) continue;
+      }
       if (!statSync(file).isFile()) continue;
       accessSync(file, constants.X_OK);
-      const env: NodeJS.ProcessEnv = {};
-      for (const key of [
-        'HOME',
-        'USER',
-        'PATH',
-        'SHELL',
-        'LANG',
-        'TMPDIR',
-        'TMP',
-        'TEMP',
-        'SystemRoot',
-        'USERPROFILE',
-        'APPDATA',
-        'LOCALAPPDATA',
-        'XDG_CONFIG_HOME',
-        'XDG_DATA_HOME',
-        'HTTPS_PROXY',
-        'HTTP_PROXY',
-        'NO_PROXY',
-      ])
-        if (process.env[key]) env[key] = process.env[key];
-      return spawn(file, ['acp'], { cwd, env, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+      return file;
     } catch {
       /* Try the next host installation. */
     }
   }
-  throw new Error('Install and sign in to Antigravity CLI, or set PI_KIT_AGY_PATH to its absolute executable path.');
+  return undefined;
+}
+
+function launch(provider: AcpProvider, cwd: string) {
+  const file = acpExecutable(provider, cwd);
+  if (!file)
+    throw new Error(
+      `Install ${provider.executable} for ${provider.name}, or set ${provider.pathVariable} to its absolute executable path.`,
+    );
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of [
+    'HOME',
+    'USER',
+    'PATH',
+    'SHELL',
+    'LANG',
+    'TMPDIR',
+    'TMP',
+    'TEMP',
+    'SystemRoot',
+    'USERPROFILE',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'XDG_CONFIG_HOME',
+    'XDG_DATA_HOME',
+    'HTTPS_PROXY',
+    'HTTP_PROXY',
+    'NO_PROXY',
+  ])
+    if (process.env[key]) env[key] = process.env[key];
+  return spawn(file, [...provider.args], {
+    cwd,
+    env,
+    shell: false,
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
 }
 
 type Permission = {
@@ -90,9 +117,10 @@ export class AcpSession {
   constructor(
     readonly threadId: string,
     readonly cwd: string,
+    private readonly provider: AcpProvider,
     private readonly disconnected: () => void,
   ) {
-    this.child = launch(cwd);
+    this.child = launch(provider, cwd);
     this.connection = client()
       .onNotification('session/update', ({ params }) => {
         if (params.sessionId === this.sessionId) this.update(params.update);
@@ -213,10 +241,10 @@ export class AcpSession {
       id: randomUUID(),
       request: {
         method: 'select',
-        title: request.toolCall.title || 'Antigravity requests permission',
+        title: request.toolCall.title || `${this.provider.name} requests permission`,
         toolCallId,
         options: [...choices.keys()],
-        agent: 'Antigravity',
+        agent: this.provider.name,
       },
     };
     return new Promise((resolve) => {
@@ -264,7 +292,7 @@ export class AcpSession {
         prompt: [{ type: 'text', text }],
       });
       if (stopReason === 'cancelled') this.stopped = true;
-      else if (stopReason !== 'end_turn') failure = new Error(`Antigravity stopped (${stopReason}).`);
+      else if (stopReason !== 'end_turn') failure = new Error(`${this.provider.name} stopped (${stopReason}).`);
     } catch (error) {
       failure = error;
     }
@@ -279,7 +307,7 @@ export class AcpSession {
       failure && !this.stopped
         ? ({
             type: EventType.RUN_ERROR,
-            message: failure instanceof Error ? failure.message : 'Antigravity disconnected.',
+            message: failure instanceof Error ? failure.message : `${this.provider.name} disconnected.`,
           } as BaseEvent)
         : ({
             type: EventType.RUN_FINISHED,

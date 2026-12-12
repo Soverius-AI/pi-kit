@@ -2,7 +2,7 @@ import { Language } from '@pi-kit/i18n';
 import { computed, inject } from '@angular/core';
 import { signalStore, withComputed, withMethods } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { BackendService, failureText } from '@pi-kit/api';
+import { BackendService, EntryApiClient, failureText } from '@pi-kit/api';
 import { ChatStore, CommandRegistry } from '@pi-kit/chat/api';
 import { totalsLine } from '@pi-kit/chat/util';
 import {
@@ -104,6 +104,7 @@ export const ShellStore = signalStore(
     const toasts = inject(ToastStore);
     const review = inject(ChangesStore);
     const backend = inject(BackendService);
+    const entry = inject(EntryApiClient);
 
     /** Waits (polling) until `check` holds, at most `ms`; whether it did. */
     const until = async (check: () => boolean, ms: number): Promise<boolean> => {
@@ -133,6 +134,8 @@ export const ShellStore = signalStore(
      * and Esc stop (menus and dialogs take Esc first). The combinations are `ViewPrefs.combos()`, so a changed shortcut applies at once.
      */
     const handleKey = (event: KeyboardEvent): void => {
+      // Native dialogs own Escape and Tab even when focus briefly lands on the document.
+      if (document.querySelector('dialog[open]')) return;
       // The terminal panel owns every key typed in it (Esc, ⌘K and Ctrl+N mean something to a shell).
       if ((event.target as HTMLElement | null)?.closest?.('.xterm')) return;
       const combos = prefs.combos();
@@ -250,12 +253,20 @@ export const ShellStore = signalStore(
         dialogId: string,
         payload: { confirmed: boolean } | { value: string },
         suggestion?: ThreadSuggestion,
+        ownerId?: string,
       ): Promise<void> {
         try {
-          if (threads.selectedId() === thread.id && chat.interrupt.interrupts().some((i) => i.id === dialogId))
+          if (ownerId && (ownerId !== thread.instanceId || thread.harness?.kind === 'acp'))
+            throw new Error('Unavailable thread owner.');
+          if (
+            !ownerId &&
+            threads.selectedId() === thread.id &&
+            chat.interrupt.interrupts().some((i) => i.id === dialogId)
+          )
             await chat.interrupt.resolve(payload, dialogId);
           else {
-            const res = await backend.fetch('/api/copilotkit/agent/pi/run', {
+            const route = '/api/copilotkit/agent/pi/run';
+            const init: RequestInit = {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
               body: JSON.stringify({
@@ -268,14 +279,15 @@ export const ShellStore = signalStore(
                 forwardedProps: {},
                 resume: [{ interruptId: dialogId, status: 'resolved', payload }],
               }),
-            });
+            };
+            const res = ownerId ? await entry.fetchForOwner(ownerId, route, init) : await backend.fetch(route, init);
             if (!res.ok) throw new Error(await failureText(res));
             // The sidebar can answer before the selected transcript has replayed its interrupt.
             // Rejoin the admitted run even when it finishes too quickly to push a running state.
-            if (threads.selectedId() === thread.id) chat.reconnect();
+            if (!ownerId && threads.selectedId() === thread.id) chat.reconnect();
             void res.text().catch(() => undefined);
           }
-          if (suggestion) await attendant.accept(suggestion).catch(() => undefined);
+          if (!ownerId && suggestion) await attendant.accept(suggestion).catch(() => undefined);
         } catch (error) {
           toasts.show(
             'error',

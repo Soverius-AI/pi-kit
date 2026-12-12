@@ -21,8 +21,8 @@ and tree navigation, which the RPC surface does not expose completely.
   the UI sees the same tool set as the CLI.
 - Session lifecycle is owned by `PiSessionService`; configuration, trust and attendant services
   also use pi through the shared loader in `apps/backend/src/pi/load-pi.ts`.
-- Choosing Antigravity when creating a local thread binds it to the external CLI. Its tools and
-  account belong to that CLI. The backend uses the [same AG-UI runner](0002-ag-ui-over-copilotkit-runtime.md)
+- Choosing an ACP agent when creating a local thread binds it to that agent. Its tools and
+  account belong to the external agent. The backend uses the [same AG-UI runner](0002-ag-ui-over-copilotkit-runtime.md)
   and never creates a pi session for it.
 
 ## Consequences

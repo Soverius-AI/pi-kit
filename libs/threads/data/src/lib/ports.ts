@@ -22,6 +22,7 @@ export abstract class ThreadShell {
     dialogId: string,
     payload: { confirmed: boolean } | { value: string },
     suggestion?: ThreadSuggestion,
+    ownerId?: string,
   ): Promise<void>;
   /** "Show the outcome" in an outcome badge's menu: the thread opens and review mode shows its outcome. */
   abstract openOutcome(threadId: string): Promise<void>;

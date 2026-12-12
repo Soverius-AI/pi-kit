@@ -20,17 +20,22 @@ export class EntryApiClient {
     return instanceId === this.context.entryId ? this.entry : scopedBackendConnection(this.entry, instanceId);
   }
   private connect(connection: BackendConnection): TypedClient {
-    return createTypedClient(async (path, init) => {
-      const headers = new Headers(init?.headers);
-      const token = await connection.token();
-      if (token) headers.set('authorization', `Bearer ${token}`);
-      const result = await fetch((await connection.url()) + path, {
-        ...init,
-        headers,
-        ...(connection.mode === 'phone' ? { credentials: 'same-origin', redirect: 'error' } : {}),
-      });
-      if (result.status === 401 && connection.mode === 'phone') await connection.resume?.().catch(() => undefined);
-      return result;
+    return createTypedClient((path, init) => this.request(connection, path, init));
+  }
+  /** AG-UI streams use the same fixed entry, credentials and peer route as typed operations. */
+  fetchForOwner(instanceId: string, path: string, init: RequestInit): Promise<Response> {
+    return this.request(this.connectionFor(instanceId), path, init);
+  }
+  private async request(connection: BackendConnection, path: string, init?: RequestInit): Promise<Response> {
+    const headers = new Headers(init?.headers);
+    const token = await connection.token();
+    if (token) headers.set('authorization', `Bearer ${token}`);
+    const result = await fetch((await connection.url()) + path, {
+      ...init,
+      headers,
+      ...(connection.mode === 'phone' ? { credentials: 'same-origin', redirect: 'error' } : {}),
     });
+    if (result.status === 401 && connection.mode === 'phone') await connection.resume?.().catch(() => undefined);
+    return result;
   }
 }

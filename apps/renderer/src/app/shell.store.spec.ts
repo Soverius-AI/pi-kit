@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { appSettingsSetSetting, appSettingsSettings, provideMockApi } from '@pi-kit/api';
+import { appSettingsSetSetting, appSettingsSettings, EntryApiClient, provideMockApi } from '@pi-kit/api';
 import { ChatStore, CommandRegistry } from '@pi-kit/chat/api';
 import { DialogStore, HealthStore, ToastStore, UiStore, ViewPrefs } from '@pi-kit/data-access';
 import { ChangesStore } from '@pi-kit/review/api';
@@ -118,6 +118,28 @@ describe('ShellStore', () => {
     });
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps peer approvals separate from a selected thread with matching ids', async () => {
+    const remote = vi.spyOn(TestBed.inject(EntryApiClient), 'fetchForOwner').mockResolvedValue(new Response());
+    chat.interrupt.interrupts.set([{ id: 'd1' }]);
+    const shell = make();
+    await shell.answerWaiting(thread('t1', { instanceId: 'other' }), 'd1', { value: 'Once' }, undefined, 'other');
+    expect(remote).toHaveBeenCalledExactlyOnceWith(
+      'other',
+      '/api/copilotkit/agent/pi/run',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(JSON.parse(String(remote.mock.calls[0][2].body))).toMatchObject({
+      threadId: 't1',
+      resume: [{ interruptId: 'd1', payload: { value: 'Once' } }],
+    });
+    await shell.answerWaiting(thread('t1', { instanceId: 'third' }), 'd1', { value: 'Once' }, undefined, 'other');
+    expect(remote).toHaveBeenCalledOnce();
+    expect(toasts.show).toHaveBeenCalledOnce();
+    expect(threadsApi.answerDialog).not.toHaveBeenCalled();
+    expect(chat.interrupt.resolve).not.toHaveBeenCalled();
+    expect(chat.reconnect).not.toHaveBeenCalled();
+  });
 
   describe('emptyChat', () => {
     it('allows no selection and a confirmed empty chat, including CLI and worktree threads', () => {
@@ -281,6 +303,22 @@ describe('ShellStore', () => {
     inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
     term.remove();
     expect(TestBed.inject(UiStore).palette()).toBe(false);
+  });
+
+  it('leaves Escape and shortcuts to the open native dialog when focus wraps to the document', () => {
+    make();
+    chat.waitingForAnswer.set(true);
+    const dialog = document.createElement('dialog');
+    dialog.open = true;
+    document.body.append(dialog);
+    try {
+      expect(press('Escape').defaultPrevented).toBe(false);
+      expect(press('n', { ctrlKey: true }).defaultPrevented).toBe(false);
+      expect(chat.stop).not.toHaveBeenCalled();
+      expect(registry.newThread).not.toHaveBeenCalled();
+    } finally {
+      dialog.remove();
+    }
   });
 
   it('Esc closes the topmost thing first: dialog, settings, palette, branch, an overlay panel, and only then stops the run', () => {

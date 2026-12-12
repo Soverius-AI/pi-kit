@@ -1,6 +1,7 @@
 import { AbstractAgent } from '@ag-ui/client';
 import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { Inject, Injectable } from '@nestjs/common';
+import { acpProvider } from '@pi-kit/protocol';
 import { isTerminal } from '@pi-kit/pi-adapter';
 import { Observable } from 'rxjs';
 import { z } from 'zod';
@@ -73,11 +74,14 @@ export class AcpSessions {
     const { threadId, runId } = input;
     RunPolicyScope.assertLocal(this.config);
     const row = await this.threads.prepareAcpRun(threadId);
-    if (row.harness.kind !== 'acp' || row.harness.agentId !== 'antigravity') throw new Error('Unsupported agent.');
+    if (row.harness.kind !== 'acp') throw new Error('This thread does not use ACP.');
+    const provider = acpProvider(row.harness.agentId);
+    if (!provider) throw new Error('Unsupported local agent.');
     const cwd = row.worktreePath ?? row.cwd;
-    if (this.history.has(threadId)) throw new Error('Read-only history. Start a new Antigravity thread.');
-    if (!(await this.trust.allowsExternalAgent(cwd))) throw new Error('Trust this folder before running Antigravity.');
-    if (await this.pi.admitRun(threadId)) throw new Error('Antigravity cannot enforce this run policy.');
+    if (this.history.has(threadId)) throw new Error(`Read-only history. Start a new ${provider.name} thread.`);
+    if (!(await this.trust.allowsExternalAgent(cwd)))
+      throw new Error(`Trust this folder before running ${provider.name}.`);
+    if (await this.pi.admitRun(threadId)) throw new Error(`${provider.name} cannot enforce this run policy.`);
     let session = this.live.get(threadId);
     if (session?.dialogs.length) {
       session.resume(input, send);
@@ -85,12 +89,12 @@ export class AcpSessions {
     }
     if (input.resume?.length) throw new Error('This permission is no longer pending.');
     const text = newestUserMessage(input.messages)?.content;
-    if (typeof text !== 'string' || !text.trim()) throw new Error('Antigravity requires a text prompt.');
+    if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);
     const changes = settings.parse(input.forwardedProps ?? {}).harnessOptions ?? {};
     if (!(await beforePrompt())) return;
     if (session && session.cwd !== cwd) throw new Error('The original worktree is no longer available.');
     if (!session) {
-      const current = new AcpSession(threadId, cwd, () => {
+      const current = new AcpSession(threadId, cwd, provider, () => {
         if (this.live.get(threadId) !== current) return;
         this.live.delete(threadId);
         this.status.listChanged();
@@ -104,7 +108,7 @@ export class AcpSessions {
         if (row.acpSessionId) {
           this.history.add(threadId);
           this.status.listChanged();
-          throw new Error('Cannot continue this Antigravity session. History is read-only. Start a new thread.', {
+          throw new Error(`Cannot continue this ${provider.name} session. History is read-only. Start a new thread.`, {
             cause: error,
           });
         }
@@ -133,7 +137,7 @@ export class AcpAgent extends AbstractAgent {
 
   override async getCapabilities(): Promise<AgentCapabilities> {
     return {
-      identity: { name: 'Antigravity', type: 'coding-agent' },
+      identity: { name: 'Local ACP agent', type: 'coding-agent' },
       transport: { streaming: true, resumable: true },
       tools: { supported: true, clientProvided: false },
       humanInTheLoop: { supported: true, approvals: true, interrupts: true },
@@ -164,7 +168,7 @@ export class AcpAgent extends AbstractAgent {
       void this.sessions.run(input, send, ready).catch((error: unknown) =>
         send({
           type: EventType.RUN_ERROR,
-          message: error instanceof Error ? error.message : 'Antigravity failed.',
+          message: error instanceof Error ? error.message : 'Local agent failed.',
         } as BaseEvent),
       );
     });

@@ -1,0 +1,128 @@
+<dialog
+  #dialog
+  class="bg-base-100 shadow-xl border border-base-300"
+  data-testid="thread-inbox"
+  aria-labelledby="inbox-title"
+  (cancel)="close()"
+>
+  <div class="content">
+    <div class="px-5 pt-4 pb-3 border-b border-base-300">
+      <div class="flex items-center gap-2">
+        <h2 class="text-lg font-semibold grow" id="inbox-title">{{ 'threads.inbox.title' | transloco }}</h2>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-square"
+          [attr.aria-label]="'threads.inbox.refresh' | transloco"
+          (click)="environments.refresh()"
+        >
+          <pk-icon name="refresh" size="16" />
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-square"
+          [attr.aria-label]="'threads.inbox.close' | transloco"
+          (click)="close()"
+        >
+          <pk-icon name="close" size="16" />
+        </button>
+      </div>
+      <p class="text-xs text-muted">{{ 'threads.inbox.explain' | transloco }}</p>
+      <div class="flex flex-wrap gap-1 mt-3">
+        @for (view of views; track view) {
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class.btn-ghost]="view !== inbox.view()"
+            [class.btn-primary]="view === inbox.view()"
+            [attr.aria-pressed]="view === inbox.view()"
+            [attr.data-testid]="'inbox-' + view"
+            (click)="inbox.setView(view)"
+          >
+            {{ 'threads.inbox.' + view | transloco }}
+            @if (view === 'attention') {
+              {{ inbox.attention().length }}
+            }
+          </button>
+        }
+      </div>
+      @for (host of inbox.offline(); track host.instanceId) {
+        <p class="mt-2 text-xs text-warning" role="status">
+          {{ 'threads.inbox.offline' | transloco: { name: host.name } }}
+        </p>
+      }
+      @if (inbox.checking()) {
+        <p class="mt-2 text-xs text-muted" role="status">{{ 'threads.inbox.checking' | transloco }}</p>
+      }
+    </div>
+    <div class="rows divide-y divide-base-300">
+      @for (item of inbox.visible(); track item.key) {
+        <article class="item px-5 py-3" [attr.data-owner]="item.instanceId" [attr.data-thread]="item.thread.id">
+          <button type="button" class="text-left min-w-0" [disabled]="item.localOnly" (click)="open(item)">
+            <span class="flex items-center gap-2">
+              <strong class="truncate text-sm">{{ item.title }}</strong>
+              <span class="inbox-status" [attr.data-kind]="item.kind">{{
+                'threads.inbox.' + item.kind | transloco
+              }}</span>
+            </span>
+            <span class="block text-xs text-muted truncate"
+              >{{ item.host }} · {{ item.project }} · {{ item.agent }}</span
+            >
+            @if (item.thread.state.question || item.thread.lastLine; as detail) {
+              <span class="block text-sm mt-1 line-clamp-2 break-words">{{ detail }}</span>
+            }
+            @if (item.localOnly) {
+              <span class="block text-xs mt-1">{{ 'threads.inbox.localOnly' | transloco: { name: item.host } }}</span>
+            }
+            @if (item.mark?.until; as until) {
+              <span class="block text-xs mt-1">{{
+                'threads.inbox.until' | transloco: { time: (until | date: 'short') }
+              }}</span>
+            }
+          </button>
+          <div class="actions flex items-center gap-1">
+            @if (item.mark) {
+              <button type="button" class="btn btn-sm" (click)="inbox.triage(item, 'reopen')">
+                {{ 'threads.inbox.reopen' | transloco }}
+              </button>
+            } @else {
+              <select
+                #snoozeMenu
+                class="select select-sm w-auto max-w-32"
+                [attr.aria-label]="'threads.inbox.snooze' | transloco"
+                (change)="snooze(item, snoozeMenu)"
+              >
+                <option value="" disabled selected>{{ 'threads.inbox.snooze' | transloco }}</option>
+                <option value="15">{{ 'threads.inbox.quarterHour' | transloco }}</option>
+                <option value="60">{{ 'threads.inbox.hour' | transloco }}</option>
+                <option value="1440">{{ 'threads.inbox.day' | transloco }}</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-ghost" (click)="inbox.triage(item, 'settle')">
+                {{ 'threads.inbox.settle' | transloco }}
+              </button>
+            }
+          </div>
+          @if (item.chips.length) {
+            <div class="choices flex gap-2 flex-wrap">
+              @for (chip of item.chips; track chip.key) {
+                <button
+                  class="btn btn-sm max-w-full"
+                  type="button"
+                  [disabled]="inbox.sending().has(item.key)"
+                  (click)="inbox.answer(item, chip)"
+                >
+                  <span class="truncate">{{ chip.label }}</span>
+                </button>
+              }
+            </div>
+          }
+        </article>
+      } @empty {
+        @if (!inbox.checking()) {
+          <div class="p-8 text-center text-sm text-muted">
+            {{ (inbox.view() === 'attention' ? 'threads.inbox.caughtUp' : 'threads.inbox.empty') | transloco }}
+          </div>
+        }
+      }
+    </div>
+  </div>
+</dialog>

@@ -24,6 +24,7 @@ import {
   worktreeState,
 } from '@pi-kit/api';
 import {
+  AcpProvidersStore,
   CONTEXT_POLICY,
   ClockStore,
   DRAWER_BELOW_PX,
@@ -53,6 +54,7 @@ import {
   type PkSegmentOption,
   type PkSessionStatus,
 } from '@pi-kit/design-system';
+import { harnessName } from '@pi-kit/protocol';
 import type { ProjectRef, Room, RoomDirectoryEntry, ThreadSuggestion, ThreadSummary } from '@pi-kit/protocol';
 import { OpenRoomStore, RoomsStore } from '@pi-kit/rooms/api';
 import { ConnectorsStore } from '@pi-kit/settings/api';
@@ -62,12 +64,14 @@ import {
   LearnStore,
   NewThreadStore,
   OutcomeMenuStore,
+  ThreadInboxStore,
   ThreadShell,
   ThreadsStore,
   WorktreeReview,
   WorktreeStore,
 } from '@pi-kit/threads/data';
 import { FocusSelect } from '@pi-kit/threads/ui';
+import { ThreadInbox } from './thread-inbox';
 import { StartRoomDialog } from './start-room-dialog';
 import { NewRoomDialog } from './new-room-dialog';
 import {
@@ -143,6 +147,7 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
     PkSessionSearch,
     PkTip,
     PkViewportMenu,
+    ThreadInbox,
     StartRoomDialog,
     NewRoomDialog,
     TranslocoPipe,
@@ -153,6 +158,9 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
   host: { class: 'pk-threads' },
 })
 export class ThreadSidebar {
+  protected readonly inbox = inject(ThreadInboxStore);
+  protected readonly acp = inject(AcpProvidersStore);
+  protected readonly harnessName = harnessName;
   protected readonly i18n = inject(Language);
   private readonly isMac = inject(IS_MAC);
   private readonly contextPolicy = inject(CONTEXT_POLICY);
@@ -265,7 +273,7 @@ export class ThreadSidebar {
     });
     // A waiting question is not confined to the sidebar: the desktop also raises a clickable system notification.
     effect(() => {
-      const items = needsYou(this.i18n.t, this.store.visibleProjects()).items;
+      const items = this.needs().items;
       untracked(() => this.syncAttentionNotifications(items));
     });
     // `/resume`, the palette and the search shortcut ask for the search field; on the rail the sidebar opens first.
@@ -335,7 +343,13 @@ export class ThreadSidebar {
   });
 
   /** The threads waiting for the person across the projects the sidebar lists. */
-  protected readonly needs = computed(() => needsYou(this.i18n.t, this.store.visibleProjects()));
+  protected readonly needs = computed(() => {
+    const { items } = needsYou(this.i18n.t, this.store.visibleProjects());
+    const visible = items.filter(
+      (item) => !this.inbox.markFor(item.thread) && (this.acp.local || item.thread.harness?.kind !== 'acp'),
+    );
+    return { items: visible, total: visible.length };
+  });
   protected readonly rooms = inject(RoomsStore);
   protected readonly openRoom = inject(OpenRoomStore);
   protected readonly showModeSwitch = computed(() => this.rooms.enabled());
@@ -895,10 +909,15 @@ export class ThreadSidebar {
     return workspace?.worktree?.base ?? workspace?.branch ?? this.i18n.t('threads.threadSidebar.theCurrentBranch');
   }
 
-  protected async menuAntigravity(event: Event): Promise<void> {
+  protected manageAgents(event: Event): void {
+    closeMenu(event);
+    this.bus.openSettings('providers');
+  }
+
+  protected async menuAgent(event: Event, agentId: string): Promise<void> {
     closeMenu(event);
     const thread = await this.store
-      .create(undefined, undefined, undefined, { kind: 'acp', agentId: 'antigravity' })
+      .create(undefined, undefined, undefined, { kind: 'acp', agentId })
       .catch(() => undefined);
     if (thread) this.opened.emit(thread.id);
   }
