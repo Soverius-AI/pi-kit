@@ -38,6 +38,11 @@ export type About = {
     node: string;
 };
 
+export type AcpProviderStatus = {
+    id: string;
+    installed: boolean;
+};
+
 export type AddA2aAgent = {
     url: string;
     token?: string;
@@ -3551,6 +3556,7 @@ export type ThreadState = {
         };
     }>;
     run?: string | null;
+    lastRunId?: string;
 };
 
 export type ThreadSuggestion = {
@@ -10622,6 +10628,31 @@ export type SkillsReadResponses = {
 };
 
 export type SkillsReadResponse = SkillsReadResponses[keyof SkillsReadResponses];
+
+export type AcpProvidersListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/acp/providers';
+};
+
+export type AcpProvidersListErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+};
+
+export type AcpProvidersListError = AcpProvidersListErrors[keyof AcpProvidersListErrors];
+
+export type AcpProvidersListResponses = {
+    /**
+     * OK
+     */
+    200: Array<AcpProviderStatus>;
+};
+
+export type AcpProvidersListResponse = AcpProvidersListResponses[keyof AcpProvidersListResponses];
 
 export type GenUiSandboxFrameData = {
     body?: never;
