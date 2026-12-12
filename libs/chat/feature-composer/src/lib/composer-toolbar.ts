@@ -41,16 +41,63 @@ import { PkIcon } from '@pi-kit/design-system';
       class="hidden"
       (change)="onFiles(fileInput)"
     />
-    <div class="pk-tools" role="group" [attr.aria-label]="'chat.composerToolbar.insert' | transloco">
-      <copilot-chat-tools-menu
-        [inputToolsMenu]="chat.toolsMenu()"
-        [inputDisabled]="!chat.threadId()"
-        inputClass="btn btn-ghost"
-      />
-      @for (action of builtIn(); track action.id) {
+    @if (chat.acpThread(); as thread) {
+      <div class="pk-composer-settings" data-testid="acp-settings">
+        @if (thread.historyOnly) {
+          <button type="button" class="btn btn-ghost btn-sm" (click)="chat.restartAcp()">
+            {{ 'chat.composerToolbar.newAcpThread' | transloco }}
+          </button>
+        } @else {
+          <span class="text-xs font-medium">{{ 'chat.composerToolbar.antigravity' | transloco }}</span>
+          @for (option of thread.harnessOptions; track option.id) {
+            @if (option.choices.length > 1) {
+              <select
+                #setting
+                class="select select-sm w-auto max-w-36"
+                [attr.aria-label]="option.name"
+                [disabled]="chat.running() || chat.waitingForAnswer()"
+                (change)="chat.selectHarnessOption(option.id, setting.value)"
+              >
+                @for (choice of option.choices; track choice.id) {
+                  <option
+                    [value]="choice.id"
+                    [selected]="(chat.harnessChanges()[option.id] ?? option.current) === choice.id"
+                  >
+                    {{ choice.name }}
+                  </option>
+                }
+              </select>
+            }
+          }
+        }
+      </div>
+    } @else {
+      <div class="pk-tools" role="group" [attr.aria-label]="'chat.composerToolbar.insert' | transloco">
+        <copilot-chat-tools-menu
+          [inputToolsMenu]="chat.toolsMenu()"
+          [inputDisabled]="!chat.threadId()"
+          inputClass="btn btn-ghost"
+        />
+        @for (action of builtIn(); track action.id) {
+          <button
+            type="button"
+            class="btn btn-ghost"
+            [class.mono]="action.mono"
+            [title]="action.label"
+            [attr.aria-label]="action.label"
+            [attr.data-action]="action.id"
+            [attr.data-source]="action.source ?? 'app'"
+            [disabled]="!chat.threadId() || (action.disabled?.() ?? false)"
+            (click)="action.run()"
+          >
+            {{ action.icon }}
+          </button>
+        }
+      </div>
+      @for (action of extensionActions(); track action.id) {
         <button
           type="button"
-          class="btn btn-ghost"
+          class="pk-ghost"
           [class.mono]="action.mono"
           [title]="action.label"
           [attr.aria-label]="action.label"
@@ -62,33 +109,18 @@ import { PkIcon } from '@pi-kit/design-system';
           {{ action.icon }}
         </button>
       }
-    </div>
-    @for (action of extensionActions(); track action.id) {
-      <button
-        type="button"
-        class="pk-ghost"
-        [class.mono]="action.mono"
-        [title]="action.label"
-        [attr.aria-label]="action.label"
-        [attr.data-action]="action.id"
-        [attr.data-source]="action.source ?? 'app'"
-        [disabled]="!chat.threadId() || (action.disabled?.() ?? false)"
-        (click)="action.run()"
+      <div
+        class="pk-composer-settings"
+        role="group"
+        [attr.aria-label]="'chat.composerToolbar.messageSettings' | transloco"
       >
-        {{ action.icon }}
-      </button>
+        <pk-model-picker />
+        <pk-thread-protection-picker />
+        @if (chat.running()) {
+          <pk-deliver-chip [mode]="chat.behavior()" (pick)="chat.setBehavior($event)" />
+        }
+      </div>
     }
-    <div
-      class="pk-composer-settings"
-      role="group"
-      [attr.aria-label]="'chat.composerToolbar.messageSettings' | transloco"
-    >
-      <pk-model-picker />
-      <pk-thread-protection-picker />
-      @if (chat.running()) {
-        <pk-deliver-chip [mode]="chat.behavior()" (pick)="chat.setBehavior($event)" />
-      }
-    </div>
     <div class="grow"></div>
     <div class="end">
       @for (action of ext.rightActions(); track action.id) {
@@ -104,7 +136,9 @@ import { PkIcon } from '@pi-kit/design-system';
         </button>
       }
       <pk-voice-button />
-      <pk-context-ring />
+      @if (!chat.acpThread()) {
+        <pk-context-ring />
+      }
       @if (chat.running() || chat.waitingForAnswer()) {
         <button
           type="button"

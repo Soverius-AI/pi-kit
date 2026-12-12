@@ -3,6 +3,8 @@ import './app/fatal-diagnostics';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Request, Response, NextFunction } from 'express';
+import { RunPolicyScope } from './pi/run-policy';
 import { AppModule } from './app/app.module';
 import { A2aWellKnownController } from './rooms/rooms.controller';
 import { configureJsonBody } from './app/http-body';
@@ -32,6 +34,9 @@ async function bootstrap() {
     abortOnError: false,
     forceCloseConnections: true,
   });
+  app.use((req: Request, _res: Response, next: NextFunction) =>
+    RunPolicyScope.relayed.run(!!req.headers['x-pi-kit-relayed'], next),
+  );
   configureJsonBody(app);
   app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
   app.setGlobalPrefix('api', { exclude: [A2aWellKnownController.CARD] });

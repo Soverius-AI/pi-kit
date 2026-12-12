@@ -1,0 +1,317 @@
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { accessSync, constants, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, relative, sep } from 'node:path';
+import { Readable, Writable } from 'node:stream';
+import {
+  client,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  type NewSessionResponse,
+  type LoadSessionResponse,
+  type ResumeSessionResponse,
+  type RequestPermissionRequest,
+  type RequestPermissionResponse,
+  type SessionConfigOption,
+  type SessionUpdate,
+} from '@agentclientprotocol/sdk/unstable';
+import { type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
+import { interruptFinished, type PendingDialog } from '@pi-kit/pi-adapter';
+import type { HarnessOption } from '@pi-kit/protocol';
+import { AcpEvents } from './acp-events';
+
+/** Never search a project's PATH or accept a command, arguments or environment from the client. */
+function launch(cwd: string) {
+  const name = process.platform === 'win32' ? 'agy.exe' : 'agy';
+  const override = process.env['PI_KIT_AGY_PATH'];
+  const candidates = override
+    ? [override]
+    : [join(homedir(), '.local', 'bin', name), join('/opt/homebrew/bin', name), join('/usr/local/bin', name)];
+  for (const candidate of candidates) {
+    if (!isAbsolute(candidate)) continue;
+    try {
+      const file = realpathSync(candidate);
+      const path = relative(realpathSync(cwd), file);
+      if (!path.startsWith('..' + sep) && !isAbsolute(path)) continue;
+      if (!statSync(file).isFile()) continue;
+      accessSync(file, constants.X_OK);
+      const env: NodeJS.ProcessEnv = {};
+      for (const key of [
+        'HOME',
+        'USER',
+        'PATH',
+        'SHELL',
+        'LANG',
+        'TMPDIR',
+        'TMP',
+        'TEMP',
+        'SystemRoot',
+        'USERPROFILE',
+        'APPDATA',
+        'LOCALAPPDATA',
+        'XDG_CONFIG_HOME',
+        'XDG_DATA_HOME',
+        'HTTPS_PROXY',
+        'HTTP_PROXY',
+        'NO_PROXY',
+      ])
+        if (process.env[key]) env[key] = process.env[key];
+      return spawn(file, ['acp'], { cwd, env, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    } catch {
+      /* Try the next host installation. */
+    }
+  }
+  throw new Error('Install and sign in to Antigravity CLI, or set PI_KIT_AGY_PATH to its absolute executable path.');
+}
+
+type Permission = {
+  dialog: PendingDialog;
+  choices: Map<string, string>;
+  resolve: (response: RequestPermissionResponse) => void;
+};
+
+const cancelled = { outcome: { outcome: 'cancelled' } } as const;
+const setupTimeout = () => ({ cancellationSignal: AbortSignal.timeout(20_000), stopWaitingOnCancel: true });
+
+/** One child and one native session per thread. An interrupt detaches the observer, never the prompt. */
+export class AcpSession {
+  private readonly child;
+  private readonly connection;
+  private sessionId?: string;
+  private events?: AcpEvents;
+  private run?: { id: string; send: (event: BaseEvent) => void };
+  private readonly buffered: BaseEvent[] = [];
+  private readonly pending: Permission[] = [];
+  private stopped = false;
+  private modes?: NewSessionResponse['modes'];
+  private config: SessionConfigOption[] = [];
+
+  constructor(
+    readonly threadId: string,
+    readonly cwd: string,
+    private readonly disconnected: () => void,
+  ) {
+    this.child = launch(cwd);
+    this.connection = client()
+      .onNotification('session/update', ({ params }) => {
+        if (params.sessionId === this.sessionId) this.update(params.update);
+      })
+      .onRequest('session/request_permission', ({ params }) => this.permission(params))
+      .connect(
+        ndJsonStream(Writable.toWeb(this.child.stdin), Readable.toWeb(this.child.stdout) as ReadableStream<Uint8Array>),
+      );
+    this.child.once('error', (error) => this.connection.close(error));
+    this.child.stdin.on('error', (error) => this.connection.close(error));
+    void this.connection.closed.then(() => {
+      this.cancelPermissions();
+      this.child.kill();
+      disconnected();
+    });
+  }
+
+  get dialogs(): PendingDialog[] {
+    return this.pending.map(({ dialog }) => dialog);
+  }
+
+  get options(): HarnessOption[] {
+    const choices = this.config.flatMap((option): HarnessOption[] => {
+      if (option.type !== 'select' || !['model', 'mode', 'thought_level'].includes(option.category ?? option.id))
+        return [];
+      const values = option.options.flatMap((item) => ('value' in item ? [item] : item.options));
+      return [
+        {
+          id: option.id,
+          name: option.name,
+          current: option.currentValue,
+          choices: values.map(({ value, name }) => ({ id: value, name })),
+        },
+      ];
+    });
+    if (this.modes && !this.config.some((o) => o.category === 'mode' || o.id === 'mode'))
+      choices.push({
+        id: 'mode',
+        name: 'Mode',
+        current: this.modes.currentModeId,
+        choices: this.modes.availableModes.map(({ id, name }) => ({ id, name })),
+      });
+    return choices;
+  }
+
+  async open(existing: string | null): Promise<string> {
+    const { agent } = this.connection;
+    const init = await agent.request(
+      'initialize',
+      {
+        protocolVersion: PROTOCOL_VERSION,
+        clientCapabilities: {},
+        clientInfo: { name: 'pi-kit', version: process.env['PI_KIT_VERSION'] ?? 'dev' },
+      },
+      setupTimeout(),
+    );
+    if (init.protocolVersion !== PROTOCOL_VERSION) throw new Error('Incompatible ACP protocol version.');
+    const params = { cwd: this.cwd, mcpServers: [] };
+    const capabilities = init.agentCapabilities;
+    // Do not install the id until load finishes. Its history notifications would duplicate the durable AG-UI log.
+    if (existing) {
+      const request = { ...params, sessionId: existing };
+      const loaded = capabilities?.sessionCapabilities?.resume
+        ? await agent.request<ResumeSessionResponse>('session/resume', request, setupTimeout())
+        : capabilities?.loadSession
+          ? await agent.request<LoadSessionResponse>('session/load', request, setupTimeout())
+          : undefined;
+      if (!loaded) throw new Error('This agent cannot restore its session.');
+      this.config = loaded.configOptions ?? [];
+      this.modes = loaded.modes;
+      return (this.sessionId = existing);
+    }
+    const created = await agent.request<NewSessionResponse>('session/new', params, setupTimeout());
+    this.config = created.configOptions ?? [];
+    this.modes = created.modes;
+    return (this.sessionId = created.sessionId);
+  }
+
+  async configure(changes: Record<string, string>): Promise<void> {
+    const sessionId = this.sessionId;
+    if (!sessionId) throw new Error('The session is not ready.');
+    for (const [configId, value] of Object.entries(changes)) {
+      const option = this.options.find((item) => item.id === configId);
+      if (!option?.choices.some((item) => item.id === value)) throw new Error('Unsupported agent setting.');
+      if (option.current === value) continue;
+      if (configId === 'mode' && !this.config.some((item) => item.id === configId)) {
+        await this.connection.agent.request('session/set_mode', { sessionId, modeId: value }, setupTimeout());
+        if (this.modes) this.modes.currentModeId = value;
+      } else {
+        const result = await this.connection.agent.request(
+          'session/set_config_option',
+          { sessionId, configId, value },
+          setupTimeout(),
+        );
+        this.config = result.configOptions;
+      }
+    }
+  }
+
+  private update(update: SessionUpdate): void {
+    if (update.sessionUpdate === 'config_option_update') this.config = update.configOptions;
+    if (update.sessionUpdate === 'current_mode_update' && this.modes) this.modes.currentModeId = update.currentModeId;
+    this.events?.update(update);
+  }
+
+  private permission(
+    request: RequestPermissionRequest,
+  ): Promise<RequestPermissionResponse> | RequestPermissionResponse {
+    if (request.sessionId !== this.sessionId || !this.events || this.stopped || !request.options.length)
+      return cancelled;
+    const toolCallId = this.events.tool(request.toolCall);
+    const choices = new Map<string, string>();
+    for (const { name, optionId, kind } of request.options) {
+      const label = `${name} (${kind.replaceAll('_', ' ')})`;
+      choices.set(choices.has(label) ? `${label} #${choices.size + 1}` : label, optionId);
+    }
+    const dialog: PendingDialog = {
+      id: randomUUID(),
+      request: {
+        method: 'select',
+        title: request.toolCall.title || 'Antigravity requests permission',
+        toolCallId,
+        options: [...choices.keys()],
+        agent: 'Antigravity',
+      },
+    };
+    return new Promise((resolve) => {
+      this.pending.push({ dialog, choices, resolve });
+      this.interrupt();
+    });
+  }
+
+  private interrupt(): void {
+    if (!this.run) return;
+    this.events?.closeText();
+    this.run.send(interruptFinished(this.threadId, this.run.id, this.dialogs));
+    this.run = undefined;
+  }
+
+  resume(input: RunAgentInput, send: (event: BaseEvent) => void): void {
+    this.run = { id: input.runId, send };
+    for (const event of this.buffered.splice(0)) send(event);
+    const answers = input.resume ?? [];
+    const validated = answers.map((entry) => {
+      const permission = this.pending.find((p) => p.dialog.id === entry.interruptId);
+      const value = (entry.payload as { value?: string } | undefined)?.value;
+      const optionId = entry.status === 'resolved' && value && permission?.choices.get(value);
+      if (!permission || (entry.status !== 'cancelled' && (entry.status !== 'resolved' || !optionId))) return;
+      return { permission, optionId };
+    });
+    if (new Set(answers.map((entry) => entry.interruptId)).size === answers.length && validated.every((v) => !!v)) {
+      for (const { permission, optionId } of validated) {
+        this.pending.splice(this.pending.indexOf(permission), 1);
+        permission.resolve(optionId ? { outcome: { outcome: 'selected', optionId } } : cancelled);
+      }
+    }
+    if (this.pending.length) this.interrupt();
+  }
+
+  async prompt(runId: string, text: string, send: (event: BaseEvent) => void): Promise<void> {
+    if (!this.sessionId || this.events) throw new Error('The session is unavailable or busy.');
+    this.run = { id: runId, send };
+    this.stopped = false;
+    this.events = new AcpEvents((event) => (this.run ? this.run.send(event) : this.buffered.push(event)));
+    let failure: unknown;
+    try {
+      const { stopReason } = await this.connection.agent.request('session/prompt', {
+        sessionId: this.sessionId,
+        prompt: [{ type: 'text', text }],
+      });
+      if (stopReason === 'cancelled') this.stopped = true;
+      else if (stopReason !== 'end_turn') failure = new Error(`Antigravity stopped (${stopReason}).`);
+    } catch (error) {
+      failure = error;
+    }
+    this.events.finish();
+    this.events = undefined;
+    this.cancelPermissions();
+    const run = this.run;
+    this.run = undefined;
+    this.buffered.length = 0;
+    if (!run) return;
+    run.send(
+      failure && !this.stopped
+        ? ({
+            type: EventType.RUN_ERROR,
+            message: failure instanceof Error ? failure.message : 'Antigravity disconnected.',
+          } as BaseEvent)
+        : ({
+            type: EventType.RUN_FINISHED,
+            threadId: this.threadId,
+            runId: run.id,
+            outcome: { type: this.stopped ? 'cancelled' : 'success' },
+            result: { aborted: this.stopped },
+          } as BaseEvent),
+    );
+  }
+
+  private cancelPermissions(): void {
+    for (const { resolve } of this.pending.splice(0)) resolve(cancelled);
+  }
+
+  async stop(): Promise<void> {
+    this.stopped = true;
+    this.cancelPermissions();
+    if (!this.events || !this.sessionId) return this.close();
+    const turn = this.events;
+    setTimeout(() => {
+      if (this.events === turn) this.close();
+    }, 1500).unref();
+    await this.connection.agent.notify('session/cancel', { sessionId: this.sessionId }).catch(() => this.close());
+  }
+
+  close(): void {
+    this.cancelPermissions();
+    this.connection.close();
+    this.child.kill();
+    setTimeout(() => {
+      if (this.child.exitCode === null && !this.child.signalCode) this.child.kill('SIGKILL');
+    }, 1500).unref();
+  }
+}

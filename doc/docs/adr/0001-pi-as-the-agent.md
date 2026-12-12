@@ -15,12 +15,15 @@ and tree navigation, which the RPC surface does not expose completely.
 
 ## Decision
 
-- The NestJS backend embeds pi through the SDK, one `AgentSession` per open thread, created with
+- The NestJS backend embeds pi as the default engine, one `AgentSession` per open pi thread, created with
   `createAgentSession({ cwd, sessionManager, resourceLoader })`.
 - MCP, codemode and tool search are added through `DefaultResourceLoader.extensionFactories`, so
   the UI sees the same tool set as the CLI.
 - Session lifecycle is owned by `PiSessionService`; configuration, trust and attendant services
   also use pi through the shared loader in `apps/backend/src/pi/load-pi.ts`.
+- Choosing Antigravity when creating a local thread binds it to the external CLI. Its tools and
+  account belong to that CLI. The backend uses the [same AG-UI runner](0002-ag-ui-over-copilotkit-runtime.md)
+  and never creates a pi session for it.
 
 ## Consequences
 

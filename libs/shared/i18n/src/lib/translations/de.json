@@ -548,6 +548,7 @@
       "panDiagram": "Diagrammvorschau. Im vergrößerten Diagramm kannst du durch Scrollen navigieren."
     },
     "composerField": {
+      "messageToAntigravity": "Nachricht an Antigravity",
       "messagePiShort": "Nachricht an pi …",
       "messageToPi": "Nachricht an pi"
     },
@@ -604,6 +605,10 @@
       "close": "schließen"
     },
     "composerToolbar": {
+      "newAcpThread": "Verlauf schreibgeschützt · Neuen Antigravity-Thread starten",
+      "agentWaiting": "Antigravity wartet auf deine Antwort",
+      "antigravity": "Antigravity",
+      "localAgent": "Antigravity · Lokale CLI",
       "messageSettings": "Nachrichteneinstellungen",
       "insert": "Einfügen",
       "stopEsc": "Stoppen (esc)",
@@ -1420,6 +1425,8 @@
       "playbookFacts": "{{value1}} · {{value2}}"
     },
     "threadSidebar": {
+      "localAgent": "Lokale CLI · verwendet dein Antigravity-Konto und dessen Berechtigungen",
+      "deleteLocalHistory": "Lokalen Verlauf von „{{value1}}“ löschen? Die CLI-Sitzung bleibt in Antigravity.",
       "projects": "Projekte",
       "newThread": "Neuer Chat (",
       "threadNeedsYou": " Chat braucht dich",

@@ -548,6 +548,7 @@
       "panDiagram": "Diagram preview. Scroll to pan when zoomed in."
     },
     "composerField": {
+      "messageToAntigravity": "Message to Antigravity",
       "messagePiShort": "Message pi…",
       "messageToPi": "Message to pi"
     },
@@ -604,6 +605,10 @@
       "close": "close"
     },
     "composerToolbar": {
+      "newAcpThread": "Read-only history · Start a new Antigravity thread",
+      "agentWaiting": "Antigravity is waiting for your answer",
+      "antigravity": "Antigravity",
+      "localAgent": "Antigravity · Local CLI",
       "messageSettings": "Message settings",
       "insert": "Insert",
       "stopEsc": "Stop (esc)",
@@ -1420,6 +1425,8 @@
       "playbookFacts": "{{value1}} · {{value2}}"
     },
     "threadSidebar": {
+      "localAgent": "Local CLI · uses your Antigravity account and permissions",
+      "deleteLocalHistory": "Delete the local history of “{{value1}}”? The CLI session stays in Antigravity.",
       "projects": "Projects",
       "newThread": "New thread (",
       "threadNeedsYou": " thread needs you",

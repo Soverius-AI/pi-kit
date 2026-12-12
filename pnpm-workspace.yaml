@@ -70,6 +70,7 @@ minimumReleaseAgeExclude:
   - '@standard_ui/ag-ui@0.5.1'
   - '@standard_ui/client@0.5.1'
   - '@standard_ui/core@0.5.1'
+  - '@agentclientprotocol/sdk@2.15.0'
 patchedDependencies:
   '@stibbons/chat-adapter-signal@0.1.0': patches/@stibbons__chat-adapter-signal@0.1.0.patch
   chat-adapter-baileys@2.1.0: patches/chat-adapter-baileys@2.1.0.patch

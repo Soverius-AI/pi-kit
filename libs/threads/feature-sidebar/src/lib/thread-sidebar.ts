@@ -895,6 +895,14 @@ export class ThreadSidebar {
     return workspace?.worktree?.base ?? workspace?.branch ?? this.i18n.t('threads.threadSidebar.theCurrentBranch');
   }
 
+  protected async menuAntigravity(event: Event): Promise<void> {
+    closeMenu(event);
+    const thread = await this.store
+      .create(undefined, undefined, undefined, { kind: 'acp', agentId: 'antigravity' })
+      .catch(() => undefined);
+    if (thread) this.opened.emit(thread.id);
+  }
+
   protected async menuNewWorktree(event: Event, cwd: string): Promise<void> {
     closeMenu(event);
     await this.create(cwd, 'worktree');

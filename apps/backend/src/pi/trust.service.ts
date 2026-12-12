@@ -123,6 +123,12 @@ export class TrustService {
     return (await this.decision(cwd, undefined)).trusted === true;
   }
 
+  /** Apply project trust to external tools even when a removed pi resource would hide a saved refusal. */
+  async allowsExternalAgent(cwd: string): Promise<boolean> {
+    const { trusted } = await this.decision(cwd, undefined);
+    return trusted ?? !(await loadPi()).hasTrustRequiringProjectResources(cwd);
+  }
+
   async decide(cwd: string, decision: TrustDecision): Promise<TrustState> {
     const pi = await loadPi();
     const store = new pi.ProjectTrustStore(pi.getAgentDir());

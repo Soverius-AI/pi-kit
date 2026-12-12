@@ -16,8 +16,15 @@ export function withChatComposerView<_>() {
     withComputed((store) => {
       const translate = inject(Language).t;
       const extensions = store._extensions;
+      const acpThread = computed(() => {
+        const thread = store._threads.selected();
+        return store._agent.session && thread?.id === store.threadId() && thread?.harness?.kind === 'acp'
+          ? thread
+          : undefined;
+      });
       // ---- the menus: the first provider that recognises the text before the caret decides what the menu shows
       const active = computed<{ provider: CompletionProvider; token: CompletionToken; key: string } | undefined>(() => {
+        if (acpThread()) return undefined;
         const text = store.draft();
         const caret = store.caret();
         for (const provider of extensions.completionProviders()) {
@@ -33,6 +40,7 @@ export function withChatComposerView<_>() {
       });
       const hasThread = computed(() => !!store.threadId());
       return {
+        acpThread,
         /** Advisory text for the main thread only. Attachments, drafts and pending work take precedence. */
         followUp: computed(() => {
           const selected = store._threads.selected();
@@ -93,24 +101,33 @@ export function withChatComposerView<_>() {
                 ? translate('chat.withChatComposerView.commandsAreUnavailableRightNow')
                 : translate('chat.withChatComposerView.noCommandMatches'),
         ),
-        placeholder: computed(() =>
-          !hasThread()
-            ? translate('chat.withChatComposerView.openOrStartAThreadFirst')
-            : store.placeholderOverride()
-              ? store.placeholderOverride()!
-              : store.proseQuestion()
-                ? translate('chat.withChatComposerView.replyToPiOrPickAnAnswer')
-                : translate('chat.withChatComposerView.messagePiTypeForCommandsForFiles'),
-        ),
+        placeholder: computed(() => {
+          const override = store.placeholderOverride();
+          return acpThread()
+            ? translate('chat.composerField.messageToAntigravity')
+            : !hasThread()
+              ? translate('chat.withChatComposerView.openOrStartAThreadFirst')
+              : override
+                ? override
+                : store.proseQuestion()
+                  ? translate('chat.withChatComposerView.replyToPiOrPickAnAnswer')
+                  : translate('chat.withChatComposerView.messagePiTypeForCommandsForFiles');
+        }),
         // A pinned chip alone does not make a message: it rides along with the next one.
         canSend: computed(
           () =>
             hasThread() &&
+            (!acpThread() ||
+              (!acpThread()?.historyOnly && !store.running() && !store.images().length && !store.chips().length)) &&
             !store.waitingForAnswer() &&
             (store.draft().trim().length > 0 || store.images().length > 0 || store.chips().some((c) => !c.pinned)),
         ),
         /** The first line of the hint row: what pi is doing and what a change of model or effort waits for. */
         hint: computed(() => {
+          if (acpThread())
+            return translate(
+              store.waitingForAnswer() ? 'chat.composerToolbar.agentWaiting' : 'chat.composerToolbar.localAgent',
+            );
           if (store.waitingForAnswer()) return translate('chat.withChatComposerView.piIsWaitingForYourAnswerAbove');
           if (store.proseQuestion()) return translate('chat.withChatComposerView.piAskedAQuestionReplyBelow');
           if (store.draft().startsWith('!')) return translate('chat.withChatComposerView.runsInTheThreadSFolderThe');
@@ -248,6 +265,10 @@ export function withChatComposerView<_>() {
       };
     }),
     withLinkedState((store) => ({
+      harnessChanges: linkedSignal({
+        source: store.threadId,
+        computation: (): Record<string, string> => ({}),
+      }),
       menuSelected: linkedSignal({
         source: store.menuFlat,
         computation: (items, previous): string | undefined =>

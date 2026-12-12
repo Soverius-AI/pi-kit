@@ -58,6 +58,7 @@ export class SessionTransferService {
   private async history(id: string) {
     const row = await this.rows.get(id);
     if (!row) throw new NotFoundException('The source session is unavailable.');
+    if (!row.sessionPath) throw new ConflictException('Only Pi sessions support conversation transfer.');
     const state = await this.states.stateOf(row);
     if (state.activity === 'waiting' || state.agentQuestions?.length || this.sessions.pendingDialogs(id).length)
       throw new ConflictException('Resolve pending approvals on the source session before copying it.');
@@ -91,7 +92,8 @@ export class SessionTransferService {
       );
     const current = await TransferCheckout.identify(cwd);
     const latest = await this.rows.get(id);
-    const latestTree = latest && (await this.sessions.treeSource(id, latest.sessionPath, latest.leafId ?? undefined));
+    const latestTree =
+      latest?.sessionPath && (await this.sessions.treeSource(id, latest.sessionPath, latest.leafId ?? undefined));
     if (
       this.sessions.isBusy(id) ||
       this.sessions.pendingDialogs(id).length ||

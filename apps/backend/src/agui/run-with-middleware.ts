@@ -12,11 +12,15 @@ import type { Observable } from 'rxjs';
  * version stops exposing the list the run goes through unwrapped, losing incremental UI rendering; completed
  * interfaces still come from pi's stored tool results. Tests pin the middleware chain.
  */
-export function runWithMiddleware(agent: AbstractAgent, input: RunAgentInput): Observable<BaseEvent> {
+export function runWithMiddleware(
+  agent: AbstractAgent,
+  input: RunAgentInput,
+  target: AbstractAgent = agent,
+): Observable<BaseEvent> {
   const middlewares = (
     agent as unknown as { middlewares?: { run(input: RunAgentInput, next: unknown): Observable<BaseEvent> }[] }
   ).middlewares;
-  if (!Array.isArray(middlewares) || middlewares.length === 0) return agent.run(input);
+  if (!Array.isArray(middlewares) || middlewares.length === 0) return target.run(input);
   const chain = middlewares.reduceRight<{
     run(input: RunAgentInput): Observable<BaseEvent>;
     messages: unknown;
@@ -31,7 +35,7 @@ export function runWithMiddleware(agent: AbstractAgent, input: RunAgentInput): O
         return next.state;
       },
     }),
-    agent as never,
+    target as never,
   );
   return chain.run(input);
 }

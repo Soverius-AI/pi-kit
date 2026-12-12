@@ -38,6 +38,7 @@ import type {
   NewWorktree,
   PatchWorktreeSettings,
   ThreadDetail,
+  ThreadHarness,
   ThreadState,
   ThreadSummary,
   ThreadsEvent,
@@ -385,13 +386,19 @@ export const ThreadsStore = signalStore(
         cwd = store.workspace(),
         worktree?: NewWorktree,
         local?: NewLocal,
+        harness?: ThreadHarness,
       ): Promise<ThreadDetail | undefined> {
         if (!cwd) return undefined;
         const thread = await send(() =>
           unwrap(
             threadsCreate({
               client: api.client,
-              body: { cwd, ...(worktree ? { worktree } : {}), ...(local ? { local } : {}) },
+              body: {
+                cwd,
+                ...(harness ? { harness } : {}),
+                ...(worktree ? { worktree } : {}),
+                ...(local ? { local } : {}),
+              },
             }),
           ),
         );

@@ -4,6 +4,7 @@ import { McpModule } from '../mcp/mcp.module';
 import { PiModule } from '../pi/pi.module';
 import { SnapshotsModule } from '../snapshots/snapshots.module';
 import { ThreadsModule } from '../threads/threads.module';
+import { AcpSessions } from './acp-agent';
 import { AguiController } from './agui.controller';
 import { AguiService } from './agui.service';
 import { PiAgentRunner } from './pi-agent-runner';
@@ -17,7 +18,7 @@ import { GenUiSandboxController } from './genui-sandbox.controller';
 @Module({
   imports: [PiModule, DbModule, ThreadsModule, McpModule, SnapshotsModule],
   controllers: [AguiController, GenUiSandboxController],
-  providers: [AguiService, PiAgentRunner],
+  providers: [AguiService, PiAgentRunner, AcpSessions],
   // `AguiService.runHeadless` starts a run without a browser (a skill verification thread); the runner takes the `pi-bg` agent's runner.
   exports: [AguiService, PiAgentRunner],
 })

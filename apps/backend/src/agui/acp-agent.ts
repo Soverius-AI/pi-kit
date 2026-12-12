@@ -1,0 +1,172 @@
+import { AbstractAgent } from '@ag-ui/client';
+import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
+import { Inject, Injectable } from '@nestjs/common';
+import { isTerminal } from '@pi-kit/pi-adapter';
+import { Observable } from 'rxjs';
+import { z } from 'zod';
+import type { BackendConfig } from '../app/config';
+import { CONFIG } from '../app/config.token';
+import { ThreadsRepository } from '../db/threads.repository';
+import { PiSessionService } from '../pi/pi-session.service';
+import { RunPolicyScope } from '../pi/run-policy';
+import { TrustService } from '../pi/trust.service';
+import { ThreadStatusService } from '../threads/thread-status.service';
+import { ThreadsService } from '../threads/threads.service';
+import { AcpSession } from './acp-session';
+import { newestUserMessage } from './pi-agent';
+
+const settings = z.object({ harnessOptions: z.record(z.string(), z.string()).optional() });
+
+/** Process ownership outlives each CopilotKit request, including a run suspended for approval. */
+@Injectable()
+export class AcpSessions {
+  private readonly live = new Map<string, AcpSession>();
+  private readonly history = new Set<string>();
+
+  constructor(
+    private readonly rows: ThreadsRepository,
+    private readonly threads: ThreadsService,
+    private readonly pi: PiSessionService,
+    private readonly trust: TrustService,
+    private readonly status: ThreadStatusService,
+    @Inject(CONFIG) private readonly config: BackendConfig,
+  ) {
+    threads.onDeleted((id) => {
+      this.live.get(id)?.close();
+      this.live.delete(id);
+      this.history.delete(id);
+    });
+    status.useAcp((id) => ({
+      dialogs: this.live.get(id)?.dialogs ?? [],
+      harnessOptions: this.live.get(id)?.options,
+      historyOnly: this.history.has(id),
+    }));
+  }
+
+  async owns(id: string): Promise<boolean> {
+    if ((await this.rows.get(id))?.harness.kind !== 'acp') return false;
+    RunPolicyScope.assertLocal(this.config);
+    return true;
+  }
+
+  waiting(id: string): boolean {
+    return !!this.live.get(id)?.dialogs.length;
+  }
+
+  async stop(id: string): Promise<void> {
+    const session = this.live.get(id);
+    if (!session) return;
+    await session.stop();
+    await this.status.touch(id);
+  }
+
+  close(): void {
+    for (const session of this.live.values()) session.close();
+    this.live.clear();
+  }
+
+  async run(
+    input: RunAgentInput,
+    send: (event: BaseEvent) => void,
+    beforePrompt: () => Promise<boolean>,
+  ): Promise<void> {
+    const { threadId, runId } = input;
+    RunPolicyScope.assertLocal(this.config);
+    const row = await this.threads.prepareAcpRun(threadId);
+    if (row.harness.kind !== 'acp' || row.harness.agentId !== 'antigravity') throw new Error('Unsupported agent.');
+    const cwd = row.worktreePath ?? row.cwd;
+    if (this.history.has(threadId)) throw new Error('Read-only history. Start a new Antigravity thread.');
+    if (!(await this.trust.allowsExternalAgent(cwd))) throw new Error('Trust this folder before running Antigravity.');
+    if (await this.pi.admitRun(threadId)) throw new Error('Antigravity cannot enforce this run policy.');
+    let session = this.live.get(threadId);
+    if (session?.dialogs.length) {
+      session.resume(input, send);
+      return;
+    }
+    if (input.resume?.length) throw new Error('This permission is no longer pending.');
+    const text = newestUserMessage(input.messages)?.content;
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Antigravity requires a text prompt.');
+    const changes = settings.parse(input.forwardedProps ?? {}).harnessOptions ?? {};
+    if (!(await beforePrompt())) return;
+    if (session && session.cwd !== cwd) throw new Error('The original worktree is no longer available.');
+    if (!session) {
+      const current = new AcpSession(threadId, cwd, () => {
+        if (this.live.get(threadId) !== current) return;
+        this.live.delete(threadId);
+        this.status.listChanged();
+      });
+      this.live.set(threadId, current);
+      try {
+        const sessionId = await current.open(row.acpSessionId);
+        if (!row.acpSessionId) await this.rows.bindAcpSession(threadId, row.harness.agentId, sessionId);
+      } catch (error) {
+        current.close();
+        if (row.acpSessionId) {
+          this.history.add(threadId);
+          this.status.listChanged();
+          throw new Error('Cannot continue this Antigravity session. History is read-only. Start a new thread.', {
+            cause: error,
+          });
+        }
+        throw error;
+      }
+      session = current;
+    }
+    await session.configure(changes);
+    if (!(await beforePrompt())) return;
+    await session.prompt(runId, text, send);
+  }
+}
+
+export class AcpAgent extends AbstractAgent {
+  private active?: string;
+  constructor(
+    private readonly sessions: AcpSessions,
+    private readonly ready: (id: string) => Promise<boolean>,
+  ) {
+    super({ agentId: 'pi', description: 'Local ACP agent' });
+  }
+
+  override clone(): AcpAgent {
+    return new AcpAgent(this.sessions, this.ready);
+  }
+
+  override async getCapabilities(): Promise<AgentCapabilities> {
+    return {
+      identity: { name: 'Antigravity', type: 'coding-agent' },
+      transport: { streaming: true, resumable: true },
+      tools: { supported: true, clientProvided: false },
+      humanInTheLoop: { supported: true, approvals: true, interrupts: true },
+    };
+  }
+
+  override abortRun(): void {
+    if (this.active) void this.sessions.stop(this.active);
+  }
+
+  override run(input: RunAgentInput): Observable<BaseEvent> {
+    return new Observable((observer) => {
+      const { threadId, runId } = input;
+      this.active = threadId;
+      const send = (event: BaseEvent) => {
+        observer.next(event);
+        if (isTerminal(event)) {
+          this.active = undefined;
+          observer.complete();
+        }
+      };
+      send({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
+      const ready = async () => {
+        if (!observer.closed && (await this.ready(threadId))) return true;
+        send({ type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } } as BaseEvent);
+        return false;
+      };
+      void this.sessions.run(input, send, ready).catch((error: unknown) =>
+        send({
+          type: EventType.RUN_ERROR,
+          message: error instanceof Error ? error.message : 'Antigravity failed.',
+        } as BaseEvent),
+      );
+    });
+  }
+}

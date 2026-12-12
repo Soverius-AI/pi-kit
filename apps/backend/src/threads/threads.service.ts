@@ -19,6 +19,7 @@ import type {
   PatchWorkspace,
   SetThreadProtection,
   ThreadDetail,
+  ThreadHarness,
   ThreadPlacement,
   ThreadProtection,
   ThreadSummary,
@@ -26,6 +27,7 @@ import type {
   Workspace,
 } from '@pi-kit/protocol';
 import type { BackendConfig } from '../app/config';
+import { RunPolicyScope } from '../pi/run-policy';
 import { CONFIG } from '../app/config.token';
 import { EventLogRepository } from '../db/event-log.repository';
 import { MetaRepository } from '../db/meta.repository';
@@ -209,12 +211,18 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     worktree?: NewWorktree,
     local?: NewLocal,
     options: {
+      harness?: ThreadHarness;
       setup?: 'terminal' | 'skip';
       internal?: boolean;
       onId?: (threadId: string) => void | Promise<void>;
       id?: string;
     } = {},
   ): Promise<ThreadDetail> {
+    const harness = options.harness ?? { kind: 'pi' };
+    if (harness.kind === 'acp') {
+      RunPolicyScope.assertLocal(this.config);
+      if (harness.agentId !== 'antigravity') throw new BadRequestException('Unknown local agent.');
+    }
     this.requireDirectory(cwd);
     const id = options.id ?? randomUUID();
     // The caller learns the id before the thread exists (a verification run marks it as one before anything can look at it).
@@ -232,9 +240,9 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
           ...(options.setup ? { setup: options.setup } : {}),
         })
       : undefined;
-    let session: NewPiSession;
+    let session: NewPiSession | undefined;
     try {
-      session = await this.sessions.createSession(facts?.path ?? cwd, id);
+      if (harness.kind === 'pi') session = await this.sessions.createSession(facts?.path ?? cwd, id);
     } catch (error) {
       if (facts) await this.worktrees.discard(facts);
       throw error;
@@ -242,8 +250,9 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     // Where the thread starts from: HEAD of the folder it works in; for a worktree its HEAD, which is the base branch's tip.
     const baseCommit = await this.outcomes.headOf(facts?.path ?? cwd);
     await this.threads.insertDraft({
-      id: session.id,
-      sessionPath: session.path,
+      id: session?.id ?? id,
+      sessionPath: session?.path ?? null,
+      harness,
       cwd: facts?.path ?? cwd,
       title,
       baseCommit,
@@ -258,7 +267,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       await this.meta.registerInternalWorkspace(cwd);
     else await this.meta.touchWorkspace(cwd, Date.now(), { passive: options.internal === true });
     this.status.listChanged();
-    return await this.detail((await this.threads.get(session.id)) as ThreadRow);
+    return await this.detail((await this.threads.get(session?.id ?? id)) as ThreadRow);
   }
 
   /**
@@ -268,7 +277,13 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
    */
   async place(id: string, placement: ThreadPlacement): Promise<ThreadDetail> {
     const row = await this.require(id);
-    if (row.messageCount > 0 || existsSync(row.sessionPath) || row.worktreePath || row.origin !== 'app') {
+    if (
+      row.messageCount > 0 ||
+      row.acpSessionId ||
+      (row.sessionPath && existsSync(row.sessionPath)) ||
+      row.worktreePath ||
+      row.origin !== 'app'
+    ) {
       throw new ConflictException(
         'This thread has begun, so its folder is fixed. Hand it off from the thread menu instead.',
       );
@@ -286,15 +301,17 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         ...(row.title ? { title: row.title } : {}),
         request: placement.worktree,
       });
-      let session: NewPiSession;
+      let session: NewPiSession | undefined;
       try {
-        this.sessions.dispose(id);
-        session = await this.sessions.createSession(facts.path, id);
+        if (row.sessionPath) {
+          this.sessions.dispose(id);
+          session = await this.sessions.createSession(facts.path, id);
+        }
       } catch (error) {
         await this.worktrees.discard(facts);
         throw error;
       }
-      await this.threads.relocateDraft(id, { sessionPath: session.path, worktree: facts });
+      await this.threads.relocateDraft(id, { sessionPath: session?.path ?? null, worktree: facts });
       await this.threads.setBase(id, await this.outcomes.headOf(facts.path), 'start');
       void this.outcomes.track(facts.path);
     } else if (placement.local) {
@@ -314,7 +331,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     // Archiving can take the thread's worktree with it; a worktree with uncommitted changes is not removed unasked (409 before anything changes).
     if (patch.archived === true && patch.worktree === 'remove' && row.worktreePath)
       await this.worktrees.remove(row, { force: false });
-    if (patch.title !== undefined && patch.title !== row.title) {
+    if (row.sessionPath && patch.title !== undefined && patch.title !== row.title) {
       const before = sessionMtime(row.sessionPath);
       // pi gets the name too, so `pi --resume` shows it. Without a file yet, it waits in our row.
       await this.sessions.setName(id, row.sessionPath, patch.title);
@@ -333,7 +350,10 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** Deletes the thread and its session file. A thread's worktree stays unless asked (`remove`, only when clean; `force`, whatever it holds). */
   async remove(id: string, worktree: WorktreeKeep | 'force' = 'keep'): Promise<void> {
     const row = await this.require(id);
-    if ((await this.events.lastRun(id))?.status === 'running') {
+    if (
+      (await this.events.lastRun(id))?.status === 'running' ||
+      (row.harness.kind === 'acp' && (await this.status.stateOf(row)).activity === 'waiting')
+    ) {
       throw new ConflictException('Stop the run before deleting the thread.');
     }
     if (this.deleting.has(id)) throw new ConflictException('This thread is being deleted.');
@@ -345,7 +365,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       if (row.worktreePath && worktree !== 'keep') await this.worktrees.remove(row, { force: worktree === 'force' });
       // A run admitted just before deletion may have opened its session since.
       this.sessions.dispose(id);
-      const how = this.sessions.trashSession(row.sessionPath);
+      const how = row.sessionPath ? this.sessions.trashSession(row.sessionPath) : 'local history';
       await this.protection.forgetThread(id);
       await this.forget(id);
       this.status.listChanged();
@@ -375,13 +395,15 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     const row = await this.require(id);
     const cwd = targetCwd ?? row.cwd;
     this.requireDirectory(cwd);
-    if (!existsSync(row.sessionPath)) throw new ConflictException('This thread has no messages to fork yet.');
+    if (!row.sessionPath || !existsSync(row.sessionPath))
+      throw new ConflictException('This thread has no messages to fork yet.');
     return await this.adopt(await this.sessions.forkSession(row.sessionPath, cwd), row);
   }
 
   async clone(id: string, entryId?: string): Promise<ThreadDetail> {
     const row = await this.require(id);
-    if (!existsSync(row.sessionPath)) throw new ConflictException('This thread has no messages to clone yet.');
+    if (!row.sessionPath || !existsSync(row.sessionPath))
+      throw new ConflictException('This thread has no messages to clone yet.');
     try {
       return await this.adopt(await this.sessions.cloneSession(row.sessionPath, entryId), row);
     } catch (error) {
@@ -430,7 +452,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         id: session.id,
         sessionPath: session.path,
         cwd: session.cwd,
-        parentSessionPath: source?.sessionPath,
+        parentSessionPath: source?.sessionPath ?? undefined,
       });
     const baseCommit = await this.outcomes.headOf(session.cwd);
     await this.threads.setBase(session.id, baseCommit, baseCommit ? 'start' : 'none');
@@ -449,6 +471,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   async openSession(id: string): Promise<PiThreadInfo> {
     const row = await this.require(id);
     if (this.deleting.has(id)) throw new ConflictException('This thread is being deleted.');
+    if (!row.sessionPath) throw new ConflictException('This thread does not use Pi.');
     // Every caller is admitted, including callers joining an open and reads of an already-open session.
     await this.protection.assertAdmitted(id);
     const { generation } = await this.protection.binding(id);
@@ -489,6 +512,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** Changes the mode of an idle thread: its open session closes, and the next run starts in the new mode. */
   async setProtection(id: string, change: SetThreadProtection): Promise<ThreadProtection> {
     const row = await this.require(id);
+    if (row.harness.kind === 'acp') throw new ConflictException('External agents cannot use Pi sandbox settings.');
     if ((await this.events.lastRun(id))?.status === 'running' || this.sessions.isBusy(id))
       throw new ConflictException('Stop this thread before changing its protection.');
     return await this.protection.set(id, await this.workFolder(row), change, () => this.sessions.dispose(id));
@@ -517,6 +541,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Where pi runs for the row: the worktree folder while it exists; a worktree that was deleted by hand is forgotten and the project's folder takes over. */
   private async workFolder(row: ThreadRow): Promise<string> {
+    if (row.harness.kind === 'acp') return row.sessionCwd;
     if (row.worktreePath && !existsSync(row.worktreePath)) {
       await this.threads.clearWorktree(row.id);
       this.sessions.dispose(row.id);
@@ -527,7 +552,9 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** The thread's pi session file (it may not exist yet for a thread without messages). */
   async sessionPathOf(id: string): Promise<string> {
-    return (await this.require(id)).sessionPath;
+    const path = (await this.require(id)).sessionPath;
+    if (!path) throw new ConflictException('This thread has no Pi session file.');
+    return path;
   }
 
   // ---- the session tree
@@ -537,11 +564,24 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     id: string,
   ): Promise<{ entries: PiSessionEntry[]; leafId: string | null; path: string | undefined }> {
     const row = await this.require(id);
+    if (!row.sessionPath) throw new ConflictException('Only Pi threads have a session tree.');
     const valid = row.leafId !== null && row.leafMtime !== null && sessionMtime(row.sessionPath) === row.leafMtime;
     const source = await this.sessions.treeSource(id, row.sessionPath, valid ? (row.leafId ?? undefined) : undefined);
     const tree = buildSessionTree(source.entries, source.leafId);
     await this.threads.setForkCount(id, tree.forks, sessionMtime(row.sessionPath));
     return source;
+  }
+
+  async prepareAcpRun(id: string): Promise<ThreadRow> {
+    const row = await this.require(id);
+    if (row.harness.kind !== 'acp' || this.deleting.has(id)) throw new ConflictException('Unavailable ACP thread.');
+    await this.protection.assertHostCapability(id, 'External agents');
+    const cwd = row.worktreePath ?? row.cwd;
+    if (cwd !== row.sessionCwd) throw new ConflictException('The original agent folder is unavailable.');
+    this.requireDirectory(cwd);
+    await this.outcomes.refreshBase(row);
+    void this.outcomes.track(cwd);
+    return row;
   }
 
   // ---- runs
@@ -553,6 +593,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   async prepareRun(threadId: string, cwdHint: string, options: { open?: boolean } = {}): Promise<RunTarget> {
     if (this.deleting.has(threadId)) throw new ConflictException('This thread is being deleted.');
     let row = await this.threads.get(threadId);
+    if (row && !row.sessionPath) throw new ConflictException('This thread does not use Pi.');
     // A verification run is kept as a record after its scratch worktree is removed; without the worktree a run would fall back to the project's folder, which a verification never touches.
     if (
       row &&
@@ -579,6 +620,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       // A thread that had no message yet starts from the folder as it is when the work begins, not as it was when the empty thread was made.
       await this.outcomes.refreshBase(row);
     }
+    if (!row.sessionPath) throw new ConflictException('This thread does not use Pi.');
     // A deletion may have run while this waited above.
     if (this.deleting.has(threadId) || !(await this.threads.get(threadId)))
       throw new ConflictException('This thread is being deleted.');
@@ -597,7 +639,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** pi may put a session that did not exist yet at a different path than the one we computed earlier. */
   async sessionOpened(threadId: string, info: PiThreadInfo): Promise<void> {
     const row = await this.threads.get(threadId);
-    if (row && info.sessionFile && info.sessionFile !== row.sessionPath) {
+    if (row?.sessionPath && info.sessionFile && info.sessionFile !== row.sessionPath) {
       await this.threads.setSessionPath(threadId, info.sessionFile);
     }
   }
@@ -658,7 +700,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     // that never had a file is a draft and stays.
     let removed = 0;
     for (const row of await this.threads.all()) {
-      if (seen.has(row.id)) continue;
+      if (!row.sessionPath || seen.has(row.id)) continue;
       const exists = await access(row.sessionPath).then(
         () => true,
         () => false,
@@ -711,6 +753,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
    */
   private async refreshForkCountsAndContexts(): Promise<void> {
     for (const row of await this.threads.all()) {
+      if (!row.sessionPath) continue;
       const mtime = await stat(row.sessionPath).then(
         (info) => Math.floor(info.mtimeMs),
         () => null,
@@ -765,6 +808,8 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     const sourceThreadId = (learning ?? (await this.meta.learningThreads()))[row.id];
     return {
       instanceId: this.meta.instanceId,
+      harness: row.harness,
+      ...(row.harness.kind === 'acp' ? this.status.harnessState(row.id) : {}),
       id: row.id,
       cwd: row.cwd,
       title: row.title,
@@ -794,7 +839,10 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async detail(row: ThreadRow): Promise<ThreadDetail> {
-    const [summary, transferOrigin] = await Promise.all([this.summary(row), readTransferOrigin(row.sessionPath)]);
+    const [summary, transferOrigin] = await Promise.all([
+      this.summary(row),
+      row.sessionPath ? readTransferOrigin(row.sessionPath) : undefined,
+    ]);
     return { ...summary, sessionPath: row.sessionPath, transferOrigin };
   }
 

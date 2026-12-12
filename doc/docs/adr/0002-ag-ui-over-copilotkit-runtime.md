@@ -36,6 +36,26 @@ and register an `AbstractAgent` subclass in its `agents` map; the frontend then 
 - The frontend uses `provideCopilotKit({ runtimeUrl })` and `injectAgentStore` only; no
   `HttpAgent` in the browser.
 
+### Local ACP threads
+
+The public foreground route stays `pi`. The runner reads the thread binding on the host for
+runs, replay and stop, including headless runs. `AcpAgent` shares the middleware, run lock,
+workspace snapshot and event log. The background route `pi-bg` still serves pi background agents.
+
+The desktop offers Antigravity in the new thread menu. Install and sign in to the
+[Antigravity CLI](https://antigravity.google/docs/cli/acp/) on the host. The backend looks for
+`agy` in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. Set `PI_KIT_AGY_PATH` on
+the host to an absolute executable path for another installation. The executable must be
+outside the workspace. The backend starts it with the single argument `acp` in the trusted
+thread folder and supplies no provider credentials. Relayed requests, managed hosts and
+threads requiring pi's sandbox or run policy cannot launch the CLI.
+
+`AcpSession` negotiates the protocol and capabilities over stdio with the official TypeScript
+SDK. It sends text and exposes the model, mode and effort options the agent advertises.
+`AcpEvents` maps text, emitted reasoning, tools and diffs to AG-UI. A permission request
+interrupts the visible run while the process waits. The host resolves the matching dialog
+with the selected native option ID. Stop cancels outstanding permissions and the prompt.
+
 ## Consequences
 
 - The app depends on CopilotKit's open-source packages (`@copilotkit/runtime`,

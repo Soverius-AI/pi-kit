@@ -55,7 +55,10 @@ import { UiStore } from '@pi-kit/data-access';
       <textarea
         #field
         rows="2"
-        [attr.aria-label]="'chat.composerField.messageToPi' | transloco"
+        [attr.aria-label]="
+          (chat.acpThread() ? 'chat.composerField.messageToAntigravity' : 'chat.composerField.messageToPi') | transloco
+        "
+        [readOnly]="!!chat.acpThread()?.historyOnly"
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"

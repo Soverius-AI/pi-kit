@@ -240,6 +240,7 @@ export class AttendantService implements OnModuleInit, OnModuleDestroy {
     for (const row of rows) {
       if (queued >= limit) break;
       if (
+        !row.sessionPath ||
         row.archived ||
         row.messageCount === 0 ||
         !(await this.projectAllowed(row.cwd)) ||
@@ -447,6 +448,7 @@ export class AttendantService implements OnModuleInit, OnModuleDestroy {
     // A verification run is pi-kit's own scratch thread: it is neither named, summarised nor looked at.
     if (
       !row ||
+      !row.sessionPath ||
       row.archived ||
       !(await this.projectAllowed(row.cwd)) ||
       (await this.meta.isVerificationThread(threadId)) ||

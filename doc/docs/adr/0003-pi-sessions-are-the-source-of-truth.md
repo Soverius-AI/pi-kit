@@ -30,6 +30,15 @@ an app schema would create two sources of truth and break CLI interop.
   connecting to an idle thread rebuilds stale replay history from the session file.
 - Deleting a thread in the app deletes its JSONL, via trash when available, as pi does.
 
+### External sessions
+
+Migration `0024_thread_harness.sql` preserves pi rows and enforces two forms of ownership.
+A pi row has a unique session path. An ACP row has a null path and an agent ID. The host
+binds the private agent session ID once, independently of the public thread ID.
+File reconciliation skips ACP rows. Their AG-UI log is the durable local transcript.
+Deleting one removes its local history and closes its process. The CLI controls retention
+of its own session.
+
 ## Consequences
 
 - Export uses pi's HTML exporter. `/share` and `/bug` are disabled commands.

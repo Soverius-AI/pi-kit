@@ -270,6 +270,9 @@ export const ShellStore = signalStore(
               }),
             });
             if (!res.ok) throw new Error(await failureText(res));
+            // The sidebar can answer before the selected transcript has replayed its interrupt.
+            // Rejoin the admitted run even when it finishes too quickly to push a running state.
+            if (threads.selectedId() === thread.id) chat.reconnect();
             void res.text().catch(() => undefined);
           }
           if (suggestion) await attendant.accept(suggestion).catch(() => undefined);

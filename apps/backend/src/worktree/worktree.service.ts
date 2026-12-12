@@ -431,7 +431,7 @@ export class WorktreeService {
   async sync(row: ThreadRow, strategy: 'merge' | 'rebase'): Promise<WorktreeSyncResult> {
     const path = this.requireWorktree(row);
     const base = this.requireBase(row);
-    this.requireIdle(row);
+    await this.requireIdle(row);
     if (await wt.operationInProgress(path))
       throw new ConflictException(
         'A merge or rebase is already waiting in this worktree. Finish it or abort it first.',
@@ -474,7 +474,7 @@ export class WorktreeService {
   /** Gives up the merge or rebase that waits in the worktree. */
   async abort(row: ThreadRow): Promise<void> {
     const path = this.requireWorktree(row);
-    this.requireIdle(row);
+    await this.requireIdle(row);
     const operation = await wt.operationInProgress(path);
     if (!operation) return;
     await wt.out(path, operation === 'merge' ? ['merge', '--abort'] : ['rebase', '--abort']);
@@ -497,7 +497,7 @@ export class WorktreeService {
       throw new ConflictException(
         'A pull request needs a branch, and this worktree is detached. Use “Create branch here” in the thread menu, or merge it locally.',
       );
-    this.requireIdle(row);
+    await this.requireIdle(row);
     const conflicts = await wt.unresolvedFiles(path);
     if (conflicts.length > 0) {
       return {
@@ -631,7 +631,8 @@ export class WorktreeService {
    * goes on in the new folder: only its working directory changes.
    */
   async handoff(row: ThreadRow, request: WorktreeHandoffRequest): Promise<WorktreeHandoffResult> {
-    this.requireIdle(row);
+    if (row.harness?.kind === 'acp') throw new ConflictException('External sessions stay in their original folder.');
+    await this.requireIdle(row);
     return request.to === 'local' ? await this.handOffToLocal(row, request) : await this.moveIntoWorktree(row, request);
   }
 
@@ -761,7 +762,7 @@ export class WorktreeService {
   /** Gives a detached worktree a branch ("Create branch here"). */
   async createBranch(row: ThreadRow, name: string): Promise<WorktreeBranchResult> {
     const path = this.requireWorktree(row);
-    this.requireIdle(row);
+    await this.requireIdle(row);
     if (await wt.branchOf(path)) throw new ConflictException('This worktree has a branch already.');
     if (await wt.operationInProgress(path))
       throw new ConflictException('A merge or rebase is waiting in the worktree. Finish it or abort it first.');
@@ -826,7 +827,7 @@ export class WorktreeService {
     const path = row.worktreePath;
     if (!path) return { removed: false };
     if (existsSync(path)) {
-      this.requireIdle(row);
+      await this.requireIdle(row);
       if (!request.force) {
         const dirty = (await wt.changedFiles(path)).length;
         if (dirty > 0)
@@ -883,7 +884,9 @@ export class WorktreeService {
     return row.baseBranch;
   }
 
-  private requireIdle(row: ThreadRow): void {
+  private async requireIdle(row: ThreadRow): Promise<void> {
+    if (row.harness?.kind === 'acp' && (await this.status.stateOf(row)).activity !== 'idle')
+      throw new ConflictException('Stop the external agent before changing its worktree.');
     if (this.sessions.has(row.id) && this.sessions.isStreaming(row.id))
       throw new ConflictException('Stop the run first: its files are about to change.');
   }

@@ -31,19 +31,13 @@ import { Observable } from 'rxjs';
 import { ResumeEntrySchema } from '@ag-ui/core/schemas';
 import type { PiDialogRequest } from '@pi-kit/protocol';
 import { type RunPolicy, RunPolicyScope } from '../pi/run-policy';
-import { type PiImage, type PiThreadInfo, PiSessionService } from '../pi/pi-session.service';
+import { type PiImage, PiSessionService } from '../pi/pi-session.service';
 import type { DialogAnswer } from '../pi/ui-bridge';
+import type { ThreadsService } from '../threads/threads.service';
 import { expandChips } from './chip-expansion';
 import { expandFileRefs, fileRefsOf } from './file-refs';
 
-/** Where a thread's pi session lives; implemented by `ThreadsService` (thread id == session id). */
-export interface ThreadResolver {
-  prepareRun(
-    threadId: string,
-    cwdHint: string,
-  ): Promise<{ cwd: string; sessionPath: string; title: string | undefined; leafId?: string; inWorktree?: boolean }>;
-  sessionOpened(threadId: string, info: PiThreadInfo): void;
-}
+export type ThreadResolver = Pick<ThreadsService, 'prepareRun' | 'sessionOpened'>;
 
 export interface PiAgentOptions {
   /** Working folder for a thread the app has not seen before, unless the run names one in `forwardedProps.cwd`. */
@@ -367,7 +361,7 @@ export class PiAgent extends AbstractAgent {
             leafId: target.leafId,
             ...(target.inWorktree ? { forceCwd: true } : {}),
           });
-          this.options.threads.sessionOpened(threadId, info);
+          await this.options.threads.sessionOpened(threadId, info);
 
           let policy: RunPolicy | undefined;
           try {

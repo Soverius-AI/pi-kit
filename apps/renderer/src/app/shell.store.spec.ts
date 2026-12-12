@@ -24,6 +24,7 @@ describe('ShellStore', () => {
     cycleModel: vi.fn(async () => undefined),
     cycleEffort: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
+    reconnect: vi.fn(),
     interrupt: { interrupts: signal<{ id: string }[]>([]), resolve: vi.fn(async () => undefined) },
   };
   const threadsApi = { answerDialog: vi.fn(async () => undefined) };
@@ -74,6 +75,7 @@ describe('ShellStore', () => {
       chat.cycleModel,
       chat.cycleEffort,
       chat.stop,
+      chat.reconnect,
       registry.newThread,
       graph.cancelBranch,
     ])
@@ -370,6 +372,15 @@ describe('ShellStore', () => {
       expect(chat.interrupt.resolve).not.toHaveBeenCalled();
       expect(threads.select).not.toHaveBeenCalled();
       expect(attendant.accept).toHaveBeenCalledWith(suggestion);
+    });
+
+    it('rejoins an answer sent before the selected ACP transcript has replayed its interrupt', async () => {
+      const shell = make();
+      const selected = thread('t1', { harness: { kind: 'acp', agentId: 'antigravity' } });
+      await shell.answerWaiting(selected, 'd1', { value: 'Once' });
+      expect(threadsApi.answerDialog).toHaveBeenCalledWith('t1', 'd1', { value: 'Once' });
+      expect(chat.interrupt.resolve).not.toHaveBeenCalled();
+      expect(chat.reconnect).toHaveBeenCalledOnce();
     });
 
     it('the open thread resolves its own approval block, so the block goes away as when its button is pressed', async () => {
