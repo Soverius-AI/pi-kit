@@ -256,8 +256,7 @@ export const ShellStore = signalStore(
         ownerId?: string,
       ): Promise<void> {
         try {
-          if (ownerId && (ownerId !== thread.instanceId || thread.harness?.kind === 'acp'))
-            throw new Error('Unavailable thread owner.');
+          if (ownerId && ownerId !== thread.instanceId) throw new Error('Unavailable thread owner.');
           if (
             !ownerId &&
             threads.selectedId() === thread.id &&

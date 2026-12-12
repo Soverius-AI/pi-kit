@@ -43,7 +43,9 @@ import { PkIcon } from '@pi-kit/design-system';
     />
     @if (chat.acpThread(); as thread) {
       <div class="pk-composer-settings" data-testid="acp-settings">
-        @if (thread.historyOnly) {
+        @if (chat.remoteAcp()) {
+          <span class="text-xs font-medium">{{ chat.agentName() }}</span>
+        } @else if (thread.historyOnly) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="chat.restartAcp()">
             {{ 'chat.composerToolbar.newAcpThread' | transloco: { name: chat.agentName() } }}
           </button>

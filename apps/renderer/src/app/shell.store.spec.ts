@@ -123,7 +123,13 @@ describe('ShellStore', () => {
     const remote = vi.spyOn(TestBed.inject(EntryApiClient), 'fetchForOwner').mockResolvedValue(new Response());
     chat.interrupt.interrupts.set([{ id: 'd1' }]);
     const shell = make();
-    await shell.answerWaiting(thread('t1', { instanceId: 'other' }), 'd1', { value: 'Once' }, undefined, 'other');
+    await shell.answerWaiting(
+      thread('t1', { instanceId: 'other', harness: { kind: 'acp', agentId: 'codex' } }),
+      'd1',
+      { value: 'Once' },
+      undefined,
+      'other',
+    );
     expect(remote).toHaveBeenCalledExactlyOnceWith(
       'other',
       '/api/copilotkit/agent/pi/run',

@@ -1,6 +1,6 @@
 import { AbstractAgent } from '@ag-ui/client';
 import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
-import { Inject, Injectable } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { acpProvider } from '@pi-kit/protocol';
 import { isTerminal } from '@pi-kit/pi-adapter';
 import { Observable } from 'rxjs';
@@ -46,8 +46,17 @@ export class AcpSessions {
 
   async owns(id: string): Promise<boolean> {
     if ((await this.rows.get(id))?.harness.kind !== 'acp') return false;
-    RunPolicyScope.assertLocal(this.config);
+    RunPolicyScope.assertExternalAgentHost(this.config);
     return true;
+  }
+
+  /** Paired clients may resume only a permission held by the live process on this host. */
+  assertRunAllowed(input: RunAgentInput): void {
+    RunPolicyScope.assertExternalAgentHost(this.config);
+    if (RunPolicyScope.relayed.getStore() && !this.live.get(input.threadId)?.canResume(input))
+      throw new ForbiddenException(
+        'Only a pending approval can be answered remotely. Start new prompts on the local host.',
+      );
   }
 
   waiting(id: string): boolean {
@@ -72,7 +81,7 @@ export class AcpSessions {
     beforePrompt: () => Promise<boolean>,
   ): Promise<void> {
     const { threadId, runId } = input;
-    RunPolicyScope.assertLocal(this.config);
+    this.assertRunAllowed(input);
     const row = await this.threads.prepareAcpRun(threadId);
     if (row.harness.kind !== 'acp') throw new Error('This thread does not use ACP.');
     const provider = acpProvider(row.harness.agentId);
@@ -82,11 +91,14 @@ export class AcpSessions {
     if (!(await this.trust.allowsExternalAgent(cwd)))
       throw new Error(`Trust this folder before running ${provider.name}.`);
     if (await this.pi.admitRun(threadId)) throw new Error(`${provider.name} cannot enforce this run policy.`);
+    // Revalidate after the asynchronous policy checks. A stop or another reply may have settled the dialog.
+    this.assertRunAllowed(input);
     let session = this.live.get(threadId);
     if (session?.dialogs.length) {
       session.resume(input, send);
       return;
     }
+    RunPolicyScope.assertLocal(this.config);
     if (input.resume?.length) throw new Error('This permission is no longer pending.');
     const text = newestUserMessage(input.messages)?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);

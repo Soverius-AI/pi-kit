@@ -255,6 +255,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     return defer(() => acp.owns(request.threadId)).pipe(
       switchMap((external) => {
         if (!external) return this.runForeground(request);
+        acp.assertRunAllowed(request.input);
         if (streamingBehavior(request.input) || isProxiedMcpRun(request.input.forwardedProps))
           throw new Error('This agent does not support Pi steering or MCP relays.');
         return this.runForeground(request, new AcpAgent(acp, (id) => this.beforePrompt(id)));

@@ -63,7 +63,10 @@ cannot launch the agent.
 SDK. It sends text and exposes the model, mode and effort options the agent advertises.
 `AcpEvents` maps text, emitted reasoning, tools and diffs to AG-UI. A permission request
 interrupts the visible run while the process waits. The host resolves the matching dialog
-with the selected native option ID. Stop cancels outstanding permissions and the prompt.
+with the selected native option ID. Paired clients can inspect the transcript and approve,
+deny or cancel a live request through the same authenticated AG-UI route. The runner checks
+the pending dialog and option before admitting a remote resume. A resume cannot spawn a
+process or submit a new prompt. Stop cancels outstanding permissions and the prompt.
 
 ## Consequences
 

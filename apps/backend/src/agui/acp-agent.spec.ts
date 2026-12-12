@@ -263,12 +263,47 @@ it('retains read-only history after death without resume support', async () => {
   expect(messages(await replay())).toContainEqual(expect.objectContaining({ content: 'answer one' }));
   expect(wire().filter(({ method }) => method === 'session/new')).toHaveLength(1);
 });
-it('rejects relayed, governed and untrusted runs and unsupported settings', async () => {
+it.each([
+  [0, 'ok:17'],
+  [1, 'deny:8'],
+] as const)('lets a paired device replay and answer option %i on an existing host session', async (index, optionId) => {
+  await run('ask');
+  const dialog = (await threads.open(threadId)).state.dialog!;
+  const resume = [{ interruptId: dialog.id, status: 'resolved' as const, payload: { value: dialog.options![index] } }];
+  expect(isInterrupt((await RunPolicyScope.relayed.run(true, replay)).at(-1)!)).toBe(true);
+  const remote = () => RunPolicyScope.relayed.run(true, () => run('ignored history', { resume }));
+  const result = await remote();
+  expect(result).toContainEqual(expect.objectContaining({ type: EventType.TOOL_CALL_RESULT, content: optionId }));
+  await expect(remote()).rejects.toThrow(/pending approval/);
+  expect(wire().filter((item) => item.method === 'session/prompt')).toHaveLength(1);
+  expect(wire().filter((item) => item.id === 900)).toHaveLength(1);
+  expect(wire().filter((item) => item.method === 'session/new')).toHaveLength(1);
+  expect((await threads.open(threadId)).waiting).toBe(false);
+});
+
+it('refuses stale, unknown and duplicate peer replies before opening a run and accepts cancellation', async () => {
+  await run('ask');
+  const first = (await log.lastRun(threadId))?.runId;
+  const dialog = (await threads.open(threadId)).state.dialog!;
+  const entry = { interruptId: dialog.id, status: 'resolved' as const, payload: { value: dialog.options![0] } };
+  for (const resume of [
+    [],
+    [entry, entry],
+    [{ ...entry, interruptId: 'other' }],
+    [{ ...entry, payload: { value: 'not an option' } }],
+  ]) {
+    await expect(RunPolicyScope.relayed.run(true, () => run('ignored', { resume }))).rejects.toThrow(
+      /pending approval/,
+    );
+  }
+  expect(wire().some((item) => item.id === 900)).toBe(false);
+  expect((await log.lastRun(threadId))?.runId).toBe(first);
+  await RunPolicyScope.relayed.run(true, () => run('', { resume: [{ interruptId: dialog.id, status: 'cancelled' }] }));
+  expect(wire().find((item) => item.id === 900).result.outcome).toEqual({ outcome: 'cancelled' });
+});
+
+it('rejects relayed prompts, governed and untrusted runs and unsupported settings', async () => {
   await expect(RunPolicyScope.relayed.run(true, () => run('remote'))).rejects.toThrow(/local host/);
-  await expect(RunPolicyScope.relayed.run(true, replay)).rejects.toThrow(/local host/);
-  await expect(RunPolicyScope.relayed.run(true, () => runner.stop({ threadId } as never))).rejects.toThrow(
-    /local host/,
-  );
   await expect(
     RunPolicyScope.relayed.run(true, () =>
       threads.create(dir, undefined, undefined, undefined, { harness: { kind: 'acp', agentId: 'antigravity' } }),

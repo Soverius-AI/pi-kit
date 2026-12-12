@@ -345,9 +345,7 @@ export class ThreadSidebar {
   /** The threads waiting for the person across the projects the sidebar lists. */
   protected readonly needs = computed(() => {
     const { items } = needsYou(this.i18n.t, this.store.visibleProjects());
-    const visible = items.filter(
-      (item) => !this.inbox.markFor(item.thread) && (this.acp.local || item.thread.harness?.kind !== 'acp'),
-    );
+    const visible = items.filter((item) => !this.inbox.markFor(item.thread));
     return { items: visible, total: visible.length };
   });
   protected readonly rooms = inject(RoomsStore);

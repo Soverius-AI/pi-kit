@@ -1,4 +1,5 @@
 import { inject } from '@angular/core';
+import { isDeviceConnection, isLocalExecution } from '@pi-kit/api';
 import { harnessName } from '@pi-kit/protocol';
 import { Language } from '@pi-kit/i18n';
 import { computed, linkedSignal } from '@angular/core';
@@ -23,6 +24,7 @@ export function withChatComposerView<_>() {
           ? thread
           : undefined;
       });
+      const remoteAcp = computed(() => !!acpThread() && (isDeviceConnection() || !isLocalExecution()));
       const agentName = computed(() => harnessName(acpThread()?.harness));
       // ---- the menus: the first provider that recognises the text before the caret decides what the menu shows
       const active = computed<{ provider: CompletionProvider; token: CompletionToken; key: string } | undefined>(() => {
@@ -43,6 +45,7 @@ export function withChatComposerView<_>() {
       const hasThread = computed(() => !!store.threadId());
       return {
         acpThread,
+        remoteAcp,
         agentName,
         /** Advisory text for the main thread only. Attachments, drafts and pending work take precedence. */
         followUp: computed(() => {
@@ -105,6 +108,7 @@ export function withChatComposerView<_>() {
                 : translate('chat.withChatComposerView.noCommandMatches'),
         ),
         placeholder: computed(() => {
+          if (remoteAcp()) return translate('chat.composerToolbar.remoteAcp', { name: agentName() });
           const override = store.placeholderOverride();
           return acpThread()
             ? translate('chat.composerField.messageToAgent', { name: agentName() })
@@ -120,6 +124,7 @@ export function withChatComposerView<_>() {
         canSend: computed(
           () =>
             hasThread() &&
+            !remoteAcp() &&
             (!acpThread() ||
               (!acpThread()?.historyOnly && !store.running() && !store.images().length && !store.chips().length)) &&
             !store.waitingForAnswer() &&
@@ -127,6 +132,8 @@ export function withChatComposerView<_>() {
         ),
         /** The first line of the hint row: what pi is doing and what a change of model or effort waits for. */
         hint: computed(() => {
+          if (remoteAcp() && !store.waitingForAnswer())
+            return translate('chat.composerToolbar.remoteAcp', { name: agentName() });
           if (acpThread())
             return translate(
               store.waitingForAnswer() ? 'chat.composerToolbar.agentWaiting' : 'chat.composerToolbar.localAgent',

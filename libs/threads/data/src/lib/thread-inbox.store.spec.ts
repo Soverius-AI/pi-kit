@@ -120,14 +120,20 @@ describe('ThreadInboxStore', () => {
     expect(inbox.rows().map((item) => item.host)).toEqual(['Alpha']);
   });
 
-  it('shows remote ACP questions as read-only and excludes archived threads', async () => {
-    list.mockResolvedValue([
-      { ...waiting('beta'), harness: { kind: 'acp', agentId: 'claude-code' } },
-      thread('archive', { instanceId: 'beta', archived: true }),
-    ]);
+  it('answers ACP dialogs from both the paired device and another host while excluding archived threads', async () => {
+    const harness = { kind: 'acp', agentId: 'claude-code' } as const;
+    const here = { ...waiting('alpha'), harness };
+    const there = { ...waiting('beta'), harness };
+    local.set([here]);
+    list.mockResolvedValue([there, thread('archive', { instanceId: 'beta', archived: true })]);
     const inbox = await load();
     expect(inbox.rows()).toHaveLength(2);
-    expect(inbox.rows()[1]).toMatchObject({ localOnly: true, agent: 'Claude Code', chips: [] });
+    const [current, remote] = inbox.attention();
+    expect(remote.agent).toBe('Claude Code');
+    await inbox.answer(remote, remote.chips[0]);
+    await inbox.answer(current, current.chips[1]);
+    expect(answerWaiting).toHaveBeenNthCalledWith(1, there, 'd1', { value: 'Once' }, undefined, 'beta');
+    expect(answerWaiting).toHaveBeenNthCalledWith(2, here, 'd1', { value: 'Deny' }, undefined, undefined);
   });
 
   it('persists device triage by owner, expires snooze and reopens without touching archive or run state', async () => {

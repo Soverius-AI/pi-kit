@@ -64,7 +64,6 @@ export interface InboxItem {
   rank: number;
   mark?: Mark;
   foreign: boolean;
-  localOnly: boolean;
   chips: AnswerChip[];
 }
 
@@ -173,7 +172,6 @@ export const ThreadInboxStore = signalStore(
                 : state.unread || state.cli
                   ? 'unread'
                   : 'idle';
-        const localOnly = thread.harness?.kind === 'acp' && (foreign || store._env.context.remote || !window.piKit);
         const mark = store.markFor(thread);
         result.push({
           thread,
@@ -183,13 +181,12 @@ export const ThreadInboxStore = signalStore(
           key: store._key(thread),
           mark,
           foreign,
-          localOnly,
           kind,
           rank: { waiting: 0, error: 1, unread: 2, running: 3, idle: 4 }[kind],
           title: threadLabel(store._t, thread),
           agent: harnessName(thread.harness),
           chips:
-            kind === 'waiting' && !localOnly && !mark
+            kind === 'waiting' && !mark
               ? answerChips(store._t, thread).filter((chip) => chip.action.type === 'dialog')
               : [],
         });
@@ -259,10 +256,10 @@ export const ThreadInboxStore = signalStore(
       },
       async answer(item: InboxItem, chip: AnswerChip): Promise<void> {
         const { action } = chip;
-        if (action.type !== 'dialog' || item.localOnly || store.sending().has(item.key)) return;
+        if (action.type !== 'dialog' || store.sending().has(item.key)) return;
         const { foreign } = item;
         const available = () =>
-          store.rows().some((row) => row.key === item.key && row.foreign === foreign && !row.mark && !row.localOnly);
+          store.rows().some((row) => row.key === item.key && row.foreign === foreign && !row.mark);
         if (!available()) return;
         patchState(store, { sending: new Set(store.sending()).add(item.key) });
         try {
@@ -275,7 +272,7 @@ export const ThreadInboxStore = signalStore(
             !available() ||
             current.archived ||
             current.state.activity !== 'waiting' ||
-            (foreign && current.harness?.kind === 'acp') ||
+            current.harness?.kind !== item.thread.harness?.kind ||
             current.state.dialog?.id !== action.dialogId ||
             !answerChips(store._t, current).some(
               (choice) => choice.key === chip.key && choice.label === chip.label && choice.action.type === 'dialog',

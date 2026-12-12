@@ -92,8 +92,7 @@ export class ThreadInbox {
   }
 
   protected open(item: InboxItem): void {
-    if (item.localOnly || !this.inbox.rows().some((row) => row.key === item.key && row.foreign === item.foreign))
-      return;
+    if (!this.inbox.rows().some((row) => row.key === item.key && row.foreign === item.foreign)) return;
     this.close();
     if (item.foreign) {
       void this.environments.navigate({ instanceId: item.instanceId, threadId: item.thread.id, cwd: item.thread.cwd });

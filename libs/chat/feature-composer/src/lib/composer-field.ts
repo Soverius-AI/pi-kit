@@ -60,7 +60,7 @@ import { UiStore } from '@pi-kit/data-access';
             ? ('chat.composerField.messageToAgent' | transloco: { name: chat.agentName() })
             : ('chat.composerField.messageToPi' | transloco)
         "
-        [readOnly]="!!chat.acpThread()?.historyOnly"
+        [readOnly]="!!chat.acpThread()?.historyOnly || chat.remoteAcp()"
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"

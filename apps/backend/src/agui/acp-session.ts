@@ -260,10 +260,9 @@ export class AcpSession {
     this.run = undefined;
   }
 
-  resume(input: RunAgentInput, send: (event: BaseEvent) => void): void {
-    this.run = { id: input.runId, send };
-    for (const event of this.buffered.splice(0)) send(event);
+  private permissionsFor(input: RunAgentInput) {
     const answers = input.resume ?? [];
+    if (!answers.length || new Set(answers.map((entry) => entry.interruptId)).size !== answers.length) return;
     const validated = answers.map((entry) => {
       const permission = this.pending.find((p) => p.dialog.id === entry.interruptId);
       const value = (entry.payload as { value?: string } | undefined)?.value;
@@ -271,7 +270,18 @@ export class AcpSession {
       if (!permission || (entry.status !== 'cancelled' && (entry.status !== 'resolved' || !optionId))) return;
       return { permission, optionId };
     });
-    if (new Set(answers.map((entry) => entry.interruptId)).size === answers.length && validated.every((v) => !!v)) {
+    return validated.every((entry) => !!entry) ? validated : undefined;
+  }
+
+  canResume(input: RunAgentInput): boolean {
+    return !!this.permissionsFor(input);
+  }
+
+  resume(input: RunAgentInput, send: (event: BaseEvent) => void): void {
+    this.run = { id: input.runId, send };
+    for (const event of this.buffered.splice(0)) send(event);
+    const validated = this.permissionsFor(input);
+    if (validated) {
       for (const { permission, optionId } of validated) {
         this.pending.splice(this.pending.indexOf(permission), 1);
         permission.resolve(optionId ? { outcome: { outcome: 'selected', optionId } } : cancelled);

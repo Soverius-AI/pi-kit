@@ -606,6 +606,7 @@
     },
     "composerToolbar": {
       "newAcpThread": "Read-only history · Start a new {{name}} thread",
+      "remoteAcp": "Answer approvals here. Start new {{name}} prompts on the host.",
       "agentWaiting": "{{name}} is waiting for your answer",
       "localAgent": "{{name}} · Local CLI",
       "messageSettings": "Message settings",
@@ -1441,7 +1442,6 @@
       "checking": "Checking other computers…",
       "offline": "{{name}} is unavailable. Its threads are hidden until it reconnects.",
       "offlineCount": "{{count}} offline",
-      "localOnly": "Open on {{name}} to respond.",
       "changed": "The host or question changed. Refresh and check before answering.",
       "until": "Snoozed until {{time}}",
       "reopen": "Reopen",

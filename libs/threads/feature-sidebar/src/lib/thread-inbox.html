@@ -57,7 +57,7 @@
     <div class="rows divide-y divide-base-300">
       @for (item of inbox.visible(); track item.key) {
         <article class="item px-5 py-3" [attr.data-owner]="item.instanceId" [attr.data-thread]="item.thread.id">
-          <button type="button" class="text-left min-w-0" [disabled]="item.localOnly" (click)="open(item)">
+          <button type="button" class="text-left min-w-0" (click)="open(item)">
             <span class="flex items-center gap-2">
               <strong class="truncate text-sm">{{ item.title }}</strong>
               <span class="inbox-status" [attr.data-kind]="item.kind">{{
@@ -69,9 +69,6 @@
             >
             @if (item.thread.state.question || item.thread.lastLine; as detail) {
               <span class="block text-sm mt-1 line-clamp-2 break-words">{{ detail }}</span>
-            }
-            @if (item.localOnly) {
-              <span class="block text-xs mt-1">{{ 'threads.inbox.localOnly' | transloco: { name: item.host } }}</span>
             }
             @if (item.mark?.until; as until) {
               <span class="block text-xs mt-1">{{

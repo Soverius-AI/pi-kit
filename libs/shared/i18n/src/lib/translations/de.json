@@ -606,6 +606,7 @@
     },
     "composerToolbar": {
       "newAcpThread": "Verlauf schreibgeschützt · Neuen {{name}}-Thread starten",
+      "remoteAcp": "Freigaben hier beantworten. Neue Anfragen an {{name}} auf dem Host starten.",
       "agentWaiting": "{{name}} wartet auf deine Antwort",
       "localAgent": "{{name}} · Lokale CLI",
       "messageSettings": "Nachrichteneinstellungen",
@@ -1441,7 +1442,6 @@
       "checking": "Andere Computer werden geprüft…",
       "offline": "{{name}} ist nicht erreichbar. Die Threads werden nach dem Verbinden wieder angezeigt.",
       "offlineCount": "{{count}} offline",
-      "localOnly": "Zum Antworten auf {{name}} öffnen.",
       "changed": "Host oder Frage hat sich geändert. Vor der Antwort aktualisieren und prüfen.",
       "until": "Zurückgestellt bis {{time}}",
       "reopen": "Wieder öffnen",

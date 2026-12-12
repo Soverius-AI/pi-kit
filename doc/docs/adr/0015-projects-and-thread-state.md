@@ -31,8 +31,9 @@ The inbox uses the live thread store for the current host and reads thread summa
 other active [paired instances](0035-remote-access-over-the-tailnet.md) every five seconds
 while the window is visible. Rows are keyed by instance and thread. A failed read removes
 that host’s actions until it answers again. Opening a foreign thread switches workbenches.
-To answer a Pi dialog in place, the inbox rechecks the owner, dialog and option and sends
-one resume to that owner. Remote ACP questions require the owning desktop.
+For Pi and ACP dialogs, the inbox rechecks the owner, dialog and option before sending
+one resume to that owner. Paired clients can also open the transcript to review the tool
+request and answer from there. The agent stays on its original host.
 
 Snooze and settle store a revision and optional wake time on the viewing device. They
 leave run state, read state and archive unchanged. A new question, a new completed run
