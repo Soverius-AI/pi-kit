@@ -34,12 +34,13 @@ export class RunPolicyScope {
   static readonly relayed = new AsyncLocalStorage<boolean>();
 
   static assertLocal(config: BackendConfig): void {
-    if (this.relayed.getStore()) throw new ForbiddenException('External agents are available only on the local host.');
+    if (this.relayed.getStore() || this.current())
+      throw new ForbiddenException('External agents are available only on the local host.');
     this.assertExternalAgentHost(config);
   }
 
   static assertExternalAgentHost(config: BackendConfig): void {
-    if (this.current() || config.managedHost || config.cloudWorkspace || config.runnerWorkspace)
+    if (config.managedHost || config.cloudWorkspace || config.runnerWorkspace)
       throw new ForbiddenException('External agents are available only on the local host.');
   }
 

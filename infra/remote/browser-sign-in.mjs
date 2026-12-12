@@ -56,6 +56,7 @@ export class BrowserSignIn {
   }
 
   static async verify({
+    acpInbox,
     verifyRunners,
     verifyWorkspaces,
     verifyWorkbench,
@@ -79,7 +80,7 @@ export class BrowserSignIn {
     approvalLog,
     encryptedKey,
   }) {
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ headless: !acpInbox?.manual });
     try {
       async function signIn(username, recording) {
         const context =
@@ -131,6 +132,10 @@ export class BrowserSignIn {
         const text = await response.text();
         assert.equal(response.status(), status, `${method} ${path}: ${text}`);
         return text && JSON.parse(text);
+      }
+      if (acpInbox) {
+        const owner = await signIn('viewer');
+        return await acpInbox.verify({ owner, relay, request, startManaged, threadId, capture: BrowserSignIn.capture });
       }
       await CloudRegistration.verify({ browser, relay, mailboxUrl, password, request, capture: BrowserSignIn.capture });
       await AccountDeletion.verify({ browser, relay, mailboxUrl, password, request, identity });

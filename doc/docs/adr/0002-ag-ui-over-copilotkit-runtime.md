@@ -63,10 +63,12 @@ cannot launch the agent.
 SDK. It sends text and exposes the model, mode and effort options the agent advertises.
 `AcpEvents` maps text, emitted reasoning, tools and diffs to AG-UI. A permission request
 interrupts the visible run while the process waits. The host resolves the matching dialog
-with the selected native option ID. Paired clients can inspect the transcript and approve,
-deny or cancel a live request through the same authenticated AG-UI route. The runner checks
-the pending dialog and option before admitting a remote resume. A resume cannot spawn a
-process or submit a new prompt. Stop cancels outstanding permissions and the prompt.
+with the selected native option ID. Paired clients and authorized Cloud workbench users
+can inspect the transcript and approve, deny or cancel a live request on a linked desktop.
+The runner checks the pending dialog and option before admitting a remote resume. Cloud
+attaches the team model policy to every run request. A permission reply settles an existing
+turn, so only new prompts go through model admission. A resume cannot spawn a process or
+submit a new prompt. Stop cancels outstanding permissions and the prompt.
 
 ## Consequences
 

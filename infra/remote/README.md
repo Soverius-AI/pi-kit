@@ -18,6 +18,10 @@ The target builds the Cloud image from [Dockerfile](Dockerfile) and runs the rel
 
 Run `pnpm exec nx run remote-api:verify-workbench` to check the hosted workbench on the same stack: the desktop workbench opened through Cloud, an image attachment, workspace-scoped access, opt-in session recording and the one-time native workbench handoff. The `cloud` workflow runs both targets on pull requests that change Cloud code.
 
+On macOS or Linux, run `pnpm exec nx run remote-api:verify-acp-inbox` to test two simultaneous ACP permissions on a linked desktop. The local Cloud workbench approves the frontend request, reloads, and denies the backend request. The test checks the dialog and native option ID for each process and verifies that each receives one prompt and one reply. The Codex and Claude Code presets use the repository's fixture agent in temporary projects. No provider account is needed.
+
+Add `--manual` to open Chromium with both decisions pending. Close the test window to stop the stack and discard the temporary projects.
+
 The mobile fixtures scan the invitation QR code through a simulated camera, sign in through Keycloak, and verify that **Sessions** opens with the invited team selected. The Docker suite also verifies that mobile session renewal survives a relay restart.
 
 ## Use pi-kit on mobile

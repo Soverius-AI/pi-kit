@@ -18,6 +18,7 @@ import { createInterface } from 'node:readline';
 import { createWorld, root } from '../../e2e/support/env.mjs';
 import { startFakeModel, userTextOf } from '../../e2e/support/fake-model.mjs';
 import { BrowserSignIn } from './browser-sign-in.mjs';
+import { AcpInbox } from './acp-inbox.mjs';
 import { RunnerFixture } from '../runner/verify-runners.mjs';
 import { Workspaces } from '../workspace/verify-local.mjs';
 import { workspaceGitOrigin } from '../workspace/git-fixture.mjs';
@@ -42,7 +43,8 @@ const world = createWorld({ offline: true });
 const verifyCheckout = process.argv.includes('--workspaces');
 const verifyPolicyOutage = process.argv.includes('--policy-outage');
 const verifyPhoneWeb = process.argv.includes('--phone-web');
-const verifyWorkbench = verifyPhoneWeb || process.argv.includes('--workbench');
+const verifyAcpInbox = process.argv.includes('--acp-inbox');
+const verifyWorkbench = verifyPhoneWeb || verifyAcpInbox || process.argv.includes('--workbench');
 const verifyRunners = process.argv.includes('--runners');
 const backendToken = randomBytes(32).toString('base64url');
 const image = new CloudImage(root, project);
@@ -400,6 +402,7 @@ try {
   const mailboxUrl = 'http://' + stack.run('port', 'mailpit', '8025');
   dbFact("insert into remote_cloud_account (subject,email) values ('old-account','duplicate@example.invalid')");
   const signedIn = await BrowserSignIn.verify({
+    acpInbox: verifyAcpInbox ? new AcpInbox(backend, world.base, process.argv.includes('--manual')) : undefined,
     mailboxUrl,
     verifyRunners: runnerFixture?.verify,
     verifyWorkbench,
@@ -472,8 +475,15 @@ try {
           200,
         );
       } else {
-        enrolledBackendEnv = { ...backendEnv, ...enrollment, PI_KIT_MANAGED_REMOTE: '1' };
-        await backend.restart(enrolledBackendEnv);
+        if (verifyAcpInbox) {
+          await backend.restart(
+            { ...backendEnv, ...AcpInbox.executables(world.base), NODE_EXTRA_CA_CERTS: cert },
+            { id, key: connectorKey, origin: relay, workspaceRoot: join(world.base, 'cloud-workspaces') },
+          );
+        } else {
+          enrolledBackendEnv = { ...backendEnv, ...enrollment, PI_KIT_MANAGED_REMOTE: '1' };
+          await backend.restart(enrolledBackendEnv);
+        }
         await backend.ready('the enrolled backend');
         await backend.trustOnce(projectWorkspace.cwd);
       }

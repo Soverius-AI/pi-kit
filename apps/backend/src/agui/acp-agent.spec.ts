@@ -281,6 +281,23 @@ it.each([
   expect((await threads.open(threadId)).waiting).toBe(false);
 });
 
+it('answers a local permission through Cloud without admitting another model turn', async () => {
+  await run('ask');
+  const dialog = (await threads.open(threadId)).state.dialog!;
+  const cloud = (resume: RunAgentInput['resume']) =>
+    RunPolicyScope.relayed.run(true, () =>
+      RunPolicyScope.run({ keys: {}, localModelsDisabled: true }, () => run('ignored', { resume })),
+    );
+  const entry = { interruptId: dialog.id, status: 'resolved' as const, payload: { value: dialog.options![0] } };
+  await expect(cloud([])).rejects.toThrow(/pending approval/);
+  const result = await cloud([entry]);
+  expect(result).toContainEqual(expect.objectContaining({ type: EventType.TOOL_CALL_RESULT, content: 'ok:17' }));
+  await expect(cloud([entry])).rejects.toThrow(/pending approval/);
+  expect(pi.admitRun).toHaveBeenCalledTimes(1);
+  expect(wire().filter((item) => item.method === 'session/prompt')).toHaveLength(1);
+  expect(wire().filter((item) => item.id === 900)).toHaveLength(1);
+});
+
 it('refuses stale, unknown and duplicate peer replies before opening a run and accepts cancellation', async () => {
   await run('ask');
   const first = (await log.lastRun(threadId))?.runId;

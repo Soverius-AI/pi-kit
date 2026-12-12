@@ -50,10 +50,11 @@ export class AcpSessions {
     return true;
   }
 
-  /** Paired clients may resume only a permission held by the live process on this host. */
+  /** Paired devices and Cloud can answer only a permission held by the live process on this host. */
   assertRunAllowed(input: RunAgentInput): void {
+    if (!RunPolicyScope.relayed.getStore()) return RunPolicyScope.assertLocal(this.config);
     RunPolicyScope.assertExternalAgentHost(this.config);
-    if (RunPolicyScope.relayed.getStore() && !this.live.get(input.threadId)?.canResume(input))
+    if (!this.live.get(input.threadId)?.canResume(input))
       throw new ForbiddenException(
         'Only a pending approval can be answered remotely. Start new prompts on the local host.',
       );
@@ -90,16 +91,18 @@ export class AcpSessions {
     if (this.history.has(threadId)) throw new Error(`Read-only history. Start a new ${provider.name} thread.`);
     if (!(await this.trust.allowsExternalAgent(cwd)))
       throw new Error(`Trust this folder before running ${provider.name}.`);
-    if (await this.pi.admitRun(threadId)) throw new Error(`${provider.name} cannot enforce this run policy.`);
-    // Revalidate after the asynchronous policy checks. A stop or another reply may have settled the dialog.
+    // Revalidate after the asynchronous trust checks. A stop or another reply may have settled the dialog.
     this.assertRunAllowed(input);
-    let session = this.live.get(threadId);
-    if (session?.dialogs.length) {
-      session.resume(input, send);
+    const pending = this.live.get(threadId);
+    if (pending?.dialogs.length) {
+      pending.resume(input, send);
       return;
     }
     RunPolicyScope.assertLocal(this.config);
     if (input.resume?.length) throw new Error('This permission is no longer pending.');
+    // Cloud attaches a model policy to every run request. Only a new prompt needs model admission.
+    if (await this.pi.admitRun(threadId)) throw new Error(`${provider.name} cannot enforce this run policy.`);
+    let session = this.live.get(threadId);
     const text = newestUserMessage(input.messages)?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);
     const changes = settings.parse(input.forwardedProps ?? {}).harnessOptions ?? {};
