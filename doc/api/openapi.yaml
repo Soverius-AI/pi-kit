@@ -750,7 +750,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       requestBody:
@@ -802,7 +802,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       responses:
@@ -835,7 +835,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       requestBody:
@@ -886,7 +886,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
         - name: worktree
@@ -939,7 +939,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       responses:
@@ -972,7 +972,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       requestBody:
@@ -1023,7 +1023,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       responses:
@@ -1053,7 +1053,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       requestBody:
@@ -1105,7 +1105,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       requestBody:
@@ -1157,7 +1157,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       responses:
@@ -1192,7 +1192,7 @@ paths:
         - name: id
           required: true
           in: path
-          description: The thread id (the pi session id).
+          description: The stable Pi-Kit thread id.
           schema:
             type: string
       requestBody:
@@ -18007,6 +18007,8 @@ components:
     CreateThread:
       type: object
       properties:
+        harness:
+          $ref: '#/components/schemas/ThreadHarness'
         cwd:
           type: string
           minLength: 1
@@ -18623,6 +18625,34 @@ components:
           type: boolean
       required:
         - git
+      additionalProperties: false
+    HarnessOption:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        current:
+          type: string
+        choices:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+            required:
+              - id
+              - name
+            additionalProperties: false
+      required:
+        - id
+        - name
+        - current
+        - choices
       additionalProperties: false
     Health:
       type: object
@@ -26977,6 +27007,14 @@ components:
           type: string
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        harness:
+          $ref: '#/components/schemas/ThreadHarness'
+        harnessOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/HarnessOption'
+        historyOnly:
+          type: boolean
         id:
           type: string
         cwd:
@@ -27047,7 +27085,9 @@ components:
             - sourceThreadId
           additionalProperties: false
         sessionPath:
-          type: string
+          type:
+            - string
+            - 'null'
         transferOrigin:
           type: object
           properties:
@@ -27134,6 +27174,30 @@ components:
         - state
         - madeBy
       additionalProperties: false
+    ThreadHarness:
+      oneOf:
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - pi
+          required:
+            - kind
+          additionalProperties: false
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - acp
+            agentId:
+              type: string
+              minLength: 1
+          required:
+            - kind
+            - agentId
+          additionalProperties: false
     ThreadOutcome:
       type: object
       properties:
@@ -27512,6 +27576,14 @@ components:
           type: string
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        harness:
+          $ref: '#/components/schemas/ThreadHarness'
+        harnessOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/HarnessOption'
+        historyOnly:
+          type: boolean
         id:
           type: string
         cwd:

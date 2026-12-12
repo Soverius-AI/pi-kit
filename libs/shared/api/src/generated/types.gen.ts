@@ -587,6 +587,7 @@ export type CreateRoom = {
 };
 
 export type CreateThread = {
+    harness?: ThreadHarness;
     cwd: string;
     title?: string;
     worktree?: NewWorktree;
@@ -780,6 +781,16 @@ export type FsRename = {
 
 export type GitInitResult = {
     git: boolean;
+};
+
+export type HarnessOption = {
+    id: string;
+    name: string;
+    current: string;
+    choices: Array<{
+        id: string;
+        name: string;
+    }>;
 };
 
 export type Health = {
@@ -3386,6 +3397,9 @@ export type TerminalStart = {
 
 export type ThreadDetail = {
     instanceId?: string;
+    harness?: ThreadHarness;
+    harnessOptions?: Array<HarnessOption>;
+    historyOnly?: boolean;
     id: string;
     cwd: string;
     title: string | null;
@@ -3408,7 +3422,7 @@ export type ThreadDetail = {
     learning?: {
         sourceThreadId: string;
     };
-    sessionPath: string;
+    sessionPath: string | null;
     transferOrigin?: {
         host: string;
         thread: string;
@@ -3427,6 +3441,13 @@ export type ThreadDraftBadge = {
     state: 'pending' | 'approved' | 'discarded';
     madeBy: 'attendant' | 'person';
     verification?: 'running' | 'pass' | 'partial' | 'failed' | null;
+};
+
+export type ThreadHarness = {
+    kind: 'pi';
+} | {
+    kind: 'acp';
+    agentId: string;
 };
 
 export type ThreadOutcome = {
@@ -3542,6 +3563,9 @@ export type ThreadSuggestion = {
 
 export type ThreadSummary = {
     instanceId?: string;
+    harness?: ThreadHarness;
+    harnessOptions?: Array<HarnessOption>;
+    historyOnly?: boolean;
     id: string;
     cwd: string;
     title: string | null;
@@ -4698,7 +4722,7 @@ export type ThreadsPlaceData = {
     body: ThreadPlacement;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -4740,7 +4764,7 @@ export type ThreadsRemoveData = {
     body?: never;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -4787,7 +4811,7 @@ export type ThreadsGetData = {
     body?: never;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -4821,7 +4845,7 @@ export type ThreadsPatchData = {
     body: PatchThread;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -4863,7 +4887,7 @@ export type ThreadsGetProtectionData = {
     body?: never;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -4897,7 +4921,7 @@ export type ThreadsSetProtectionData = {
     body: SetThreadProtection;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -4939,7 +4963,7 @@ export type ThreadsSeenData = {
     body?: never;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -4973,7 +4997,7 @@ export type ThreadsForkData = {
     body: ForkThread;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -5015,7 +5039,7 @@ export type ThreadsCloneData = {
     body: CloneThread;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -5057,7 +5081,7 @@ export type ThreadsListFeedbackData = {
     body?: never;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
@@ -5091,7 +5115,7 @@ export type ThreadsPutFeedbackData = {
     body: PutFeedback;
     path: {
         /**
-         * The thread id (the pi session id).
+         * The stable Pi-Kit thread id.
          */
         id: string;
     };
