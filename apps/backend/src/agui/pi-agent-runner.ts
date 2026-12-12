@@ -25,6 +25,7 @@ import {
   buildSessionTree,
   mapUiEvent,
   messagesSnapshot,
+  replayEvent,
   type PiUiEvent,
   sessionToMessages,
 } from '@pi-kit/pi-adapter';
@@ -555,7 +556,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
                 : undefined;
             const runId = joining?.runId ?? history.at(-1)?.runId ?? `hydrate-${threadId}`;
             subscriber.next({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
-            const value = hydrateThread(history.map((row) => row.event));
+            const value = hydrateThread(history.map((row) => replayEvent(row.event)));
             value.view.promptActive = this.hasLivePrompt(threadId);
             const snapshot = {
               type: EventType.CUSTOM,
@@ -584,7 +585,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
               );
             }
           } else if (!hydrate) {
-            for (const { seq, event } of stored) subscriber.next(this.withCursor(threadId, seq, event));
+            for (const { seq, event } of stored) subscriber.next(this.withCursor(threadId, seq, replayEvent(event)));
           }
           last = Math.max(last, stored.at(-1)?.seq ?? after ?? 0);
           replaying = false;
