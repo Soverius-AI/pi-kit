@@ -44,6 +44,8 @@ let prompt;
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line);
   appendFileSync('wire.log', line + '\n');
+  if ((method === 'session/cancel' || result?.outcome?.outcome === 'cancelled') && existsSync('slow-cancel'))
+    await new Promise((resolve) => setTimeout(resolve, 200));
   switch (method) {
     case 'initialize':
       reply(id, {
@@ -61,6 +63,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       break;
     case 'session/load':
     case 'session/resume':
+      if (existsSync('pause-restore')) break;
       sessionId = params.sessionId;
       text('duplicate from history');
       reply(id, { configOptions });
@@ -114,6 +117,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       break;
     }
     case 'session/cancel':
+      if (existsSync('ignore-cancel')) break;
       if (prompt !== undefined) reply(prompt, { stopReason: 'cancelled' });
       break;
     default:

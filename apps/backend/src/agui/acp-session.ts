@@ -9,6 +9,7 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
   type NewSessionResponse,
+  type PromptResponse,
   type LoadSessionResponse,
   type ResumeSessionResponse,
   type RequestPermissionRequest,
@@ -107,6 +108,7 @@ export class AcpSession {
   private readonly connection;
   private sessionId?: string;
   private events?: AcpEvents;
+  private turn?: Promise<void>;
   private run?: { id: string; send: (event: BaseEvent) => void };
   private readonly buffered: BaseEvent[] = [];
   private readonly pending: Permission[] = [];
@@ -199,10 +201,11 @@ export class AcpSession {
     return (this.sessionId = created.sessionId);
   }
 
-  async configure(changes: Record<string, string>): Promise<void> {
+  async configure(changes: Record<string, string>, signal: AbortSignal): Promise<void> {
     const sessionId = this.sessionId;
     if (!sessionId) throw new Error('The session is not ready.');
     for (const [configId, value] of Object.entries(changes)) {
+      signal.throwIfAborted();
       const option = this.options.find((item) => item.id === configId);
       if (!option?.choices.some((item) => item.id === value)) throw new Error('Unsupported agent setting.');
       if (option.current === value) continue;
@@ -290,23 +293,31 @@ export class AcpSession {
     if (this.pending.length) this.interrupt();
   }
 
-  async prompt(runId: string, text: string, send: (event: BaseEvent) => void): Promise<void> {
-    if (!this.sessionId || this.events) throw new Error('The session is unavailable or busy.');
+  prompt(runId: string, text: string, send: (event: BaseEvent) => void): Promise<void> {
+    if (!this.sessionId || this.connection.signal.aborted || this.turn)
+      throw new Error('The session is unavailable or busy.');
+    const response = this.connection.agent.request('session/prompt', {
+      sessionId: this.sessionId,
+      prompt: [{ type: 'text', text }],
+    });
     this.run = { id: runId, send };
     this.stopped = false;
     this.events = new AcpEvents((event) => (this.run ? this.run.send(event) : this.buffered.push(event)));
+    this.turn = this.finishPrompt(response);
+    return this.turn;
+  }
+
+  private async finishPrompt(response: Promise<PromptResponse>): Promise<void> {
     let failure: unknown;
     try {
-      const { stopReason } = await this.connection.agent.request('session/prompt', {
-        sessionId: this.sessionId,
-        prompt: [{ type: 'text', text }],
-      });
+      const { stopReason } = await response;
       if (stopReason === 'cancelled') this.stopped = true;
       else if (stopReason !== 'end_turn') failure = new Error(`${this.provider.name} stopped (${stopReason}).`);
     } catch (error) {
       failure = error;
     }
-    this.events.finish();
+    this.events?.finish();
+    this.turn = undefined;
     this.events = undefined;
     this.cancelPermissions();
     const run = this.run;
@@ -334,14 +345,23 @@ export class AcpSession {
   }
 
   async stop(): Promise<void> {
+    // A snapshot or trust check can be in progress while the previous session is idle.
+    // Only tear down a child that hasn't finished opening yet.
+    if (!this.sessionId) return this.close();
+    const turn = this.turn;
+    if (!turn || this.stopped) return turn;
     this.stopped = true;
     this.cancelPermissions();
-    if (!this.events || !this.sessionId) return this.close();
-    const turn = this.events;
-    setTimeout(() => {
-      if (this.events === turn) this.close();
-    }, 1500).unref();
-    await this.connection.agent.notify('session/cancel', { sessionId: this.sessionId }).catch(() => this.close());
+    const timeout = setTimeout(() => this.close(), 1500).unref();
+    try {
+      void this.connection.agent.notify('session/cancel', { sessionId: this.sessionId }).catch(() => {
+        if (this.turn === turn) this.close();
+      });
+      // Only the session/prompt response releases the agent for the next turn.
+      await turn;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   close(): void {

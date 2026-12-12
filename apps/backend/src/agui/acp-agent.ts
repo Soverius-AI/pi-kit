@@ -14,7 +14,7 @@ import { TrustService } from '../pi/trust.service';
 import { ThreadStatusService } from '../threads/thread-status.service';
 import { ThreadsService } from '../threads/threads.service';
 import { AcpSession } from './acp-session';
-import { newestUserMessage } from './pi-agent';
+import { newestUserMessage, withInput } from './pi-agent';
 
 const settings = z.object({ harnessOptions: z.record(z.string(), z.string()).optional() });
 
@@ -52,7 +52,12 @@ export class AcpSessions {
 
   /** Paired devices and Cloud can answer only a permission held by the live process on this host. */
   assertRunAllowed(input: RunAgentInput): void {
-    if (!RunPolicyScope.relayed.getStore()) return RunPolicyScope.assertLocal(this.config);
+    if (!RunPolicyScope.relayed.getStore()) {
+      RunPolicyScope.assertLocal(this.config);
+      if (!input.resume?.length && this.waiting(input.threadId))
+        throw new Error('Answer the pending approval before sending another prompt.');
+      return;
+    }
     RunPolicyScope.assertExternalAgentHost(this.config);
     if (!this.live.get(input.threadId)?.canResume(input))
       throw new ForbiddenException(
@@ -80,6 +85,7 @@ export class AcpSessions {
     input: RunAgentInput,
     send: (event: BaseEvent) => void,
     beforePrompt: () => Promise<boolean>,
+    signal: AbortSignal,
   ): Promise<void> {
     const { threadId, runId } = input;
     this.assertRunAllowed(input);
@@ -91,10 +97,12 @@ export class AcpSessions {
     if (this.history.has(threadId)) throw new Error(`Read-only history. Start a new ${provider.name} thread.`);
     if (!(await this.trust.allowsExternalAgent(cwd)))
       throw new Error(`Trust this folder before running ${provider.name}.`);
+    signal.throwIfAborted();
     // Revalidate after the asynchronous trust checks. A stop or another reply may have settled the dialog.
     this.assertRunAllowed(input);
     const pending = this.live.get(threadId);
     if (pending?.dialogs.length) {
+      send({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
       pending.resume(input, send);
       return;
     }
@@ -107,6 +115,7 @@ export class AcpSessions {
     if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);
     const changes = settings.parse(input.forwardedProps ?? {}).harnessOptions ?? {};
     if (!(await beforePrompt())) return;
+    signal.throwIfAborted();
     if (session && session.cwd !== cwd) throw new Error('The original worktree is no longer available.');
     if (!session) {
       const current = new AcpSession(threadId, cwd, provider, () => {
@@ -120,6 +129,8 @@ export class AcpSessions {
         if (!row.acpSessionId) await this.rows.bindAcpSession(threadId, row.harness.agentId, sessionId);
       } catch (error) {
         current.close();
+        // Cancellation leaves the saved session eligible for another restore attempt.
+        signal.throwIfAborted();
         if (row.acpSessionId) {
           this.history.add(threadId);
           this.status.listChanged();
@@ -131,14 +142,18 @@ export class AcpSessions {
       }
       session = current;
     }
-    await session.configure(changes);
+    await session.configure(changes, signal);
     if (!(await beforePrompt())) return;
-    await session.prompt(runId, text, send);
+    signal.throwIfAborted();
+    // prompt checks availability synchronously. Only dispatched prompts belong in durable history.
+    const turn = session.prompt(runId, text, send);
+    send(withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input));
+    await turn;
   }
 }
 
 export class AcpAgent extends AbstractAgent {
-  private active?: string;
+  private active?: { threadId: string; controller: AbortController };
   constructor(
     private readonly sessions: AcpSessions,
     private readonly ready: (id: string) => Promise<boolean>,
@@ -160,32 +175,57 @@ export class AcpAgent extends AbstractAgent {
   }
 
   override abortRun(): void {
-    if (this.active) void this.sessions.stop(this.active);
+    void this.stop();
+  }
+
+  async stop(): Promise<void> {
+    const active = this.active;
+    if (!active) return;
+    active.controller.abort();
+    await this.sessions.stop(active.threadId);
   }
 
   override run(input: RunAgentInput): Observable<BaseEvent> {
     return new Observable((observer) => {
       const { threadId, runId } = input;
-      this.active = threadId;
+      const controller = new AbortController();
+      this.active = { threadId, controller };
+      let started = false;
       const send = (event: BaseEvent) => {
+        // A rejected or cancelled preflight still has an AG-UI lifecycle, without a user message.
+        const terminal = isTerminal(event);
+        if (!started && terminal) observer.next({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
+        started = true;
         observer.next(event);
-        if (isTerminal(event)) {
+        if (terminal) {
           this.active = undefined;
           observer.complete();
         }
       };
-      send({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
-      const ready = async () => {
-        if (!observer.closed && (await this.ready(threadId))) return true;
+      const aborted = () =>
         send({ type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } } as BaseEvent);
+      // Release a cancelled draft even when the snapshot or trust check is still pending.
+      controller.signal.addEventListener(
+        'abort',
+        () => {
+          if (!started) aborted();
+        },
+        { once: true },
+      );
+      const ready = async () => {
+        if (observer.closed) return false;
+        if (await this.ready(threadId)) return !observer.closed;
+        if (!observer.closed) aborted();
         return false;
       };
-      void this.sessions.run(input, send, ready).catch((error: unknown) =>
+      void this.sessions.run(input, send, ready, controller.signal).catch((error: unknown) => {
+        if (observer.closed) return;
+        if (controller.signal.aborted) return aborted();
         send({
           type: EventType.RUN_ERROR,
           message: error instanceof Error ? error.message : 'Local agent failed.',
-        } as BaseEvent),
-      );
+        } as BaseEvent);
+      });
     });
   }
 }

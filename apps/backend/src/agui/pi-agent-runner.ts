@@ -37,7 +37,7 @@ import { RunSnapshotsService } from '../snapshots/run-snapshots.service';
 import { sessionMtime } from '../threads/session-files';
 import { lastAssistantLine } from '../threads/thread-context';
 import { AcpAgent, AcpSessions } from './acp-agent';
-import { newestUserMessage, streamingBehavior } from './pi-agent';
+import { streamingBehavior, withInput } from './pi-agent';
 import { composerChanges, foldComposer } from './composer-log';
 import { COMPACTION, LogCompactor } from './log-compactor';
 import { runWithMiddleware } from './run-with-middleware';
@@ -54,7 +54,7 @@ const RESTART_MESSAGE = 'The app was closed while this run was in progress.';
 
 interface ActiveRun {
   runId: string;
-  acp?: boolean;
+  acp?: AcpAgent;
   /** This run's events so far, to close it properly if its stream ends badly. */
   events: BaseEvent[];
   /** Live feed for `connect()` followers; a storage failure has no durable log position. */
@@ -295,7 +295,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     )
       return runWithMiddleware(agent, input);
     if (this.active.has(threadId)) throw new Error('Thread already running');
-    const active: ActiveRun = { runId, acp: !!external, events: [], live: new Subject() };
+    const active: ActiveRun = { runId, acp: external, events: [], live: new Subject() };
     this.active.set(threadId, active);
     const out = new ReplaySubject<BaseEvent>(Infinity);
     active.close = () => {
@@ -340,8 +340,8 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       }
       // Dispatch cancellation before clients see the error and can start a replacement run.
       try {
-        void (active.acp && this.acp ? this.acp.stop(threadId) : this.sessions.abort(threadId)).catch(
-          (abortError: unknown) => logger.warn(`Stopping run ${runId} failed: ${String(abortError)}`),
+        void (active.acp ? active.acp.stop() : this.sessions.abort(threadId)).catch((abortError: unknown) =>
+          logger.warn(`Stopping run ${runId} failed: ${String(abortError)}`),
         );
       } catch (abortError) {
         logger.warn(`Stopping run ${runId} failed: ${String(abortError)}`);
@@ -441,7 +441,8 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
             if (isTerminal(event)) enqueue(() => finish(event));
             else if (event.type === EventType.RUN_STARTED)
               enqueue(async () => {
-                await emit(withInput(event, input));
+                // ACP supplies its own input only when the prompt reaches the transport.
+                await emit(external ? event : withInput(event, input));
                 started = true;
                 for (const queued of beforeStart.splice(0)) await emit(queued);
                 await this.flushComposer(threadId, emit);
@@ -546,7 +547,13 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
             const history = after === undefined ? stored : await this.log.read(threadId);
             const seq = history.at(-1)?.seq ?? 0;
             last = seq;
-            const runId = run?.runId ?? history.at(-1)?.runId ?? `hydrate-${threadId}`;
+            // While ACP checks a draft there is no RUN_STARTED in the log yet. Finish the
+            // history lifecycle before the live stream delivers the actual start and prompt.
+            const joining =
+              run && history.some((row) => row.runId === run.runId && row.event.type === EventType.RUN_STARTED)
+                ? run
+                : undefined;
+            const runId = joining?.runId ?? history.at(-1)?.runId ?? `hydrate-${threadId}`;
             subscriber.next({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
             const value = hydrateThread(history.map((row) => row.event));
             value.view.promptActive = this.hasLivePrompt(threadId);
@@ -556,7 +563,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
               value: { ...(projection ? projection.hydration(value) : value), running: !!run },
             } as BaseEvent;
             subscriber.next(this.withCursor(threadId, seq, snapshot));
-            if (!run) {
+            if (!joining) {
               const terminal = [...history].reverse().find((row) => isTerminal(row.event))?.event;
               const outcome =
                 terminal?.type === EventType.RUN_FINISHED
@@ -617,8 +624,11 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     const run = this.active.get(request.threadId);
     if (!run && external) {
       if (!this.acp?.waiting(request.threadId)) return false;
-      await this.acp.stop(request.threadId);
-      await this.withThreadGate(request.threadId, () => this.expireOrphanedInterrupt(request.threadId, true));
+      // Reconnect must not expire the interrupt as orphaned while session/cancel is draining.
+      await this.withThreadGate(request.threadId, async () => {
+        await this.acp?.stop(request.threadId);
+        await this.expireOrphanedInterrupt(request.threadId, true);
+      });
       return true;
     }
     if (!run) {
@@ -634,7 +644,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     logger.warn(
       `RUN_STOP ${JSON.stringify({ pid: process.pid, threadId: request.threadId, runId: run.runId, reason: 'stop-request' })}`,
     );
-    if (run.acp) await this.acp?.stop(request.threadId);
+    if (run.acp) await run.acp.stop();
     else await this.sessions.abort(request.threadId);
     await run.drain;
     return true;
@@ -987,27 +997,10 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   }
 }
 
-/** The stored `RUN_STARTED` carries the prompt, because a connecting client has not got the user's message otherwise. */
 /** What a run that was stopped before pi got it says: it started, and it was stopped. */
 function stoppedRun(threadId: string, runId: string) {
   return of(
     { type: EventType.RUN_STARTED, threadId, runId } as BaseEvent,
     { type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } } as BaseEvent,
   );
-}
-
-function withInput(event: BaseEvent, input: RunAgentInput): BaseEvent {
-  const prompt = input.resume?.length ? undefined : newestUserMessage(input.messages);
-  return {
-    ...event,
-    input: {
-      threadId: input.threadId,
-      runId: input.runId,
-      messages: prompt ? [prompt] : [],
-      state: {},
-      tools: [],
-      context: [],
-      forwardedProps: {},
-    },
-  } as BaseEvent;
 }

@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { verifyEvents } from '@ag-ui/client';
 import { type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
-import { firstValueFrom, toArray } from 'rxjs';
+import { firstValueFrom, from, toArray } from 'rxjs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
@@ -461,4 +462,150 @@ it('keeps two threads with the same agent in the same folder independent', async
   expect((await threads.open(first.id)).state.dialog).toEqual(pending);
   expect((await rows.get(first.id))?.acpSessionId).not.toEqual((await rows.get(second.id))?.acpSessionId);
   await runner.stop({ threadId: first.id } as never);
+});
+
+async function expectPrompts(...expected: string[]) {
+  const dispatched = wire()
+    .filter(({ method }) => method === 'session/prompt')
+    .map(({ params }) => params.prompt[0].text);
+  const history = messages(await replay())
+    .filter((message) => message.role === 'user')
+    .map((message) => message.content);
+  expect(dispatched).toEqual(expected);
+  expect(history).toEqual(expected);
+}
+
+it('keeps a prompt denied by folder trust out of the stream and subsequent snapshots', async () => {
+  await run('one');
+  trust.allowsExternalAgent.mockResolvedValueOnce(false);
+  const denied = await run('two');
+  expect(denied[0].type).toBe(EventType.RUN_STARTED);
+  expect(denied.at(-1)?.type).toBe(EventType.RUN_ERROR);
+  expect(JSON.stringify(denied)).not.toContain('two');
+  await run('three');
+  await expectPrompts('one', 'three');
+});
+
+it('rejects a second local prompt before it can replace an outstanding approval', async () => {
+  await run('ask');
+  const dialog = (await threads.open(threadId)).state.dialog!;
+  const first = await log.lastRun(threadId);
+  await expect(run('second')).rejects.toThrow(/pending approval/);
+  expect(await log.lastRun(threadId)).toEqual(first);
+  expect((await threads.open(threadId)).state.dialog).toEqual(dialog);
+  await run('', { resume: [{ interruptId: dialog.id, status: 'resolved', payload: { value: dialog.options![0] } }] });
+  await expectPrompts('ask');
+});
+
+it.each(['ask', 'block'])('waits for the agent to cancel %s before allowing an immediate retry', async (text) => {
+  writeFileSync(join(cwd, 'slow-cancel'), '');
+  const turn = run(text);
+  if (text === 'ask') await turn;
+  else await vi.waitFor(() => expect(wire().some(({ method }) => method === 'session/prompt')).toBe(true));
+  expect(await runner.stop({ threadId } as never)).toBe(true);
+  expect((await run('after-stop')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  await turn;
+  await expectPrompts(text, 'after-stop');
+  expect(wire().filter(({ method }) => method === 'initialize')).toHaveLength(1);
+});
+
+it('closes an unresponsive agent after the cancellation timeout and reopens its session on retry', async () => {
+  writeFileSync(join(cwd, 'ignore-cancel'), '');
+  const turn = run('block');
+  await vi.waitFor(() => expect(wire().some(({ method }) => method === 'session/prompt')).toBe(true));
+  expect(await runner.stop({ threadId } as never)).toBe(true);
+  expect((await turn).at(-1)).toMatchObject({ result: { aborted: true } });
+  expect((await run('retry')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(wire().filter(({ method }) => method === 'session/load')).toHaveLength(1);
+  await expectPrompts('block', 'retry');
+});
+
+it.each(['resume', 'load'])(
+  'stopping session/%s allows another attempt to restore the original session',
+  async (method) => {
+    await run('one');
+    const original = (await rows.get(threadId))?.acpSessionId;
+    await runner.onModuleDestroy();
+    if (method === 'resume') writeFileSync(join(cwd, 'resume'), '');
+    const pause = join(cwd, 'pause-restore');
+    writeFileSync(pause, '');
+    await start();
+    const running = run('two');
+    await vi.waitFor(() => expect(wire().some((e) => e.method === 'session/' + method)).toBe(true));
+    expect(await runner.stop({ threadId } as never)).toBe(true);
+    expect((await running).at(-1)).toMatchObject({ result: { aborted: true } });
+    expect((await threads.open(threadId)).historyOnly).toBe(false);
+    rmSync(pause);
+    expect((await run('three')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+    expect(
+      wire()
+        .filter((e) => e.method === 'session/' + method)
+        .map((e) => e.params.sessionId),
+    ).toEqual([original, original]);
+    await expectPrompts('one', 'three');
+  },
+);
+
+function pauseSnapshot() {
+  let release!: () => void;
+  const gate = new Promise<undefined>((resolve) => {
+    release = () => resolve(undefined);
+  });
+  snapshot.mockClear();
+  snapshot.mockImplementationOnce(() => gate);
+  return release;
+}
+
+it('does not record a prompt when the idle agent disconnects during the snapshot', async () => {
+  await run('one');
+  const release = pauseSnapshot();
+  const running = run('two');
+  await vi.waitFor(() => expect(snapshot).toHaveBeenCalled());
+  acp.close();
+  release();
+  expect((await running).at(-1)?.type).toBe(EventType.RUN_ERROR);
+  expect((await run('three')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  await expectPrompts('one', 'three');
+});
+
+it('joins a pending start during hydration without nesting runs or displaying a draft', async () => {
+  await run('first');
+  const release = pauseSnapshot();
+  const running = run('second');
+  await vi.waitFor(() => expect(snapshot).toHaveBeenCalled());
+  const live: BaseEvent[] = [];
+  const connection = runner.connect({ threadId, headers: { 'x-pi-kit-hydrate': '1' } }).subscribe((e) => live.push(e));
+  try {
+    await vi.waitFor(() => expect(live[2]).toMatchObject({ name: 'pi.thread.hydrate' }));
+    expect(JSON.stringify(live)).not.toContain('second');
+    release();
+    await running;
+    await expect(firstValueFrom(from(live.slice(1)).pipe(verifyEvents(false), toArray()))).resolves.toBeTruthy();
+    expect(
+      messages(live)
+        .filter((m) => m.role === 'user')
+        .map((m) => m.content),
+    ).toEqual(['first', 'second']);
+  } finally {
+    release();
+    connection.unsubscribe();
+  }
+});
+
+it('keeps an idle non-resumable session alive when stopped during the next snapshot', async () => {
+  writeFileSync(join(cwd, 'no-load'), '');
+  await run('one');
+  const release = pauseSnapshot();
+  const running = run('two');
+  await vi.waitFor(() => expect(snapshot).toHaveBeenCalled());
+  try {
+    expect(await runner.stop({ threadId } as never)).toBe(true);
+    expect((await run('three')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  } finally {
+    release();
+  }
+  expect((await running).at(-1)).toMatchObject({ result: { aborted: true } });
+  expect((await threads.open(threadId)).historyOnly).toBe(false);
+  expect(wire().filter(({ method }) => method === 'initialize')).toHaveLength(1);
+  await expectPrompts('one', 'three');
 });

@@ -585,3 +585,20 @@ function newestUserPrompt(messages: Message[]): UserPrompt | undefined {
   }
   return { text: text.join('\n'), images };
 }
+
+/** The stored `RUN_STARTED` carries the prompt, because a connecting client has not got the user's message otherwise. */
+export function withInput(event: BaseEvent, input: RunAgentInput): BaseEvent {
+  const prompt = input.resume?.length ? undefined : newestUserMessage(input.messages);
+  return {
+    ...event,
+    input: {
+      threadId: input.threadId,
+      runId: input.runId,
+      messages: prompt ? [prompt] : [],
+      state: {},
+      tools: [],
+      context: [],
+      forwardedProps: {},
+    },
+  } as BaseEvent;
+}
