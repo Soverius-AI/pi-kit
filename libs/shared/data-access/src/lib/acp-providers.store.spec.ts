@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { acpProvidersList, provideMockApi } from '@pi-kit/api';
+import { ThreadEngines } from './thread-engines';
 import { AcpProvidersStore } from './acp-providers.store';
 
 describe('AcpProvidersStore', () => {
@@ -24,6 +25,38 @@ describe('AcpProvidersStore', () => {
     vi.useRealTimers();
     localStorage.clear();
   });
+  it('persists the selected engine, falling back to pi-kit when an adapter is unavailable', async () => {
+    vi.stubGlobal('piKit', {});
+    await load();
+    const engines = TestBed.inject(ThreadEngines);
+    expect(engines.defaultEngine().key).toBe('pi');
+    expect(engines.choices().map((o) => o.key)).toEqual(['pi', 'freehand', 'acp:codex']);
+    engines.setDefault('acp:codex');
+    const adapters = await load();
+    const restored = TestBed.inject(ThreadEngines);
+    expect(restored.defaultEngine().harness).toEqual({ kind: 'acp', agentId: 'codex' });
+    adapters.show('codex', false);
+    expect(restored.defaultEngine().key).toBe('pi');
+    adapters.show('codex', true);
+    expect(restored.defaultEngine().key).toBe('acp:codex');
+    restored.setDefault('freehand');
+    await load();
+    expect(TestBed.inject(ThreadEngines).defaultEngine().key).toBe('freehand');
+  });
+
+  it('waits for startup detection when creating a thread with an ACP default', async () => {
+    vi.stubGlobal('piKit', {});
+    await load();
+    TestBed.inject(ThreadEngines).setDefault('acp:codex');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: provideMockApi([[acpProvidersList, list, () => []]]) });
+    const engines = TestBed.inject(ThreadEngines);
+    const selection = engines.forCreation();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await selection).toEqual({ kind: 'acp', agentId: 'codex' });
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
   it('offers only installed agents and remembers which ones to show', async () => {
     vi.stubGlobal('piKit', {});
     const store = await load();

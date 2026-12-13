@@ -29,11 +29,7 @@ export class AcpSessions {
     private readonly status: ThreadStatusService,
     @Inject(CONFIG) private readonly config: BackendConfig,
   ) {
-    threads.onDeleted((id) => {
-      this.live.get(id)?.close();
-      this.live.delete(id);
-      this.history.delete(id);
-    });
+    threads.onDeleted((id) => this.release(id));
     status.useAcp((id) => ({
       dialogs: this.live.get(id)?.dialogs ?? [],
       harnessOptions: this.live.get(id)?.options,
@@ -73,6 +69,12 @@ export class AcpSessions {
     await this.status.touch(id);
   }
 
+  release(id: string): void {
+    this.live.get(id)?.close();
+    this.live.delete(id);
+    this.history.delete(id);
+  }
+
   close(): void {
     for (const session of this.live.values()) session.close();
     this.live.clear();
@@ -110,10 +112,19 @@ export class AcpSessions {
     let session = this.live.get(threadId);
     const text = newestUserMessage(input.messages)?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);
+    // ACP has a text prompt, not a history import API. Keep the durable user message unchanged.
+    const history = row.engineRevision && !row.acpSessionId ? await this.threads.engineHistory(threadId) : [];
+    const prompt = history.length
+      ? 'Prior conversation as JSON (context only). Continue with the new user message below.\n' +
+        JSON.stringify(history.map(({ role, text }) => ({ role, text }))) +
+        '\n\nNew user message\n' +
+        text
+      : text;
     const changes = settings.parse(input.forwardedProps ?? {}).harnessOptions ?? {};
     if (!(await beforePrompt())) return;
     signal.throwIfAborted();
     if (session && session.cwd !== cwd) throw new Error('The original worktree is no longer available.');
+    let unbound: string | undefined;
     if (!session) {
       const current = new AcpSession(threadId, cwd, provider, () => {
         if (this.live.get(threadId) !== current) return;
@@ -123,7 +134,7 @@ export class AcpSessions {
       this.live.set(threadId, current);
       try {
         const sessionId = await current.open(row.acpSessionId);
-        if (!row.acpSessionId) await this.rows.bindAcpSession(threadId, row.harness.agentId, sessionId);
+        if (!row.acpSessionId) unbound = sessionId;
       } catch (error) {
         current.close();
         // Cancellation leaves the saved session eligible for another restore attempt.
@@ -139,11 +150,21 @@ export class AcpSessions {
       }
       session = current;
     }
-    await session.configure(changes, signal);
-    if (!(await beforePrompt())) return;
+    // A failed configuration must leave the handoff pending for the next attempt.
+    try {
+      await session.configure(changes, signal);
+      if (!(await beforePrompt())) return;
+      signal.throwIfAborted();
+      if (unbound) {
+        await this.rows.bindAcpSession(threadId, row.harness.agentId, unbound);
+        unbound = undefined;
+      }
+    } finally {
+      if (unbound) this.release(threadId);
+    }
     signal.throwIfAborted();
     // prompt checks availability synchronously. Only dispatched prompts belong in durable history.
-    const turn = session.prompt(runId, text, send);
+    const turn = session.prompt(runId, prompt, send);
     send(withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input));
     await turn;
   }

@@ -15,6 +15,7 @@ import {
   RedactionStore,
   TailnetLinks,
   ThemeStore,
+  ThreadEngines,
   UiStore,
   ViewPrefs,
 } from '@pi-kit/data-access';
@@ -42,7 +43,6 @@ import {
   OutcomeMenuHost,
   ThreadSidebar,
   ThreadEngineMenu,
-  canChooseThreadEngine,
   TrustDialog,
 } from '@pi-kit/threads/feature-sidebar';
 import { WorktreeDialog } from '@pi-kit/threads/feature-worktree';
@@ -151,7 +151,7 @@ export class App {
       value2: formatCombo(this.prefs.combos()['toggle-sidebar'] ?? '', this.isMac),
     }),
   );
-  protected readonly localEngines = canChooseThreadEngine();
+  protected readonly engines = inject(ThreadEngines);
   protected readonly newThreadCombo = computed(() => formatCombo(this.prefs.combos()['new-thread'] ?? '', this.isMac));
   protected readonly recent = computed(() =>
     this.threads

@@ -34,6 +34,8 @@ export interface FreehandOptions extends Settings {
   sessionDir: string;
   /** A bound host thread must never silently start a replacement session. */
   requireExisting?: boolean;
+  /** Seed a fresh checkpoint with prior turns. A saved checkpoint always wins. */
+  initialMessages?: readonly Item[];
   /** Called after the initial checkpoint is durable and before submitting the prompt. */
   onReady?: () => Promise<void>;
   runtime: Pick<ModelRuntime, 'streamSimple'>;

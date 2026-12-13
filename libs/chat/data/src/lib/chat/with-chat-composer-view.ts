@@ -1,3 +1,4 @@
+import { engineKey } from '@pi-kit/data-access';
 import { inject } from '@angular/core';
 import { isDeviceConnection, isLocalExecution } from '@pi-kit/api';
 import { harnessName } from '@pi-kit/protocol';
@@ -17,7 +18,7 @@ export function withChatComposerView<_>() {
     type<SignalStoreFeatureType<typeof withChatTranscript>>(),
     withLinkedState((store) => ({
       harnessChanges: linkedSignal({
-        source: store.threadId,
+        source: computed(() => JSON.stringify([store.threadId(), engineKey(store._threads.selected()?.harness)])),
         computation: (): Record<string, string> => ({}),
       }),
     })),

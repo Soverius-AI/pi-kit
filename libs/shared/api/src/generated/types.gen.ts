@@ -1939,6 +1939,7 @@ export type PatchPiSettings = {
 };
 
 export type PatchThread = {
+    harness?: ThreadHarness;
     title?: string;
     pinned?: boolean;
     archived?: boolean;
@@ -4865,7 +4866,7 @@ export type ThreadsPatchData = {
 
 export type ThreadsPatchErrors = {
     /**
-     * The request is not valid. `message` lists each problem as `path: reason`.
+     * The engine is unknown or combined with other changes.
      */
     400: Problem;
     /**
@@ -4873,11 +4874,15 @@ export type ThreadsPatchErrors = {
      */
     401: Problem;
     /**
+     * Engine changes require a local host and an allowed run policy.
+     */
+    403: Problem;
+    /**
      * There is no such thread.
      */
     404: Problem;
     /**
-     * Archiving cannot remove the worktree while it holds uncommitted changes.
+     * A run or pending approval blocks engine changes, or an archive would remove uncommitted changes.
      */
     409: Problem;
 };

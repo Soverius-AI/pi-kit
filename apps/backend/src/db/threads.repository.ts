@@ -13,6 +13,9 @@ export interface ThreadRow {
   sessionPath: string | null;
   harness: ThreadHarness;
   acpSessionId: string | null;
+  parkedSessionPath?: string;
+  piHistoryCount?: number;
+  engineRevision?: number;
   freehandModel?: string;
   /** The project's folder: the main checkout for a thread that runs in a worktree, else the folder pi runs in. */
   cwd: string;
@@ -58,6 +61,9 @@ interface RawThread {
   session_path: string | null;
   acp_agent_id: string | null;
   acp_session_id: string | null;
+  parked_session_path: string | null;
+  pi_history_count: number;
+  engine_revision: number;
   freehand: number;
   freehand_model: string | null;
   cwd: string;
@@ -99,6 +105,9 @@ const toRow = (r: RawThread): ThreadRow => ({
       : { kind: 'pi' },
   ...(r.freehand_model ? { freehandModel: r.freehand_model } : {}),
   acpSessionId: r.acp_session_id,
+  ...(r.parked_session_path ? { parkedSessionPath: r.parked_session_path } : {}),
+  ...(r.pi_history_count ? { piHistoryCount: r.pi_history_count } : {}),
+  ...(r.engine_revision ? { engineRevision: r.engine_revision } : {}),
   cwd: r.project_cwd ?? r.cwd,
   title: r.title,
   preview: r.preview,
@@ -237,6 +246,32 @@ export class ThreadsRepository {
         // A thread the app starts has been looked at: its base is HEAD now, or there is none (not a repository).
         thread.baseCommit ? 'start' : 'none',
       );
+  }
+
+  /** A concurrent run or a different engine selection must not inherit the new binding. */
+  async changeEngine(row: ThreadRow, harness: ThreadHarness, path: string | null, piCount: number): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, engine_revision = engine_revision + 1,
+        session_path = ?, acp_agent_id = ?, freehand = ?, freehand_model = NULL, acp_session_id = NULL,
+        context_pct = NULL, context_at = NULL, log_mtime = NULL, updated_at = ?
+       WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ?
+         AND session_path IS ? AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')
+         AND ${NOT_A_ROOM_LEAD}`,
+      )
+      .run(
+        path ? null : (row.sessionPath ?? row.parkedSessionPath ?? null),
+        piCount,
+        path,
+        harness.kind === 'acp' ? harness.agentId : null,
+        harness.kind === 'freehand' ? 1 : 0,
+        Date.now(),
+        row.id,
+        row.sessionCwd,
+        row.engineRevision ?? 0,
+        row.sessionPath,
+      );
+    return result.changes === 1;
   }
 
   async bindFreehandModel(id: string, model: string): Promise<void> {

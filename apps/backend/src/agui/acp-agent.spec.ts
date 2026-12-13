@@ -12,6 +12,7 @@ import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
 import { MetaRepository } from '../db/meta.repository';
 import { ThreadsRepository } from '../db/threads.repository';
+import { createSession, readSession, trashSession } from '../pi/session-files';
 import { RunPolicyScope } from '../pi/run-policy';
 import * as loader from '../pi/load-pi';
 import * as models from '../pi/model-runtime';
@@ -56,6 +57,12 @@ const pi = {
   onUnattachedUiEvent: () => () => undefined,
   onTurnStarted: () => () => undefined,
   has: () => false,
+  isBusy: () => false,
+  createSession,
+  readSession,
+  trashSession,
+  composerRegistrations: () => [],
+  mcpAppLookup: () => undefined,
   pendingDialogs: () => [],
   proseQuestion: () => null,
   openTree: () => undefined,
@@ -78,13 +85,15 @@ function start() {
     ...config,
     dataDir: dir,
   } as never);
-  runner = new PiAgentRunner(log, rows, pi as never, { whenStarted: snapshot } as never, acp, freehand);
+  runner = new PiAgentRunner(log, rows, pi as never, { whenStarted: snapshot } as never, acp, freehand, threads);
   return runner.onModuleInit();
 }
 beforeEach(async () => {
   vi.clearAllMocks();
   vi.stubEnv('PI_KIT_AGY_PATH', process.execPath);
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'pk-acp-')));
+  vi.stubEnv('PI_CODING_AGENT_DIR', join(dir, 'agent'));
+  vi.stubEnv('PI_CODING_AGENT_SESSION_DIR', join(dir, 'sessions'));
   cwd = join(dir, 'worktree with space');
   mkdirSync(cwd);
   db = await DatabaseService.create({ dataDir: dir });
@@ -166,7 +175,7 @@ const messages = (events: BaseEvent[]) => hydrateThread(events).messages;
 
 const createFreehand = () => threads.create(cwd, undefined, undefined, undefined, { harness: { kind: 'freehand' } });
 const freehandSessions = () => readdirSync(dir).filter((name) => name.startsWith('freehand-'));
-it('routes Freehand through the local runner, resumes its bound model, and replays after checkpoint loss', async () => {
+async function scriptedModel() {
   const model = { provider: 'offline', id: 'test', api: 'fake', contextWindow: 128000 };
   const contexts: unknown[] = [];
   vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
@@ -211,6 +220,81 @@ it('routes Freehand through the local runner, resumes its bound model, and repla
       };
     },
   } as never);
+  return contexts;
+}
+
+it('keeps one conversation across ACP, Freehand, Pi and back, without duplicating prompts or forwarding tool output', async () => {
+  const contexts = await scriptedModel();
+  const id = threadId;
+  const external = { kind: 'acp', agentId: 'antigravity' } as const;
+  const freehand = { kind: 'freehand' } as const;
+  const native = { kind: 'pi' } as const;
+  const model = { forwardedProps: { harnessOptions: { model: 'offline/test' } } };
+  const users = async () =>
+    messages(await replay())
+      .filter((m) => m.role === 'user')
+      .map((m) => m.content);
+  expect((await run('alpha')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(await threads.patch(id, { harness: freehand })).toMatchObject({ id, harness: freehand });
+  expect((await run('beta', model)).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+  expect(contexts[0]).toMatchObject({
+    messages: [
+      { role: 'user', content: 'alpha' },
+      { role: 'assistant', content: [{ type: 'text', text: 'answer alpha' }] },
+      { role: 'user', content: 'beta' },
+    ],
+  });
+  expect(await users()).toEqual(['alpha', 'beta']);
+  await threads.patch(id, { harness: external });
+  expect((await run('invalid', { forwardedProps: { harnessOptions: { invalid: 'bad' } } })).at(-1)?.type).toBe(
+    EventType.RUN_ERROR,
+  );
+  expect((await rows.get(id))?.acpSessionId).toBeNull();
+  expect((await run('gamma')).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+  const prompt = wire()
+    .filter((m) => m.method === 'session/prompt')
+    .at(-1).params.prompt[0].text;
+  expect(prompt).toContain('answer alpha');
+  expect(prompt).toContain('beta');
+  expect(prompt).toContain('done');
+  expect(prompt).not.toContain('test-ok');
+  await run('delta');
+  expect(
+    wire()
+      .filter((m) => m.method === 'session/prompt')
+      .at(-1).params.prompt[0].text,
+  ).toBe('delta');
+  const nativeThread = await threads.patch(id, { harness: native });
+  expect(nativeThread.id).toBe(id);
+  expect((await readSession(nativeThread.sessionPath!)).id).toBe(id);
+  expect(await users()).toEqual(['alpha', 'beta', 'gamma', 'delta']);
+  await threads.patch(id, { harness: freehand });
+  expect((await run('epsilon', model)).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+  expect(JSON.stringify(contexts.at(-1))).toContain('answer delta');
+  expect(JSON.stringify(contexts.at(-1))).not.toContain('test-ok');
+  const back = await threads.patch(id, { harness: native });
+  expect(back.sessionPath).toBe(nativeThread.sessionPath);
+  expect(await users()).toEqual(['alpha', 'beta', 'gamma', 'delta', 'epsilon']);
+  await threads.patch(id, { harness: external });
+  await threads.remove(id);
+  expect(freehandSessions()).toEqual([]);
+  await expect(readSession(nativeThread.sessionPath!)).rejects.toThrow();
+}, 20000);
+
+it('rejects engine changes on relayed requests, active runs, pending approvals and unknown adapters', async () => {
+  const change = () => threads.patch(threadId, { harness: { kind: 'freehand' } });
+  await expect(RunPolicyScope.relayed.run(true, change)).rejects.toThrow(/local host/);
+  await expect(threads.patch(threadId, { harness: { kind: 'acp', agentId: 'unknown' } })).rejects.toThrow(/Unknown/);
+  await log.beginRun(threadId, 'active');
+  await expect(change()).rejects.toThrow(/current run/);
+  await log.endRun('active', 'finished');
+  expect(isInterrupt((await run('ask')).at(-1)!)).toBe(true);
+  await expect(change()).rejects.toThrow(/approval/);
+  expect((await rows.get(threadId))?.harness.kind).toBe('acp');
+});
+
+it('routes Freehand through the local runner, resumes its bound model, and replays after checkpoint loss', async () => {
+  const contexts = await scriptedModel();
   const detail = await createFreehand();
   expect(detail).toMatchObject({ sessionPath: null, harness: { kind: 'freehand' } });
   threadId = detail.id;

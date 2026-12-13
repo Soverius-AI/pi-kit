@@ -88,7 +88,7 @@
       "changedFiles": "Changed files",
       "ofViewed": "{{value1}} of {{value2}} viewed",
       "emptyTitle": "No thread open",
-      "emptyHint": "New threads use pi-kit by default.",
+      "emptyHint": "New threads use {{name}} by default.",
       "emptyHintRecent": "Start a new thread, or pick up where you left off.",
       "emptyNew": "New thread",
       "emptyShow": "Show threads",
@@ -1360,7 +1360,7 @@
       "noSetupScriptRuns": "No setup script runs"
     },
     "newThreadPage": {
-      "freehand": "Choose a model below before sending your first message. Freehand keeps that model for the rest of this thread.",
+      "freehand": "Choose a model below before sending your first message. Freehand keeps that model for the current session.",
       "newThread": "New thread",
       "whatAreWeDoingIn": "What are we doing in {{value1}}?",
       "thisProject": "this project",
@@ -1489,13 +1489,14 @@
       "hiddenProjects": "Hidden projects",
       "show": "Show",
       "attendantActivity": "Attendant activity…",
-      "engine": "Engine",
+      "engineBusy": "Wait for the current run or approval to finish.",
+      "engineHistory": "The next engine receives the conversation text when you send a message.",
       "deleteFreehand": "Permanently delete “{{value1}}” and its local Freehand history and session files?",
       "chooseEngine": "Choose an engine",
       "defaultEngine": "Default",
       "piEngine": "Built-in tools, skills and extensions",
       "freehandEngine": "Bash and model-managed context",
-      "piLocation": "Start pi-kit in…",
+      "piLocation": "Start {{name}} in…",
       "newThreadOptions": "New thread options",
       "inThisFolder": "In this folder",
       "theProject": "the project",
@@ -3834,6 +3835,11 @@
       "setupLog": "Setup log",
       "managedServerRunning": "Managed server running",
       "stopManagedServer": "Stop managed server"
+    },
+    "threadEngine": {
+      "heading": "New threads",
+      "name": "Default engine",
+      "description": "Choose which engine starts new threads on this device."
     },
     "language": {
       "heading": "Language",

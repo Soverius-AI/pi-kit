@@ -220,11 +220,16 @@ export class ThreadsController {
   @ApiOperation({
     summary: 'Change a thread',
     description:
-      "Renames, pins or archives a thread. Archiving can also remove the thread's worktree when it is clean.",
+      'Renames, pins or archives a thread. Archiving can also remove a clean worktree. Send harness alone to switch an idle local thread and carry its conversation text to the next engine.',
   })
   @ApiParam(THREAD_ID)
   @Responds(ThreadDetailSchema)
-  @Fails({ 404: NO_THREAD, 409: 'Archiving cannot remove the worktree while it holds uncommitted changes.' })
+  @Fails({
+    400: 'The engine is unknown or combined with other changes.',
+    403: 'Engine changes require a local host and an allowed run policy.',
+    404: NO_THREAD,
+    409: 'A run or pending approval blocks engine changes, or an archive would remove uncommitted changes.',
+  })
   async patch(
     @Param('id') id: string,
     @Body({ schema: PatchThreadSchema }) body: z.infer<typeof PatchThreadSchema>,

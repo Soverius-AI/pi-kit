@@ -3,7 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { PkShimmer, PkTabs, PkTabPanel, PkTip } from '@pi-kit/design-system';
 import { PkVersions } from './versions-block';
 import { PkSetting } from '@pi-kit/settings/api';
-import { ViewPrefs } from '@pi-kit/data-access';
+import { ThreadEngines, ViewPrefs } from '@pi-kit/data-access';
 import {
   BackgroundServiceStore,
   PiSettingsStore,
@@ -21,7 +21,16 @@ import {
     @if (store.settings(); as settings) {
       <div class="flex flex-col gap-5" data-testid="section-general">
         <pk-tabs [label]="'shared.catalog.general' | transloco" [(value)]="tab">
-          @if (dialog.shows('language', 'auto-compaction', 'background-service', 'unattended-keys', 'watchdog')) {
+          @if (
+            dialog.shows(
+              'language',
+              'default-engine',
+              'auto-compaction',
+              'background-service',
+              'unattended-keys',
+              'watchdog'
+            )
+          ) {
             <pk-tab-panel value="preferences" [label]="'settings.sectionTabs.preferences' | transloco">
               <div class="flex flex-col gap-5">
                 @if (dialog.shows('language')) {
@@ -51,6 +60,29 @@ import {
                           </button>
                         </div>
                       }
+                    </div>
+                  </section>
+                }
+                @if (engines.local && dialog.shows('default-engine')) {
+                  <section class="pk-group" [attr.aria-label]="'settings.threadEngine.heading' | transloco">
+                    <header>
+                      <h4>{{ 'settings.threadEngine.heading' | transloco }}</h4>
+                    </header>
+                    <div pkSetting="default-engine">
+                      <select
+                        #engine
+                        class="select select-sm"
+                        data-testid="default-engine"
+                        aria-labelledby="lbl-default-engine"
+                        aria-describedby="hint-default-engine"
+                        (change)="engines.setDefault(engine.value)"
+                      >
+                        @for (option of engines.choices(); track option.key) {
+                          <option [value]="option.key" [selected]="option.key === engines.defaultEngine().key">
+                            {{ option.name }}
+                          </option>
+                        }
+                      </select>
                     </div>
                   </section>
                 }
@@ -259,6 +291,7 @@ export class GeneralSection {
   protected readonly dialog = inject(SettingsStore);
   protected readonly store = inject(PiSettingsStore);
   protected readonly prefs = inject(ViewPrefs);
+  protected readonly engines = inject(ThreadEngines);
   protected readonly language = inject(Language);
   protected readonly background = inject(BackgroundServiceStore);
   protected readonly watchdog = inject(WatchdogStore);

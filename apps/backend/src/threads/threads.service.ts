@@ -17,6 +17,7 @@ import { acpProvider } from '@pi-kit/protocol';
 import type {
   NewLocal,
   NewWorktree,
+  PatchThread,
   PatchWorkspace,
   SetThreadProtection,
   ThreadDetail,
@@ -34,7 +35,8 @@ import { EventLogRepository } from '../db/event-log.repository';
 import { MetaRepository } from '../db/meta.repository';
 import { type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
-import { readTransferOrigin } from '../pi/session-files';
+import { hydrateThread } from '../agui/thread-hydration';
+import { appendHistory, importHistory, type ImportedMessage, readTransferOrigin } from '../pi/session-files';
 import { type NewPiSession, type PiThreadInfo, PiSessionService } from '../pi/pi-session.service';
 import { WorktreeService } from '../worktree/worktree.service';
 import { ThreadProtectionService } from '../pi/thread-protection.service';
@@ -69,6 +71,8 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly deletedListeners = new Set<
     (threadId: string, kind: ThreadHarness['kind']) => void | Promise<void>
   >();
+  private readonly switching = new Set<string>();
+  private engineGate?: (id: string, work: () => Promise<void>) => Promise<void>;
   private readonly deleting = new Set<string>();
   /** Only in-flight opens: preparation is shared too, but settled session info is never cached here. */
   private readonly openingSessions = new Map<string, Promise<PiThreadInfo>>();
@@ -222,11 +226,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     } = {},
   ): Promise<ThreadDetail> {
     const harness = options.harness ?? { kind: 'pi' };
-    if (harness.kind !== 'pi') {
-      RunPolicyScope.assertLocal(this.config);
-      if (harness.kind === 'acp' && !acpProvider(harness.agentId))
-        throw new BadRequestException('Unknown local agent.');
-    }
+    if (harness.kind !== 'pi') this.requireLocalEngine(harness);
     this.requireDirectory(cwd);
     const id = options.id ?? randomUUID();
     // The caller learns the id before the thread exists (a verification run marks it as one before anything can look at it).
@@ -328,11 +328,94 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     return await this.detail((await this.threads.get(id)) as ThreadRow);
   }
 
-  async patch(
-    id: string,
-    patch: { title?: string; pinned?: boolean; archived?: boolean; worktree?: WorktreeKeep },
-  ): Promise<ThreadDetail> {
+  private requireLocalEngine(harness: ThreadHarness): void {
+    RunPolicyScope.assertLocal(this.config);
+    if (harness.kind === 'acp' && !acpProvider(harness.agentId)) throw new BadRequestException('Unknown local agent.');
+  }
+
+  useEngineGate(gate: NonNullable<ThreadsService['engineGate']>): void {
+    this.engineGate = gate;
+  }
+
+  /** Only the conversation is portable. Keep provider metadata, tool calls, attachments and reasoning local. */
+  async engineHistory(id: string): Promise<ImportedMessage[]> {
+    const events = await this.events.read(id);
+    const { messages } = hydrateThread(events.map(({ event }) => event));
+    const history: ImportedMessage[] = [];
+    for (const message of messages) {
+      if (message.role !== 'assistant' && message.role !== 'user') continue;
+      if (message.subagentRunId) continue;
+      const text =
+        typeof message.content === 'string'
+          ? message.content
+          : message.content?.map((part) => (part.type === 'text' ? part.text : '')).join('\n');
+      if (text?.trim()) history.push({ role: message.role, text, timestamp: Date.now() });
+    }
+    return history;
+  }
+
+  private async changeEngine(row: ThreadRow, harness: ThreadHarness): Promise<ThreadDetail> {
+    this.requireLocalEngine(harness);
+    const { id } = row;
+    if (row.origin !== 'app' || !this.engineGate || this.deleting.has(id) || this.switching.has(id))
+      throw new ConflictException('This thread cannot change engines.');
+    if (
+      row.harness.kind === harness.kind &&
+      (harness.kind !== 'acp' || (row.harness.kind === 'acp' && row.harness.agentId === harness.agentId))
+    )
+      return this.detail(row);
+    this.switching.add(id);
+    try {
+      await this.engineGate(id, async () => {
+        if (
+          this.openingSessions.has(id) ||
+          this.sessions.isBusy(id) ||
+          (await this.status.stateOf(row)).activity !== 'idle'
+        )
+          throw new ConflictException('Finish the current run or approval before changing engines.');
+        if (await this.meta.isVerificationThread(id)) throw new ConflictException('A verification run requires Pi.');
+        if (harness.kind !== 'pi') await this.protection.assertHostCapability(id, 'Local agents');
+        this.requireDirectory(row.worktreePath ?? row.cwd);
+        const history = await this.engineHistory(id);
+        const piCount = row.sessionPath ? history.length : (row.piHistoryCount ?? 0);
+        let path: string | null = null;
+        if (harness.kind === 'pi') {
+          if (row.parkedSessionPath && existsSync(row.parkedSessionPath)) {
+            path = row.parkedSessionPath;
+            const leaf = row.leafMtime === sessionMtime(path) ? row.leafId : null;
+            if (history.length > piCount) await appendHistory(id, path, leaf, history.slice(piCount));
+          } else if (history.length) {
+            path = (
+              await importHistory(
+                row.sessionCwd,
+                row.title ?? row.preview ?? '',
+                history,
+                { kind: 'engine' },
+                undefined,
+                id,
+              )
+            ).path;
+          } else {
+            path = (await this.sessions.createSession(row.sessionCwd, id)).path;
+          }
+        }
+        if (!(await this.threads.changeEngine(row, harness, path, piCount)))
+          throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
+        this.sessions.dispose(id);
+      });
+      this.status.listChanged();
+      return this.detail(await this.require(id));
+    } finally {
+      this.switching.delete(id);
+    }
+  }
+
+  async patch(id: string, patch: PatchThread): Promise<ThreadDetail> {
     const row = await this.require(id);
+    if (patch.harness) {
+      if (Object.keys(patch).length !== 1) throw new BadRequestException('Change the engine separately.');
+      return this.changeEngine(row, patch.harness);
+    }
     // Archiving can take the thread's worktree with it; a worktree with uncommitted changes is not removed unasked (409 before anything changes).
     if (patch.archived === true && patch.worktree === 'remove' && row.worktreePath)
       await this.worktrees.remove(row, { force: false });
@@ -355,6 +438,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** Deletes the thread and its session file. A thread's worktree stays unless asked (`remove`, only when clean; `force`, whatever it holds). */
   async remove(id: string, worktree: WorktreeKeep | 'force' = 'keep'): Promise<void> {
     const row = await this.require(id);
+    if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
     if (
       (await this.events.lastRun(id))?.status === 'running' ||
       (row.harness.kind === 'acp' && (await this.status.stateOf(row)).activity === 'waiting')
@@ -370,7 +454,8 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       if (row.worktreePath && worktree !== 'keep') await this.worktrees.remove(row, { force: worktree === 'force' });
       // A run admitted just before deletion may have opened its session since.
       this.sessions.dispose(id);
-      const how = row.sessionPath ? this.sessions.trashSession(row.sessionPath) : 'local history';
+      const file = row.sessionPath ?? row.parkedSessionPath;
+      const how = file ? this.sessions.trashSession(file) : 'local history';
       await this.protection.forgetThread(id);
       await this.forget(id, row.harness.kind);
       this.status.listChanged();
@@ -601,6 +686,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
    * `curl`) becomes a thread in `cwdHint`, with that id as its pi session id.
    */
   async prepareRun(threadId: string, cwdHint: string, options: { open?: boolean } = {}): Promise<RunTarget> {
+    if (this.switching.has(threadId)) throw new ConflictException('The thread is changing engines.');
     if (this.deleting.has(threadId)) throw new ConflictException('This thread is being deleted.');
     let row = await this.threads.get(threadId);
     if (row && !row.sessionPath) throw new ConflictException('This thread does not use Pi.');

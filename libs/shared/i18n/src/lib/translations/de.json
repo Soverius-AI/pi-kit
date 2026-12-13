@@ -88,7 +88,7 @@
       "changedFiles": "Geänderte Dateien",
       "ofViewed": "{{value1}} von {{value2}} angesehen",
       "emptyTitle": "Kein Chat geöffnet",
-      "emptyHint": "Neue Chats verwenden standardmäßig pi-kit.",
+      "emptyHint": "Neue Chats verwenden standardmäßig {{name}}.",
       "emptyHintRecent": "Starte einen neuen Chat oder mach dort weiter, wo du aufgehört hast.",
       "emptyNew": "Neuer Chat",
       "emptyShow": "Chats anzeigen",
@@ -1360,7 +1360,7 @@
       "noSetupScriptRuns": "Kein Setup-Skript wird ausgeführt"
     },
     "newThreadPage": {
-      "freehand": "Wähle unten ein Modell aus, bevor du deine erste Nachricht sendest. Freehand verwendet dieses Modell für den gesamten Chat.",
+      "freehand": "Wähle unten ein Modell aus, bevor du deine erste Nachricht sendest. Freehand verwendet dieses Modell für die aktuelle Sitzung.",
       "newThread": "Neuer Chat",
       "whatAreWeDoingIn": "Was machen wir in {{value1}}?",
       "thisProject": "dieses Projekt",
@@ -1489,13 +1489,14 @@
       "hiddenProjects": "Ausgeblendete Projekte",
       "show": "Anzeigen",
       "attendantActivity": "Aktivität des Teilnehmers…",
-      "engine": "Engine",
+      "engineBusy": "Warte, bis der aktuelle Lauf oder die Freigabe abgeschlossen ist.",
+      "engineHistory": "Die neue Engine erhält den bisherigen Chattext, sobald du eine Nachricht sendest.",
       "deleteFreehand": "„{{value1}}“ samt lokalem Freehand-Verlauf und Sitzungsdateien endgültig löschen?",
       "chooseEngine": "Engine wählen",
       "defaultEngine": "Standard",
       "piEngine": "Integrierte Tools, Skills und Erweiterungen",
       "freehandEngine": "Bash und vom Modell verwalteter Kontext",
-      "piLocation": "pi-kit starten in…",
+      "piLocation": "{{name}} starten in…",
       "newThreadOptions": "Optionen für neuen Chat",
       "inThisFolder": "In diesem Ordner",
       "theProject": "das Projekt",
@@ -3834,6 +3835,11 @@
       "setupLog": "Setup-Log",
       "managedServerRunning": "Verwalteter Server läuft",
       "stopManagedServer": "Verwalteten Server stoppen"
+    },
+    "threadEngine": {
+      "heading": "Neue Chats",
+      "name": "Standard-Engine",
+      "description": "Wähle die Engine für neue Chats auf diesem Gerät."
     },
     "language": {
       "heading": "Sprache",

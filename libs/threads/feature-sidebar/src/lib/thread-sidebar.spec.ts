@@ -485,7 +485,10 @@ describe('ThreadSidebar', () => {
       projects.set([project(workspace('/a'), [thread('p1')], 'p1')]);
       const fixture = render();
       const button = (name: string) => el(fixture).querySelector<HTMLButtonElement>('[data-testid=' + name + ']')!;
-      expect(button('new-thread-menu').textContent).toContain('Engine');
+      const trigger = button('new-thread-menu');
+      expect(trigger.textContent?.trim()).toBe('');
+      expect(trigger.querySelector('pk-icon[name="agents"]')).not.toBeNull();
+      expect(trigger.getAttribute('aria-label')).toBe('Choose an engine');
       expect(button('new-pi').textContent).toMatch(/pi-kit\s*Default/);
       button('new-freehand').click();
       await flush(fixture);

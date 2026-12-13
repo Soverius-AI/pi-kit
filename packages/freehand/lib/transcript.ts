@@ -182,7 +182,13 @@ async function replace(path: string, value: string, limit = maxSize) {
 const active = new Set<string>();
 
 export async function withTranscript<T>(
-  options: { cwd: string; sessionDir: string; model: { provider: string; id: string }; requireExisting?: boolean },
+  options: {
+    cwd: string;
+    sessionDir: string;
+    model: { provider: string; id: string };
+    requireExisting?: boolean;
+    initialMessages?: readonly Item[];
+  },
   run: (transcript: Transcript) => Promise<T>,
 ): Promise<T> {
   if (!isAbsolute(options.cwd) || !isAbsolute(options.sessionDir))
@@ -216,7 +222,7 @@ export async function withTranscript<T>(
             cwd,
             provider,
             model,
-            items: [],
+            items: options.initialMessages ? items.parse(options.initialMessages) : [],
             previousHash: '',
             currentHash: '',
             interrupted: false,

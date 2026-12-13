@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { BackendConfig } from '../app/config';
 import { CONFIG } from '../app/config.token';
 import { ThreadsRepository } from '../db/threads.repository';
+import { importedMessage } from '../pi/session-files';
 import { loadPi } from '../pi/load-pi';
 import { createModelRuntime } from '../pi/model-runtime';
 import { PiSessionService } from '../pi/pi-session.service';
@@ -111,8 +112,7 @@ export class FreehandSessions {
     private readonly status: ThreadStatusService,
     @Inject(CONFIG) private readonly config: BackendConfig,
   ) {
-    threads.onDeleted(async (id, kind) => {
-      if (kind !== 'freehand') return;
+    threads.onDeleted(async (id) => {
       const run = this.active.get(id);
       run?.controller.abort();
       await run?.done.catch(() => undefined);
@@ -189,7 +189,13 @@ export class FreehandSessions {
         runtime,
         bash,
         signal,
-        sessionDir: this.directory(threadId),
+        sessionDir: row.engineRevision
+          ? resolve(this.directory(threadId), String(row.engineRevision))
+          : this.directory(threadId),
+        initialMessages:
+          row.engineRevision && !row.freehandModel
+            ? (await this.threads.engineHistory(threadId)).map(importedMessage)
+            : undefined,
         requireExisting: !!row.freehandModel,
         onReady: async () => {
           signal.throwIfAborted();

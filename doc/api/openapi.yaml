@@ -829,7 +829,7 @@ paths:
         - threads
       x-remote: true
     patch:
-      description: Renames, pins or archives a thread. Archiving can also remove the thread's worktree when it is clean.
+      description: Renames, pins or archives a thread. Archiving can also remove a clean worktree. Send harness alone to switch an idle local thread and carry its conversation text to the next engine.
       operationId: Threads_patch
       parameters:
         - name: id
@@ -852,13 +852,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ThreadDetail'
         '400':
-          description: 'The request is not valid. `message` lists each problem as `path: reason`.'
+          description: The engine is unknown or combined with other changes.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '401':
           description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Engine changes require a local host and an allowed run policy.
           content:
             application/json:
               schema:
@@ -870,7 +876,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: Archiving cannot remove the worktree while it holds uncommitted changes.
+          description: A run or pending approval blocks engine changes, or an archive would remove uncommitted changes.
           content:
             application/json:
               schema:
@@ -22451,6 +22457,8 @@ components:
     PatchThread:
       type: object
       properties:
+        harness:
+          $ref: '#/components/schemas/ThreadHarness'
         title:
           type: string
           minLength: 1

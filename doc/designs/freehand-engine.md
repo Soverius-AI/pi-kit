@@ -1,9 +1,9 @@
 # Freehand as a TypeScript thread engine
 
-Updated 2026-12-13. **pi-kit is the default.** Choose **Engine → Freehand** beside **New thread**
-on the welcome screen or beside **+** in the sidebar. Choose a model before the first send.
-The choice applies only to that thread. **+**, **New thread** and the keyboard shortcut always
-start a pi-kit thread.
+Updated 2026-12-13. **pi-kit is the initial default.** Choose **Settings → General → Preferences → Default engine**
+to change what **+**, **New thread** and the keyboard shortcut use on this device. The icon beside **+**
+or **New thread** overrides the default once. If a preferred ACP adapter is hidden or unavailable,
+new threads fall back to pi-kit. Select a model before the first Freehand send.
 
 ## Decision
 
@@ -60,7 +60,17 @@ can call the model directly using the exact template. Leave the existing ACP age
 The [engine menu](../../libs/threads/feature-sidebar/src/lib/thread-engine-menu.ts) is available
 on the local host. The [composer](../../libs/chat/feature-composer/src/lib/composer-toolbar.ts)
 lists available physical models from the configured providers. Choose a local folder or worktree
-before sending the first message. Start another thread to change the engine, model or working folder.
+before sending the first message. The engine beside the title switches an idle local app thread in place.
+A switch keeps the thread ID, project, branch and draft. Active runs and approvals must finish first.
+Freehand binds a model on its first send in each new session.
+
+[Migration 0026](../../apps/backend/src/db/migrations/0026_thread_engine_changes.sql) keeps the Pi
+session path and its position in the conversation while a different engine is active. The server
+uses the stored transcript to transfer user and assistant text. Tool results, attachments,
+reasoning and engine-specific state stay out of the handoff. Pi resumes its existing tree and
+imports only later turns. Freehand seeds a fresh checkpoint with role-tagged messages. ACP
+receives a JSON transcript as context with the next prompt. The stored user prompt remains
+unchanged. No model request is made just by switching.
 
 [Migration 0025](../../apps/backend/src/db/migrations/0025_freehand_threads.sql) preserves Pi and
 ACP threads and keeps their identifiers separate from Freehand sessions. The backend derives the

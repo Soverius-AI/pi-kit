@@ -186,6 +186,15 @@ export const settingsCatalog = (translate: Translate): readonly SettingEntry[] =
   },
   // ---- General
   {
+    id: 'default-engine',
+    section: 'general',
+    group: translate('settings.threadEngine.heading'),
+    name: translate('settings.threadEngine.name'),
+    description: translate('settings.threadEngine.description'),
+    storage: 'pi-kit',
+    keywords: 'pi-kit freehand acp codex claude antigravity',
+  },
+  {
     id: 'watchdog',
     section: 'general',
     group: translate('settings.watchdog.heading'),

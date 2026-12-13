@@ -1,3 +1,4 @@
+import { engineKey } from '@pi-kit/data-access';
 import { DestroyRef, inject } from '@angular/core';
 import { Language } from '@pi-kit/i18n';
 import { WorkbenchSelectionSchema } from '@pi-kit/api';
@@ -140,15 +141,21 @@ export function withChatSession<_>() {
           internal.retryTimer = setTimeout(() => store.reconnect(), delay);
         };
 
+        const selectedEngine = computed(() => engineKey(threads.selected()?.harness));
+        let lastEngine: string | undefined;
         // Connect the agent to the selected thread: empty it, then replay the stored log.
         effect((onCleanup) => {
           const threadId = threads.selectedId();
+          const engine = selectedEngine();
           const agent = store._agentStore().agent;
           store.reconnects();
           // The backend restarted (or was unreachable and is back): the replay stream that was open is gone, open it again.
           health.epoch();
           untracked(() => {
-            if (internal.selectionThreadId !== threadId) {
+            const changedEngine = lastEngine !== undefined && lastEngine !== engine;
+            lastEngine = engine;
+            if (changedEngine && threadId && internal.selectionThreadId === threadId) replay.forget(threadId);
+            if (internal.selectionThreadId !== threadId || changedEngine) {
               internal.selectionThreadId = threadId;
               internal.selectionEpoch++;
             }

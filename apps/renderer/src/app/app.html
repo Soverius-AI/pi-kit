@@ -54,6 +54,11 @@
         />
       } @else {
         <h1 class="pk-header-title font-medium truncate">{{ shell.title() }}</h1>
+        @if (threads.selected(); as thread) {
+          @if (engines.local && !openRoom.room() && thread.origin === 'app' && !thread.learning) {
+            <pk-thread-engine-menu class="shrink-0" [thread]="thread" />
+          }
+        }
       }
       <div class="pk-header-actions ml-auto flex items-center gap-2">
         @if (changes()) {
@@ -96,14 +101,17 @@
           <pk-empty-state
             class="m-auto"
             [heading]="'shell.app.emptyTitle' | transloco"
-            [text]="(recent().length ? 'shell.app.emptyHintRecent' : 'shell.app.emptyHint') | transloco"
+            [text]="
+              (recent().length ? 'shell.app.emptyHintRecent' : 'shell.app.emptyHint')
+                | transloco: { name: engines.defaultEngine().name }
+            "
           >
-            @let engines = localEngines && !!threads.workspace();
+            @let showEngines = engines.local && !!threads.workspace();
             <div actions class="flex items-center justify-center">
               <button
                 type="button"
                 class="btn btn-primary btn-sm min-h-11 flex-1 text-[15px]"
-                [class.rounded-r-none]="engines"
+                [class.rounded-r-none]="showEngines"
                 (click)="registry.newThread()"
               >
                 <pk-icon name="plus" />
@@ -112,7 +120,7 @@
                   <kbd class="pk-keycap pk-hide-sm">{{ newThreadCombo() }}</kbd>
                 }
               </button>
-              @if (engines) {
+              @if (showEngines) {
                 <pk-thread-engine-menu (opened)="open($event, drawer)" />
               }
             </div>

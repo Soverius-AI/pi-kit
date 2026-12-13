@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { ThreadsService } from '../threads/threads.service';
+import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { type AbstractAgent, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/client';
 import {
   AgentRunner,
@@ -122,9 +123,19 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     @Optional() private readonly snapshots?: RunSnapshotsService,
     @Optional() private readonly acp?: AcpSessions,
     @Optional() private readonly freehand?: FreehandSessions,
+    @Optional() service?: ThreadsService,
   ) {
     super();
     this.compactor = new LogCompactor(log);
+    service?.useEngineGate((id, work) =>
+      this.withThreadGate(id, async () => {
+        if (this.hasLivePrompt(id))
+          throw new ConflictException('Finish the current run or approval before changing engines.');
+        await this.reconcileCurrent(id);
+        await work();
+        this.acp?.release(id);
+      }),
+    );
   }
 
   /**

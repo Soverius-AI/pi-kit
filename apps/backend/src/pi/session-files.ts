@@ -71,6 +71,41 @@ export async function createSession(cwd: string, id: string): Promise<NewPiSessi
   return { id: manager.getSessionId(), path: manager.getSessionFile() as string, cwd };
 }
 
+export function importedMessage({ role, text, timestamp }: ImportedMessage) {
+  if (role === 'user') return { role, content: text, timestamp } as const;
+  return {
+    role,
+    content: [{ type: 'text' as const, text }],
+    timestamp,
+    api: 'openai-completions' as const,
+    provider: 'imported',
+    model: 'history',
+    stopReason: 'stop' as const,
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  };
+}
+
+/** Keep Pi's original tree and branch. Only turns added by the other engines belong after this leaf. */
+export async function appendHistory(
+  id: string,
+  path: string,
+  leaf: string | null,
+  messages: readonly ImportedMessage[],
+): Promise<void> {
+  const pi = await loadPi();
+  const manager = pi.SessionManager.open(path, dirname(path));
+  if (manager.getSessionId() !== id) throw new Error('The previous Pi session changed.');
+  if (leaf) manager.branch(leaf);
+  for (const message of messages) manager.appendMessage(importedMessage(message));
+}
+
 /** Writes history into a fresh pi file without opening the source in pi or loading any project resources. */
 export async function importHistory(
   cwd: string,
@@ -84,29 +119,7 @@ export async function importHistory(
   const manager = pi.SessionManager.create(cwd, sessionDir, id ? { id } : undefined);
   try {
     manager.appendCustomEntry('pi-kit.import', origin);
-    for (const message of messages) {
-      if (message.role === 'user') {
-        manager.appendMessage({ role: 'user', content: message.text, timestamp: message.timestamp });
-      } else {
-        manager.appendMessage({
-          role: 'assistant',
-          content: [{ type: 'text', text: message.text }],
-          timestamp: message.timestamp,
-          api: 'openai-completions',
-          provider: 'imported',
-          model: 'history',
-          stopReason: 'stop',
-          usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-          },
-        });
-      }
-    }
+    for (const message of messages) manager.appendMessage(importedMessage(message));
     const settings = pi.SettingsManager.create(cwd, pi.getAgentDir(), { projectTrusted: false });
     const provider = settings.getDefaultProvider();
     const model = settings.getDefaultModel();

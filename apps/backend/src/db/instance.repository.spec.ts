@@ -58,7 +58,14 @@ describe('instance identity and additive migration', () => {
     const row = await before.prepare('SELECT * FROM threads').get();
     await before.close();
     const { db } = await open(item);
-    expect(await db.db.prepare('SELECT * FROM threads').get()).toEqual({ ...row, freehand: 0, freehand_model: null });
+    expect(await db.db.prepare('SELECT * FROM threads').get()).toEqual({
+      ...row,
+      freehand: 0,
+      freehand_model: null,
+      parked_session_path: null,
+      pi_history_count: 0,
+      engine_revision: 0,
+    });
     await expect(db.db.exec("UPDATE threads SET freehand = 1 WHERE id='old'")).rejects.toThrow(/CHECK/);
     await expect(db.db.exec("UPDATE threads SET freehand_model = 'a/b' WHERE id='old'")).rejects.toThrow(/CHECK/);
     await db.db.exec("INSERT INTO threads(id, cwd, freehand, created_at, updated_at) VALUES ('new','/project',1,1,2)");
@@ -105,6 +112,9 @@ describe('instance identity and additive migration', () => {
       acp_session_id: null,
       freehand: 0,
       freehand_model: null,
+      parked_session_path: null,
+      pi_history_count: 0,
+      engine_revision: 0,
     });
     const indexes = await db.db.prepare('PRAGMA index_list(threads)').all();
     expect(indexes).toEqual(

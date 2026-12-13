@@ -218,6 +218,8 @@ export type CreateThread = z.infer<typeof CreateThreadSchema>;
 
 export const PatchThreadSchema = z
   .object({
+    /** Switch an idle local thread in place. Send this field by itself. */
+    harness: ThreadHarnessSchema,
     title: z.string().trim().min(1).max(200),
     pinned: z.boolean(),
     archived: z.boolean(),

@@ -233,7 +233,7 @@
         <pk-thread-engine-menu [compact]="true" (opened)="opened.emit($event)">
           @if (localEngines) {
             <li class="menu-title mt-1 border-t border-base-300 pt-2 text-xs">
-              {{ 'threads.threadSidebar.piLocation' | transloco }}
+              {{ 'threads.threadSidebar.piLocation' | transloco: { name: engines.defaultEngine().name } }}
             </li>
           }
           <li>
@@ -273,29 +273,6 @@
               >
             </button>
           </li>
-          @if (acp.local) {
-            <li class="menu-title mt-1 border-t border-base-300 pt-2 text-xs">
-              {{ 'threads.threadSidebar.localAgent' | transloco }}
-            </li>
-            @for (provider of acp.choices(); track provider.id) {
-              <li>
-                <button
-                  type="button"
-                  [attr.data-testid]="'new-' + provider.id"
-                  [disabled]="!store.workspace()"
-                  (click)="menuAgent($event, provider.id)"
-                >
-                  <span class="flex-1 text-left">{{ provider.name }}</span>
-                  <span class="text-xs text-muted">{{ 'threads.threadSidebar.localAgent' | transloco }}</span>
-                </button>
-              </li>
-            }
-            <li>
-              <button type="button" data-testid="manage-acp" (click)="manageAgents($event)">
-                <pk-icon name="settings" size="14" />{{ 'threads.threadSidebar.manageAcp' | transloco }}
-              </button>
-            </li>
-          }
         </pk-thread-engine-menu>
       </div>
     } @else {
