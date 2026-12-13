@@ -8,7 +8,6 @@ import { PiSessionService } from '../pi/pi-session.service';
 import { ThreadStatusService } from '../threads/thread-status.service';
 import { createEngineRegistry, EngineRegistry } from './engines/engine-registry';
 import { AcpProvidersController } from './engines/acp/acp-providers.controller';
-import { FreehandSessions } from './engines/freehand/freehand-agent';
 import { AcpSessions } from './engines/acp/acp-agent';
 import { AguiController } from './agui.controller';
 import { AguiService } from './agui.service';
@@ -27,10 +26,9 @@ import { GenUiSandboxController } from './genui-sandbox.controller';
     AguiService,
     PiAgentRunner,
     AcpSessions,
-    FreehandSessions,
     {
       provide: EngineRegistry,
-      inject: [ThreadStatusService, PiSessionService, FreehandSessions, AcpSessions],
+      inject: [ThreadStatusService, PiSessionService, AcpSessions],
       useFactory: createEngineRegistry,
     },
   ],

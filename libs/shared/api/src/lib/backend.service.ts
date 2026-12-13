@@ -46,7 +46,7 @@ export function isDeviceConnection(): boolean {
 }
 
 /**
- * Local engines (Freehand, ACP agents) run only for the desktop app or a dev browser on this machine. Paired devices,
+ * Local ACP agents run only for the desktop app or a dev browser on this machine. Paired devices,
  * the owner's `pi-kit open` browser and Cloud workbenches reach the backend through a relay that refuses them, and peer
  * workbenches execute on another computer.
  */

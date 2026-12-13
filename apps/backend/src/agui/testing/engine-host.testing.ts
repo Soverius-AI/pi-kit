@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BaseEvent, RunAgentInput } from '@ag-ui/core';
@@ -16,13 +16,11 @@ import { ThreadStatusService } from '../../threads/thread-status.service';
 import { ThreadsService } from '../../threads/threads.service';
 import { AcpSessions } from '../engines/acp/acp-agent';
 import { createEngineRegistry } from '../engines/engine-registry';
-import { FreehandSessions } from '../engines/freehand/freehand-agent';
 import { PiAgentRunner } from '../pi-agent-runner';
 import { hydrateThread } from '../thread-hydration';
 
 export const piHarness = { kind: 'pi' } as const;
 export const acpHarness = { kind: 'acp', agentId: 'antigravity' } as const;
-export const extendedHarness = { kind: 'freehand', extended: true } as const;
 
 export const messages = (events: BaseEvent[]) => hydrateThread(events).messages;
 
@@ -36,7 +34,7 @@ export function barrier() {
 }
 
 /**
- * The engine host of one test: a real database, thread service and runner over the ACP and Freehand engines, with
+ * The engine host of one test: a real database, thread service and runner over the Pi and ACP engines, with
  * stand-ins for the Pi sessions, folder trust and snapshots. A spec that runs an ACP prompt mocks `node:child_process`
  * with `spawnFixtureAgent`, so the agent the host starts is the fixture.
  */
@@ -124,11 +122,7 @@ export class EngineHost {
     const pi = this.pi as never;
     const trust = this.trust as never;
     this.acp = new AcpSessions(this.rows, this.threads, pi, trust, this.status, this.config as never);
-    const freehand = new FreehandSessions(this.rows, this.threads, pi, trust, this.status, {
-      ...this.config,
-      dataDir: this.dir,
-    } as never);
-    const engines = createEngineRegistry(this.status, pi, freehand, this.acp);
+    const engines = createEngineRegistry(this.status, pi, this.acp);
     this.runner = new PiAgentRunner(
       this.log,
       this.rows,
@@ -179,10 +173,7 @@ export class EngineHost {
       .split('\n')
       .map((line) => JSON.parse(line));
 
-  readonly createFreehand = () =>
-    this.threads.create(this.cwd, undefined, undefined, undefined, { harness: { kind: 'freehand' } });
-
-  readonly freehandSessions = () => readdirSync(this.dir).filter((name) => name.startsWith('freehand-'));
+  readonly createAcp = () => this.threads.create(this.cwd, undefined, undefined, undefined, { harness: acpHarness });
 }
 
 /** A fresh host for the current test, shut down when the test finishes. */

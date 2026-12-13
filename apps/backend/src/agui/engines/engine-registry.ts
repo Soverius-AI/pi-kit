@@ -31,7 +31,6 @@ export interface EngineProvider {
   /** Cancel a suspended prompt even after its original response stream closed. */
   stop(threadId: string): Promise<void>;
   assertHost?(): void;
-  onWithdrawn?(listener: (threadId: string, runId: string) => void): void;
   release?(threadId: string): void;
   close?(): void | Promise<void>;
 }
@@ -83,10 +82,6 @@ export class EngineRegistry {
       if (state.running || state.dialogs.length || state.suspendedRunId) return true;
     }
     return false;
-  }
-
-  onWithdrawn(listener: (threadId: string, runId: string) => void): void {
-    for (const engine of this.providers.values()) engine.onWithdrawn?.(listener);
   }
 
   release(id: string): void {

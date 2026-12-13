@@ -1,4 +1,5 @@
 import '../app/telemetry-off';
+import * as loader from '../pi/load-pi';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,9 +11,14 @@ import { BgAgentsService } from '../bg-agents/bg-agents.service';
 import { acpHarness, barrier, type EngineHost, setupEngineHost } from '../agui/testing/engine-host.testing';
 import { importedConversation, scanDisk } from './pi-import.testing';
 
+vi.mock('node:child_process', async (original) =>
+  (await import('../agui/testing/acp-process.testing')).spawnFixtureAgent(original),
+);
+
 let host: EngineHost;
 beforeEach(async () => {
   host = await setupEngineHost();
+  vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
 });
 
 async function backgroundFixture() {

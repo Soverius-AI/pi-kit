@@ -49,7 +49,7 @@ it('marks only local engine threads, leaving Pi and pre-harness threads as they 
     FakeBackend.json([
       { ...idle, id: 'legacy' },
       { ...idle, id: 'pi', harness: { kind: 'pi' } },
-      { ...idle, id: 'freehand', harness: { kind: 'freehand' } },
+      { ...idle, id: 'freehand', harness: { kind: 'acp', agentId: 'freehand' } },
       { ...idle, id: 'acp', harness: { kind: 'acp', agentId: 'codex' } },
       { ...idle, id: 'old-acp', archived: true, harness: { kind: 'acp', agentId: 'codex' } },
     ]),
@@ -59,7 +59,7 @@ it('marks only local engine threads, leaving Pi and pre-harness threads as they 
   expect(current.threads.map(({ id, localEngine }) => [id, localEngine])).toEqual([
     ['legacy', undefined],
     ['pi', undefined],
-    ['freehand', 'freehand'],
+    ['freehand', 'acp'],
     ['acp', 'acp'],
   ]);
   expect(current.archivedThreads?.[0]?.localEngine).toBe('acp');

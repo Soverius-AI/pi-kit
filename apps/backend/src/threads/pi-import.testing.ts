@@ -4,13 +4,11 @@ import { expect, vi } from 'vitest';
 import { createSession } from '../pi/session-files';
 import { SessionIndex } from '../pi/session-index';
 import { type EngineHost, piHarness } from '../agui/testing/engine-host.testing';
-import { provider, scriptedModel } from '../agui/testing/scripted-model.testing';
 
-/** One Freehand turn with a tool card, handed over to Pi. Returns the imported session file. */
+/** One ACP turn with a tool card, handed over to Pi. Returns the imported session file. */
 export async function importedConversation(host: EngineHost) {
-  await scriptedModel(host.dir);
-  host.threadId = (await host.createFreehand()).id;
-  await host.run('check', provider);
+  host.threadId = (await host.createAcp()).id;
+  await host.run('check');
   const target = await host.threads.patch(host.threadId, { harness: piHarness });
   expect((await host.rows.engineDisplay(host.threadId)).size).toBe(1);
   if (!target.sessionPath) throw new Error('Pi did not create an imported session file.');
@@ -41,11 +39,10 @@ export async function failImportCommit(host: EngineHost, published: () => boolea
   await host.start();
 }
 
-/** A first Pi import of a Freehand turn that was published before its commit failed. Returns the published file. */
+/** A first Pi import of a ACP turn that was published before its commit failed. Returns the published file. */
 export async function failedFirstImport(host: EngineHost) {
-  await scriptedModel(host.dir);
-  host.threadId = (await host.createFreehand()).id;
-  await host.run('check', provider);
+  host.threadId = (await host.createAcp()).id;
+  await host.run('check');
   const sessions = dirname((await createSession(host.cwd, host.threadId)).path);
   mkdirSync(sessions, { recursive: true });
   const files = () => readdirSync(sessions).filter((f) => f.endsWith('.jsonl'));

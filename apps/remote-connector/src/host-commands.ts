@@ -32,7 +32,7 @@ export class HostCommands {
   static readonly policyRequired = 'This computer runs Cloud prompts only under the team policy.';
   /** Prompts, model changes and branch switches belong to Pi; even a stale client must not drive a local engine. */
   static readonly localEngine =
-    'This session runs a local engine (Freehand or an ACP agent). Continue it in the desktop app; Cloud can only read, stop or archive it and answer its approvals.';
+    'This session runs a local ACP agent. Continue it in the desktop app. In Cloud you can read, stop or archive it and answer its approvals.';
   private readonly replay = new CommandReplay();
   private readonly log = new ConnectorLog('command');
   private readonly handlers: Handlers = {

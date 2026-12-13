@@ -2,40 +2,19 @@ import { AbstractAgent } from '@ag-ui/client';
 import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { Observable } from 'rxjs';
 import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
-import { isProxiedMcpRun } from '@pi-kit/protocol';
-import type { EngineContext, EngineRun } from './engine-registry';
-import { isFollowRun, streamingBehavior } from '../run-input';
+import type { AcpSessions } from './acp-agent';
 
-interface LocalSessions {
-  assertRunAllowed(input: RunAgentInput): void;
-  run(
-    input: RunAgentInput,
-    send: (event: BaseEvent) => void,
-    beforePrompt: () => Promise<boolean>,
-    signal: AbortSignal,
-  ): Promise<void>;
-  stop(id: string): Promise<void>;
-}
-
-export function prepareLocalRun(sessions: LocalSessions, { input, beforePrompt }: EngineContext): EngineRun {
-  sessions.assertRunAllowed(input);
-  if (isFollowRun(input.forwardedProps) || streamingBehavior(input) || isProxiedMcpRun(input.forwardedProps))
-    throw new Error('This agent does not support Pi steering or MCP relays.');
-  const agent = new LocalAgent(sessions, beforePrompt);
-  return { agent, history: 'events', stop: () => agent.stop() };
-}
-
-export class LocalAgent extends AbstractAgent {
+export class AcpRun extends AbstractAgent {
   private active?: { threadId: string; controller: AbortController; stopping?: Promise<void> };
   constructor(
-    private readonly sessions: LocalSessions,
+    private readonly sessions: AcpSessions,
     private readonly ready: (id: string) => Promise<boolean>,
   ) {
     super({ agentId: 'pi', description: 'Local thread agent' });
   }
 
-  override clone(): LocalAgent {
-    return new LocalAgent(this.sessions, this.ready);
+  override clone(): AcpRun {
+    return new AcpRun(this.sessions, this.ready);
   }
 
   override async getCapabilities(): Promise<AgentCapabilities> {

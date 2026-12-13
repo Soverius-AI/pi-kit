@@ -605,13 +605,6 @@
       "close": "schließen"
     },
     "composerToolbar": {
-      "freehandHint": "Bash läuft außerhalb der Sandbox mit deinen lokalen Rechten.",
-      "freehandRefresh": "Anbietermodelle aktualisieren",
-      "freehandModel": "Anbietermodell auswählen",
-      "freehandLoading": "Modelle werden geladen…",
-      "freehandRetry": "Modelle neu laden",
-      "freehandEmpty": "Anbieter in den Einstellungen verbinden",
-      "freehandReview": "Arbeitsordner geprüft. Fortfahren.",
       "newAcpThread": "Verlauf schreibgeschützt · Neuen {{name}}-Thread starten",
       "remoteAcp": "Freigaben hier beantworten. Neue Anfragen an {{name}} auf dem Host starten.",
       "agentWaiting": "{{name}} wartet auf deine Antwort",
@@ -1361,7 +1354,6 @@
       "noSetupScriptRuns": "Kein Setup-Skript wird ausgeführt"
     },
     "newThreadPage": {
-      "freehand": "Wähle unten ein Modell aus, bevor du deine erste Nachricht sendest. Freehand verwendet dieses Modell für die aktuelle Sitzung.",
       "newThread": "Neuer Chat",
       "whatAreWeDoingIn": "Was machen wir in {{value1}}?",
       "thisProject": "dieses Projekt",
@@ -1492,12 +1484,9 @@
       "attendantActivity": "Aktivität des Teilnehmers…",
       "engineBusy": "Warte, bis der aktuelle Lauf oder die Freigabe abgeschlossen ist.",
       "engineHistory": "Die neue Engine erhält den bisherigen Chattext, sobald du eine Nachricht sendest.",
-      "deleteFreehand": "„{{value1}}“ samt lokalem Freehand-Verlauf und Sitzungsdateien endgültig löschen?",
       "chooseEngine": "Engine wählen",
       "defaultEngine": "Standard",
       "piEngine": "Integrierte Tools, Skills und Erweiterungen",
-      "freehandExtended": "Skills, MCP und aktive Pi-Erweiterungen",
-      "freehandEngine": "Bash und vom Modell verwalteter Kontext",
       "piLocation": "{{name}} starten in…",
       "newThreadOptions": "Optionen für neuen Chat",
       "inThisFolder": "In diesem Ordner",
@@ -2845,6 +2834,8 @@
       "acpSetup": "Einrichten",
       "acpShow": "{{name}} in „Neuer Thread“ anzeigen",
       "acpAgy": "Installiere die Antigravity CLI und melde dich im Terminal an.",
+      "acpFreehand": "Installiere Microsoft Freehand mit uv und Git. Freehand führt Bash lokal aus, ohne für einzelne Befehle eine Bestätigung in pi-kit anzufordern.",
+      "acpFreehandSignIn": "Melde dich bei Freehand an oder richte dort einen Anbieter ein. Klicke dann auf „Erneut prüfen“. Unter Windows wird auch Git Bash benötigt.",
       "acpVibe": "Mistral Vibe enthält vibe-acp. Führe diesen Befehl im Terminal aus, um es mit uv zu installieren.",
       "acpVibeSignIn": "Starte vibe im Projektordner und melde dich mit deinem Mistral-Konto oder API-Schlüssel an. Klicke dann auf „Erneut prüfen“.",
       "acpAdapter": "Prüfe den Drittanbieter-Adapter vor der Installation auf diesem Host. Richte die Anmeldung für {{name}} außerhalb von Pi-Kit ein.",

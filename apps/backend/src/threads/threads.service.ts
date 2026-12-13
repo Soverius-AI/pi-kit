@@ -315,7 +315,6 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (
       row.messageCount > 0 ||
       row.acpSessionId ||
-      row.freehandModel ||
       (row.sessionPath && existsSync(row.sessionPath)) ||
       row.worktreePath ||
       row.origin !== 'app'
@@ -1328,7 +1327,6 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     return {
       instanceId: this.meta.instanceId,
       harness: row.harness,
-      ...(row.freehandModel ? { freehandModel: row.freehandModel } : {}),
       ...(row.harness.kind === 'pi' ? {} : this.status.harnessState(row)),
       id: row.id,
       cwd: row.cwd,

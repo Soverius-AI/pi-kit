@@ -5,6 +5,11 @@ import { AcpProvidersStore } from './acp-providers.store';
 import { readStorage, writeStorage } from './store';
 
 const DEFAULT_ENGINE = 'pi-kit.default-engine.v1';
+function savedEngine(): string {
+  const key = readStorage(DEFAULT_ENGINE);
+  return key === 'freehand' || key === 'freehand-extended' ? 'acp:freehand' : (key ?? pi.key);
+}
+
 export { harnessKey as engineKey } from '@pi-kit/protocol';
 
 /** The local host owns adapter detection. Only user-created threads use this preference. */
@@ -13,7 +18,7 @@ export class ThreadEngines {
   /** False on paired devices, the owner's relayed browser, Cloud workbenches and peers: the saved default falls back to Pi. */
   readonly local = canRunLocalEngines();
   readonly acp = inject(AcpProvidersStore);
-  private readonly preferred = signal(readStorage(DEFAULT_ENGINE) ?? pi.key);
+  private readonly preferred = signal(savedEngine());
   readonly choices = computed(() =>
     this.local
       ? threadEnginePresets.filter(

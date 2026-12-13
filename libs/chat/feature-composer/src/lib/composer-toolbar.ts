@@ -1,15 +1,5 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  effect,
-  inject,
-  resource,
-  untracked,
-  viewChild,
-} from '@angular/core';
-import { ApiClient, settingsModels, unwrap } from '@pi-kit/api';
+import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, untracked, viewChild } from '@angular/core';
 import { CopilotChatToolsMenu } from '@copilotkit/angular';
 import { ChatStore, ComposerExtensions } from '@pi-kit/chat/data';
 import { ContextRing } from './context-ring';
@@ -52,73 +42,9 @@ import { PkIcon } from '@pi-kit/design-system';
       (change)="onFiles(fileInput)"
     />
     @if (chat.localAgentThread(); as thread) {
-      <div
-        class="pk-composer-settings"
-        [attr.data-testid]="chat.freehandThread() ? 'freehand-settings' : 'acp-settings'"
-      >
+      <div class="pk-composer-settings" data-testid="acp-settings">
         @if (chat.remoteAgent()) {
           <span class="text-xs font-medium">{{ chat.agentName() }}</span>
-        } @else if (chat.freehandThread()) {
-          <span class="inline-flex items-center gap-1 text-xs font-medium"
-            ><pk-icon name="prompt" size="14" />{{ chat.agentName() }}</span
-          >
-          @if (thread.freehandModel) {
-            <span class="text-xs truncate max-w-48" [title]="thread.freehandModel">{{ thread.freehandModel }}</span>
-          } @else if (models.error()) {
-            <button type="button" class="btn btn-ghost btn-sm" (click)="models.reload()">
-              {{ 'chat.composerToolbar.freehandRetry' | transloco }}
-            </button>
-          } @else {
-            <select
-              #model
-              class="select select-sm w-auto min-w-0 max-w-64 truncate pr-8"
-              data-testid="freehand-model"
-              [attr.aria-label]="'chat.composerToolbar.freehandModel' | transloco"
-              [disabled]="chat.running() || models.isLoading() || !models.value()?.length"
-              (change)="chat.selectHarnessOption('model', model.value)"
-            >
-              <option value="" disabled [selected]="!chat.harnessChanges()['model']">
-                {{
-                  (models.isLoading()
-                    ? 'chat.composerToolbar.freehandLoading'
-                    : models.value()?.length
-                      ? 'chat.composerToolbar.freehandModel'
-                      : 'chat.composerToolbar.freehandEmpty'
-                  ) | transloco
-                }}
-              </option>
-              @for (group of models.value(); track group.provider) {
-                <optgroup [label]="group.provider">
-                  @for (choice of group.models; track choice.key) {
-                    <option
-                      [value]="choice.key"
-                      [title]="choice.key"
-                      [selected]="choice.key === chat.harnessChanges()['model']"
-                    >
-                      {{ choice.label }}
-                    </option>
-                  }
-                </optgroup>
-              }
-            </select>
-            <button
-              type="button"
-              class="btn btn-ghost btn-xs btn-square"
-              [disabled]="chat.running() || models.isLoading()"
-              (click)="models.reload()"
-              [attr.aria-label]="'chat.composerToolbar.freehandRefresh' | transloco"
-              [title]="'chat.composerToolbar.freehandRefresh' | transloco"
-            >
-              <pk-icon name="refresh" size="14" />
-            </button>
-          }
-          @if (
-            chat.runError()?.message?.includes('Interrupted Freehand command') && !chat.harnessChanges()['reviewed']
-          ) {
-            <button class="btn btn-sm" type="button" (click)="chat.selectHarnessOption('reviewed', 'yes')">
-              {{ 'chat.composerToolbar.freehandReview' | transloco }}
-            </button>
-          }
         } @else if (thread.historyOnly) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="chat.restartAcp()">
             {{ 'chat.composerToolbar.newAcpThread' | transloco: { name: chat.agentName() } }}
@@ -250,23 +176,6 @@ import { PkIcon } from '@pi-kit/design-system';
 })
 export class ComposerToolbar {
   protected readonly chat = inject(ChatStore);
-  private readonly api = inject(ApiClient);
-  protected readonly models = resource({
-    params: () => {
-      const thread = this.chat.freehandThread();
-      return thread && !thread.freehandModel && !this.chat.remoteAgent() ? thread.id : undefined;
-    },
-    loader: async ({ abortSignal }) => {
-      const groups = new Map<string, { key: string; label: string }[]>();
-      for (const m of await unwrap(settingsModels({ client: this.api.client, signal: abortSignal }))) {
-        if (!m.available || m.virtual) continue;
-        const choices = groups.get(m.provider) ?? [];
-        choices.push({ key: m.provider + '/' + m.id, label: m.name + ' · ' + m.provider });
-        groups.set(m.provider, choices);
-      }
-      return [...groups].map(([provider, models]) => ({ provider, models }));
-    },
-  });
   protected readonly ext = inject(ComposerExtensions);
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 

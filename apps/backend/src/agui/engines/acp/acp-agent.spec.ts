@@ -181,12 +181,13 @@ it('drains a running ACP prompt on shutdown and releases its lock', async () => 
 });
 
 it.each([
-  ['codex', 'PI_KIT_CODEX_ACP_PATH', 'Codex'],
-  ['claude-code', 'PI_KIT_CLAUDE_AGENT_ACP_PATH', 'Claude Code'],
-  ['mistral-vibe', 'PI_KIT_VIBE_ACP_PATH', 'Mistral Vibe'],
+  ['codex', 'PI_KIT_CODEX_ACP_PATH', 'Codex', []],
+  ['claude-code', 'PI_KIT_CLAUDE_AGENT_ACP_PATH', 'Claude Code', []],
+  ['mistral-vibe', 'PI_KIT_VIBE_ACP_PATH', 'Mistral Vibe', []],
+  ['freehand', 'PI_KIT_FREEHAND_ACP_PATH', 'Freehand', ['acp']],
 ] as const)(
-  'uses the bound %s adapter without arguments, even if the request names another provider',
-  async (agentId, variable, name) => {
+  'uses the registered command for %s even if the request names another provider',
+  async (agentId, variable, name, args) => {
     vi.stubEnv(variable, process.execPath);
     vi.stubEnv('PI_KIT_AGY_PATH', './unavailable');
     const controller = new AcpProvidersController(host.config as never);
@@ -199,7 +200,7 @@ it.each([
     host.threadId = target.id;
     const events = await host.run('ask', { forwardedProps: { agentId: 'antigravity', command: 'ignored' } });
     expect(JSON.stringify(events.at(-1))).toContain(name);
-    expect(readFileSync(join(host.cwd, 'args.json'), 'utf8')).toBe('[]');
+    expect(readFileSync(join(host.cwd, 'args.json'), 'utf8')).toBe(JSON.stringify(args));
     expect((await host.threads.open(host.threadId)).harness).toEqual({ kind: 'acp', agentId });
     await host.runner.stop({ threadId: host.threadId } as never);
   },
@@ -230,4 +231,25 @@ it('keeps two threads with the same agent in the same folder independent', async
   expect((await host.threads.open(first.id)).state.dialog).toEqual(pending);
   expect((await host.rows.get(first.id))?.acpSessionId).not.toEqual((await host.rows.get(second.id))?.acpSessionId);
   await host.runner.stop({ threadId: first.id } as never);
+});
+
+it('releases the deletion listener when a host restarts', async () => {
+  const previous = vi.spyOn(host.acp, 'release');
+  await host.runner.onModuleDestroy();
+  await host.start();
+  const current = vi.spyOn(host.acp, 'release');
+  const draft = await host.createAcp();
+  await host.threads.remove(draft.id);
+  expect(current).toHaveBeenCalledWith(draft.id);
+  expect(previous).not.toHaveBeenCalled();
+});
+
+it.each([
+  { followTurn: true },
+  { streamingBehavior: 'steer' },
+  { streamingBehavior: 'followUp' },
+  { __proxiedMCPRequest: {} },
+])('refuses Pi-only input %j before opening an ACP session', async (forwardedProps) => {
+  await expect(host.run('check', { forwardedProps })).rejects.toThrow(/steering or MCP relays/);
+  expect(await host.log.lastRun(host.threadId)).toBeUndefined();
 });

@@ -26,9 +26,6 @@ export function withChatComposerView<_>() {
       });
       // Read-only wherever the backend refuses local engines: devices, the owner's relayed browser, Cloud and peers.
       const remoteAgent = computed(() => !!localAgentThread() && !canRunLocalEngines());
-      const freehandThread = computed(() =>
-        localAgentThread()?.harness?.kind === 'freehand' ? localAgentThread() : undefined,
-      );
       const agentName = computed(() => harnessName(localAgentThread()?.harness));
       // ---- the menus: the first provider that recognises the text before the caret decides what the menu shows
       const active = computed<{ provider: CompletionProvider; token: CompletionToken; key: string } | undefined>(() => {
@@ -49,7 +46,6 @@ export function withChatComposerView<_>() {
       const hasThread = computed(() => !!store.threadId());
       return {
         localAgentThread,
-        freehandThread,
         remoteAgent,
         agentName,
         /** Advisory text for the main thread only. Attachments, drafts and pending work take precedence. */
@@ -130,7 +126,6 @@ export function withChatComposerView<_>() {
           () =>
             hasThread() &&
             !remoteAgent() &&
-            (!freehandThread() || !!freehandThread()?.freehandModel || !!store.harnessChanges()['model']) &&
             (!localAgentThread() ||
               (!localAgentThread()?.historyOnly &&
                 !store.running() &&
@@ -143,7 +138,6 @@ export function withChatComposerView<_>() {
         hint: computed(() => {
           if (remoteAgent() && !store.waitingForAnswer())
             return translate('chat.composerToolbar.remoteAcp', { name: agentName() });
-          if (freehandThread()) return translate('chat.composerToolbar.freehandHint');
           if (localAgentThread())
             return translate(
               store.waitingForAnswer() ? 'chat.composerToolbar.agentWaiting' : 'chat.composerToolbar.localAgent',

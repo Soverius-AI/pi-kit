@@ -8,7 +8,7 @@ export function withWorkspaceState() {
     withProps(() => ({ _scopes: new WorkspaceScopes(), _attempts: new CommandAttempts() })),
     withComputed(({ overview, thread }) => ({
       /**
-       * The local engine (Freehand or ACP) the open thread runs on its computer, read live from the overview so a
+       * The local ACP agent the open thread runs on its computer, read live from the overview so a
        * thread that changes engine while open follows. Undefined for Pi threads and hosts that do not report engines.
        */
       localEngine: computed(() => {

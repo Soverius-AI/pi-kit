@@ -9,6 +9,7 @@ export const PROVIDER_MARKS = [
   'groq',
   'kimi',
   'llama-cpp',
+  'microsoft',
   'minimax',
   'mistral',
   'ollama',

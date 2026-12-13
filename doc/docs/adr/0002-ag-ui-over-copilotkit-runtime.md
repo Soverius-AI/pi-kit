@@ -45,7 +45,7 @@ of installed tools.
 
 - `EngineRegistry` in `apps/backend/src/agui/engines/engine-registry.ts` resolves a thread kind to
   one host-scoped `EngineProvider`. The Nest factory in `agui.module.ts` registers
-  `PiKitEngine`, `FreehandSessions` (both modes) and `AcpSessions` (all local ACP agents).
+  `PiKitEngine` and `AcpSessions` (all local ACP agents).
   The provider binds each run to an agent, a history source and a stop handler. The runner
   owns middleware, snapshots, the thread lock, event logging and replay. Status, suspended
   approvals, engine changes and shutdown use the same provider instances.
@@ -54,8 +54,8 @@ of installed tools.
   The renderer reads the same definitions for names, logos and setup instructions.
   Requests carry a provider ID. Only trusted application code defines launch commands.
 
-Keep each adapter and its tests together under `agui/engines/`, such as `acp/` and
-`freehand/`. Shared run input parsing lives in `agui/run-input.ts`. Adapters may use
+Keep each adapter and its tests together under `agui/engines/`, as in `acp/`.
+Shared run input parsing lives in `agui/run-input.ts`. Adapters may use
 the shared engine helpers without importing the runner or another adapter. The
 `agui.module.ts` factory binds a state reader to `ThreadStatusService` so threads can
 report activity and pending dialogs without depending on the engine registry.
@@ -90,6 +90,17 @@ Install the adapter and configure its account on the host.
 | [Codex](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | `PI_KIT_CODEX_ACP_PATH` |
 | [Claude Code](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | `PI_KIT_CLAUDE_AGENT_ACP_PATH` |
 | [Mistral Vibe](https://github.com/mistralai/mistral-vibe/blob/main/docs/acp-setup.md) | `vibe-acp` | `PI_KIT_VIBE_ACP_PATH` |
+| [Microsoft Freehand](https://github.com/microsoft/FreeHand/blob/main/docs/acp.md) | `freehand acp` | `PI_KIT_FREEHAND_ACP_PATH` |
+
+Install Microsoft Freehand with `uv tool install --python 3.12 git+https://github.com/microsoft/FreeHand`.
+Windows also requires Git Bash. Run `freehand login` or configure a provider in Freehand.
+Click **Check again** in **Local ACP agents**. If needed, set `PI_KIT_FREEHAND_ACP_PATH`
+to the absolute path of `freehand` (`freehand.exe` on Windows) and restart pi-kit.
+
+Freehand manages its own model, tools and sessions. It can run Bash commands in the
+trusted folder without requesting individual approvals from pi-kit. Existing Freehand and
+Freehand Extended threads keep their transcript. The first new message passes conversation
+history to a fresh ACP session. Private checkpoints from the old engine stay on disk.
 
 [Install Mistral Vibe](https://github.com/mistralai/mistral-vibe#get-started) with
 `uv tool install --python 3.14 mistral-vibe` on macOS, Linux or Windows. Run `vibe`

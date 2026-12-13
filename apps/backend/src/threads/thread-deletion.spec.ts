@@ -1,5 +1,5 @@
 import '../app/telemetry-off';
-import { chmodSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MetaRepository } from '../db/meta.repository';
@@ -7,12 +7,16 @@ import { readSession } from '../pi/session-files';
 import { removalFiles } from './session-removal';
 import * as loader from '../pi/load-pi';
 import { acpHarness, type EngineHost, piHarness, setupEngineHost } from '../agui/testing/engine-host.testing';
-import { provider, scriptedModel } from '../agui/testing/scripted-model.testing';
 import { importedConversation, scanDisk } from './pi-import.testing';
+
+vi.mock('node:child_process', async (original) =>
+  (await import('../agui/testing/acp-process.testing')).spawnFixtureAgent(original),
+);
 
 let host: EngineHost;
 beforeEach(async () => {
   host = await setupEngineHost();
+  vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
 });
 
 it.each(['active', 'parked'])(
@@ -63,10 +67,9 @@ it('retains the original row, pin and tool cards when a missing file returns whi
   expect((await host.rows.engineDisplay(host.threadId)).size).toBe(1);
 }, 20000);
 
-it('recovers Freehand memory cleanup after interruption immediately after the parent commit', async () => {
-  await scriptedModel(host.dir);
-  host.threadId = (await host.createFreehand()).id;
-  await host.run('check', provider);
+it('recovers ACP cleanup after interruption immediately after the parent commit', async () => {
+  host.threadId = (await host.createAcp()).id;
+  await host.run('check');
   const original = host.rows.delete.bind(host.rows);
   vi.spyOn(host.rows, 'delete').mockImplementationOnce(async (id) => {
     await original(id);
@@ -74,8 +77,8 @@ it('recovers Freehand memory cleanup after interruption immediately after the pa
   });
   await expect(host.threads.remove(host.threadId)).rejects.toThrow('injected stop after commit');
   expect(await host.rows.get(host.threadId)).toBeUndefined();
-  expect(await host.rows.pendingCleanups()).toEqual([{ id: host.threadId, kind: 'freehand' }]);
-  expect(host.freehandSessions()).toHaveLength(1);
+  expect(await host.rows.pendingCleanups()).toEqual([{ id: host.threadId, kind: 'acp' }]);
+  const release = vi.spyOn(host.acp, 'release');
   await expect(
     host.rows.insertDraft({ id: host.threadId, cwd: host.cwd, sessionPath: join(host.dir, 'new.jsonl') }),
   ).rejects.toThrow(/cleanup/i);
@@ -86,34 +89,9 @@ it('recovers Freehand memory cleanup after interruption immediately after the pa
   } finally {
     host.threads.onModuleDestroy();
   }
-  expect(host.freehandSessions()).toEqual([]);
+  expect(release).toHaveBeenCalledWith(host.threadId);
   expect(await host.rows.pendingCleanups()).toEqual([]);
 }, 20000);
-
-it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-  'retries Freehand cleanup after permissions are restored',
-  async () => {
-    await scriptedModel(host.dir);
-    host.threadId = (await host.createFreehand()).id;
-    await host.run('check', provider);
-    const memory = join(host.dir, host.freehandSessions()[0]);
-    const mode = statSync(memory).mode;
-    chmodSync(memory, 0o500);
-    try {
-      await expect(host.threads.remove(host.threadId)).resolves.toBeUndefined();
-      expect(await host.rows.get(host.threadId)).toBeUndefined();
-      await expect(host.threads.prepareRun(host.threadId, host.cwd)).rejects.toThrow(/being deleted/i);
-      await host.threads.reconcile();
-      expect(await host.rows.pendingCleanups()).toEqual([{ id: host.threadId, kind: 'freehand' }]);
-    } finally {
-      chmodSync(memory, mode);
-    }
-    await host.threads.reconcile();
-    expect(host.freehandSessions()).toEqual([]);
-    expect(await host.rows.pendingCleanups()).toEqual([]);
-  },
-  20000,
-);
 
 it('retries the deletion claim when the session volume reconnects after startup', async () => {
   const path = await importedConversation(host);

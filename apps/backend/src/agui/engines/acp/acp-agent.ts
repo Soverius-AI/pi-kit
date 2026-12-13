@@ -1,6 +1,6 @@
 import { type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { acpProviderRegistry } from '@pi-kit/protocol';
+import { acpProviderRegistry, isProxiedMcpRun } from '@pi-kit/protocol';
 import { z } from 'zod';
 import type { BackendConfig } from '../../../app/config';
 import { CONFIG } from '../../../app/config.token';
@@ -10,10 +10,10 @@ import { RunPolicyScope } from '../../../pi/run-policy';
 import { TrustService } from '../../../pi/trust.service';
 import { ThreadStatusService } from '../../../threads/thread-status.service';
 import { ThreadsService } from '../../../threads/threads.service';
-import type { EngineContext, EngineProvider, EngineState } from '../engine-registry';
-import { prepareLocalRun } from '../local-agent';
+import type { EngineContext, EngineProvider, EngineRun, EngineState } from '../engine-registry';
+import { AcpRun } from './acp-run';
 import { AcpSession } from './acp-session';
-import { newestUserMessage, withInput } from '../../run-input';
+import { isFollowRun, newestUserMessage, streamingBehavior, withInput } from '../../run-input';
 
 const settings = z.object({ harnessOptions: z.record(z.string(), z.string()).optional() });
 
@@ -23,6 +23,7 @@ export class AcpSessions implements EngineProvider {
   readonly kind = 'acp';
   private readonly live = new Map<string, AcpSession>();
   private readonly history = new Set<string>();
+  private readonly unsubscribeDeleted: () => void;
 
   constructor(
     private readonly rows: ThreadsRepository,
@@ -32,11 +33,15 @@ export class AcpSessions implements EngineProvider {
     private readonly status: ThreadStatusService,
     @Inject(CONFIG) private readonly config: BackendConfig,
   ) {
-    threads.onDeleted((id) => this.release(id));
+    this.unsubscribeDeleted = threads.onDeleted((id) => this.release(id));
   }
 
-  prepare(context: EngineContext) {
-    return prepareLocalRun(this, context);
+  prepare({ input, beforePrompt }: EngineContext): EngineRun {
+    this.assertRunAllowed(input);
+    if (isFollowRun(input.forwardedProps) || streamingBehavior(input) || isProxiedMcpRun(input.forwardedProps))
+      throw new Error('This agent does not support Pi steering or MCP relays.');
+    const agent = new AcpRun(this, beforePrompt);
+    return { agent, history: 'events', stop: () => agent.stop() };
   }
 
   state(id: string): EngineState {
@@ -57,7 +62,7 @@ export class AcpSessions implements EngineProvider {
     RunPolicyScope.assertExternalAgentHost(this.config);
   }
 
-  assertRunAllowed(input: RunAgentInput): void {
+  private assertRunAllowed(input: RunAgentInput): void {
     if (!RunPolicyScope.relayed.getStore()) {
       RunPolicyScope.assertLocal(this.config);
       const session = this.live.get(input.threadId);
@@ -87,6 +92,7 @@ export class AcpSessions implements EngineProvider {
   }
 
   close(): void {
+    this.unsubscribeDeleted();
     for (const session of this.live.values()) session.close();
     this.live.clear();
   }

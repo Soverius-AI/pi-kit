@@ -890,7 +890,6 @@
         "computer": "This computer is read-only. Remote commands are disabled on the connector."
       },
       "localEngine": {
-        "freehand": "This session runs Freehand on the computer. You can read, stop or archive it here and answer pending approvals. Send new messages in the desktop app.",
         "acp": "This session runs an ACP agent on the computer. Here you can read, stop or archive it and answer its approvals; continue it in the desktop app."
       },
       "back": "All sessions"

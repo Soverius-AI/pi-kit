@@ -14,7 +14,6 @@
         "production",
         "^production",
         "{workspaceRoot}/scripts/backend-runtime.cjs",
-        "{workspaceRoot}/packages/freehand/NOTICE",
         "{workspaceRoot}/packages/pi-kit-learn/**/*",
         "{workspaceRoot}/packages/pi-kit-meat-proxy/**/*",
         "{workspaceRoot}/packages/pi-computer-use/{package.json,README.md,extensions/*.ts,lib/*.mjs}",
@@ -39,11 +38,6 @@
         "metafile": true,
         "generatePackageJson": false,
         "assets": [
-          {
-            "input": "packages/freehand",
-            "glob": "NOTICE",
-            "output": "packages/freehand"
-          },
           {
             "input": "apps/backend/src/assets",
             "glob": "**/*",

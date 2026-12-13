@@ -14,8 +14,8 @@ export const BackendThreadSchema = z.object({
 });
 export type BackendThread = z.infer<typeof BackendThreadSchema>;
 
-/** Freehand and ACP threads run local engines Cloud must not drive; Pi and pre-harness threads stay undefined. */
-export const localEngineOf = (harness: BackendThread['harness']): 'freehand' | 'acp' | undefined =>
+/** Cloud cannot send new prompts to local ACP agents. */
+export const localEngineOf = (harness: BackendThread['harness']): 'acp' | undefined =>
   harness && harness.kind !== 'pi' ? harness.kind : undefined;
 
 export const OverviewThreadsSchema = z.array(

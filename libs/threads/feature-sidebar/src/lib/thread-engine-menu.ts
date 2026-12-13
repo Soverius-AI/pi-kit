@@ -9,13 +9,6 @@ function presentation(harness: ThreadHarness) {
   switch (harness.kind) {
     case 'pi':
       return { icon: 'brackets', description: 'threads.threadSidebar.piEngine' } as const;
-    case 'freehand':
-      return {
-        icon: 'prompt',
-        description: harness.extended
-          ? 'threads.threadSidebar.freehandExtended'
-          : 'threads.threadSidebar.freehandEngine',
-      } as const;
     case 'acp':
       return { icon: 'agents', description: 'threads.threadSidebar.localAgent' } as const;
   }

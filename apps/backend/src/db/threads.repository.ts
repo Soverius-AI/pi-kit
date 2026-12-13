@@ -44,7 +44,6 @@ export interface ThreadRow {
   parkedSessionPath?: string;
   piHistoryCount?: number;
   engineRevision?: number;
-  freehandModel?: string;
   /** The project's folder: the main checkout for a thread that runs in a worktree, else the folder pi runs in. */
   cwd: string;
   title: string | null;
@@ -97,9 +96,6 @@ interface RawThread {
   parked_session_path: string | null;
   pi_history_count: number;
   engine_revision: number;
-  freehand: number;
-  freehand_extended: number;
-  freehand_model: string | null;
   cwd: string;
   title: string | null;
   preview: string | null;
@@ -137,12 +133,7 @@ const toRow = (r: RawThread): ThreadRow => ({
   ...(r.deletion_files ? { deletionFiles: JSON.parse(r.deletion_files) } : {}),
   id: r.id,
   sessionPath: r.session_path,
-  harness: r.freehand
-    ? { kind: 'freehand', ...(r.freehand_extended ? { extended: true as const } : {}) }
-    : r.acp_agent_id
-      ? { kind: 'acp', agentId: r.acp_agent_id }
-      : { kind: 'pi' },
-  ...(r.freehand_model ? { freehandModel: r.freehand_model } : {}),
+  harness: r.acp_agent_id ? { kind: 'acp', agentId: r.acp_agent_id } : { kind: 'pi' },
   acpSessionId: r.acp_session_id,
   ...(r.parked_session_path ? { parkedSessionPath: r.parked_session_path } : {}),
   ...(r.pi_history_count ? { piHistoryCount: r.pi_history_count } : {}),
@@ -266,15 +257,13 @@ export class ThreadsRepository {
     const now = Date.now();
     await this.db
       .prepare(
-        `INSERT INTO threads (id, session_path, acp_agent_id, freehand, freehand_extended, cwd, title, origin, parent_session_path, created_at, last_opened_at, updated_at, seen_at, worktree_path, branch, project_cwd, base_branch, base_commit, base_source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO threads (id, session_path, acp_agent_id, cwd, title, origin, parent_session_path, created_at, last_opened_at, updated_at, seen_at, worktree_path, branch, project_cwd, base_branch, base_commit, base_source)
+         VALUES (?, ?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         thread.id,
         thread.sessionPath,
         thread.harness?.kind === 'acp' ? thread.harness.agentId : null,
-        thread.harness?.kind === 'freehand' ? 1 : 0,
-        thread.harness?.kind === 'freehand' && thread.harness.extended ? 1 : 0,
         thread.cwd,
         thread.title ?? null,
         thread.parentSessionPath ?? null,
@@ -324,7 +313,7 @@ export class ThreadsRepository {
             .prepare(
               `UPDATE threads SET origin = 'app', parent_session_path = COALESCE(?, parent_session_path),
             seen_at = COALESCE(seen_at, ?), last_opened_at = COALESCE(last_opened_at, ?)
-           WHERE id = ? AND session_path = ? AND deleting IS NULL AND acp_agent_id IS NULL AND freehand = 0`,
+           WHERE id = ? AND session_path = ? AND deleting IS NULL AND acp_agent_id IS NULL`,
             )
             .run(thread.parentSessionPath ?? null, now, now, thread.id, thread.sessionPath);
           if (changes !== 1) return false;
@@ -462,7 +451,7 @@ export class ThreadsRepository {
         const result = await this.db
           .prepare(
             `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, engine_revision = engine_revision + 1,
-        session_path = ?, acp_agent_id = ?, freehand = ?, freehand_extended = ?, freehand_model = NULL, acp_session_id = NULL,
+        session_path = ?, acp_agent_id = ?, acp_session_id = NULL,
         context_pct = NULL, context_at = NULL, log_mtime = NULL, updated_at = ?
        WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ? AND deleting IS NULL
          AND NOT EXISTS (SELECT 1 FROM bg_agents WHERE thread_id = threads.id AND status IN ('active', 'blocked'))
@@ -474,8 +463,6 @@ export class ThreadsRepository {
             piCount,
             path,
             harness.kind === 'acp' ? harness.agentId : null,
-            harness.kind === 'freehand' ? 1 : 0,
-            harness.kind === 'freehand' && harness.extended ? 1 : 0,
             Date.now(),
             row.id,
             row.sessionCwd,
@@ -512,13 +499,6 @@ export class ThreadsRepository {
         .prepare('INSERT OR REPLACE INTO thread_engine_display (thread_id, entry_id, messages_json) VALUES (?, ?, ?)')
         .run(threadId, entry, JSON.stringify(messages));
     }
-  }
-
-  async bindFreehandModel(id: string, model: string): Promise<void> {
-    const { changes } = await this.db
-      .prepare('UPDATE threads SET freehand_model = ? WHERE id = ? AND freehand = 1 AND freehand_model IS NULL')
-      .run(model, id);
-    if (changes !== 1) throw new Error('The Freehand thread was removed or already has a model.');
   }
 
   async bindAcpSession(id: string, agentId: string, sessionId: string): Promise<void> {
@@ -743,7 +723,7 @@ export class ThreadsRepository {
       await this.db
         .prepare(
           `INSERT INTO thread_cleanup(thread_id, engine,deletion_files)
-        SELECT id, CASE WHEN freehand = 1 THEN 'freehand' WHEN acp_agent_id IS NOT NULL THEN 'acp' ELSE 'pi' END, deletion_files
+        SELECT id, CASE WHEN acp_agent_id IS NOT NULL THEN 'acp' ELSE 'pi' END, deletion_files
         FROM threads WHERE id = ? AND deleting IS NOT NULL`,
         )
         .run(id);

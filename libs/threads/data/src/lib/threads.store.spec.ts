@@ -1,7 +1,9 @@
+import { onTestFinished } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import {
   appSettingsSetSetting,
   appSettingsSettings,
+  acpProvidersList,
   provideMockApi,
   threadsClone,
   threadsCreate,
@@ -154,6 +156,7 @@ describe('ThreadsStore', () => {
         { provide: TrustStore, useValue: trust },
         ...provideMockApi(
           [
+            [acpProvidersList, vi.fn(async () => [{ id: 'freehand', installed: true }]), () => []],
             [workspacesWorkspaces, api.workspaces, (o) => [o.signal]],
             [threadsList, api.list, (o) => [o.query?.['workspace'], o.query?.['archived'] === '1', o.signal]],
             [
@@ -386,23 +389,28 @@ describe('ThreadsStore', () => {
   });
 
   it('applies the default to creation, lets a one-off choice override it and switches a selected thread in place', async () => {
+    vi.stubGlobal('piKit', {});
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
     const store = make();
     await store.init();
     const engines = TestBed.inject(ThreadEngines);
     try {
-      engines.setDefault('freehand');
+      await engines.acp.refresh();
+      engines.setDefault('acp:freehand');
       await store.create();
-      expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, { kind: 'freehand' });
+      expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, { kind: 'acp', agentId: 'freehand' });
       await store.create(undefined, undefined, undefined, { kind: 'pi' });
       expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, undefined);
       store.select('t1');
       await vi.advanceTimersByTimeAsync(0);
-      api.patch.mockResolvedValueOnce(thread('t1', '/a', { harness: { kind: 'freehand' } }) as never);
-      await store.changeEngine('t1', { kind: 'freehand' });
-      expect(api.patch).toHaveBeenCalledWith('t1', { harness: { kind: 'freehand' } });
+      api.patch.mockResolvedValueOnce(thread('t1', '/a', { harness: { kind: 'acp', agentId: 'freehand' } }) as never);
+      await store.changeEngine('t1', { kind: 'acp', agentId: 'freehand' });
+      expect(api.patch).toHaveBeenCalledWith('t1', { harness: { kind: 'acp', agentId: 'freehand' } });
       expect(store.selected()?.id).toBe('t1');
-      expect(store.selected()?.harness).toEqual({ kind: 'freehand' });
-      expect(engines.defaultEngine().key).toBe('freehand');
+      expect(store.selected()?.harness).toEqual({ kind: 'acp', agentId: 'freehand' });
+      expect(engines.defaultEngine().key).toBe('acp:freehand');
     } finally {
       engines.setDefault('pi');
     }

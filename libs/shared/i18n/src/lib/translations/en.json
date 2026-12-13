@@ -605,13 +605,6 @@
       "close": "close"
     },
     "composerToolbar": {
-      "freehandHint": "Bash runs outside the sandbox with your local permissions.",
-      "freehandRefresh": "Refresh provider models",
-      "freehandModel": "Choose a provider model",
-      "freehandLoading": "Loading models…",
-      "freehandRetry": "Reload models",
-      "freehandEmpty": "Connect a provider in Settings",
-      "freehandReview": "I checked the workspace. Continue.",
       "newAcpThread": "Read-only history · Start a new {{name}} thread",
       "remoteAcp": "Answer approvals here. Start new {{name}} prompts on the host.",
       "agentWaiting": "{{name}} is waiting for your answer",
@@ -1361,7 +1354,6 @@
       "noSetupScriptRuns": "No setup script runs"
     },
     "newThreadPage": {
-      "freehand": "Choose a model below before sending your first message. Freehand keeps that model for the current session.",
       "newThread": "New thread",
       "whatAreWeDoingIn": "What are we doing in {{value1}}?",
       "thisProject": "this project",
@@ -1492,12 +1484,9 @@
       "attendantActivity": "Attendant activity…",
       "engineBusy": "Wait for the current run or approval to finish.",
       "engineHistory": "The next engine receives the conversation text when you send a message.",
-      "deleteFreehand": "Permanently delete “{{value1}}” and its local Freehand history and session files?",
       "chooseEngine": "Choose an engine",
       "defaultEngine": "Default",
       "piEngine": "Built-in tools, skills and extensions",
-      "freehandExtended": "Skills, MCP and enabled Pi extensions",
-      "freehandEngine": "Bash and model-managed context",
       "piLocation": "Start {{name}} in…",
       "newThreadOptions": "New thread options",
       "inThisFolder": "In this folder",
@@ -2845,6 +2834,8 @@
       "acpSetup": "Setup",
       "acpShow": "Show {{name}} in New thread",
       "acpAgy": "Install the Antigravity CLI and sign in from your terminal.",
+      "acpFreehand": "Install Microsoft Freehand with uv and Git. Freehand runs Bash locally without asking pi-kit for individual command approvals.",
+      "acpFreehandSignIn": "Sign in or configure a provider in Freehand, then click Check again. Windows also needs Git Bash.",
       "acpVibe": "Mistral Vibe includes vibe-acp. To install it with uv, run this command in a terminal.",
       "acpVibeSignIn": "Run vibe in your project folder and sign in with your Mistral account or API key. Then click Check again.",
       "acpAdapter": "Review the third-party adapter before installing it on this host. Set up {{name}} authentication outside Pi-Kit.",

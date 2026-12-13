@@ -86,6 +86,18 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       if (message === 'die') process.exit(1);
       if (message === 'block') break;
+      if (message.split('\nNew user message\n').at(-1) === 'check') {
+        const toolCallId = randomUUID();
+        update('tool_call', { toolCallId, title: 'Run checks', kind: 'execute', status: 'in_progress' });
+        update('tool_call_update', {
+          toolCallId,
+          status: 'completed',
+          content: [{ type: 'content', content: { type: 'text', text: 'test-ok' } }],
+        });
+        text('done');
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
       if (message !== 'ask') {
         text('answer ' + message);
         reply(id, { stopReason: 'end_turn' });

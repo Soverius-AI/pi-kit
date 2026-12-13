@@ -169,8 +169,8 @@ describe('ChatStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('requires a model for a new Freehand thread and keeps the choice out of other drafts', async () => {
-    const harness = { kind: 'freehand' } as const;
+  it('lets Freehand ACP use its configured model without a pi-kit model selection', async () => {
+    const harness = { kind: 'acp', agentId: 'freehand' } as const;
     threads.open(thread('first', { harness }));
     const chat = await make();
     expect(api.models).not.toHaveBeenCalled();
@@ -179,25 +179,13 @@ describe('ChatStore', () => {
     (chat as unknown as { _copilotKit: { core: { runAgent: unknown } } })._copilotKit.core.runAgent = run;
     chat.setDraft('!read the file');
     expect(chat.shellMode()).toBe(false);
-    expect(chat.canSend()).toBe(false);
-    chat.selectHarnessOption('model', 'offline/test');
     expect(chat.canSend()).toBe(true);
     await chat.submit();
-    expect(run).toHaveBeenCalledWith(
-      expect.objectContaining({ forwardedProps: { harnessOptions: { model: 'offline/test' } } }),
-    );
-    threads.open(thread('second', { harness }));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-    chat.setDraft('hello');
-    expect(chat.canSend()).toBe(false);
-    threads.open(thread('second', { harness, freehandModel: 'offline/existing' }));
-    TestBed.tick();
-    expect(chat.canSend()).toBe(true);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ forwardedProps: { harnessOptions: {} } }));
   });
 
   it('scopes a draft and pending provider to the thread without waiting for the replay effect', async () => {
-    const freehand = thread('one', { harness: { kind: 'freehand', extended: true } });
+    const freehand = thread('one', { harness: { kind: 'acp', agentId: 'freehand' } });
     threads.open(freehand);
     const chat = await make();
     chat.setDraft('only for one', 4);
@@ -247,7 +235,7 @@ describe('ChatStore', () => {
     meta.content = 'owner';
     document.head.append(meta);
     try {
-      threads.open(thread('local', { harness: { kind: 'freehand' }, freehandModel: 'offline/existing' }));
+      threads.open(thread('local', { harness: { kind: 'acp', agentId: 'freehand' } }));
       const chat = await make();
       chat.setDraft('hello');
       expect(chat.remoteAgent()).toBe(true);

@@ -6,7 +6,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { RunPolicyScope } from '../../../pi/run-policy';
 import { permissionChoices } from './acp-session';
 import { LogCompactor } from '../../log-compactor';
-import { type EngineHost, messages, setupEngineHost } from '../../testing/engine-host.testing';
+import { AcpRun } from './acp-run';
+import { barrier, type EngineHost, messages, setupEngineHost } from '../../testing/engine-host.testing';
 
 vi.mock('node:child_process', async (original) =>
   (await import('../../testing/acp-process.testing')).spawnFixtureAgent(original),
@@ -165,3 +166,30 @@ it('refuses stale, unknown and duplicate peer replies before opening a run and a
   );
   expect(host.wire().find((item) => item.id === 900).result.outcome).toEqual({ outcome: 'cancelled' });
 });
+
+it('stops ACP while the interrupt is still being persisted', async () => {
+  const saving = barrier();
+  const release = barrier();
+  const endRun = host.log.endRun.bind(host.log);
+  vi.spyOn(host.log, 'endRun').mockImplementationOnce(async (...args) => {
+    saving.resolve();
+    await release.promise;
+    return endRun(...args);
+  });
+  const stop = vi.spyOn(AcpRun.prototype, 'stop');
+  const running = host.run('ask');
+  await saving.promise;
+  const stopping = host.runner.stop({ threadId: host.threadId } as never);
+  try {
+    await vi.waitFor(() => expect(stop).toHaveBeenCalled());
+  } finally {
+    release.resolve();
+  }
+  const [results, accepted] = await Promise.all([running, stopping]);
+  expect(isInterrupt(results.at(-1)!)).toBe(true);
+  expect(accepted).toBe(true);
+  expect((await host.threads.open(host.threadId)).waiting).toBe(false);
+  expect((await host.replay()).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, result: { aborted: true } });
+  expect(await host.runner.stop({ threadId: host.threadId } as never)).toBe(false);
+  expect((await host.run('next')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+}, 20000);

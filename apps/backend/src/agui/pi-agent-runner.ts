@@ -127,18 +127,6 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     super();
     this.compactor = new LogCompactor(log);
     this.interrupts = new InterruptCloser(log);
-    engines.onWithdrawn((id, runId) => {
-      // The extension can withdraw before or after the interrupt has reached the log.
-      const active = this.active.get(id);
-      if (active?.runId === runId) {
-        active.stopped = true;
-        return;
-      }
-      // Reconnect should see the cancellation immediately, even while the tool is unwinding.
-      void this.trackMaintenance(this.withThreadGate(id, () => this.closeInterrupt(id, true, runId))).catch(
-        (error: unknown) => logger.error(String(error)),
-      );
-    });
     service?.useEngineGate((id, work) =>
       this.withThreadGate(id, async () => {
         if (this.hasLivePrompt(id))

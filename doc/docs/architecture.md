@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # Architecture
 
-pi-kit clients share a backend that runs Pi by default. Local threads can also use Freehand or an ACP agent.
+pi-kit clients share a backend that runs Pi by default. Local threads can also use an [ACP agent](adr/0002-ag-ui-over-copilotkit-runtime.md#local-acp-threads), including Microsoft Freehand.
 The service host runs the backend and outlives any window
 ([Server and CLI](server.md)); Electron main is one client and owns the window; the Angular renderer is the page every client
 shows; the NestJS backend runs pi's SDK in-process and owns session, workspace and model operations. The service host also
@@ -35,14 +35,12 @@ flowchart LR
     rest["REST /api/*: zod contract, generated SDK"]
     status["Status channel: NDJSON stream of thread state"]
     pi["Pi SDK in-process"]
-    freehand["Freehand TypeScript engine"]
     acp["ACP client"]
     adapter["pi-adapter: pi events to AG-UI events"]
     db[("SQLite: engine bindings, display history, event log, run locks")]
     secrets["Secret store: OS keychain, when turned on"]
   end
   sessions[("Pi sessions and branches (JSONL)")]
-  memory[("Freehand memory per thread and revision")]
   local["Local ACP agent process"]
   models["Model providers: APIs, subscriptions, llama-swap"]
   mcp["MCP servers, pi packages, extensions, skills"]
@@ -53,11 +51,8 @@ flowchart LR
   stores <-->|HTTP + NDJSON| rest
   stores <-->|HTTP + NDJSON| status
   runtime --> runner --> pi
-  runner <--> freehand
   runner <--> acp
   acp <--> local
-  freehand <--> memory
-  freehand <--> models
   pi --> adapter --> runner
   runner --> db
   pi <--> sessions
@@ -212,7 +207,6 @@ flowchart LR
 |---|---|---|
 | Pi messages, branches and compactions | pi's session files (`~/.pi/agent/sessions/`) | pi and the command line read the same files ([ADR-0003](adr/0003-pi-sessions-are-the-source-of-truth.md)) |
 | Engine binding, revision, parked Pi file and imported tool cards | SQLite tables `threads` and `thread_engine_display` | Each thread keeps its ID and presentation history across engine changes |
-| Freehand memory | A per-thread directory in pi-kit's data folder, with a separate directory per engine revision | Freehand resumes its own context |
 | ACP session | The selected ACP agent manages the session. SQLite records its ID | A new agent receives the conversation as text on the first prompt |
 | The AG-UI event log, run locks, thread metadata, feedback and terminal screens | SQLite in pi-kit's data folder | durable runs and replay ([ADR-0010](adr/0010-durable-threads.md)) |
 | API keys, connector tokens | the OS keychain when credential storage is on (Settings › Advanced; off on a fresh macOS profile), otherwise pi's own 0600 files | never in a project file ([ADR-0019](adr/0019-secrets-at-rest.md)) |
@@ -227,7 +221,7 @@ flowchart LR
 - **Restart** preserves an unfinished first import in `pending_pi_imports`. A retry uses the same destination. If the file changed outside pi-kit, retry and deletion stop to protect the edit. For older imports without a journal, deletion checks the session header, import markers and messages against the original thread.
 - **Session storage** is tracked independently of the replay log. When a persisted file is offline, opening the model picker, starting a run, switching away from Pi or deleting the thread waits for reconnection. Only an unwritten draft can start with a new session file.
 - **Deletion** records the ID and digest of each session file before stopping children. A retry leaves edited or replaced files untouched. If Git must remove a worktree, pi-kit first moves the session to a private name on the same volume. A refusal restores the original file and selected conversation branch. Recovery never repeats a forced worktree removal.
-- **Cleanup** is recorded in `thread_cleanup` in the transaction that removes the parent. Once that transaction commits, the delete request succeeds. Startup and periodic scans retry interrupted deletion and cleanup, including Freehand memory. Restored files skipped while an ID was reserved are reconsidered when cleanup finishes.
+- **Cleanup** is recorded in `thread_cleanup` in the transaction that removes the parent. Once that transaction commits, the delete request succeeds. Startup and periodic scans retry interrupted deletion and cleanup. Restored files skipped while an ID was reserved are reconsidered when cleanup finishes.
 
 App and background-agent databases use private plaintext files with the asynchronous `@appthreat/sqlite3` runtime and Drizzle schema/types only, independently of credential storage. There is no synchronous fallback. Unsupported encrypted/unrecognized or damaged databases fail closed and offer one native confirmation: **Quit** (default/Escape) or **Delete and recreate database**. Explicit delete/recreate automatically backs up both databases, sidecars, legacy transition artifacts and sealed identity to a private timestamped directory before replacement, with no second confirmation or success dialog. Database metadata, identity and pairing reset; pi sessions, credentials, stored keys and other settings remain. The root `database-reset-pending.json` marker guards interrupted backup/reset: the next start offers **Restore original files** (default) or **Quit**, and clears the marker by itself when the backup had completed; failures never auto-reset. Compatible plaintext upgrades run normal schema migrations without a prompt; incompatible-schema database-version errors are Quit-only and ask for the matching pi-kit version. No database keys are read and no legacy driver or alias, recovery helper, key-file import, key export, encrypted migration or decryption tooling is shipped. Data-preserving encrypted conversion requires a compatible previous build and original key offline. See [ADR-0037](adr/0037-async-sqlite.md). Use OS full-disk encryption for at-rest protection.
 

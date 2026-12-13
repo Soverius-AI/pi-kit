@@ -152,7 +152,7 @@ describe('BgAgentsService with the thread lifecycle', () => {
     ]);
     expect(await rows.get('t1')).toBeDefined();
     expect(await rows.hasActiveAgents('t1')).toBe(false);
-    const switched = await threads.patch('t1', { harness: { kind: 'freehand' } }).then(
+    const switched = await threads.patch('t1', { harness: { kind: 'acp', agentId: 'codex' } }).then(
       () => null,
       (error: Error) => error.message,
     );
@@ -414,7 +414,7 @@ describe('BgAgentsService with the thread lifecycle', () => {
       expect.objectContaining({ threadId: 't1', content: 'Agent "tester" ended without a report.' }),
     ]);
     expect(await rows.hasActiveAgents('t1')).toBe(false);
-    const switched = await threads.patch('t1', { harness: { kind: 'freehand' } }).then(
+    const switched = await threads.patch('t1', { harness: { kind: 'acp', agentId: 'codex' } }).then(
       () => null,
       (error: Error) => error.message,
     );

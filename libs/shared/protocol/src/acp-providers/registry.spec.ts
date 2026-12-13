@@ -41,8 +41,21 @@ describe('ACP provider registry', () => {
         args: [],
         pathVariable: 'PI_KIT_VIBE_ACP_PATH',
       },
+      {
+        id: 'freehand',
+        name: 'Freehand',
+        executable: 'freehand',
+        args: ['acp'],
+        pathVariable: 'PI_KIT_FREEHAND_ACP_PATH',
+      },
     ]);
-    expect(acpProviderRegistry.list().map((p) => p.icon)).toEqual(['google', 'openai', 'anthropic', 'mistral']);
+    expect(acpProviderRegistry.list().map((p) => p.icon)).toEqual([
+      'google',
+      'openai',
+      'anthropic',
+      'mistral',
+      'microsoft',
+    ]);
   });
 
   it('keeps each built-in setup, including the adapter packages and the Vibe installer', () => {
@@ -51,6 +64,10 @@ describe('ACP provider registry', () => {
     expect(commands('antigravity')).toEqual([]);
     expect(commands('codex')).toEqual(['npm install -g @agentclientprotocol/codex-acp']);
     expect(commands('claude-code')).toEqual(['npm install -g @agentclientprotocol/claude-agent-acp']);
+    expect(commands('freehand')).toEqual([
+      'uv tool install --python 3.12 git+https://github.com/microsoft/FreeHand',
+      'freehand login',
+    ]);
     expect(commands('mistral-vibe')).toEqual(['uv tool install --python 3.14 mistral-vibe']);
   });
 

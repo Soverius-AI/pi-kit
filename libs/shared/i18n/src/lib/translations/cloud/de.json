@@ -890,7 +890,6 @@
         "computer": "Dieser Computer ist schreibgeschützt. Remote-Befehle sind im Connector deaktiviert."
       },
       "localEngine": {
-        "freehand": "Diese Sitzung läuft mit Freehand auf dem Computer. Hier kannst du sie lesen, stoppen, archivieren und offene Anfragen beantworten. Sende neue Nachrichten in der Desktop-App.",
         "acp": "Diese Sitzung läuft mit einem ACP-Agenten auf dem Computer. Hier kannst du sie lesen, stoppen oder archivieren und Freigaben beantworten; fortsetzen kannst du sie in der Desktop-App."
       },
       "back": "Alle Sitzungen"

@@ -192,7 +192,7 @@ export const settingsCatalog = (translate: Translate): readonly SettingEntry[] =
     name: translate('settings.threadEngine.name'),
     description: translate('settings.threadEngine.description'),
     storage: 'pi-kit',
-    keywords: 'pi-kit freehand acp codex claude antigravity',
+    keywords: 'pi-kit freehand microsoft acp codex claude antigravity mistral vibe',
   },
   {
     id: 'watchdog',

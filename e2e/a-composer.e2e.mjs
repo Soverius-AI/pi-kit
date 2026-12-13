@@ -27,6 +27,24 @@ after(async () => {
   await app?.close();
 });
 
+// The browser has no desktop adapter detection. Bind a draft through the host without launching a CLI.
+async function newAcpDraft({ h, page }) {
+  await h.newThread();
+  const id = await page.locator('.pk-thread[aria-current="true"]').getAttribute('data-thread');
+  assert.ok(id);
+  const harness = { kind: 'acp', agentId: 'freehand' };
+  const draft = await api(`/api/threads/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ harness }),
+  });
+  assert.deepEqual(draft.harness, harness);
+  await page.reload();
+  const box = page.getByLabel('Message to Freehand');
+  await box.waitFor();
+  return { id, box };
+}
+
 /** A request with the dev token and a raw body (`api` only does JSON). */
 async function raw(path, init = {}) {
   const { token } = await (await fetch(`${env.api}/api/dev/token`, { headers: { Origin: env.base } })).json();
@@ -534,14 +552,9 @@ describe('voice input: dictating into the composer with a fake microphone', () =
     assert.equal(await composerValue(page), '');
   });
 
-  it('cancels live Freehand Extended dictation when moving to another thread', async () => {
+  it('cancels live ACP dictation when moving to another thread', async () => {
     const { page, h } = mic;
-    await h.newThread();
-    const id = await page.locator('.pk-thread[aria-current="true"]').getAttribute('data-thread');
-    assert.ok(id);
-    await page.getByTestId('thread-engine').click();
-    await page.getByTestId('switch-freehand-extended').click();
-    const box = page.getByLabel('Message to Freehand Extended');
+    const { id, box } = await newAcpDraft(mic);
     await box.fill('Keep this draft');
     await page.getByRole('button', { name: 'Dictate' }).click();
     await page
@@ -650,36 +663,27 @@ describe('composer boundaries', () => {
     }
   });
 
-  it('keeps a pending provider and text with the original thread across engine and sidebar switches', async () => {
+  it('keeps draft text with the original thread across engine and sidebar switches', async () => {
     const { h, page, close } = await openApp();
     try {
+      const { id: first, box } = await newAcpDraft({ h, page });
+      await box.fill('Thread one');
       await h.newThread();
-      const currentRow = page.locator('.pk-thread[aria-current="true"]');
-      const first = await currentRow.getAttribute('data-thread');
-      assert.ok(first);
       const text = page.getByLabel('Message to pi');
-      await text.fill('Thread one');
-      await page.getByTestId('thread-engine').click();
-      await page.getByTestId('switch-freehand-extended').click();
-      const freehand = page.getByLabel('Message to Freehand Extended');
-      assert.equal(await freehand.inputValue(), 'Thread one');
-      const provider = page.getByTestId('freehand-model');
-      await provider.selectOption('llama-swap/gemma-4-26b');
-      await h.newThread();
       assert.equal(await text.inputValue(), '');
       await text.fill('Thread two');
       await page.locator(`.pk-thread[data-thread="${first}"]`).click();
-      assert.equal(await freehand.inputValue(), 'Thread one');
-      await provider.locator('option[value="llama-swap/gemma-4-26b"]').waitFor({ state: 'attached' });
-      assert.equal(await provider.inputValue(), 'llama-swap/gemma-4-26b');
-
+      assert.equal(await box.inputValue(), 'Thread one');
+      await page.getByTestId('thread-engine').click();
+      await page.getByTestId('switch-pi').click();
+      assert.equal(await text.inputValue(), 'Thread one');
       await page.setViewportSize({ width: 375, height: 740 });
       await page.locator('label[for="t-threads"][aria-label]').click();
       const settings = await h.openSettings();
       await checkTabCycle(page, settings);
       await page.keyboard.press('Escape');
       await settings.waitFor({ state: 'detached' });
-      assert.equal(await freehand.inputValue(), 'Thread one');
+      assert.equal(await text.inputValue(), 'Thread one');
     } finally {
       await close();
     }

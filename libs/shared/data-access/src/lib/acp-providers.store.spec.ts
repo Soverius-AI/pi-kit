@@ -30,7 +30,7 @@ describe('AcpProvidersStore', () => {
     await load();
     const engines = TestBed.inject(ThreadEngines);
     expect(engines.defaultEngine().key).toBe('pi');
-    expect(engines.choices().map((o) => o.key)).toEqual(['pi', 'freehand', 'freehand-extended', 'acp:codex']);
+    expect(engines.choices().map((o) => o.key)).toEqual(['pi', 'acp:codex']);
     engines.setDefault('acp:codex');
     const adapters = await load();
     const restored = TestBed.inject(ThreadEngines);
@@ -39,12 +39,21 @@ describe('AcpProvidersStore', () => {
     expect(restored.defaultEngine().key).toBe('pi');
     adapters.show('codex', true);
     expect(restored.defaultEngine().key).toBe('acp:codex');
-    restored.setDefault('freehand-extended');
-    expect(await restored.forCreation()).toEqual({ kind: 'freehand', extended: true });
-    restored.setDefault('freehand');
-    await load();
-    expect(TestBed.inject(ThreadEngines).defaultEngine().key).toBe('freehand');
   });
+
+  it.each(['freehand', 'freehand-extended', 'acp:freehand'])(
+    'uses the installed Microsoft ACP agent for the saved %s preference',
+    async (key) => {
+      vi.stubGlobal('piKit', {});
+      localStorage.setItem('pi-kit.default-engine.v1', key);
+      list.mockResolvedValueOnce([{ id: 'freehand', installed: true }]);
+      const adapters = await load();
+      const engines = TestBed.inject(ThreadEngines);
+      expect(await engines.forCreation()).toEqual({ kind: 'acp', agentId: 'freehand' });
+      adapters.show('freehand', false);
+      expect(engines.defaultEngine().key).toBe('pi');
+    },
+  );
 
   it('waits for startup detection when creating a thread with an ACP default', async () => {
     vi.stubGlobal('piKit', {});

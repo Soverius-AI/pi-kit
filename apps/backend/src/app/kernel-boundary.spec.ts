@@ -117,10 +117,10 @@ it('keeps engine adapters independent of the AG-UI host and sibling adapters (AD
     const owner = relative(agui, file).split(sep)[1];
     for (const specifier of runtimeImports(file, readFileSync(file, 'utf8'))) {
       if (!specifier.startsWith('.')) continue;
-      const [folder, adapter, child] = relative(agui, resolve(dirname(file), specifier)).split(sep);
+      const [folder, adapter] = relative(agui, resolve(dirname(file), specifier)).split(sep);
       if (folder === '..' || folder === 'run-input') continue;
-      // All adapters may use the registry and shared helpers at the root of engines/.
-      if (folder === 'engines' && (!child || adapter === owner)) continue;
+      // A sibling's directory import can also resolve to its index file.
+      if (folder === 'engines' && (adapter === 'engine-registry' || adapter === owner)) continue;
       findings.push(`${relative(src, file)} -> ${specifier}`);
     }
   }

@@ -200,10 +200,7 @@ export function withChatActions<_>() {
           ...(input.skills?.length ? { skills: input.skills } : {}),
         };
         await store._copilotKit.core.runAgent({ agent, forwardedProps });
-        if (store.localAgentThread()?.id === threadId)
-          store._setHarnessChanges(
-            store.freehandThread() && store.harnessChanges()['model'] ? { model: store.harnessChanges()['model'] } : {},
-          );
+        if (store.localAgentThread()?.id === threadId) store._setHarnessChanges({});
       }
 
       /** The send pipeline: the composer's text goes through the ordered input transforms, then `send`. */

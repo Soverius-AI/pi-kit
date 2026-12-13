@@ -1317,9 +1317,7 @@
     <div class="modal-box">
       <h3 id="delete-title" class="font-medium text-lg">{{ 'threads.threadSidebar.deleteThisThread' | transloco }}</h3>
       <p class="py-3 text-sm">
-        @if (thread.harness?.kind === 'freehand') {
-          {{ 'threads.threadSidebar.deleteFreehand' | transloco: { value1: label(thread) } }}
-        } @else if (thread.harness?.kind === 'acp') {
+        @if (thread.harness?.kind === 'acp') {
           {{
             'threads.threadSidebar.deleteLocalHistory'
               | transloco: { value1: label(thread), name: harnessName(thread.harness) }

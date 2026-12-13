@@ -6,18 +6,21 @@ import { createSession } from '../pi/session-files';
 import { SessionIndex } from '../pi/session-index';
 import * as loader from '../pi/load-pi';
 import { barrier, type EngineHost, messages, piHarness, setupEngineHost } from '../agui/testing/engine-host.testing';
-import { provider, scriptedModel } from '../agui/testing/scripted-model.testing';
 import { failedFirstImport, failImportCommit, scanDisk } from './pi-import.testing';
+
+vi.mock('node:child_process', async (original) =>
+  (await import('../agui/testing/acp-process.testing')).spawnFixtureAgent(original),
+);
 
 let host: EngineHost;
 beforeEach(async () => {
   host = await setupEngineHost();
+  vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
 });
 
 it('rebuilds tool display rows from a first Pi import published before a failed commit', async () => {
-  await scriptedModel(host.dir);
-  host.threadId = (await host.createFreehand()).id;
-  await host.run('check', provider);
+  host.threadId = (await host.createAcp()).id;
+  await host.run('check');
   const sessions = dirname((await createSession(host.cwd, host.threadId)).path);
   mkdirSync(sessions, { recursive: true });
   const files = () => readdirSync(sessions).filter((file) => file.endsWith('.jsonl'));
@@ -39,7 +42,7 @@ it('rebuilds tool display rows from a first Pi import published before a failed 
 it('does not reindex a deleted conversation after the first Pi import failed to commit', async () => {
   const path = await failedFirstImport(host);
   await host.threads.reconcile();
-  expect((await host.rows.get(host.threadId))?.harness.kind).toBe('freehand');
+  expect((await host.rows.get(host.threadId))?.harness.kind).toBe('acp');
   await host.threads.remove(host.threadId);
   expect(readdirSync(dirname(path)).filter((f) => f.endsWith('.jsonl'))).toEqual([]);
   expect(await host.rows.pendingImport(host.threadId)).toBeUndefined();
@@ -72,7 +75,7 @@ it('ignores a scan of an uncommitted import that finishes after deletion', async
 it('still owns the published prefix if a retry with new turns fails before rename', async () => {
   const path = await failedFirstImport(host);
   const before = readFileSync(path, 'utf8');
-  await host.run('one more', provider);
+  await host.run('one more');
   vi.spyOn(host.rows, 'changeEngine').mockResolvedValueOnce(false);
   await expect(host.threads.patch(host.threadId, { harness: piHarness })).rejects.toThrow(/thread changed/i);
   expect(readFileSync(path, 'utf8')).toBe(before);
@@ -88,16 +91,15 @@ it('leaves externally changed imports intact on both retry and deletion', async 
   await expect(host.threads.patch(host.threadId, { harness: piHarness })).rejects.toThrow('edited');
   await expect(host.threads.remove(host.threadId)).rejects.toThrow('edited');
   expect(readFileSync(path, 'utf8')).toBe(changed);
-  expect((await host.rows.get(host.threadId))?.harness.kind).toBe('freehand');
+  expect((await host.rows.get(host.threadId))?.harness.kind).toBe('acp');
   writeFileSync(path, before);
   await host.threads.patch(host.threadId, { harness: piHarness });
   expect(await host.rows.pendingImport(host.threadId)).toBeUndefined();
 }, 20000);
 
 it('keeps a pending import when its project folder is offline, even if the session root is readable', async () => {
-  await scriptedModel(host.dir);
-  host.threadId = (await host.createFreehand()).id;
-  await host.run('check', provider);
+  host.threadId = (await host.createAcp()).id;
+  await host.run('check');
   vi.spyOn(host.rows, 'changeEngine').mockResolvedValueOnce(false);
   const change = () => host.threads.patch(host.threadId, { harness: piHarness });
   await expect(change()).rejects.toThrow(/thread changed/i);
@@ -143,12 +145,11 @@ it('keeps an edited session even if its old import marker and messages still mat
 }, 20000);
 
 it('deletes a verified older import even when the thread has a parked, unwritten draft', async () => {
-  await scriptedModel(host.dir);
   host.threadId = (await host.threads.create(host.cwd)).id;
-  await host.threads.patch(host.threadId, { harness: { kind: 'freehand' } });
+  await host.threads.patch(host.threadId, { harness: { kind: 'acp', agentId: 'antigravity' } });
   const parked = (await host.rows.get(host.threadId))!.parkedSessionPath!;
   expect(existsSync(parked)).toBe(false);
-  await host.run('check', provider);
+  await host.run('check');
   const folder = dirname(parked);
   mkdirSync(folder, { recursive: true });
   const files = () => readdirSync(folder).filter((f) => f.endsWith('.jsonl'));

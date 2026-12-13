@@ -728,16 +728,16 @@ describe('HostCommands without --control', () => {
 });
 
 describe('HostCommands local engines', () => {
-  const harnesses = [{ kind: 'freehand' }, { kind: 'acp', agentId: 'codex' }];
+  const harness = { kind: 'acp', agentId: 'freehand' } as const;
   const commands = [
     { name: 'prompt', command: (connector: Connector): RemoteCommand => connector.prompt() },
     { name: 'setModel', command: (): RemoteCommand => Catalog.setModel() },
     { name: 'switchBranch', command: (): RemoteCommand => Tree.switchTo('b1x-end') },
   ];
 
-  it.each(harnesses.flatMap((harness) => commands.map((entry) => ({ ...entry, harness, kind: harness.kind }))))(
-    'refuses $name on a $kind thread, even from a stale client, and dispatches nothing',
-    async ({ command, harness }) => {
+  it.each(commands)(
+    'refuses $name on an ACP thread, even from a stale client, and dispatches nothing',
+    async ({ command }) => {
       const connector = await Connector.start();
       connector.thread({}, { harness });
       await expect(connector.run(command(connector))).resolves.toEqual({
@@ -751,7 +751,7 @@ describe('HostCommands local engines', () => {
   it('still stops, answers and archives a local engine thread', async () => {
     const connector = await Connector.start();
     connector
-      .thread({ activity: 'waiting', run: 'run-9', dialog: Connector.dialog }, { harness: { kind: 'freehand' } })
+      .thread({ activity: 'waiting', run: 'run-9', dialog: Connector.dialog }, { harness })
       .backend.reply(Stop.route, FakeBackend.json({}))
       .reply(Connector.runRoute, Connector.started())
       .reply(Archive.route, FakeBackend.json({}));
