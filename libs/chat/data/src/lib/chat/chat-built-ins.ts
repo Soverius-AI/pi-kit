@@ -1,5 +1,4 @@
 import type { Translate } from '@pi-kit/i18n';
-import { patchState } from '@ngrx/signals';
 import { composerComplete, sessionWorkspaceFiles, unwrap } from '@pi-kit/api';
 import { chipOfCommand, commandGroups, fileRefsOf, parseSlash, withoutSlashToken } from '@pi-kit/chat/util';
 import type { PkMenuItem } from '@pi-kit/design-system';
@@ -11,7 +10,7 @@ import type { BuiltInContext } from './chat-action-context';
 import type { createChatComposerActions } from './chat-composer-actions';
 import { type Notice, errorText } from './chat-state';
 type Composer = ReturnType<typeof createChatComposerActions>;
-interface BuiltInActions extends Pick<Composer, 'insertAt' | 'clearDraft' | 'addChip' | 'setDraft'> {
+interface BuiltInActions extends Pick<Composer, 'insertAt' | 'clearDraft' | 'addChip' | 'setDraft' | 'toggleShell'> {
   runShell: (threadId: string, command: string, exclude: boolean) => Promise<void>;
   say: (level: Notice['level'], text: string) => void;
 }
@@ -41,8 +40,7 @@ export function registerChatBuiltIns(translate: Translate, store: BuiltInContext
       mono: true,
       order: 20,
       source: 'app',
-      run: () =>
-        patchState(store, (s) => ({ draft: s.draft.startsWith('!') ? s.draft.replace(/^!+\s?/, '') : `!${s.draft}` })),
+      run: actions.toggleShell,
     });
 
     ext.addTransform({
@@ -143,7 +141,8 @@ export function registerChatBuiltIns(translate: Translate, store: BuiltInContext
                 if (command?.kind === 'action' && !command.argumentHint && !command.disabled) {
                   return {
                     run: () => {
-                      patchState(store, { draft: '', caret: 0 });
+                      // The command can open a dialog. Do not request focus back on the composer.
+                      store._updateDraft({ draft: '', caret: 0 });
                       void registry().run(command);
                     },
                   };

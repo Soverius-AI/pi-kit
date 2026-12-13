@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Component, ElementRef, inject, viewChild } from '@angular/core';
 import { PkIcon, PkTip } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
@@ -8,7 +9,7 @@ import { ComposioKeyPanel } from './composio-key-panel';
 /** Composio: apps through the browser sign-in first, the API-key way folded below. */
 @Component({
   selector: 'pk-composio-dialog',
-  imports: [ComposioConnect, ComposioKeyPanel, PkIcon, PkTip, TranslocoPipe],
+  imports: [CdkTrapFocus, ComposioConnect, ComposioKeyPanel, PkIcon, PkTip, TranslocoPipe],
   template: `
     <div class="pk-wf" data-testid="composio-dialog">
       <button
@@ -23,6 +24,8 @@ import { ComposioKeyPanel } from './composio-key-panel';
         class="win wide"
         role="dialog"
         aria-modal="true"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
         [attr.aria-label]="'settings.composio.title' | transloco"
         tabindex="-1"
         (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); store.close()"

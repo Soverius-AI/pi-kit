@@ -151,7 +151,7 @@ export class InputContainer {
       if (this.wantsNewThread() && !this.newThread() && this.newThreadLoader)
         void this.newThreadLoader().then((slots) => this.newThread.set(slots));
     });
-    // The voice store starts and stops the recorder CopilotKit mounts in transcribe mode.
+    // CopilotKit starts recording on mount. The voice store observes the recorder and finishes the turn.
     effect(() => this.voice.attachRecorder(this.input()?.audioRecorderRef()));
   }
 }

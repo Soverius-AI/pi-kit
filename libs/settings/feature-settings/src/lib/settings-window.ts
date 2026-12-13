@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { Component, ElementRef, Injector, computed, effect, inject, untracked, viewChild } from '@angular/core';
@@ -40,6 +41,7 @@ import { RoomsSection } from './rooms-section';
 @Component({
   selector: 'pk-settings-window',
   imports: [
+    CdkTrapFocus,
     AppearanceSection,
     ComputerUseSection,
     MobileDevicesSection,
@@ -78,12 +80,14 @@ import { RoomsSection } from './rooms-section';
           class="win"
           role="dialog"
           aria-modal="true"
+          cdkTrapFocus
+          [cdkTrapFocusAutoCapture]="true"
           [attr.aria-label]="'settings.settingsWindow.settings' | transloco"
           tabindex="-1"
           (keydown.escape)="escape($event)"
         >
           <div class="head">
-            <h2>{{ 'settings.settingsWindow.settings' | transloco }}</h2>
+            <h2 tabindex="-1" cdkFocusInitial>{{ 'settings.settingsWindow.settings' | transloco }}</h2>
             <input
               type="search"
               class="input input-sm flex-1"

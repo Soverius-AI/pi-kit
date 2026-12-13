@@ -72,7 +72,7 @@ export function withChatActions<_>() {
         );
       }
 
-      const { setDraft, clearDraft, insertAt, insertText, addImages, setChips, addChip, addCommandChip } =
+      const { setDraft, clearDraft, toggleShell, insertAt, insertText, addImages, setChips, addChip, addCommandChip } =
         createChatComposerActions(translate, store, say);
       // ---- the queue
 
@@ -201,12 +201,9 @@ export function withChatActions<_>() {
         };
         await store._copilotKit.core.runAgent({ agent, forwardedProps });
         if (store.localAgentThread()?.id === threadId)
-          patchState(store, {
-            harnessChanges:
-              store.freehandThread() && store.harnessChanges()['model']
-                ? { model: store.harnessChanges()['model'] }
-                : {},
-          });
+          store._setHarnessChanges(
+            store.freehandThread() && store.harnessChanges()['model'] ? { model: store.harnessChanges()['model'] } : {},
+          );
       }
 
       /** The send pipeline: the composer's text goes through the ordered input transforms, then `send`. */
@@ -428,7 +425,7 @@ export function withChatActions<_>() {
 
       // The built-in parts of the composer, registered through the same registries an extension uses.
       const registerBuiltIns = (): void =>
-        registerChatBuiltIns(translate, store, { insertAt, clearDraft, addChip, setDraft, runShell, say });
+        registerChatBuiltIns(translate, store, { insertAt, clearDraft, toggleShell, addChip, setDraft, runShell, say });
 
       function applyRegistration(value: unknown): void {
         const parsed = parsePiCustomEvent({ name: 'pi.composer', value });
@@ -521,7 +518,7 @@ export function withChatActions<_>() {
         send,
         submit,
         selectHarnessOption(id: string, value: string): void {
-          patchState(store, { harnessChanges: { ...store.harnessChanges(), [id]: value } });
+          store._setHarnessChanges({ ...store.harnessChanges(), [id]: value });
         },
         async restartAcp(): Promise<void> {
           const thread = store.localAgentThread();
@@ -600,13 +597,10 @@ export function withChatActions<_>() {
         },
         clearDraft,
         /** The caret moved in the textarea (typing, arrows, click). */
-        setCaret: (caret: number): void => patchState(store, { caret }),
+        setCaret: (caret: number): void => store._updateDraft({ caret }),
         insertAt,
         insertText,
-        toggleShell: (): void =>
-          patchState(store, (s) => ({
-            draft: s.draft.startsWith('!') ? s.draft.replace(/^!+\s?/, '') : `!${s.draft}`,
-          })),
+        toggleShell,
         setBehavior: (behavior: 'steer' | 'followUp'): void => patchState(store, { behavior }),
         setPlaceholder: (placeholderOverride: string | undefined): void => patchState(store, { placeholderOverride }),
         selectMenuItem: (id: string | undefined): void => patchState(store, { menuSelected: id }),
@@ -619,9 +613,9 @@ export function withChatActions<_>() {
         removeChip: (chip: Pick<ComposerChip, 'kind' | 'name'>): void => setChips(withoutChip(store.chips(), chip)),
         /** Pins a chip to the thread, or lets it go: a pinned chip stays on the messages that follow. */
         togglePin: (chip: Pick<ComposerChip, 'kind' | 'name'>): void => setChips(withPinToggled(store.chips(), chip)),
-        removeImage: (id: string): void => patchState(store, (s) => ({ images: s.images.filter((i) => i.id !== id) })),
+        removeImage: (id: string): void => store._updateDraft({ images: store.images().filter((i) => i.id !== id) }),
         /** Removes the `@path` a chip stands for from the draft. */
-        removeFileChip: (path: string): void => patchState(store, (s) => ({ draft: withoutFileRef(s.draft, path) })),
+        removeFileChip: (path: string): void => setDraft(withoutFileRef(store.draft(), path)),
         handleKey,
         acceptFollowUp,
         dismissFollowUp,

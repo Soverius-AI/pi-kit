@@ -196,6 +196,50 @@ describe('ChatStore', () => {
     expect(chat.canSend()).toBe(true);
   });
 
+  it('scopes a draft and pending provider to the thread without waiting for the replay effect', async () => {
+    const freehand = thread('one', { harness: { kind: 'freehand', extended: true } });
+    threads.open(freehand);
+    const chat = await make();
+    chat.setDraft('only for one', 4);
+    chat.selectHarnessOption('model', 'local/gemma');
+    threads.open(thread('two'));
+    expect(chat.draft()).toBe('');
+    expect(chat.caret()).toBe(0);
+    expect(chat.caretRequest()).toBeUndefined();
+    expect(chat.harnessChanges()).toEqual({});
+    expect(chat.canSend()).toBe(false);
+    chat.setDraft('only for two', 8);
+    threads.open(freehand);
+    expect(chat.draft()).toBe('only for one');
+    expect(chat.caret()).toBe(4);
+    expect(chat.caretRequest()).toBeUndefined();
+    expect(chat.harnessChanges()).toEqual({ model: 'local/gemma' });
+    threads.open(thread('one', { harness: { kind: 'acp', agentId: 'codex' } }));
+    expect(chat.draft()).toBe('only for one');
+    expect(chat.harnessChanges()).toEqual({});
+    threads.open(thread('two'));
+    expect(chat.draft()).toBe('only for two');
+    threads.pushStatus({ type: 'gone', id: 'one' });
+    threads.open(freehand);
+    expect(chat.draft()).toBe('');
+    expect(chat.harnessChanges()).toEqual({});
+  });
+
+  it('restores attached images only in the originating thread and forgets them on clear', async () => {
+    const chat = await make();
+    vi.useRealTimers();
+    expect(await chat.addImages([new File(['test'], 'private.png', { type: 'image/png' })])).toBe(true);
+    threads.open(thread('t2'));
+    expect(chat.images()).toEqual([]);
+    threads.open(thread('t1'));
+    expect(chat.images().map((image) => image.name)).toEqual(['private.png']);
+    chat.clearDraft();
+    threads.open(thread('t2'));
+    threads.open(thread('t1'));
+    expect(chat.images()).toEqual([]);
+    TestBed.resetTestingModule();
+  });
+
   it('keeps local engine threads read-only in the owner browser, whose relay refuses local engines', async () => {
     vi.stubGlobal('piKit', undefined);
     const meta = document.createElement('meta');

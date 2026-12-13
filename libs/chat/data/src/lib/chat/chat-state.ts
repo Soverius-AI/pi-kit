@@ -69,11 +69,6 @@ export interface ChatStoreState {
   /** Set when the model or effort was changed while a run was going: it applies to the next request. */
   changedDuringRun: { model: boolean; effort: boolean } | undefined;
   // ---- the composer
-  draft: string;
-  caret: number;
-  /** A request for the textarea to move its caret (set after the draft was replaced); `n` makes equal positions distinct. */
-  caretRequest: { pos: number; n: number } | undefined;
-  images: ImageAttachment[];
   /**
    * The skill and prompt-template chips of the composer, by thread: the ones for the next message and the pinned ones, which stay on
    * the messages after it until unpinned. The pinned ones are remembered between launches; the others live as long as the draft does.
@@ -96,10 +91,6 @@ export interface ChatStoreState {
 
 export type ChatSessionState = Omit<
   ChatStoreState,
-  | 'draft'
-  | 'caret'
-  | 'caretRequest'
-  | 'images'
   | 'chipsByThread'
   | 'behavior'
   | 'dismissedFor'
@@ -177,21 +168,9 @@ export function adaptCommand(translate: Translate, command: Command): Command {
 
 export type ChatComposerState = Pick<
   ChatStoreState,
-  | 'draft'
-  | 'caret'
-  | 'caretRequest'
-  | 'images'
-  | 'chipsByThread'
-  | 'behavior'
-  | 'dismissedFor'
-  | 'completion'
-  | 'pickerRequests'
+  'chipsByThread' | 'behavior' | 'dismissedFor' | 'completion' | 'pickerRequests'
 >;
 export const initialComposer: ChatComposerState = {
-  draft: '',
-  caret: 0,
-  caretRequest: undefined,
-  images: [],
   chipsByThread: {},
   behavior: 'steer',
   dismissedFor: undefined,

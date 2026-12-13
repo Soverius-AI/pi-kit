@@ -116,6 +116,13 @@ describe('McpSection', () => {
     });
   });
 
+  it('discards the pending wizard when Settings closes the whole section', () => {
+    const fixture = render();
+    mcp.wizard.set({});
+    fixture.destroy();
+    expect(mcp.closeWizard).toHaveBeenCalledOnce();
+  });
+
   it('is one list of every server: catalog services with their names, servers of your own with their command and file', () => {
     const f = render();
     const rows = Array.from(el(f).querySelectorAll('.pk-item'));

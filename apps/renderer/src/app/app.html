@@ -1,6 +1,11 @@
 <input #drawer type="checkbox" id="t-threads" class="pk-toggle" />
 
-<div class="pk-shell" [class.pk-has-pixel-field]="showPixelField()" [attr.data-panel]="bus.panel() ? 'open' : 'closed'">
+<div
+  class="pk-shell"
+  [inert]="bus.settings() !== null"
+  [class.pk-has-pixel-field]="showPixelField()"
+  [attr.data-panel]="bus.panel() ? 'open' : 'closed'"
+>
   @if (showPixelField()) {
     @defer (on immediate) {
       <pk-pixel-field class="pk-theme-backdrop" [suspended]="browserSuspended()" />

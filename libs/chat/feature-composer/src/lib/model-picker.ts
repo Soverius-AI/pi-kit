@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
@@ -32,6 +33,7 @@ import type { ModelInfo } from '@pi-kit/protocol';
     EffortPanel,
     ModelPanel,
     NgTemplateOutlet,
+    CdkTrapFocus,
     CdkConnectedOverlay,
     CdkOverlayOrigin,
     PkTip,
@@ -99,7 +101,7 @@ import type { ModelInfo } from '@pi-kit/protocol';
         (overlayKeydown)="$event.key === 'Escape' && onEscape($event)"
         (detach)="close(false)"
       >
-        <div #modelPopup pkSafeOverlay><ng-container *ngTemplateOutlet="panel" /></div>
+        <div #modelPopup pkSafeOverlay cdkTrapFocus><ng-container *ngTemplateOutlet="panel" /></div>
       </ng-template>
     }
     <ng-template #effortControl>

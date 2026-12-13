@@ -108,8 +108,11 @@ describe('VoiceStore', () => {
     await vi.advanceTimersByTimeAsync(0);
     return voice;
   };
-  /** The hint row mounts the recorder once a recording is wanted; the test plays that part. */
-  const mountRecorder = (voice: InstanceType<typeof VoiceStore>) => voice.attachRecorder(recorder as never);
+  /** CopilotKit starts recording when the input switches to transcribe mode. */
+  const mountRecorder = (voice: InstanceType<typeof VoiceStore>) => {
+    voice.attachRecorder(recorder as never);
+    void recorder.start();
+  };
   const key = (type: 'keydown' | 'keyup', init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent(type, {
       key: ' ',
@@ -235,6 +238,7 @@ describe('VoiceStore', () => {
     expect(voice.recorderWanted()).toBe(true);
     mountRecorder(voice);
     await started;
+    expect(recorder.start).toHaveBeenCalledTimes(1);
     expect(voice.phase()).toBe('listening');
     expect(voice.hint()).toBe('Listening. Click the microphone to finish.');
     await vi.advanceTimersByTimeAsync(1500);
@@ -244,6 +248,53 @@ describe('VoiceStore', () => {
     expect(chat.submit).not.toHaveBeenCalled();
     expect(voice.phase()).toBe('idle');
     expect(voice.recorderWanted()).toBe(false);
+  });
+
+  it('discards a recording on navigation, even with automatic send enabled', async () => {
+    const voice = await make();
+    await voice.set('live', false);
+    await voice.set('sendWhenDone', true);
+    const started = voice.start(false);
+    await vi.advanceTimersByTimeAsync(0);
+    mountRecorder(voice);
+    await started;
+    await vi.advanceTimersByTimeAsync(1500);
+    chat.threadId.set('t2');
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(voice.phase()).toBe('idle');
+    expect(recorder.stop).toHaveBeenCalledTimes(1);
+    expect(chat.insertText).not.toHaveBeenCalled();
+    expect(chat.submit).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late result after switching away and back while transcribing', async () => {
+    const voice = await make();
+    await voice.set('live', false);
+    await voice.set('sendWhenDone', true);
+    const started = voice.start(false);
+    await vi.advanceTimersByTimeAsync(0);
+    mountRecorder(voice);
+    await started;
+    await vi.advanceTimersByTimeAsync(1500);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    api.transcribe.mockImplementationOnce(async () => {
+      await pending;
+      return { text: 'late result', language: 'en', durationMs: 2000, tookMs: 100 };
+    });
+    const stopped = voice.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.transcribe).toHaveBeenCalledOnce();
+    chat.threadId.set('t2');
+    TestBed.tick();
+    chat.threadId.set('t1');
+    TestBed.tick();
+    release();
+    await stopped;
+    expect(voice.phase()).toBe('idle');
+    expect(chat.insertText).not.toHaveBeenCalled();
+    expect(chat.submit).not.toHaveBeenCalled();
   });
 
   it('"send when done" sends it', async () => {

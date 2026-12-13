@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import { env, openApp } from './support/app.mjs';
 import { createWorld, isUp, root } from './support/env.mjs';
 import { BEARER_TOKEN, openAuthorizationUrl, startMockOAuthMcp } from './support/mock-oauth-mcp.mjs';
@@ -165,6 +165,13 @@ const inState = (name, state, timeout = 60_000) =>
 const gone = (name, timeout = 60_000) =>
   settings().getByTestId(`mcp-row-${name}`).waitFor({ state: 'detached', timeout });
 const wizard = () => app.page.getByTestId('add-server-wizard');
+// The suite shares Settings. A failed assertion must not leave the wizard over the next case.
+afterEach(async () => {
+  if (await wizard().isVisible()) {
+    await wizard().getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await wizard().waitFor({ state: 'detached' });
+  }
+});
 async function list() {
   if ((await settings().count()) === 0) await app.h.openSettings();
   await settings()
@@ -218,7 +225,20 @@ describe('a clean user config', () => {
       .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('data-testid')));
     assert.deepEqual(
       tiles,
-      ['linear', 'github', 'slack', 'notion', 'sentry', 'atlassian', 'figma']
+      [
+        'linear',
+        'github',
+        'slack',
+        'notion',
+        'sentry',
+        'atlassian',
+        'figma',
+        'composio',
+        'gmail',
+        'google-calendar',
+        'outlook',
+        'composio-apps',
+      ]
         .map((id) => `tile-${id}`)
         .concat('tile-custom'),
     );

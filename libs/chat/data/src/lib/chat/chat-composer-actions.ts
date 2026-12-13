@@ -17,18 +17,20 @@ export function createChatComposerActions(
   function setDraft(text: string, caret?: number): void {
     internal.draftVersion++;
     // An emptied draft forgets the menu the person dismissed with Esc: the next "/" opens it again.
-    const forget = text.trim() === '' ? { dismissedFor: undefined } : {};
-    patchState(
-      store,
-      caret === undefined
-        ? { draft: text, ...forget }
-        : { draft: text, caret, caretRequest: { pos: caret, n: ++internal.caretN }, ...forget },
-    );
+    store._updateDraft(caret === undefined ? { draft: text } : { draft: text, caret });
+    if (!text.trim()) patchState(store, { dismissedFor: undefined });
+    if (caret !== undefined) patchState(store, { caretRequest: { pos: caret, n: ++internal.caretN } });
   }
 
   function clearDraft(): void {
     internal.draftVersion++;
-    patchState(store, { draft: '', caret: 0, images: [], dismissedFor: undefined });
+    store._updateDraft({ draft: '', caret: 0, images: [] });
+    patchState(store, { dismissedFor: undefined, caretRequest: undefined });
+  }
+
+  function toggleShell(): void {
+    const text = store.draft();
+    setDraft(text.startsWith('!') ? text.replace(/^!+\s?/, '') : '!' + text);
   }
 
   function insertAt(token: string): void {
@@ -81,7 +83,7 @@ export function createChatComposerActions(
     }
     if (context && !(await context.current())) return false;
     if (!current() || (files.length > 0 && images.length === 0)) return false;
-    patchState(store, (s) => ({ images: [...s.images, ...images] }));
+    store._updateDraft({ images: [...store.images(), ...images] });
     if (context?.text) insertText(context.text);
     return true;
   }
@@ -128,5 +130,5 @@ export function createChatComposerActions(
     return chip ? addChip(chip) : false;
   }
 
-  return { setDraft, clearDraft, insertAt, insertText, addImages, setChips, addChip, addCommandChip };
+  return { setDraft, clearDraft, toggleShell, insertAt, insertText, addImages, setChips, addChip, addCommandChip };
 }

@@ -533,6 +533,27 @@ describe('voice input: dictating into the composer with a fake microphone', () =
     await h.settle(500);
     assert.equal(await composerValue(page), '');
   });
+
+  it('cancels live Freehand Extended dictation when moving to another thread', async () => {
+    const { page, h } = mic;
+    await h.newThread();
+    const id = await page.locator('.pk-thread[aria-current="true"]').getAttribute('data-thread');
+    assert.ok(id);
+    await page.getByTestId('thread-engine').click();
+    await page.getByTestId('switch-freehand-extended').click();
+    const box = page.getByLabel('Message to Freehand Extended');
+    await box.fill('Keep this draft');
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await page
+      .getByTestId('voice-hint')
+      .filter({ hasText: /fixture/ })
+      .waitFor();
+    await h.newThread();
+    await page.getByTestId('voice-hint').waitFor({ state: 'detached' });
+    assert.equal(await composerValue(page), '');
+    await page.locator(`.pk-thread[data-thread="${id}"]`).click();
+    assert.equal(await box.inputValue(), 'Keep this draft');
+  });
 });
 
 describe('Settings › Voice', () => {
@@ -572,5 +593,95 @@ describe('Settings › Voice', () => {
     await dialog.getByTestId('voice-remove').waitFor();
     assert.equal((await api('/api/transcribe/status')).model.state, 'ready');
     await page.keyboard.press('Escape');
+  });
+});
+
+describe('composer boundaries', () => {
+  async function checkTabCycle(page, dialog, keys = ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab']) {
+    for (const key of keys) {
+      await page.keyboard.press(key);
+      assert.ok(await dialog.evaluate((el) => el.contains(document.activeElement)), key + ' left the active dialog');
+    }
+  }
+
+  it('keeps focus off Send under the picker, Settings and nested MCP wizard', async () => {
+    const { h, page, close } = await openApp();
+    try {
+      await h.newThread();
+      const message = page.getByLabel('Message to pi');
+      await message.fill('An unsent draft');
+      assert.ok(await page.getByRole('button', { name: 'Send', exact: true }).isEnabled());
+      await page.getByTestId('model-chip').click();
+      const picker = page.getByTestId('model-picker');
+      await picker.getByRole('combobox').waitFor();
+      await checkTabCycle(page, picker);
+      await page.keyboard.press('Escape');
+      await picker.waitFor({ state: 'detached' });
+      const settings = await h.openSettings();
+      await checkTabCycle(page, settings, ['Shift+Tab', 'Shift+Tab', 'Enter', 'Tab', 'Tab', 'Tab']);
+      // A late composer focus request must not bypass the keyboard trap.
+      await message.evaluate((el) => el.focus());
+      assert.ok(await settings.evaluate((el) => el.contains(document.activeElement)));
+      assert.equal(await message.inputValue(), 'An unsent draft');
+      await settings.getByRole('tab', { name: /MCP servers/ }).click();
+      const add = settings.getByTestId('add-server');
+      await add.click();
+      const wizard = page.getByRole('dialog', { name: 'Add a server' });
+      await wizard.getByTestId('tile-github').waitFor();
+      await checkTabCycle(page, wizard);
+      const search = wizard.getByTestId('gallery-search');
+      await search.fill('github');
+      for (const width of [320, 360, 390, 375]) {
+        await page.setViewportSize({ width, height: 740 });
+        assert.ok((await search.boundingBox()).width >= width - 60, 'the scope selector crowded out the search field');
+      }
+      assert.ok(await wizard.getByTestId('tile-github').isVisible());
+      await page.keyboard.press('Escape');
+      await wizard.waitFor({ state: 'detached' });
+      assert.ok(await settings.isVisible());
+      assert.ok(await add.evaluate((el) => el === document.activeElement), 'focus returns to the Add button');
+      await page.keyboard.press('Escape');
+      await settings.waitFor({ state: 'detached' });
+      assert.equal(await message.inputValue(), 'An unsent draft');
+      await message.focus();
+      assert.ok(await message.evaluate((el) => el === document.activeElement));
+    } finally {
+      await close();
+    }
+  });
+
+  it('keeps a pending provider and text with the original thread across engine and sidebar switches', async () => {
+    const { h, page, close } = await openApp();
+    try {
+      await h.newThread();
+      const currentRow = page.locator('.pk-thread[aria-current="true"]');
+      const first = await currentRow.getAttribute('data-thread');
+      assert.ok(first);
+      const text = page.getByLabel('Message to pi');
+      await text.fill('Thread one');
+      await page.getByTestId('thread-engine').click();
+      await page.getByTestId('switch-freehand-extended').click();
+      const freehand = page.getByLabel('Message to Freehand Extended');
+      assert.equal(await freehand.inputValue(), 'Thread one');
+      const provider = page.getByTestId('freehand-model');
+      await provider.selectOption('llama-swap/gemma-4-26b');
+      await h.newThread();
+      assert.equal(await text.inputValue(), '');
+      await text.fill('Thread two');
+      await page.locator(`.pk-thread[data-thread="${first}"]`).click();
+      assert.equal(await freehand.inputValue(), 'Thread one');
+      await provider.locator('option[value="llama-swap/gemma-4-26b"]').waitFor({ state: 'attached' });
+      assert.equal(await provider.inputValue(), 'llama-swap/gemma-4-26b');
+
+      await page.setViewportSize({ width: 375, height: 740 });
+      await page.locator('label[for="t-threads"][aria-label]').click();
+      const settings = await h.openSettings();
+      await checkTabCycle(page, settings);
+      await page.keyboard.press('Escape');
+      await settings.waitFor({ state: 'detached' });
+      assert.equal(await freehand.inputValue(), 'Thread one');
+    } finally {
+      await close();
+    }
   });
 });

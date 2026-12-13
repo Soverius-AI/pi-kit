@@ -218,6 +218,7 @@ export function withChatSession<_>() {
         // already over, its events come as the delta). The channel's events are taken as they come: a turn of a few milliseconds
         // pushes "running" and "idle" within one tick, which a signal would fold into no change at all.
         const stopStatus = threads.onStatusEvent((event) => {
+          if (event.type === 'gone') return store._forgetDraft(event.id);
           if (event.type !== 'state' || event.id !== store.threadId() || event.state.activity !== 'running') return;
           // A run of our own, or one already joined, announces itself too (its push can even come after it ended): no news.
           const run = event.state.run;
