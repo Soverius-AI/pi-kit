@@ -354,13 +354,7 @@ export class PiAgent extends AbstractAgent {
           if (!prompt) return emit([finishedEvent(threadId, runId)]);
 
           const target = await this.options.threads.prepareRun(threadId, resolveCwd(input, this.options.defaultCwd));
-          const info = await this.sessions.open(threadId, {
-            cwd: target.cwd,
-            sessionPath: target.sessionPath,
-            title: target.title,
-            leafId: target.leafId,
-            ...(target.inWorktree ? { forceCwd: true } : {}),
-          });
+          const info = await this.sessions.open(threadId, target);
           await this.options.threads.sessionOpened(threadId, info);
 
           let policy: RunPolicy | undefined;

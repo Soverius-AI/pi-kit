@@ -26,6 +26,8 @@ import { MetaRepository } from '../db/meta.repository';
 import { ThreadsRepository } from '../db/threads.repository';
 import { cloneSession, createSession, forkSession, readSession, readTree, trashSession } from '../pi/session-files';
 import { SessionIndex } from '../pi/session-index';
+import { removalFiles } from '../threads/session-removal';
+import { sessionProof } from '../pi/session-identity';
 import { BgAgentsModule } from '../bg-agents/bg-agents.module';
 import { BgAgentsRepository } from '../bg-agents/bg-agents.repository';
 import { BgAgentsService } from '../bg-agents/bg-agents.service';
@@ -1601,7 +1603,7 @@ it('retains the parent and its session if a background agent cannot be stopped',
 it('finishes interrupted parent and child deletion before startup reconciliation', async () => {
   const { children, id } = await backgroundFixture();
   const row = (await rows.get(threadId))!;
-  expect(await rows.beginDeletion(row, 'delete')).toBe(true);
+  expect(await rows.beginDeletion(row, 'delete', removalFiles(row.id, [row.sessionPath!]))).toBe(true);
   await expect(threads.prepareRun(threadId, cwd)).rejects.toThrow('being deleted');
   await threads.onApplicationBootstrap();
   try {
@@ -1803,7 +1805,7 @@ it('keeps an edited session even if its old import marker and messages still mat
 it('retries the deletion claim when the session volume reconnects after startup', async () => {
   const path = await importedConversation();
   scanDisk(path);
-  expect(await rows.beginDeletion((await rows.get(threadId))!, 'delete')).toBe(true);
+  expect(await rows.beginDeletion((await rows.get(threadId))!, 'delete', removalFiles(threadId, [path]))).toBe(true);
   const folder = dirname(path),
     detached = join(dir, 'detached');
   renameSync(folder, detached);
@@ -1821,6 +1823,37 @@ it('retries the deletion claim when the session volume reconnects after startup'
     threads.onModuleDestroy();
   }
 }, 20000);
+
+it.each(['append', 'replacement'] as const)(
+  'preserves a %s made while a deletion was waiting for storage',
+  async (edit) => {
+    const path = await importedConversation();
+    scanDisk(path);
+    const row = (await rows.get(threadId))!;
+    await rows.beginDeletion(row, 'delete', removalFiles(threadId, [path]));
+    const folder = dirname(path),
+      detached = join(dir, 'detached');
+    renameSync(folder, detached);
+    await threads.reconcile();
+    expect((await rows.get(threadId))?.deleting).toBe('delete');
+    renameSync(detached, folder);
+    if (edit === 'replacement') {
+      const other = await pi.forkSession(path, cwd);
+      renameSync(other.path, path);
+    }
+    const cli = (await loader.loadPi()).SessionManager.open(path);
+    cli.appendMessage({ role: 'user', content: 'More recent work', timestamp: Date.now() });
+    const newer = readFileSync(path);
+    const independent = await pi.forkSession(path, cwd);
+    await threads.reconcile();
+    await threads.reconcile();
+    expect(readFileSync(path)).toEqual(newer);
+    expect((await rows.get(threadId))?.deleting).toBeUndefined();
+    expect(await rows.get(independent.id)).toMatchObject({ origin: 'cli' });
+    if (edit === 'replacement') await expect(threads.remove(threadId)).rejects.toMatchObject({ status: 409 });
+  },
+  20000,
+);
 
 it('deletes a verified older import even when the thread has a parked, unwritten draft', async () => {
   await scriptedModel();
@@ -1933,7 +1966,7 @@ it('publishes a pending copy with its cards on restart and blocks early runs', a
   scanDisk(path);
   const copy = await pi.forkSession(path, cwd, { stage: true });
   await rows.claimCopy(
-    { id: copy.id, sessionPath: copy.path, cwd, staged: copy.staged },
+    { id: copy.id, sessionPath: copy.path, cwd, staged: copy.staged, proof: sessionProof(copy.staged!, copy.id) },
     await rows.engineDisplay(threadId),
   );
   await expect(threads.prepareRun(copy.id, cwd)).rejects.toMatchObject({ status: 409 });
@@ -1955,6 +1988,66 @@ it('publishes a pending copy with its cards on restart and blocks early runs', a
   expect(existsSync(copy.staged!)).toBe(false);
   expect(await rows.pendingCopies()).toEqual([]);
 }, 20000);
+
+it.each(['append', 'replacement'] as const)(
+  'checks a published copy after a restart with a CLI %s',
+  async (edit) => {
+    const path = await importedConversation();
+    scanDisk(path);
+    const copy = await pi.forkSession(path, cwd, { stage: true });
+    const proof = sessionProof(copy.staged!, copy.id);
+    await rows.claimCopy(
+      { id: copy.id, sessionPath: copy.path, cwd, staged: copy.staged, proof },
+      await rows.engineDisplay(threadId),
+    );
+    renameSync(copy.staged!, copy.path);
+    if (edit === 'replacement') {
+      const other = await pi.forkSession(path, cwd);
+      renameSync(other.path, copy.path);
+    }
+    (await loader.loadPi()).SessionManager.open(copy.path).appendMessage({
+      role: 'user',
+      content: 'CLI input',
+      timestamp: Date.now(),
+    });
+    await threads.reconcile();
+    if (edit === 'replacement') {
+      await expect(threads.remove(copy.id)).rejects.toMatchObject({ status: 409 });
+      expect(await rows.pendingCopies()).toHaveLength(1);
+    } else {
+      expect(await rows.pendingCopies()).toHaveLength(0);
+      expect((await threads.open(copy.id)).id).toBe(copy.id);
+    }
+    expect(readFileSync(copy.path, 'utf8')).toContain('CLI input');
+  },
+  20000,
+);
+
+it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+  'allows opening and running a published fork while staging cleanup waits',
+  async () => {
+    const path = await importedConversation();
+    scanDisk(path);
+    const copy = await pi.forkSession(path, cwd, { stage: true });
+    const stage = dirname(copy.staged!);
+    chmodSync(stage, 0o555);
+    try {
+      const adopted = await threads.adopt(copy);
+      await threads.reconcile();
+      expect((await threads.open(adopted.id)).id).toBe(copy.id);
+      expect((await threads.prepareRun(copy.id, cwd)).sessionPath).toBe(copy.path);
+      expect(await rows.pendingCopies()).toMatchObject([{ id: copy.id, path: null }]);
+      await threads.remove(copy.id);
+      expect(existsSync(copy.path)).toBe(false);
+    } finally {
+      chmodSync(stage, 0o755);
+    }
+    await threads.reconcile();
+    expect(await rows.pendingCopies()).toHaveLength(0);
+    expect(existsSync(copy.staged!)).toBe(false);
+  },
+  20000,
+);
 
 it('discards an unpublished fork after cleanup becomes possible, without touching an independent file', async () => {
   const path = await importedConversation();
@@ -1979,6 +2072,9 @@ it('blocks leaving Pi with an offline fork before the first replay, then hands o
   expect(before.messageCount).toBeGreaterThan(0);
   expect(await log.count(threadId)).toBe(0);
   renameSync(folder, detached);
+  await expect(threads.openSession(threadId)).rejects.toThrow(/reconnect/i);
+  await expect(threads.prepareRun(threadId, cwd)).rejects.toThrow(/reconnect/i);
+  expect((await rows.get(threadId))?.sessionPath).toBe(before.sessionPath);
   await expect(threads.patch(threadId, { harness: acpHarness })).rejects.toThrow(/reconnect/i);
   await expect(threads.remove(threadId)).rejects.toThrow(/reconnect/i);
   renameSync(detached, folder);
@@ -2017,17 +2113,42 @@ it('keeps a clean Git worktree when removing the session is refused', async () =
     {} as never,
   );
   Object.assign(threads, { worktrees });
-  threads.onDeleting(async () => undefined);
+  const { utimesSync } = await import('node:fs');
+  const { sessionMtime } = await import('../threads/session-files');
+  const old = new Date(Date.now() - 20000);
+  utimesSync(path, old, old);
+  const original = sessionMtime(path)!;
+  const file = await readSession(path);
+  const selected = file.entries.find((e) => e.type === 'message')!.id;
+  expect(selected).not.toBe(file.leafId);
+  await rows.setLeaf(threadId, selected, original);
+  await rows.setLogMtime(threadId, original);
+  const events = await log.read(threadId);
   const bytes = readFileSync(path);
-  vi.spyOn(pi, 'trashSession').mockImplementationOnce(() => {
-    throw Object.assign(new Error('simulated busy file'), { code: 'EBUSY' });
-  });
-  await expect(threads.remove(threadId, 'remove')).rejects.toThrow('simulated busy file');
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    chmodSync(dirname(path), 0o555);
+    try {
+      await expect(threads.remove(threadId, 'remove')).rejects.toMatchObject({ code: 'EACCES' });
+    } finally {
+      chmodSync(dirname(path), 0o755);
+    }
+  }
   expect(existsSync(isolated)).toBe(true);
   expect((await rows.get(threadId))?.worktreePath).toBe(isolated);
-  vi.spyOn(worktrees, 'remove').mockRejectedValueOnce(new Error('Git refused removal'));
-  await expect(threads.remove(threadId, 'remove')).rejects.toThrow('Git refused removal');
+  const unlisten = threads.onDeleting(async () => {
+    git('worktree', 'lock', isolated);
+  });
+  try {
+    await expect(threads.remove(threadId, 'remove')).rejects.toThrow(/lock/i);
+  } finally {
+    unlisten();
+    git('worktree', 'unlock', isolated);
+  }
   expect(readFileSync(path)).toEqual(bytes);
+  expect(sessionMtime(path)).toBe(original);
+  expect((await threads.prepareRun(threadId, cwd)).leafId).toBe(selected);
+  await replay();
+  expect(await log.read(threadId)).toEqual(events);
   expect((await rows.get(threadId))?.deleting).toBeUndefined();
   await threads.remove(threadId, 'remove');
   expect(existsSync(isolated)).toBe(false);

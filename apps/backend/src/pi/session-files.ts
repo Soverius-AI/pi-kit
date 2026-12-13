@@ -1,20 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import {
-  constants,
-  copyFileSync,
-  existsSync,
-  linkSync,
-  lstatSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  unlinkSync,
-} from 'node:fs';
+import { constants, copyFileSync, existsSync, linkSync, lstatSync, rmSync, unlinkSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { redact, ThreadTransferOriginSchema, type ThreadTransferOrigin } from '@pi-kit/protocol';
 import { loadPi } from './load-pi';
+import { type SessionProof, SessionChanged, verifySession } from './session-identity';
 import { readOnlySession } from './read-only-session';
 
 /** A session file read through `SessionManager`: the active branch, root to leaf. */
@@ -120,11 +111,13 @@ export async function importHistory(
   title: string,
   messages: readonly ImportedMessage[],
   origin: Record<string, unknown>,
-  sessionDir?: string,
+  options?: string | CopyOptions,
   id?: string,
 ): Promise<NewPiSession> {
   const pi = await loadPi();
-  const manager = pi.SessionManager.create(cwd, sessionDir, id ? { id } : undefined);
+  const { stage, sessionDir } = typeof options === 'string' ? { sessionDir: options } : (options ?? {});
+  const directory = stage ? join(sessionDir ?? pi.SessionManager.create(cwd).getSessionDir(), STAGING_DIR) : sessionDir;
+  const manager = pi.SessionManager.create(cwd, directory, id ? { id } : undefined);
   try {
     manager.appendCustomEntry('pi-kit.import', origin);
     for (const message of messages) manager.appendMessage(importedMessage(message));
@@ -135,7 +128,7 @@ export async function importHistory(
     manager.appendSessionInfo(redact(title));
     const path = manager.getSessionFile();
     if (!path || !existsSync(path)) throw new Error('The installed pi SDK did not persist the imported conversation.');
-    return { id: manager.getSessionId(), path, cwd };
+    return copied(manager.getSessionId(), path, cwd, stage);
   } catch (error) {
     const path = manager.getSessionFile();
     if (path && existsSync(path)) unlinkSync(path);
@@ -207,40 +200,28 @@ export async function cloneSession(
   return copied(source.getSessionId(), path, source.getCwd(), true);
 }
 
-/**
- * Publishes a staged copy at `path` without ever replacing a file there: a hard link, or an exclusive copy on a volume
- * without hard links. A file at `path` that holds the copy counts as published (an earlier attempt got that far, and a
- * client may have appended since); any other file there is an error. The staged name stays for `discardStaged`.
- * `lost`: neither the staged file nor a published one exists, in a session folder that is there.
- */
-export function publishStaged(staged: string, path: string): 'published' | 'lost' {
-  try {
-    linkSync(staged, path);
-    return 'published';
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    // The staged name is removed only after publication.
-    if (!lstatSync(staged, { throwIfNoEntry: false })) {
-      if (lstatSync(path, { throwIfNoEntry: false })?.isFile()) return 'published';
-      if (code === 'ENOENT' && statSync(dirname(path), { throwIfNoEntry: false })?.isDirectory()) return 'lost';
-      throw error;
-    }
-    if (code === 'EEXIST') {
-      if (holdsCopy(staged, path)) return 'published';
+/** Publish exclusively. A restart may find only the public name, or a copy
+ * already extended by the CLI. Require the exact original prefix in both cases. */
+export function publishStaged(staged: string, path: string, proof: SessionProof): void {
+  const prior = lstatSync(path, { throwIfNoEntry: false });
+  if (prior) {
+    try {
+      verifySession(path, proof, true);
+    } catch (error) {
+      if (!(error instanceof SessionChanged)) throw error;
       throw new Error(`Another session file is already at ${path}.`, { cause: error });
     }
-    if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV'].includes(code ?? '')) throw error;
+    return;
   }
-  copyFileSync(staged, path, constants.COPYFILE_EXCL);
-  return 'published';
-}
-
-/** Whether `path` is the staged copy: the same file (a hard link), or a copy that may have grown since. */
-function holdsCopy(staged: string, path: string): boolean {
-  const [a, b] = [statSync(staged, { bigint: true }), statSync(path, { bigint: true })];
-  if (a.dev === b.dev && a.ino === b.ino) return true;
-  const copy = readFileSync(staged);
-  return b.size >= a.size && readFileSync(path).subarray(0, copy.length).equals(copy);
+  verifySession(staged, proof);
+  try {
+    linkSync(staged, path);
+  } catch (error) {
+    if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV'].includes((error as NodeJS.ErrnoException).code ?? ''))
+      throw error;
+    copyFileSync(staged, path, constants.COPYFILE_EXCL);
+  }
+  verifySession(path, proof, true);
 }
 
 /** Removes a staged copy's own name. No scan listed it, so nothing wrote to it except through a published link. */

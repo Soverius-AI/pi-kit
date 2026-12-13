@@ -1,4 +1,4 @@
-import { Logger, Module, OnModuleInit } from '@nestjs/common';
+import { Module, OnModuleInit } from '@nestjs/common';
 import { AguiModule } from '../agui/agui.module';
 import { PiAgentRunner } from '../agui/pi-agent-runner';
 import { DbModule } from '../db/db.module';
@@ -17,9 +17,8 @@ import { BgAgentRunner } from './bg-agent-runner';
 import { BgAgentsController } from './bg-agents.controller';
 import { BgAgentsRepository } from './bg-agents.repository';
 import { BgAgentsService } from './bg-agents.service';
+import { deliverToParent } from './parent-delivery';
 import { THREAD_HOST, type ThreadHost } from './thread-host';
-
-const logger = new Logger('BgAgentsModule');
 
 /** The threads as the service sees them, behind a token so a process without Nest (the kill test's worker) builds the service by hand. */
 const threadHost = (
@@ -45,7 +44,7 @@ const threadHost = (
   },
   isolate: async (id, agentId, name) => {
     const projectCwd = await threads.projectOf(id);
-    const facts = await worktrees.create(projectCwd, {
+    const facts = await worktrees.createIsolated(projectCwd, {
       threadId: `${id}-${agentId}`,
       title: `agent-${name}`,
       setup: 'skip',
@@ -53,17 +52,8 @@ const threadHost = (
     return { path: facts.path, branch: facts.branch, projectCwd: facts.projectCwd, base: facts.base };
   },
   discard: (worktree) => worktrees.discardIsolated(worktree),
-  deliver: async (id, message) => {
-    await threads.openSession(id);
-    // pi's call resolves when the turn it starts ends: an agent's question must not wait for the main agent's whole answer.
-    sessions
-      .sendCustomMessage(id, message, { triggerTurn: true })
-      .catch((error: unknown) =>
-        logger.warn(
-          `Delivering ${message.customType} to ${id} failed: ${error instanceof Error ? error.message : String(error)}`,
-        ),
-      );
-  },
+  // pi's call resolves when the turn it starts ends: an agent's question must not wait for the main agent's whole answer.
+  deliver: deliverToParent((id) => threads.openSession(id), sessions),
 });
 
 /** The background agents of the threads: one durable host per backend, its index table, the HTTP surface, and the hooks into the main sessions. */

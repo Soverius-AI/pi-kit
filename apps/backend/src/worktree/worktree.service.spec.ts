@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +20,7 @@ import type { TrustService } from '../pi/trust.service';
 import type { TerminalService } from '../terminal/terminal.service';
 import type { OutcomesService } from '../threads/outcomes.service';
 import type { ThreadStatusService } from '../threads/thread-status.service';
+import { legacyDiscardKey, ownershipKey } from './isolated-worktree';
 import { WorktreeService } from './worktree.service';
 
 let base: string;
@@ -336,18 +346,30 @@ describe('remove', () => {
 describe('discard an agent worktree', () => {
   /** An isolated agent's worktree, as the agents' thread host makes it: no thread row runs in it. */
   const agentWorktree = () =>
-    service.create(project, { threadId: 'thread-agent', title: 'agent-asker', setup: 'skip' });
+    service.createIsolated(project, { threadId: 'thread-agent', title: 'agent-asker', setup: 'skip' });
   /** A failed first attempt: a locked worktree is refused by a single `--force`. */
   const failOnce = async (facts: WorktreeFacts) => {
     git(project, 'worktree', 'lock', facts.path);
     await expect(service.discardIsolated(facts)).rejects.toThrow(/could not remove the agent worktree/);
     git(project, 'worktree', 'unlock', facts.path);
   };
+  /** A first attempt while the project folder (and with it git) is disconnected, then reconnected. */
+  const failOffline = async (facts: WorktreeFacts) => {
+    renameSync(project, `${project}-offline`);
+    await expect(service.discardIsolated(facts)).rejects.toThrow(/project folder is unavailable/);
+    renameSync(`${project}-offline`, project);
+  };
+  const branchKept = (facts: WorktreeFacts) =>
+    git(project, 'branch', '--format=%(refname:short)', '--list', facts.branch as string).trim() === facts.branch;
   let made: WorktreeFacts;
 
   it('removes it with its changes and branch, and says when git cannot, so a retry after a restart finishes it', async () => {
     made = await agentWorktree();
     writeFileSync(join(made.path, 'wip.ts'), 'wip\n');
+    // Ignored files the agent left go too.
+    writeFileSync(join(made.path, '.gitignore'), 'build/\n');
+    mkdirSync(join(made.path, 'build'));
+    writeFileSync(join(made.path, 'build', 'out.js'), 'built\n');
     await failOnce(made);
     expect(existsSync(join(made.path, 'wip.ts'))).toBe(true);
     expect(git(project, 'branch', '--list', made.branch as string).trim()).toContain(made.branch);
@@ -406,6 +428,94 @@ describe('discard an agent worktree', () => {
     git(project, 'worktree', 'add', original.path, original.branch as string);
     await service.discardIsolated(original);
     expect(existsSync(original.path)).toBe(true);
+  });
+
+  it('keeps an ignored file written after its removal failed', async () => {
+    made = await agentWorktree();
+    writeFileSync(join(made.path, '.gitignore'), 'local-notes.txt\n');
+    await failOnce(made);
+    writeFileSync(join(made.path, 'local-notes.txt'), 'manually saved notes\n');
+    expect(git(made.path, 'check-ignore', 'local-notes.txt').trim()).toBe('local-notes.txt');
+    await service.discardIsolated(made);
+    expect(readFileSync(join(made.path, 'local-notes.txt'), 'utf8')).toBe('manually saved notes\n');
+    expect(branchKept(made)).toBe(true);
+  });
+
+  it('keeps commits made after its removal failed', async () => {
+    made = await agentWorktree();
+    await failOnce(made);
+    git(made.path, 'commit', '-q', '--allow-empty', '-m', 'the user carried on here');
+    await service.discardIsolated(made);
+    expect(existsSync(made.path)).toBe(true);
+    expect(branchKept(made)).toBe(true);
+  });
+
+  describe('when the project was unavailable at the first attempt', () => {
+    it('finishes once it is back, when nothing changed', async () => {
+      made = await agentWorktree();
+      writeFileSync(join(made.path, 'wip.ts'), 'wip\n');
+      await failOffline(made);
+      await service.discardIsolated(made);
+      expect(existsSync(made.path)).toBe(false);
+      expect(branchKept(made)).toBe(false);
+    });
+
+    it('keeps a file written after it is back, on every later retry', async () => {
+      made = await agentWorktree();
+      await failOffline(made);
+      writeFileSync(join(made.path, 'new-work.md'), 'unrelated work\n');
+      await service.discardIsolated(made);
+      await service.discardIsolated(made);
+      expect(readFileSync(join(made.path, 'new-work.md'), 'utf8')).toBe('unrelated work\n');
+      expect(branchKept(made)).toBe(true);
+    });
+
+    it('keeps a replacement with the same path, branch and commit', async () => {
+      made = await agentWorktree();
+      await failOffline(made);
+      git(project, 'worktree', 'remove', made.path);
+      git(project, 'worktree', 'add', '-q', made.path, made.branch as string);
+      writeFileSync(join(made.path, 'recovered.md'), 'unrelated session\n');
+      await service.discardIsolated(made);
+      expect(existsSync(join(made.path, 'recovered.md'))).toBe(true);
+      expect(branchKept(made)).toBe(true);
+    });
+
+    it('keeps commits it could not see before, which the files do not show', async () => {
+      made = await agentWorktree();
+      await failOffline(made);
+      git(made.path, 'commit', '-q', '--allow-empty', '-m', 'made after the reconnect');
+      await service.discardIsolated(made);
+      expect(existsSync(made.path)).toBe(true);
+      expect(git(project, 'log', '-1', '--format=%s', made.branch as string).trim()).toBe('made after the reconnect');
+    });
+  });
+
+  it('leaves a worktree it has no record of making, such as one from before the upgrade', async () => {
+    made = await service.create(project, { threadId: 'thread-agent', title: 'agent-asker', setup: 'skip' });
+    const meta = new MetaRepository(db);
+    // What an earlier version checkpointed: it never knew who made the folder.
+    await meta.setSetting(legacyDiscardKey(made.path), { identity: 'x', head: 'y', files: {} });
+    await service.discardIsolated(made);
+    expect(existsSync(made.path)).toBe(true);
+    expect(branchKept(made)).toBe(true);
+    expect(await meta.getSetting(legacyDiscardKey(made.path))).toBeUndefined();
+  });
+
+  it('removes a new agent worktree at the path of one it left to the user', async () => {
+    made = await agentWorktree();
+    await failOnce(made);
+    writeFileSync(join(made.path, 'a.txt'), 'the user picked this up\n');
+    await service.discardIsolated(made);
+    expect(existsSync(made.path)).toBe(true);
+    // The user removes it; the next agent gets the same folder and branch, and nothing of the first is remembered.
+    git(project, 'worktree', 'remove', '--force', made.path);
+    git(project, 'branch', '-D', made.branch as string);
+    const next = await agentWorktree();
+    expect(next.path).toBe(made.path);
+    await service.discardIsolated(next);
+    expect(existsSync(next.path)).toBe(false);
+    expect(await new MetaRepository(db).getSetting(ownershipKey(next.path))).toBeUndefined();
   });
 
   it('is done when the folder is already gone', async () => {

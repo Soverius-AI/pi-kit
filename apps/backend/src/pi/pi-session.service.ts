@@ -288,9 +288,9 @@ export class PiSessionService implements OnModuleDestroy {
     title: string,
     messages: readonly ImportedMessage[],
     origin: Record<string, unknown>,
-    sessionDir?: string,
+    options?: string | files.CopyOptions,
   ): Promise<NewPiSession> {
-    return files.importHistory(cwd, title, messages, origin, sessionDir);
+    return files.importHistory(cwd, title, messages, origin, options);
   }
 
   /** With `stage`, the copy is written where no scan lists it: the caller publishes it (`publishStaged`). */

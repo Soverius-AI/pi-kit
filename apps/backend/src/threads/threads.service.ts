@@ -33,10 +33,19 @@ import type {
 } from '@pi-kit/protocol';
 import type { BackendConfig } from '../app/config';
 import { RunPolicyScope } from '../pi/run-policy';
+import type { OpenTarget } from '../pi/session-lifecycle';
 import { CONFIG } from '../app/config.token';
 import { EventLogRepository } from '../db/event-log.repository';
 import { MetaRepository } from '../db/meta.repository';
-import { type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
+import { type PendingCopy, type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
+import {
+  assertSessionIdentity,
+  sessionProof,
+  type SessionProof,
+  SessionChanged,
+  verifySession,
+} from '../pi/session-identity';
+import { removalFiles, removeSessions, restoreSessions, retireSessions } from './session-removal';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { hydrateThread } from '../agui/thread-hydration';
 import {
@@ -58,27 +67,15 @@ import { OutcomesService } from './outcomes.service';
 import { workFolderOf } from './work-folder';
 import { sessionMtime } from './session-files';
 import { copiedDisplay, type CopySource } from './display-copy';
-import {
-  hasPersistedSession,
-  sessionFileGone,
-  sessionFilePresent,
-  sessionRollback,
-  unavailableSession,
-} from './session-presence';
+import { hasPersistedSession, sessionFileGone, sessionFilePresent, unavailableSession } from './session-presence';
 import { contextPercent, lastAssistantLine, lastContext } from './thread-context';
 import { type StateLookups, ThreadStatusService } from './thread-status.service';
 
 export const RECONCILE_INTERVAL_MS = 30_000;
 
 /** What a run needs to know about its thread before pi is opened. */
-export interface RunTarget {
-  cwd: string;
+export interface RunTarget extends OpenTarget {
   sessionPath: string;
-  title: string | undefined;
-  /** The leaf the app moved to, if the session file has not changed. */
-  leafId: string | undefined;
-  /** The thread is one of a worktree's: pi opens its session in `cwd` even when the file names another folder (the worktree is gone). */
-  inWorktree: boolean;
 }
 
 /**
@@ -445,8 +442,10 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         if (await this.meta.isVerificationThread(id)) throw new ConflictException('A verification run requires Pi.');
         if (harness.kind !== 'pi') await this.protection.assertHostCapability(id, 'Local agents');
         this.requireDirectory(row.worktreePath ?? row.cwd);
-        if (row.sessionPath && hasPersistedSession(row) && !(await sessionFilePresent(row.sessionPath)))
-          throw unavailableSession();
+        if (row.sessionPath && hasPersistedSession(row)) {
+          if (!(await sessionFilePresent(row.sessionPath))) throw unavailableSession();
+          assertSessionIdentity(row.sessionPath, id);
+        }
         const history = await this.engineTurns(id);
         const piCount = row.sessionPath ? history.length : (row.piHistoryCount ?? 0);
         let path: string | null = null;
@@ -456,6 +455,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
           let parked = pending ? undefined : row.parkedSessionPath;
           if (parked && !(hasPersistedSession(row) ? await sessionFilePresent(parked) : existsSync(parked)))
             parked = undefined;
+          if (parked) assertSessionIdentity(parked, id);
           path = pending?.path ?? parked ?? (await this.sessions.createSession(row.sessionCwd, id)).path;
           const added = history.slice(parked ? piCount : 0);
           if (!parked && !pending && added.length) path = importPath(path, id);
@@ -563,14 +563,24 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         }
       }
       if (pending) verifyPendingImport(pending);
+      const removeWorktree = !!row.worktreePath && worktree !== 'keep';
+      const paths = [file, pending?.path].filter((path): path is string => !!path);
+      // Replaying a request must never authorize the bytes found on reconnection.
+      const files = missing ? [] : row.deleting ? (row.deletionFiles ?? []) : removalFiles(id, paths, removeWorktree);
+      if (!missing && row.deleting) {
+        const unknown = paths.find((path) => existsSync(path) && !files.some((f) => f.path === path));
+        if (unknown) {
+          await this.threads.cancelDeletion(id);
+          throw new SessionChanged(unknown);
+        }
+      }
       if (this.agentAdmissions.has(id))
         throw new ConflictException('A background agent is finishing. Retry deletion shortly.');
       this.deferredDeliveries.set(id, deliveries);
-      const claim = this.threads.beginDeletion(row, missing ? 'missing' : 'delete');
+      const claim = this.threads.beginDeletion(row, missing ? 'missing' : 'delete', files);
       this.deleting.set(id, claim);
       if (!(await claim)) throw new ConflictException('The thread changed or a run started. Retry deletion shortly.');
 
-      const restore: (() => void)[] = [];
       try {
         // Keep history intact until both the session and worktree steps succeed.
         for (const listener of this.deletingListeners) await listener(id);
@@ -583,24 +593,12 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
             return false;
           }
         } else {
-          const removeWorktree = !!row.worktreePath && worktree !== 'keep';
-          const paths = new Map<string, boolean>();
-          if (file && file !== pending?.path) paths.set(file, hasPersistedSession(row));
-          if (pending && verifyPendingImport(pending)) paths.set(pending.path, true);
-          for (const [path, persisted] of paths) {
-            const undo = removeWorktree || paths.size > 1 ? sessionRollback(path) : undefined;
-            const result = this.sessions.trashSession(path);
-            if (result === 'missing' && persisted && !(await sessionFileGone(path))) throw unavailableSession();
-            if (undo && result !== 'missing') restore.push(undo);
-          }
+          await removeSessions(files, (path) => this.sessions.trashSession(path));
           if (removeWorktree) await this.worktrees.remove(row, { force: worktree === 'force' });
         }
       } catch (error) {
-        try {
-          for (const undo of restore) undo();
-        } finally {
-          await this.threads.cancelDeletion(id);
-        }
+        restoreSessions(files);
+        await this.threads.cancelDeletion(id);
         throw error;
       }
 
@@ -635,6 +633,9 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       // An earlier item in the retry batch may have taken long enough for this ID to be released and reused.
       if (!(await this.threads.cleanupPending(id, kind))) return true;
       const results = await Promise.allSettled([
+        this.threads
+          .cleanupFiles(id)
+          .then((files) => retireSessions(files, (path) => this.sessions.trashSession(path))),
         this.protection.forgetThread(id),
         ...[...this.deletedListeners].map(async (listener) => listener(id, kind)),
       ]);
@@ -772,6 +773,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
    */
   private async adoptCopy(session: NewPiSession, source?: CopySource): Promise<ThreadDetail> {
     const { staged } = session;
+    let proof: SessionProof | undefined;
     if (staged) this.holdCopy(session.id);
     try {
       try {
@@ -784,6 +786,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         const copied = source?.display.size
           ? copiedDisplay(source.display, source.entries, (await readTree(staged ?? session.path)).entries)
           : new Map<string, Message[]>();
+        proof = staged ? sessionProof(staged, session.id) : undefined;
         const claimed = await this.threads.claimCopy(
           {
             id: session.id,
@@ -791,6 +794,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
             cwd: session.cwd,
             parentSessionPath: source?.sessionPath,
             staged,
+            proof,
           },
           copied,
         );
@@ -805,7 +809,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         }
         throw ThreadsService.notKept(error);
       }
-      if (staged) await this.publishCopy({ id: session.id, staged, path: session.path });
+      if (staged && proof) await this.publishCopy({ id: session.id, staged, path: session.path, proof });
     } finally {
       if (staged) this.releaseCopy(session.id);
     }
@@ -818,9 +822,9 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** Nothing reached `path` if publication fails, so the claim is undone; an undo that fails stays journaled for a retry. */
-  private async publishCopy(copy: { id: string; staged: string; path: string }): Promise<void> {
+  private async publishCopy(copy: { id: string; staged: string; path: string; proof: SessionProof }): Promise<void> {
     try {
-      if (publishStaged(copy.staged, copy.path) === 'lost') throw new Error(`The staged copy ${copy.staged} is gone`);
+      publishStaged(copy.staged, copy.path, copy.proof);
     } catch (error) {
       try {
         await this.threads.delete(copy.id);
@@ -831,13 +835,17 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       }
       throw ThreadsService.notKept(error);
     }
+    await this.threads.markPublished(copy.id);
+    await this.cleanupCopy(copy);
+  }
+
+  private async cleanupCopy(copy: PendingCopy): Promise<void> {
     try {
-      discardStaged(copy.staged);
+      if (copy.proof && existsSync(copy.staged)) verifySession(copy.staged, copy.proof, true);
+      await this.discardCopy(copy);
       await this.threads.finishCopy(copy.id);
     } catch (error) {
-      this.logger.warn(
-        `Published copy ${copy.id} keeps ${copy.staged} until a retry: ${ThreadsService.messageOf(error)}`,
-      );
+      this.logger.warn(`Will retry removing staging file ${copy.staged}: ${ThreadsService.messageOf(error)}`);
     }
   }
 
@@ -850,23 +858,25 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     const pending = new Set<string>();
     for (const copy of await this.threads.pendingCopies()) {
       if (this.copying.has(copy.id) || this.checkingRemoval.has(copy.id) || this.deleting.has(copy.id)) {
-        pending.add(copy.id);
+        if (copy.path) pending.add(copy.id);
         continue;
       }
       this.holdCopy(copy.id);
       try {
         const row = await this.threads.get(copy.id);
-        if (row?.deleting) {
+        if (copy.path && row?.deleting) {
           pending.add(copy.id);
           continue;
         }
-        // A lost copy was never published: its thread is a row without a file, which a scan removes.
-        if (row && copy.path && row.sessionPath === copy.path && publishStaged(copy.staged, copy.path) === 'lost')
-          this.logger.warn(`The staged file of copy ${copy.id} is gone; it was not published.`);
-        await this.discardCopy(copy);
-        await this.threads.finishCopy(copy.id);
+        if (copy.path && row && row.sessionPath === copy.path) {
+          // Old journals have no proof. Only the original staging name can supply one.
+          const proof = copy.proof ?? sessionProof(copy.staged, copy.id);
+          publishStaged(copy.staged, copy.path, proof);
+          await this.threads.markPublished(copy.id);
+        }
+        await this.cleanupCopy(copy);
       } catch (error) {
-        pending.add(copy.id);
+        if (copy.path) pending.add(copy.id);
         this.logger.warn(`Copy ${copy.id} is not published yet: ${ThreadsService.messageOf(error)}`);
       } finally {
         this.releaseCopy(copy.id);
@@ -919,13 +929,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!pending) {
       pending = (async () => {
         const target = await this.prepareRun(id, row.cwd, { open: true });
-        const info = await this.sessions.open(id, {
-          cwd: target.cwd,
-          sessionPath: target.sessionPath,
-          title: target.title,
-          leafId: target.leafId,
-          ...(target.inWorktree ? { forceCwd: true } : {}),
-        });
+        const info = await this.sessions.open(id, target);
         await this.sessionOpened(id, info);
         return info;
       })().finally(() => this.openingSessions.delete(id));
@@ -1073,15 +1077,19 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     // A deletion may have run while this waited above.
     if (this.deleting.has(threadId) || !(await this.threads.get(threadId)))
       throw new ConflictException('This thread is being deleted.');
-    void this.outcomes.track(await this.workFolder(row));
+    const requireFile = hasPersistedSession(row);
+    if (requireFile && !(await sessionFilePresent(row.sessionPath))) throw unavailableSession();
+    const cwd = await this.workFolder(row);
+    void this.outcomes.track(cwd);
     // pi persists a leaf only by appending an entry; the one the app moved to counts while the file is as we left it.
     const leafValid = row.leafId !== null && row.leafMtime !== null && sessionMtime(row.sessionPath) === row.leafMtime;
     return {
-      cwd: await this.workFolder(row),
+      cwd,
+      requireFile,
       sessionPath: row.sessionPath,
       title: row.title ?? undefined,
       leafId: leafValid ? (row.leafId ?? undefined) : undefined,
-      inWorktree: (await this.workFolder(row)) !== row.sessionCwd,
+      forceCwd: cwd !== row.sessionCwd,
     };
   }
 
@@ -1095,7 +1103,8 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       info.sessionFile &&
       info.sessionFile !== row.sessionPath
     ) {
-      await this.threads.setSessionPath(threadId, info.sessionFile);
+      if (hasPersistedSession(row) || !(await this.threads.bindDraft(threadId, row.sessionPath, info.sessionFile)))
+        throw new ConflictException('The Pi session file changed. Reopen the thread.');
     }
   }
 
@@ -1148,12 +1157,23 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     const changed = new Set(scan.changed);
     // A worktree is not a project: its sessions count for the project it belongs to.
     const projectOfFolder = new Map<string, string>();
+    const ownerOf = new Map<string, string>();
     for (const row of await this.threads.all()) {
+      if (row.sessionPath) ownerOf.set(row.sessionPath, row.id);
       if (row.sessionCwd !== row.cwd) projectOfFolder.set(row.sessionCwd, row.cwd);
       if (row.worktreePath) projectOfFolder.set(row.worktreePath, row.cwd);
     }
     for (const info of infos) {
       seen.add(info.id);
+      const owner = ownerOf.get(info.path);
+      // A file replaced by a different session cannot be bound to both IDs.
+      // Defer this file alone so unrelated sessions and deletion recovery still run.
+      if (owner && owner !== info.id) {
+        if (changed.has(info))
+          this.logger.warn(`Session ${info.path} now belongs to a different thread. Keeping both identities separate.`);
+        this.deferredIndex.add(info.id);
+        continue;
+      }
       if (
         unpublished.has(info.id) ||
         cleanupPending.has(info.id) ||

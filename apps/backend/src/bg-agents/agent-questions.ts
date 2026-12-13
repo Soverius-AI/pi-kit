@@ -26,7 +26,8 @@ import {
   toDialog,
   toQuestion,
 } from './questions';
-import { ANSWER_MESSAGE, QUESTION_MESSAGE, type ReportMessage, type ThreadHost } from './thread-host';
+import type { DeliveryGuard } from './agent-deliveries';
+import { ANSWER_MESSAGE, QUESTION_MESSAGE, type ReportMessage } from './thread-host';
 
 const ctx = BACKGROUND_CONTEXT;
 const conversationId = (id: string): ConversationId => Number(id) as ConversationId;
@@ -39,9 +40,9 @@ export class AgentQuestions {
   constructor(
     private readonly harness: () => DurableHarness,
     private readonly agents: BgAgentsRepository,
-    private readonly threads: Pick<ThreadHost, 'deliver'> & {
-      /** Delivers through the thread's delivery gate; `current` rechecks a delivery a deletion kept until it was refused. */
-      handOver(threadId: string, message: ReportMessage, current: () => Promise<boolean>): Promise<void>;
+    private readonly threads: {
+      /** Keeps the message for the main agent and delivers it through the thread's gate, until Pi took it or `guard` no longer holds. */
+      post(threadId: string, message: ReportMessage, guard: DeliveryGuard | null): Promise<void>;
     },
     private readonly changed: (id: string) => void | Promise<void>,
   ) {}
@@ -65,31 +66,31 @@ export class AgentQuestions {
     const row = await this.agents.get(id);
     const q = (await this.questionsOf(id))[questionId];
     if (!row || !q || !isOpen(q)) return;
-    if (q.state === 'pending') {
-      // Routed first: the answer can arrive while the message is still being delivered, and a retry must not deliver twice.
+    // Routed first: the answer can arrive while the message is still being delivered.
+    if (q.state === 'pending')
       await this.changeQuestion(id, q.id, (current) => (current && !isOpen(current) ? current : routed(current ?? q)));
-      if (q.kind === 'main')
-        await this.threads.handOver(
-          row.threadId,
-          {
-            customType: QUESTION_MESSAGE,
-            display: true,
-            details: { agentId: id, name: row.name, ref: questionId, questionId },
-            content: `Question from agent "${row.name}" (agent ${id}, question ${questionId}): ${q.text}${q.choices ? ` Choices: ${q.choices.join(' | ')}.` : ''} Answer with agent_reply, or agent_forward if the user must decide.`,
-          },
-          // A kept delivery goes out only while the agent still waits for the main agent's answer.
-          async () => {
-            const now = await this.agents.get(id);
-            const current = (await this.questionsOf(id).catch(() => undefined))?.[questionId];
-            return (
-              (now?.status === 'active' || now?.status === 'blocked') &&
-              current?.state === 'routed' &&
-              current.kind === 'main'
-            );
-          },
-        );
-    }
+    // Posted again when the tool runs again: a question routed before a crash is still told, one already told is not told twice.
+    if (q.kind === 'main')
+      await this.threads.post(
+        row.threadId,
+        {
+          customType: QUESTION_MESSAGE,
+          display: true,
+          details: { agentId: id, name: row.name, ref: questionId, questionId },
+          content: `Question from agent "${row.name}" (agent ${id}, question ${questionId}): ${q.text}${q.choices ? ` Choices: ${q.choices.join(' | ')}.` : ''} Answer with agent_reply, or agent_forward if the user must decide.`,
+        },
+        { kind: 'question', questionId },
+      );
     await this.changed(id);
+  }
+
+  /** A kept question goes out only while the agent still waits for the main agent's answer. */
+  async stillAsked(id: string, questionId: string): Promise<boolean> {
+    const now = await this.agents.get(id);
+    if (now?.status !== 'active' && now?.status !== 'blocked') return false;
+    // A store that cannot be read now fails the attempt, which is retried: it is not taken for an answer.
+    const current = (await this.questionsOf(id))[questionId];
+    return current?.state === 'routed' && current.kind === 'main';
   }
 
   /** `agent_forward`: the question is the user's from now on; it shows in the thread and the panel, and "Needs you" counts it. */
@@ -132,15 +133,20 @@ export class AgentQuestions {
         by === 'user'
           ? `The user answered agent "${row.name}"'s question "${done.text}": ${text}`
           : `The user dismissed agent "${row.name}"'s question "${done.text}" without an answer.`;
+      // Through the gate like the question: a receipt is kept while a deletion holds the parent and retried until Pi takes it.
       await this.threads
-        .deliver(row.threadId, {
-          customType: ANSWER_MESSAGE,
-          content,
-          display: true,
-          details: { agentId: id, name: row.name, ref: `${questionId}/answer`, questionId },
-        })
+        .post(
+          row.threadId,
+          {
+            customType: ANSWER_MESSAGE,
+            content,
+            display: true,
+            details: { agentId: id, name: row.name, ref: `${questionId}/answer`, questionId },
+          },
+          null,
+        )
         .catch((error: unknown) =>
-          this.logger.debug(`No receipt for ${id}: ${error instanceof Error ? error.message : String(error)}`),
+          this.logger.warn(`No receipt for ${id}: ${error instanceof Error ? error.message : String(error)}`),
         );
     }
   }

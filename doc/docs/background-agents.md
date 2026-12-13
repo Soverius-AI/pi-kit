@@ -70,8 +70,8 @@ that call.
   overwrite a newer one's row.
 - **Working folder.** `NodeExecutionEnv({ cwd })` with the agent's worktree, or the thread's current folder; resolved
   on every call.
-- **Thread lifetime.** An active, blocked or starting background agent keeps its parent on Pi. Reports, questions and automatic completion can reach the parent during deletion checks. While deletion holds the parent, pi-kit queues deliveries in memory so children can stop. It retries them if deletion is refused and drops them if the parent is deleted. A refused deletion can leave a child stopped.
-- **Isolated worktrees.** A failed removal keeps the agent record available for cleanup. Before retrying, pi-kit checks that the folder still belongs to the same worktree and has not acquired new changes. A reused or edited folder stays on disk.
+- **Thread lifetime.** An active, blocked or starting background agent keeps its parent on Pi. A refused deletion can leave a child stopped. Reports, questions, answer receipts and automatic completion share an SQLite outbox keyed by agent and message reference. A queued steer remains pending until Pi records it. Failed deliveries retry after a delay and on startup. A committed deletion drops the parent’s pending messages.
+- **Isolated worktrees.** pi-kit records the checkout identity at creation. The first removal attempt records a checkpoint that includes ignored files, even if the project is offline. A retry leaves edited and replaced worktrees on disk. Checkouts created before ownership was recorded also stay on disk.
 - **Failed startup.** If recovery fails, the backend closes the harness and its followers before releasing the store lock. The next open takes ownership and runs recovery again.
 - **Restart.** `recover()` runs before `harness.resume()`. It cancels unfinished work if the parent is missing, being deleted or no longer using Pi. For every remaining `active` or `blocked` row it holds the agent with
   reason `cleanup` when `cleanup_json` is set; holds it with reason `crash-loop` after three recorded recovery interruptions within ten

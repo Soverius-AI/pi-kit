@@ -37,6 +37,7 @@ import { openDurableStore, type OwnerLock, STORE_FILE, StoreOwnedError, takeOwne
 import { crashLoop, Holds } from './process-job';
 import type { AnsweredBy } from './questions';
 import { AgentQuestions } from './agent-questions';
+import { AgentDeliveries, type PendingDelivery } from './agent-deliveries';
 import { REPORT_MESSAGE, type ReportMessage, THREAD_HOST, type ThreadHost } from './thread-host';
 
 const ctx: Context = BACKGROUND_CONTEXT;
@@ -99,13 +100,13 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   private readonly changeListeners = new Set<(threadId: string) => void | Promise<void>>();
   readonly holds = new Holds();
   private readonly questions: AgentQuestions;
+  /** What the agents tell their parents, kept until Pi took it (reports, questions, receipts, the end of a run). */
+  private readonly deliveries: AgentDeliveries;
   /** Each agent's record, as last read or written (its counts, its worktree). */
   private readonly records = new Map<string, AgentRecord>();
   private readonly toolListeners = new Set<(start: AgentToolStart) => void | Promise<void>>();
   /** Told when an agent sets to work in its thread's folder and when it stops (the snapshots around its work); see `watchWork`. */
   private work: AgentWorkWatch | undefined;
-  /** `<agentId>/<ref>` of the synthetic reports already handed over by this process. */
-  private readonly endings = new Set<string>();
   /** What `follow` does once a submission settles, by submission id, until it has recorded how the run ended. */
   private readonly following = new Map<string, Promise<void>>();
   private readonly stopping = new Map<string, Promise<void>>();
@@ -128,13 +129,15 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     this.protection.setAgentGuard(async (id) =>
       (await this.agents.byThread(id)).some((agent) => agent.status === 'active' || agent.status === 'blocked'),
     );
+    this.deliveries = new AgentDeliveries(this.database, {
+      gate: (threadId, work) => this.delivering(threadId, work),
+      current: (delivery) => this.stillNews(delivery),
+      send: (threadId, message) => this.deliver(threadId, message),
+    });
     this.questions = new AgentQuestions(
       () => this.require(),
       this.agents,
-      {
-        deliver: (threadId, message) => this.deliver(threadId, message),
-        handOver: (threadId, message, current) => this.handOver(threadId, message, current),
-      },
+      { post: (threadId, message, guard) => this.deliveries.post(threadId, message, guard) },
       async (id) => await this.changed(id),
     );
     this.runner.useActions({
@@ -269,6 +272,10 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       });
       await this.recover(harness);
       harness.resume();
+      // What the last process could not hand over goes out once its parent can take it; a parent still opening does not hold the start.
+      void this.deliveries
+        .start()
+        .catch((error: unknown) => this.logger.warn(`Pending agent deliveries could not be read: ${String(error)}`));
       this.logger.log(`Background agents ready (store owner epoch ${lock.epoch}).`);
     } catch (error) {
       // Ownership is given up only with nothing left open behind it, so a retry takes the lock and recovers from the start.
@@ -283,6 +290,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     const harness = this.harness;
     this.harness = undefined;
     this.disabled = 'The backend is shutting down.';
+    this.deliveries.stop();
     for (const cancel of this.cancelFollowers) cancel();
     await Promise.allSettled([...this.following.values()]);
     await this.runner
@@ -471,8 +479,8 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     const row = await this.agents.get(id);
     if (!row) throw new Error(`Agent ${id} does not exist.`);
     await this.patch(id, { report: text });
-    // Kept while a deletion holds the parent, it is still told if the parent stays, unless new work cleared the report meanwhile.
-    await this.handOver(
+    // Kept until the parent takes it (after a refused deletion, a reopen, a restart), unless new work cleared the report meanwhile.
+    await this.deliveries.post(
       row.threadId,
       {
         customType: REPORT_MESSAGE,
@@ -480,8 +488,14 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
         display: true,
         details: { agentId: id, name: row.name, ref: reportId, reportId },
       },
-      async () => (await this.agents.get(id))?.report === text,
+      { kind: 'report', text },
+      this.sender(id),
     );
+  }
+
+  /** Hands over now what could not be handed over yet, instead of waiting for the next retry. */
+  async retryDeliveries(): Promise<void> {
+    await this.deliveries.flush();
   }
 
   /** `agent_reply`: the main agent's answer; refused for a user question. */
@@ -639,6 +653,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     const worktree = await this.worktreeOf(row);
     if (worktree) await this.threads.discard(worktree);
     await this.runner.forget(id);
+    await this.deliveries.forget(id);
     this.environments.delete(id);
     await this.protection.forget(`agent:${id}`);
     this.protectionRecovery.delete(id);
@@ -783,12 +798,12 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     await this.protection.release(`agent:${id}`);
   }
 
-  private async deliver(threadId: string, message: ReportMessage): Promise<void> {
-    await this.policies.scope(message.details.agentId, () => this.threads.deliver(threadId, message));
+  private async deliver(threadId: string, message: ReportMessage) {
+    return this.policies.scope(message.details.agentId, () => this.threads.deliver(threadId, message));
   }
 
   /** `deliver` under the run policy the agent has now, kept for a delivery that runs later (after a stop forgot the policy). */
-  private sender(agentId: string): (threadId: string, message: ReportMessage) => Promise<void> {
+  private sender(agentId: string): ThreadHost['deliver'] {
     try {
       return this.policies.scope(agentId, () =>
         AsyncLocalStorage.bind((threadId: string, message: ReportMessage) => this.threads.deliver(threadId, message)),
@@ -805,17 +820,27 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
    * holds the thread and run in the context it was handed over in if the deletion is refused. Never waits for the deletion itself.
    */
   private async delivering(threadId: string, work: () => Promise<void>): Promise<void> {
-    const bound = AsyncLocalStorage.bind(work);
-    if (this.threads.withDelivery) return await this.threads.withDelivery(threadId, bound);
-    return await (this.threads.withAdmission?.(threadId, bound) ?? bound());
+    if (this.threads.withDelivery) return await this.threads.withDelivery(threadId, work);
+    return await (this.threads.withAdmission?.(threadId, work) ?? work());
   }
 
-  /** A report or question for the main agent; `current` says whether it is still news when the delivery runs (later, after a refused deletion). */
-  private async handOver(threadId: string, message: ReportMessage, current: () => Promise<boolean>): Promise<void> {
-    const send = this.sender(message.details.agentId);
-    await this.delivering(threadId, async () => {
-      if (await current()) await send(threadId, message);
-    });
+  /** Whether a kept message is still news when it goes out (later: after a refused deletion, a reopen, a restart). */
+  private async stillNews({ message, guard }: PendingDelivery): Promise<boolean> {
+    const id = message.details.agentId;
+    // Recovery visits unfinished children only. A completed child can also
+    // have a pending report, but its run credentials never survive a restart.
+    if (this.policies.lost(id) || (!this.policies.of(id) && (await this.recordOf(id)).restricted)) return false;
+    if (!guard) return true;
+    if (guard.kind === 'question') return this.questions.stillAsked(id, guard.questionId);
+    const row = await this.agents.get(id);
+    if (!row) return false;
+    if (guard.kind === 'report') return row.report === guard.text;
+    // Stopped, given more work or deleted since: the end is not news any more; nor is a done run that reported after all.
+    return (
+      row.status === guard.status &&
+      row.finishedAt === guard.finishedAt &&
+      !(guard.status === 'done' && row.report != null)
+    );
   }
 
   private async providerSession(id: string): Promise<string> {
@@ -972,23 +997,10 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       .then(async (settled) => {
         const row = await this.agents.get(id);
         if (!row || row.status === 'stopped' || this.stopping.has(id)) return;
-        // Recorded once: inside the gate, so a synthetic report still finds Pi after the status leaves 'active', or right after it
-        // while a deletion keeps the report, so the child never stays active behind its parent's deletion.
-        let recording: Promise<AgentEnd | undefined> | undefined;
-        const record = () => (recording ??= this.recordEnd(id, row, settled));
         const send = this.sender(id);
-        try {
-          await this.delivering(row.threadId, async () => {
-            const end = await record();
-            const now = await this.agents.get(id);
-            // Stopped, given more work or deleted before a kept report ran: the end is not news any more.
-            if (!end || !now || now.status !== end.status || now.finishedAt !== end.finishedAt) return;
-            if (end.status === 'done' && now.report != null) return;
-            await this.ended(id, row.threadId, String(submission.id), end.text, send);
-          });
-        } finally {
-          await record();
-        }
+        // Recorded before anything is told, so the child never stays active behind its parent's deletion; the outbox keeps the news.
+        const end = await this.recordEnd(id, row, settled);
+        if (end) await this.ended(id, row.threadId, String(submission.id), end, send);
       })
       .catch((error: unknown) =>
         this.logger.debug(`Following agent ${id} ended: ${error instanceof Error ? error.message : String(error)}`),
@@ -1002,30 +1014,28 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   }
 
   /**
-   * The synthetic report of a run that ended without one. Its ref is the submission's, and the row left `active` before it goes out,
-   * so a restart (which follows only unfinished agents) or a second follower of the same submission does not say it twice.
+   * The synthetic report of a run that ended without one (or failed). Its ref is the submission's, so a second follower of the same
+   * submission posts the same message, which the outbox sends once; it goes out only while the end it tells is still the agent's.
    */
   private async ended(
     id: string,
     threadId: string,
     submission: string,
-    text: string,
-    send: (threadId: string, message: ReportMessage) => Promise<void>,
+    end: AgentEnd,
+    send: ThreadHost['deliver'],
   ): Promise<void> {
-    const ref = `end:${submission}`;
-    if (this.endings.has(`${id}/${ref}`)) return;
-    this.endings.add(`${id}/${ref}`);
     const row = await this.agents.get(id);
     if (!row) return;
-    await send(threadId, {
-      customType: REPORT_MESSAGE,
-      content: text,
-      display: true,
-      details: { agentId: id, name: row.name, ref },
-    }).catch((error: unknown) =>
-      this.logger.warn(
-        `Telling thread ${threadId} that agent ${id} ended failed: ${error instanceof Error ? error.message : String(error)}`,
-      ),
+    await this.deliveries.post(
+      threadId,
+      {
+        customType: REPORT_MESSAGE,
+        content: end.text,
+        display: true,
+        details: { agentId: id, name: row.name, ref: `end:${submission}` },
+      },
+      { kind: 'end', status: end.status, finishedAt: end.finishedAt },
+      send,
     );
   }
 

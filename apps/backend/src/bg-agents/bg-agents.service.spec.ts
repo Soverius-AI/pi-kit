@@ -70,7 +70,9 @@ const activityAfter = (events: BaseEvent[]): { docs: Record<string, Record<strin
 const delivered: { threadId: string; content: string; details: unknown }[] = [];
 const deliveredUnder: (RunPolicy | undefined)[] = [];
 let runner: BgAgentRunner;
+let deliveryFailures: { failed: number; left: number };
 const make = (protection = ThreadProtectionTesting.bypass()): BgAgentsService => {
+  const failures = (deliveryFailures = { failed: 0, left: 0 });
   runner = new BgAgentRunner(new EventLogRepository(database));
   return new BgAgentsService(
     { dataDir: dir },
@@ -79,6 +81,11 @@ const make = (protection = ThreadProtectionTesting.bypass()): BgAgentsService =>
     {
       cwdOf: async () => project,
       deliver: async (threadId, message) => {
+        if (failures.left > 0) {
+          failures.left--;
+          failures.failed++;
+          throw new Error('The session is temporarily unavailable.');
+        }
         deliveredUnder.push(RunPolicyScope.current());
         delivered.push({ threadId, content: message.content, details: message.details });
       },
@@ -92,6 +99,16 @@ const make = (protection = ThreadProtectionTesting.bypass()): BgAgentsService =>
     protection,
   );
 };
+
+/** The parent cannot take the service's next `count` deliveries, as a session that fails to open behaves; `failed` counts the refusals. */
+const refuseDeliveries = (count: number) => {
+  deliveryFailures.left = count;
+  return deliveryFailures;
+};
+const pendingDeliveries = async (): Promise<number> =>
+  (await database.db
+    .prepare('SELECT COUNT(*) AS n FROM agent_deliveries WHERE settled_at IS NULL')
+    .get<{ n: number }>())!.n;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pk-bg-service-'));
@@ -135,6 +152,22 @@ describe('BgAgentsService under a run policy', () => {
   };
   const start = (model: string) =>
     service.spawn({ threadId: 'governed', name: 'one', role: 'worker', brief: 'Work.', model });
+
+  it('does not retry a finished restricted child under the parent’s local credentials after restart', async () => {
+    const first = watched([fauxAssistantMessage('Done.')]);
+    const refusals = refuseDeliveries(Infinity);
+    await service.open(first.models);
+    const row = await RunPolicyScope.run(first.team, () => start(first.model));
+    await until(() => refusals.failed > 0, 'the restricted delivery failed');
+    expect((await service.get(row.id))?.status).toBe('done');
+    expect(await pendingDeliveries()).toBe(1);
+    await service.close();
+    service = make();
+    await service.open(faux([]).models);
+    await service.retryDeliveries();
+    expect(await pendingDeliveries()).toBe(0);
+    expect(delivered).toEqual([]);
+  });
 
   it('sends the requests and the report turn of an agent started in a restricted run under that run policy', async () => {
     const fixture = watched([fauxAssistantMessage('Done.')]);
@@ -768,6 +801,61 @@ describe('BgAgentsService', () => {
     });
   });
 
+  it('keeps a report the parent could not take across a restart and hands it over once', async () => {
+    const { models, model } = faux([
+      fauxAssistantMessage([fauxToolCall('report', { text: 'Tests pass.' })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('Done.'),
+    ]);
+    const refusals = refuseDeliveries(Number.POSITIVE_INFINITY);
+    await service.open(models);
+    delivered.length = 0;
+    const row = await service.spawn({ threadId: 't1', name: 'tester', role: 'tester', brief: 'Test.', model });
+    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent to finish');
+    await until(() => refusals.failed > 0, 'the refused handoff');
+    expect(delivered).toEqual([]);
+    expect(await pendingDeliveries()).toBe(1);
+    await service.close();
+
+    service = make();
+    await service.open(faux([]).models);
+    await until(async () => (await pendingDeliveries()) === 0, 'the kept report after the restart');
+    // Settled once handed over: a further retry does not tell it twice.
+    await service.retryDeliveries();
+    expect(delivered).toEqual([
+      expect.objectContaining({ threadId: 't1', content: 'Report from agent "tester": Tests pass.' }),
+    ]);
+  });
+
+  it('retries a main question the parent could not take, tells it once, and lets the answer through', async () => {
+    const { models, model } = faux([
+      fauxAssistantMessage([fauxToolCall('ask', { question: 'Which runner?', kind: 'main' })], {
+        stopReason: 'toolUse',
+      }),
+      fauxAssistantMessage('node:test it is.'),
+    ]);
+    const refusals = refuseDeliveries(1);
+    await service.open(models);
+    delivered.length = 0;
+    const row = await service.spawn({ threadId: 't1', name: 'tester', role: 'tester', brief: 'Test.', model });
+    await until(() => refusals.failed === 1, 'the refused question');
+    expect(delivered).toEqual([]);
+    await until(async () => {
+      await service.retryDeliveries();
+      return delivered.length === 1;
+    }, 'the question on retry');
+    const { questionId } = delivered[0].details as { questionId: string };
+    expect(delivered[0].content).toContain('Which runner?');
+    // The ask tool running again (a restart) finds the question told.
+    await (service as unknown as { questions: { asked(id: string, q: string): Promise<void> } }).questions.asked(
+      row.id,
+      questionId,
+    );
+    await service.retryDeliveries();
+    expect(delivered).toHaveLength(1);
+    await service.reply(row.id, questionId, 'node:test');
+    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent to finish');
+  });
+
   it("a user question (and a forwarded one) is the thread's to answer: a dialog in the thread state, the answer verbatim to the agent, a receipt to the main agent", async () => {
     const { models, model } = faux([
       fauxAssistantMessage([fauxToolCall('ask', { question: 'Cover negative numbers too?', kind: 'main' })], {
@@ -1228,6 +1316,8 @@ describe('BgAgentsService', () => {
 describe('BgAgentsService with the thread lifecycle', () => {
   /** A real ThreadsService on this spec's database, wired to the service the way BgAgentsModule wires them. */
   const lifecycle = (sessions: Record<string, unknown> = {}) => {
+    // These refusal tests exercise removal of an existing parent session.
+    writeFileSync(join(dir, 't1.jsonl'), JSON.stringify({ type: 'session', id: 't1' }) + '\n');
     const rows = new ThreadsRepository(database);
     const events = new EventLogRepository(database);
     const threads = new ThreadsService(
@@ -1471,9 +1561,10 @@ describe('BgAgentsService with the thread lifecycle', () => {
     20_000,
   );
 
-  /** A child that reports and finishes while the parent's deletion holds its claim; the deletion then goes on. */
-  const reportDuringClaim = async (trashSession: () => void) => {
+  /** A child that reports and finishes while the parent's deletion holds its claim; the deletion then goes on. The parent refuses `refusals` handoffs. */
+  const reportDuringClaim = async (trashSession: () => void, refusals = 0) => {
     const { rows, threads } = lifecycle({ trashSession });
+    refuseDeliveries(refusals);
     const child = heldChild(
       fauxAssistantMessage([fauxToolCall('report', { text: 'Tests pass.' })], { stopReason: 'toolUse' }),
       fauxAssistantMessage('Done.'),
@@ -1518,12 +1609,64 @@ describe('BgAgentsService with the thread lifecycle', () => {
     expect(await rows.hasActiveAgents('t1')).toBe(false);
   }, 20_000);
 
+  it('keeps a report the surviving parent cannot take right after a refused deletion, and tells it once on retry', async () => {
+    const { row, refused } = await reportDuringClaim(busy, 1);
+    expect(refused).toContain('busy');
+    expect(delivered).toEqual([]);
+    expect(await pendingDeliveries()).toBe(1);
+    await service.retryDeliveries();
+    await service.retryDeliveries();
+    expect(delivered).toEqual([
+      expect.objectContaining({ threadId: 't1', content: 'Report from agent "tester": Tests pass.' }),
+    ]);
+    expect(await pendingDeliveries()).toBe(0);
+    expect(await service.get(row.id)).toMatchObject({ status: 'done', report: 'Tests pass.' });
+  }, 20_000);
+
   it('drops a report kept during the deletion claim once the deletion commits', async () => {
     const { rows, row, refused } = await reportDuringClaim(() => undefined);
     expect(refused).toBeNull();
     expect(await rows.get('t1')).toBeUndefined();
     await until(async () => !(await service.get(row.id)), 'the child gone with the deleted thread');
+    expect(await pendingDeliveries()).toBe(0);
+    await service.retryDeliveries();
     expect(delivered).toEqual([]);
+  }, 20_000);
+
+  it('keeps the receipt of a user answer given during the deletion claim and tells the surviving parent once', async () => {
+    const { threads } = lifecycle();
+    const { models, model } = faux([
+      fauxAssistantMessage([fauxToolCall('ask', { question: 'Please choose', kind: 'user' })], {
+        stopReason: 'toolUse',
+      }),
+      fauxAssistantMessage('Done.'),
+    ]);
+    await service.open(models);
+    delivered.length = 0;
+    const row = await service.spawn({ threadId: 't1', name: 'tester', role: 'worker', brief: 'Work.', model });
+    await until(async () => (await service.userQuestions('t1')).length > 0, 'the question for the user');
+    const [question] = await service.userQuestions('t1');
+    const stop = holdStop('Reading the children failed.');
+    const deletion = threads.remove('t1').then(
+      () => null,
+      (error: Error) => error.message,
+    );
+    await stop.entered;
+    try {
+      expect(await service.answerInterrupt(question.id, { value: 'yes' })).toBe(true);
+      expect(delivered).toEqual([]);
+    } finally {
+      stop.proceed();
+    }
+    expect(await deletion).toContain('Reading the children failed.');
+    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent to finish');
+    await until(() => delivered.length === 2, 'the receipt and the end of the run');
+    await service.retryDeliveries();
+    const refs = delivered.map((message) => (message.details as { ref: string }).ref);
+    expect(refs.filter((ref) => ref.endsWith('/answer'))).toHaveLength(1);
+    expect(delivered).toContainEqual(
+      expect.objectContaining({ content: 'The user answered agent "tester"\'s question "Please choose": yes' }),
+    );
   }, 20_000);
 
   it('records a child that finishes after the deletion claim when stopping the children fails, and tells the surviving parent', async () => {

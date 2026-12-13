@@ -198,7 +198,7 @@ the matching app version or restoring a compatible backup. The desktop shows it 
 once a day: attendant activity after 90 days, finished runs but each thread's newest, settled follow-up prompts but each
 thread's newest, terminal screens of folders that are gone or unopened for 30 days, and replay logs whose thread or
 background agent is gone. Both explicit deletion and confirmed removal of a Pi session use `ThreadsService`.
-After checking for active work, the service claims the parent in SQLite and awaits `onDeleting` so children stop while their workspace still exists.
+After checking for active work, the service saves a deletion claim with the file identities in SQLite. It then awaits `onDeleting` so children stop while their workspace still exists. Recovery requires the original session ID and content digest before removing a file.
 A scan checks for a missing file again after children stop. A refusal retains the thread and child history, and other threads still reconcile.
 `ThreadsRepository.delete` removes the parent and records cleanup in one transaction. The `onDeleted` handlers remove child records and release engine resources.
 Startup and periodic scans retry interrupted deletions and failed handlers. A committed deletion succeeds even while cleanup is pending. The ID stays reserved until cleanup succeeds.
@@ -212,7 +212,8 @@ cleanup without exporting it. `BgAgentsRepository` is provided by its own domain
 
 | Repository | Tables |
 |---|---|
-| `ThreadsRepository` | `threads` holds the conversation and engine binding. `thread_engine_display` stores tool cards. `pending_pi_imports` and `deferred_pi_imports` track unfinished and legacy imports. `copy_publications` tracks staged copies and `thread_cleanup` tracks work left after deletion. |
+| `ThreadsRepository` | `threads` holds the conversation, engine binding and file identities for interrupted deletions. `thread_engine_display` stores tool cards. `pending_pi_imports` and `deferred_pi_imports` track unfinished and legacy imports. `copy_publications` distinguishes pending publication from private file cleanup. `thread_cleanup` tracks work left after deletion. |
+| `AgentDeliveries` | `agent_deliveries` records messages for the parent session and suppresses duplicate deliveries across restarts. |
 | `EventLogRepository` | `thread_events` (the AG-UI replay log) and `runs` (the per-thread run lock, with the snapshots of the run's folder before and after it) |
 | `MetaRepository` | `workspaces`, `settings` |
 | `ChangesRepository` | `review_comments` |

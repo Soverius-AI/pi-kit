@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type {
   NewLocal,
@@ -32,6 +31,14 @@ import { currentBranch, readHead } from '../threads/branch';
 import { OutcomesService } from '../threads/outcomes.service';
 import { ThreadStatusService } from '../threads/thread-status.service';
 import { generateCommitMessage, mergeCommitMessage } from './commit-message';
+import {
+  changedSince,
+  checkpointOf,
+  folderIdentity,
+  type IsolatedOwnership,
+  legacyDiscardKey,
+  ownershipKey,
+} from './isolated-worktree';
 import * as wt from './worktree-git';
 import { copyScriptFiles, detectSetupScriptIn, effectiveScripts, pickScript } from './setup-scripts';
 import {
@@ -46,16 +53,16 @@ import {
 
 /** The settings key that holds the worktree folders waiting to be removed (Remove the folder: after 7 days). */
 const SWEEP_KEY = 'worktree.sweep';
-const pathKey = (path: string) => createHash('sha256').update(path).digest('hex');
 
-/** A worktree's commit and changed files (`<status>:<size>:<mtime>`, `D` when gone), as a removal found them. */
-interface WorktreeContents {
-  identity: string;
-  head: string;
-  files: Record<string, string>;
+/** What `create` is asked for. */
+export interface CreateWorktreeOptions {
+  threadId: string;
+  title?: string;
+  request?: NewWorktree;
+  setup?: 'terminal' | 'skip';
 }
-/** `kept`: the folder was found reused or edited, and is the user's from then on. */
-type DiscardRecord = WorktreeContents | 'kept';
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const samePath = (a: string, b: string): boolean => {
   if (a === b) return true;
@@ -239,10 +246,7 @@ export class WorktreeService {
    * (fetched first); the thread merges back into the local branch of that name. `carryChanges` applies the folder's uncommitted changes, which stay where they are.
    * The setup script (the project's first unless the request names one or none) has its files copied in and its command typed into the new folder's terminal.
    */
-  async create(
-    projectCwd: string,
-    options: { threadId: string; title?: string; request?: NewWorktree; setup?: 'terminal' | 'skip' },
-  ): Promise<WorktreeFacts> {
+  async create(projectCwd: string, options: CreateWorktreeOptions): Promise<WorktreeFacts> {
     const request = options.request ?? {};
     if (!(await wt.toplevel(projectCwd)))
       throw new BadRequestException('A worktree needs a git repository. This folder is not one.');
@@ -320,6 +324,28 @@ export class WorktreeService {
     );
     // A verification run runs the setup itself and waits for it, so the checks it repeats have what they need: it asks for `skip` here.
     if (script && options.setup !== 'skip') await this.runSetup(real, script, projectCwd);
+    return facts;
+  }
+
+  /**
+   * `create` for a background agent: the worktree is recorded as pi-kit's, so `discardIsolated` may remove it when the agent goes. A worktree
+   * that cannot be recorded is removed again (nothing is in it yet): an unrecorded one would never be.
+   */
+  async createIsolated(projectCwd: string, options: CreateWorktreeOptions): Promise<WorktreeFacts> {
+    const facts = await this.create(projectCwd, options);
+    try {
+      const owned: IsolatedOwnership = {
+        path: facts.path,
+        branch: facts.branch,
+        projectCwd: facts.projectCwd,
+        identity: folderIdentity(facts.path),
+        head: (await wt.out(facts.path, ['rev-parse', 'HEAD'])).trim(),
+      };
+      await this.meta.setSetting(ownershipKey(facts.path), owned);
+    } catch (error) {
+      await this.discard(facts);
+      throw error;
+    }
     return facts;
   }
 
@@ -900,34 +926,50 @@ export class WorktreeService {
 
   /**
    * Removes the worktree of a deleted background agent, with its changes and its branch, or throws: the caller keeps its reference and
-   * retries. Only a folder that is still the agent's goes (a worktree of the project on the recorded branch that no thread runs in). What
-   * it held before the first attempt is recorded, so a retry, after a restart too, discards only that (or less: a removal that got half
-   * way); a folder reused or edited since is left to the user.
+   * retries. Only a folder `createIsolated` recorded goes, while it is still that folder (not a replacement at the same path) and a worktree
+   * of the project on the recorded branch that no thread runs in. The first attempt records what the folder holds before it asks git
+   * anything, so a retry, after the project was unavailable or a restart too, discards only that (or less: a removal that got half way).
+   * A folder found reused or edited loses its record: it is the user's from then on, on every later call too.
    */
   async discardIsolated(facts: WorktreeFacts): Promise<void> {
-    // Independent rows prevent concurrent cleanups from overwriting one another's checkpoints.
-    const key = 'worktree.discarding.' + pathKey(facts.path);
-    const earlier = (await this.meta.getSetting(key)) as DiscardRecord | undefined;
-    if (earlier === 'kept') return;
+    // One row per folder: concurrent cleanups of different agents do not overwrite one another's checkpoints.
+    const key = ownershipKey(facts.path);
+    // Earlier versions recorded removals without knowing who made the folder: such a folder stays.
+    await this.meta.deleteSetting(legacyDiscardKey(facts.path));
+    const owned = (await this.meta.getSetting(key)) as IsolatedOwnership | undefined;
     if (!lstatSync(facts.path, { throwIfNoEntry: false })) return this.meta.deleteSetting(key);
-    const foreign = await this.foreignReason(facts);
-    const now = foreign ? undefined : await this.contentsOf(facts.path);
-    const edited =
-      earlier &&
-      now &&
-      (now.identity !== earlier.identity ||
-        now.head !== earlier.head ||
-        Object.entries(now.files).some(([file, state]) => state !== 'D' && earlier.files[file] !== state));
-    if (foreign || edited || !now) {
+    if (!owned || owned.branch !== facts.branch || owned.projectCwd !== facts.projectCwd) {
       this.logger.warn(
-        `The agent worktree ${facts.path} stays: ${foreign ?? 'it changed since its removal failed'}. Remove it yourself when it is no longer needed.`,
+        `The worktree ${facts.path} stays: pi-kit has no record of making it for this agent. Remove it yourself when it is no longer needed.`,
       );
-      // Remembered while the folder exists, so another call (a retry of the agent's deletion) leaves it too.
-      await this.meta.setSetting(key, 'kept');
       return;
     }
-    // Recorded before anything is removed: a crash or a failure half way leaves what a retry may still discard.
-    if (!earlier) await this.meta.setSetting(key, now);
+    if (this.identityOf(facts.path) !== owned.identity)
+      return this.release(key, facts.path, 'it was replaced since the agent made it');
+    let checkpoint = owned.checkpoint;
+    if (!checkpoint) {
+      try {
+        const head = await wt.run(facts.path, ['rev-parse', 'HEAD']);
+        checkpoint = await checkpointOf(facts.path, head.ok ? head.stdout.trim() : null);
+      } catch (error) {
+        return this.release(key, facts.path, `its files could not be read (${errorText(error)})`);
+      }
+      // Recorded before anything can fail on git: a crash, an unavailable project or a refusal leaves what a retry may still discard.
+      await this.meta.setSetting(key, { ...owned, checkpoint } satisfies IsolatedOwnership);
+    }
+    const foreign = await this.foreignReason(facts);
+    if (foreign) return this.release(key, facts.path, foreign);
+    if (owned.checkpoint) {
+      const changed = await changedSince(facts.path, checkpoint).catch((error: unknown) => {
+        throw new ConflictException(
+          `The agent worktree ${facts.path} cannot be read (${errorText(error)}). Cleanup will retry.`,
+        );
+      });
+      if (changed) return this.release(key, facts.path, `${changed} changed since its removal failed`);
+    }
+    // A commit leaves the files alone. Without a commit from the first attempt, only the one it was made at is known to be the agent's.
+    if ((await wt.out(facts.path, ['rev-parse', 'HEAD'])).trim() !== (checkpoint.head ?? owned.head))
+      return this.release(key, facts.path, 'it has commits made after its removal was first attempted');
     this.terminals.kill(facts.path);
     try {
       await wt.removeWorktree(facts.projectCwd, facts.path, {
@@ -940,6 +982,21 @@ export class WorktreeService {
       );
     }
     await this.meta.deleteSetting(key);
+  }
+
+  /** Drops the record of an agent's worktree: the folder is the user's now. */
+  private async release(key: string, path: string, reason: string): Promise<void> {
+    this.logger.warn(`The agent worktree ${path} stays: ${reason}. Remove it yourself when it is no longer needed.`);
+    await this.meta.deleteSetting(key);
+  }
+
+  /** `folderIdentity`, or undefined when the folder is no worktree checkout any more (its `.git` is gone). */
+  private identityOf(path: string): string | undefined {
+    try {
+      return folderIdentity(path);
+    } catch {
+      return undefined;
+    }
   }
 
   /** Why the folder is no longer the agent's worktree to remove; undefined while it is. */
@@ -955,28 +1012,6 @@ export class WorktreeService {
     if (!top) throw new ConflictException('Git cannot read the agent worktree. Cleanup will retry.');
     if (!samePath(top, facts.path)) return 'the worktree root changed';
     return undefined;
-  }
-
-  private async contentsOf(path: string): Promise<WorktreeContents> {
-    // A replacement can have the same path, branch and HEAD. Check both the
-    // directory and Git's worktree pointer across retries, including restarts.
-    const identity = [path, join(path, '.git')]
-      .map((file) => {
-        const st = lstatSync(file, { bigint: true });
-        return [st.dev, st.ino, st.birthtimeNs].join(':');
-      })
-      .join('/');
-    const head = (await wt.out(path, ['rev-parse', 'HEAD'])).trim();
-    const files: Record<string, string> = {};
-    const status = await wt.out(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
-    for (const entry of status.split('\0')) {
-      if (entry.length < 4) continue;
-      const state = entry.slice(0, 2);
-      const file = entry.slice(3);
-      const stat = lstatSync(join(path, file), { throwIfNoEntry: false, bigint: true });
-      files[pathKey(file)] = stat ? [state, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':') : 'D';
-    }
-    return { identity, head, files };
   }
 
   /** Worktree facts for the row, or a 404 for a thread without one. */

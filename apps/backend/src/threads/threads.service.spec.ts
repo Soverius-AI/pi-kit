@@ -46,7 +46,7 @@ beforeEach(async () => {
   meta = new MetaRepository(db);
   const sessionPath = (name: string): string => {
     const path = join(base, `${name}.jsonl`);
-    writeFileSync(path, '{}\n');
+    writeFileSync(path, JSON.stringify({ type: 'session', id: name }) + '\n');
     return path;
   };
   await rows.insertDraft({ id: 'plain', sessionPath: sessionPath('plain'), cwd: project, baseCommit: null });
@@ -145,7 +145,7 @@ describe('external imports', () => {
     writeHistory.mockReset().mockImplementation(async () => {
       const id = `copy-${++count}`;
       const path = join(base, `${id}.jsonl`);
-      writeFileSync(path, '{}\n');
+      writeFileSync(path, JSON.stringify({ type: 'session', id }) + '\n');
       return { id, path, cwd: project };
     });
     service = new ThreadsService(
@@ -253,7 +253,7 @@ describe('external imports', () => {
     expect((await imports.discover(project)).sessions[0].status).toBe('imported');
   });
 
-  it('adopts a real pi file even when reconciliation indexes it before adoption completes', async () => {
+  it('keeps external history out of the index on a failed claim and publishes one copy on retry', async () => {
     await rows.delete('plain');
     await rows.delete('replay');
     const index = new SessionIndex(() => join(base, 'pi'));
@@ -262,7 +262,9 @@ describe('external imports', () => {
       title: string,
       messages: external.ImportedMessage[],
       origin: Record<string, unknown>,
-    ) => await files.importHistory(cwd, title, messages, origin, join(base, 'pi', 'project'));
+      options: files.CopyOptions,
+    ) =>
+      await files.importHistory(cwd, title, messages, origin, { ...options, sessionDir: join(base, 'pi', 'project') });
     service = new ThreadsService(
       rows,
       {} as never,
@@ -287,6 +289,14 @@ describe('external imports', () => {
     );
     imports = new ExternalImportsService(service, meta, { importHistory } as never);
     const request = { key: snapshot.key, fingerprint: snapshot.fingerprint };
+    await db.db.exec(
+      "CREATE TEMP TRIGGER fail_external_claim BEFORE INSERT ON threads BEGIN SELECT RAISE(ABORT,'adoption failed'); END;",
+    );
+    await expect(imports.importSession(project, request)).rejects.toThrow('adoption failed');
+    await db.db.exec('DROP TRIGGER fail_external_claim');
+    await service.reconcile();
+    expect(await rows.all()).toEqual([]);
+    expect(await rows.pendingCopies()).toEqual([]);
     const imported = await imports.importSession(project, request);
     expect(await rows.all()).toHaveLength(1);
     expect(await rows.get(imported.id)).toMatchObject({
@@ -343,8 +353,7 @@ describe('prepareRun and a verification thread', () => {
     await meta.markVerificationThread('replay', 'draft-1');
     const target = await service.prepareRun('replay', project);
     expect(target.cwd).toBe(scratch);
-    // The replay's session lives in the scratch worktree itself, so pi's cwd needs no forcing (`inWorktree` says the session is elsewhere).
-    expect(target.inWorktree).toBe(false);
+    expect(target.forceCwd).toBe(false);
   });
 
   it('refuses to run a verification thread whose worktree is gone: it would fall back to the project’s folder', async () => {
@@ -954,7 +963,9 @@ describe('threads over real session files', () => {
           }
           expect(existsSync(copy.path)).toBe(false);
           expect(await rows.get(copy.id)).toMatchObject({ origin: 'app' });
-          expect(await rows.pendingCopies()).toEqual([{ id: copy.id, staged: copy.staged, path: copy.path }]);
+          expect(await rows.pendingCopies()).toMatchObject([
+            { id: copy.id, staged: copy.staged, path: copy.path, proof: { id: copy.id } },
+          ]);
 
           expect(await disk.retryCopies()).toEqual(new Set());
           expect(await rows.pendingCopies()).toEqual([]);

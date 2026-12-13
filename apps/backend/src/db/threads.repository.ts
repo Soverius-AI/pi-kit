@@ -2,6 +2,21 @@ import type { Message } from '@ag-ui/core';
 import { Injectable } from '@nestjs/common';
 import { redact, type ThreadHarness } from '@pi-kit/protocol';
 import { DatabaseService } from './database.service';
+import type { SessionProof } from '../pi/session-identity';
+
+export interface PendingCopy {
+  id: string;
+  staged: string;
+  path: string | null;
+  proof?: SessionProof;
+}
+
+export interface RemovalFile {
+  path: string;
+  proof: SessionProof;
+  /** Private sibling while Git can still refuse removal. */
+  held?: string;
+}
 
 export type ThreadOrigin = 'app' | 'cli';
 
@@ -17,6 +32,7 @@ const mask = <T extends string | null | undefined>(text: T): T =>
   typeof text === 'string' ? (redact(text) as T) : text;
 
 export interface ThreadRow {
+  deletionFiles?: RemovalFile[];
   publishingCopy?: boolean;
   piFileWritten?: boolean;
   piImportPossible?: boolean;
@@ -73,6 +89,7 @@ interface RawThread {
   pi_file_written: number;
   pi_import_possible: number;
   deleting: ThreadRow['deleting'] | null;
+  deletion_files: string | null;
   id: string;
   session_path: string | null;
   acp_agent_id: string | null;
@@ -117,6 +134,7 @@ const toRow = (r: RawThread): ThreadRow => ({
   ...(r.pi_file_written ? { piFileWritten: true } : {}),
   ...(r.pi_import_possible ? { piImportPossible: true } : {}),
   ...(r.deleting ? { deleting: r.deleting } : {}),
+  ...(r.deletion_files ? { deletionFiles: JSON.parse(r.deletion_files) } : {}),
   id: r.id,
   sessionPath: r.session_path,
   harness: r.freehand
@@ -284,8 +302,16 @@ export class ThreadsRepository {
   async claimCopy(
     {
       staged,
+      proof,
       ...thread
-    }: { id: string; sessionPath: string; cwd: string; parentSessionPath?: string; staged?: string },
+    }: {
+      id: string;
+      sessionPath: string;
+      cwd: string;
+      parentSessionPath?: string;
+      staged?: string;
+      proof?: SessionProof;
+    },
     display: ReadonlyMap<string, Message[]>,
   ): Promise<boolean> {
     return this.db
@@ -307,8 +333,8 @@ export class ThreadsRepository {
         await this.db.prepare('UPDATE threads SET pi_file_written = 1 WHERE id = ?').run(thread.id);
         if (staged)
           await this.db
-            .prepare('INSERT INTO copy_publications (thread_id, staged_path, session_path) VALUES (?, ?, ?)')
-            .run(thread.id, staged, thread.sessionPath);
+            .prepare('INSERT INTO copy_publications (thread_id, staged_path, session_path,proof) VALUES (?, ?, ?,?)')
+            .run(thread.id, staged, thread.sessionPath, proof ? JSON.stringify(proof) : null);
         await this.writeEngineDisplay(thread.id, display);
         return true;
       })
@@ -323,10 +349,16 @@ export class ThreadsRepository {
   }
 
   /** Copies claimed but not yet published, or whose staged name was not removed yet. */
-  async pendingCopies(): Promise<{ id: string; staged: string; path: string | null }[]> {
-    return this.db
-      .prepare('SELECT thread_id AS id, staged_path AS staged, session_path AS path FROM copy_publications')
-      .all<{ id: string; staged: string; path: string | null }>();
+  async pendingCopies(): Promise<PendingCopy[]> {
+    const copies = await this.db
+      .prepare('SELECT thread_id AS id, staged_path AS staged, session_path AS path,proof FROM copy_publications')
+      .all<{ id: string; staged: string; path: string | null; proof: string | null }>();
+    return copies.map(({ proof, ...copy }) => (proof ? { ...copy, proof: JSON.parse(proof) } : copy));
+  }
+
+  /** The public file is usable as soon as its identity is verified. Unlinking the private name can wait. */
+  async markPublished(id: string): Promise<void> {
+    await this.db.prepare('UPDATE copy_publications SET session_path=NULL WHERE thread_id=?').run(id);
   }
 
   async finishCopy(id: string): Promise<void> {
@@ -391,18 +423,30 @@ export class ThreadsRepository {
     await this.db.prepare('DELETE FROM deferred_pi_imports WHERE thread_id = ? AND path = ?').run(id, path);
   }
 
-  async beginDeletion(row: ThreadRow, reason: NonNullable<ThreadRow['deleting']>): Promise<boolean> {
+  async cleanupFiles(id: string): Promise<RemovalFile[]> {
+    const row = await this.db
+      .prepare('SELECT deletion_files FROM thread_cleanup WHERE thread_id=?')
+      .get<{ deletion_files: string | null }>(id);
+    return row?.deletion_files ? JSON.parse(row.deletion_files) : [];
+  }
+
+  async beginDeletion(
+    row: ThreadRow,
+    reason: NonNullable<ThreadRow['deleting']>,
+    files: RemovalFile[] = [],
+  ): Promise<boolean> {
     const result = await this.db
       .prepare(
-        `UPDATE threads SET deleting = ? WHERE id = ? AND engine_revision = ? AND session_path IS ?
+        `UPDATE threads SET deleting = ?, deletion_files = ? WHERE id = ? AND engine_revision = ? AND session_path IS ?
+      AND deleting IS ?
       AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')`,
       )
-      .run(reason, row.id, row.engineRevision ?? 0, row.sessionPath);
+      .run(reason, JSON.stringify(files), row.id, row.engineRevision ?? 0, row.sessionPath, row.deleting ?? null);
     return result.changes === 1;
   }
 
   async cancelDeletion(id: string): Promise<void> {
-    await this.db.prepare('UPDATE threads SET deleting = NULL WHERE id = ?').run(id);
+    await this.db.prepare('UPDATE threads SET deleting = NULL,deletion_files=NULL WHERE id = ?').run(id);
   }
 
   /** A concurrent run or a different engine selection must not inherit the new binding. */
@@ -621,8 +665,13 @@ export class ThreadsRepository {
     await this.db.prepare(`UPDATE threads SET ${sets.join(', ')} WHERE id = ?`).run(...args, id);
   }
 
-  async setSessionPath(id: string, path: string): Promise<void> {
-    await this.db.prepare('UPDATE threads SET session_path = ? WHERE id = ?').run(path, id);
+  async bindDraft(id: string, expected: string, path: string): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        'UPDATE threads SET session_path = ? WHERE id = ? AND session_path = ? AND pi_file_written=0 AND deleting IS NULL',
+      )
+      .run(path, id, expected);
+    return result.changes === 1;
   }
 
   /** The user looked at the thread: no unread dot, no "cli" badge until something changes again. */
@@ -693,8 +742,8 @@ export class ThreadsRepository {
       // Only a lifecycle deletion schedules cleanup. Internal rollbacks of unpublished drafts do not.
       await this.db
         .prepare(
-          `INSERT INTO thread_cleanup(thread_id, engine)
-        SELECT id, CASE WHEN freehand = 1 THEN 'freehand' WHEN acp_agent_id IS NOT NULL THEN 'acp' ELSE 'pi' END
+          `INSERT INTO thread_cleanup(thread_id, engine,deletion_files)
+        SELECT id, CASE WHEN freehand = 1 THEN 'freehand' WHEN acp_agent_id IS NOT NULL THEN 'acp' ELSE 'pi' END, deletion_files
         FROM threads WHERE id = ? AND deleting IS NOT NULL`,
         )
         .run(id);
