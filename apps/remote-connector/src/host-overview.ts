@@ -10,7 +10,6 @@ export class HostOverview {
   static readonly intervalMs = 1500;
   static readonly timeoutMs = 3000;
   static readonly desktopChatTimeoutMs = 2000;
-  static readonly maxThreads = 100;
   static readonly titleLength = 120;
   static readonly projectLength = 100;
   private readonly log = new ConnectorLog('overview');
@@ -54,14 +53,10 @@ export class HostOverview {
               : undefined,
         };
       });
-      // The same bounded overview drives mobile push. Keep older approvals ahead of recent idle threads.
-      const active = threads.filter(({ archived }) => !archived);
-      if (active.length > HostOverview.maxThreads)
-        active.sort((a, b) => Number(b.activity === 'waiting') - Number(a.activity === 'waiting'));
       const overview = RemoteOverviewSchema.parse({
         state: 'online',
-        threads: active.slice(0, HostOverview.maxThreads),
-        archivedThreads: threads.filter(({ archived }) => archived).slice(0, HostOverview.maxThreads),
+        threads: threads.filter(({ archived }) => !archived),
+        archivedThreads: threads.filter(({ archived }) => archived),
         canControl: this.canControl,
         canReportSessionActivity: this.managed ? true : undefined,
         canTransferSessions: this.managed && this.canControl ? true : undefined,

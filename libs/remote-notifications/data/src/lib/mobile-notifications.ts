@@ -380,12 +380,10 @@ export class MobileNotifications {
     try {
       const rows = JSON.parse(localStorage.getItem(seenKey) ?? '[]') as [string, Seen][];
       return new Map(
-        rows
-          .filter(
-            ([key, value]) =>
-              typeof key === 'string' && typeof value?.attention === 'string' && Number.isSafeInteger(value.id),
-          )
-          .slice(-300),
+        rows.filter(
+          ([key, value]) =>
+            typeof key === 'string' && typeof value?.attention === 'string' && Number.isSafeInteger(value.id),
+        ),
       );
     } catch {
       return new Map();
@@ -393,10 +391,10 @@ export class MobileNotifications {
   }
 
   private saveSeen(): void {
-    for (const key of this.seen.keys()) {
-      if (this.seen.size <= 300) break;
-      this.seen.delete(key);
+    try {
+      localStorage.setItem(seenKey, JSON.stringify([...this.seen]));
+    } catch {
+      // If device storage is full, keep deduplicating in memory.
     }
-    localStorage.setItem(seenKey, JSON.stringify([...this.seen]));
   }
 }

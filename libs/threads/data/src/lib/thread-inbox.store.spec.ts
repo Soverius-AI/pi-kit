@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ApiClient, provideMockApi, threadsList } from '@pi-kit/api';
-import { ClockStore, EnvironmentsStore, HealthStore, ToastStore } from '@pi-kit/data-access';
+import { ClockStore, EnvironmentsStore, HealthStore, ToastStore, writeStorage } from '@pi-kit/data-access';
 import { idleState, thread } from '@pi-kit/testing';
 import { ThreadShell } from './ports';
 import { ThreadInboxStore } from './thread-inbox.store';
@@ -167,6 +167,17 @@ describe('ThreadInboxStore', () => {
     expect(inbox.attention()).toHaveLength(2);
     expect(local()).toEqual([waiting('alpha')]);
     expect(answerWaiting).not.toHaveBeenCalled();
+  });
+
+  it('keeps earlier decisions when more than a thousand threads have been triaged', async () => {
+    let inbox = await load();
+    inbox.triage(inbox.rows()[0], 'settle');
+    const first = inbox.rows().find((row) => row.mark)?.mark;
+    const others = Array.from({ length: 1000 }, (_, i) => ({ ...first, key: JSON.stringify(['beta', String(i)]) }));
+    writeStorage('pi-kit.inbox.v1', JSON.stringify([first, ...others]), 'controller');
+    inbox = await load();
+    inbox.triage(inbox.attention()[0], 'settle');
+    expect((await load()).attention()).toEqual([]);
   });
 
   it('wakes early on another question, an error, and a new result but ignores metadata edits', async () => {

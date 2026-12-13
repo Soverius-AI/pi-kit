@@ -19,8 +19,8 @@ export const RemoteOverviewSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('offline') }),
   z.object({
     state: z.literal('online'),
-    threads: z.array(RemoteThreadSchema).max(100),
-    archivedThreads: z.array(RemoteThreadSchema).max(100).optional(),
+    threads: z.array(RemoteThreadSchema),
+    archivedThreads: z.array(RemoteThreadSchema).optional(),
     canControl: z.boolean().optional(),
     canReportSessionActivity: z.literal(true).optional(),
     canTransferSessions: z.literal(true).optional(),

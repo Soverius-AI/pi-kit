@@ -114,22 +114,12 @@ describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
     ]);
   });
 
-  it('keeps the eight installations of an account that expire last', async () => {
-    for (let index = 0; index < 8; index++) {
-      const token = await signIn('owner-a');
-      await devices.register(token, 'owner-a', 'owner-a@example.test', { platform: 'ios', token: `apns-${index}` });
-      await fixture.seed`update remote_notification_device set expires_at = now() + ${index + 1} * interval '1 day'
-        where id = ${Digest.sha256(`ios:apns-${index}`)}`;
-    }
-    const other = await signIn('operator-b');
-    await devices.register(other, 'operator-b', 'operator-b@example.test', { platform: 'ios', token: 'apns-b' });
-    const ninth = await signIn('owner-a');
-    await devices.register(ninth, 'owner-a', 'owner-a@example.test', { platform: 'ios', token: 'apns-8' });
-    const kept = (await stored()).filter(({ subject }) => subject === 'owner-a').map(({ id }) => id);
-    expect(kept).toHaveLength(8);
-    expect(kept).not.toContain(Digest.sha256('ios:apns-0'));
-    expect(kept).toContain(Digest.sha256('ios:apns-8'));
-    expect((await stored()).filter(({ subject }) => subject === 'operator-b')).toHaveLength(1);
+  it('keeps every signed-in installation eligible when the same account adds more phones', async () => {
+    const tokens = Array.from({ length: 11 }, (_, i) => 'apns-' + i);
+    for (const token of tokens)
+      await devices.register(await signIn('owner-a'), 'owner-a', 'owner-a@example.test', { platform: 'ios', token });
+    const due = await devices.due([wait()], ['ios']);
+    expect(due.map((delivery) => devices.token(delivery)).sort()).toEqual(tokens.sort());
   });
 
   it('rejects a device for an account that does not exist', async () => {
@@ -154,8 +144,8 @@ describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
     expect(await stored()).toEqual([]);
   });
 
-  it('pushes each new Inbox approval once per mobile device with a route and no question text', async () => {
-    const origin = 'https://cloud.example.test';
+  const origin = 'https://cloud.example.test';
+  const relay = () => {
     const send = vi.fn<PushProviders['send']>().mockResolvedValue('sent');
     const service = new NotificationsService(
       devices,
@@ -163,6 +153,11 @@ describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
       { publicOrigin: origin } as RemoteOidcService,
       {} as RemoteAccessService,
     );
+    return { send, service };
+  };
+
+  it('pushes each new Inbox approval once per mobile device with a route and no question text', async () => {
+    const { send, service } = relay();
     for (const [subject, platform] of [
       ['owner-a', 'ios'],
       ['operator-b', 'android'],
@@ -262,7 +257,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
     expect(await devices.due([wait()], ['ios'])).toEqual([]);
   });
 
-  it('delivers an attention once, retries up to three attempts and starts over for a new attention', async () => {
+  it('backs off transient failures while the question is open and starts over for a new attention', async () => {
     const owner = await signIn('owner-a');
     await devices.register(owner, 'owner-a', 'owner-a@example.test', { platform: 'ios', token: 'apns-a' });
     const next = async (attention = 'attention-1') => (await devices.due([wait('thread-1', attention)], ['ios']))[0];
@@ -280,8 +275,11 @@ describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
     await fixture.seed`update remote_notification_delivery set retry_at = now()`;
     const third = await next();
     await devices.complete(third, 'retry');
-    expect((await deliveries())[0]).toMatchObject({ attempts: 3, finished: true, retryIn: 90 });
+    expect((await deliveries())[0]).toMatchObject({ attempts: 3, finished: false, retryIn: 90 });
     await fixture.seed`update remote_notification_delivery set retry_at = now()`;
+    const fourth = await next();
+    expect(fourth.attempts).toBe(3);
+    await devices.complete(fourth, 'sent');
     expect(await next()).toBeUndefined();
     const fresh = await next('attention-2');
     expect(fresh.attempts).toBe(0);
@@ -317,11 +315,31 @@ describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
     expect(await deliveries()).toEqual([]);
   });
 
-  it('returns at most 32 deliveries at a time', async () => {
-    const owner = await signIn('owner-a');
-    await devices.register(owner, 'owner-a', 'owner-a@example.test', { platform: 'ios', token: 'apns-a' });
-    const waits = Array.from({ length: 40 }, (_, index) => wait(`thread-${index}`));
-    expect(await devices.due(waits, ['ios'])).toHaveLength(32);
+  it('drains all pages across hosts, questions and devices before the retry timer fires', async () => {
+    const { send, service } = relay();
+    const tokens = ['phone-a', 'phone-b', 'phone-c'];
+    for (const token of tokens)
+      await devices.register(await signIn('owner-a'), 'owner-a', 'owner-a@example.test', { platform: 'ios', token });
+    const hosts = await Promise.all(Array.from({ length: 23 }, (_, i) => fixture.host(team, 'Host ' + i)));
+    const threads = ['pi', 'acp'].map((id) => ({
+      id,
+      title: id,
+      activity: 'waiting' as const,
+      attentionId: Digest.sha256(id),
+    }));
+    const expected = hosts.flatMap(({ id }) =>
+      threads.flatMap((t) => tokens.map((token) => [id, t.id, token].join('/'))),
+    );
+    service.onModuleInit();
+    try {
+      for (const { id } of hosts) service.observe(id, { state: 'online', canControl: true, threads });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(expected.length), { timeout: 4000 });
+      expect(
+        send.mock.calls.map(([device, target]) => [target.host, target.thread, device.token].join('/')).sort(),
+      ).toEqual(expected.sort());
+    } finally {
+      await service.onModuleDestroy();
+    }
   });
 
   it('is unavailable without a vault or a team database', async () => {

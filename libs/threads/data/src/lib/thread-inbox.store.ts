@@ -252,7 +252,7 @@ export const ThreadInboxStore = signalStore(
             revision: revision(item.thread),
             until: action === 'settle' ? null : Date.now() + action,
           });
-        store._save(marks.slice(-1000));
+        store._save(marks);
       },
       async answer(item: InboxItem, chip: AnswerChip): Promise<void> {
         const { action } = chip;

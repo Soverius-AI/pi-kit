@@ -6,22 +6,19 @@ import { Digest } from '../app/digest';
 import { RemoteAccessService } from '../identity/access.service';
 import { RemoteOidcService } from '../identity/oidc.service';
 import { NotificationDevices } from './notification-devices.service';
-import type { Wait } from './notification.repository';
+import type { NotificationDelivery, Wait } from './notification.repository';
 import { PushProviders } from './push-providers';
 
 export type MobileAccount = { session: string; subject: string; email: string };
 
 @Injectable()
 export class NotificationsService implements OnModuleInit, OnModuleDestroy {
-  static readonly HOSTS_PER_SWEEP = 20;
-
   private readonly logger = new Logger(NotificationsService.name);
   private readonly waiting = new Map<string, Map<string, Wait>>();
   private timer?: ReturnType<typeof setInterval>;
   private active?: Promise<void>;
   private rescan = false;
   private pruneAt = 0;
-  private nextHost = 0;
   private stopped = false;
 
   constructor(
@@ -120,40 +117,41 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.devices.removeExpired();
       this.pruneAt = Date.now() + 60 * 60_000;
     }
-    const hosts = [...this.waiting.values()];
-    if (!hosts.length) return;
-    this.nextHost %= hosts.length;
-    const batch = [...hosts.slice(this.nextHost), ...hosts.slice(0, this.nextHost)]
-      .slice(0, NotificationsService.HOSTS_PER_SWEEP)
-      .flatMap((threads) => [...threads.values()]);
-    this.nextHost += NotificationsService.HOSTS_PER_SWEEP;
+    const waits = [...this.waiting.values()].flatMap((threads) => [...threads.values()]);
+    if (!waits.length) return;
     const platforms = Object.entries(this.platforms)
       .filter(([, enabled]) => enabled)
       .map(([platform]) => platform);
-    const deliveries = await this.devices.due(batch, platforms);
-    await Promise.allSettled(
-      deliveries.map(async (delivery) => {
-        const { host, thread, team, attention, platform, locale } = delivery;
-        if (this.stopped || this.waiting.get(host)?.get(thread)?.attention !== attention) return;
-        let token: string;
-        try {
-          token = this.devices.token(delivery);
-        } catch {
-          this.logger.warn('Could not read an encrypted notification token.');
-          await this.devices.complete(delivery, 'failed');
-          return;
-        }
-        const result = await this.providers.send(
-          { platform, token },
-          { type: 'pi-kit.session-attention', origin, team, host, thread },
-          attention,
-          locale,
-        );
-        await this.devices.complete(delivery, result);
-      }),
-    ).then((results) => {
-      if (results.some(({ status }) => status === 'rejected'))
-        this.logger.warn('Could not record mobile notification delivery.');
-    });
+    // Page by identity because completed deliveries disappear from the next query.
+    let after: NotificationDelivery | undefined;
+    while (!this.stopped) {
+      const deliveries = await this.devices.due(waits, platforms, after);
+      await Promise.allSettled(
+        deliveries.map(async (delivery) => {
+          const { host, thread, team, attention, platform, locale } = delivery;
+          if (this.stopped || this.waiting.get(host)?.get(thread)?.attention !== attention) return;
+          let token: string;
+          try {
+            token = this.devices.token(delivery);
+          } catch {
+            this.logger.warn('Could not read an encrypted notification token.');
+            await this.devices.complete(delivery, 'failed');
+            return;
+          }
+          const result = await this.providers.send(
+            { platform, token },
+            { type: 'pi-kit.session-attention', origin, team, host, thread },
+            attention,
+            locale,
+          );
+          await this.devices.complete(delivery, result);
+        }),
+      ).then((results) => {
+        if (results.some(({ status }) => status === 'rejected'))
+          this.logger.warn('Could not record mobile notification delivery.');
+      });
+      if (deliveries.length < NotificationDevices.PARALLEL_SENDS) break;
+      after = deliveries.at(-1);
+    }
   }
 }

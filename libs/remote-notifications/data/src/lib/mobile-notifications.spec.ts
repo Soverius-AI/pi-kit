@@ -2,7 +2,7 @@ import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CloudHttp } from '@pi-kit/remote-cloud-http';
 import { CloudPlatform, type CloudNotificationTap, type CloudPushRegistration } from '@pi-kit/remote-platform';
-import type { RemoteCloud, RemoteOverview, RemoteThread } from '@pi-kit/remote-protocol';
+import { RemoteCloudSchema, type RemoteCloud, type RemoteOverview, type RemoteThread } from '@pi-kit/remote-protocol';
 import { MobileNotifications } from './mobile-notifications';
 
 describe('MobileNotifications', () => {
@@ -128,6 +128,23 @@ describe('MobileNotifications', () => {
   });
 
   describe('local notifications', () => {
+    it('keeps every open question in the Cloud feed and remembers each alert across launches', async () => {
+      const pending = Array.from({ length: 317 }, (_, i) => waiting('thread-' + i, 'a'.repeat(64)));
+      const feed = RemoteCloudSchema.parse(account(pending));
+      await start(feed.remotes[0].waiting);
+      expect(shown()).toEqual(pending.map(({ id }) => target(id)));
+      cloud.set(feed);
+      await settle();
+      expect(shown()).toHaveLength(pending.length);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useValue: device }] });
+      await start(pending);
+      expect(shown()).toHaveLength(pending.length);
+      cloud.set(account([]));
+      await settle();
+      expect(device.removeDeliveredNotifications.mock.lastCall?.[0]).toHaveLength(pending.length);
+    });
+
     it('notifies once for a session that waits, again when it waits for something new, and clears it afterwards', async () => {
       await start([waiting('thread-1', 'first')]);
 
