@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type {
   NewLocal,
@@ -45,6 +46,25 @@ import {
 
 /** The settings key that holds the worktree folders waiting to be removed (Remove the folder: after 7 days). */
 const SWEEP_KEY = 'worktree.sweep';
+const pathKey = (path: string) => createHash('sha256').update(path).digest('hex');
+
+/** A worktree's commit and changed files (`<status>:<size>:<mtime>`, `D` when gone), as a removal found them. */
+interface WorktreeContents {
+  identity: string;
+  head: string;
+  files: Record<string, string>;
+}
+/** `kept`: the folder was found reused or edited, and is the user's from then on. */
+type DiscardRecord = WorktreeContents | 'kept';
+
+const samePath = (a: string, b: string): boolean => {
+  if (a === b) return true;
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+};
 
 /** Is the GitHub CLI installed? Looked up once; `PI_KIT_GH` overrides the command (the tests point it at a script, or at nothing). */
 let ghChecked: boolean | undefined;
@@ -876,6 +896,87 @@ export class WorktreeService {
         `Could not remove the unused worktree ${facts.path}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  /**
+   * Removes the worktree of a deleted background agent, with its changes and its branch, or throws: the caller keeps its reference and
+   * retries. Only a folder that is still the agent's goes (a worktree of the project on the recorded branch that no thread runs in). What
+   * it held before the first attempt is recorded, so a retry, after a restart too, discards only that (or less: a removal that got half
+   * way); a folder reused or edited since is left to the user.
+   */
+  async discardIsolated(facts: WorktreeFacts): Promise<void> {
+    // Independent rows prevent concurrent cleanups from overwriting one another's checkpoints.
+    const key = 'worktree.discarding.' + pathKey(facts.path);
+    const earlier = (await this.meta.getSetting(key)) as DiscardRecord | undefined;
+    if (earlier === 'kept') return;
+    if (!lstatSync(facts.path, { throwIfNoEntry: false })) return this.meta.deleteSetting(key);
+    const foreign = await this.foreignReason(facts);
+    const now = foreign ? undefined : await this.contentsOf(facts.path);
+    const edited =
+      earlier &&
+      now &&
+      (now.identity !== earlier.identity ||
+        now.head !== earlier.head ||
+        Object.entries(now.files).some(([file, state]) => state !== 'D' && earlier.files[file] !== state));
+    if (foreign || edited || !now) {
+      this.logger.warn(
+        `The agent worktree ${facts.path} stays: ${foreign ?? 'it changed since its removal failed'}. Remove it yourself when it is no longer needed.`,
+      );
+      // Remembered while the folder exists, so another call (a retry of the agent's deletion) leaves it too.
+      await this.meta.setSetting(key, 'kept');
+      return;
+    }
+    // Recorded before anything is removed: a crash or a failure half way leaves what a retry may still discard.
+    if (!earlier) await this.meta.setSetting(key, now);
+    this.terminals.kill(facts.path);
+    try {
+      await wt.removeWorktree(facts.projectCwd, facts.path, {
+        force: true,
+        ...(facts.branch ? { deleteBranch: facts.branch } : {}),
+      });
+    } catch (error) {
+      throw new ConflictException(
+        `git could not remove the agent worktree ${facts.path}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    await this.meta.deleteSetting(key);
+  }
+
+  /** Why the folder is no longer the agent's worktree to remove; undefined while it is. */
+  private async foreignReason(facts: WorktreeFacts): Promise<string | undefined> {
+    if (!existsSync(facts.projectCwd))
+      throw new ConflictException('The project folder is unavailable. Reconnect it to finish cleanup.');
+    const listed = (await wt.listWorktrees(facts.projectCwd)).find((w) => samePath(w.path, facts.path));
+    if (!listed) return 'it is no worktree of the project any more';
+    if (listed.branch !== facts.branch) return `it has ${listed.branch ?? 'a detached HEAD'} checked out now`;
+    if ((await this.threads.all()).some((t) => t.worktreePath && samePath(t.worktreePath, facts.path)))
+      return 'a thread works in it';
+    const top = await wt.toplevel(facts.path);
+    if (!top) throw new ConflictException('Git cannot read the agent worktree. Cleanup will retry.');
+    if (!samePath(top, facts.path)) return 'the worktree root changed';
+    return undefined;
+  }
+
+  private async contentsOf(path: string): Promise<WorktreeContents> {
+    // A replacement can have the same path, branch and HEAD. Check both the
+    // directory and Git's worktree pointer across retries, including restarts.
+    const identity = [path, join(path, '.git')]
+      .map((file) => {
+        const st = lstatSync(file, { bigint: true });
+        return [st.dev, st.ino, st.birthtimeNs].join(':');
+      })
+      .join('/');
+    const head = (await wt.out(path, ['rev-parse', 'HEAD'])).trim();
+    const files: Record<string, string> = {};
+    const status = await wt.out(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
+    for (const entry of status.split('\0')) {
+      if (entry.length < 4) continue;
+      const state = entry.slice(0, 2);
+      const file = entry.slice(3);
+      const stat = lstatSync(join(path, file), { throwIfNoEntry: false, bigint: true });
+      files[pathKey(file)] = stat ? [state, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':') : 'D';
+    }
+    return { identity, head, files };
   }
 
   /** Worktree facts for the row, or a 404 for a thread without one. */

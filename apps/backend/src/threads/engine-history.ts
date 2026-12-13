@@ -73,7 +73,7 @@ export function verifyPendingImport(pending: PendingImport): string | undefined 
     throw unavailableSession();
   }
   if (current !== pending.digest && current !== pending.previousDigest)
-    throw new ConflictException('The pending Pi session was edited. Move the file aside before retrying.');
+    throw new ConflictException(`The pending Pi session was edited. Move ${pending.path} aside before retrying.`);
   return current;
 }
 
@@ -116,14 +116,34 @@ function publishedEntries(branch: SessionEntry[], row: ThreadRow, turns: EngineT
   return recovered;
 }
 
-/** A build before the import journal could publish a file and fail to commit. Accept only
- * the SDK header, pi-kit's own markers and the exact message prefix from this thread.
- * Parse the bytes we hash, without letting the SDK repair a file owned by the CLI. */
-export async function legacyImport(
-  row: ThreadRow,
-  path: string,
-  history: () => Promise<EngineTurn[]>,
-): Promise<PendingImport | undefined> {
+const fingerprint = (...parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+
+interface ImportProof {
+  session: string;
+  name?: string;
+  messages: string[];
+}
+
+/** A rediscovered file with other content belongs to its current owner. */
+export class UnverifiedImport extends ConflictException {
+  constructor(path: string) {
+    super(`The previous Pi import cannot be verified. Move ${path} aside before retrying.`);
+  }
+}
+
+/** Keep only fingerprints when storage is offline. The original conversation can then
+ * be deleted without mistaking a later CLI edit for an abandoned first import. */
+export function legacyImportProof(row: ThreadRow, turns: EngineTurn[]): ImportProof {
+  return {
+    session: fingerprint(row.id, row.sessionCwd),
+    name: row.title ? fingerprint(redact(row.title)) : undefined,
+    messages: turns.map((turn) => fingerprint(turn.display[0].id, { ...importedMessage(turn.portable), timestamp: 0 })),
+  };
+}
+
+/** Verify the SDK header, marker IDs, linear branch and native messages against the
+ * deleted thread. Parse the exact bytes we hash without opening the file for writing. */
+export function legacyImport(id: string, path: string, proof: ImportProof): PendingImport | undefined {
   let contents: Buffer;
   try {
     if (!sessionFile(path)) return undefined;
@@ -132,8 +152,7 @@ export async function legacyImport(
     if (error instanceof ConflictException) throw error;
     throw unavailableSession();
   }
-  const conflict = () =>
-    new ConflictException('The previous Pi import cannot be verified. Move the file aside before retrying.');
+  const conflict = () => new UnverifiedImport(path);
   let entries: SessionEntry[];
   try {
     const [header, ...rest] = contents
@@ -141,7 +160,8 @@ export async function legacyImport(
       .trimEnd()
       .split('\n')
       .map((line) => JSON.parse(line));
-    if (header.type !== 'session' || header.id !== row.id || header.cwd !== row.sessionCwd) throw conflict();
+    if (header.type !== 'session' || header.id !== id || fingerprint(id, header.cwd) !== proof.session)
+      throw conflict();
     entries = rest;
   } catch {
     throw conflict();
@@ -150,31 +170,36 @@ export async function legacyImport(
   let messages = 0,
     named = false,
     modelChanged = false;
+  let sources: string[] = [];
+  let index = 0;
   for (const entry of entries) {
     if (!entry || typeof entry.id !== 'string' || entry.parentId !== parent) throw conflict();
     parent = entry.id;
-    if (entry.type === 'message' && entry.message) messages++;
+    if (entry.type === 'message' && entry.message) {
+      if (
+        index >= sources.length ||
+        fingerprint(sources[index++], { ...entry.message, timestamp: 0 }) !== proof.messages[messages++]
+      )
+        throw conflict();
+    } else if (index !== sources.length) throw conflict();
     else if (entry.type === 'custom') {
       const marker = entry.data as { threadId?: string; sourceIds?: unknown };
       if (
         entry.customType !== importMarker ||
-        marker?.threadId !== row.id ||
+        marker?.threadId !== id ||
         !Array.isArray(marker.sourceIds) ||
         !marker.sourceIds.length
       )
         throw conflict();
+      sources = marker.sourceIds;
+      index = 0;
     } else if (entry.type === 'model_change' && messages && !modelChanged && !named) modelChanged = true;
-    else if (entry.type === 'session_info' && messages && !named && row.title && entry.name === redact(row.title))
+    else if (entry.type === 'session_info' && messages && !named && fingerprint(entry.name) === proof.name)
       named = true;
     else throw conflict();
   }
-  if (!messages || publishedEntries(entries, row, await history()).length !== messages) throw conflict();
-  return {
-    path,
-    revision: row.engineRevision ?? 0,
-    digest: createHash('sha256').update(contents).digest('hex'),
-    previousDigest: null,
-  };
+  if (!messages || index !== sources.length) throw conflict();
+  return { path, revision: 0, digest: createHash('sha256').update(contents).digest('hex'), previousDigest: null };
 }
 
 /** Stage alongside the target for an atomic rename, including on Windows. The repository publishes

@@ -143,10 +143,16 @@ export class EventLogRepository {
       .prepare(
         `INSERT INTO runs(run_id,thread_id,status,started_at) SELECT ?,?,'running',?
       WHERE NOT EXISTS (SELECT 1 FROM threads WHERE id = ? AND deleting IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM thread_cleanup WHERE thread_id = ?)`,
+        AND NOT EXISTS (SELECT 1 FROM thread_cleanup WHERE thread_id = ?)
+        AND NOT EXISTS (SELECT 1 FROM copy_publications WHERE thread_id = ? AND session_path IS NOT NULL)`,
       )
-      .run(runId, threadId, Date.now(), threadId, threadId);
-    if (!result.changes) throw new ConflictException('This thread is being deleted.');
+      .run(runId, threadId, Date.now(), threadId, threadId, threadId);
+    if (!result.changes) {
+      const copying = await this.db
+        .prepare('SELECT 1 FROM copy_publications WHERE thread_id = ? AND session_path IS NOT NULL')
+        .get(threadId);
+      throw new ConflictException(copying ? 'This copy is still being published.' : 'This thread is being deleted.');
+    }
     this.notifyRun(threadId, 'start');
   }
   async endRun(runId: string, status: Exclude<RunStatus, 'running'>): Promise<void> {

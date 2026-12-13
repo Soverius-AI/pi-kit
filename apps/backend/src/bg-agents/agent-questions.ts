@@ -26,7 +26,7 @@ import {
   toDialog,
   toQuestion,
 } from './questions';
-import { ANSWER_MESSAGE, QUESTION_MESSAGE, type ThreadHost } from './thread-host';
+import { ANSWER_MESSAGE, QUESTION_MESSAGE, type ReportMessage, type ThreadHost } from './thread-host';
 
 const ctx = BACKGROUND_CONTEXT;
 const conversationId = (id: string): ConversationId => Number(id) as ConversationId;
@@ -39,7 +39,10 @@ export class AgentQuestions {
   constructor(
     private readonly harness: () => DurableHarness,
     private readonly agents: BgAgentsRepository,
-    private readonly threads: Pick<ThreadHost, 'deliver'>,
+    private readonly threads: Pick<ThreadHost, 'deliver'> & {
+      /** Delivers through the thread's delivery gate; `current` rechecks a delivery a deletion kept until it was refused. */
+      handOver(threadId: string, message: ReportMessage, current: () => Promise<boolean>): Promise<void>;
+    },
     private readonly changed: (id: string) => void | Promise<void>,
   ) {}
 
@@ -66,12 +69,25 @@ export class AgentQuestions {
       // Routed first: the answer can arrive while the message is still being delivered, and a retry must not deliver twice.
       await this.changeQuestion(id, q.id, (current) => (current && !isOpen(current) ? current : routed(current ?? q)));
       if (q.kind === 'main')
-        await this.threads.deliver(row.threadId, {
-          customType: QUESTION_MESSAGE,
-          display: true,
-          details: { agentId: id, name: row.name, ref: questionId, questionId },
-          content: `Question from agent "${row.name}" (agent ${id}, question ${questionId}): ${q.text}${q.choices ? ` Choices: ${q.choices.join(' | ')}.` : ''} Answer with agent_reply, or agent_forward if the user must decide.`,
-        });
+        await this.threads.handOver(
+          row.threadId,
+          {
+            customType: QUESTION_MESSAGE,
+            display: true,
+            details: { agentId: id, name: row.name, ref: questionId, questionId },
+            content: `Question from agent "${row.name}" (agent ${id}, question ${questionId}): ${q.text}${q.choices ? ` Choices: ${q.choices.join(' | ')}.` : ''} Answer with agent_reply, or agent_forward if the user must decide.`,
+          },
+          // A kept delivery goes out only while the agent still waits for the main agent's answer.
+          async () => {
+            const now = await this.agents.get(id);
+            const current = (await this.questionsOf(id).catch(() => undefined))?.[questionId];
+            return (
+              (now?.status === 'active' || now?.status === 'blocked') &&
+              current?.state === 'routed' &&
+              current.kind === 'main'
+            );
+          },
+        );
     }
     await this.changed(id);
   }

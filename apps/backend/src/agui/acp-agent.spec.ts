@@ -1737,7 +1737,9 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     const mode = statSync(memory).mode;
     chmodSync(memory, 0o500);
     try {
-      await expect(threads.remove(threadId)).rejects.toThrow(/cleanup is still pending/i);
+      await expect(threads.remove(threadId)).resolves.toBeUndefined();
+      expect(await rows.get(threadId)).toBeUndefined();
+      await expect(threads.prepareRun(threadId, cwd)).rejects.toThrow(/being deleted/i);
       await threads.reconcile();
       expect(await rows.pendingCleanups()).toEqual([{ id: threadId, kind: 'freehand' }]);
     } finally {
@@ -1793,7 +1795,241 @@ it('keeps an edited session even if its old import marker and messages still mat
   await db.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id=?').run(threadId);
   const piModule = await loader.loadPi();
   piModule.SessionManager.open(path).appendSessionInfo('Edited from the command line');
-  await expect(threads.remove(threadId)).rejects.toThrow(/cannot be verified/i);
+  await expect(threads.remove(threadId)).rejects.toThrow(path);
   expect(readFileSync(path, 'utf8')).toContain('Edited from the command line');
   expect(await rows.get(threadId)).toBeDefined();
+}, 20000);
+
+it('retries the deletion claim when the session volume reconnects after startup', async () => {
+  const path = await importedConversation();
+  scanDisk(path);
+  expect(await rows.beginDeletion((await rows.get(threadId))!, 'delete')).toBe(true);
+  const folder = dirname(path),
+    detached = join(dir, 'detached');
+  renameSync(folder, detached);
+  await threads.onApplicationBootstrap();
+  try {
+    await threads.reconcile();
+    expect((await rows.get(threadId))?.deleting).toBe('delete');
+    renameSync(detached, folder);
+    await threads.reconcile();
+    await threads.reconcile();
+    expect(await rows.get(threadId)).toBeUndefined();
+    expect(existsSync(path)).toBe(false);
+    expect(await rows.pendingCleanups()).toEqual([]);
+  } finally {
+    threads.onModuleDestroy();
+  }
+}, 20000);
+
+it('deletes a verified older import even when the thread has a parked, unwritten draft', async () => {
+  await scriptedModel();
+  threadId = (await threads.create(cwd)).id;
+  await threads.patch(threadId, { harness: { kind: 'freehand' } });
+  const parked = (await rows.get(threadId))!.parkedSessionPath!;
+  expect(existsSync(parked)).toBe(false);
+  await run('check', provider);
+  const folder = dirname(parked);
+  mkdirSync(folder, { recursive: true });
+  const files = () => readdirSync(folder).filter((f) => f.endsWith('.jsonl'));
+  await failImportCommit(() => files().length === 1);
+  const path = join(folder, files()[0]);
+  expect((await rows.pendingImport(threadId))?.path).toBe(path);
+  await db.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id=?').run(threadId);
+  await threads.remove(threadId);
+  scanDisk(path);
+  await threads.reconcile();
+  expect(existsSync(path)).toBe(false);
+  expect(await rows.get(threadId)).toBeUndefined();
+}, 20000);
+
+it.each([false, true])(
+  'verifies a rediscovered pre-journal import before removal (edited = %s)',
+  async (edited) => {
+    const path = await failedFirstImport();
+    await db.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id=?').run(threadId);
+    const folder = dirname(path),
+      detached = join(dir, 'detached');
+    renameSync(folder, detached);
+    await threads.remove(threadId);
+    expect(await rows.get(threadId)).toBeUndefined();
+    const proof = await rows.importProof(threadId, path);
+    expect(proof).toBeDefined();
+    expect(proof).not.toContain('check');
+    expect(existsSync(folder)).toBe(false);
+    renameSync(detached, folder);
+    if (edited)
+      (await loader.loadPi()).SessionManager.open(path).appendMessage({
+        role: 'user',
+        content: 'CLI edit',
+        timestamp: Date.now(),
+      });
+    await threads.reconcile();
+    await threads.reconcile();
+    expect(await rows.importProof(threadId, path)).toBeUndefined();
+    expect(existsSync(path)).toBe(edited);
+    if (edited) expect(readFileSync(path, 'utf8')).toContain('CLI edit');
+    else expect(await rows.get(threadId)).toBeUndefined();
+  },
+  20000,
+);
+
+it('indexes a restored file once cleanup releases the ID, even if its mtime has not changed', async () => {
+  const path = await importedConversation();
+  const bytes = readFileSync(path);
+  scanDisk(path);
+  await threads.reconcile();
+  let block = true;
+  threads.onDeleted(async () => {
+    if (block) throw new Error('injected delayed cleanup');
+  });
+  await threads.remove(threadId);
+  expect(await rows.get(threadId)).toBeUndefined();
+  await expect(run('stale')).rejects.toMatchObject({ status: 409 });
+  await expect(threads.prepareRun(threadId, cwd)).rejects.toMatchObject({ status: 409 });
+  const restored = join(dirname(path), 'restored.jsonl');
+  writeFileSync(restored, bytes);
+  await threads.reconcile();
+  expect(await rows.get(threadId)).toBeUndefined();
+  block = false;
+  await threads.reconcile();
+  expect(await rows.pendingCleanups()).toEqual([]);
+  expect(await rows.get(threadId)).toMatchObject({ origin: 'cli', sessionPath: restored });
+}, 20000);
+
+it('preserves unrelated edits at a fork destination when saving the cards fails', async () => {
+  const path = await importedConversation();
+  scanDisk(path);
+  const old = threadId;
+  const make = pi.forkSession;
+  let dest = '',
+    staged = '';
+  vi.spyOn(pi, 'forkSession').mockImplementationOnce(async (...args) => {
+    const fork = await make(...args);
+    staged = fork.staged!;
+    dest = fork.path;
+    expect(existsSync(staged)).toBe(true);
+    expect(existsSync(dest)).toBe(false);
+    await threads.reconcile();
+    expect(await rows.get(fork.id)).toBeUndefined();
+    await expect(threads.remove(old)).rejects.toThrow(/copied/);
+    await expect(threads.patch(old, { harness: acpHarness })).rejects.toThrow(/cannot change/);
+    writeFileSync(dest, 'An independent user edit');
+    return fork;
+  });
+  await db.db.exec(
+    "CREATE TEMP TRIGGER fail_copy BEFORE INSERT ON thread_engine_display BEGIN SELECT RAISE(ABORT, 'card failure'); END;",
+  );
+  await expect(threads.fork(old)).rejects.toThrow('card failure');
+  await db.db.exec('DROP TRIGGER fail_copy');
+  expect(existsSync(staged)).toBe(false);
+  expect(readFileSync(dest, 'utf8')).toBe('An independent user edit');
+  const retry = await threads.fork(old);
+  expect((await rows.engineDisplay(retry.id)).size).toBe(1);
+  expect((await rows.engineDisplay(old)).size).toBe(1);
+}, 20000);
+it('publishes a pending copy with its cards on restart and blocks early runs', async () => {
+  const path = await importedConversation();
+  scanDisk(path);
+  const copy = await pi.forkSession(path, cwd, { stage: true });
+  await rows.claimCopy(
+    { id: copy.id, sessionPath: copy.path, cwd, staged: copy.staged },
+    await rows.engineDisplay(threadId),
+  );
+  await expect(threads.prepareRun(copy.id, cwd)).rejects.toMatchObject({ status: 409 });
+  await expect(log.beginRun(copy.id, 'pending')).rejects.toMatchObject({
+    status: 409,
+    message: 'This copy is still being published.',
+  });
+  await expect(threads.remove(copy.id)).rejects.toMatchObject({ status: 409 });
+  await threads.onApplicationBootstrap();
+  try {
+    await threads.reconcile();
+    await threads.reconcile();
+  } finally {
+    threads.onModuleDestroy();
+  }
+  expect((await rows.engineDisplay(copy.id)).size).toBe(1);
+  expect((await rows.get(copy.id))?.origin).toBe('app');
+  expect(existsSync(copy.path)).toBe(true);
+  expect(existsSync(copy.staged!)).toBe(false);
+  expect(await rows.pendingCopies()).toEqual([]);
+}, 20000);
+
+it('discards an unpublished fork after cleanup becomes possible, without touching an independent file', async () => {
+  const path = await importedConversation();
+  scanDisk(path);
+  const copy = await pi.forkSession(path, cwd, { stage: true });
+  await rows.deferCopyDiscard(copy.id, copy.staged!);
+  writeFileSync(copy.path, 'user edit');
+  await threads.retryCopies();
+  expect(readFileSync(copy.path, 'utf8')).toBe('user edit');
+  expect(existsSync(copy.staged!)).toBe(false);
+  expect(await rows.pendingCopies()).toEqual([]);
+}, 20000);
+
+it('blocks leaving Pi with an offline fork before the first replay, then hands off its complete history', async () => {
+  const path = await importedConversation();
+  scanDisk(path);
+  const fork = await threads.fork(threadId);
+  threadId = fork.id;
+  const before = (await rows.get(threadId))!;
+  const folder = dirname(before.sessionPath!),
+    detached = join(dir, 'detached');
+  expect(before.messageCount).toBeGreaterThan(0);
+  expect(await log.count(threadId)).toBe(0);
+  renameSync(folder, detached);
+  await expect(threads.patch(threadId, { harness: acpHarness })).rejects.toThrow(/reconnect/i);
+  await expect(threads.remove(threadId)).rejects.toThrow(/reconnect/i);
+  renameSync(detached, folder);
+  await threads.patch(threadId, { harness: acpHarness });
+  expect((await threads.engineHistory(threadId)).map((t) => t.text)).toContain('check');
+  expect((await rows.get(threadId))?.piFileWritten).toBe(true);
+  renameSync(folder, detached);
+  await expect(threads.remove(threadId)).rejects.toThrow(/reconnect/i);
+  renameSync(detached, folder);
+  await threads.remove(threadId);
+  expect(existsSync(before.sessionPath!)).toBe(false);
+}, 20000);
+
+it('keeps a clean Git worktree when removing the session is refused', async () => {
+  const path = await importedConversation();
+  const { execFileSync } = await import('node:child_process');
+  const { WorktreeService } = await import('../worktree/worktree.service');
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+      { cwd, encoding: 'utf8' },
+    );
+  const isolated = join(dir, 'scratch');
+  git('init', '-b', 'main');
+  git('commit', '--allow-empty', '-m', 'Initial');
+  git('worktree', 'add', '-b', 'testing', isolated);
+  await rows.setWorktree(threadId, { path: isolated, branch: 'testing', projectCwd: cwd, base: 'main' });
+  const worktrees = new WorktreeService(
+    new MetaRepository(db),
+    rows,
+    pi as never,
+    { kill: () => undefined } as never,
+    { useWorktrees: () => undefined } as never,
+    status,
+    {} as never,
+  );
+  Object.assign(threads, { worktrees });
+  threads.onDeleting(async () => undefined);
+  const bytes = readFileSync(path);
+  vi.spyOn(pi, 'trashSession').mockImplementationOnce(() => {
+    throw Object.assign(new Error('simulated busy file'), { code: 'EBUSY' });
+  });
+  await expect(threads.remove(threadId, 'remove')).rejects.toThrow('simulated busy file');
+  expect(existsSync(isolated)).toBe(true);
+  expect((await rows.get(threadId))?.worktreePath).toBe(isolated);
+  vi.spyOn(worktrees, 'remove').mockRejectedValueOnce(new Error('Git refused removal'));
+  await expect(threads.remove(threadId, 'remove')).rejects.toThrow('Git refused removal');
+  expect(readFileSync(path)).toEqual(bytes);
+  expect((await rows.get(threadId))?.deleting).toBeUndefined();
+  await threads.remove(threadId, 'remove');
+  expect(existsSync(isolated)).toBe(false);
+  expect(existsSync(path)).toBe(false);
 }, 20000);

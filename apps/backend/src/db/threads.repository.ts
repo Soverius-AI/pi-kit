@@ -17,6 +17,9 @@ const mask = <T extends string | null | undefined>(text: T): T =>
   typeof text === 'string' ? (redact(text) as T) : text;
 
 export interface ThreadRow {
+  publishingCopy?: boolean;
+  piFileWritten?: boolean;
+  piImportPossible?: boolean;
   deleting?: 'delete' | 'missing';
   id: string;
   sessionPath: string | null;
@@ -66,6 +69,9 @@ export interface ThreadRow {
 }
 
 interface RawThread {
+  publishing_copy?: number;
+  pi_file_written: number;
+  pi_import_possible: number;
   deleting: ThreadRow['deleting'] | null;
   id: string;
   session_path: string | null;
@@ -107,6 +113,9 @@ interface RawThread {
 }
 
 const toRow = (r: RawThread): ThreadRow => ({
+  ...(r.publishing_copy ? { publishingCopy: true } : {}),
+  ...(r.pi_file_written ? { piFileWritten: true } : {}),
+  ...(r.pi_import_possible ? { piImportPossible: true } : {}),
   ...(r.deleting ? { deleting: r.deleting } : {}),
   id: r.id,
   sessionPath: r.session_path,
@@ -190,7 +199,11 @@ export class ThreadsRepository {
   }
 
   async get(id: string): Promise<ThreadRow | undefined> {
-    const row = (await this.db.prepare('SELECT * FROM threads WHERE id = ?').get(id)) as RawThread | undefined;
+    const row = (await this.db
+      .prepare(
+        'SELECT *, EXISTS (SELECT 1 FROM copy_publications WHERE thread_id = threads.id AND session_path IS NOT NULL) AS publishing_copy FROM threads WHERE id = ?',
+      )
+      .get(id)) as RawThread | undefined;
     return row && toRow(row);
   }
 
@@ -265,14 +278,20 @@ export class ThreadsRepository {
    * The row of a session file the app just copied (fork, clone, import) and the display rows it took along, in one
    * transaction. A scan may have indexed the file first as the command line's: the same ID at the same path is claimed
    * for the app. A row of another file under the ID, one being deleted or one on another engine is left alone: false.
+   * A `staged` copy is not published yet, so any row under its ID is another thread's; the publication is journaled
+   * with the claim (`pendingCopies`).
    */
   async claimCopy(
-    thread: { id: string; sessionPath: string; cwd: string; parentSessionPath?: string },
+    {
+      staged,
+      ...thread
+    }: { id: string; sessionPath: string; cwd: string; parentSessionPath?: string; staged?: string },
     display: ReadonlyMap<string, Message[]>,
   ): Promise<boolean> {
     return this.db
       .transaction(async () => {
         if (!(await this.get(thread.id))) await this.insertDraft({ ...thread, baseCommit: null });
+        else if (staged) return false;
         else {
           const now = Date.now();
           const { changes } = await this.db
@@ -284,10 +303,34 @@ export class ThreadsRepository {
             .run(thread.parentSessionPath ?? null, now, now, thread.id, thread.sessionPath);
           if (changes !== 1) return false;
         }
+        // A copy holds pi history from its first byte.
+        await this.db.prepare('UPDATE threads SET pi_file_written = 1 WHERE id = ?').run(thread.id);
+        if (staged)
+          await this.db
+            .prepare('INSERT INTO copy_publications (thread_id, staged_path, session_path) VALUES (?, ?, ?)')
+            .run(thread.id, staged, thread.sessionPath);
         await this.writeEngineDisplay(thread.id, display);
         return true;
       })
       .immediate();
+  }
+
+  /** Remember a failed rollback separately from a claim that still needs to be published. */
+  async deferCopyDiscard(id: string, staged: string): Promise<void> {
+    await this.db
+      .prepare('INSERT OR IGNORE INTO copy_publications (thread_id, staged_path) VALUES (?,?)')
+      .run(id, staged);
+  }
+
+  /** Copies claimed but not yet published, or whose staged name was not removed yet. */
+  async pendingCopies(): Promise<{ id: string; staged: string; path: string | null }[]> {
+    return this.db
+      .prepare('SELECT thread_id AS id, staged_path AS staged, session_path AS path FROM copy_publications')
+      .all<{ id: string; staged: string; path: string | null }>();
+  }
+
+  async finishCopy(id: string): Promise<void> {
+    await this.db.prepare('DELETE FROM copy_publications WHERE thread_id = ?').run(id);
   }
 
   async pendingImport(id: string): Promise<PendingImport | undefined> {
@@ -330,8 +373,22 @@ export class ThreadsRepository {
     await this.db.prepare('DELETE FROM thread_cleanup WHERE thread_id = ?').run(id);
   }
 
-  async cleanupPending(id: string, kind: ThreadHarness['kind']): Promise<boolean> {
-    return !!(await this.db.prepare('SELECT 1 FROM thread_cleanup WHERE thread_id = ? AND engine = ?').get(id, kind));
+  async cleanupPending(id: string, kind?: ThreadHarness['kind']): Promise<boolean> {
+    return !!(await this.db
+      .prepare('SELECT 1 FROM thread_cleanup WHERE thread_id = ? AND (? IS NULL OR engine = ?)')
+      .get(id, kind ?? null, kind ?? null));
+  }
+
+  async importProof(id: string, path: string): Promise<string | undefined> {
+    return (
+      await this.db
+        .prepare('SELECT proof FROM deferred_pi_imports WHERE thread_id = ? AND path = ?')
+        .get<{ proof: string }>(id, path)
+    )?.proof;
+  }
+
+  async forgetImportProof(id: string, path: string): Promise<void> {
+    await this.db.prepare('DELETE FROM deferred_pi_imports WHERE thread_id = ? AND path = ?').run(id, path);
   }
 
   async beginDeletion(row: ThreadRow, reason: NonNullable<ThreadRow['deleting']>): Promise<boolean> {
@@ -627,8 +684,12 @@ export class ThreadsRepository {
    * skill draft (the skill exists as a file), the uses of skills (`skill_uses`, history of the skill) and the attendant's
    * activity (`attendant_actions` keeps the title). Background agents stop in `ThreadsService.onDeleting` before their parent goes.
    */
-  async delete(id: string): Promise<void> {
+  async delete(id: string, deferred?: { path: string; proof: string }): Promise<void> {
     await this.db.transaction(async () => {
+      if (deferred)
+        await this.db
+          .prepare('INSERT OR REPLACE INTO deferred_pi_imports (thread_id,path,proof) VALUES (?,?,?)')
+          .run(id, deferred.path, deferred.proof);
       // Only a lifecycle deletion schedules cleanup. Internal rollbacks of unpublished drafts do not.
       await this.db
         .prepare(

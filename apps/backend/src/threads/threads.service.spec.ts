@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -512,7 +513,7 @@ describe('reconcile timing diagnostics', () => {
     let now = 0;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     const timed = new ThreadsService(
-      { all: () => [], pendingCleanups: async () => [] } as never,
+      { all: () => [], pendingCleanups: async () => [], pendingCopies: async () => [] } as never,
       {} as never,
       {} as never,
       { scanSessions: async () => ({ all: [], changed: [], read: 0 }) } as never,
@@ -554,6 +555,7 @@ describe('reconcile timing diagnostics', () => {
     const timed = new ThreadsService(
       {
         pendingCleanups: async () => [],
+        pendingCopies: async () => [],
         all: () => {
           now = 30;
           return [];
@@ -635,12 +637,9 @@ describe('threads over real session files', () => {
         has: () => false,
         treeSource: async (_id: string, path: string) => await files.readSession(path),
         modelWindow: async () => undefined,
-        // pi's `forkFrom`, as `files.forkSession` calls it, but into the test's folder rather than the user's agent folder.
-        forkSession: async (path: string, cwd: string) => {
-          const pi = await import('@earendil-works/pi-coding-agent');
-          const manager = pi.SessionManager.forkFrom(path, cwd, join(base, 'pi', 'forks'));
-          return { id: manager.getSessionId(), path: manager.getSessionFile() as string, cwd };
-        },
+        // pi's `forkFrom` through `files.forkSession`, but into the test's folder rather than the user's agent folder.
+        forkSession: async (path: string, cwd: string, options?: files.CopyOptions) =>
+          await files.forkSession(path, cwd, { ...options, sessionDir: join(base, 'pi', 'forks') }),
         cloneSession: files.cloneSession,
       } as never,
       {
@@ -783,13 +782,25 @@ describe('threads over real session files', () => {
       expect([...copied.keys()]).toEqual([source.answer]);
       expect(copied.get(source.answer)).toEqual(card('a', 'TOOL-OUTPUT-ANSWER'));
       await modelSees(clone.sessionPath as string);
+      // Staged beside the source and published there, with the source as its parent.
+      expect(dirname(clone.sessionPath as string)).toBe(folder());
+      expect(await files.readSession(clone.sessionPath as string)).toMatchObject({
+        id: clone.id,
+        parentSessionPath: source.path,
+      });
+      expect(readdirSync(join(folder(), files.STAGING_DIR))).toEqual([]);
       // The source keeps its own rows.
       expect((await rows.engineDisplay(source.id)).size).toBe(2);
     });
 
-    describe('a copy pi wrote but the app has not adopted yet', () => {
-      type Copy = { id: string; path: string; cwd: string };
-      let pi: { forkSession(path: string, cwd: string): Promise<Copy>; trashSession(path: string): string };
+    describe('a copy before it is published', () => {
+      type Copy = { id: string; path: string; cwd: string; staged: string };
+      let pi: {
+        forkSession(path: string, cwd: string, options?: files.CopyOptions): Promise<Copy>;
+        trashSession(path: string): string;
+      };
+      const forks = () => join(base, 'pi', 'forks');
+      const posix = process.platform !== 'win32' && process.getuid?.() !== 0;
       beforeEach(() => {
         pi = (disk as unknown as { sessions: typeof pi }).sessions;
         // The real one moves files to the user's Trash.
@@ -798,60 +809,69 @@ describe('threads over real session files', () => {
           return 'unlink';
         });
       });
-      /** Runs `during` once, after pi has written the copy and before the app adopts it. */
+      /** Runs `during` once, after pi has written the staged copy and before the app adopts it. */
       const whileCopying = (during: (copy: Copy) => Promise<void>) => {
         const fork = pi.forkSession.bind(pi);
-        pi.forkSession = async (path, cwd) => {
+        pi.forkSession = async (path, cwd, options) => {
           pi.forkSession = fork;
-          const copy = await fork(path, cwd);
+          const copy = await fork(path, cwd, options);
           await during(copy);
           return copy;
         };
       };
       const cards = async (id: string) => [...(await rows.engineDisplay(id)).keys()].sort();
+      const failCards = () =>
+        db.db.exec(
+          "CREATE TEMP TRIGGER fail_copy BEFORE INSERT ON thread_engine_display BEGIN SELECT RAISE(ABORT, 'Simulated SQLite IO error'); END;",
+        );
 
-      it('claims the copy for the app with its cards when a scan indexed it first, so it can change engines', async () => {
+      it('stages the copy where no scan lists it, then publishes it where pi would have written it, with its cards', async () => {
         const source = await engineSession();
-        // The scan lands after the copy's ID was checked, while its protection is copied.
-        const protection = (disk as unknown as { protection: { copy(from: string, to: string): Promise<void> } })
-          .protection;
-        const copy = protection.copy.bind(protection);
-        let scanned: ThreadRow | undefined;
-        vi.spyOn(protection, 'copy').mockImplementationOnce(async (from, to) => {
-          await copy(from, to);
+        let copy!: Copy;
+        whileCopying(async (made) => {
+          copy = made;
+          expect(dirname(made.staged)).toBe(join(forks(), files.STAGING_DIR));
+          expect(existsSync(made.path)).toBe(false);
           await disk.reconcile();
-          scanned = await rows.get(to);
+          expect(await rows.get(made.id)).toBeUndefined();
         });
         const fork = (await disk.fork(source.id)) as unknown as ThreadRow;
-        expect(scanned).toMatchObject({ origin: 'cli', sessionPath: fork.sessionPath });
-        const claimed = (await rows.get(fork.id)) as ThreadRow;
-        expect(claimed).toMatchObject({ origin: 'app', parentSessionPath: source.path, sessionPath: fork.sessionPath });
+        expect(fork).toMatchObject({ id: copy.id, sessionPath: copy.path });
+        expect(dirname(copy.path)).toBe(forks());
+        expect(existsSync(copy.staged)).toBe(false);
+        expect(await files.readSession(copy.path)).toMatchObject({
+          id: copy.id,
+          cwd: project,
+          parentSessionPath: source.path,
+        });
+        expect(await rows.get(fork.id)).toMatchObject({
+          origin: 'app',
+          parentSessionPath: source.path,
+          messageCount: 3,
+        });
         expect(await cards(fork.id)).toEqual([source.answer, source.other].sort());
+        expect(await rows.pendingCopies()).toEqual([]);
         expect(await rows.all()).toHaveLength(2);
-        expect(await rows.changeEngine(claimed, { kind: 'freehand' }, null, 0)).toBe(true);
       });
 
-      it('fails visibly when the cards cannot be written, leaves no copy behind, and a retry copies them', async () => {
+      it('fails visibly when the cards cannot be written, leaving neither a file nor a row, and a retry copies them', async () => {
         const source = await engineSession();
         let copy!: Copy;
         whileCopying(async (made) => {
           copy = made;
           await disk.reconcile();
         });
-        await db.db.exec(
-          "CREATE TEMP TRIGGER fail_copy BEFORE INSERT ON thread_engine_display BEGIN SELECT RAISE(ABORT, 'Simulated SQLite IO error'); END;",
-        );
+        await failCards();
         try {
           await expect(disk.fork(source.id)).rejects.toThrow('Simulated SQLite IO error');
         } finally {
           await db.db.exec('DROP TRIGGER fail_copy');
         }
         expect(existsSync(copy.path)).toBe(false);
-        // The claim and its cards are one step: the scan's row was not taken over without them.
-        expect(await rows.get(copy.id)).toMatchObject({ origin: 'cli' });
-        expect((await rows.engineDisplay(copy.id)).size).toBe(0);
+        expect(existsSync(copy.staged)).toBe(false);
         await disk.reconcile();
         expect(await rows.get(copy.id)).toBeUndefined();
+        expect(await rows.pendingCopies()).toEqual([]);
         expect(await cards(source.id)).toEqual([source.answer, source.other].sort());
 
         const retry = (await disk.fork(source.id)) as unknown as ThreadRow;
@@ -859,7 +879,94 @@ describe('threads over real session files', () => {
         expect(await cards(retry.id)).toEqual([source.answer, source.other].sort());
       });
 
-      it('leaves a thread of another file under the copy’s ID, and one being deleted, as they were', async () => {
+      it.runIf(posix)('lists no session when the staged file of a failed copy cannot be removed either', async () => {
+        const source = await engineSession();
+        let copy!: Copy;
+        whileCopying(async (made) => {
+          copy = made;
+          chmodSync(dirname(made.staged), 0o555);
+        });
+        await failCards();
+        try {
+          await expect(disk.fork(source.id)).rejects.toThrow('Simulated SQLite IO error');
+        } finally {
+          await db.db.exec('DROP TRIGGER fail_copy');
+          chmodSync(dirname(copy.staged), 0o755);
+        }
+        // It stays in the staging folder, which no scan lists.
+        expect(existsSync(copy.staged)).toBe(true);
+        expect(existsSync(copy.path)).toBe(false);
+        expect(await rows.pendingCopies()).toEqual([{ id: copy.id, staged: copy.staged, path: null }]);
+        await disk.reconcile();
+        expect(existsSync(copy.staged)).toBe(false);
+        expect(existsSync(copy.path)).toBe(false);
+        expect(await rows.get(copy.id)).toBeUndefined();
+        expect(await rows.pendingCopies()).toEqual([]);
+      });
+
+      it('refuses to delete the source while it is copied, so the copy keeps its cards', async () => {
+        const source = await engineSession();
+        let refused: unknown;
+        whileCopying(async () => {
+          refused = await disk.remove(source.id).catch((error: unknown) => error);
+        });
+        const fork = (await disk.fork(source.id)) as unknown as ThreadRow;
+        expect(refused).toBeInstanceOf(ConflictException);
+        expect(await cards(fork.id)).toEqual([source.answer, source.other].sort());
+
+        await disk.remove(source.id);
+        expect(await rows.get(source.id)).toBeUndefined();
+        expect(await cards(fork.id)).toEqual([source.answer, source.other].sort());
+      });
+
+      it('never replaces or removes a file already where the copy would be published', async () => {
+        const source = await engineSession();
+        let copy!: Copy;
+        whileCopying(async (made) => {
+          copy = made;
+          writeFileSync(made.path, 'not ours\n');
+        });
+        await expect(disk.fork(source.id)).rejects.toThrow('Another session file is already at');
+        expect(readFileSync(copy.path, 'utf8')).toBe('not ours\n');
+        expect(existsSync(copy.staged)).toBe(false);
+        expect(await rows.get(copy.id)).toBeUndefined();
+        expect(await rows.pendingCopies()).toEqual([]);
+        expect(await cards(source.id)).toEqual([source.answer, source.other].sort());
+      });
+
+      it.runIf(posix)(
+        'keeps a claimed copy journaled when its publication and the undo fail, and a retry publishes it',
+        async () => {
+          const source = await engineSession();
+          let copy!: Copy;
+          whileCopying(async (made) => {
+            copy = made;
+            chmodSync(forks(), 0o555);
+          });
+          await db.db.exec(
+            "CREATE TEMP TRIGGER keep_copy BEFORE DELETE ON threads BEGIN SELECT RAISE(ABORT, 'Simulated SQLite IO error'); END;",
+          );
+          try {
+            await expect(disk.fork(source.id)).rejects.toBeInstanceOf(ConflictException);
+          } finally {
+            chmodSync(forks(), 0o755);
+            await db.db.exec('DROP TRIGGER keep_copy');
+          }
+          expect(existsSync(copy.path)).toBe(false);
+          expect(await rows.get(copy.id)).toMatchObject({ origin: 'app' });
+          expect(await rows.pendingCopies()).toEqual([{ id: copy.id, staged: copy.staged, path: copy.path }]);
+
+          expect(await disk.retryCopies()).toEqual(new Set());
+          expect(await rows.pendingCopies()).toEqual([]);
+          expect(existsSync(copy.staged)).toBe(false);
+          expect(await files.readSession(copy.path)).toMatchObject({ id: copy.id, parentSessionPath: source.path });
+          await disk.reconcile();
+          expect(await rows.get(copy.id)).toMatchObject({ origin: 'app', messageCount: 3 });
+          expect(await cards(copy.id)).toEqual([source.answer, source.other].sort());
+        },
+      );
+
+      it('leaves a thread under the copy’s ID as it was, also one being deleted', async () => {
         const source = await engineSession();
         const other = join(base, 'other.jsonl');
         writeFileSync(other, '{}\n');
@@ -874,15 +981,18 @@ describe('threads over real session files', () => {
         expect(await cards(copy.id)).toEqual(['kept']);
         expect(existsSync(other)).toBe(true);
         expect(existsSync(copy.path)).toBe(false);
+        expect(existsSync(copy.staged)).toBe(false);
 
         whileCopying(async (made) => {
           copy = made;
-          await disk.reconcile();
+          await rows.insertDraft({ id: made.id, sessionPath: made.path, cwd: project, baseCommit: null });
           expect(await rows.beginDeletion((await rows.get(made.id)) as ThreadRow, 'delete')).toBe(true);
         });
         await expect(disk.fork(source.id)).rejects.toBeInstanceOf(ConflictException);
-        expect(await rows.get(copy.id)).toMatchObject({ origin: 'cli', deleting: 'delete' });
+        expect(await rows.get(copy.id)).toMatchObject({ deleting: 'delete' });
         expect((await rows.engineDisplay(copy.id)).size).toBe(0);
+        expect(existsSync(copy.path)).toBe(false);
+        expect(await rows.pendingCopies()).toEqual([]);
       });
     });
   });

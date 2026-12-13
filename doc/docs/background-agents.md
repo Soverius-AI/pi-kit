@@ -70,7 +70,8 @@ that call.
   overwrite a newer one's row.
 - **Working folder.** `NodeExecutionEnv({ cwd })` with the agent's worktree, or the thread's current folder; resolved
   on every call.
-- **Thread lifetime.** An active, blocked or starting background agent keeps its parent on Pi so reports can reach it. A child can deliver its final report while the backend checks whether deletion can proceed. Once the parent is marked for deletion, children stop before their workspace is removed. Their history and worktrees stay until the parent deletion commits. A refused deletion can leave a child stopped.
+- **Thread lifetime.** An active, blocked or starting background agent keeps its parent on Pi. Reports, questions and automatic completion can reach the parent during deletion checks. While deletion holds the parent, pi-kit queues deliveries in memory so children can stop. It retries them if deletion is refused and drops them if the parent is deleted. A refused deletion can leave a child stopped.
+- **Isolated worktrees.** A failed removal keeps the agent record available for cleanup. Before retrying, pi-kit checks that the folder still belongs to the same worktree and has not acquired new changes. A reused or edited folder stays on disk.
 - **Failed startup.** If recovery fails, the backend closes the harness and its followers before releasing the store lock. The next open takes ownership and runs recovery again.
 - **Restart.** `recover()` runs before `harness.resume()`. It cancels unfinished work if the parent is missing, being deleted or no longer using Pi. For every remaining `active` or `blocked` row it holds the agent with
   reason `cleanup` when `cleanup_json` is set; holds it with reason `crash-loop` after three recorded recovery interruptions within ten

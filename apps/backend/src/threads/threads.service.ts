@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -38,8 +39,16 @@ import { MetaRepository } from '../db/meta.repository';
 import { type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { hydrateThread } from '../agui/thread-hydration';
-import { engineTurns, importPath, legacyImport, stageEngineHistory, verifyPendingImport } from './engine-history';
-import { type ImportedMessage, readTransferOrigin, readTree } from '../pi/session-files';
+import {
+  engineTurns,
+  importPath,
+  legacyImport,
+  legacyImportProof,
+  stageEngineHistory,
+  UnverifiedImport,
+  verifyPendingImport,
+} from './engine-history';
+import { discardStaged, type ImportedMessage, publishStaged, readTransferOrigin, readTree } from '../pi/session-files';
 import { type NewPiSession, type PiThreadInfo, PiSessionService } from '../pi/pi-session.service';
 import { WorktreeService } from '../worktree/worktree.service';
 import { ThreadProtectionService } from '../pi/thread-protection.service';
@@ -48,8 +57,14 @@ import { currentBranch } from './branch';
 import { OutcomesService } from './outcomes.service';
 import { workFolderOf } from './work-folder';
 import { sessionMtime } from './session-files';
-import { copiedDisplay } from './display-copy';
-import { hasPersistedSession, sessionFileGone, sessionFilePresent, unavailableSession } from './session-presence';
+import { copiedDisplay, type CopySource } from './display-copy';
+import {
+  hasPersistedSession,
+  sessionFileGone,
+  sessionFilePresent,
+  sessionRollback,
+  unavailableSession,
+} from './session-presence';
 import { contextPercent, lastAssistantLine, lastContext } from './thread-context';
 import { type StateLookups, ThreadStatusService } from './thread-status.service';
 
@@ -80,10 +95,17 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   private engineGate?: (id: string, work: () => Promise<void>) => Promise<void>;
   private readonly deleting = new Map<string, Promise<boolean>>();
   private readonly checkingRemoval = new Set<string>();
+  private readonly deferredDeliveries = new Map<string, (() => Promise<void>)[]>();
+  private readonly deferredIndex = new Set<string>();
   private readonly cleaning = new Set<string>();
   private readonly deletingListeners = new Set<(id: string) => Promise<void>>();
   private readonly agentAdmissions = new Map<string, number>();
   private readonly removedDuringScan = new Set<string>();
+  /**
+   * Threads being copied, and copies until they are published: neither may be deleted or change engines meanwhile.
+   * Counted, so two copies of one thread do not end each other's hold.
+   */
+  private readonly copying = new Map<string, number>();
   /** Only in-flight opens: preparation is shared too, but settled session info is never cached here. */
   private readonly openingSessions = new Map<string, Promise<PiThreadInfo>>();
   private timer: NodeJS.Timeout | undefined;
@@ -105,14 +127,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   async onApplicationBootstrap(): Promise<void> {
     await this.retryCleanups();
-    // Never replay a destructive worktree choice after a crash. Its contents may have changed.
-    for (const row of await this.threads.deletingThreads()) {
-      try {
-        await this.deleteThread(row.id, 'keep', row.deleting === 'missing');
-      } catch (error) {
-        this.logger.warn(`Could not finish deleting thread ${row.id}: ${error}`);
-      }
-    }
+    for (const row of await this.threads.deletingThreads()) await this.retryDeletion(row);
     // The folder the backend was started in is always offered, even before it has a session.
     await this.meta.touchWorkspace(this.config.defaultCwd, 0);
     // Not awaited: listening must not wait for a scan of every session file.
@@ -383,6 +398,17 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
+  /** Never block an agent on a deletion that may itself be waiting for the agent to stop.
+   * Capture its execution context so a refused deletion can resume the same report. */
+  async withAgentDelivery(id: string, work: () => Promise<void>): Promise<void> {
+    const waiting = this.deferredDeliveries.get(id);
+    if (waiting) {
+      waiting.push(AsyncLocalStorage.bind(work));
+      return;
+    }
+    await this.withAgentAdmission(id, work);
+  }
+
   private async changeEngine(row: ThreadRow, harness: ThreadHarness): Promise<ThreadDetail> {
     this.requireLocalEngine(harness);
     const { id } = row;
@@ -397,7 +423,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     // Don't lock out a report from an already running child, even briefly.
     if ((await this.threads.hasActiveAgents(id)) || this.agentAdmissions.has(id))
       throw new ConflictException('Finish or stop background agents before changing engines.');
-    if (this.checkingRemoval.has(id) || this.deleting.has(id) || this.switching.has(id))
+    if (this.copying.has(id) || this.checkingRemoval.has(id) || this.deleting.has(id) || this.switching.has(id))
       throw new ConflictException('This thread cannot change engines.');
     this.switching.add(id);
     try {
@@ -419,6 +445,8 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         if (await this.meta.isVerificationThread(id)) throw new ConflictException('A verification run requires Pi.');
         if (harness.kind !== 'pi') await this.protection.assertHostCapability(id, 'Local agents');
         this.requireDirectory(row.worktreePath ?? row.cwd);
+        if (row.sessionPath && hasPersistedSession(row) && !(await sessionFilePresent(row.sessionPath)))
+          throw unavailableSession();
         const history = await this.engineTurns(id);
         const piCount = row.sessionPath ? history.length : (row.piHistoryCount ?? 0);
         let path: string | null = null;
@@ -481,18 +509,32 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     await this.deleteThread(id, worktree, false);
   }
 
+  /** Interrupted claims may need to wait for storage. Never replay a worktree removal after a restart. */
+  private async retryDeletion(row: ThreadRow): Promise<void> {
+    if (this.checkingRemoval.has(row.id)) return;
+    try {
+      await this.deleteThread(row.id, 'keep', row.deleting === 'missing');
+    } catch (error) {
+      this.logger.warn(`Could not finish deleting thread ${row.id}: ${error}`);
+    }
+  }
+
   /** Do the fallible checks before excluding agent completion reports. The SQL claim
    * then checks the binding and foreground run again against concurrent admissions. */
   private async deleteThread(id: string, worktree: WorktreeKeep | 'force', missing: boolean): Promise<boolean> {
+    if (this.copying.has(id)) throw new ConflictException('This thread is being copied. Retry deletion shortly.');
     if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
     if (this.agentAdmissions.has(id))
       throw new ConflictException('A background agent is starting. Retry deletion shortly.');
     if (this.checkingRemoval.has(id) || this.deleting.has(id))
       throw new ConflictException('This thread is being deleted.');
     this.checkingRemoval.add(id);
+    const deliveries: (() => Promise<void>)[] = [];
+    let committed = false;
     try {
       const row = await this.threads.get(id);
       if (!row) throw new NotFoundException(`Thread ${id} not found.`);
+      if (row.publishingCopy) throw new ConflictException('This copy is still being published.');
       const file = row.sessionPath ?? row.parkedSessionPath;
       if (missing && (!row.sessionPath || !(await sessionFileGone(row.sessionPath)))) {
         if (row.deleting === 'missing') await this.threads.cancelDeletion(id);
@@ -510,25 +552,30 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       }
 
       let pending = await this.threads.pendingImport(id);
-      if (!pending && !file && row.messageCount > 0) {
-        // SessionManager allocates the path in memory. Inspect pre-journal files without opening them for writes.
+      let deferred: { path: string; proof: string } | undefined;
+      if (!pending && row.piImportPossible && !row.sessionPath && row.messageCount > 0) {
+        // A never-written parked draft has a different name from the first import.
         const candidate = importPath((await this.sessions.createSession(row.sessionCwd, id)).path, id);
-        pending = await legacyImport(row, candidate, () => this.engineTurns(id));
+        if (candidate !== file && !(await sessionFileGone(candidate))) {
+          const proof = legacyImportProof(row, await this.engineTurns(id));
+          pending = legacyImport(id, candidate, proof);
+          if (!pending) deferred = { path: candidate, proof: JSON.stringify(proof) };
+        }
       }
       if (pending) verifyPendingImport(pending);
       if (this.agentAdmissions.has(id))
         throw new ConflictException('A background agent is finishing. Retry deletion shortly.');
+      this.deferredDeliveries.set(id, deliveries);
       const claim = this.threads.beginDeletion(row, missing ? 'missing' : 'delete');
       this.deleting.set(id, claim);
       if (!(await claim)) throw new ConflictException('The thread changed or a run started. Retry deletion shortly.');
 
+      const restore: (() => void)[] = [];
       try {
-        // Only stop work here. The original workspace and all history must survive a refusal.
+        // Keep history intact until both the session and worktree steps succeed.
         for (const listener of this.deletingListeners) await listener(id);
         this.sessions.dispose(id);
         await this.protection.release(`thread:${id}`);
-        if (row.worktreePath && worktree !== 'keep') await this.worktrees.remove(row, { force: worktree === 'force' });
-        this.sessions.dispose(id);
         if (missing) {
           // A sync client or CLI may have replaced the file while a child was stopping.
           if (!row.sessionPath || !(await sessionFileGone(row.sessionPath))) {
@@ -536,33 +583,47 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
             return false;
           }
         } else {
-          if (pending && verifyPendingImport(pending)) {
-            if (this.sessions.trashSession(pending.path) === 'missing' && !(await sessionFileGone(pending.path)))
-              throw unavailableSession();
+          const removeWorktree = !!row.worktreePath && worktree !== 'keep';
+          const paths = new Map<string, boolean>();
+          if (file && file !== pending?.path) paths.set(file, hasPersistedSession(row));
+          if (pending && verifyPendingImport(pending)) paths.set(pending.path, true);
+          for (const [path, persisted] of paths) {
+            const undo = removeWorktree || paths.size > 1 ? sessionRollback(path) : undefined;
+            const result = this.sessions.trashSession(path);
+            if (result === 'missing' && persisted && !(await sessionFileGone(path))) throw unavailableSession();
+            if (undo && result !== 'missing') restore.push(undo);
           }
-          if (file && file !== pending?.path) {
-            const result = this.sessions.trashSession(file);
-            if (result === 'missing' && hasPersistedSession(row) && !(await sessionFileGone(file)))
-              throw unavailableSession();
-          }
+          if (removeWorktree) await this.worktrees.remove(row, { force: worktree === 'force' });
         }
       } catch (error) {
-        await this.threads.cancelDeletion(id);
+        try {
+          for (const undo of restore) undo();
+        } finally {
+          await this.threads.cancelDeletion(id);
+        }
         throw error;
       }
 
       if (this.reconciling) this.removedDuringScan.add(id);
       // The transaction transfers responsibility from the parent to a durable cleanup record.
-      await this.threads.delete(id);
+      await this.threads.delete(id, deferred);
+      committed = true;
       this.status.gone(id);
       this.status.listChanged();
-      if (!(await this.finishCleanup(id, row.harness.kind)))
-        throw new ConflictException('The thread was removed. Local cleanup is still pending and will be retried.');
+      // The parent is gone. Deferred cleanup reserves its ID without reporting a refused delete.
+      await this.finishCleanup(id, row.harness.kind);
       this.logger.log(`Deleted thread ${id}`);
       return true;
     } finally {
       this.checkingRemoval.delete(id);
       this.deleting.delete(id);
+      this.deferredDeliveries.delete(id);
+      if (!committed && deliveries.length) {
+        const results = await Promise.allSettled(deliveries.map((work) => this.withAgentAdmission(id, work)));
+        for (const result of results)
+          if (result.status === 'rejected')
+            this.logger.warn(`Deferred agent delivery for ${id} failed: ${result.reason}`);
+      }
     }
   }
 
@@ -609,27 +670,28 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** The whole history into a new thread, or, with `entryId`, only the path from the root to that entry (the tree's "Fork to new thread"). */
   async fork(id: string, options: { cwd?: string; entryId?: string } = {}): Promise<ThreadDetail> {
     if (options.entryId) return await this.clone(id, options.entryId);
-    const targetCwd = options.cwd;
     const row = await this.require(id);
-    const cwd = targetCwd ?? row.cwd;
+    const cwd = options.cwd ?? row.cwd;
     this.requireDirectory(cwd);
-    if (!row.sessionPath || !existsSync(row.sessionPath))
-      throw new ConflictException('This thread has no messages to fork yet.');
-    return await this.adopt(await this.sessions.forkSession(row.sessionPath, cwd), row);
+    const from = row.sessionPath;
+    if (!from || !existsSync(from)) throw new ConflictException('This thread has no messages to fork yet.');
+    return await this.copyFrom({ id, sessionPath: from }, () => this.sessions.forkSession(from, cwd, { stage: true }));
   }
 
   async clone(id: string, entryId?: string): Promise<ThreadDetail> {
     const row = await this.require(id);
-    if (!row.sessionPath || !existsSync(row.sessionPath))
-      throw new ConflictException('This thread has no messages to clone yet.');
-    let session: NewPiSession;
-    try {
-      session = await this.sessions.cloneSession(row.sessionPath, entryId);
-    } catch (error) {
-      if (error instanceof Error && /not found/i.test(error.message)) throw new NotFoundException(error.message);
-      throw error;
-    }
-    return await this.adopt(session, row);
+    const from = row.sessionPath;
+    if (!from || !existsSync(from)) throw new ConflictException('This thread has no messages to clone yet.');
+    return await this.copyFrom({ id, sessionPath: from }, async () => {
+      try {
+        return await this.sessions.cloneSession(from, entryId, { stage: true });
+      } catch (error) {
+        if (error instanceof Error && /^The session has no (entries|messages)/.test(error.message))
+          throw new ConflictException(error.message);
+        if (error instanceof Error && /not found/i.test(error.message)) throw new NotFoundException(error.message);
+        throw error;
+      }
+    });
   }
 
   /**
@@ -641,16 +703,53 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     this.requireDirectory(cwd);
     if (!existsSync(path) || !statSync(path).isFile())
       throw new BadRequestException(`There is no session file at ${path}.`);
-    let session: NewPiSession;
-    try {
-      session = await this.sessions.forkSession(path, cwd);
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      throw new BadRequestException(
-        `That file is not a pi session: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    const source = await this.threads.getBySessionPath(path);
+    return await this.copyFrom({ id: source?.id, sessionPath: path }, async () => {
+      try {
+        return await this.sessions.forkSession(path, cwd, { stage: true });
+      } catch (error) {
+        if (error instanceof BadRequestException) throw error;
+        throw new BadRequestException(
+          `That file is not a pi session: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    });
+  }
+
+  /**
+   * Copies `source` with `make` and adopts the copy. A thread is held from before its cards and settings are read until
+   * its copy is a thread, so deleting it or changing its engine meanwhile cannot leave the copy without them.
+   */
+  private async copyFrom(
+    source: { id?: string; sessionPath: string },
+    make: () => Promise<NewPiSession>,
+  ): Promise<ThreadDetail> {
+    const { id } = source;
+    if (id) {
+      if (this.checkingRemoval.has(id) || this.deleting.has(id))
+        throw new ConflictException('This thread is being deleted.');
+      if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
+      this.holdCopy(id);
     }
-    return await this.adopt(session, { sessionPath: path });
+    try {
+      const row = id ? await this.threads.get(id) : undefined;
+      if (id && (!row || row.deleting || row.sessionPath !== source.sessionPath))
+        throw new ConflictException('The thread changed while it was being copied. Try again.');
+      const snapshot = await this.copySource(source);
+      return await this.adoptCopy(await make(), snapshot);
+    } finally {
+      if (id) this.releaseCopy(id);
+    }
+  }
+
+  /** The source's display rows and entries, read before the copy is made. */
+  private async copySource(source: Pick<ThreadRow, 'sessionPath'> & { id?: string }): Promise<CopySource> {
+    const sessionPath = source.sessionPath ?? undefined;
+    const id = source.id ?? (sessionPath ? (await this.threads.getBySessionPath(sessionPath))?.id : undefined);
+    // Tool cards an engine switch imported live beside pi's text, in our database: the copy gets those of the entries it holds.
+    const display = id ? await this.threads.engineDisplay(id) : new Map<string, Message[]>();
+    const entries = display.size && sessionPath ? (await readTree(sessionPath)).entries : [];
+    return { id, sessionPath, display, entries };
   }
 
   /** `POST /api/workspaces`: a folder the user opened becomes a known workspace. */
@@ -662,44 +761,53 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** A session file pi wrote becomes a thread; `source` is the thread or file it was copied from. */
   async adopt(session: NewPiSession, source?: Pick<ThreadRow, 'sessionPath'> & { id?: string }): Promise<ThreadDetail> {
+    return await this.adoptCopy(session, source && (await this.copySource(source)));
+  }
+
+  /**
+   * A staged copy is claimed with its cards and its publication journaled in one transaction, then published: no scan or
+   * client sees it before it is a whole thread, and a failure before publication leaves nothing outside the staging
+   * folder. A file pi already published (an import, a transfer) is claimed even if a scan indexed it first, and is never
+   * removed here.
+   */
+  private async adoptCopy(session: NewPiSession, source?: CopySource): Promise<ThreadDetail> {
+    const { staged } = session;
+    if (staged) this.holdCopy(session.id);
     try {
-      const sourceId =
-        source && (source.id ?? (await this.threads.all()).find((row) => row.sessionPath === source.sessionPath)?.id);
-      // Checked before the protection is copied, so a thread of another file under the ID keeps its own.
-      const indexed = await this.threads.get(session.id);
-      if (indexed && indexed.sessionPath !== session.path)
-        throw new ConflictException('The session ID already belongs to another file.');
-      if (indexed?.deleting) throw new ConflictException('The copy was deleted while it was being made.');
-      if (sourceId) await this.protection.copy(sourceId, session.id);
-      // Tool cards an engine switch imported live beside pi's text, in our database: the copy gets those of the entries it holds.
-      const display = sourceId ? await this.threads.engineDisplay(sourceId) : new Map<string, Message[]>();
-      let copied = new Map<string, Message[]>();
-      if (display.size && source?.sessionPath) {
-        const [from, to] = await Promise.all([readTree(source.sessionPath), readTree(session.path)]);
-        copied = copiedDisplay(display, from.entries, to.entries);
+      try {
+        // Checked before the protection is copied, so a thread of another file under the ID keeps its own.
+        const indexed = await this.threads.get(session.id);
+        if (indexed && (staged || indexed.sessionPath !== session.path))
+          throw new ConflictException('The session ID already belongs to another file.');
+        if (indexed?.deleting) throw new ConflictException('The copy was deleted while it was being made.');
+        if (source?.id) await this.protection.copy(source.id, session.id);
+        const copied = source?.display.size
+          ? copiedDisplay(source.display, source.entries, (await readTree(staged ?? session.path)).entries)
+          : new Map<string, Message[]>();
+        const claimed = await this.threads.claimCopy(
+          {
+            id: session.id,
+            sessionPath: session.path,
+            cwd: session.cwd,
+            parentSessionPath: source?.sessionPath,
+            staged,
+          },
+          copied,
+        );
+        if (!claimed) throw new ConflictException('The session ID already belongs to another thread.');
+      } catch (error) {
+        if (!staged) throw error;
+        try {
+          await this.discardCopy({ id: session.id, staged });
+        } catch (discard) {
+          await this.threads.deferCopyDiscard(session.id, staged);
+          this.logger.warn(`Will retry removing unpublished copy ${staged}: ${ThreadsService.messageOf(discard)}`);
+        }
+        throw ThreadsService.notKept(error);
       }
-      // Reconciliation may have indexed the new file as the command line's while the SDK was making the copy: claimed with its cards in one step.
-      const claimed = await this.threads.claimCopy(
-        {
-          id: session.id,
-          sessionPath: session.path,
-          cwd: session.cwd,
-          parentSessionPath: source?.sessionPath ?? undefined,
-        },
-        copied,
-      );
-      if (!claimed) throw new ConflictException('The session ID already belongs to another thread.');
-    } catch (error) {
-      if (!source) throw error;
-      // A copy that is not a whole thread is not kept: a scan would list its file as a CLI session without its cards.
-      const removed = await this.discardCopy(session);
-      if (error instanceof HttpException) throw error;
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new ConflictException(
-        removed
-          ? `The copy was not kept: ${reason}. Try again.`
-          : `The copy was not kept: ${reason}. Its file ${session.path} could not be removed.`,
-      );
+      if (staged) await this.publishCopy({ id: session.id, staged, path: session.path });
+    } finally {
+      if (staged) this.releaseCopy(session.id);
     }
     const baseCommit = await this.outcomes.headOf(session.cwd);
     await this.threads.setBase(session.id, baseCommit, baseCommit ? 'start' : 'none');
@@ -709,25 +817,87 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     return await this.detail((await this.threads.get(session.id)) as ThreadRow);
   }
 
-  /** Removes the file of a copy that did not become a thread, and its protection unless a thread of another file holds the ID. */
-  private async discardCopy(session: NewPiSession): Promise<boolean> {
+  /** Nothing reached `path` if publication fails, so the claim is undone; an undo that fails stays journaled for a retry. */
+  private async publishCopy(copy: { id: string; staged: string; path: string }): Promise<void> {
     try {
-      this.sessions.trashSession(session.path);
+      if (publishStaged(copy.staged, copy.path) === 'lost') throw new Error(`The staged copy ${copy.staged} is gone`);
     } catch (error) {
-      this.logger.warn(
-        `Unfinished copy ${session.path} not removed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return false;
+      try {
+        await this.threads.delete(copy.id);
+        await this.discardCopy(copy);
+        await this.threads.finishCopy(copy.id);
+      } catch (undo) {
+        this.logger.warn(`Unpublished copy ${copy.id} stays journaled for a retry: ${ThreadsService.messageOf(undo)}`);
+      }
+      throw ThreadsService.notKept(error);
     }
     try {
-      const row = await this.threads.get(session.id);
-      if (!row || (row.sessionPath === session.path && !row.deleting)) await this.protection.forgetThread(session.id);
+      discardStaged(copy.staged);
+      await this.threads.finishCopy(copy.id);
     } catch (error) {
       this.logger.warn(
-        `Protection of unfinished copy ${session.id} not cleared: ${error instanceof Error ? error.message : String(error)}`,
+        `Published copy ${copy.id} keeps ${copy.staged} until a retry: ${ThreadsService.messageOf(error)}`,
       );
     }
-    return true;
+  }
+
+  /**
+   * Finishes copies that were claimed but not published (the backend stopped in between, or undoing a failed
+   * publication failed) and discards those whose thread is gone. Returns the IDs still unpublished: their file is
+   * missing because it was never published, not because it was deleted.
+   */
+  async retryCopies(): Promise<Set<string>> {
+    const pending = new Set<string>();
+    for (const copy of await this.threads.pendingCopies()) {
+      if (this.copying.has(copy.id) || this.checkingRemoval.has(copy.id) || this.deleting.has(copy.id)) {
+        pending.add(copy.id);
+        continue;
+      }
+      this.holdCopy(copy.id);
+      try {
+        const row = await this.threads.get(copy.id);
+        if (row?.deleting) {
+          pending.add(copy.id);
+          continue;
+        }
+        // A lost copy was never published: its thread is a row without a file, which a scan removes.
+        if (row && copy.path && row.sessionPath === copy.path && publishStaged(copy.staged, copy.path) === 'lost')
+          this.logger.warn(`The staged file of copy ${copy.id} is gone; it was not published.`);
+        await this.discardCopy(copy);
+        await this.threads.finishCopy(copy.id);
+      } catch (error) {
+        pending.add(copy.id);
+        this.logger.warn(`Copy ${copy.id} is not published yet: ${ThreadsService.messageOf(error)}`);
+      } finally {
+        this.releaseCopy(copy.id);
+      }
+    }
+    return pending;
+  }
+
+  /** Removes the staged name of a copy, and its protection unless a thread holds the ID. No scan listed the staged file. */
+  private async discardCopy(copy: { id: string; staged: string }): Promise<void> {
+    if (!(await this.threads.get(copy.id))) await this.protection.forgetThread(copy.id);
+    discardStaged(copy.staged);
+  }
+
+  private holdCopy(id: string): void {
+    this.copying.set(id, (this.copying.get(id) ?? 0) + 1);
+  }
+
+  private releaseCopy(id: string): void {
+    const holds = (this.copying.get(id) ?? 1) - 1;
+    if (holds > 0) this.copying.set(id, holds);
+    else this.copying.delete(id);
+  }
+
+  private static notKept(error: unknown): Error {
+    if (error instanceof HttpException) return error;
+    return new ConflictException(`The copy was not kept: ${ThreadsService.messageOf(error)}. Try again.`);
+  }
+
+  private static messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 
   // ---- sessions
@@ -869,6 +1039,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.switching.has(threadId)) throw new ConflictException('The thread is changing engines.');
     if (this.deleting.has(threadId)) throw new ConflictException('This thread is being deleted.');
     let row = await this.threads.get(threadId);
+    if (row?.publishingCopy) throw new ConflictException('This copy is still being published.');
     if (row?.deleting) throw new ConflictException('This thread is being deleted.');
     if (row && !row.sessionPath) throw new ConflictException('This thread does not use Pi.');
     // A verification run is kept as a record after its scratch worktree is removed; without the worktree a run would fall back to the project's folder, which a verification never touches.
@@ -884,6 +1055,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     if (!row) {
       this.requireDirectory(cwdHint);
+      if (await this.threads.cleanupPending(threadId)) throw new ConflictException('This thread is being deleted.');
       const session = await this.sessions.createSession(cwdHint, threadId);
       await this.threads.insertDraft({
         id: session.id,
@@ -929,6 +1101,27 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   // ---- reconcile
 
+  /** A deleted legacy import may have been offline. Only the exact native messages
+   * and the original import markers count as our file. Leave later CLI edits alone. */
+  private async removeDeferredImport(id: string, path: string): Promise<boolean> {
+    if (importPath(path, id) !== path) return false;
+    const saved = await this.threads.importProof(id, path);
+    if (!saved) return false;
+    let pending;
+    try {
+      pending = legacyImport(id, path, JSON.parse(saved));
+    } catch (error) {
+      // An edited file belongs to the CLI. Keep retrying unavailable storage.
+      if (!(error instanceof UnverifiedImport)) throw error;
+      this.logger.warn(error.message);
+      return false;
+    }
+    if (!pending || !verifyPendingImport(pending)) return true;
+    if (this.sessions.trashSession(path) === 'missing') throw unavailableSession();
+    await this.threads.forgetImportProof(id, path);
+    return true;
+  }
+
   /** One pass at a time; a call during a pass joins it. */
   reconcile(): Promise<void> {
     this.reconciling ??= this.runReconcile()
@@ -940,6 +1133,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   private async runReconcile(): Promise<void> {
     this.removedDuringScan.clear();
     const cleanupPending = await this.retryCleanups();
+    const unpublished = await this.retryCopies();
     const started = performance.now();
     this.logger.debug('Reconcile scan begin');
     // Only files that are new or moved since the last pass were read; the rest is the index's memory.
@@ -960,10 +1154,28 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     for (const info of infos) {
       seen.add(info.id);
-      if (cleanupPending.has(info.id) || this.deleting.has(info.id) || this.removedDuringScan.has(info.id)) continue;
+      if (
+        unpublished.has(info.id) ||
+        cleanupPending.has(info.id) ||
+        this.deleting.has(info.id) ||
+        this.removedDuringScan.has(info.id)
+      ) {
+        if (changed.has(info)) this.deferredIndex.add(info.id);
+        continue;
+      }
       const project = projectOfFolder.get(info.cwd) ?? info.cwd;
       lastOpened.set(project, Math.max(lastOpened.get(project) ?? 0, info.modified));
-      if (!changed.has(info)) continue;
+      if (!changed.has(info) && !this.deferredIndex.has(info.id)) continue;
+      if (this.deferredIndex.has(info.id) && !existsSync(info.path)) continue;
+      this.deferredIndex.delete(info.id);
+      try {
+        if (await this.removeDeferredImport(info.id, info.path)) continue;
+      } catch (error) {
+        this.deferredIndex.add(info.id);
+        this.logger.warn(`Deferred import cleanup for ${info.id} failed: ${error}`);
+        continue;
+      }
+      if (this.deleting.has(info.id) || this.removedDuringScan.has(info.id)) continue;
       const result = await this.threads.upsertFromSession(
         {
           id: info.id,
@@ -980,19 +1192,24 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       );
       if (result === 'inserted') added += 1;
     }
+    for (const id of this.deferredIndex) if (!seen.has(id)) this.deferredIndex.delete(id);
     for (const [cwd, at] of lastOpened) await this.meta.touchWorkspace(cwd, at, { passive: true });
 
     // A session file that vanished (deleted with the CLI, say) takes its thread with it. A thread
     // that never had a file is a draft and stays.
     let removed = 0;
     for (const row of await this.threads.all()) {
+      if (unpublished.has(row.id) || this.copying.has(row.id)) continue;
+      if (row.deleting) {
+        await this.retryDeletion(row);
+        continue;
+      }
       if (!row.sessionPath || seen.has(row.id) || !hasPersistedSession(row)) continue;
       if (
         this.checkingRemoval.has(row.id) ||
         this.deleting.has(row.id) ||
         this.switching.has(row.id) ||
-        this.agentAdmissions.has(row.id) ||
-        row.deleting
+        this.agentAdmissions.has(row.id)
       )
         continue;
       try {
@@ -1140,6 +1357,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   private async require(id: string): Promise<ThreadRow> {
     const row = await this.threads.get(id);
     if (!row) throw new NotFoundException(`Thread ${id} not found.`);
+    if (row.publishingCopy) throw new ConflictException('This copy is still being published.');
     if (row.deleting) throw new ConflictException('This thread is being deleted.');
     return row;
   }

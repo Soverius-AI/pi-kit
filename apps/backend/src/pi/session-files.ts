@@ -1,7 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, unlinkSync } from 'node:fs';
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  linkSync,
+  lstatSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+} from 'node:fs';
 import { open } from 'node:fs/promises';
-import { basename, dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { redact, ThreadTransferOriginSchema, type ThreadTransferOrigin } from '@pi-kit/protocol';
 import { loadPi } from './load-pi';
@@ -30,6 +40,18 @@ export interface NewPiSession {
   /** Where pi writes the file; it does not exist until the session has a message. */
   path: string;
   cwd: string;
+  /** A copy pi wrote to a staging folder no scan lists: `path` does not exist until `publishStaged`. */
+  staged?: string;
+}
+
+/** Inside the session folder a copy belongs in. pi and the app list only the `.jsonl` files directly in a session folder. */
+export const STAGING_DIR = '.pi-kit-staging';
+
+export interface CopyOptions {
+  /** Write the copy to the staging folder; the caller publishes it. */
+  stage?: boolean;
+  /** The session folder of a fork, instead of the default one of its folder. */
+  sessionDir?: string;
 }
 
 export interface ImportedMessage {
@@ -142,26 +164,88 @@ export async function readTransferOrigin(path: string): Promise<ThreadTransferOr
   }
 }
 
+/** A copy pi wrote to `file`; staged, it is published under the same name in the folder above the staging folder. */
+const copied = (id: string, file: string, cwd: string, stage: boolean | undefined): NewPiSession =>
+  stage ? { id, path: join(dirname(dirname(file)), basename(file)), cwd, staged: file } : { id, path: file, cwd };
+
 /** `/fork` outside the TUI: a new session in `targetCwd` with the source's full history. */
-export async function forkSession(sourcePath: string, targetCwd: string): Promise<NewPiSession> {
+export async function forkSession(
+  sourcePath: string,
+  targetCwd: string,
+  options: CopyOptions = {},
+): Promise<NewPiSession> {
   const pi = await loadPi();
-  const manager = pi.SessionManager.forkFrom(sourcePath, targetCwd);
-  return { id: manager.getSessionId(), path: manager.getSessionFile() as string, cwd: targetCwd };
+  // `create` only computes where pi would write a new session of `targetCwd`; it writes nothing.
+  const dir = options.sessionDir ?? (options.stage ? pi.SessionManager.create(targetCwd).getSessionDir() : undefined);
+  const into = options.stage && dir ? join(dir, STAGING_DIR) : dir;
+  const manager = pi.SessionManager.forkFrom(sourcePath, targetCwd, into);
+  return copied(manager.getSessionId(), manager.getSessionFile() as string, targetCwd, options.stage);
 }
 
 /**
  * `/clone`: a new session file holding the path from the root to `entryId` (default: the current leaf). Done on a
  * throwaway manager, because `createBranchedSession` switches its manager over to the new file.
  */
-export async function cloneSession(sourcePath: string, entryId?: string): Promise<NewPiSession> {
+export async function cloneSession(
+  sourcePath: string,
+  entryId?: string,
+  options: Pick<CopyOptions, 'stage'> = {},
+): Promise<NewPiSession> {
   const pi = await loadPi();
-  const source = pi.SessionManager.open(sourcePath, dirname(sourcePath));
+  const dir = dirname(sourcePath);
+  const source = pi.SessionManager.open(sourcePath, options.stage ? join(dir, STAGING_DIR) : dir);
   const leaf = entryId ?? source.getLeafId();
   if (!leaf) throw new Error('The session has no entries to clone.');
   const path = source.createBranchedSession(leaf);
   if (!path) throw new Error('pi did not create a session file.');
-  const clone = pi.SessionManager.open(path);
-  return { id: clone.getSessionId(), path, cwd: clone.getCwd() };
+  if (!options.stage) {
+    const clone = pi.SessionManager.open(path);
+    return { id: clone.getSessionId(), path, cwd: clone.getCwd() };
+  }
+  // pi writes a branch only once it holds a message: there would be nothing to publish.
+  if (!existsSync(path)) throw new Error('The session has no messages up to that entry to clone.');
+  return copied(source.getSessionId(), path, source.getCwd(), true);
+}
+
+/**
+ * Publishes a staged copy at `path` without ever replacing a file there: a hard link, or an exclusive copy on a volume
+ * without hard links. A file at `path` that holds the copy counts as published (an earlier attempt got that far, and a
+ * client may have appended since); any other file there is an error. The staged name stays for `discardStaged`.
+ * `lost`: neither the staged file nor a published one exists, in a session folder that is there.
+ */
+export function publishStaged(staged: string, path: string): 'published' | 'lost' {
+  try {
+    linkSync(staged, path);
+    return 'published';
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // The staged name is removed only after publication.
+    if (!lstatSync(staged, { throwIfNoEntry: false })) {
+      if (lstatSync(path, { throwIfNoEntry: false })?.isFile()) return 'published';
+      if (code === 'ENOENT' && statSync(dirname(path), { throwIfNoEntry: false })?.isDirectory()) return 'lost';
+      throw error;
+    }
+    if (code === 'EEXIST') {
+      if (holdsCopy(staged, path)) return 'published';
+      throw new Error(`Another session file is already at ${path}.`, { cause: error });
+    }
+    if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV'].includes(code ?? '')) throw error;
+  }
+  copyFileSync(staged, path, constants.COPYFILE_EXCL);
+  return 'published';
+}
+
+/** Whether `path` is the staged copy: the same file (a hard link), or a copy that may have grown since. */
+function holdsCopy(staged: string, path: string): boolean {
+  const [a, b] = [statSync(staged, { bigint: true }), statSync(path, { bigint: true })];
+  if (a.dev === b.dev && a.ino === b.ino) return true;
+  const copy = readFileSync(staged);
+  return b.size >= a.size && readFileSync(path).subarray(0, copy.length).equals(copy);
+}
+
+/** Removes a staged copy's own name. No scan listed it, so nothing wrote to it except through a published link. */
+export function discardStaged(staged: string): void {
+  rmSync(staged, { force: true });
 }
 
 /** Writes `session_info` (what `/name` does); false if there is no file to write to yet. */

@@ -38,6 +38,35 @@ const grant = () => ({
 });
 
 describe('instance identity and additive migration', () => {
+  it('distinguishes an indexed fork with no replay events from an unwritten parked draft on upgrade', async () => {
+    const item = scratch();
+    const before = await AsyncSqlite.open(join(item.dir, DB_FILE));
+    try {
+      const dir = join(import.meta.dirname, 'migrations');
+      await before.exec(
+        'CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL, sha256 TEXT)',
+      );
+      for (const name of readdirSync(dir)
+        .filter((name) => name.endsWith('.sql') && name < '0031')
+        .sort()) {
+        const sql = readFileSync(join(dir, name), 'utf8');
+        await before.exec(sql);
+        await before.prepare('INSERT INTO schema_migrations VALUES (?, ?, ?)').run(name, 1, schemaHash(sql));
+      }
+      await before.exec(`INSERT INTO threads(id, cwd, freehand, parked_session_path, message_count, fork_count_at, created_at, updated_at)
+        VALUES ('draft','/project',1,'/draft.jsonl',2,NULL,1,2),('fork','/project',1,'/fork.jsonl',2,123,1,2)`);
+    } finally {
+      await before.close();
+    }
+    const { db } = await open(item);
+    expect(
+      await db.db.prepare('SELECT id, pi_file_written, pi_import_possible FROM threads ORDER BY id').all(),
+    ).toEqual([
+      { id: 'draft', pi_file_written: 0, pi_import_possible: 1 },
+      { id: 'fork', pi_file_written: 1, pi_import_possible: 1 },
+    ]);
+  });
+
   it('preserves ACP bindings and prevents a Freehand row from claiming another session', async () => {
     const item = scratch();
     const before = await AsyncSqlite.open(join(item.dir, DB_FILE));
@@ -65,6 +94,8 @@ describe('instance identity and additive migration', () => {
       deleting: null,
       freehand_model: null,
       parked_session_path: null,
+      pi_file_written: 0,
+      pi_import_possible: 1,
       pi_history_count: 0,
       engine_revision: 0,
     });
@@ -118,6 +149,8 @@ describe('instance identity and additive migration', () => {
       deleting: null,
       freehand_model: null,
       parked_session_path: null,
+      pi_file_written: 0,
+      pi_import_possible: 0,
       pi_history_count: 0,
       engine_revision: 0,
     });

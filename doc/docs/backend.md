@@ -201,7 +201,10 @@ background agent is gone. Both explicit deletion and confirmed removal of a Pi s
 After checking for active work, the service claims the parent in SQLite and awaits `onDeleting` so children stop while their workspace still exists.
 A scan checks for a missing file again after children stop. A refusal retains the thread and child history, and other threads still reconcile.
 `ThreadsRepository.delete` removes the parent and records cleanup in one transaction. The `onDeleted` handlers remove child records and release engine resources.
-Startup and periodic scans retry failed handlers. The ID stays reserved until cleanup succeeds.
+Startup and periodic scans retry interrupted deletions and failed handlers. A committed deletion succeeds even while cleanup is pending. The ID stays reserved until cleanup succeeds.
+
+The `pi_file_written` flag records whether a thread has a persisted Pi file. For threads from before the import journal, an unavailable project folder may hide a half-finished import. In that case `deferred_pi_imports` retains the expected path and fingerprints of the original session, title and messages. A later scan removes the file only if the header, import markers and messages match. An edited session stays on disk.
+
 `EventLogRepository` uses the same async connection. SQLite generates replay event IDs; IDs increase within each thread and may have gaps when other threads write. SQL migrations own the schema; Drizzle schema declarations supply row types rather than a synchronous runtime connection.
 
 `DbModule` provides and exports the app repositories below. It also provides `MaintenanceRepository` for scheduled
@@ -209,7 +212,7 @@ cleanup without exporting it. `BgAgentsRepository` is provided by its own domain
 
 | Repository | Tables |
 |---|---|
-| `ThreadsRepository` | `threads` holds one row per conversation. `thread_engine_display` stores imported cards, `pending_pi_imports` tracks uncommitted file publication and `thread_cleanup` tracks work left after deletion. |
+| `ThreadsRepository` | `threads` holds the conversation and engine binding. `thread_engine_display` stores tool cards. `pending_pi_imports` and `deferred_pi_imports` track unfinished and legacy imports. `copy_publications` tracks staged copies and `thread_cleanup` tracks work left after deletion. |
 | `EventLogRepository` | `thread_events` (the AG-UI replay log) and `runs` (the per-thread run lock, with the snapshots of the run's folder before and after it) |
 | `MetaRepository` | `workspaces`, `settings` |
 | `ChangesRepository` | `review_comments` |

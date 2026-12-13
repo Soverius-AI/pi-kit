@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
-import { type ThreadRow, ThreadsRepository } from '../db/threads.repository';
+import { type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
 import type { PiSessionService } from '../pi/pi-session.service';
 import type { TrustService } from '../pi/trust.service';
 import type { TerminalService } from '../terminal/terminal.service';
@@ -330,5 +330,87 @@ describe('remove', () => {
     rmSync(row.worktreePath as string, { recursive: true, force: true });
     expect(await service.remove(row, { force: false })).toEqual({ removed: true });
     expect(((await threads.get(row.id)) as ThreadRow).worktreePath).toBeNull();
+  });
+});
+
+describe('discard an agent worktree', () => {
+  /** An isolated agent's worktree, as the agents' thread host makes it: no thread row runs in it. */
+  const agentWorktree = () =>
+    service.create(project, { threadId: 'thread-agent', title: 'agent-asker', setup: 'skip' });
+  /** A failed first attempt: a locked worktree is refused by a single `--force`. */
+  const failOnce = async (facts: WorktreeFacts) => {
+    git(project, 'worktree', 'lock', facts.path);
+    await expect(service.discardIsolated(facts)).rejects.toThrow(/could not remove the agent worktree/);
+    git(project, 'worktree', 'unlock', facts.path);
+  };
+  let made: WorktreeFacts;
+
+  it('removes it with its changes and branch, and says when git cannot, so a retry after a restart finishes it', async () => {
+    made = await agentWorktree();
+    writeFileSync(join(made.path, 'wip.ts'), 'wip\n');
+    await failOnce(made);
+    expect(existsSync(join(made.path, 'wip.ts'))).toBe(true);
+    expect(git(project, 'branch', '--list', made.branch as string).trim()).toContain(made.branch);
+    // What a removal that got half way deleted is no reason to keep the rest.
+    rmSync(join(made.path, 'b.txt'));
+    const restarted = new WorktreeService(
+      new MetaRepository(db),
+      threads,
+      sessions as unknown as PiSessionService,
+      terminals as unknown as TerminalService,
+      { useWorktrees: vi.fn() } as unknown as TrustService,
+      {} as ThreadStatusService,
+      {} as OutcomesService,
+    );
+    await restarted.discardIsolated(made);
+    expect(existsSync(made.path)).toBe(false);
+    expect(git(project, 'branch', '--list', made.branch as string).trim()).toBe('');
+    expect(git(project, 'worktree', 'list')).not.toContain(made.path);
+  });
+
+  it('leaves a worktree edited after its removal failed to the user, on every later retry', async () => {
+    made = await agentWorktree();
+    writeFileSync(join(made.path, 'wip.ts'), 'wip\n');
+    await failOnce(made);
+    writeFileSync(join(made.path, 'a.txt'), 'the user picked this up\n');
+    await service.discardIsolated(made);
+    await service.discardIsolated(made);
+    expect(readFileSync(join(made.path, 'a.txt'), 'utf8')).toBe('the user picked this up\n');
+    expect(existsSync(join(made.path, 'wip.ts'))).toBe(true);
+    expect(git(project, 'branch', '--list', made.branch as string).trim()).toContain(made.branch);
+  });
+
+  it('leaves a folder that is no longer the agent worktree: reused for another branch, or a thread runs in it', async () => {
+    made = await agentWorktree();
+    git(project, 'worktree', 'remove', '--force', made.path);
+    git(project, 'worktree', 'add', '-q', made.path, '-b', 'someone-else');
+    writeFileSync(join(made.path, 'theirs.txt'), 'theirs\n');
+    await service.discardIsolated(made);
+    expect(existsSync(join(made.path, 'theirs.txt'))).toBe(true);
+    expect(git(project, 'branch', '--list', 'someone-else').trim()).toContain('someone-else');
+
+    const row = await newThread('78787878-aaaa', 'Shared');
+    await service.discardIsolated({
+      path: row.worktreePath as string,
+      branch: row.branch,
+      projectCwd: project,
+      base: 'main',
+    });
+    expect(existsSync(row.worktreePath as string)).toBe(true);
+  });
+
+  it('keeps a recreated worktree even when the path, branch and HEAD all match', async () => {
+    const original = await agentWorktree();
+    await failOnce(original);
+    git(project, 'worktree', 'remove', original.path);
+    git(project, 'worktree', 'add', original.path, original.branch as string);
+    await service.discardIsolated(original);
+    expect(existsSync(original.path)).toBe(true);
+  });
+
+  it('is done when the folder is already gone', async () => {
+    made = await agentWorktree();
+    rmSync(made.path, { recursive: true, force: true });
+    await expect(service.discardIsolated(made)).resolves.toBeUndefined();
   });
 });

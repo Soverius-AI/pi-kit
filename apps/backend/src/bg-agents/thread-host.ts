@@ -22,13 +22,18 @@ export const THREAD_HOST = Symbol('THREAD_HOST');
 export interface ThreadHost {
   /** Keep the Pi binding stable until the agent has joined the thread. */
   withAdmission?<T>(threadId: string, work: () => Promise<T>): Promise<T>;
+  /**
+   * Runs work that reaches the main session like `withAdmission`; while a deletion holds the thread it keeps `work` instead and resolves
+   * at once: run if the deletion is refused, dropped once it commits. Without it, deliveries take `withAdmission`.
+   */
+  withDelivery?(threadId: string, work: () => Promise<void>): Promise<void>;
   cwdOf(threadId: string): Promise<string>;
   /** Hands the main agent a message, which starts a turn (a steer while it runs); resolves once handed over, not when the turn ends. */
   deliver(threadId: string, message: ReportMessage): Promise<void>;
   /** Why background agents may not run in the thread's project (the folder is not trusted, or the project switched them off); undefined when they may. */
   allowed(threadId: string): Promise<string | undefined>;
   requiredSkillContext?(threadId: string): Promise<string | undefined>;
-  /** A worktree of the thread's project for an `isolated` agent, and its removal when the agent is deleted. */
+  /** A worktree of the thread's project for an `isolated` agent, and its removal when the agent is deleted (throws when it stays). */
   isolate(threadId: string, agentId: string, name: string): Promise<NonNullable<AgentRecord['worktree']>>;
   discard(worktree: NonNullable<AgentRecord['worktree']>): Promise<void>;
 }

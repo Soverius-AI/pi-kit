@@ -29,6 +29,7 @@ const threadHost = (
   worktrees: WorktreeService,
 ): ThreadHost => ({
   withAdmission: (id, work) => threads.withAgentAdmission(id, work),
+  withDelivery: (id, work) => threads.withAgentDelivery(id, work),
   cwdOf: (id) => threads.cwdOf(id),
   requiredSkillContext: (id) => sessions.requiredSkillContext(id, () => threads.openSession(id)),
   allowed: async (id) => {
@@ -51,7 +52,7 @@ const threadHost = (
     });
     return { path: facts.path, branch: facts.branch, projectCwd: facts.projectCwd, base: facts.base };
   },
-  discard: (worktree) => worktrees.discard(worktree),
+  discard: (worktree) => worktrees.discardIsolated(worktree),
   deliver: async (id, message) => {
     await threads.openSession(id);
     // pi's call resolves when the turn it starts ends: an agent's question must not wait for the main agent's whole answer.

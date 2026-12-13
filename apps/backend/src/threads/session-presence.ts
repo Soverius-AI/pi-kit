@@ -1,3 +1,4 @@
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 import { ConflictException } from '@nestjs/common';
@@ -7,9 +8,27 @@ export function unavailableSession(): ConflictException {
   return new ConflictException('The Pi session folder is unavailable. Reconnect it and try again.');
 }
 
+/** When a delete includes a git worktree, git can still refuse after the session
+ * has been trashed. Keep a rollback copy only for the duration of that operation. */
+export function sessionRollback(path: string): (() => void) | undefined {
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file) return;
+  if (!file.isFile()) throw unavailableSession();
+  const bytes = readFileSync(path);
+  return () => {
+    // A CLI or sync client might have put a new file here. Never replace it.
+    try {
+      writeFileSync(path, bytes, { flag: 'wx', mode: file.mode & 0o777 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  };
+}
+
 /** Pi allocates a path for a draft before writing its first file. */
 export function hasPersistedSession(row: ThreadRow): boolean {
   return (
+    row.piFileWritten === true ||
     row.origin === 'cli' ||
     row.leafMtime != null ||
     (row.piHistoryCount ?? 0) > 0 ||

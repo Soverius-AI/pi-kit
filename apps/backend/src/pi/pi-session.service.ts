@@ -293,12 +293,21 @@ export class PiSessionService implements OnModuleDestroy {
     return files.importHistory(cwd, title, messages, origin, sessionDir);
   }
 
-  forkSession(sourcePath: string, targetCwd: string): Promise<NewPiSession> {
-    return files.forkSession(sourcePath, targetCwd);
+  /** With `stage`, the copy is written where no scan lists it: the caller publishes it (`publishStaged`). */
+  forkSession(
+    sourcePath: string,
+    targetCwd: string,
+    options?: Pick<files.CopyOptions, 'stage'>,
+  ): Promise<NewPiSession> {
+    return files.forkSession(sourcePath, targetCwd, options);
   }
 
-  cloneSession(sourcePath: string, entryId?: string): Promise<NewPiSession> {
-    return files.cloneSession(sourcePath, entryId);
+  cloneSession(
+    sourcePath: string,
+    entryId?: string,
+    options?: Pick<files.CopyOptions, 'stage'>,
+  ): Promise<NewPiSession> {
+    return files.cloneSession(sourcePath, entryId, options);
   }
 
   trashSession(path: string): 'trash' | 'unlink' | 'missing' {

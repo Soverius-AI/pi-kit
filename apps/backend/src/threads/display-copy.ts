@@ -1,6 +1,14 @@
 import type { Message } from '@ag-ui/core';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 
+/** What a copy takes from its source, read before the copy is made. */
+export interface CopySource {
+  id: string | undefined;
+  sessionPath: string | undefined;
+  display: ReadonlyMap<string, Message[]>;
+  entries: readonly PiSessionEntry[];
+}
+
 const fingerprint = (entry: PiSessionEntry): string => JSON.stringify([entry.type, entry.timestamp, entry['message']]);
 
 /**
