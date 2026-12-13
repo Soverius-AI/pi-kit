@@ -114,7 +114,7 @@ leaves the conversation readable. Deleting the thread removes its private direct
 
 [PiAgentRunner](../../apps/backend/src/agui/pi-agent-runner.ts) selects the engine from the stored
 thread and shares run locks, workspace snapshots, Stop, reconnect and durable AG-UI history.
-[FreehandSessions](../../apps/backend/src/agui/freehand-agent.ts) uses the local model runtime and
+[FreehandSessions](../../apps/backend/src/agui/engines/freehand/freehand-agent.ts) uses the local model runtime and
 streams text, command arguments, output and usage. The model can edit its own working memory.
 The user can still inspect commands and messages in the AG-UI history.
 
@@ -125,11 +125,15 @@ a crash requires the user to check the workspace before continuing. Windows requ
 
 ## Verification
 
-- The [runner tests](../../apps/backend/src/agui/acp-agent.spec.ts) exercise real local Bash with
-  a scripted provider, restart, model binding, missing checkpoint recovery, history, deletion
-  and policy checks. Extended tests use a real stdio MCP server and the shipped Computer Use
-  extension with a simulated native driver. They cover permissions, denied actions, image results
-  and cancellation. The [database tests](../../apps/backend/src/db/instance.repository.spec.ts)
+- The [Freehand runner tests](../../apps/backend/src/agui/engines/freehand/freehand-agent.spec.ts)
+  exercise real local Bash with a scripted provider, restart, model binding, missing checkpoint
+  recovery and policy checks.
+- The [Extended tests](../../apps/backend/src/agui/engines/freehand/freehand-extended.spec.ts)
+  use a real stdio MCP server and the shipped Computer Use extension with a simulated native driver.
+  They cover permissions, denied actions, image results and cancellation.
+- [Thread tests](../../apps/backend/src/threads/thread-engine-switch.spec.ts) cover history across
+  engine switches. The [deletion tests](../../apps/backend/src/threads/thread-deletion.spec.ts)
+  cover cleanup. The [database tests](../../apps/backend/src/db/instance.repository.spec.ts)
   exercise upgrades from Pi and ACP databases. The sidebar and chat tests cover the default
   engine and per-thread model selection.
 - The backend build copies [Microsoft's MIT notice](../../packages/freehand/NOTICE) to

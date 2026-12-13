@@ -2,13 +2,14 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type {
   AgentQuestionDialog,
   BgAgent,
+  HarnessOption,
+  PiDialogRequest,
   SkillDraft,
   ThreadScoreBadge,
   ThreadState,
   ThreadSuggestion,
   ThreadsEvent,
 } from '@pi-kit/protocol';
-import type { EngineRegistry } from '../agui/engine-registry';
 import { AttendantRepository } from '../db/attendant.repository';
 import { EventLogRepository, type RunRow } from '../db/event-log.repository';
 import { type OutcomeRow, OutcomesRepository } from '../db/outcomes.repository';
@@ -27,6 +28,17 @@ export interface StateLookups {
   outcomes: Map<string, OutcomeRow>;
   drafts: Map<string, SkillDraft>;
 }
+
+/** The part of engine state needed to report thread activity. */
+export interface ThreadEngineState {
+  dialogs: readonly { id: string; request: PiDialogRequest }[];
+  /** A prompt still draining or working between AG-UI streams. */
+  running?: boolean;
+  harnessOptions?: HarnessOption[];
+  historyOnly?: boolean;
+}
+
+type EngineStateReader = (thread: Pick<ThreadRow, 'id' | 'harness'>) => ThreadEngineState;
 
 /**
  * The state of every thread at a glance, and the status channel that carries it: `running`, `waiting` with the question's
@@ -52,6 +64,9 @@ export class ThreadStatusService implements OnModuleInit {
   private scoreBadge: ((row: OutcomeRow) => ThreadScoreBadge | undefined) | undefined;
   /** The questions of a thread's background agents the user has to answer; set by the agents module. */
   private agentQuestions: ((threadId: string) => AgentQuestionDialog[] | Promise<AgentQuestionDialog[]>) | undefined;
+  private engineStateOf: EngineStateReader = () => {
+    throw new Error('Thread status is not bound to an engine state reader.');
+  };
 
   constructor(
     private readonly threads: ThreadsRepository,
@@ -100,15 +115,13 @@ export class ThreadStatusService implements OnModuleInit {
     this.agentQuestions = source;
   }
 
-  private engines!: EngineRegistry;
-
-  /** Bound at host composition, after providers that publish status have been constructed. */
-  useEngines(engines: EngineRegistry): void {
-    this.engines = engines;
+  /** The host binds this after constructing the providers that publish status. */
+  setEngineState(source: EngineStateReader): void {
+    this.engineStateOf = source;
   }
 
   harnessState(row: ThreadRow) {
-    const info = this.engines.resolve(row.harness).state(row.id);
+    const info = this.engineStateOf(row);
     return { harnessOptions: info.harnessOptions, historyOnly: info.historyOnly };
   }
 
@@ -116,7 +129,7 @@ export class ThreadStatusService implements OnModuleInit {
   async stateOf(row: ThreadRow, lookups?: StateLookups): Promise<ThreadState> {
     const lastRun = lookups ? lookups.lastRuns.get(row.id) : await this.events.lastRun(row.id);
     const outcomeRow = lookups ? lookups.outcomes.get(row.id) : await this.outcomes.get(row.id);
-    const state = this.engines.resolve(row.harness).state(row.id);
+    const state = this.engineStateOf(row);
     return computeThreadState({
       running: lastRun?.status === 'running' || !!state.running,
       dialogs: state.dialogs,

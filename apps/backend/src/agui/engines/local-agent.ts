@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
 import { isProxiedMcpRun } from '@pi-kit/protocol';
 import type { EngineContext, EngineRun } from './engine-registry';
-import { isFollowRun, streamingBehavior } from './pi-agent';
+import { isFollowRun, streamingBehavior } from '../run-input';
 
 interface LocalSessions {
   assertRunAllowed(input: RunAgentInput): void;

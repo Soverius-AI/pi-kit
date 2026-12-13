@@ -43,7 +43,7 @@ runs, replay and stop, including headless runs. The background route `pi-bg` sti
 pi background agents. Two registries keep the foreground route independent of the list
 of installed tools.
 
-- `EngineRegistry` in `apps/backend/src/agui/engine-registry.ts` resolves a thread kind to
+- `EngineRegistry` in `apps/backend/src/agui/engines/engine-registry.ts` resolves a thread kind to
   one host-scoped `EngineProvider`. The Nest factory in `agui.module.ts` registers
   `PiKitEngine`, `FreehandSessions` (both modes) and `AcpSessions` (all local ACP agents).
   The provider binds each run to an agent, a history source and a stop handler. The runner
@@ -53,6 +53,13 @@ of installed tools.
   executable definitions. The host checks installation and launches the approved command.
   The renderer reads the same definitions for names, logos and setup instructions.
   Requests carry a provider ID. Only trusted application code defines launch commands.
+
+Keep each adapter and its tests together under `agui/engines/`, such as `acp/` and
+`freehand/`. Shared run input parsing lives in `agui/run-input.ts`. Adapters may use
+the shared engine helpers without importing the runner or another adapter. The
+`agui.module.ts` factory binds a state reader to `ThreadStatusService` so threads can
+report activity and pending dialogs without depending on the engine registry.
+Tests for persisted thread history and engine changes live in `threads/`.
 
 `threadEnginePresets` in `libs/shared/protocol/src/threads.ts` supplies stable keys for
 the thread picker and saved default. A missing preference or unavailable adapter falls

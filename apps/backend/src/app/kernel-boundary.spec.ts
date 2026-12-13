@@ -109,3 +109,20 @@ describe('the shared kernel (ADR-0034)', () => {
     expect(findings).toEqual([]);
   });
 });
+
+it('keeps engine adapters independent of the AG-UI host and sibling adapters (ADR-0002)', () => {
+  const agui = join(src, 'agui');
+  const findings: string[] = [];
+  for (const file of sourcesOf('agui/engines')) {
+    const owner = relative(agui, file).split(sep)[1];
+    for (const specifier of runtimeImports(file, readFileSync(file, 'utf8'))) {
+      if (!specifier.startsWith('.')) continue;
+      const [folder, adapter, child] = relative(agui, resolve(dirname(file), specifier)).split(sep);
+      if (folder === '..' || folder === 'run-input') continue;
+      // All adapters may use the registry and shared helpers at the root of engines/.
+      if (folder === 'engines' && (!child || adapter === owner)) continue;
+      findings.push(`${relative(src, file)} -> ${specifier}`);
+    }
+  }
+  expect(findings).toEqual([]);
+});

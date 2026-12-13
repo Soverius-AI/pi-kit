@@ -1,7 +1,7 @@
 import type { AbstractAgent, RunAgentInput } from '@ag-ui/client';
-import { threadEnginePresets, type HarnessOption, type PiDialogRequest, type ThreadHarness } from '@pi-kit/protocol';
-import type { ThreadStatusService } from '../threads/thread-status.service';
-import type { PiSessionService } from '../pi/pi-session.service';
+import { threadEnginePresets, type ThreadHarness } from '@pi-kit/protocol';
+import type { ThreadEngineState, ThreadStatusService } from '../../threads/thread-status.service';
+import type { PiSessionService } from '../../pi/pi-session.service';
 
 /** A provider is host-scoped. A binding is private to one admitted AG-UI run. */
 export interface EngineContext {
@@ -17,14 +17,10 @@ export interface EngineRun {
   stop(): Promise<void>;
 }
 
-export interface EngineState {
-  dialogs: readonly { id: string; request: PiDialogRequest }[];
-  /** A prompt still draining or working between AG-UI streams. */
-  running?: boolean;
+/** What the thread status reads of an engine, and what only the runner needs. */
+export interface EngineState extends ThreadEngineState {
   /** Event-backed engines retain ownership of a detached approval across streams. */
   suspendedRunId?: string;
-  harnessOptions?: HarnessOption[];
-  historyOnly?: boolean;
 }
 
 export interface EngineProvider {
@@ -104,12 +100,12 @@ export class EngineRegistry {
 
 /** Fail at host startup if the picker advertises a kind with no implementation. */
 export function createEngineRegistry(
-  status: ThreadStatusService,
+  status: Pick<ThreadStatusService, 'setEngineState'>,
   pi: PiSessionService,
   ...local: EngineProvider[]
 ): EngineRegistry {
   const engines = new EngineRegistry([new PiKitEngine(pi), ...local]);
   for (const { harness } of threadEnginePresets) engines.resolve(harness);
-  status.useEngines(engines);
+  status.setEngineState(({ id, harness }) => engines.resolve(harness).state(id));
   return engines;
 }

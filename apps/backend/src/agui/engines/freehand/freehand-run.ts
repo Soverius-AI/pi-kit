@@ -1,7 +1,7 @@
 import { EventType, type BaseEvent, type RunAgentInput } from '@ag-ui/core';
 import { interruptFinished } from '@pi-kit/pi-adapter';
-import type { UiBridge } from '../pi/ui-bridge';
-import { toAnswer } from './pi-agent';
+import type { UiBridge } from '../../../pi/ui-bridge';
+import { toAnswer } from '../../run-input';
 
 type Send = (event: BaseEvent) => void;
 

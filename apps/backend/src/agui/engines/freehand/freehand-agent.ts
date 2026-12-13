@@ -5,22 +5,22 @@ import { type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { Inject, Injectable } from '@nestjs/common';
 import { localBash, runFreehand, type FreehandEvent } from '@pi-kit/freehand';
 import { z } from 'zod';
-import type { BackendConfig } from '../app/config';
-import { CONFIG } from '../app/config.token';
-import { ThreadsRepository } from '../db/threads.repository';
-import { importedMessage } from '../pi/session-files';
-import { loadPi } from '../pi/load-pi';
-import { openFreehandTools } from '../pi/freehand-tools';
-import type { EngineContext, EngineProvider, EngineState } from './engine-registry';
-import { prepareLocalRun } from './local-agent';
+import type { BackendConfig } from '../../../app/config';
+import { CONFIG } from '../../../app/config.token';
+import { ThreadsRepository } from '../../../db/threads.repository';
+import { importedMessage } from '../../../pi/session-files';
+import { loadPi } from '../../../pi/load-pi';
+import { openFreehandTools } from '../../../pi/freehand-tools';
+import type { EngineContext, EngineProvider, EngineState } from '../engine-registry';
+import { prepareLocalRun } from '../local-agent';
 import { FreehandRun } from './freehand-run';
-import { createModelRuntime } from '../pi/model-runtime';
-import { PiSessionService } from '../pi/pi-session.service';
-import { RunPolicyScope } from '../pi/run-policy';
-import { TrustService } from '../pi/trust.service';
-import { ThreadStatusService } from '../threads/thread-status.service';
-import { ThreadsService } from '../threads/threads.service';
-import { newestUserMessage, withInput } from './pi-agent';
+import { createModelRuntime } from '../../../pi/model-runtime';
+import { PiSessionService } from '../../../pi/pi-session.service';
+import { RunPolicyScope } from '../../../pi/run-policy';
+import { TrustService } from '../../../pi/trust.service';
+import { ThreadStatusService } from '../../../threads/thread-status.service';
+import { ThreadsService } from '../../../threads/threads.service';
+import { newestUserMessage, withInput } from '../../run-input';
 
 const settings = z.object({
   harnessOptions: z

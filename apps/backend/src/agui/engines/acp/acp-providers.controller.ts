@@ -1,10 +1,10 @@
 import { Controller, Get, Inject } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { acpProviderRegistry, AcpProviderStatusSchema, type AcpProviderStatus } from '@pi-kit/protocol';
-import type { BackendConfig } from '../app/config';
-import { CONFIG } from '../app/config.token';
-import { Responds } from '../contract';
-import { RunPolicyScope } from '../pi/run-policy';
+import type { BackendConfig } from '../../../app/config';
+import { CONFIG } from '../../../app/config.token';
+import { Responds } from '../../../contract';
+import { RunPolicyScope } from '../../../pi/run-policy';
 import { acpExecutable } from './acp-session';
 
 @ApiTags('settings')

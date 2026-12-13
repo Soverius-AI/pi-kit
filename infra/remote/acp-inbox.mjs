@@ -14,7 +14,7 @@ export class AcpInbox {
 
   static executables(base) {
     const executable = join(base, 'fixture-acp');
-    const agent = new URL('../../apps/backend/src/agui/fixtures/agent.mjs', import.meta.url);
+    const agent = new URL('../../apps/backend/src/agui/testing/fixtures/agent.mjs', import.meta.url);
     writeFileSync(executable, `#!/usr/bin/env node\nimport(${JSON.stringify(agent.href)});\n`, { mode: 0o700 });
     return { PI_KIT_CODEX_ACP_PATH: executable, PI_KIT_CLAUDE_AGENT_ACP_PATH: executable };
   }

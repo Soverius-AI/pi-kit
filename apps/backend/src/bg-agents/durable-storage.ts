@@ -241,6 +241,3 @@ export async function takeOwnerLock(dir: string): Promise<OwnerLock> {
     },
   };
 }
-
-/** Whether a store exists in the folder (for a backend that could not open it: nothing was created). */
-export const storeExists = (dir: string): boolean => existsSync(join(dir, STORE_FILE));
