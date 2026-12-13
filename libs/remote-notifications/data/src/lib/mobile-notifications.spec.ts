@@ -16,13 +16,14 @@ describe('MobileNotifications', () => {
   const token = 'mobile_' + 't'.repeat(43);
   const calls: Call[] = [];
   let capabilities: Record<string, boolean>;
+  let registrationStatus: number;
   let tap: CloudNotificationTap;
   let registration: CloudPushRegistration;
   let notifications: MobileNotifications;
 
   const device = {
     native: true,
-    name: 'ios' as const,
+    name: 'ios',
     watchNotificationTaps: vi.fn(async (watch: CloudNotificationTap) => {
       tap = watch;
     }),
@@ -98,6 +99,8 @@ describe('MobileNotifications', () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     calls.length = 0;
+    device.name = 'ios';
+    registrationStatus = 204;
     capabilities = { ios: false };
     localStorage.clear();
     localStorage.setItem('pi-kit.session-notifications', 'on');
@@ -107,7 +110,11 @@ describe('MobileNotifications', () => {
     vi.stubGlobal('fetch', (_input: RequestInfo | URL, init: RequestInit = {}) => {
       const method = init.method ?? 'GET';
       calls.push({ method, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
-      return Promise.resolve(method === 'GET' ? Response.json(capabilities) : new Response(null, { status: 204 }));
+      return Promise.resolve(
+        method === 'GET'
+          ? Response.json(capabilities)
+          : new Response(null, { status: method === 'PUT' ? registrationStatus : 204 }),
+      );
     });
     TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useValue: device }] });
   });
@@ -154,15 +161,56 @@ describe('MobileNotifications', () => {
   });
 
   describe('push', () => {
-    it('registers the device where Cloud can push, and leaves the sessions Cloud announces to it', async () => {
+    it.each(['ios', 'android'])(
+      'registers %s, avoids duplicate alerts and opens the waiting ACP thread',
+      async (platform) => {
+        device.name = platform;
+        capabilities = { [platform]: true };
+
+        await start([waiting('acp-thread', 'first'), waiting('thread-2')]);
+
+        expect(device.registerPush).toHaveBeenCalledTimes(1);
+        expect(calls).toContainEqual({ method: 'PUT', body: { platform, token: 'push-token' } });
+        if (platform === 'android')
+          expect(device.createNotificationChannel).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'session-attention' }),
+          );
+        expect(notifications.mode()).toBe('push');
+        expect(shown()).toEqual([target('thread-2')]);
+
+        const data = target('acp-thread');
+        tap(7, platform === 'ios' ? { ...data, aps: { alert: { title: 'Session needs input' } } } : data);
+        await settle();
+        expect(navigation.openTeam).toHaveBeenCalledWith(team, host, 'acp-thread');
+      },
+    );
+
+    it('falls back to local alerts when a rotated token cannot be saved and retries on refresh', async () => {
       capabilities = { ios: true };
+      const pending = waiting('acp-thread', 'first');
+      await start([pending]);
+      registrationStatus = 503;
+      registration.registered('replacement');
+      await settle();
+      expect(calls.at(-1)).toEqual({ method: 'PUT', body: { platform: 'ios', token: 'replacement' } });
+      expect(notifications.mode()).toBe('local');
+      expect(shown()).toEqual([target('acp-thread')]);
 
-      await start([waiting('thread-1', 'first'), waiting('thread-2')]);
-
-      expect(device.registerPush).toHaveBeenCalledTimes(1);
-      expect(calls).toContainEqual({ method: 'PUT', body: { platform: 'ios', token: 'push-token' } });
+      registrationStatus = 204;
+      await vi.advanceTimersByTimeAsync(60_001);
+      cloud.set(account([pending]));
+      await settle();
+      expect(device.registerPush).toHaveBeenCalledTimes(2);
       expect(notifications.mode()).toBe('push');
-      expect(shown()).toEqual([target('thread-2')]);
+      expect(shown()).toHaveLength(1);
+    });
+
+    it('does not register or notify before the user enables alerts', async () => {
+      localStorage.removeItem('pi-kit.session-notifications');
+      capabilities = { ios: true };
+      await start([waiting('acp-thread', 'first')]);
+      expect(device.registerPush).not.toHaveBeenCalled();
+      expect(shown()).toEqual([]);
     });
 
     it('asks Cloud once per connection while the registration is fresh', async () => {

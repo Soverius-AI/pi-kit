@@ -111,7 +111,7 @@ export class MobileNotifications {
       this.device.watchPushRegistration({
         registered: (value) => {
           if (this.registerToken) this.registerToken(value);
-          else if (this.enabled() && this.mode() === 'push') void this.updateToken(value);
+          else if (this.mode() === 'push') this.refreshPush(value);
         },
         failed: () => this.registerToken?.(''),
       }),
@@ -253,42 +253,47 @@ export class MobileNotifications {
     }
   }
 
-  private refreshPush(): void {
+  private refreshPush(replacement?: string): void {
     if (
       this.departed ||
       this.connection?.mode !== 'mobile' ||
       !this.enabled() ||
       this.mode() === 'denied' ||
-      Date.now() < this.nextRefresh ||
-      this.registration
+      (replacement === undefined && (Date.now() < this.nextRefresh || this.registration))
     )
       return;
     const generation = this.generation;
-    this.nextRefresh = Date.now() + 60_000;
-    this.registration = this.registerPush(generation).finally(() => {
-      this.registration = undefined;
-      if (generation !== this.generation) this.refreshPush();
-      this.showLocal();
-    });
+    // Serialize token changes so an older upload cannot replace the latest token or outlive sign-out.
+    const registration = (this.registration ?? Promise.resolve())
+      .then(async () => {
+        if (generation !== this.generation) return;
+        const token = replacement ?? (await this.requestToken(generation));
+        if (generation !== this.generation) return;
+        const push = !!token && (await this.updateToken(token));
+        if (generation !== this.generation || !this.enabled() || this.mode() === 'denied') return;
+        this.status.set(push ? 'push' : 'local');
+        this.nextRefresh = Date.now() + (push ? 12 * 60 : 1) * 60_000;
+      })
+      .finally(() => {
+        if (this.registration !== registration) return;
+        this.registration = undefined;
+        if (generation !== this.generation) this.refreshPush();
+        this.showLocal();
+      });
+    this.registration = registration;
   }
 
-  private async registerPush(generation: number): Promise<void> {
-    let push = false;
+  private async requestToken(generation: number): Promise<string> {
     try {
       const response = await this.http.response('', { timeout: 3500 });
       const capabilities = response.ok ? await response.json() : {};
-      if (generation !== this.generation || !this.enabled()) return;
-      if (capabilities?.[this.platform] === true && (await this.supportsPush()) && generation === this.generation) {
-        const token = await this.waitForToken();
-        if (token && generation === this.generation) push = await this.updateToken(token);
-      }
+      if (generation !== this.generation || !this.enabled()) return '';
+      if (capabilities?.[this.platform] === true && (await this.supportsPush()) && generation === this.generation)
+        return await this.waitForToken();
     } catch {
-      push = false;
+      return '';
     }
-    if (generation === this.generation && this.enabled() && this.mode() !== 'denied') {
-      this.status.set(push ? 'push' : 'local');
-      if (push) this.nextRefresh = Date.now() + 12 * 60 * 60_000;
-    }
+    return '';
   }
 
   private supportsPush(): Promise<boolean> {

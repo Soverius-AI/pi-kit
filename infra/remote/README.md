@@ -220,8 +220,11 @@ Android 12 and earlier protect the app window from screenshots while App lock is
 ## Mobile session notifications
 
 In the mobile app, open **Account and workspace → Notifications → Enable alerts** and allow notifications
-when the device asks. Alerts open the waiting session, where the normal chat handles replies and approvals.
-Local alerts work while the app is connected to a Cloud workspace or a paired relay with remote control enabled.
+when the device asks. Pi and ACP sessions can both send alerts for questions and approvals in the Inbox.
+Tap an alert to open the waiting session and respond. The status **Alerts are on, including when the app is closed**
+confirms that Cloud has registered the device for background alerts.
+If push registration fails, local alerts work while the app is connected to a Cloud workspace.
+Paired relays with remote control enabled support local alerts while connected.
 The private phone gateway runs in an isolated view. Its sessions are outside the mobile notification feed.
 
 For background delivery, update the Cloud relay and its workspace connectors. Check that an unauthenticated

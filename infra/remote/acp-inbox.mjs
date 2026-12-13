@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Poll } from '../support/index.mjs';
@@ -69,6 +69,20 @@ export class AcpInbox {
     assert.equal(renamed.status, 200);
     const first = await this.ask('codex', 'frontend');
     const second = await this.ask('claude-code', 'backend');
+    // The native app and the push relay consume this feed even when the workbench is closed.
+    const mobileWaiting = async (...pending) => {
+      await Poll.until('the pending approvals in the mobile notification feed', async () => {
+        const remote = (await request(context, '/cloud')).remotes.find((item) => item.id === host.id);
+        if (!remote?.connected || !remote.canControl) return false;
+        return [first, second].every((agent) => {
+          const thread = remote.waiting.find((item) => item.id === agent.id);
+          return pending.includes(agent)
+            ? thread?.attentionId === createHash('sha256').update(agent.dialog.id).digest('hex')
+            : !thread;
+        });
+      });
+    };
+    await mobileWaiting(first, second);
     await page.goto(relay + '/workbench/' + host.id + '?thread=' + threadId);
     await page.getByTestId('open-inbox').click();
     const inbox = page.getByTestId('thread-inbox');
@@ -132,6 +146,7 @@ export class AcpInbox {
     }
     await capture(page, 'cloud-acp-inbox-mobile', inbox);
     await answer(first, 'Allow once', 'ok:17');
+    await mobileWaiting(second);
     if (desktop) await page.setViewportSize(desktop);
     assert.equal((await second.detail()).state.dialog.id, second.dialog.id);
     assert(!second.wire().some((item) => item.id === 900));
@@ -140,6 +155,7 @@ export class AcpInbox {
     await row(second).getByRole('button', { name: 'Deny once' }).waitFor();
     assert.equal(await row(first).locator('.choices').count(), 0);
     await answer(second, 'Deny once', 'deny:8');
+    await mobileWaiting();
     await capture(page, 'cloud-acp-answered', inbox);
     console.info('Verified Cloud Inbox approval and denial on separate live ACP threads, one answer per agent.');
   }

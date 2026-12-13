@@ -8,6 +8,10 @@ import { TeamsFixture } from '../teams/teams.fixture';
 import { NotificationDevices } from './notification-devices.service';
 import { NotificationRepository, type NotificationDelivery } from './notification.repository';
 import { Digest } from '../app/digest';
+import type { RemoteAccessService } from '../identity/access.service';
+import type { RemoteOidcService } from '../identity/oidc.service';
+import { NotificationsService } from './notifications.service';
+import type { PushProviders } from './push-providers';
 
 describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
   let fixture: SchemaTestDatabase;
@@ -148,6 +152,59 @@ describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
     await fixture.seed`update remote_notification_device set expires_at = now()`;
     await devices.removeExpired();
     expect(await stored()).toEqual([]);
+  });
+
+  it('pushes each new Inbox approval once per mobile device with a route and no question text', async () => {
+    const origin = 'https://cloud.example.test';
+    const send = vi.fn<PushProviders['send']>().mockResolvedValue('sent');
+    const service = new NotificationsService(
+      devices,
+      { platforms: { ios: true, android: true }, send } as unknown as PushProviders,
+      { publicOrigin: origin } as RemoteOidcService,
+      {} as RemoteAccessService,
+    );
+    for (const [subject, platform] of [
+      ['owner-a', 'ios'],
+      ['operator-b', 'android'],
+    ] as const)
+      await devices.register(await signIn(subject), subject, subject + '@example.test', {
+        platform,
+        token: platform + '-token',
+      });
+    const thread = 'acp-thread';
+    const observe = (id: string) =>
+      service.observe(host, {
+        state: 'online',
+        canControl: true,
+        threads: [{ id: thread, title: 'Private work', activity: 'waiting', attentionId: Digest.sha256(id) }],
+      });
+    const sentToBoth = (id: string) =>
+      vi.waitFor(async () => {
+        const delivery = { attention: Digest.sha256(id), finished: true };
+        expect(await deliveries()).toMatchObject([delivery, delivery]);
+      });
+    service.onModuleInit();
+    try {
+      observe('ask');
+      observe('ask');
+      await sentToBoth('ask');
+      service.observe(host, { state: 'offline' });
+      observe('ask');
+      observe('ask again');
+      await sentToBoth('ask again');
+      expect(send).toHaveBeenCalledTimes(4);
+      for (const platform of ['ios', 'android']) {
+        for (const id of ['ask', 'ask again'])
+          expect(send).toHaveBeenCalledWith(
+            { platform, token: platform + '-token' },
+            { type: 'pi-kit.session-attention', origin, team, host, thread },
+            Digest.sha256(id),
+            undefined,
+          );
+      }
+    } finally {
+      await service.onModuleDestroy();
+    }
   });
 
   it('hands each delivery the language its account chose', async () => {

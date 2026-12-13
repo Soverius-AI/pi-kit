@@ -6,9 +6,9 @@ import { Digest } from '../app/digest';
 import { RemoteAccessService } from '../identity/access.service';
 import { RemoteOidcService } from '../identity/oidc.service';
 import { NotificationDevices } from './notification-devices.service';
+import type { Wait } from './notification.repository';
 import { PushProviders } from './push-providers';
 
-type WaitingThread = { host: string; thread: string; attention: string };
 export type MobileAccount = { session: string; subject: string; email: string };
 
 @Injectable()
@@ -16,9 +16,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   static readonly HOSTS_PER_SWEEP = 20;
 
   private readonly logger = new Logger(NotificationsService.name);
-  private readonly waiting = new Map<string, WaitingThread[]>();
+  private readonly waiting = new Map<string, Map<string, Wait>>();
   private timer?: ReturnType<typeof setInterval>;
   private active?: Promise<void>;
+  private rescan = false;
   private pruneAt = 0;
   private nextHost = 0;
   private stopped = false;
@@ -36,15 +37,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (!Object.values(this.platforms).some(Boolean)) return;
-    this.timer = setInterval(() => {
-      this.active ??= this.check()
-        .catch((error: unknown) =>
-          this.logger.warn(
-            `Could not process mobile notification delivery (${error instanceof Error ? error.name : 'unknown'}).`,
-          ),
-        )
-        .finally(() => (this.active = undefined));
-    }, 5000);
+    this.timer = setInterval(() => this.sweep(), 5000);
     this.timer.unref();
   }
 
@@ -83,15 +76,41 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   observe(host: string, overview: RemoteOverview): void {
     if (!this.timer || this.stopped) return;
-    const waiting: WaitingThread[] = [];
+    const previous = this.waiting.get(host);
+    const waiting = new Map<string, Wait>();
+    let added = false;
     if (overview.state === 'online' && overview.canControl) {
-      for (const thread of overview.threads) {
-        if (thread.activity === 'waiting' && thread.attentionId)
-          waiting.push({ host, thread: thread.id, attention: thread.attentionId });
+      for (const { id, activity, attentionId } of overview.threads) {
+        if (activity !== 'waiting' || !attentionId) continue;
+        added ||= previous?.get(id)?.attention !== attentionId;
+        waiting.set(id, { host, thread: id, attention: attentionId });
       }
     }
-    if (waiting.length) this.waiting.set(host, waiting);
+    if (waiting.size) this.waiting.set(host, waiting);
     else this.waiting.delete(host);
+    if (added) this.sweep(true);
+  }
+
+  /** Send new questions immediately. Coalesce arrivals during delivery and keep the timer for retries. */
+  private sweep(changed = false): void {
+    if (this.stopped) return;
+    if (this.active) {
+      this.rescan ||= changed;
+      return;
+    }
+    this.active = this.check()
+      .catch((error: unknown) =>
+        this.logger.warn(
+          `Could not process mobile notification delivery (${error instanceof Error ? error.name : 'unknown'}).`,
+        ),
+      )
+      .finally(() => {
+        this.active = undefined;
+        if (this.rescan) {
+          this.rescan = false;
+          this.sweep();
+        }
+      });
   }
 
   private async check(): Promise<void> {
@@ -106,7 +125,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     this.nextHost %= hosts.length;
     const batch = [...hosts.slice(this.nextHost), ...hosts.slice(0, this.nextHost)]
       .slice(0, NotificationsService.HOSTS_PER_SWEEP)
-      .flat();
+      .flatMap((threads) => [...threads.values()]);
     this.nextHost += NotificationsService.HOSTS_PER_SWEEP;
     const platforms = Object.entries(this.platforms)
       .filter(([, enabled]) => enabled)
@@ -115,11 +134,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     await Promise.allSettled(
       deliveries.map(async (delivery) => {
         const { host, thread, team, attention, platform, locale } = delivery;
-        if (
-          this.stopped ||
-          !this.waiting.get(host)?.some((wait) => wait.thread === thread && wait.attention === attention)
-        )
-          return;
+        if (this.stopped || this.waiting.get(host)?.get(thread)?.attention !== attention) return;
         let token: string;
         try {
           token = this.devices.token(delivery);

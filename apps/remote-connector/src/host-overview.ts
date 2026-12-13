@@ -54,9 +54,13 @@ export class HostOverview {
               : undefined,
         };
       });
+      // The same bounded overview drives mobile push. Keep older approvals ahead of recent idle threads.
+      const active = threads.filter(({ archived }) => !archived);
+      if (active.length > HostOverview.maxThreads)
+        active.sort((a, b) => Number(b.activity === 'waiting') - Number(a.activity === 'waiting'));
       const overview = RemoteOverviewSchema.parse({
         state: 'online',
-        threads: threads.filter(({ archived }) => !archived).slice(0, HostOverview.maxThreads),
+        threads: active.slice(0, HostOverview.maxThreads),
         archivedThreads: threads.filter(({ archived }) => archived).slice(0, HostOverview.maxThreads),
         canControl: this.canControl,
         canReportSessionActivity: this.managed ? true : undefined,

@@ -1,0 +1,39 @@
+import { createHash } from 'node:crypto';
+import { expect, it } from 'vitest';
+import { BackendClient } from './backend-client';
+import { HostOverview } from './host-overview';
+import { FakeBackend } from './testing/fake-backend';
+
+it('keeps waiting Pi and ACP sessions in the mobile feed when newer threads fill the overview', async () => {
+  const backend = await FakeBackend.start();
+  const client = new BackendClient(backend.port, FakeBackend.token);
+  const overview = new HostOverview(client, true, true);
+  const idle = { title: 'Recent', running: false, waiting: false };
+  const threads = Array.from({ length: HostOverview.maxThreads }, (_, i) => ({ ...idle, id: String(i) }));
+  const feed = (dialog: string, updatedAt: number) =>
+    FakeBackend.json([
+      ...threads,
+      { ...idle, id: 'pi', waiting: true, state: { dialog: { id: 'pi-dialog' } } },
+      {
+        ...idle,
+        id: 'acp',
+        waiting: true,
+        updatedAt,
+        harness: { kind: 'acp', agentId: 'claude-code' },
+        state: { dialog: { id: dialog, method: 'select', options: ['Allow once', 'Deny once'] } },
+      },
+      { ...idle, id: 'archived', archived: true, waiting: true, updatedAt },
+    ]);
+  backend.reply('GET /api/threads?archived=1', feed('first', 1), feed('first', 2), feed('second', 3));
+  for (const id of ['first', 'first', 'second']) {
+    const current = await overview.read(true);
+    if (current.state !== 'online') throw new Error('Expected the connected host');
+    expect(current.threads).toHaveLength(HostOverview.maxThreads);
+    expect(current.threads.filter((t) => t.activity === 'waiting').map((t) => t.id)).toEqual(['pi', 'acp']);
+    expect(current.threads.find((t) => t.id === 'acp')?.attentionId).toBe(
+      createHash('sha256').update(id).digest('hex'),
+    );
+    expect(current.threads[2].id).toBe('0');
+    expect(current.archivedThreads?.map((t) => t.id)).toEqual(['archived']);
+  }
+});
