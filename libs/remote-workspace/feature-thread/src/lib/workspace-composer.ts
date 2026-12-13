@@ -9,7 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { ChatState, CopilotChatInput, CopilotKit, provideCopilotKit, type Attachment } from '@copilotkit/angular';
+import { ChatState, CopilotChatInput, CopilotKit, type Attachment } from '@copilotkit/angular';
 import { PkIcon, PkNotice } from '@pi-kit/design-system';
 import type { ModelInfo } from '@pi-kit/protocol';
 import { REMOTE_ATTACHMENT_BYTES, REMOTE_IMAGE_MIME_TYPES } from '@pi-kit/remote-protocol';
@@ -46,8 +46,14 @@ class CloudComposerState extends ChatState {
     PkNotice,
   ],
   providers: [
-    CopilotKit,
-    provideCopilotKit({ enableInspector: false }),
+    // The relay handles prompts. CopilotChatInput only needs the transcription capability here.
+    {
+      provide: CopilotKit,
+      useValue: { audioFileTranscriptionEnabled: signal(false).asReadonly() } satisfies Pick<
+        CopilotKit,
+        'audioFileTranscriptionEnabled'
+      >,
+    },
     CloudComposerState,
     { provide: ChatState, useExisting: CloudComposerState },
   ],
