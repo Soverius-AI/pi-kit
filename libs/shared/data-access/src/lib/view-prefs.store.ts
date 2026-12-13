@@ -48,7 +48,7 @@ interface ViewPrefsState {
   shortcuts: Record<string, string>;
   /** The model to use first from each provider, `{ provider: modelId }`. */
   providerDefaults: Record<string, string>;
-  /** The sidebar is hidden on a wide window (⌘B); below 1024px it is a drawer either way. */
+  /** Collapse the thread column to a rail. A drawer opens independently of this preference. */
   sidebarCollapsed: boolean;
   /** The sidebar's width in px, dragged at its right edge (`SIDEBAR_WIDTH`). */
   sidebarWidth: number;

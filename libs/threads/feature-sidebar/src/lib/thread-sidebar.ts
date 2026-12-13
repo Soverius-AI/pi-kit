@@ -27,7 +27,6 @@ import {
   AcpProvidersStore,
   CONTEXT_POLICY,
   ClockStore,
-  DRAWER_BELOW_PX,
   DialogStore,
   EnvironmentsStore,
   HealthStore,
@@ -36,6 +35,7 @@ import {
   ThemeStore,
   ToastStore,
   UiStore,
+  usesThreadDrawer,
   ViewPrefs,
 } from '@pi-kit/data-access';
 import {
@@ -281,8 +281,9 @@ export class ThreadSidebar {
       if (this.bus.threadSearch() === 0) return;
       untracked(() => {
         const drawer = document.getElementById('t-threads') as HTMLInputElement | null;
-        if (drawer) drawer.checked = true;
-        const onRail = this.prefs.sidebarCollapsed() && window.innerWidth >= DRAWER_BELOW_PX;
+        const narrow = usesThreadDrawer();
+        if (drawer && narrow) drawer.checked = true;
+        const onRail = this.prefs.sidebarCollapsed() && !narrow;
         if (onRail) void this.prefs.toggleSidebar();
         setTimeout(() => this.search().focus(), onRail ? 80 : 0);
       });
@@ -306,7 +307,7 @@ export class ThreadSidebar {
       untracked(() =>
         queueMicrotask(() => {
           const drawer = document.getElementById('t-threads') as HTMLInputElement | null;
-          if (drawer) drawer.checked = true;
+          if (drawer && usesThreadDrawer()) drawer.checked = true;
           const cwd = this.store.cwd();
           const menu = [
             ...this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('details[data-project-menu]'),
@@ -696,7 +697,7 @@ export class ThreadSidebar {
   private revealThread(threadId: string): void {
     this.query.set('');
     const target: ScrollTarget = { thread: threadId };
-    const onRail = this.prefs.sidebarCollapsed() && window.innerWidth >= DRAWER_BELOW_PX;
+    const onRail = this.prefs.sidebarCollapsed() && !usesThreadDrawer();
     this.pendingScroll = target;
     if (onRail) void this.prefs.toggleSidebar();
     for (const ms of [0, 80, 250, 500]) setTimeout(() => this.scrollTo(target, true), ms);

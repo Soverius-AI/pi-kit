@@ -130,9 +130,22 @@ export class AcpInbox {
       );
     };
     const desktop = page.viewportSize();
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    // Resize a single live dialog from cover to inner display, split view and back.
+    for (const [width, height, columns] of [
+      [320, 568, 1],
+      [382, 580, 1],
+      [951, 585, 2],
+      [669, 867, 2],
+      [385, 571, 1],
+      [594, 368, 2],
+      [390, 844, 1],
+    ]) {
+      await page.setViewportSize({ width, height });
       await row(first).getByRole('button', { name: 'Allow once', exact: true }).waitFor();
+      const cards = await Promise.all([row(first).boundingBox(), row(second).boundingBox()]);
+      assert.equal(new Set(cards.map((card) => card.x)).size, columns, `Inbox columns at ${width}px`);
+      if (columns === 2) assert.equal(cards[0].y, cards[1].y);
+      await capture(page, 'cloud-acp-inbox-' + width, inbox);
       const fits = await inbox.evaluate((dialog) =>
         [dialog, ...dialog.querySelectorAll('.filters, .rows, article, .choices button')].every(
           (element) => element.scrollWidth <= element.clientWidth + 1,

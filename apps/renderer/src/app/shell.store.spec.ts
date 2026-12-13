@@ -296,6 +296,16 @@ describe('ShellStore', () => {
     expect(prefs.sidebarCollapsed()).toBe(false);
     press('b', { ctrlKey: true });
     expect(drawer.checked).toBe(false);
+
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    vi.stubGlobal('innerWidth', 951);
+    press('b', { ctrlKey: true });
+    expect(prefs.sidebarCollapsed()).toBe(true);
+    expect(drawer.checked).toBe(false);
+    vi.stubGlobal('innerWidth', 385);
+    press('b', { ctrlKey: true });
+    expect(drawer.checked).toBe(true);
+    expect(prefs.sidebarCollapsed()).toBe(true);
     drawer.remove();
   });
 

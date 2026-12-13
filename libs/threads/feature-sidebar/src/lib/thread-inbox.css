@@ -183,7 +183,7 @@ footer {
   gap: 0.75rem;
   padding: 3rem 1rem;
 }
-@media (max-width: 40rem), (max-height: 32rem) {
+@media (max-width: 40rem), (max-height: 32rem), (max-width: 1023px) and (pointer: coarse) {
   dialog {
     --gutter: 1rem;
     width: 100%;
@@ -204,8 +204,20 @@ footer {
   .filters button {
     padding-inline: 0.25rem;
   }
+  .rows {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(17rem, 45%)), 1fr));
+  }
+  .rows > [role='status'],
+  .item:only-of-type {
+    grid-column: 1 / -1;
+  }
   .item {
+    display: flex;
+    flex-direction: column;
     padding: 0.75rem 0.75rem 0.25rem;
+  }
+  .summary {
+    margin-bottom: auto;
   }
   .btn,
   .choices button,
@@ -240,6 +252,12 @@ footer {
   }
 }
 @media (max-height: 32rem) {
+  header {
+    padding-block: 0.25rem 0.5rem;
+  }
+  .filters {
+    margin-top: 0;
+  }
   footer {
     display: none;
   }

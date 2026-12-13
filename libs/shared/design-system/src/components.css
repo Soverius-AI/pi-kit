@@ -4458,14 +4458,15 @@ pk-transcript[data-usage='show'] .pk-usage {
 .pk-composer-settings {
   display: contents;
 }
-/* Phones: deliberate action and settings rows, never individual chips wrapping
-   into the empty space beside Stop. The settings row owns its available width. */
-@media (max-width: 767px) and (pointer: coarse) {
+/* Give settings their own row on phones. A short landscape window has room
+   for one toolbar row and needs the extra height for the conversation. */
+@media (max-width: 767px) and (pointer: coarse) and ((min-height: 513px) or (max-width: 560px)) {
   .pk-toolbar.compact {
     flex-wrap: wrap;
     row-gap: 6px;
   }
-  .pk-toolbar.compact .pk-tools {
+  .pk-toolbar.compact .pk-tools,
+  .pk-toolbar.compact > .pk-ghost {
     order: 1;
   }
   .pk-toolbar.compact .grow {
@@ -4796,12 +4797,6 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
 .pk-usage-pop .bar .fill {
   min-width: 2px;
 }
-@media (max-width: 767px) and (pointer: coarse) {
-  .pk-toolbar.compact > .pk-ghost {
-    order: 1;
-  }
-}
-
 /* Voice states in the hint row: the first-use prompt, the starting microphone, listening (the words as they are recognised), transcribing,
    errors. The waveform is in the well: while a recording is wanted `copilot-chat-input` is in transcribe mode and CopilotKit's recorder takes
    the editor row (the same 40px as one line of the textarea, so nothing moves); its box is sized here because its Tailwind classes are not
@@ -7245,7 +7240,8 @@ pk-where-row .pk-where {
     flex-wrap: wrap;
     row-gap: 6px;
   }
-  .pk-toolbar.compact .pk-tools {
+  .pk-toolbar.compact .pk-tools,
+  .pk-toolbar.compact > .pk-ghost {
     order: 1;
   }
   .pk-toolbar.compact .grow {
@@ -7362,7 +7358,7 @@ pk-where-row .pk-where {
     justify-content: center;
   }
 }
-@media (max-width: 767px) and (pointer: coarse) {
+@media (max-width: 1023px) and (pointer: coarse) {
   .pk-toolbar.compact .pk-composer-settings :is(.pk-chip > .btn, .pk-chip.effort-control) {
     height: 40px;
     min-height: 40px;

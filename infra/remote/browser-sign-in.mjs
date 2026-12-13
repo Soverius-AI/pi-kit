@@ -89,6 +89,7 @@ export class BrowserSignIn {
             locale: 'en-US',
             ignoreHTTPSErrors: true,
             viewport: { width: 1440, height: 810 },
+            hasTouch: !!acpInbox && !acpInbox.manual,
           }));
         await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: relay });
         const page = recording?.page ?? (await context.newPage());

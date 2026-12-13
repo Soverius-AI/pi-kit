@@ -221,7 +221,8 @@ square (a panel icon, "Hide sidebar (⌘B)" / "Show sidebar (⌘B)"), the same b
 default, Settings › Keybindings) collapse it to the **rail** (a 48px column of project tiles, see "Sidebar") and bring it back; a 6px separator over its right border drags
 its width between 220 and 480 (320 by default; a double-click resets it, ←/→ step 16px; the rail has none). The line shows in
 primary on hover, focus and while dragging. Both are view preferences (`ViewPrefs.sidebarCollapsed`,
-`sidebarWidth`), saved like the text sizes. Below 1024 neither control exists and there is no rail: ☰ and ⌘B open the drawer, which always holds the full sidebar.
+`sidebarWidth`), saved like the text sizes. On touch screens 768–1023px wide the thread column uses up to 31% of the window.
+The header button and ⌘B collapse it to the rail. In a narrower window the drawer opens independently of that preference.
 
 Breakpoints and what collapses, in order:
 
@@ -229,11 +230,11 @@ Breakpoints and what collapses, in order:
 | --------- | ------------------------------ | -------------------------- | ----------------------------- |
 | ≥ 1440    | open, or collapsed by ⌘B       | open when toggled          | full width, 24px side gutters |
 | 1024–1439 | open, or collapsed by ⌘B       | overlays as a right drawer | full width, 24px side gutters |
-| 768–1023  | drawer behind ☰ in the header | right drawer               | full width, 24px side gutters |
+| 768–1023  | column on touch, else drawer  | right drawer               | 16px gutters on touch, else 24px |
 | < 768     | drawer, status bar hidden      | full-screen sheet          | full width, sticky bottom     |
 
 Alignment: everything is left-aligned on the 4px grid. The transcript, the composer, the new-thread page and a room sit in one
-centred reading column (`--pk-measure`, 760px); when the chat column is narrower they fill it with fixed horizontal gutters: 24px, or 16px below 768px. Right-aligned items are only
+centred reading column (`--pk-measure`, 760px); when the chat column is narrower they fill it with fixed horizontal gutters: 24px, or 16px below 768px and on touch screens below 1024px. Right-aligned items are only
 trailing actions and meta in a row. The transcript, the new-thread heading and the composer share the same left edge.
 
 ## Components
@@ -253,7 +254,7 @@ Shared primitives and feature views use daisyUI classes and the shared tokens; s
   pill chips**: for a `confirm` dialog **Allow** and **Deny**, for a `select` its options (the first three, then **Open**), for an `input` or `editor` dialog and for a question in prose the attendant's suggested answer when there is one and **Open** otherwise. The attendant's suggestion comes first; the first chip
   is filled with primary when it is the suggestion or Allow, the others are outlined. A chip answers the dialog through the same AG-UI resume the approval block uses, **without opening the thread** (and marks the attendant's suggestion accepted); "Open" opens the thread scrolled to its question. Items slide in and out in 160ms (motion off under
   `prefers-reduced-motion`).
-- **Rail** what a collapsed sidebar is on a wide window: a 48px column on the desk with a 32px "+" (new thread) in the text colour, a 32px warning-tinted tile with the count of threads that need you (absent at 0; a click opens the sidebar on the strip), then, under a hairline, one 32px tile for each of the first six visible projects in the sidebar's order, plus the current project and any with a running or waiting thread when they come later (a 24px colour-keyed letter tile; an 11 % tint for the current project; an 8px dot at its top right while a thread of it waits (warning) or runs (primary), a tooltip "name · 2 running, 1 waiting for you"; a click opens the sidebar scrolled to that project, unfolded), a "+N" tile for the projects left out (a click opens the sidebar) and, at the bottom, Settings and the expand button. The resize edge is hidden on the rail. Below 1024px there is no rail: the drawer is the full sidebar.
+- **Rail** what a collapsed sidebar is on a wide window: a 48px column on the desk with a 32px "+" (new thread) in the text colour, a 32px warning-tinted tile with the count of threads that need you (absent at 0; a click opens the sidebar on the strip), then, under a hairline, one 32px tile for each of the first six visible projects in the sidebar's order, plus the current project and any with a running or waiting thread when they come later (a 24px colour-keyed letter tile; an 11 % tint for the current project; an 8px dot at its top right while a thread of it waits (warning) or runs (primary), a tooltip "name · 2 running, 1 waiting for you"; a click opens the sidebar scrolled to that project, unfolded), a "+N" tile for the projects left out (a click opens the sidebar) and, at the bottom, Settings and the expand button. The resize edge is hidden on the rail. The drawer always shows the full sidebar.
 - **New-thread choice** ([ADR-0020](adr/0020-worktrees-and-coordination.md)) the `+` is the left half of a 32px split button (a join of two primary squares: `+` and a 14px SVG chevron). The `+` still starts a thread in the project's folder (⌘N);
   the chevron opens a 288px menu with two rows, each a 13px title over a 12px muted sentence: **In this folder** ("Works in _name_ itself. ⌘N") and **In a new worktree** ("Its own branch and folder, cut from _main_,
   merged back when done."; disabled with "This project is not a git repository." when it is not one). The project menu has the same second row as "New thread in a worktree", and `/worktree new` does it from the composer.
@@ -338,8 +339,9 @@ Shared primitives and feature views use daisyUI classes and the shared tokens; s
   now". Send is the one solid thing: a 32px square with radius 10 in the primary with the primary-content arrow, a 9 % tint with a muted arrow
   while there is nothing to send, and while a run is active a neutral square (the text colour with a raised ■), the primary being kept for go.
   The hint row under the well says what Send will do (one line with an ellipsis; two lines below a 560px card) and the shortcuts. The
-  composer column is a size container (`composer`). Under 768px the toolbar is two rows: the tools with the ring and the send button beside
-  the text, then the chips left-aligned; the usage popover fits the viewport.
+  composer column is a size container (`composer`). On phones the settings chips sit below the tools, ring and Send.
+  In short landscape windows wider than 560px they share a row to leave more room for messages. Touch screens below 1024px
+  keep the 16px input text and 44px Send and Stop buttons when the thread column appears.
   While dictating, the editor row is CopilotKit's waveform (its recorder in the input's
   transcribe mode, primary-coloured, the same 40px as one line of text so nothing moves); the
   words recognised so far and the state are in the hint row, the mic button turns red.

@@ -92,18 +92,19 @@ async function assertTouchLayout(phone: BrowserWindow, run: HeldRun): Promise<vo
       label,
     );
   const read = (): Promise<Layout> => page.executeJavaScript(measure);
-  const resize = async (width: number) => {
-    if (phone.getContentSize()[0] === width) return;
+  const resize = async (width: number, height = 844) => {
+    const [currentWidth, currentHeight] = phone.getContentSize();
+    if (currentWidth === width && currentHeight === height) return;
     const drawn = new Promise<void>((resolve) => {
       const onPaint = (_event: unknown, _dirty: unknown, image: NativeImage) => {
-        if (image.getSize().width !== width) return;
+        if (image.getSize().width !== width || image.getSize().height !== height) return;
         page.off('paint', onPaint);
         resolve();
       };
       page.on('paint', onPaint);
     });
-    phone.setContentSize(width, 844);
-    await reach(`innerWidth===${width}`, `${width}px viewport`);
+    phone.setContentSize(width, height);
+    await reach(`innerWidth===${width} && innerHeight===${height}`, `${width}×${height} viewport`);
     await within(drawn, `a frame painted at ${width}px`);
   };
   const capture = async (name: string) => {
@@ -200,6 +201,40 @@ async function assertTouchLayout(phone: BrowserWindow, run: HeldRun): Promise<vo
     prompt.value='Phone layout probe';prompt.dispatchEvent(new Event('input',{bubbles:true}));
   })()`);
   await reach(`document.querySelector('[data-testid="send"]:not(:disabled)')`, 'Send accepts the typed message');
+  // The same phone window can change shape mid-draft without navigating or reloading.
+  for (const [width, height] of [
+    [382, 580],
+    [951, 585],
+    [669, 867],
+    [385, 571],
+    [594, 368],
+    [382, 618],
+  ]) {
+    await resize(width, height);
+    await page.executeJavaScript(painted);
+    const layout = await read();
+    const at = `${width}×${height}`;
+    const draft = await page.executeJavaScript('document.querySelector(".pk-well textarea").value');
+    assert.equal(draft, 'Phone layout probe', `draft survives resizing to ${at}`);
+    assert.equal(layout.overflow, false, `page fits ${at}`);
+    assert.ok(
+      layout.fieldSize >= 16 && layout.send && layout.send.width >= 44 && layout.send.height >= 44,
+      `touch controls at ${at}`,
+    );
+    assert.ok(
+      layout.send.right <= layout.well.right && layout.well.bottom <= height - 34,
+      `composer respects insets at ${at}`,
+    );
+    if (width === 594) assert.ok(Math.abs(layout.model.top - layout.send.top) <= 4, 'one toolbar row in landscape');
+    const sidebar = await page.executeJavaScript(
+      'document.querySelector(".pk-threads").getBoundingClientRect().toJSON()',
+    );
+    if (width === 951)
+      assert.ok(sidebar.left >= 0 && sidebar.right <= layout.well.left, 'threads sit beside chat on the open display');
+    else assert.ok(layout.well.left < 32, `chat uses the full width at ${at}`);
+    await capture(`duo-${width}`);
+  }
+  await resize(430);
   await page.executeJavaScript('document.querySelector(\'[data-testid="send"]\').click()');
   await within(run.asked, 'the message reaches the model');
   await reach(
@@ -301,6 +336,6 @@ async function assertTouchLayout(phone: BrowserWindow, run: HeldRun): Promise<vo
   assert.ok(popup.top >= 0 && popup.bottom <= popup.height, 'model popup fits the phone height');
   await page.executeJavaScript('document.querySelector(".cdk-overlay-backdrop").click()');
   console.log(
-    'PASS phone widths 320/390/430 with a touch pointer, safe drawer header/footer, one-row idle composer, two open composer rows, 44px action tiles, 40px settings tiles, a held run with Stop and the delivery chip, idle after the answer, truncated title, scrollable header, unclipped model overlay',
+    'PASS phone widths 320/390/430 and Duo cover, inner and split views with a live draft, safe drawer header/footer, one-row idle composer, 44px action tiles, 40px settings tiles, a held run with Stop and the delivery chip, idle after the answer, truncated title, scrollable header, unclipped model overlay',
   );
 }

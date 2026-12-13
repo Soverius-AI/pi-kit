@@ -131,13 +131,19 @@ export class ComposerField {
     afterNextRender(() => {
       const field = this.field().nativeElement;
       let width = field.clientWidth;
+      let frame = 0;
       const resize = new ResizeObserver(() => {
         if (field.clientWidth === width) return;
         width = field.clientWidth;
-        this.fit();
+        // A rotation can change both dimensions. Resize the observed field after this delivery.
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => this.fit());
       });
       resize.observe(field);
-      this.destroyRef.onDestroy(() => resize.disconnect());
+      this.destroyRef.onDestroy(() => {
+        resize.disconnect();
+        cancelAnimationFrame(frame);
+      });
       this.fit();
     });
 

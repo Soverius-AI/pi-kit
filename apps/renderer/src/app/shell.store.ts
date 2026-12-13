@@ -7,11 +7,11 @@ import { ChatStore, CommandRegistry } from '@pi-kit/chat/api';
 import { totalsLine } from '@pi-kit/chat/util';
 import {
   DialogStore,
-  DRAWER_BELOW_PX,
   HealthStore,
   PHONE_BELOW_PX,
   ToastStore,
   UiStore,
+  usesThreadDrawer,
   ViewPrefs,
 } from '@pi-kit/data-access';
 import type { PiDialogRequest, ThreadSuggestion, ThreadSummary } from '@pi-kit/protocol';
@@ -191,10 +191,10 @@ export const ShellStore = signalStore(
       return undefined;
     };
 
-    /** On a wide window the sidebar collapses (remembered); below 1024px, where it is a drawer, the drawer opens or closes. */
+    /** A drawer opens temporarily. A column remembers its collapsed state. */
     const toggleSidebar = (): void => {
       const drawer = document.getElementById('t-threads') as HTMLInputElement | null;
-      if (drawer && window.innerWidth < DRAWER_BELOW_PX) drawer.checked = !drawer.checked;
+      if (drawer && usesThreadDrawer()) drawer.checked = !drawer.checked;
       else void prefs.toggleSidebar();
     };
 
