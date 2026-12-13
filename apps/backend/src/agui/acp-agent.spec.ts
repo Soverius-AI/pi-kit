@@ -18,6 +18,7 @@ import { ThreadsService } from '../threads/threads.service';
 import { ThreadStatusService } from '../threads/thread-status.service';
 import { AcpProvidersController } from './acp-providers.controller';
 import { AcpSessions } from './acp-agent';
+import { permissionChoices } from './acp-session';
 import { AguiService } from './agui.service';
 import { PiAgentRunner } from './pi-agent-runner';
 import { hydrateThread } from './thread-hydration';
@@ -168,6 +169,7 @@ it.each([
   expect(JSON.stringify(detail)).not.toContain('server-private-id');
   expect(detail.waiting).toBe(true);
   const dialog = detail.state.dialog!;
+  expect(dialog.options).toEqual(['Allow once', 'Deny once']);
   const answer = { interruptId: dialog.id, status: 'resolved' as const, payload: { value: dialog.options![index] } };
   expect(isInterrupt((await run('', { resume: [answer, answer] })).at(-1)!)).toBe(true);
   expect(wire().some(({ id }) => id === 900)).toBe(false);
@@ -191,6 +193,25 @@ it.each([
   ).toEqual(['ask', 'again']);
   expect(messages(await replay())).toContainEqual(expect.objectContaining({ role: 'reasoning', content: 'thinking' }));
   expect(messages(await replay())).toContainEqual(expect.objectContaining({ role: 'tool', content: optionId }));
+});
+
+it('distinguishes scope, native details and duplicate permission names without changing agent IDs', () => {
+  const choices = permissionChoices([
+    { kind: 'allow_once', name: 'Allow once', optionId: '1' },
+    { kind: 'reject_once', name: 'Reject once', optionId: '2' },
+    { kind: 'allow_always', name: 'Always', optionId: '3' },
+    { kind: 'reject_always', name: 'Reject always', optionId: '4' },
+    { kind: 'allow_once', name: 'Run tests', optionId: '5' },
+    { kind: 'allow_once', name: 'Run tests', optionId: '6' },
+  ]);
+  expect([...choices]).toEqual([
+    ['Allow once', '1'],
+    ['Deny once', '2'],
+    ['Always allow', '3'],
+    ['Always deny', '4'],
+    ['Allow once · Run tests', '5'],
+    ['Allow once · Run tests #2', '6'],
+  ]);
 });
 
 it('keeps native model and mode IDs separate from thought level', async () => {

@@ -187,7 +187,7 @@ export const ThreadInboxStore = signalStore(
           agent: harnessName(thread.harness),
           chips:
             kind === 'waiting' && !mark
-              ? answerChips(store._t, thread).filter((chip) => chip.action.type === 'dialog')
+              ? answerChips(store._t, thread, 'inbox').filter((chip) => chip.action.type === 'dialog')
               : [],
         });
       };
@@ -274,7 +274,7 @@ export const ThreadInboxStore = signalStore(
             current.state.activity !== 'waiting' ||
             current.harness?.kind !== item.thread.harness?.kind ||
             current.state.dialog?.id !== action.dialogId ||
-            !answerChips(store._t, current).some(
+            !answerChips(store._t, current, 'inbox').some(
               (choice) => choice.key === chip.key && choice.label === chip.label && choice.action.type === 'dialog',
             )
           )

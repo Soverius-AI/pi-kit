@@ -18,62 +18,7 @@ import { ThreadInboxStore, type InboxItem } from '@pi-kit/threads/data';
   imports: [DatePipe, PkIcon, TranslocoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './thread-inbox.html',
-  styles: `
-    dialog {
-      width: min(45rem, calc(100vw - 1.5rem));
-      max-height: min(80dvh, 48rem);
-      margin: auto;
-      padding: 0;
-      border-radius: 1rem;
-      color: inherit;
-    }
-    dialog::backdrop {
-      background: rgb(0 0 0 / 40%);
-    }
-    .content {
-      display: flex;
-      flex-direction: column;
-      max-height: inherit;
-    }
-    .rows {
-      min-height: 0;
-      overflow: auto;
-      overscroll-behavior: contain;
-    }
-    .item {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: start;
-      gap: 0.625rem;
-    }
-    .item:hover {
-      background: var(--color-base-200);
-    }
-    .inbox-status {
-      flex-shrink: 0;
-      font-size: 0.75rem;
-    }
-    .inbox-status[data-kind='waiting'] {
-      color: var(--color-warning);
-    }
-    .inbox-status[data-kind='error'] {
-      color: var(--color-error);
-    }
-    .inbox-status[data-kind='unread'] {
-      color: var(--color-primary);
-    }
-    .choices {
-      grid-column: 1/-1;
-    }
-    @media (max-width: 35rem) {
-      .item {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .actions {
-        justify-self: end;
-      }
-    }
-  `,
+  styleUrl: './thread-inbox.css',
 })
 export class ThreadInbox {
   protected readonly inbox = inject(ThreadInboxStore);

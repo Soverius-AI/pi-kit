@@ -40,7 +40,7 @@ export class AcpInbox {
       forwardedProps: {},
     });
     assert.equal(response.status, 200);
-    assert.match(await response.text(), /allow once/);
+    assert.match(await response.text(), /Allow once/);
     const detail = async () => (await this.backend.request('/threads/' + id)).json();
     const dialog = (await detail()).state.dialog;
     assert(dialog?.id);
@@ -73,8 +73,13 @@ export class AcpInbox {
     await page.getByTestId('open-inbox').click();
     const inbox = page.getByTestId('thread-inbox');
     const row = (agent) => inbox.locator(`[data-thread="${agent.id}"]`);
-    await row(first).getByText('frontend · Codex').waitFor();
-    await row(second).getByText('backend · Claude Code').waitFor();
+    for (const [agent, project, name] of [
+      [first, 'frontend', 'Codex'],
+      [second, 'backend', 'Claude Code'],
+    ]) {
+      await row(agent).getByText(project, { exact: true }).waitFor();
+      await row(agent).getByText(name, { exact: true }).waitFor();
+    }
     await capture(page, 'cloud-acp-inbox', inbox);
     if (this.manual) {
       console.info('Two fixture agents are waiting in the Cloud Inbox. Close the test window to stop the stack.');
@@ -110,14 +115,31 @@ export class AcpInbox {
         [{ outcome: 'selected', optionId }],
       );
     };
-    await answer(first, 'Once (allow once)', 'ok:17');
+    const desktop = page.viewportSize();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      await row(first).getByRole('button', { name: 'Allow once', exact: true }).waitFor();
+      const fits = await inbox.evaluate((dialog) =>
+        [dialog, ...dialog.querySelectorAll('.filters, .rows, article, .choices button')].every(
+          (element) => element.scrollWidth <= element.clientWidth + 1,
+        ),
+      );
+      assert(fits, `Inbox fits the ${width}px viewport`);
+      for (const button of await inbox.locator('.choices button').all()) {
+        const bounds = await button.boundingBox();
+        assert(bounds && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= width);
+      }
+    }
+    await capture(page, 'cloud-acp-inbox-mobile', inbox);
+    await answer(first, 'Allow once', 'ok:17');
+    if (desktop) await page.setViewportSize(desktop);
     assert.equal((await second.detail()).state.dialog.id, second.dialog.id);
     assert(!second.wire().some((item) => item.id === 900));
     await page.reload();
     await page.getByTestId('open-inbox').click();
-    await row(second).getByRole('button', { name: 'Once (reject once)' }).waitFor();
+    await row(second).getByRole('button', { name: 'Deny once' }).waitFor();
     assert.equal(await row(first).locator('.choices').count(), 0);
-    await answer(second, 'Once (reject once)', 'deny:8');
+    await answer(second, 'Deny once', 'deny:8');
     await capture(page, 'cloud-acp-answered', inbox);
     console.info('Verified Cloud Inbox approval and denial on separate live ACP threads, one answer per agent.');
   }

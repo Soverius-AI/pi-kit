@@ -149,7 +149,7 @@ async function main() {
         forwardedProps: {},
       });
       assert.equal(response.status, 200);
-      assert.match(String(response.value), /allow once/);
+      assert.match(String(response.value), /Allow once/);
     }
     await inboxPage.executeJavaScript(`
       document.querySelector('#t-threads').checked=true;
@@ -163,7 +163,7 @@ async function main() {
       const selector = `[data-testid="thread-inbox"] [data-owner="${beta.id}"][data-thread="${approvalId}"] .choices button`;
       await until(
         async () =>
-          inboxPage.executeJavaScript(`document.querySelector('${selector}')?.textContent.includes('allow once')`),
+          inboxPage.executeJavaScript(`document.querySelector('${selector}')?.textContent.includes('Allow once')`),
         'phone sees Beta ACP approval',
       );
       await inboxPage.executeJavaScript(`document.querySelector('${selector}').click()`);

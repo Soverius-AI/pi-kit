@@ -22,6 +22,31 @@ import { interruptFinished, type PendingDialog } from '@pi-kit/pi-adapter';
 import type { AcpProvider, HarnessOption } from '@pi-kit/protocol';
 import { AcpEvents } from './acp-events';
 
+/** Give even an ambiguous native name such as "Once" an explicit decision and scope. */
+export function permissionChoices(options: RequestPermissionRequest['options']): Map<string, string> {
+  const choices = new Map<string, string>();
+  for (const { name, optionId, kind } of options) {
+    const allow = kind === 'allow_once' || kind === 'allow_always';
+    const always = kind === 'allow_always' || kind === 'reject_always';
+    const action = allow ? 'Allow' : 'Deny';
+    const label = always ? `Always ${action.toLowerCase()}` : `${action} once`;
+    const detail = name.trim();
+    const normalized = detail.toLowerCase().replace(/\breject\b/g, 'deny');
+    const generic = [
+      '',
+      always ? 'always' : 'once',
+      action.toLowerCase(),
+      label.toLowerCase(),
+      kind.replace('_', ' ').replace('reject', 'deny'),
+    ];
+    const base = generic.includes(normalized) ? label : `${label} · ${detail}`;
+    let key = base;
+    for (let n = 2; choices.has(key); n++) key = `${base} #${n}`;
+    choices.set(key, optionId);
+  }
+  return choices;
+}
+
 /** Resolve only host installations. Never search arbitrary PATH entries or accept launch details from a client. */
 export function acpExecutable(provider: AcpProvider, cwd?: string): string | undefined {
   const name = provider.executable + (process.platform === 'win32' ? '.exe' : '');
@@ -235,11 +260,7 @@ export class AcpSession {
     if (request.sessionId !== this.sessionId || !this.events || this.stopped || !request.options.length)
       return cancelled;
     const toolCallId = this.events.tool(request.toolCall);
-    const choices = new Map<string, string>();
-    for (const { name, optionId, kind } of request.options) {
-      const label = `${name} (${kind.replaceAll('_', ' ')})`;
-      choices.set(choices.has(label) ? `${label} #${choices.size + 1}` : label, optionId);
-    }
+    const choices = permissionChoices(request.options);
     const dialog: PendingDialog = {
       id: randomUUID(),
       request: {

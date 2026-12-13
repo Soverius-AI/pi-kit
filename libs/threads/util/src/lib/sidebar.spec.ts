@@ -167,6 +167,33 @@ describe('answerChips', () => {
     expect(chips.some((c) => c.suggested)).toBe(false);
   });
 
+  it('translates ACP decisions without changing the value sent to a paired host', () => {
+    const options = [
+      'Once (allow once)',
+      'Deny once',
+      'Always allow',
+      'Always deny',
+      'Allow once · Run tests',
+      'Choose a different file',
+    ];
+    const source = waiting({ id: 'd1', method: 'select', options });
+    const harness = { kind: 'acp', agentId: 'claude-code' } as const;
+    const chips = answerChips(german, { ...source, harness }, 'inbox');
+    expect(chips.map((chip) => chip.label)).toEqual([
+      'Einmal erlauben',
+      'Einmal ablehnen',
+      'Immer erlauben',
+      'Immer ablehnen',
+      'Einmal erlauben · Run tests',
+      'Choose a different file',
+    ]);
+    expect(chips.map((chip) => chip.decision)).toEqual(['allow', 'deny', 'allow', 'deny', undefined, undefined]);
+    expect(chips.map((chip) => chip.action)).toEqual(
+      options.map((value) => ({ type: 'dialog', dialogId: 'd1', payload: { value } })),
+    );
+    expect(answerChips(german, source, 'inbox').map((chip) => chip.label)).toEqual(options);
+  });
+
   it('the attendant’s suggested answer comes first and is marked', () => {
     const chips = answerChips(english, waiting({ id: 'd1', method: 'confirm' }, [answer('d1', 'Deny')]));
     expect(chips.map((c) => [c.label, c.suggested])).toEqual([

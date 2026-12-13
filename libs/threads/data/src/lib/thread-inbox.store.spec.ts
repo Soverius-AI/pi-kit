@@ -136,6 +136,20 @@ describe('ThreadInboxStore', () => {
     expect(answerWaiting).toHaveBeenNthCalledWith(2, here, 'd1', { value: 'Deny' }, undefined, undefined);
   });
 
+  it('offers every permission and rechecks the fourth choice on its original host', async () => {
+    const options = ['Allow once', 'Always allow', 'Always deny', 'Once (reject once)'];
+    const there = { ...waiting('beta', 'd4', options), harness: { kind: 'acp' as const, agentId: 'claude-code' } };
+    list.mockResolvedValue([there]);
+    const inbox = await load();
+    const item = inbox.attention().find((row) => row.foreign)!;
+    expect(item.chips.map((chip) => chip.label)).toEqual(['Allow once', 'Always allow', 'Always deny', 'Deny once']);
+    await inbox.answer(item, item.chips[3]);
+    expect(answerWaiting).toHaveBeenCalledWith(there, 'd4', { value: 'Once (reject once)' }, undefined, 'beta');
+    list.mockResolvedValue([waiting('beta', 'd4', options.slice(0, 3))]);
+    await inbox.answer(item, item.chips[3]);
+    expect(answerWaiting).toHaveBeenCalledTimes(1);
+  });
+
   it('persists device triage by owner, expires snooze and reopens without touching archive or run state', async () => {
     let inbox = await load();
     inbox.triage(inbox.rows()[0], 60_000);

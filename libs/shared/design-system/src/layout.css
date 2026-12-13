@@ -385,9 +385,11 @@ details[open] > .pk-ic {
 .pk-needs .ans {
   display: inline-flex;
   align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 9999px;
+  min-height: 20px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 1px 8px;
+  border-radius: 10px;
   background: var(--color-primary);
   color: var(--color-primary-content);
   font-size: 12px;
