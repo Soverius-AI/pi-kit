@@ -194,19 +194,30 @@ async function processReply(run: ModelCalls, reply: Reply) {
         } else {
           result = await extended.execute(structuredClone(call), signal, runBash, structuredClone(reply));
           signal.throwIfAborted();
-          if (result.output.length > config.toolOutputMaxChars)
-            result = { ...result, output: result.output.slice(0, config.toolOutputMaxChars) + '\n[truncated]' };
+          // Bash already budgets its preview, preserving the spill path, tail and exit status.
+          const limit = config.toolOutputMaxChars;
+          if (call.name !== 'bash' && result.output.length > limit) {
+            // At most two UTF-16 code units per character. Bound the allocation for large tool results.
+            const chars = Array.from(result.output.slice(0, 2 * limit + 1));
+            if (chars.length > limit) result = { ...result, output: chars.slice(0, limit).join('') + '\n[truncated]' };
+          }
         }
       } catch (error) {
         onEvent?.({ type: 'tool_end', id: call.id, isError: true, output: 'Interrupted.' });
         throw error;
       }
+      const images = (result.images ?? []).flatMap((part) => {
+        const parsed = image.safeParse(part);
+        return parsed.success ? [parsed.data] : [];
+      });
+      if (images.length < (result.images?.length ?? 0))
+        result = { ...result, output: result.output + '\n[Unsupported or invalid images omitted.]' };
       results[index] = {
         role: 'toolResult',
         toolCallId: call.id,
         toolName: call.name,
         isError: result.isError,
-        content: [{ type: 'text', text: result.output }, ...(result.images ?? []).map((part) => image.parse(part))],
+        content: [{ type: 'text', text: result.output }, ...images],
         timestamp: Date.now(),
       };
       state.pending = [reply, ...results];

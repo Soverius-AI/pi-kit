@@ -9,6 +9,7 @@ type Send = (event: BaseEvent) => void;
 export class FreehandRun {
   readonly controller = new AbortController();
   done = Promise.resolve();
+  suspendedRunId?: string;
   private ui?: UiBridge;
   private started = false;
   private stream?: { runId: string; send: Send };
@@ -16,6 +17,7 @@ export class FreehandRun {
     private readonly threadId: string,
     runId: string,
     send: Send,
+    private readonly withdrawn: (runId: string) => void,
   ) {
     this.stream = { runId, send };
   }
@@ -32,12 +34,21 @@ export class FreehandRun {
       if (!this.started || this.controller.signal.aborted) ui.cancelAll();
       else this.interrupt();
     });
+    ui.onChange(() => {
+      // A reply reattaches the stream before settling dialogs. If the extension itself
+      // withdrew the last one, abort before its continuation can request another tool.
+      if (this.suspendedRunId && !ui.size && !this.controller.signal.aborted) {
+        this.controller.abort();
+        this.withdrawn(this.suspendedRunId);
+      }
+    });
     this.controller.signal.addEventListener('abort', () => ui.cancelAll(), { once: true });
   }
 
   private interrupt() {
     if (!this.stream || !this.dialogs.length) return;
     const { runId, send } = this.stream;
+    this.suspendedRunId = runId;
     this.stream = undefined;
     send(interruptFinished(this.threadId, runId, this.dialogs));
   }
@@ -75,6 +86,7 @@ export class FreehandRun {
   resume(input: RunAgentInput, send: Send) {
     const answers = this.answers(input);
     if (!this.ui) throw new Error('No matching Freehand approval.');
+    this.suspendedRunId = undefined;
     this.stream = { runId: input.runId, send };
     send({ type: EventType.RUN_STARTED, threadId: this.threadId, runId: input.runId } as BaseEvent);
     for (const { id, answer } of answers) this.ui.answer(id, answer);

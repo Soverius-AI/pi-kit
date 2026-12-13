@@ -2,7 +2,7 @@ import '../app/telemetry-off';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { verifyEvents } from '@ag-ui/client';
 import { type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
@@ -22,6 +22,7 @@ import { ThreadStatusService } from '../threads/thread-status.service';
 import { AcpProvidersController } from './acp-providers.controller';
 import { AcpSessions } from './acp-agent';
 import { FreehandSessions } from './freehand-agent';
+import { LocalAgent } from './local-agent';
 import { permissionChoices } from './acp-session';
 import { AguiService } from './agui.service';
 import { PiAgentRunner } from './pi-agent-runner';
@@ -901,6 +902,64 @@ it('does not modify the parked Pi session when a binding update fails', async ()
   await threads.patch(threadId, { harness: piHarness });
   expect(await turnTexts()).toEqual(['before', 'after']);
 }, 20000);
+async function failImportCommit(published: () => boolean) {
+  const exec = db.db.exec.bind(db.db);
+  const spy = vi.spyOn(db.db, 'exec').mockImplementation(async (sql) => {
+    if (sql === 'COMMIT' && published()) throw new Error('injected late COMMIT failure');
+    return exec(sql);
+  });
+  try {
+    await expect(threads.patch(threadId, { harness: piHarness })).rejects.toThrow('injected late COMMIT failure');
+  } finally {
+    spy.mockRestore();
+  }
+  await runner.onModuleDestroy();
+  await start();
+}
+
+it.each([false, true])(
+  'recovers a published Pi import after a failed commit and restart (additional turn = %s)',
+  async (append) => {
+    await parkedPi();
+    await run('after');
+    const parked = (await rows.get(threadId))!.parkedSessionPath!;
+    const before = readFileSync(parked, 'utf8');
+    await failImportCommit(() => readFileSync(parked, 'utf8') !== before);
+    expect((await rows.get(threadId))?.harness).toEqual(acpHarness);
+    const published = readFileSync(parked, 'utf8');
+    // Two real turns may have identical content. Only the already published one is recovered.
+    if (append) await run('after');
+    await threads.patch(threadId, { harness: piHarness });
+    expect(await turnTexts()).toEqual(append ? ['before', 'after', 'after'] : ['before', 'after']);
+    const native = readFileSync(parked, 'utf8');
+    expect(native.startsWith(published)).toBe(true);
+    if (!append) expect(native).toBe(published);
+  },
+  20000,
+);
+
+it('rebuilds tool display rows from a first Pi import published before a failed commit', async () => {
+  await scriptedModel();
+  threadId = (await createFreehand()).id;
+  await run('check', provider);
+  const sessions = dirname((await createSession(cwd, threadId)).path);
+  mkdirSync(sessions, { recursive: true });
+  const files = () => readdirSync(sessions).filter((file) => file.endsWith('.jsonl'));
+  await failImportCommit(() => files().length === 1);
+  expect((await rows.engineDisplay(threadId)).size).toBe(0);
+  const published = join(sessions, files()[0]);
+  const before = readFileSync(published, 'utf8');
+  expect((await threads.patch(threadId, { harness: piHarness })).sessionPath).toBe(published);
+  expect(readFileSync(published, 'utf8')).toBe(before);
+  expect(before).not.toContain('test-ok');
+  expect(files()).toHaveLength(1);
+  expect(await turnTexts()).toEqual(['check']);
+  expect((await rows.engineDisplay(threadId)).size).toBe(1);
+  expect(
+    messages(await replay()).filter((m) => m.role === 'tool' && JSON.stringify(m).includes('test-ok')),
+  ).toHaveLength(1);
+}, 20000);
+
 it('retains Freehand tool output in the UI across a Pi reconnect without putting it into model history', async () => {
   await scriptedModel();
   threadId = (await createFreehand()).id;
@@ -1101,43 +1160,176 @@ it('stops a Freehand Extended approval without granting it or accepting a late a
     /matching Freehand approval/i,
   );
   expect(isInterrupt((await replay()).at(-1)!)).toBe(true);
+  expect(await runner.stop({ threadId, runId: randomUUID() } as never)).toBe(false);
+  expect((await threads.open(threadId)).waiting).toBe(true);
   expect(await runner.stop({ threadId } as never)).toBe(true);
   await expect(run('', { resume })).rejects.toThrow(/pending approval/);
   expect((await threads.open(threadId)).waiting).toBe(false);
   expect(isInterrupt((await replay()).at(-1)!)).toBe(false);
 }, 15000);
 
-it('discovers and invokes an enabled stdio MCP tool from Freehand Extended', async () => {
+it.each(['acp', 'freehand'])(
+  'stops %s while the interrupt is still being persisted',
+  async (engine) => {
+    if (engine === 'freehand') {
+      await extendedThread();
+      await scriptedModel(undefined, [[piCall('computer_mock')]]);
+    }
+    const saving = barrier();
+    const release = barrier();
+    const endRun = log.endRun.bind(log);
+    vi.spyOn(log, 'endRun').mockImplementationOnce(async (...args) => {
+      saving.resolve();
+      await release.promise;
+      return endRun(...args);
+    });
+    const stop = vi.spyOn(LocalAgent.prototype, 'stop');
+    const running = engine === 'freehand' ? run('check extension', provider) : run('ask');
+    await saving.promise;
+    const stopping = runner.stop({ threadId } as never);
+    try {
+      await vi.waitFor(() => expect(stop).toHaveBeenCalled());
+    } finally {
+      release.resolve();
+    }
+    const [results, accepted] = await Promise.all([running, stopping]);
+    expect(isInterrupt(results.at(-1)!)).toBe(true);
+    expect(accepted).toBe(true);
+    expect((await threads.open(threadId)).waiting).toBe(false);
+    expect((await replay()).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, result: { aborted: true } });
+    expect(await runner.stop({ threadId } as never)).toBe(false);
+    expect((await run('next')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  },
+  20000,
+);
+
+it.each([false, true])(
+  'cancels a withdrawn Freehand approval and drains its tool (explicit Stop = %s)',
+  async (stop) => {
+    await extendedThread();
+    const release = join(dir, 'finish');
+    writeFileSync(
+      join(dir, 'agent', 'extensions', 'expiry.ts'),
+      `
+    import {existsSync,writeFileSync} from 'node:fs';
+    export default function(pi){
+      pi.registerTool({name:'expire_and_wait',label:'Question',description:'Time out',parameters:{type:'object',properties:{}},execute:async(_id,_args,signal,_update,ctx)=>{
+        const controller=new AbortController();
+        const question=ctx.ui.confirm('Continue?', 'Test withdrawal', {signal:controller.signal});
+        const until=Date.now()+8000;
+        const wait=async path=>{
+          while(!existsSync(path)&&Date.now()<until) await new Promise(resolve=>setTimeout(resolve,10));
+        };
+        await wait(${JSON.stringify(join(dir, 'withdraw'))});
+        controller.abort();
+        await question;
+        writeFileSync(${JSON.stringify(join(dir, 'ready'))},'waiting');
+        await wait(${JSON.stringify(release)});
+        return {content:[{type:'text',text:'expired result'}],details:{}};
+      }});
+    }`,
+    );
+    const contexts = await scriptedModel(undefined, [[piCall('expire_and_wait'), piCall('computer_mock')]]);
+    const first = await run('check expiry', provider);
+    expect(isInterrupt(first.at(-1)!)).toBe(true);
+    const dialog = (await threads.open(threadId)).state.dialog!;
+    writeFileSync(join(dir, 'withdraw'), '');
+    let stopping: Promise<boolean> | undefined;
+    try {
+      await vi.waitFor(() => expect(readdirSync(dir)).toContain('ready'), { timeout: 5000 });
+      expect((await threads.open(threadId)).state.activity).toBe('running');
+      expect(await runner.isRunning({ threadId } as never)).toBe(true);
+      expect((await replay()).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, result: { aborted: true } });
+      await expect(threads.patch(threadId, { harness: acpHarness })).rejects.toThrow(/finish the current run/i);
+      await expect(threads.remove(threadId)).rejects.toThrow(/stop the run/i);
+      await expect(run('new turn')).rejects.toThrow(/already running/i);
+      await expect(
+        run('', { resume: [{ interruptId: dialog.id, status: 'resolved', payload: { confirmed: true } }] }),
+      ).rejects.toThrow(/approval/i);
+      if (stop) {
+        const cancel = vi.spyOn(FreehandSessions.prototype, 'stop');
+        stopping = runner.stop({ threadId } as never);
+        await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
+      }
+    } finally {
+      writeFileSync(release, '');
+    }
+    if (stopping) expect(await stopping).toBe(true);
+    await vi.waitFor(async () => expect((await threads.open(threadId)).state.activity).toBe('idle'), { timeout: 5000 });
+    expect((await log.lastRun(threadId))?.status).toBe('aborted');
+    expect((await log.runsOf(threadId)).filter((run) => run.status === 'aborted')).toHaveLength(1);
+    expect((await replay()).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, result: { aborted: true } });
+    expect(contexts).toHaveLength(1);
+    expect((await run('next')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+    expect(contexts).toHaveLength(2);
+    expect((await threads.patch(threadId, { harness: acpHarness })).harness).toEqual(acpHarness);
+  },
+  20000,
+);
+
+it('preserves long Bash diagnostics and command status in Freehand Extended', async () => {
   await extendedThread();
-  const server = join(dir, 'server.mjs');
-  writeFileSync(
-    server,
-    `
+  const steps = [0, 7].map((code) => ({
+    name: 'bash',
+    arguments: {
+      command: "printf '%042000d' 0; printf 'last-line-marker'; exit " + code,
+      description: 'Run a long test log',
+    },
+  }));
+  const contexts = await scriptedModel(undefined, [steps]);
+  const response = await run('check diagnostics', provider);
+  expect(response.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  const results = response.filter((event) => event.type === EventType.TOOL_CALL_RESULT);
+  for (const [index, code] of [0, 7].entries()) {
+    expect(results[index]).toMatchObject({
+      content: expect.stringMatching(/output truncated.*full output:.*last-line-marker/s),
+      metadata: { status: code ? 'failed' : 'completed' },
+    });
+    expect(results[index]).toMatchObject({ content: expect.stringContaining('[exit code ' + code + ']') });
+    expect(JSON.stringify(contexts.at(-1))).toContain('[exit code ' + code + ']');
+  }
+}, 15000);
+
+it.each([undefined, 'codemode'])(
+  'preserves text from a stdio MCP tool with an unsupported image (exposure = %s)',
+  async (exposure) => {
+    await extendedThread();
+    const server = join(dir, 'server.mjs');
+    writeFileSync(
+      server,
+      `
     import {createInterface} from 'node:readline';
     createInterface({input:process.stdin}).on('line',line=>{
       const {id,method,params}=JSON.parse(line);
       if(id===undefined)return;
       const result=method==='initialize'?{protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'demo',version:'1.0.0'}}:
       method==='tools/list'?{tools:[{name:'hello',description:'Greeting fixture',inputSchema:{type:'object',properties:{}}}]}:
-      method==='tools/call'&&params.name==='hello'?{content:[{type:'text',text:'hello from stdio'}]}:{};
+      method==='tools/call'&&params.name==='hello'?{content:[{type:'text',text:'hello from stdio'},{type:'image',mimeType:'image/svg+xml',data:'PHN2Zy8+'}]}:{};
       console.log(JSON.stringify({jsonrpc:'2.0',id,result}));
     });
   `,
-  );
-  writeFileSync(
-    join(dir, 'agent', 'mcp.json'),
-    JSON.stringify({ mcpServers: { demo: { command: process.execPath, args: [server], exposure: 'codemode' } } }),
-  );
-  const contexts = await scriptedModel(undefined, [
-    [{ name: 'pi_search', arguments: { query: 'mcp__demo' } }],
-    [piCall('mcp__demo__hello')],
-  ]);
-  const response = await run('check mcp', provider);
-  const results = response.filter((event) => event.type === EventType.TOOL_CALL_RESULT);
-  expect(response.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
-  expect(results[0]).toMatchObject({ content: expect.stringContaining('Greeting fixture') });
-  expect(JSON.stringify(contexts.at(-1))).toContain('hello from stdio');
-}, 15000);
+    );
+    writeFileSync(
+      join(dir, 'agent', 'mcp.json'),
+      JSON.stringify({ mcpServers: { demo: { command: process.execPath, args: [server], exposure } } }),
+    );
+    const contexts = await scriptedModel(undefined, [
+      [{ name: 'pi_search', arguments: { query: 'mcp__demo' } }],
+      [piCall('mcp__demo__hello')],
+    ]);
+    const response = await run('check mcp', provider);
+    const results = response.filter((event) => event.type === EventType.TOOL_CALL_RESULT);
+    expect(response.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+    expect(results[0]).toMatchObject({ content: expect.stringContaining('Greeting fixture') });
+    expect(results[1]).toMatchObject({
+      content: expect.stringMatching(/hello from stdio.*images omitted/s),
+      metadata: { status: 'completed' },
+    });
+    expect(JSON.stringify(contexts.at(-1))).toContain('hello from stdio');
+    expect(JSON.stringify(contexts.at(-1))).not.toContain('image/svg+xml');
+  },
+  15000,
+);
 
 it('loads the Computer Use extension in Freehand Extended with a simulated driver and returns a screenshot to the model', async () => {
   await extendedThread();

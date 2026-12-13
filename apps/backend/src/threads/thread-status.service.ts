@@ -101,7 +101,8 @@ export class ThreadStatusService implements OnModuleInit {
     this.agentQuestions = source;
   }
 
-  private freehand?: (id: string) => { id: string; request: PiDialogRequest }[];
+  // An empty list means the prompt is still executing or draining. Undefined means idle.
+  private freehand?: (id: string) => { id: string; request: PiDialogRequest }[] | undefined;
 
   useFreehand(source: NonNullable<ThreadStatusService['freehand']>) {
     this.freehand = source;
@@ -126,13 +127,14 @@ export class ThreadStatusService implements OnModuleInit {
   async stateOf(row: ThreadRow, lookups?: StateLookups): Promise<ThreadState> {
     const lastRun = lookups ? lookups.lastRuns.get(row.id) : await this.events.lastRun(row.id);
     const outcomeRow = lookups ? lookups.outcomes.get(row.id) : await this.outcomes.get(row.id);
+    const freehand = row.harness?.kind === 'freehand' ? this.freehand?.(row.id) : undefined;
     return computeThreadState({
-      running: lastRun?.status === 'running',
+      running: lastRun?.status === 'running' || freehand?.length === 0,
       dialogs:
         row.harness?.kind === 'acp'
           ? (this.acp?.(row.id)?.dialogs ?? [])
           : row.harness?.kind === 'freehand'
-            ? (this.freehand?.(row.id) ?? [])
+            ? (freehand ?? [])
             : this.sessions.pendingDialogs(row.id),
       prose: this.sessions.proseQuestion(row.id) ?? null,
       lastRun,

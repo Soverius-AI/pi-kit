@@ -1,7 +1,7 @@
 import { AbstractAgent } from '@ag-ui/client';
 import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { Observable } from 'rxjs';
-import { isTerminal } from '@pi-kit/pi-adapter';
+import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
 
 interface LocalSessions {
   run(
@@ -14,7 +14,7 @@ interface LocalSessions {
 }
 
 export class LocalAgent extends AbstractAgent {
-  private active?: { threadId: string; controller: AbortController };
+  private active?: { threadId: string; controller: AbortController; stopping?: Promise<void> };
   constructor(
     private readonly sessions: LocalSessions,
     private readonly ready: (id: string) => Promise<boolean>,
@@ -42,8 +42,11 @@ export class LocalAgent extends AbstractAgent {
   async stop(): Promise<void> {
     const active = this.active;
     if (!active) return;
-    active.controller.abort();
-    await this.sessions.stop?.(active.threadId);
+    if (!active.stopping) {
+      active.controller.abort();
+      active.stopping = this.sessions.stop?.(active.threadId) ?? Promise.resolve();
+    }
+    await active.stopping;
   }
 
   override run(input: RunAgentInput): Observable<BaseEvent> {
@@ -59,7 +62,9 @@ export class LocalAgent extends AbstractAgent {
         started = true;
         observer.next(event);
         if (terminal) {
-          this.active = undefined;
+          // The runner still owns this stream until its interrupt is durable. Stop can
+          // arrive in that interval and must also cancel the underlying prompt.
+          if (!isInterrupt(event)) this.active = undefined;
           observer.complete();
         }
       };

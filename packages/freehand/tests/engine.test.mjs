@@ -362,7 +362,15 @@ test('only an opted-in host can receive new, well-formed extension calls', async
       tools: [{ name: 'pi_search', description: 'Search', parameters: { type: 'object', properties: {} } }],
       async execute(tool) {
         invoked.push(tool.id);
-        return { output: 'result', isError: false, images: [{ type: 'image', mimeType: 'image/png', data: 'YQ==' }] };
+        return {
+          output: 'result',
+          isError: false,
+          images: [
+            { type: 'image', mimeType: 'image/svg+xml', data: 'PHN2Zy8+' },
+            { type: 'image', mimeType: 'image/png', data: 'YQ==' },
+            { type: 'image', mimeType: 'image/jpeg', data: 'invalid!' },
+          ],
+        };
       },
     },
   });
@@ -377,6 +385,9 @@ test('only an opted-in host can receive new, well-formed extension calls', async
     results.map((x) => x.isError),
     [false, true, true],
   );
-  assert.equal(results[0].content[1].type, 'image');
+  assert.equal(results[0].content.length, 2);
+  assert.deepEqual(results[0].content[1], { type: 'image', mimeType: 'image/png', data: 'YQ==' });
+  assert.match(results[0].content[0].text, /^result\n.*images omitted/);
+  assert.equal(extended.events.find((x) => x.type === 'tool_end').output, results[0].content[0].text);
   assert.ok(extended.events.filter((x) => x.type === 'tool_end').every((x) => !('images' in x)));
 });

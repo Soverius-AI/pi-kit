@@ -1,8 +1,10 @@
 import type { Message } from '@ag-ui/core';
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { redact } from '@pi-kit/protocol';
 import { ConflictException } from '@nestjs/common';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { ThreadRow } from '../db/threads.repository';
 import { loadPi } from '../pi/load-pi';
 import { type ImportedMessage, importedMessage } from '../pi/session-files';
@@ -32,6 +34,47 @@ export function engineTurns(messages: Message[]): EngineTurn[] {
   return turns;
 }
 
+const importMarker = 'pi-kit.engine-import';
+
+/** A first import needs a repeatable destination if the process exits between rename and COMMIT.
+ * The SDK has already validated the session ID and chosen the directory for this workspace. */
+export function importPath(sessionPath: string, id: string) {
+  return join(dirname(sessionPath), 'engine_' + id + '.jsonl');
+}
+
+/** SQLite can roll back after the file was published. Recover the native entry IDs so a
+ * retry restores the display rows, including tool calls, without appending the same prefix. */
+function publishedEntries(branch: SessionEntry[], row: ThreadRow, turns: EngineTurn[]) {
+  const recovered: string[] = [];
+  const conflict = () => new ConflictException('The published Pi conversation changed before the switch could finish.');
+  for (const [index, entry] of branch.entries()) {
+    if (entry.type !== 'custom' || entry.customType !== importMarker) continue;
+    const data = entry.data as { threadId?: string; revision?: number; sourceIds?: string[] } | undefined;
+    if (!data || (data.threadId && data.threadId !== row.id)) continue;
+    // A user may have sent more turns or selected another local engine since a failed switch.
+    if (
+      data.revision !== (row.engineRevision ?? 0) &&
+      (!data.sourceIds?.length || data.sourceIds[0] !== turns[recovered.length]?.display[0].id)
+    )
+      continue;
+    // Older files only recorded the revision. Their imported messages directly follow the marker.
+    for (let i = 0; data.sourceIds ? i < data.sourceIds.length : branch[index + i + 1]?.type === 'message'; i++) {
+      const native = branch[index + i + 1];
+      const turn = turns[recovered.length];
+      if (
+        !turn ||
+        native?.type !== 'message' ||
+        (data.sourceIds && data.sourceIds[i] !== turn.display[0].id) ||
+        native.message.role !== turn.portable.role ||
+        !isDeepStrictEqual(native.message.content, importedMessage(turn.portable).content)
+      )
+        throw conflict();
+      recovered.push(native.id);
+    }
+  }
+  return recovered;
+}
+
 /** Stage alongside the target for an atomic rename, including on Windows. The repository publishes
  * only after it has claimed the unchanged binding. A failed claim never touches the parked tree. */
 export async function stageEngineHistory(row: ThreadRow, path: string, turns: EngineTurn[]) {
@@ -48,11 +91,17 @@ export async function stageEngineHistory(row: ThreadRow, path: string, turns: En
       ? pi.SessionManager.open(copy, staging)
       : pi.SessionManager.create(row.sessionCwd, staging, { id: row.id });
     if (manager.getSessionId() !== row.id) throw new ConflictException('The previous Pi session changed.');
-    if (prior && row.leafId && row.leafMtime === sessionMtime(path)) manager.branch(row.leafId);
+    const published = prior ? publishedEntries(manager.getBranch(), row, turns) : [];
+    if (prior && !published.length && row.leafId && row.leafMtime === sessionMtime(path)) manager.branch(row.leafId);
     const display = new Map<string, Message[]>();
-    manager.appendCustomEntry('pi-kit.engine-import', { revision: row.engineRevision ?? 0 });
-    for (const { portable, display: messages } of turns) {
-      const entry = manager.appendMessage(importedMessage(portable));
+    if (published.length < turns.length)
+      manager.appendCustomEntry(importMarker, {
+        threadId: row.id,
+        revision: row.engineRevision ?? 0,
+        sourceIds: turns.slice(published.length).map((turn) => turn.display[0].id),
+      });
+    for (const [index, { portable, display: messages }] of turns.entries()) {
+      const entry = published[index] ?? manager.appendMessage(importedMessage(portable));
       const first = messages[0];
       if (messages.length > 1 || (first.role === 'assistant' && first.toolCalls?.length)) display.set(entry, messages);
     }
@@ -72,7 +121,7 @@ export async function stageEngineHistory(row: ThreadRow, path: string, turns: En
         const current = existsSync(path) ? statSync(path) : undefined;
         if (current?.mtimeMs !== prior?.mtimeMs || current?.size !== prior?.size || current?.ino !== prior?.ino)
           throw new ConflictException('The previous Pi session changed while switching engines.');
-        renameSync(staged, path);
+        if (published.length < turns.length) renameSync(staged, path);
       },
     };
   } catch (error) {

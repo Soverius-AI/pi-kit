@@ -109,6 +109,7 @@ class FreehandEvents {
 @Injectable()
 export class FreehandSessions {
   private readonly active = new Map<string, FreehandRun>();
+  private withdrawn?: (threadId: string, runId: string) => void;
   constructor(
     private readonly rows: ThreadsRepository,
     private readonly threads: ThreadsService,
@@ -117,7 +118,7 @@ export class FreehandSessions {
     private readonly status: ThreadStatusService,
     @Inject(CONFIG) private readonly config: BackendConfig,
   ) {
-    status.useFreehand((id) => this.active.get(id)?.dialogs ?? []);
+    status.useFreehand((id) => this.active.get(id)?.dialogs);
     threads.onDeleted(async (id) => {
       await this.stop(id);
       await rm(this.directory(id), { recursive: true, force: true });
@@ -139,8 +140,20 @@ export class FreehandSessions {
     } else if (run) throw new Error('Freehand is already running.');
   }
 
-  waiting(id: string) {
-    return !!this.active.get(id)?.dialogs.length;
+  onWithdrawn(listener: NonNullable<FreehandSessions['withdrawn']>) {
+    this.withdrawn = listener;
+  }
+
+  has(id: string) {
+    return this.active.has(id);
+  }
+
+  suspendedRunId(id: string) {
+    return this.active.get(id)?.suspendedRunId;
+  }
+
+  running(id: string) {
+    return this.active.get(id)?.dialogs.length === 0;
   }
 
   async stop(id: string) {
@@ -148,7 +161,6 @@ export class FreehandSessions {
     if (!run) return;
     run.controller.abort();
     await run.done;
-    await this.status.touch(id);
   }
 
   async close() {
@@ -171,7 +183,7 @@ export class FreehandSessions {
       active.resume(input, send);
       return;
     }
-    const run = new FreehandRun(id, input.runId, send);
+    const run = new FreehandRun(id, input.runId, send, (runId) => this.withdrawn?.(id, runId));
     this.active.set(id, run);
     const combined = AbortSignal.any([signal, run.controller.signal]);
     run.done = this.prompt(input, run, beforePrompt, combined).catch((error: unknown) => {
@@ -192,6 +204,7 @@ export class FreehandSessions {
       await run.done;
     } finally {
       this.active.delete(id);
+      if (run.suspendedRunId && run.controller.signal.aborted) await this.status.touch(id);
     }
   }
 

@@ -36,7 +36,7 @@ import { MetaRepository } from '../db/meta.repository';
 import { type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { hydrateThread } from '../agui/thread-hydration';
-import { engineTurns, stageEngineHistory } from './engine-history';
+import { engineTurns, importPath, stageEngineHistory } from './engine-history';
 import { type ImportedMessage, readTransferOrigin } from '../pi/session-files';
 import { type NewPiSession, type PiThreadInfo, PiSessionService } from '../pi/pi-session.service';
 import { WorktreeService } from '../worktree/worktree.service';
@@ -386,6 +386,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
           const parked = row.parkedSessionPath && existsSync(row.parkedSessionPath) ? row.parkedSessionPath : undefined;
           path = parked ?? (await this.sessions.createSession(row.sessionCwd, id)).path;
           const added = history.slice(parked ? piCount : 0);
+          if (!parked && added.length) path = importPath(path, id);
           if (added.length) staged = await stageEngineHistory(row, path, added);
         }
         try {
@@ -434,7 +435,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
     if (
       (await this.events.lastRun(id))?.status === 'running' ||
-      (row.harness.kind !== 'pi' && (await this.status.stateOf(row)).activity === 'waiting')
+      (row.harness.kind !== 'pi' && (await this.status.stateOf(row)).activity !== 'idle')
     ) {
       throw new ConflictException('Stop the run before deleting the thread.');
     }

@@ -127,6 +127,18 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   ) {
     super();
     this.compactor = new LogCompactor(log);
+    freehand?.onWithdrawn((id, runId) => {
+      // The extension can withdraw before or after the interrupt has reached the log.
+      const active = this.active.get(id);
+      if (active?.runId === runId) {
+        active.stopped = true;
+        return;
+      }
+      // Reconnect should see the cancellation immediately, even while the tool is unwinding.
+      void this.trackMaintenance(this.withThreadGate(id, () => this.closeInterrupt(id, true, runId))).catch(
+        (error: unknown) => logger.error(String(error)),
+      );
+    });
     service?.useEngineGate((id, work) =>
       this.withThreadGate(id, async () => {
         if (this.hasLivePrompt(id))
@@ -421,6 +433,10 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       if (this.active.get(threadId) !== active) return;
       accepting = false;
       await this.endRun(threadId, active, terminal, emit);
+      if (active.stopped && active.local && isInterrupt(terminal)) {
+        await active.local.stop();
+        await this.closeInterrupt(threadId, true, active.runId);
+      }
       this.active.delete(threadId);
       active.close?.();
       this.followPending(threadId);
@@ -639,7 +655,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   async isRunning(request: AgentRunnerIsRunningRequest): Promise<boolean> {
     if (await this.isBackground(request))
       return Promise.resolve((this.background as NonNullable<typeof this.background>).isRunning(request.threadId));
-    return Promise.resolve(this.active.has(request.threadId));
+    return this.active.has(request.threadId) || !!this.freehand?.running(request.threadId);
   }
 
   /**
@@ -650,20 +666,19 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
    */
   async stop(request: AgentRunnerStopRequest): Promise<boolean> {
     if (await this.isBackground(request)) return (this.background as NonNullable<typeof this.background>).stop(request);
-    const external = this.freehand?.waiting(request.threadId)
-      ? this.freehand
-      : (await this.acp?.owns(request.threadId))
-        ? this.acp
-        : undefined;
+    const suspendedId = this.freehand?.suspendedRunId(request.threadId);
+    const external = suspendedId ? this.freehand : (await this.acp?.owns(request.threadId)) ? this.acp : undefined;
     const run = this.active.get(request.threadId);
     if (!run && external) {
-      if (!external.waiting(request.threadId)) return false;
+      if (!suspendedId && !this.acp?.waiting(request.threadId)) return false;
       // Reconnect must not expire the interrupt as orphaned while session/cancel is draining.
-      await this.withThreadGate(request.threadId, async () => {
+      return this.withThreadGate(request.threadId, async () => {
+        const suspended = suspendedId ?? (await this.log.lastRun(request.threadId))?.runId;
+        if (request.runId !== undefined && suspended !== request.runId) return false;
         await external.stop(request.threadId);
-        await this.expireOrphanedInterrupt(request.threadId, true);
+        await this.closeInterrupt(request.threadId, true, suspended);
+        return true;
       });
-      return true;
     }
     if (!run) {
       if (this.sessions.pendingDialogs(request.threadId).length === 0) return false;
@@ -928,9 +943,16 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
    * does not hold that session (the app was restarted) nobody can ever answer: close the log as aborted
    * instead of showing a question that goes nowhere.
    */
-  private async expireOrphanedInterrupt(threadId: string, stopped = false): Promise<void> {
-    if (this.destroyed || this.hasLivePrompt(threadId)) return;
-    const events = (await this.log.read(threadId)).map(({ event }) => event);
+  private async expireOrphanedInterrupt(threadId: string): Promise<void> {
+    if (this.hasLivePrompt(threadId)) return;
+    await this.closeInterrupt(threadId, false);
+  }
+
+  private async closeInterrupt(threadId: string, stopped: boolean, expectedRunId?: string): Promise<void> {
+    if (this.destroyed) return;
+    const stored = await this.log.read(threadId);
+    if (expectedRunId !== undefined && stored.at(-1)?.runId !== expectedRunId) return;
+    const events = stored.map(({ event }) => event);
     const last = events.at(-1);
     if (!last || !isInterrupt(last)) return;
     const runId = `expired-${randomUUID()}`;
@@ -1043,7 +1065,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     return (
       this.active.has(threadId) ||
       this.acp?.waiting(threadId) ||
-      this.freehand?.waiting(threadId) ||
+      this.freehand?.has(threadId) ||
       this.sessions.pendingDialogs(threadId).length > 0 ||
       (this.sessions.has(threadId) && this.sessions.isStreaming(threadId))
     );
