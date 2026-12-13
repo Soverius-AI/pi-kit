@@ -181,7 +181,7 @@ export const ConnectorsStore = signalStore(
 
     const fallback = inject(MCP_FALLBACK_THREAD, { optional: true });
     const threadId = (): string | undefined =>
-      threads.selected()?.harness?.kind === 'acp' ? undefined : (threads.selectedId() ?? fallback?.());
+      (threads.selected()?.harness?.kind ?? 'pi') !== 'pi' ? undefined : (threads.selectedId() ?? fallback?.());
     const owner = (): (() => boolean) => {
       const thread = threadId();
       const started = generation;

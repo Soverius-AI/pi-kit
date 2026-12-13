@@ -294,7 +294,7 @@ export const GraphStore = signalStore(
       },
 
       async refresh(threadId = threads.selectedId()): Promise<void> {
-        if (!threadId || threads.selected()?.harness?.kind === 'acp') return;
+        if (!threadId || (threads.selected()?.harness?.kind ?? 'pi') !== 'pi') return;
         abort?.abort();
         const current = (abort = new AbortController());
         store.requestStarted();

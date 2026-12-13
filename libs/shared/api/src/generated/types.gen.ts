@@ -3403,6 +3403,7 @@ export type TerminalStart = {
 export type ThreadDetail = {
     instanceId?: string;
     harness?: ThreadHarness;
+    freehandModel?: string;
     harnessOptions?: Array<HarnessOption>;
     historyOnly?: boolean;
     id: string;
@@ -3450,6 +3451,8 @@ export type ThreadDraftBadge = {
 
 export type ThreadHarness = {
     kind: 'pi';
+} | {
+    kind: 'freehand';
 } | {
     kind: 'acp';
     agentId: string;
@@ -3570,6 +3573,7 @@ export type ThreadSuggestion = {
 export type ThreadSummary = {
     instanceId?: string;
     harness?: ThreadHarness;
+    freehandModel?: string;
     harnessOptions?: Array<HarnessOption>;
     historyOnly?: boolean;
     id: string;

@@ -85,7 +85,7 @@ export const ShellStore = signalStore(
       }),
       statusEntries: computed(() => Object.entries(chat.statuses())),
       // The header's panel switcher: a panel needs a thread (Tree, Changes) or a folder (Files, Terminal).
-      treeDisabled: computed(() => !threads.selectedId()),
+      treeDisabled: computed(() => !threads.selectedId() || (threads.selected()?.harness?.kind ?? 'pi') !== 'pi'),
       changesDisabled: computed(() => !threads.selectedId()),
       filesDisabled: computed(() => !threads.workspace()),
       terminalDisabled: computed(() => !threads.workspace()),

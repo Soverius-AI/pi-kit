@@ -1,6 +1,6 @@
 import '../app/telemetry-off';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { verifyEvents } from '@ag-ui/client';
@@ -13,11 +13,14 @@ import { EventLogRepository } from '../db/event-log.repository';
 import { MetaRepository } from '../db/meta.repository';
 import { ThreadsRepository } from '../db/threads.repository';
 import { RunPolicyScope } from '../pi/run-policy';
+import * as loader from '../pi/load-pi';
+import * as models from '../pi/model-runtime';
 import { ThreadProtectionTesting } from '../pi/thread-protection.testing';
 import { ThreadsService } from '../threads/threads.service';
 import { ThreadStatusService } from '../threads/thread-status.service';
 import { AcpProvidersController } from './acp-providers.controller';
 import { AcpSessions } from './acp-agent';
+import { FreehandSessions } from './freehand-agent';
 import { permissionChoices } from './acp-session';
 import { AguiService } from './agui.service';
 import { PiAgentRunner } from './pi-agent-runner';
@@ -71,7 +74,11 @@ const wire = () =>
     .map((line) => JSON.parse(line));
 function start() {
   acp = new AcpSessions(rows, threads, pi as never, trust as never, status, config as never);
-  runner = new PiAgentRunner(log, rows, pi as never, { whenStarted: snapshot } as never, acp);
+  const freehand = new FreehandSessions(rows, threads, pi as never, trust as never, status, {
+    ...config,
+    dataDir: dir,
+  } as never);
+  runner = new PiAgentRunner(log, rows, pi as never, { whenStarted: snapshot } as never, acp, freehand);
   return runner.onModuleInit();
 }
 beforeEach(async () => {
@@ -128,6 +135,7 @@ afterEach(async () => {
   await db.onApplicationShutdown();
   rmSync(dir, { recursive: true, force: true });
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const request = (text: string, extra: Partial<RunAgentInput> = {}) => ({
@@ -155,6 +163,108 @@ async function run(text: string, extra?: Partial<RunAgentInput>) {
 }
 const replay = () => firstValueFrom(runner.connect({ threadId } as never).pipe(toArray()));
 const messages = (events: BaseEvent[]) => hydrateThread(events).messages;
+
+const createFreehand = () => threads.create(cwd, undefined, undefined, undefined, { harness: { kind: 'freehand' } });
+const freehandSessions = () => readdirSync(dir).filter((name) => name.startsWith('freehand-'));
+it('routes Freehand through the local runner, resumes its bound model, and replays after checkpoint loss', async () => {
+  const model = { provider: 'offline', id: 'test', api: 'fake', contextWindow: 128000 };
+  const contexts: unknown[] = [];
+  vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
+  vi.spyOn(models, 'createModelRuntime').mockResolvedValue({
+    getAuth: vi.fn(),
+    checkAuth: vi.fn(),
+    getAvailableSnapshot: () => [model],
+    async *streamSimple(_model: unknown, context: unknown) {
+      contexts.push(context);
+      const call = contexts.length === 1;
+      const reason = call ? 'toolUse' : 'stop';
+      const content = call
+        ? [
+            {
+              type: 'toolCall',
+              id: 'one',
+              name: 'bash',
+              arguments: { command: 'printf test-ok', description: 'Read the fixture' },
+            },
+          ]
+        : [{ type: 'text', text: 'done' }];
+      yield {
+        type: 'done',
+        reason,
+        message: {
+          role: 'assistant',
+          content,
+          model: model.id,
+          api: model.api,
+          provider: model.provider,
+          usage: {
+            input: 8,
+            cacheRead: 2,
+            cacheWrite: 1,
+            output: 4,
+            totalTokens: 15,
+            cost: { input: 0.01, output: 0.01, cacheRead: 0, cacheWrite: 0, total: 0.02 },
+          },
+          timestamp: Date.now(),
+          stopReason: reason,
+        },
+      };
+    },
+  } as never);
+  const detail = await createFreehand();
+  expect(detail).toMatchObject({ sessionPath: null, harness: { kind: 'freehand' } });
+  threadId = detail.id;
+  const first = await run('check', { forwardedProps: { harnessOptions: { model: 'offline/test' } } });
+  expect(first.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+  expect(hydrateThread(first).view.statuses['Freehand']).toBe('Freehand · ↑ 22 · ↓ 8 · $0.04');
+  expect(first).toContainEqual(
+    expect.objectContaining({ type: EventType.TOOL_CALL_RESULT, content: expect.stringContaining('test-ok') }),
+  );
+  expect((await threads.open(threadId)).freehandModel).toBe('offline/test');
+  await runner.onModuleDestroy();
+  await start();
+  expect((await run('continue')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(JSON.stringify(contexts[2])).toContain('test-ok');
+  expect((await run('switch', { forwardedProps: { harnessOptions: { model: 'other/test' } } })).at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringMatching(/switch models/),
+  });
+  expect(freehandSessions()).toHaveLength(1);
+  rmSync(join(dir, freehandSessions()[0], 'state.json'));
+  expect((await run('lost')).at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringMatching(/checkpoint/),
+  });
+  expect(contexts).toHaveLength(3);
+  const history = messages(await replay());
+  expect(history.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['check', 'continue']);
+  expect(pi.open).not.toHaveBeenCalled();
+  await threads.remove(threadId);
+  expect(freehandSessions()).toEqual([]);
+});
+
+it('blocks non-local, untrusted, restricted or unconfigured Freehand runs before accepting input', async () => {
+  await expect(RunPolicyScope.relayed.run(true, createFreehand)).rejects.toThrow(/local host/);
+  threadId = (await createFreehand()).id;
+  await expect(RunPolicyScope.relayed.run(true, () => run('remote'))).rejects.toThrow(/local host/);
+  trust.allowsExternalAgent.mockResolvedValueOnce(false);
+  expect((await run('untrusted')).at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringMatching(/Trust/),
+  });
+  pi.admitRun.mockResolvedValueOnce({} as never);
+  expect((await run('restricted')).at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringMatching(/policy/),
+  });
+  expect((await run('no model')).at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringMatching(/Select a model/),
+  });
+  expect(freehandSessions()).toEqual([]);
+  expect(messages(await replay())).toEqual([]);
+});
+
 it.each([
   [0, 'ok:17'],
   [1, 'deny:8'],

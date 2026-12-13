@@ -13,6 +13,7 @@ export interface ThreadRow {
   sessionPath: string | null;
   harness: ThreadHarness;
   acpSessionId: string | null;
+  freehandModel?: string;
   /** The project's folder: the main checkout for a thread that runs in a worktree, else the folder pi runs in. */
   cwd: string;
   title: string | null;
@@ -57,6 +58,8 @@ interface RawThread {
   session_path: string | null;
   acp_agent_id: string | null;
   acp_session_id: string | null;
+  freehand: number;
+  freehand_model: string | null;
   cwd: string;
   title: string | null;
   preview: string | null;
@@ -89,7 +92,12 @@ interface RawThread {
 const toRow = (r: RawThread): ThreadRow => ({
   id: r.id,
   sessionPath: r.session_path,
-  harness: r.acp_agent_id ? { kind: 'acp', agentId: r.acp_agent_id } : { kind: 'pi' },
+  harness: r.freehand
+    ? { kind: 'freehand' }
+    : r.acp_agent_id
+      ? { kind: 'acp', agentId: r.acp_agent_id }
+      : { kind: 'pi' },
+  ...(r.freehand_model ? { freehandModel: r.freehand_model } : {}),
   acpSessionId: r.acp_session_id,
   cwd: r.project_cwd ?? r.cwd,
   title: r.title,
@@ -206,13 +214,14 @@ export class ThreadsRepository {
     const now = Date.now();
     await this.db
       .prepare(
-        `INSERT INTO threads (id, session_path, acp_agent_id, cwd, title, origin, parent_session_path, created_at, last_opened_at, updated_at, seen_at, worktree_path, branch, project_cwd, base_branch, base_commit, base_source)
-         VALUES (?, ?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO threads (id, session_path, acp_agent_id, freehand, cwd, title, origin, parent_session_path, created_at, last_opened_at, updated_at, seen_at, worktree_path, branch, project_cwd, base_branch, base_commit, base_source)
+         VALUES (?, ?, ?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         thread.id,
         thread.sessionPath,
         thread.harness?.kind === 'acp' ? thread.harness.agentId : null,
+        thread.harness?.kind === 'freehand' ? 1 : 0,
         thread.cwd,
         thread.title ?? null,
         thread.parentSessionPath ?? null,
@@ -228,6 +237,13 @@ export class ThreadsRepository {
         // A thread the app starts has been looked at: its base is HEAD now, or there is none (not a repository).
         thread.baseCommit ? 'start' : 'none',
       );
+  }
+
+  async bindFreehandModel(id: string, model: string): Promise<void> {
+    const { changes } = await this.db
+      .prepare('UPDATE threads SET freehand_model = ? WHERE id = ? AND freehand = 1 AND freehand_model IS NULL')
+      .run(model, id);
+    if (changes !== 1) throw new Error('The Freehand thread was removed or already has a model.');
   }
 
   async bindAcpSession(id: string, agentId: string, sessionId: string): Promise<void> {
@@ -308,7 +324,7 @@ export class ThreadsRepository {
     return await this.database.db
       .transaction(async () => {
         const existing = await this.get(facts.id);
-        if (existing?.harness.kind === 'acp') return 'updated';
+        if (existing && existing.harness.kind !== 'pi') return 'updated';
         if (!existing) {
           // A session the pi command line started in one of our worktree folders belongs to that worktree's project.
           const sibling = await this.worktreeAt(facts.cwd);

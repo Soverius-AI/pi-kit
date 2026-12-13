@@ -1,0 +1,56 @@
+<details pkViewportMenu class="dropdown dropdown-end border-l border-primary-content/20">
+  <summary
+    [class.min-h-11]="!compact()"
+    class="btn btn-sm btn-primary gap-1 rounded-l-none rounded-r-lg border-0 px-2 shadow-none list-none"
+    [pkTip]="
+      (localEngines ? 'threads.threadSidebar.chooseEngine' : 'threads.threadSidebar.newThreadOptions') | transloco
+    "
+    [attr.aria-label]="
+      (localEngines ? 'threads.threadSidebar.chooseEngine' : 'threads.threadSidebar.newThreadOptions') | transloco
+    "
+    [attr.data-testid]="compact() ? 'new-thread-menu' : 'welcome-thread-menu'"
+    [attr.aria-disabled]="!store.workspace()"
+  >
+    @if (localEngines) {
+      <span class="text-xs">{{ 'threads.threadSidebar.engine' | transloco }}</span>
+    }
+    <pk-icon name="chevron-down" size="16" />
+  </summary>
+  <ul
+    class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-72 max-w-[90vw] text-left text-base-content p-1.5 z-40"
+  >
+    @if (localEngines) {
+      <li class="menu-title text-xs">{{ 'threads.threadSidebar.chooseEngine' | transloco }}</li>
+      <li>
+        <button
+          type="button"
+          [attr.data-testid]="compact() ? 'new-pi' : 'welcome-pi'"
+          [disabled]="!store.workspace()"
+          (click)="create('pi')"
+        >
+          <pk-icon name="brackets" size="16" />
+          <span class="flex-1 text-left"
+            ><span class="font-medium">{{ piName }}</span>
+            <span class="badge badge-sm badge-ghost ml-2">{{ 'threads.threadSidebar.defaultEngine' | transloco }}</span>
+            <span class="block text-xs text-muted">{{ 'threads.threadSidebar.piEngine' | transloco }}</span>
+          </span>
+        </button>
+      </li>
+      <li>
+        <button
+          type="button"
+          [attr.data-testid]="compact() ? 'new-freehand' : 'welcome-freehand'"
+          [disabled]="!store.workspace()"
+          (click)="create('freehand')"
+        >
+          <pk-icon name="prompt" size="16" />
+          <span class="flex-1 text-left"
+            ><span class="font-medium">{{ freehandName }}</span>
+            <span class="block text-xs text-muted">{{ 'threads.threadSidebar.freehandEngine' | transloco }}</span>
+          </span>
+        </button>
+      </li>
+    }
+    <ng-content />
+  </ul>
+</details>

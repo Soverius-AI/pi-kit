@@ -122,12 +122,17 @@ export type AcpProviderStatus = z.infer<typeof AcpProviderStatusSchema>;
 export const ThreadHarnessSchema = z
   .discriminatedUnion('kind', [
     z.object({ kind: z.literal('pi') }).strict(),
+    z.object({ kind: z.literal('freehand') }).strict(),
     z.object({ kind: z.literal('acp'), agentId: z.string().min(1) }).strict(),
   ])
   .meta({ id: 'ThreadHarness' });
 export type ThreadHarness = z.infer<typeof ThreadHarnessSchema>;
 export const harnessName = (harness?: ThreadHarness): string =>
-  harness?.kind === 'acp' ? (acpProvider(harness.agentId)?.name ?? harness.agentId) : 'Pi';
+  harness?.kind === 'acp'
+    ? (acpProvider(harness.agentId)?.name ?? harness.agentId)
+    : harness?.kind === 'freehand'
+      ? 'Freehand'
+      : 'pi-kit';
 
 /** Only choices actually advertised by the running agent. Values are opaque ACP ids. */
 export const HarnessOptionSchema = z
@@ -146,6 +151,8 @@ export const ThreadSummarySchema = z
     instanceId: z.uuid().optional(),
     /** Absent on older hosts, which always run Pi. */
     harness: ThreadHarnessSchema.optional(),
+    /** The immutable provider/model selection after a Freehand thread's first send. */
+    freehandModel: z.string().optional(),
     harnessOptions: z.array(HarnessOptionSchema).optional(),
     historyOnly: z.boolean().optional(),
     /** Stable Pi-Kit thread id. */

@@ -1,5 +1,15 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, untracked, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  effect,
+  inject,
+  resource,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { ApiClient, settingsModels, unwrap } from '@pi-kit/api';
 import { CopilotChatToolsMenu } from '@copilotkit/angular';
 import { ChatStore, ComposerExtensions } from '@pi-kit/chat/data';
 import { ContextRing } from './context-ring';
@@ -41,10 +51,56 @@ import { PkIcon } from '@pi-kit/design-system';
       class="hidden"
       (change)="onFiles(fileInput)"
     />
-    @if (chat.acpThread(); as thread) {
-      <div class="pk-composer-settings" data-testid="acp-settings">
-        @if (chat.remoteAcp()) {
+    @if (chat.localAgentThread(); as thread) {
+      <div
+        class="pk-composer-settings"
+        [attr.data-testid]="chat.freehandThread() ? 'freehand-settings' : 'acp-settings'"
+      >
+        @if (chat.remoteAgent()) {
           <span class="text-xs font-medium">{{ chat.agentName() }}</span>
+        } @else if (chat.freehandThread()) {
+          <span class="inline-flex items-center gap-1 text-xs font-medium"
+            ><pk-icon name="prompt" size="14" />{{ chat.agentName() }}</span
+          >
+          @if (thread.freehandModel) {
+            <span class="text-xs truncate max-w-48" [title]="thread.freehandModel">{{ thread.freehandModel }}</span>
+          } @else if (models.error()) {
+            <button type="button" class="btn btn-ghost btn-sm" (click)="models.reload()">
+              {{ 'chat.composerToolbar.freehandRetry' | transloco }}
+            </button>
+          } @else {
+            <select
+              #model
+              class="select select-sm w-auto max-w-52"
+              data-testid="freehand-model"
+              [attr.aria-label]="'chat.composerToolbar.freehandModel' | transloco"
+              [disabled]="chat.running() || models.isLoading() || !models.value()?.length"
+              (change)="chat.selectHarnessOption('model', model.value)"
+            >
+              <option value="" disabled [selected]="!chat.harnessChanges()['model']">
+                {{
+                  (models.isLoading()
+                    ? 'chat.composerToolbar.freehandLoading'
+                    : models.value()?.length
+                      ? 'chat.composerToolbar.freehandModel'
+                      : 'chat.composerToolbar.freehandEmpty'
+                  ) | transloco
+                }}
+              </option>
+              @for (choice of models.value(); track choice.key) {
+                <option [value]="choice.key" [selected]="choice.key === chat.harnessChanges()['model']">
+                  {{ choice.label }}
+                </option>
+              }
+            </select>
+          }
+          @if (
+            chat.runError()?.message?.includes('Interrupted Freehand command') && !chat.harnessChanges()['reviewed']
+          ) {
+            <button class="btn btn-sm" type="button" (click)="chat.selectHarnessOption('reviewed', 'yes')">
+              {{ 'chat.composerToolbar.freehandReview' | transloco }}
+            </button>
+          }
         } @else if (thread.historyOnly) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="chat.restartAcp()">
             {{ 'chat.composerToolbar.newAcpThread' | transloco: { name: chat.agentName() } }}
@@ -138,7 +194,7 @@ import { PkIcon } from '@pi-kit/design-system';
         </button>
       }
       <pk-voice-button />
-      @if (!chat.acpThread()) {
+      @if (!chat.localAgentThread()) {
         <pk-context-ring />
       }
       @if (chat.running() || chat.waitingForAnswer()) {
@@ -176,6 +232,17 @@ import { PkIcon } from '@pi-kit/design-system';
 })
 export class ComposerToolbar {
   protected readonly chat = inject(ChatStore);
+  private readonly api = inject(ApiClient);
+  protected readonly models = resource({
+    params: () => {
+      const thread = this.chat.freehandThread();
+      return thread && !thread.freehandModel && !this.chat.remoteAgent() ? thread.id : undefined;
+    },
+    loader: async ({ abortSignal }) =>
+      (await unwrap(settingsModels({ client: this.api.client, signal: abortSignal })))
+        .filter((m) => m.available && !m.virtual)
+        .map((m) => ({ key: m.provider + '/' + m.id, label: m.name + ' · ' + m.provider })),
+  });
   protected readonly ext = inject(ComposerExtensions);
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 

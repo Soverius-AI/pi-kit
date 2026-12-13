@@ -71,6 +71,7 @@ import {
   WorktreeStore,
 } from '@pi-kit/threads/data';
 import { FocusSelect } from '@pi-kit/threads/ui';
+import { ThreadEngineMenu, canChooseThreadEngine } from './thread-engine-menu';
 import { ThreadInbox } from './thread-inbox';
 import { StartRoomDialog } from './start-room-dialog';
 import { NewRoomDialog } from './new-room-dialog';
@@ -148,6 +149,7 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
     PkTip,
     PkViewportMenu,
     ThreadInbox,
+    ThreadEngineMenu,
     StartRoomDialog,
     NewRoomDialog,
     TranslocoPipe,
@@ -160,6 +162,7 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
 export class ThreadSidebar {
   protected readonly inbox = inject(ThreadInboxStore);
   protected readonly acp = inject(AcpProvidersStore);
+  protected readonly localEngines = canChooseThreadEngine();
   protected readonly harnessName = harnessName;
   protected readonly i18n = inject(Language);
   private readonly isMac = inject(IS_MAC);

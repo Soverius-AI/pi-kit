@@ -45,6 +45,7 @@
       [message]="textOnly(message)"
       [branchIndex]="branch?.index ?? 0"
       [numberOfBranches]="branch?.count ?? 1"
+      [editButtonClass]="chat.localAgentThread() ? 'hidden' : undefined"
       toolbarClass="pk-actions"
       (editMessage)="tree.editMessage(message.id)"
       (switchToBranch)="tree.switchBranch(message.id, $event.branchIndex)"
@@ -318,21 +319,25 @@
     </ng-template>
 
     <ng-template #thumbsUpButton>
-      <span
-        class="pk-rate"
-        [class.on]="chat.feedback()[message.id] === 'up'"
-        [attr.data-rating]="chat.feedback()[message.id] ?? null"
-      >
-        <copilot-chat-assistant-message-thumbs-up-button (clicked)="chat.rate(message.id, 'up')" />
-      </span>
+      @if (!chat.localAgentThread()) {
+        <span
+          class="pk-rate"
+          [class.on]="chat.feedback()[message.id] === 'up'"
+          [attr.data-rating]="chat.feedback()[message.id] ?? null"
+        >
+          <copilot-chat-assistant-message-thumbs-up-button (clicked)="chat.rate(message.id, 'up')" />
+        </span>
+      }
     </ng-template>
     <ng-template #thumbsDownButton>
-      <span class="pk-rate" [class.on]="chat.feedback()[message.id] === 'down'">
-        <copilot-chat-assistant-message-thumbs-down-button (clicked)="chat.rate(message.id, 'down')" />
-      </span>
+      @if (!chat.localAgentThread()) {
+        <span class="pk-rate" [class.on]="chat.feedback()[message.id] === 'down'">
+          <copilot-chat-assistant-message-thumbs-down-button (clicked)="chat.rate(message.id, 'down')" />
+        </span>
+      }
     </ng-template>
     <ng-template #regenerateButton>
-      @if (piece.after) {
+      @if (piece.after && !chat.localAgentThread()) {
         <copilot-chat-assistant-message-regenerate-button (clicked)="chat.regenerate(piece.after)" />
       }
     </ng-template>

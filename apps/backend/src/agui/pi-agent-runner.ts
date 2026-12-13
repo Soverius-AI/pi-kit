@@ -37,7 +37,9 @@ import { PiSessionService } from '../pi/pi-session.service';
 import { RunSnapshotsService } from '../snapshots/run-snapshots.service';
 import { sessionMtime } from '../threads/session-files';
 import { lastAssistantLine } from '../threads/thread-context';
-import { AcpAgent, AcpSessions } from './acp-agent';
+import { LocalAgent } from './local-agent';
+import { FreehandSessions } from './freehand-agent';
+import { AcpSessions } from './acp-agent';
 import { streamingBehavior, withInput } from './pi-agent';
 import { composerChanges, foldComposer } from './composer-log';
 import { COMPACTION, LogCompactor } from './log-compactor';
@@ -55,7 +57,7 @@ const RESTART_MESSAGE = 'The app was closed while this run was in progress.';
 
 interface ActiveRun {
   runId: string;
-  acp?: AcpAgent;
+  local?: LocalAgent;
   /** This run's events so far, to close it properly if its stream ends badly. */
   events: BaseEvent[];
   /** Live feed for `connect()` followers; a storage failure has no durable log position. */
@@ -119,6 +121,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     /** The snapshot of the folder is taken before pi gets the prompt (`beforePrompt`); absent in tests that do not care. */
     @Optional() private readonly snapshots?: RunSnapshotsService,
     @Optional() private readonly acp?: AcpSessions,
+    @Optional() private readonly freehand?: FreehandSessions,
   ) {
     super();
     this.compactor = new LogCompactor(log);
@@ -165,6 +168,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       );
     for (const [, run] of runs) run.shutdown?.();
     this.acp?.close();
+    await this.freehand?.close();
     for (const [, run] of runs) {
       await run.drain;
       // Initialization may have installed a later event queue while we awaited it.
@@ -250,21 +254,23 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   }
 
   private selectAgent(request: AgentRunnerRunRequest): Observable<BaseEvent> {
-    if (!this.acp) return this.runForeground(request);
+    if (!this.acp && !this.freehand) return this.runForeground(request);
     if (request.threadId !== request.input.threadId) throw new Error('Thread owner mismatch.');
-    const acp = this.acp;
-    return defer(() => acp.owns(request.threadId)).pipe(
-      switchMap((external) => {
-        if (!external) return this.runForeground(request);
-        acp.assertRunAllowed(request.input);
+    return defer(() => this.threads.get(request.threadId)).pipe(
+      switchMap((row) => {
+        const kind = row?.harness?.kind ?? 'pi';
+        if (kind === 'pi') return this.runForeground(request);
+        const sessions = kind === 'freehand' ? this.freehand : this.acp;
+        if (!sessions) throw new Error('Thread engine is unavailable.');
+        sessions.assertRunAllowed(request.input);
         if (streamingBehavior(request.input) || isProxiedMcpRun(request.input.forwardedProps))
           throw new Error('This agent does not support Pi steering or MCP relays.');
-        return this.runForeground(request, new AcpAgent(acp, (id) => this.beforePrompt(id)));
+        return this.runForeground(request, new LocalAgent(sessions, (id) => this.beforePrompt(id)));
       }),
     );
   }
 
-  private runForeground(request: AgentRunnerRunRequest, external?: AcpAgent): Observable<BaseEvent> {
+  private runForeground(request: AgentRunnerRunRequest, external?: LocalAgent): Observable<BaseEvent> {
     if (this.destroyed) throw new Error('The backend is shutting down.');
     const { threadId, agent, input } = request;
     const runId = input.runId;
@@ -296,7 +302,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     )
       return runWithMiddleware(agent, input);
     if (this.active.has(threadId)) throw new Error('Thread already running');
-    const active: ActiveRun = { runId, acp: external, events: [], live: new Subject() };
+    const active: ActiveRun = { runId, local: external, events: [], live: new Subject() };
     this.active.set(threadId, active);
     const out = new ReplaySubject<BaseEvent>(Infinity);
     active.close = () => {
@@ -341,7 +347,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       }
       // Dispatch cancellation before clients see the error and can start a replacement run.
       try {
-        void (active.acp ? active.acp.stop() : this.sessions.abort(threadId)).catch((abortError: unknown) =>
+        void (active.local ? active.local.stop() : this.sessions.abort(threadId)).catch((abortError: unknown) =>
           logger.warn(`Stopping run ${runId} failed: ${String(abortError)}`),
         );
       } catch (abortError) {
@@ -442,7 +448,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
             if (isTerminal(event)) enqueue(() => finish(event));
             else if (event.type === EventType.RUN_STARTED)
               enqueue(async () => {
-                // ACP supplies its own input only when the prompt reaches the transport.
+                // A local agent supplies its own input only when the prompt reaches the transport.
                 await emit(external ? event : withInput(event, input));
                 started = true;
                 for (const queued of beforeStart.splice(0)) await emit(queued);
@@ -645,7 +651,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     logger.warn(
       `RUN_STOP ${JSON.stringify({ pid: process.pid, threadId: request.threadId, runId: run.runId, reason: 'stop-request' })}`,
     );
-    if (run.acp) await run.acp.stop();
+    if (run.local) await run.local.stop();
     else await this.sessions.abort(request.threadId);
     await run.drain;
     return true;
@@ -831,11 +837,11 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       await emit(terminal);
       await this.log.endRun(active.runId, 'finished');
       // The prompt is still alive, but its persisted entries are already represented by this run's stream.
-      if (!active.acp) await this.recordTree(threadId);
+      if (!active.local) await this.recordTree(threadId);
       return;
     }
-    // ACP has no Pi file to rebuild from. Fold the complete durable history before allowing compaction.
-    const history = active.acp
+    // Local non-Pi engines have no Pi file to rebuild from. Fold the complete durable history before allowing compaction.
+    const history = active.local
       ? hydrateThread((await this.log.read(threadId)).map(({ event }) => event)).messages
       : undefined;
     const snapshot = history ? messagesSnapshot(history) : this.snapshotFromSession(threadId);

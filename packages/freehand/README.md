@@ -4,6 +4,10 @@ A private TypeScript implementation of the [Freehand paper](https://arxiv.org/ab
 for Node 24. The library runs the model loop. The host chooses the model, credentials, command
 policy and session directory. The runtime has no Python, ACP or WSL dependency.
 
+In pi-kit, choose **Engine → Freehand** next to **New thread** or the sidebar **+**, then
+choose a model. The first send binds that model to the thread. Freehand runs Bash with local
+user permissions outside the sandbox. See [thread integration](../../doc/designs/freehand-engine.md).
+
 ## Use from the host
 
 ```ts
@@ -50,7 +54,9 @@ Use trusted installation paths outside the project.
   before each new round. A retry of the same request never drains the queue again.
 - Reuse the same directory, working folder and model on subsequent calls. Keep the directory
   private, outside the project and unique to this thread. Files contain plaintext. The host owns
-  retention, cross-process exclusion and the user-visible transcript.
+  retention, cross-process exclusion and the user-visible transcript. Use `onReady` to bind a new
+  thread after its initial checkpoint exists and before adding the prompt. Set `requireExisting` on
+  later runs to refuse a missing directory or checkpoint.
 - The model can edit `transcript.json` between calls. It contains an `items` array of normalized
   chat messages. Malformed, linked and oversized edits are discarded. The checkpoint in
   `state.json` stores the history, model identity, meter and any pending batch. Until the provider

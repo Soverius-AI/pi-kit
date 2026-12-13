@@ -631,7 +631,8 @@ export class WorktreeService {
    * goes on in the new folder: only its working directory changes.
    */
   async handoff(row: ThreadRow, request: WorktreeHandoffRequest): Promise<WorktreeHandoffResult> {
-    if (row.harness?.kind === 'acp') throw new ConflictException('External sessions stay in their original folder.');
+    if ((row.harness?.kind ?? 'pi') !== 'pi')
+      throw new ConflictException('External sessions stay in their original folder.');
     await this.requireIdle(row);
     return request.to === 'local' ? await this.handOffToLocal(row, request) : await this.moveIntoWorktree(row, request);
   }
@@ -885,7 +886,7 @@ export class WorktreeService {
   }
 
   private async requireIdle(row: ThreadRow): Promise<void> {
-    if (row.harness?.kind === 'acp' && (await this.status.stateOf(row)).activity !== 'idle')
+    if ((row.harness?.kind ?? 'pi') !== 'pi' && (await this.status.stateOf(row)).activity !== 'idle')
       throw new ConflictException('Stop the external agent before changing its worktree.');
     if (this.sessions.has(row.id) && this.sessions.isStreaming(row.id))
       throw new ConflictException('Stop the run first: its files are about to change.');

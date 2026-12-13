@@ -47,6 +47,7 @@ export class NewThreadPage {
     () => this.store.workspace()?.name ?? this.i18n.t('threads.newThreadPage.thisProject'),
   );
   protected readonly lead = computed(() => {
+    if (this.store.thread()?.harness?.kind === 'freehand') return this.i18n.t('threads.newThreadPage.freehand');
     const repo = this.store.projectGit()?.git ?? this.store.workspace()?.worktree?.git ?? false;
     return repo
       ? this.i18n.t('threads.newThreadPage.theFirstMessageStartsTheThreadPick')

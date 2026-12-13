@@ -15,20 +15,29 @@ import { withChatTranscript } from './with-chat-transcript';
 export function withChatComposerView<_>() {
   return signalStoreFeature(
     type<SignalStoreFeatureType<typeof withChatTranscript>>(),
+    withLinkedState((store) => ({
+      harnessChanges: linkedSignal({
+        source: store.threadId,
+        computation: (): Record<string, string> => ({}),
+      }),
+    })),
     withComputed((store) => {
       const translate = inject(Language).t;
       const extensions = store._extensions;
-      const acpThread = computed(() => {
+      const localAgentThread = computed(() => {
         const thread = store._threads.selected();
-        return store._agent.session && thread?.id === store.threadId() && thread?.harness?.kind === 'acp'
+        return store._agent.session && thread?.id === store.threadId() && (thread?.harness?.kind ?? 'pi') !== 'pi'
           ? thread
           : undefined;
       });
-      const remoteAcp = computed(() => !!acpThread() && (isDeviceConnection() || !isLocalExecution()));
-      const agentName = computed(() => harnessName(acpThread()?.harness));
+      const remoteAgent = computed(() => !!localAgentThread() && (isDeviceConnection() || !isLocalExecution()));
+      const freehandThread = computed(() =>
+        localAgentThread()?.harness?.kind === 'freehand' ? localAgentThread() : undefined,
+      );
+      const agentName = computed(() => harnessName(localAgentThread()?.harness));
       // ---- the menus: the first provider that recognises the text before the caret decides what the menu shows
       const active = computed<{ provider: CompletionProvider; token: CompletionToken; key: string } | undefined>(() => {
-        if (acpThread()) return undefined;
+        if (localAgentThread()) return undefined;
         const text = store.draft();
         const caret = store.caret();
         for (const provider of extensions.completionProviders()) {
@@ -44,8 +53,9 @@ export function withChatComposerView<_>() {
       });
       const hasThread = computed(() => !!store.threadId());
       return {
-        acpThread,
-        remoteAcp,
+        localAgentThread,
+        freehandThread,
+        remoteAgent,
         agentName,
         /** Advisory text for the main thread only. Attachments, drafts and pending work take precedence. */
         followUp: computed(() => {
@@ -70,7 +80,7 @@ export function withChatComposerView<_>() {
             return undefined;
           return selected.state.suggestions.find((s) => s.kind === 'prompt' && !store.hiddenFollowUps().includes(s.id));
         }),
-        shellMode: computed(() => store.draft().startsWith('!')),
+        shellMode: computed(() => !localAgentThread() && store.draft().startsWith('!')),
         menuActive: active,
         menuKey: computed(() => active()?.key),
         menuGroups: computed<PkMenuGroup[]>(() => {
@@ -108,9 +118,9 @@ export function withChatComposerView<_>() {
                 : translate('chat.withChatComposerView.noCommandMatches'),
         ),
         placeholder: computed(() => {
-          if (remoteAcp()) return translate('chat.composerToolbar.remoteAcp', { name: agentName() });
+          if (remoteAgent()) return translate('chat.composerToolbar.remoteAcp', { name: agentName() });
           const override = store.placeholderOverride();
-          return acpThread()
+          return localAgentThread()
             ? translate('chat.composerField.messageToAgent', { name: agentName() })
             : !hasThread()
               ? translate('chat.withChatComposerView.openOrStartAThreadFirst')
@@ -124,17 +134,22 @@ export function withChatComposerView<_>() {
         canSend: computed(
           () =>
             hasThread() &&
-            !remoteAcp() &&
-            (!acpThread() ||
-              (!acpThread()?.historyOnly && !store.running() && !store.images().length && !store.chips().length)) &&
+            !remoteAgent() &&
+            (!freehandThread() || !!freehandThread()?.freehandModel || !!store.harnessChanges()['model']) &&
+            (!localAgentThread() ||
+              (!localAgentThread()?.historyOnly &&
+                !store.running() &&
+                !store.images().length &&
+                !store.chips().length)) &&
             !store.waitingForAnswer() &&
             (store.draft().trim().length > 0 || store.images().length > 0 || store.chips().some((c) => !c.pinned)),
         ),
         /** The first line of the hint row: what pi is doing and what a change of model or effort waits for. */
         hint: computed(() => {
-          if (remoteAcp() && !store.waitingForAnswer())
+          if (remoteAgent() && !store.waitingForAnswer())
             return translate('chat.composerToolbar.remoteAcp', { name: agentName() });
-          if (acpThread())
+          if (freehandThread()) return translate('chat.composerToolbar.freehandHint');
+          if (localAgentThread())
             return translate(
               store.waitingForAnswer() ? 'chat.composerToolbar.agentWaiting' : 'chat.composerToolbar.localAgent',
               { name: agentName() },
@@ -276,10 +291,6 @@ export function withChatComposerView<_>() {
       };
     }),
     withLinkedState((store) => ({
-      harnessChanges: linkedSignal({
-        source: store.threadId,
-        computation: (): Record<string, string> => ({}),
-      }),
       menuSelected: linkedSignal({
         source: store.menuFlat,
         computation: (items, previous): string | undefined =>

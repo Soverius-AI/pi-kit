@@ -178,7 +178,7 @@ export function withChatSession<_>() {
                 if (failed) store.requestFailed(translate('chat.withChatSession.theReplayOfTheThreadBroke'));
                 else store.requestDone();
                 // After a reload the bar shows pi's queue, not what the replayed log last said about it.
-                if (store._agent.session && !store.acpThread()) void store.loadQueue(threadId);
+                if (store._agent.session && !store.localAgentThread()) void store.loadQueue(threadId);
                 store._settleConnect();
                 // The stream broke while the thread is still on screen (the network, a sleeping laptop): open it again after a pause.
                 // A dead backend is handled by the health epoch, which reconnects as soon as it answers again.
@@ -193,7 +193,7 @@ export function withChatSession<_>() {
                 }
               });
             // Replay cancellation also cancels command hydration: restart it for this connection, even when the id is unchanged.
-            if (store._agent.session && !store.acpThread()) {
+            if (store._agent.session && !store.localAgentThread()) {
               void store.loadCommands(threadId);
               void store.refreshStats(threadId);
               void store.loadFeedback(threadId);
@@ -236,7 +236,7 @@ export function withChatSession<_>() {
               const replayed = internal.idleReplay;
               internal.idleReplay = false;
               if (!replayed) {
-                if (id && store._agent.session && !store.acpThread()) void store.refreshStats(id);
+                if (id && store._agent.session && !store.localAgentThread()) void store.refreshStats(id);
                 // The list shows the outcome, message count and preview of the run that just ended.
                 void threads.refresh();
                 bus.markTreeStale();
@@ -267,7 +267,7 @@ export function withChatSession<_>() {
               modelsFor?.switched === true && modelsFor.key === null && modelsFor.id === id && modelsFor.at === at;
             modelsFor = { id, key, at, switched: modelsFor?.id !== id };
             if (loaded) return;
-            if (id && store._agent.session && !store.acpThread()) void store.loadModels(id);
+            if (id && store._agent.session && !store.localAgentThread()) void store.loadModels(id);
             else patchState(store, { modelList: undefined });
           });
         });

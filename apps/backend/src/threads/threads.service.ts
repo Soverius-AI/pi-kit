@@ -66,7 +66,9 @@ export interface RunTarget {
 @Injectable()
 export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(ThreadsService.name);
-  private readonly deletedListeners = new Set<(threadId: string) => void | Promise<void>>();
+  private readonly deletedListeners = new Set<
+    (threadId: string, kind: ThreadHarness['kind']) => void | Promise<void>
+  >();
   private readonly deleting = new Set<string>();
   /** Only in-flight opens: preparation is shared too, but settled session info is never cached here. */
   private readonly openingSessions = new Map<string, Promise<PiThreadInfo>>();
@@ -220,9 +222,10 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     } = {},
   ): Promise<ThreadDetail> {
     const harness = options.harness ?? { kind: 'pi' };
-    if (harness.kind === 'acp') {
+    if (harness.kind !== 'pi') {
       RunPolicyScope.assertLocal(this.config);
-      if (!acpProvider(harness.agentId)) throw new BadRequestException('Unknown local agent.');
+      if (harness.kind === 'acp' && !acpProvider(harness.agentId))
+        throw new BadRequestException('Unknown local agent.');
     }
     this.requireDirectory(cwd);
     const id = options.id ?? randomUUID();
@@ -281,6 +284,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (
       row.messageCount > 0 ||
       row.acpSessionId ||
+      row.freehandModel ||
       (row.sessionPath && existsSync(row.sessionPath)) ||
       row.worktreePath ||
       row.origin !== 'app'
@@ -368,7 +372,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       this.sessions.dispose(id);
       const how = row.sessionPath ? this.sessions.trashSession(row.sessionPath) : 'local history';
       await this.protection.forgetThread(id);
-      await this.forget(id);
+      await this.forget(id, row.harness.kind);
       this.status.listChanged();
       this.logger.log(`Deleted thread ${id} (${how})`);
     } finally {
@@ -377,14 +381,14 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** The one way a thread leaves the database, for a delete and for a session file that vanished: its rows, then the listeners (background agents). */
-  private async forget(id: string): Promise<void> {
+  private async forget(id: string, kind: ThreadHarness['kind'] = 'pi'): Promise<void> {
     await this.threads.delete(id);
     this.status.gone(id);
-    for (const listener of [...this.deletedListeners]) await listener(id);
+    for (const listener of [...this.deletedListeners]) await listener(id, kind);
   }
 
   /** Called after a thread was deleted (its background agents go with it). */
-  onDeleted(listener: (threadId: string) => void | Promise<void>): () => void {
+  onDeleted(listener: (threadId: string, kind: ThreadHarness['kind']) => void | Promise<void>): () => void {
     this.deletedListeners.add(listener);
     return () => this.deletedListeners.delete(listener);
   }
@@ -513,7 +517,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** Changes the mode of an idle thread: its open session closes, and the next run starts in the new mode. */
   async setProtection(id: string, change: SetThreadProtection): Promise<ThreadProtection> {
     const row = await this.require(id);
-    if (row.harness.kind === 'acp') throw new ConflictException('External agents cannot use Pi sandbox settings.');
+    if (row.harness.kind !== 'pi') throw new ConflictException('External agents cannot use Pi sandbox settings.');
     if ((await this.events.lastRun(id))?.status === 'running' || this.sessions.isBusy(id))
       throw new ConflictException('Stop this thread before changing its protection.');
     return await this.protection.set(id, await this.workFolder(row), change, () => this.sessions.dispose(id));
@@ -542,7 +546,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Where pi runs for the row: the worktree folder while it exists; a worktree that was deleted by hand is forgotten and the project's folder takes over. */
   private async workFolder(row: ThreadRow): Promise<string> {
-    if (row.harness.kind === 'acp') return row.sessionCwd;
+    if (row.harness.kind !== 'pi') return row.sessionCwd;
     if (row.worktreePath && !existsSync(row.worktreePath)) {
       await this.threads.clearWorktree(row.id);
       this.sessions.dispose(row.id);
@@ -574,8 +578,13 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   async prepareAcpRun(id: string): Promise<ThreadRow> {
+    return this.prepareLocalRun(id, 'acp');
+  }
+
+  async prepareLocalRun(id: string, kind: 'freehand' | 'acp'): Promise<ThreadRow> {
     const row = await this.require(id);
-    if (row.harness.kind !== 'acp' || this.deleting.has(id)) throw new ConflictException('Unavailable ACP thread.');
+    if (row.harness.kind !== kind || this.deleting.has(id))
+      throw new ConflictException('Unavailable local agent thread.');
     await this.protection.assertHostCapability(id, 'External agents');
     const cwd = row.worktreePath ?? row.cwd;
     if (cwd !== row.sessionCwd) throw new ConflictException('The original agent folder is unavailable.');
@@ -810,6 +819,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     return {
       instanceId: this.meta.instanceId,
       harness: row.harness,
+      ...(row.freehandModel ? { freehandModel: row.freehandModel } : {}),
       ...(row.harness.kind === 'acp' ? this.status.harnessState(row.id) : {}),
       id: row.id,
       cwd: row.cwd,

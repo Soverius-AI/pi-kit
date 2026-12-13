@@ -98,13 +98,24 @@
             [heading]="'shell.app.emptyTitle' | transloco"
             [text]="(recent().length ? 'shell.app.emptyHintRecent' : 'shell.app.emptyHint') | transloco"
           >
-            <button actions type="button" class="btn btn-primary btn-sm" (click)="registry.newThread()">
-              <pk-icon name="plus" />
-              {{ 'shell.app.emptyNew' | transloco }}
-              @if (newThreadCombo()) {
-                <kbd class="pk-keycap pk-hide-sm">{{ newThreadCombo() }}</kbd>
+            @let engines = localEngines && !!threads.workspace();
+            <div actions class="flex items-center justify-center">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm min-h-11 flex-1 text-[15px]"
+                [class.rounded-r-none]="engines"
+                (click)="registry.newThread()"
+              >
+                <pk-icon name="plus" />
+                {{ 'shell.app.emptyNew' | transloco }}
+                @if (newThreadCombo()) {
+                  <kbd class="pk-keycap pk-hide-sm">{{ newThreadCombo() }}</kbd>
+                }
+              </button>
+              @if (engines) {
+                <pk-thread-engine-menu (opened)="open($event, drawer)" />
               }
-            </button>
+            </div>
             <label actions for="t-threads" class="btn btn-ghost btn-sm pk-only-sm">
               <pk-icon name="sidebar" />
               {{ 'shell.app.emptyShow' | transloco }}
@@ -198,15 +209,17 @@
       @if (session.stats()?.autoCompaction) {
         <span class="pk-hide-sm">{{ 'shell.app.autoCompactionOn' | transloco }}</span>
       }
-      <button
-        type="button"
-        class="pk-total"
-        [title]="'shell.app.usageByModelAndByTurn' | transloco"
-        data-testid="status-totals"
-        (click)="registry.showUsage()"
-      >
-        {{ shell.totals() }}
-      </button>
+      @if ((threads.selected()?.harness?.kind ?? 'pi') === 'pi') {
+        <button
+          type="button"
+          class="pk-total"
+          [title]="'shell.app.usageByModelAndByTurn' | transloco"
+          data-testid="status-totals"
+          (click)="registry.showUsage()"
+        >
+          {{ shell.totals() }}
+        </button>
+      }
     }
     @for (entry of shell.statusEntries(); track entry[0]) {
       <span class="truncate" [title]="entry[0]"><pk-ansi-text [text]="entry[1]" /></span>

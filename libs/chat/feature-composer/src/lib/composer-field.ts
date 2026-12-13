@@ -56,11 +56,11 @@ import { UiStore } from '@pi-kit/data-access';
         #field
         rows="2"
         [attr.aria-label]="
-          chat.acpThread()
+          chat.localAgentThread()
             ? ('chat.composerField.messageToAgent' | transloco: { name: chat.agentName() })
             : ('chat.composerField.messageToPi' | transloco)
         "
-        [readOnly]="!!chat.acpThread()?.historyOnly || chat.remoteAcp()"
+        [readOnly]="!!chat.localAgentThread()?.historyOnly || chat.remoteAgent()"
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"

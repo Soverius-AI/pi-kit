@@ -38,6 +38,33 @@ const grant = () => ({
 });
 
 describe('instance identity and additive migration', () => {
+  it('preserves ACP bindings and prevents a Freehand row from claiming another session', async () => {
+    const item = scratch();
+    const before = await AsyncSqlite.open(join(item.dir, DB_FILE));
+    const dir = join(import.meta.dirname, 'migrations');
+    await before.exec(
+      'CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL, sha256 TEXT)',
+    );
+    for (const name of readdirSync(dir)
+      .filter((name) => name.endsWith('.sql') && name < '0025')
+      .sort()) {
+      const sql = readFileSync(join(dir, name), 'utf8');
+      await before.exec(sql);
+      await before.prepare('INSERT INTO schema_migrations VALUES (?, ?, ?)').run(name, 1, schemaHash(sql));
+    }
+    await before.exec(
+      "INSERT INTO threads(id, cwd, acp_agent_id, acp_session_id, created_at, updated_at) VALUES ('old','/project','agent','persist',1,2)",
+    );
+    const row = await before.prepare('SELECT * FROM threads').get();
+    await before.close();
+    const { db } = await open(item);
+    expect(await db.db.prepare('SELECT * FROM threads').get()).toEqual({ ...row, freehand: 0, freehand_model: null });
+    await expect(db.db.exec("UPDATE threads SET freehand = 1 WHERE id='old'")).rejects.toThrow(/CHECK/);
+    await expect(db.db.exec("UPDATE threads SET freehand_model = 'a/b' WHERE id='old'")).rejects.toThrow(/CHECK/);
+    await db.db.exec("INSERT INTO threads(id, cwd, freehand, created_at, updated_at) VALUES ('new','/project',1,1,2)");
+    await expect(db.db.exec("UPDATE threads SET session_path = '/pi' WHERE id='new'")).rejects.toThrow(/CHECK/);
+  });
+
   it('upgrades an actual 0001–0003 database without changing projects, preferences or local keys', async () => {
     const item = scratch();
     const before = await AsyncSqlite.open(join(item.dir, DB_FILE));
@@ -76,6 +103,8 @@ describe('instance identity and additive migration', () => {
       ...thread,
       acp_agent_id: null,
       acp_session_id: null,
+      freehand: 0,
+      freehand_model: null,
     });
     const indexes = await db.db.prepare('PRAGMA index_list(threads)').all();
     expect(indexes).toEqual(

@@ -169,6 +169,33 @@ describe('ChatStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('requires a model for a new Freehand thread and keeps the choice out of other drafts', async () => {
+    const harness = { kind: 'freehand' } as const;
+    threads.open(thread('first', { harness }));
+    const chat = await make();
+    expect(api.models).not.toHaveBeenCalled();
+    expect(api.stats).not.toHaveBeenCalled();
+    const run = vi.fn(async () => undefined);
+    (chat as unknown as { _copilotKit: { core: { runAgent: unknown } } })._copilotKit.core.runAgent = run;
+    chat.setDraft('!read the file');
+    expect(chat.shellMode()).toBe(false);
+    expect(chat.canSend()).toBe(false);
+    chat.selectHarnessOption('model', 'offline/test');
+    expect(chat.canSend()).toBe(true);
+    await chat.submit();
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({ forwardedProps: { harnessOptions: { model: 'offline/test' } } }),
+    );
+    threads.open(thread('second', { harness }));
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+    chat.setDraft('hello');
+    expect(chat.canSend()).toBe(false);
+    threads.open(thread('second', { harness, freehandModel: 'offline/existing' }));
+    TestBed.tick();
+    expect(chat.canSend()).toBe(true);
+  });
+
   it('loads the stats, the commands and the models of the selected thread', async () => {
     const chat = await make();
     expect(chat.threadId()).toBe('t1');

@@ -32,6 +32,10 @@ export interface FreehandOptions extends Settings {
   cwd: string;
   /** A private directory per thread, outside the project. */
   sessionDir: string;
+  /** A bound host thread must never silently start a replacement session. */
+  requireExisting?: boolean;
+  /** Called after the initial checkpoint is durable and before submitting the prompt. */
+  onReady?: () => Promise<void>;
   runtime: Pick<ModelRuntime, 'streamSimple'>;
   model: Parameters<ModelRuntime['streamSimple']>[0];
   /** Supplied by the host after applying its command policy. No implicit local fallback. */
@@ -210,13 +214,19 @@ export async function runFreehand(prompt: string, options: FreehandOptions): Pro
     const opening = await refresh(run);
     if (opening === 'edited') state.items.push(user('[harness] Loaded your edited transcript.'));
     if (state.interrupted) {
+      onEvent?.({ type: 'transcript', status: 'interrupted' });
       transcript.append(
         ...(state.pending ?? []),
         user('[harness] The previous run stopped during a command. Its effects are unknown.'),
       );
       state.interrupted = false;
       delete state.pending;
-      onEvent?.({ type: 'transcript', status: 'interrupted' });
+    }
+    signal.throwIfAborted();
+    if (options.onReady) {
+      // Bind only after a new checkpoint exists. A refused draft must never enter model memory.
+      if (!options.requireExisting) await transcript.save();
+      await options.onReady();
     }
     transcript.append(user(prompt));
     await transcript.save();

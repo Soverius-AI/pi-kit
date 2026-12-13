@@ -3,3 +3,4 @@ export * from './lib/thread-sidebar';
 export * from './lib/trust-dialog';
 export * from './lib/outcome-menu-host';
 export * from './lib/environment-project-picker';
+export * from './lib/thread-engine-menu';

@@ -182,13 +182,19 @@ async function replace(path: string, value: string, limit = maxSize) {
 const active = new Set<string>();
 
 export async function withTranscript<T>(
-  options: { cwd: string; sessionDir: string; model: { provider: string; id: string } },
+  options: { cwd: string; sessionDir: string; model: { provider: string; id: string }; requireExisting?: boolean },
   run: (transcript: Transcript) => Promise<T>,
 ): Promise<T> {
   if (!isAbsolute(options.cwd) || !isAbsolute(options.sessionDir))
     throw new Error('Expected absolute working and session directories.');
   const cwd = await realpath(options.cwd);
-  await mkdir(options.sessionDir, { recursive: true, mode: 0o700 });
+  if (!options.requireExisting) await mkdir(options.sessionDir, { recursive: true, mode: 0o700 });
+  const folder = await lstat(options.sessionDir).catch((error: NodeJS.ErrnoException) => {
+    if (options.requireExisting && error.code === 'ENOENT')
+      throw new Error('Missing Freehand checkpoint. Start a new thread.');
+    throw error;
+  });
+  if (!folder.isDirectory()) throw new Error('Expected a private Freehand session directory.');
   const dir = await realpath(options.sessionDir);
   const local = relative(cwd, dir);
   if (!(local === '..' || local.startsWith('..' + sep) || isAbsolute(local)))
@@ -199,6 +205,7 @@ export async function withTranscript<T>(
   try {
     const path = join(dir, 'transcript.json');
     const saved = await read(join(dir, 'state.json'), checkpointLimit);
+    if (options.requireExisting && !saved) throw new Error('Missing Freehand checkpoint. Start a new thread.');
     const { provider, id: model } = options.model;
     if (saved === undefined && (await read(path)) !== undefined)
       throw new Error('Missing Freehand checkpoint. Refusing to adopt an existing transcript.');

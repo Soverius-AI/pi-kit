@@ -480,6 +480,22 @@ describe('ThreadSidebar', () => {
       expect((el(fixture).querySelector('[data-testid=new-in-worktree]') as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it('offers Freehand as a per-thread choice and keeps + on pi-kit', async () => {
+      store.create.mockResolvedValue(thread('custom') as never);
+      projects.set([project(workspace('/a'), [thread('p1')], 'p1')]);
+      const fixture = render();
+      const button = (name: string) => el(fixture).querySelector<HTMLButtonElement>('[data-testid=' + name + ']')!;
+      expect(button('new-thread-menu').textContent).toContain('Engine');
+      expect(button('new-pi').textContent).toMatch(/pi-kit\s*Default/);
+      button('new-freehand').click();
+      await flush(fixture);
+      expect(store.create).toHaveBeenLastCalledWith(undefined, undefined, undefined, { kind: 'freehand' });
+      expect(opened).toHaveBeenLastCalledWith('custom');
+      button('new-thread').click();
+      await flush(fixture);
+      expect(store.create).toHaveBeenLastCalledWith(undefined);
+    });
+
     it('the + itself opens the page with the project’s default, without choosing a mode', async () => {
       store.create.mockResolvedValue(thread('n2') as never);
       projects.set([project(workspace('/a', { worktree: settings(true) }), [thread('p1')], 'p1')]);

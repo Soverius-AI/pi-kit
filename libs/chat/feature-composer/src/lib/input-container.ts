@@ -134,7 +134,8 @@ export class InputContainer {
   protected readonly toolbar = ComposerToolbar;
   private readonly input = viewChild(CopilotChatInput);
 
-  protected readonly statuses = () => Object.entries(this.chat.statuses());
+  // Freehand's cumulative usage already appears in the status bar.
+  protected readonly statuses = () => (this.chat.freehandThread() ? [] : Object.entries(this.chat.statuses()));
 
   /** The Where row and its hint: loaded when a thread without messages is open; the components decide by themselves whether they have anything to show. */
   private readonly newThreadLoader = inject(NEW_THREAD_COMPOSER, { optional: true });

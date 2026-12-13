@@ -1,7 +1,9 @@
 # Freehand as a TypeScript thread engine
 
-Updated 2026-12-13. The [private library](../../packages/freehand/README.md) is implemented.
-The backend adapter and desktop selection below are planned. Pi stays the default.
+Updated 2026-12-13. **pi-kit is the default.** Choose **Engine → Freehand** beside **New thread**
+on the welcome screen or beside **+** in the sidebar. Choose a model before the first send.
+The choice applies only to that thread. **+**, **New thread** and the keyboard shortcut always
+start a pi-kit thread.
 
 ## Decision
 
@@ -53,48 +55,40 @@ can call the model directly using the exact template. Leave the existing ACP age
    older history. Keep recent tool batches paired and prefer concurrent transcript edits.
    [The library contract](../../packages/freehand/README.md#limits-and-recovery) lists defaults.
 
-## Desktop integration plan
+## How threads work
 
-### 1. Bind the engine to a thread
+The [engine menu](../../libs/threads/feature-sidebar/src/lib/thread-engine-menu.ts) is available
+on the local host. The [composer](../../libs/chat/feature-composer/src/lib/composer-toolbar.ts)
+lists available physical models from the configured providers. Choose a local folder or worktree
+before sending the first message. Start another thread to change the engine, model or working folder.
 
-- Add `{ kind: 'freehand' }` to [`ThreadHarnessSchema`](../../libs/shared/protocol/src/threads.ts)
-  and its display name. Select it in **New thread** on local desktops. Use the existing provider
-  and model picker with tool-capable physical models. Bind the chosen model on the first run.
-  For a different model, offer a new thread.
-- Extend [the current thread constraint](../../apps/backend/src/db/migrations/0024_thread_harness.sql)
-  with a new migration. Give Freehand rows their own discriminator, a null Pi session path and null
-  ACP identifiers. Preserve existing rows, indexes and IDs. Persist the provider and model with
-  the binding. Derive a private per-thread directory under the backend data root from a host-owned ID.
-- Update [thread creation and placement](../../apps/backend/src/threads/threads.service.ts),
-  [repository mapping](../../apps/backend/src/db/threads.repository.ts), deletion and reconciliation.
-  Finish worktree placement before the first prompt. On restart block execution if a bound session
-  or folder is gone. Keep history readable. Never fall back to a new session or another folder.
-  Regenerate the API client and test migration of existing Pi and ACP rows.
+[Migration 0025](../../apps/backend/src/db/migrations/0025_freehand_threads.sql) preserves Pi and
+ACP threads and keeps their identifiers separate from Freehand sessions. The backend derives the
+private directory from the thread ID under its data root. A durable checkpoint must exist before
+the backend binds a model. After binding, a missing checkpoint or folder blocks execution and
+leaves the conversation readable. Deleting the thread removes its private directory.
 
-### 2. Connect the runner and enforce policy
+[PiAgentRunner](../../apps/backend/src/agui/pi-agent-runner.ts) selects the engine from the stored
+thread and shares run locks, workspace snapshots, Stop, reconnect and durable AG-UI history.
+[FreehandSessions](../../apps/backend/src/agui/freehand-agent.ts) uses the local model runtime and
+streams text, command arguments, output and usage. The model can edit its own working memory.
+The user can still inspect commands and messages in the AG-UI history.
 
-- Add a Freehand adapter to [`PiAgentRunner`](../../apps/backend/src/agui/pi-agent-runner.ts) on
-  the existing foreground route. Dispatch by stored harness. Share run locks, workspace snapshots,
-  Stop, reconnect and durable AG-UI replay. Move log-based history handling out of ACP-specific
-  branches where Freehand needs it too.
-- Resolve the SDK through [`loadPi`](../../apps/backend/src/pi/load-pi.ts) and apply
-  [run policy](../../apps/backend/src/pi/run-policy.ts) to model access. Recheck project trust and
-  [thread protection](../docs/thread-protection.md) before each run. Admit only local runs for the
-  pilot. Reject unsupported restrictions and required prompt additions explicitly.
-- **Local Bash is unsandboxed.** Display this before the first send. Supply a policy-aware executor
-  for protected runs only when it can provide Bash and confine writable session access to the
-  transcript. Until that is verified, refuse protected runs. Keep provider credentials out of
-  command environments. Never use a renderer-supplied executable or a project-local shell.
-- Map text deltas and tool events to AG-UI, assigning unique display IDs across turns. Show the
-  meter separately. Close open blocks on error or cancellation and emit one terminal event.
-  A renderer disconnect leaves the run alive. Require explicit review after an interrupted command.
-  Delete only the selected thread's session data after its run has settled.
+**Freehand runs Bash outside the sandbox with the user's permissions.** The composer makes this
+visible before sending. The backend checks folder trust and rejects remote, protected and governed
+runs. Use only a trusted project. Freehand accepts text messages and uses one Bash tool. Pi session
+tree operations, extensions, steering and MCP relays are unavailable. A command left pending after
+a crash requires the user to check the workspace before continuing. Windows requires Git Bash.
 
-### 3. Ship and verify on all three platforms
+## Verification
 
-- Add English and German setup, trust, interruption and recovery messages. Hide Pi-only tools and
-  controls for Freehand threads. Package the [Microsoft notice](../../packages/freehand/NOTICE)
-  alongside the application license and verify it survives bundling.
+- The [runner tests](../../apps/backend/src/agui/acp-agent.spec.ts) exercise real local Bash with
+  a scripted provider, restart, model binding, missing checkpoint recovery, history, deletion
+  and policy checks. The [database tests](../../apps/backend/src/db/instance.repository.spec.ts)
+  exercise upgrades from Pi and ACP databases. The sidebar and chat tests cover the default
+  engine and per-thread model selection.
+- The backend build copies [Microsoft's MIT notice](../../packages/freehand/NOTICE) to
+  `packages/freehand/NOTICE` in the packaged backend.
 - Run `pnpm exec nx test freehand`. The [engine tests](../../packages/freehand/tests/engine.test.mjs)
   cover the prompt hash, actual shell execution, editable history, cancellation, timeout, restart
   and malformed input. [Recovery tests](../../packages/freehand/tests/recovery.test.mjs) exercise
@@ -115,6 +109,6 @@ can call the model directly using the exact template. Leave the existing ACP age
   pi-kit's sandbox with restricted commands. Sol fixed two comparison operators in a temporary
   TypeScript file, taking the fixture from four passing cases to six out of six. The exercise
   used a fixed edit template and kept the session directory in `protectedPaths`. Protected
-  transcript editing and desktop thread routing still need verification.
-- Keep selection opt-in until tests pass. Compare quality, time and usage against Pi on the same
-  tasks and models. For rollback, disable new Freehand runs and preserve existing histories.
+  runs remain unavailable in the app.
+- In the local web app, both Engine menus opened Freehand threads. A scripted provider requested
+  a Bash file read, and the tool and result survived a page reload. The next **+** created a pi-kit thread.
