@@ -1,7 +1,7 @@
 <details pkViewportMenu class="dropdown dropdown-end border-l border-primary-content/20">
   <summary
     [class.min-h-11]="!compact()"
-    class="btn btn-sm btn-primary gap-1 rounded-l-none rounded-r-lg border-0 px-2 shadow-none list-none"
+    class="btn btn-sm btn-primary min-w-8 gap-0.5 rounded-l-none rounded-r-lg border-0 px-1 shadow-none list-none"
     [pkTip]="
       (localEngines ? 'threads.threadSidebar.chooseEngine' : 'threads.threadSidebar.newThreadOptions') | transloco
     "
@@ -12,9 +12,9 @@
     [attr.aria-disabled]="!store.workspace()"
   >
     @if (localEngines) {
-      <span class="text-xs">{{ 'threads.threadSidebar.engine' | transloco }}</span>
+      <span class="text-[11px] font-medium">{{ 'threads.threadSidebar.engine' | transloco }}</span>
     }
-    <pk-icon name="chevron-down" size="16" />
+    <pk-icon name="chevron-down" size="12" />
   </summary>
   <ul
     class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-72 max-w-[90vw] text-left text-base-content p-1.5 z-40"
