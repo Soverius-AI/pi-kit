@@ -2,7 +2,7 @@ import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { CopilotChatInput, injectChatState } from '@copilotkit/angular';
-import { PkAnsiText, PkChangesPill } from '@pi-kit/design-system';
+import { PkAnsiText, PkChangesPill, PkTip } from '@pi-kit/design-system';
 import { ChangesStore } from '@pi-kit/review/api';
 import { GraphStore } from '@pi-kit/session-tree/api';
 import { ChatStore, NEW_THREAD_COMPOSER, type NewThreadComposerSlots, VoiceStore } from '@pi-kit/chat/data';
@@ -37,6 +37,7 @@ import { VoiceHint } from './voice-hint';
     NgComponentOutlet,
     PkAnsiText,
     PkChangesPill,
+    PkTip,
     QueueBar,
     SkillChip,
     VoiceHint,
@@ -95,7 +96,9 @@ import { VoiceHint } from './voice-hint';
             <ng-container *ngComponentOutlet="slots.hint" />
           }
           <pk-voice-hint />
-          <span>{{ chat.hint() }}</span>
+          @if (chat.hint(); as hint) {
+            <span [pkTip]="hint">{{ hint }}</span>
+          }
           @for (status of statuses(); track status[0]) {
             <span class="truncate" [attr.data-status]="status[0]"><pk-ansi-text [text]="status[1]" /></span>
           }
@@ -104,6 +107,7 @@ import { VoiceHint } from './voice-hint';
               [class.warn]="warning.level === 'warning'"
               [class.bad]="warning.level === 'error'"
               role="status"
+              [pkTip]="warning.text"
               data-testid="context-warning"
               >{{ warning.text }}</span
             >

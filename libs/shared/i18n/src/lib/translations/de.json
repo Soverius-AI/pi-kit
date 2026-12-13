@@ -605,7 +605,7 @@
       "close": "schließen"
     },
     "composerToolbar": {
-      "freehandHint": "Freehand führt Bash mit deinen lokalen Rechten außerhalb der Sandbox aus.",
+      "freehandHint": "Bash läuft außerhalb der Sandbox mit deinen lokalen Rechten.",
       "freehandModel": "Modell wählen",
       "freehandLoading": "Modelle werden geladen…",
       "freehandRetry": "Modelle neu laden",

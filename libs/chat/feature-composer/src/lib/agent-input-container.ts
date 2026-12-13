@@ -1,7 +1,7 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ChatState, CopilotChatInput } from '@copilotkit/angular';
-import { PkComposerWell, PkIcon } from '@pi-kit/design-system';
+import { PkComposerWell, PkIcon, PkTip } from '@pi-kit/design-system';
 import { ChatStore } from '@pi-kit/chat/data';
 import { DeliverChip } from '@pi-kit/chat/ui';
 import { ComposerField } from './composer-field';
@@ -51,7 +51,7 @@ export class AgentComposerToolbar {
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector -- CopilotKit's view finds its input container by this tag
   selector: 'copilot-chat-view-input-container',
-  imports: [CopilotChatInput, PkComposerWell, TranslocoPipe],
+  imports: [CopilotChatInput, PkComposerWell, PkTip, TranslocoPipe],
   // CopilotKit's input reads `ChatState` from a parent; the thread's chat page provides it, this container provides its own for the agent's store.
   providers: [PkChatState, { provide: ChatState, useExisting: PkChatState }],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -68,7 +68,8 @@ export class AgentComposerToolbar {
         </pk-composer-well>
         <div class="pk-hint">
           @if (chat.running()) {
-            <span>{{ 'chat.agentComposer.hint' | transloco }}</span>
+            @let hint = 'chat.agentComposer.hint' | transloco;
+            <span [pkTip]="hint">{{ hint }}</span>
           }
           <span class="ml-auto pk-hide-sm">{{ 'chat.inputContainer.sendNewline' | transloco }}</span>
         </div>

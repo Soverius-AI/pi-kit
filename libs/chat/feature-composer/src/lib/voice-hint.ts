@@ -1,6 +1,7 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { VoiceStore } from '@pi-kit/chat/data';
+import { PkTip } from '@pi-kit/design-system';
 
 /**
  * The voice states of the hint row: the first use asks before downloading the model (with the button that does it), then
@@ -8,7 +9,7 @@ import { VoiceStore } from '@pi-kit/chat/data';
  * not here: while a recording is wanted the well's `copilot-chat-input` is in transcribe mode and CopilotKit's recorder takes the editor row.
  */
 @Component({
-  imports: [TranslocoPipe],
+  imports: [TranslocoPipe, PkTip],
   selector: 'pk-voice-hint',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -57,7 +58,7 @@ import { VoiceStore } from '@pi-kit/chat/data';
         <span class="txt" data-testid="voice-hint">{{ voice.hint() }}</span>
       }
       @case ('error') {
-        <span class="txt err" data-testid="voice-hint">{{ voice.hint() }}</span>
+        <span class="txt err" data-testid="voice-hint" [pkTip]="voice.hint()">{{ voice.hint() }}</span>
       }
     }
   `,
