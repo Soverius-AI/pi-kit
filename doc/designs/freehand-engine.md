@@ -95,6 +95,13 @@ can call the model directly using the exact template. Leave the existing ACP age
   Confirm its result before release. On each
   packaged desktop, exercise paths with spaces and Unicode, an isolated worktree, diff review,
   Stop during a delayed write, restart, continuation and deletion. On Windows also check missing
-  Git Bash and a nonstandard installation. Validate live provider behavior separately.
+  Git Bash and a nonstandard installation.
+- The [opt-in backend check](../../packages/freehand/README.md#optional-live-check-in-pi-kit)
+  passed with `openai/gpt-6.2-sol` on macOS, including a real Bash read, streamed text and
+  session recall. A separate local exercise used `loadPi`, the backend model runtime and
+  pi-kit's sandbox with restricted commands. Sol fixed two comparison operators in a temporary
+  TypeScript file, taking the fixture from four passing cases to six out of six. The exercise
+  used a fixed edit template and kept the session directory in `protectedPaths`. Protected
+  transcript editing and desktop thread routing still need verification.
 - Keep selection opt-in until tests pass. Compare quality, time and usage against Pi on the same
   tasks and models. For rollback, disable new Freehand runs and preserve existing histories.

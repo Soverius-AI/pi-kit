@@ -60,3 +60,19 @@ Use trusted installation paths outside the project.
 From the repository root, `pnpm exec nx test freehand` builds the package and runs the tests.
 The provider test uses a loopback HTTP server. The shell tests run fixed commands in temporary
 directories. No provider account is required.
+
+### Optional live check in pi-kit
+
+The [backend smoke test](../../apps/backend/src/pi/freehand.live.spec.ts) uses pi-kit's configured
+OpenAI account and consumes model usage. Set `PI_KIT_FREEHAND_LIVE_MODEL` to an available model ID
+for this command only. For example, from the repository root in Bash, run
+
+```sh
+PI_KIT_FREEHAND_LIVE_MODEL=gpt-6.2-sol pnpm exec vitest run --root apps/backend src/pi/freehand.live.spec.ts
+```
+
+In PowerShell, set `$env:PI_KIT_FREEHAND_LIVE_MODEL = 'gpt-6.2-sol'` before the same `pnpm` command
+and clear it afterwards with `Remove-Item Env:PI_KIT_FREEHAND_LIVE_MODEL`. The test allows one
+fixed Bash command to read a random value from a temporary file. It checks the streamed answer,
+deletes the file, reopens the session and checks recall and cumulative token counts. With the
+variable unset the live test is skipped.
