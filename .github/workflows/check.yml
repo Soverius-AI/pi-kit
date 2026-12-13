@@ -93,5 +93,7 @@ jobs:
       # Keep the linker flags aligned with the Windows release job.
       - run: pnpm install --frozen-lockfile --node-linker=isolated --shamefully-hoist
       - run: node --test scripts/dependency-contract.spec.mjs
+      - name: Test Freehand with Git for Windows
+        run: pnpm exec nx test freehand
       - name: Check silent desktop updates and parse the Windows helper
         run: pnpm exec vitest run --root libs/shared/service-host src/windows-desktop-update.spec.ts src/desktop-update-cli.spec.ts

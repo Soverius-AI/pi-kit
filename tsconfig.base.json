@@ -34,6 +34,7 @@
       "@pi-kit/protocol/workspace": ["./libs/shared/protocol/src/workspace.ts"],
       "@pi-kit/protocol/packages": ["./libs/shared/protocol/src/packages.ts"],
       "@pi-kit/pi-adapter": ["./libs/shared/pi-adapter/src/index.ts"],
+      "@pi-kit/freehand": ["./packages/freehand/lib/index.ts"],
       "@pi-kit/mobile-devices": ["./packages/mobile-devices/lib/host.ts"],
       "@pi-kit/sandbox": ["./packages/pi-sandbox/lib/core.ts"],
       "@pi-kit/sandbox/core": ["./packages/pi-sandbox/lib/core.ts"],
