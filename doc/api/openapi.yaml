@@ -27235,6 +27235,10 @@ components:
               type: string
               enum:
                 - freehand
+            extended:
+              type: boolean
+              enum:
+                - true
           required:
             - kind
           additionalProperties: false

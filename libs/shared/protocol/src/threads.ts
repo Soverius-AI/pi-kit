@@ -122,7 +122,7 @@ export type AcpProviderStatus = z.infer<typeof AcpProviderStatusSchema>;
 export const ThreadHarnessSchema = z
   .discriminatedUnion('kind', [
     z.object({ kind: z.literal('pi') }).strict(),
-    z.object({ kind: z.literal('freehand') }).strict(),
+    z.object({ kind: z.literal('freehand'), extended: z.literal(true).optional() }).strict(),
     z.object({ kind: z.literal('acp'), agentId: z.string().min(1) }).strict(),
   ])
   .meta({ id: 'ThreadHarness' });
@@ -131,7 +131,9 @@ export const harnessName = (harness?: ThreadHarness): string =>
   harness?.kind === 'acp'
     ? (acpProvider(harness.agentId)?.name ?? harness.agentId)
     : harness?.kind === 'freehand'
-      ? 'Freehand'
+      ? harness.extended
+        ? 'Freehand Extended'
+        : 'Freehand'
       : 'pi-kit';
 
 /** Only choices actually advertised by the running agent. Values are opaque ACP ids. */

@@ -101,6 +101,12 @@ export class ThreadStatusService implements OnModuleInit {
     this.agentQuestions = source;
   }
 
+  private freehand?: (id: string) => { id: string; request: PiDialogRequest }[];
+
+  useFreehand(source: NonNullable<ThreadStatusService['freehand']>) {
+    this.freehand = source;
+  }
+
   private acp?: (id: string) => {
     dialogs: { id: string; request: PiDialogRequest }[];
     harnessOptions?: HarnessOption[];
@@ -122,7 +128,12 @@ export class ThreadStatusService implements OnModuleInit {
     const outcomeRow = lookups ? lookups.outcomes.get(row.id) : await this.outcomes.get(row.id);
     return computeThreadState({
       running: lastRun?.status === 'running',
-      dialogs: row.harness?.kind === 'acp' ? (this.acp?.(row.id)?.dialogs ?? []) : this.sessions.pendingDialogs(row.id),
+      dialogs:
+        row.harness?.kind === 'acp'
+          ? (this.acp?.(row.id)?.dialogs ?? [])
+          : row.harness?.kind === 'freehand'
+            ? (this.freehand?.(row.id) ?? [])
+            : this.sessions.pendingDialogs(row.id),
       prose: this.sessions.proseQuestion(row.id) ?? null,
       lastRun,
       contextPct: row.contextPct,

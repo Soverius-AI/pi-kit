@@ -163,7 +163,11 @@ export class ModelCalls {
       try {
         const stream = runtime.streamSimple(
           model,
-          { systemPrompt, messages: [...messages], tools: summary ? [] : [bashTool] },
+          {
+            systemPrompt,
+            messages: [...messages],
+            tools: summary ? [] : [bashTool, ...(this.options.extended?.tools ?? [])],
+          },
           {
             signal: this.signal,
             maxRetries: 0,

@@ -338,3 +338,45 @@ test('native Bash receives the session path and excludes a synthetic provider ke
   }
   assert.match(events.find((e) => e.type === 'tool_end').output, /safe.*exit code 0/s);
 });
+
+test('only an opted-in host can receive new, well-formed extension calls', async (t) => {
+  const call = { type: 'toolCall', id: 'plugin-1', name: 'pi_search', arguments: { query: 'docs' } };
+  const plain = await session(t, [call], [say('done')]);
+  await runFreehand('test', plain.options);
+  assert.deepEqual(
+    plain.requests[0].tools.map((x) => x.name),
+    ['bash'],
+  );
+  assert.ok(plain.requests[1].messages.find((x) => x.role === 'toolResult').isError);
+  const extended = await session(
+    t,
+    [call, { ...call, id: 'invalid', argumentsError: 'broken' }, { ...call, id: 'unknown', name: 'undeclared' }],
+    [say('done')],
+  );
+  const invoked = [];
+  const instructions = 'Additional tools are enabled.';
+  await runFreehand('test', {
+    ...extended.options,
+    extended: {
+      instructions,
+      tools: [{ name: 'pi_search', description: 'Search', parameters: { type: 'object', properties: {} } }],
+      async execute(tool) {
+        invoked.push(tool.id);
+        return { output: 'result', isError: false, images: [{ type: 'image', mimeType: 'image/png', data: 'YQ==' }] };
+      },
+    },
+  });
+  assert.deepEqual(invoked, ['plugin-1']);
+  assert.ok(extended.requests[0].systemPrompt.endsWith(instructions));
+  assert.deepEqual(
+    extended.requests[0].tools.map((x) => x.name),
+    ['bash', 'pi_search'],
+  );
+  const results = extended.requests[1].messages.filter((x) => x.role === 'toolResult');
+  assert.deepEqual(
+    results.map((x) => x.isError),
+    [false, true, true],
+  );
+  assert.equal(results[0].content[1].type, 'image');
+  assert.ok(extended.events.filter((x) => x.type === 'tool_end').every((x) => !('images' in x)));
+});

@@ -10,6 +10,8 @@ import { CONFIG } from '../app/config.token';
 import { ThreadsRepository } from '../db/threads.repository';
 import { importedMessage } from '../pi/session-files';
 import { loadPi } from '../pi/load-pi';
+import { openFreehandTools } from '../pi/freehand-tools';
+import { FreehandRun } from './freehand-run';
 import { createModelRuntime } from '../pi/model-runtime';
 import { PiSessionService } from '../pi/pi-session.service';
 import { RunPolicyScope } from '../pi/run-policy';
@@ -28,6 +30,9 @@ const settings = z.object({
 class FreehandEvents {
   private textId?: string;
   private toolId?: string;
+  get currentTool() {
+    return this.toolId;
+  }
   private streamed = false;
   constructor(private readonly emit: (event: BaseEvent) => void) {}
 
@@ -103,7 +108,7 @@ class FreehandEvents {
 /** Freehand uses the local model catalog and owns its memory. UI history lives in the AG-UI log. */
 @Injectable()
 export class FreehandSessions {
-  private readonly active = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  private readonly active = new Map<string, FreehandRun>();
   constructor(
     private readonly rows: ThreadsRepository,
     private readonly threads: ThreadsService,
@@ -112,10 +117,9 @@ export class FreehandSessions {
     private readonly status: ThreadStatusService,
     @Inject(CONFIG) private readonly config: BackendConfig,
   ) {
+    status.useFreehand((id) => this.active.get(id)?.dialogs ?? []);
     threads.onDeleted(async (id) => {
-      const run = this.active.get(id);
-      run?.controller.abort();
-      await run?.done.catch(() => undefined);
+      await this.stop(id);
       await rm(this.directory(id), { recursive: true, force: true });
     });
   }
@@ -125,8 +129,26 @@ export class FreehandSessions {
   }
 
   assertRunAllowed(input: RunAgentInput) {
-    RunPolicyScope.assertLocal(this.config);
-    if (input.resume?.length) throw new Error('Freehand does not accept permission replies.');
+    // As with ACP a paired client may answer an existing dialog. No new turn or model is admitted.
+    if (RunPolicyScope.relayed.getStore() && input.resume?.length) RunPolicyScope.assertExternalAgentHost(this.config);
+    else RunPolicyScope.assertLocal(this.config);
+    const run = this.active.get(input.threadId);
+    if (input.resume?.length) {
+      if (!run) throw new Error('Freehand does not accept permission replies without a pending approval.');
+      run.answers(input);
+    } else if (run) throw new Error('Freehand is already running.');
+  }
+
+  waiting(id: string) {
+    return !!this.active.get(id)?.dialogs.length;
+  }
+
+  async stop(id: string) {
+    const run = this.active.get(id);
+    if (!run) return;
+    run.controller.abort();
+    await run.done;
+    await this.status.touch(id);
   }
 
   async close() {
@@ -142,12 +164,32 @@ export class FreehandSessions {
     signal: AbortSignal,
   ) {
     const id = input.threadId;
-    if (this.active.has(id)) throw new Error('Freehand is already running.');
-    const controller = new AbortController();
-    const done = this.prompt(input, send, beforePrompt, AbortSignal.any([signal, controller.signal]));
-    this.active.set(id, { controller, done });
+    this.assertRunAllowed(input);
+    if (input.resume?.length) {
+      const active = this.active.get(id);
+      if (!active) throw new Error('No matching Freehand approval.');
+      active.resume(input, send);
+      return;
+    }
+    const run = new FreehandRun(id, input.runId, send);
+    this.active.set(id, run);
+    const combined = AbortSignal.any([signal, run.controller.signal]);
+    run.done = this.prompt(input, run, beforePrompt, combined).catch((error: unknown) => {
+      if (combined.aborted)
+        run.send({
+          type: EventType.RUN_FINISHED,
+          threadId: id,
+          runId: input.runId,
+          result: { aborted: true },
+        } as BaseEvent);
+      else
+        run.send({
+          type: EventType.RUN_ERROR,
+          message: error instanceof Error ? error.message : 'Freehand failed.',
+        } as BaseEvent);
+    });
     try {
-      await done;
+      await run.done;
     } finally {
       this.active.delete(id);
     }
@@ -155,11 +197,11 @@ export class FreehandSessions {
 
   private async prompt(
     input: RunAgentInput,
-    send: (event: BaseEvent) => void,
+    turn: FreehandRun,
     beforePrompt: () => Promise<boolean>,
     signal: AbortSignal,
   ) {
-    this.assertRunAllowed(input);
+    const send = turn.send;
     const { threadId, runId } = input;
     const text = newestUserMessage(input.messages)?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error('Freehand requires a text prompt.');
@@ -181,6 +223,19 @@ export class FreehandSessions {
     if (!(await beforePrompt())) return;
     signal.throwIfAborted();
     const events = new FreehandEvents(send);
+    const host =
+      row.harness.kind === 'freehand' && row.harness.extended
+        ? await openFreehandTools(
+            sdk,
+            cwd,
+            threadId,
+            this.trust,
+            runtime,
+            model,
+            (ui) => turn.attach(ui, () => events.currentTool),
+            signal,
+          )
+        : undefined;
     let answer: string | undefined;
     try {
       const result = await runFreehand(text, {
@@ -188,6 +243,7 @@ export class FreehandSessions {
         model,
         runtime,
         bash,
+        extended: host?.extended,
         signal,
         sessionDir: row.engineRevision
           ? resolve(this.directory(threadId), String(row.engineRevision))
@@ -219,6 +275,7 @@ export class FreehandSessions {
         );
     } finally {
       events.finish(answer);
+      await host?.close();
     }
     send({ type: EventType.RUN_FINISHED, threadId, runId } as BaseEvent);
   }

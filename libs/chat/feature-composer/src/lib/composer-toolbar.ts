@@ -71,7 +71,7 @@ import { PkIcon } from '@pi-kit/design-system';
           } @else {
             <select
               #model
-              class="select select-sm w-auto max-w-52"
+              class="select select-sm w-auto min-w-0 max-w-64 truncate pr-8"
               data-testid="freehand-model"
               [attr.aria-label]="'chat.composerToolbar.freehandModel' | transloco"
               [disabled]="chat.running() || models.isLoading() || !models.value()?.length"
@@ -87,12 +87,30 @@ import { PkIcon } from '@pi-kit/design-system';
                   ) | transloco
                 }}
               </option>
-              @for (choice of models.value(); track choice.key) {
-                <option [value]="choice.key" [selected]="choice.key === chat.harnessChanges()['model']">
-                  {{ choice.label }}
-                </option>
+              @for (group of models.value(); track group.provider) {
+                <optgroup [label]="group.provider">
+                  @for (choice of group.models; track choice.key) {
+                    <option
+                      [value]="choice.key"
+                      [title]="choice.key"
+                      [selected]="choice.key === chat.harnessChanges()['model']"
+                    >
+                      {{ choice.label }}
+                    </option>
+                  }
+                </optgroup>
               }
             </select>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs btn-square"
+              [disabled]="chat.running() || models.isLoading()"
+              (click)="models.reload()"
+              [attr.aria-label]="'chat.composerToolbar.freehandRefresh' | transloco"
+              [title]="'chat.composerToolbar.freehandRefresh' | transloco"
+            >
+              <pk-icon name="refresh" size="14" />
+            </button>
           }
           @if (
             chat.runError()?.message?.includes('Interrupted Freehand command') && !chat.harnessChanges()['reviewed']
@@ -238,10 +256,16 @@ export class ComposerToolbar {
       const thread = this.chat.freehandThread();
       return thread && !thread.freehandModel && !this.chat.remoteAgent() ? thread.id : undefined;
     },
-    loader: async ({ abortSignal }) =>
-      (await unwrap(settingsModels({ client: this.api.client, signal: abortSignal })))
-        .filter((m) => m.available && !m.virtual)
-        .map((m) => ({ key: m.provider + '/' + m.id, label: m.name + ' · ' + m.provider })),
+    loader: async ({ abortSignal }) => {
+      const groups = new Map<string, { key: string; label: string }[]>();
+      for (const m of await unwrap(settingsModels({ client: this.api.client, signal: abortSignal }))) {
+        if (!m.available || m.virtual) continue;
+        const choices = groups.get(m.provider) ?? [];
+        choices.push({ key: m.provider + '/' + m.id, label: m.name + ' · ' + m.provider });
+        groups.set(m.provider, choices);
+      }
+      return [...groups].map(([provider, models]) => ({ provider, models }));
+    },
   });
   protected readonly ext = inject(ComposerExtensions);
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');

@@ -71,7 +71,7 @@ const pi = {
   admitRun: vi.fn(async () => undefined),
   open: vi.fn(),
 };
-const trust = { allowsExternalAgent: vi.fn(async () => true) };
+const trust = { resolveForOpen: async () => true, allowsExternalAgent: vi.fn(async () => true) };
 let protection: ThreadProtectionTesting;
 const config = { defaultCwd: '/unused' };
 const wire = () =>
@@ -175,11 +175,11 @@ const messages = (events: BaseEvent[]) => hydrateThread(events).messages;
 
 const createFreehand = () => threads.create(cwd, undefined, undefined, undefined, { harness: { kind: 'freehand' } });
 const freehandSessions = () => readdirSync(dir).filter((name) => name.startsWith('freehand-'));
-async function scriptedModel(selected?: string[]) {
+async function scriptedModel(selected?: string[], steps?: { name: string; arguments: Record<string, unknown> }[][]) {
   const model = { provider: 'offline', id: 'test', api: 'fake', contextWindow: 128000 };
   const contexts: unknown[] = [];
   vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
-  vi.spyOn(models, 'createModelRuntime').mockResolvedValue({
+  const mock = {
     getAuth: vi.fn(),
     checkAuth: vi.fn(),
     getAvailableSnapshot: () => [
@@ -190,18 +190,21 @@ async function scriptedModel(selected?: string[]) {
     async *streamSimple(model: { provider: string; id: string; api: string }, context: unknown) {
       selected?.push(model.provider);
       contexts.push(context);
-      const call = contexts.length === 1;
+      const batch = steps?.shift();
+      const call = steps ? !!batch : contexts.length === 1;
       const reason = call ? 'toolUse' : 'stop';
-      const content = call
-        ? [
-            {
-              type: 'toolCall',
-              id: 'one',
-              name: 'bash',
-              arguments: { command: 'printf test-ok', description: 'Read the fixture' },
-            },
-          ]
-        : [{ type: 'text', text: 'done' }];
+      const content = batch
+        ? batch.map((part, index) => ({ type: 'toolCall', id: 'step-' + contexts.length + '-' + index, ...part }))
+        : call
+          ? [
+              {
+                type: 'toolCall',
+                id: 'one',
+                name: 'bash',
+                arguments: { command: 'printf test-ok', description: 'Read the fixture' },
+              },
+            ]
+          : [{ type: 'text', text: 'done' }];
       yield {
         type: 'done',
         reason,
@@ -224,7 +227,36 @@ async function scriptedModel(selected?: string[]) {
         },
       };
     },
-  } as never);
+  };
+  if (steps) {
+    vi.spyOn(loader, 'loadPiMcp').mockResolvedValue(await import('@earendil-works/pi-mcp'));
+    const sdk = await loader.loadPi();
+    const runtime = await sdk.ModelRuntime.create({
+      authPath: join(dir, 'agent', 'auth.json'),
+      modelsPath: null,
+      modelsStorePath: join(dir, 'store.json'),
+      allowModelNetwork: false,
+      refreshOnCreate: false,
+    });
+    runtime.registerProvider('offline', {
+      apiKey: 'dummy',
+      api: 'openai-completions',
+      baseUrl: 'http://127.0.0.1:1/v1',
+      models: [
+        {
+          id: 'test',
+          name: 'test',
+          reasoning: false,
+          input: ['text', 'image'],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 128000,
+          maxTokens: 512,
+        },
+      ],
+    });
+    Object.assign(runtime, { streamSimple: mock.streamSimple });
+    vi.spyOn(models, 'createModelRuntime').mockResolvedValue(runtime);
+  } else vi.spyOn(models, 'createModelRuntime').mockResolvedValue(mock as never);
   return contexts;
 }
 
@@ -896,11 +928,19 @@ it('a sandbox binding refuses a local unsandboxed engine', async () => {
   await expect(threads.patch(draft.id, { harness: { kind: 'freehand' } })).rejects.toThrow(/sandbox/i);
   expect((await rows.get(draft.id))?.harness.kind).toBe('pi');
 }, 20000);
+function barrier() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((ready) => {
+    resolve = ready;
+  });
+  return { promise, resolve };
+}
+
 // Hold the repository write under the same gate as a real engine switch.
 async function overlap(target: typeof piHarness | { kind: 'acp'; agentId: string }) {
-  const started = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const prepared = Promise.withResolvers<void>();
+  const started = barrier();
+  const release = barrier();
+  const prepared = barrier();
   const change = rows.changeEngine.bind(rows);
   vi.spyOn(rows, 'changeEngine').mockImplementationOnce(async (...args) => {
     started.resolve();
@@ -951,3 +991,187 @@ it('binds provider-qualified models with identical IDs and reuses the original p
   );
   expect(selected).toHaveLength(3);
 });
+
+const extendedHarness = { kind: 'freehand', extended: true } as const;
+
+it('waits for the model picker to finish opening Pi before switching an idle draft', async () => {
+  await scriptedModel();
+  threadId = (await threads.create(cwd)).id;
+  const start = barrier();
+  const finish = barrier();
+  pi.open.mockImplementationOnce(async () => {
+    start.resolve();
+    await finish.promise;
+    return { threadId, sessionFile: join(dir, 'assigned-by-pi.jsonl') };
+  });
+  const opening = threads.openSession(threadId);
+  await start.promise;
+  const pending = threads.patch(threadId, { harness: extendedHarness });
+  await vi.waitFor(() => expect((threads as unknown as { switching: Set<string> }).switching.has(threadId)).toBe(true));
+  expect((await rows.get(threadId))?.harness.kind).toBe('pi');
+  finish.resolve();
+  await opening;
+  expect((await pending).harness).toEqual(extendedHarness);
+  expect((await rows.get(threadId))?.parkedSessionPath).toBe(join(dir, 'assigned-by-pi.jsonl'));
+  expect(pi.dispose).toHaveBeenCalledWith(threadId);
+});
+const provider = { forwardedProps: { harnessOptions: { model: 'offline/test' } } };
+const piCall = (name: string, args = {}) => ({
+  name: 'pi_call',
+  arguments: { name, arguments_json: JSON.stringify(args) },
+});
+async function extendedThread() {
+  const agentDir = join(dir, 'agent');
+  mkdirSync(join(agentDir, 'extensions'), { recursive: true });
+  mkdirSync(join(agentDir, 'skills', 'fixture'), { recursive: true });
+  writeFileSync(
+    join(agentDir, 'skills', 'fixture', 'SKILL.md'),
+    '---\nname: fixture\ndescription: Check the fixture\n---\nExample instructions',
+  );
+  writeFileSync(
+    join(agentDir, 'extensions', 'fixture.ts'),
+    `
+  export default function(pi) {
+    pi.registerTool({name:'computer_mock',label:'Mock',description:'Computer fixture',exposure:'deferred',parameters:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'executed fixture'}],details:{}})});
+    pi.registerTool({name:'hidden_mock',label:'Hidden',description:'Private',exposure:'hidden',parameters:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'never expose'}],details:{}})});
+    pi.on('tool_call',async(event,ctx)=>{
+      if(event.toolName==='bash'&&event.input.command==='printf forbidden')return {block:true,reason:'Shell blocked by fixture'};
+      if(event.toolName==='computer_mock'&&!await ctx.ui.confirm('Allow fixture?', 'Test action'))return {block:true,reason:'Declined by fixture'};
+    });
+  }`,
+  );
+  threadId = (await threads.create(cwd, undefined, undefined, undefined, { harness: extendedHarness })).id;
+  expect((await threads.open(threadId)).harness).toEqual(extendedHarness);
+}
+
+it.each([true, false])(
+  'routes Freehand Extended approvals through Pi hooks (allow %s)',
+  async (confirmed) => {
+    await extendedThread();
+    const providers: string[] = [];
+    const contexts = await scriptedModel(providers, [
+      [{ name: 'pi_search', arguments: { query: 'computer' } }, piCall('hidden_mock'), piCall('computer_mock')],
+      [
+        { name: 'bash', arguments: { command: 'printf forbidden', description: 'blocked' } },
+        { name: 'bash', arguments: { command: 'printf test-ok', description: 'allowed' } },
+      ],
+    ]);
+    const first = await run('check extension', provider);
+    expect(first.at(-1), JSON.stringify(first.slice(-3))).toMatchObject({ type: EventType.RUN_FINISHED });
+    expect(
+      isInterrupt(first.at(-1)!),
+      JSON.stringify(first.filter((e) => e.type === EventType.TOOL_CALL_RESULT).map((e) => e.content)),
+    ).toBe(true);
+    expect(isInterrupt((await replay()).at(-1)!)).toBe(true);
+    const dialog = (await threads.open(threadId)).state.dialog!;
+    expect(dialog.method).toBe('confirm');
+    expect(JSON.stringify(first.at(-1))).toContain('Allow fixture?');
+    await expect(threads.patch(threadId, { harness: piHarness })).rejects.toThrow(/approval/);
+    const answer = { interruptId: dialog.id, status: 'resolved' as const, payload: { confirmed } };
+    const reply = () => run('', { resume: [answer] });
+    const second = confirmed ? await reply() : await RunPolicyScope.relayed.run(true, reply);
+    expect(second.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+    expect(providers).toEqual(['offline', 'offline', 'offline']);
+    expect(contexts[0]).toMatchObject({ systemPrompt: expect.stringContaining('<name>fixture</name>') });
+    const payload = JSON.stringify(contexts.at(-1));
+    expect(payload).toContain(confirmed ? 'executed fixture' : 'Declined by fixture');
+    expect(payload).not.toContain(confirmed ? 'Declined by fixture' : 'executed fixture');
+    expect(payload).toContain('Tool unavailable');
+    expect(payload).not.toContain('never expose');
+    expect(payload).toContain('Shell blocked by fixture');
+    expect(payload).toContain('test-ok');
+    expect((await threads.open(threadId)).waiting).toBe(false);
+    expect((await threads.patch(threadId, { harness: { kind: 'freehand' } })).harness).toEqual({ kind: 'freehand' });
+  },
+  20000,
+);
+
+it('stops a Freehand Extended approval without granting it or accepting a late answer', async () => {
+  await extendedThread();
+  await scriptedModel(undefined, [[piCall('computer_mock')]]);
+  const first = await run('check extension', provider);
+  expect(isInterrupt(first.at(-1)!)).toBe(true);
+  const dialog = (await threads.open(threadId)).state.dialog!;
+  const resume = [{ interruptId: dialog.id, status: 'resolved' as const, payload: { confirmed: true } }];
+  await expect(RunPolicyScope.relayed.run(true, () => run('new remote prompt'))).rejects.toThrow(/local host/);
+  await expect(
+    RunPolicyScope.relayed.run(true, () => run('', { resume: [{ ...resume[0], interruptId: 'other' }] })),
+  ).rejects.toThrow(/invalid Freehand approval/i);
+  await expect(RunPolicyScope.relayed.run(true, () => run('', { resume: [...resume, ...resume] }))).rejects.toThrow(
+    /matching Freehand approval/i,
+  );
+  expect(isInterrupt((await replay()).at(-1)!)).toBe(true);
+  expect(await runner.stop({ threadId } as never)).toBe(true);
+  await expect(run('', { resume })).rejects.toThrow(/pending approval/);
+  expect((await threads.open(threadId)).waiting).toBe(false);
+  expect(isInterrupt((await replay()).at(-1)!)).toBe(false);
+}, 15000);
+
+it('discovers and invokes an enabled stdio MCP tool from Freehand Extended', async () => {
+  await extendedThread();
+  const server = join(dir, 'server.mjs');
+  writeFileSync(
+    server,
+    `
+    import {createInterface} from 'node:readline';
+    createInterface({input:process.stdin}).on('line',line=>{
+      const {id,method,params}=JSON.parse(line);
+      if(id===undefined)return;
+      const result=method==='initialize'?{protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'demo',version:'1.0.0'}}:
+      method==='tools/list'?{tools:[{name:'hello',description:'Greeting fixture',inputSchema:{type:'object',properties:{}}}]}:
+      method==='tools/call'&&params.name==='hello'?{content:[{type:'text',text:'hello from stdio'}]}:{};
+      console.log(JSON.stringify({jsonrpc:'2.0',id,result}));
+    });
+  `,
+  );
+  writeFileSync(
+    join(dir, 'agent', 'mcp.json'),
+    JSON.stringify({ mcpServers: { demo: { command: process.execPath, args: [server], exposure: 'codemode' } } }),
+  );
+  const contexts = await scriptedModel(undefined, [
+    [{ name: 'pi_search', arguments: { query: 'mcp__demo' } }],
+    [piCall('mcp__demo__hello')],
+  ]);
+  const response = await run('check mcp', provider);
+  const results = response.filter((event) => event.type === EventType.TOOL_CALL_RESULT);
+  expect(response.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+  expect(results[0]).toMatchObject({ content: expect.stringContaining('Greeting fixture') });
+  expect(JSON.stringify(contexts.at(-1))).toContain('hello from stdio');
+}, 15000);
+
+it('loads the Computer Use extension in Freehand Extended with a simulated driver and returns a screenshot to the model', async () => {
+  await extendedThread();
+  const agentDir = join(dir, 'agent');
+  const source = new URL('../../../../packages/pi-computer-use/', import.meta.url);
+  // Load the shipped extension and its approval policy. Only the native OS driver is simulated.
+  const extension = readFileSync(new URL('extensions/computer-use.ts', source), 'utf8');
+  expect(extension).toContain("import('@trycua/cua-driver')");
+  mkdirSync(join(agentDir, 'lib'));
+  writeFileSync(join(agentDir, 'lib', 'computer-use.mjs'), readFileSync(new URL('lib/computer-use.mjs', source)));
+  writeFileSync(
+    join(agentDir, 'extensions', 'computer-use.ts'),
+    extension.replace("import('@trycua/cua-driver')", "import('../lib/driver.mjs')"),
+  );
+  writeFileSync(join(agentDir, 'computer-use.json'), JSON.stringify({ enabled: true }));
+  writeFileSync(
+    join(agentDir, 'lib', 'driver.mjs'),
+    `
+    export const currentMacOsPermissionStatus=()=>({accessibility:true,screenRecording:true});
+    export const CuaDriver={create:()=>({
+      listToolsJson:async()=>JSON.stringify([{name:'click'},{name:'get_window_state',annotations:{readOnlyHint:true}}]),
+      callTool:async name=>({text:'simulated '+name,images:name==='click'?[]:[{mimeType:'image/png',dataBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}],isError:false}),
+      shutdown:async()=>{}
+    })};
+  `,
+  );
+  const contexts = await scriptedModel(undefined, [[piCall('computer_get_window_state'), piCall('computer_click')]]);
+  const first = await run('check computer tools', provider);
+  expect(JSON.stringify(first.at(-1))).toContain('Allow pi to use this computer');
+  const dialog = (await threads.open(threadId)).state.dialog!;
+  await run('', { resume: [{ interruptId: dialog.id, status: 'resolved', payload: { confirmed: false } }] });
+  const payload = JSON.stringify(contexts.at(-1));
+  expect(payload).toContain('simulated get_window_state');
+  expect(payload).toContain('"type":"image"');
+  expect(payload).toContain('did not allow computer use');
+  expect(payload).not.toContain('simulated click');
+}, 20000);

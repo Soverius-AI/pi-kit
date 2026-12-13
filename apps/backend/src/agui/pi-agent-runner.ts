@@ -650,13 +650,17 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
    */
   async stop(request: AgentRunnerStopRequest): Promise<boolean> {
     if (await this.isBackground(request)) return (this.background as NonNullable<typeof this.background>).stop(request);
-    const external = await this.acp?.owns(request.threadId);
+    const external = this.freehand?.waiting(request.threadId)
+      ? this.freehand
+      : (await this.acp?.owns(request.threadId))
+        ? this.acp
+        : undefined;
     const run = this.active.get(request.threadId);
     if (!run && external) {
-      if (!this.acp?.waiting(request.threadId)) return false;
+      if (!external.waiting(request.threadId)) return false;
       // Reconnect must not expire the interrupt as orphaned while session/cancel is draining.
       await this.withThreadGate(request.threadId, async () => {
-        await this.acp?.stop(request.threadId);
+        await external.stop(request.threadId);
         await this.expireOrphanedInterrupt(request.threadId, true);
       });
       return true;
@@ -1039,6 +1043,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     return (
       this.active.has(threadId) ||
       this.acp?.waiting(threadId) ||
+      this.freehand?.waiting(threadId) ||
       this.sessions.pendingDialogs(threadId).length > 0 ||
       (this.sessions.has(threadId) && this.sessions.isStreaming(threadId))
     );

@@ -30,7 +30,7 @@ describe('AcpProvidersStore', () => {
     await load();
     const engines = TestBed.inject(ThreadEngines);
     expect(engines.defaultEngine().key).toBe('pi');
-    expect(engines.choices().map((o) => o.key)).toEqual(['pi', 'freehand', 'acp:codex']);
+    expect(engines.choices().map((o) => o.key)).toEqual(['pi', 'freehand', 'freehand-extended', 'acp:codex']);
     engines.setDefault('acp:codex');
     const adapters = await load();
     const restored = TestBed.inject(ThreadEngines);
@@ -39,6 +39,8 @@ describe('AcpProvidersStore', () => {
     expect(restored.defaultEngine().key).toBe('pi');
     adapters.show('codex', true);
     expect(restored.defaultEngine().key).toBe('acp:codex');
+    restored.setDefault('freehand-extended');
+    expect(await restored.forCreation()).toEqual({ kind: 'freehand', extended: true });
     restored.setDefault('freehand');
     await load();
     expect(TestBed.inject(ThreadEngines).defaultEngine().key).toBe('freehand');

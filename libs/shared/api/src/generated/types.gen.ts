@@ -3454,6 +3454,7 @@ export type ThreadHarness = {
     kind: 'pi';
 } | {
     kind: 'freehand';
+    extended?: true;
 } | {
     kind: 'acp';
     agentId: string;

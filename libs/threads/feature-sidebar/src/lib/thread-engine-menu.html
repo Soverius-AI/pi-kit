@@ -11,7 +11,10 @@
     [attr.aria-disabled]="disabled()"
   >
     @if (thread()) {
-      <pk-icon [name]="current() === 'pi' ? 'brackets' : current() === 'freehand' ? 'prompt' : 'agents'" size="16" />
+      <pk-icon
+        [name]="current() === 'pi' ? 'brackets' : current()?.startsWith('freehand') ? 'prompt' : 'agents'"
+        size="16"
+      />
       <span class="pk-hide-sm px-1 text-xs font-medium">{{ name() }}</span>
     } @else if (engines.local) {
       <pk-icon name="agents" size="16" />
@@ -33,7 +36,7 @@
         <li>
           <button
             type="button"
-            [attr.data-testid]="prefix() + (harness.kind === 'acp' ? harness.agentId : harness.kind)"
+            [attr.data-testid]="prefix() + (harness.kind === 'acp' ? harness.agentId : option.key)"
             [disabled]="disabled() || current() === option.key"
             [attr.aria-current]="current() === option.key ? 'true' : null"
             (click)="choose(harness)"
@@ -53,7 +56,9 @@
                 (harness.kind === 'pi'
                   ? 'threads.threadSidebar.piEngine'
                   : harness.kind === 'freehand'
-                    ? 'threads.threadSidebar.freehandEngine'
+                    ? harness.extended
+                      ? 'threads.threadSidebar.freehandExtended'
+                      : 'threads.threadSidebar.freehandEngine'
                     : 'threads.threadSidebar.localAgent'
                 ) | transloco
               }}</span>

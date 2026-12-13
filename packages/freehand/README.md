@@ -4,8 +4,9 @@ A private TypeScript implementation of the [Freehand paper](https://arxiv.org/ab
 for Node 24. The library runs the model loop. The host chooses the model, credentials, command
 policy and session directory. The runtime has no Python, ACP or WSL dependency.
 
-In pi-kit, choose **Engine → Freehand** next to **New thread** or the sidebar **+**, then
-choose a model. The first send binds that model to the thread. Freehand runs Bash with local
+In pi-kit, choose **Freehand** or **Freehand Extended** from the icon next to **New thread**
+or the sidebar **+**, then choose a provider model. The first send binds that model to the session.
+Extended adds skill discovery and enabled Pi extension and MCP tools. Freehand runs Bash with local
 user permissions outside the sandbox. See [thread integration](../../doc/designs/freehand-engine.md).
 
 ## Use from the host
@@ -26,6 +27,11 @@ const result = await runFreehand(message, {
   },
 });
 ```
+
+The optional `extended` host supplies additional instructions, tool schemas and a dispatcher.
+The dispatcher gates every declared tool, including Bash. Pi-kit routes operations through
+Pi's permission hooks and passes the checked arguments to the supplied Bash callback.
+Standard mode leaves `extended` unset and preserves the exact upstream prompt.
 
 The example uses **unsandboxed local execution**. Commands run with the user's filesystem and
 network access. Call the engine only after checking trust and permissions. To enforce a sandbox

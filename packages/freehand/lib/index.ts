@@ -12,12 +12,24 @@ import {
   type Settings,
 } from './model.js';
 import { freehandPrompt } from './prompt.js';
-import { user, withTranscript, type Item, type Meter } from './transcript.js';
+import { image, user, withTranscript, type Item, type Meter } from './transcript.js';
 
-export { localBash } from './bash.js';
+export { localBash, bashTool } from './bash.js';
 export { ContextLimitError, CostLimitError, ModelFailure } from './model.js';
 export { freehandPrompt } from './prompt.js';
 export type { Item, Meter } from './transcript.js';
+
+export interface ExtendedTools {
+  instructions: string;
+  tools: { name: string; description: string; parameters: Record<string, unknown> }[];
+  /** The extension host also gates Bash, so its permission hooks apply to every tool. */
+  execute(
+    call: { id: string; name: string; arguments: Record<string, unknown> },
+    signal: AbortSignal,
+    bash: (args: unknown) => Promise<BashResult>,
+    issuingMessage: Reply,
+  ): Promise<BashResult & { images?: { type: 'image'; mimeType: string; data: string }[] }>;
+}
 
 export type FreehandEvent =
   | { type: 'text'; delta: string }
@@ -42,6 +54,8 @@ export interface FreehandOptions extends Settings {
   model: Parameters<ModelRuntime['streamSimple']>[0];
   /** Supplied by the host after applying its command policy. No implicit local fallback. */
   bash: BashOperations;
+  /** Opt-in only. Without a host Freehand uses the pinned prompt and a single Bash tool. */
+  extended?: ExtendedTools;
   /** Drain user messages queued while the previous model/tool round was in flight. */
   takePending?: () => readonly string[];
   signal?: AbortSignal;
@@ -126,7 +140,7 @@ async function processReply(run: ModelCalls, reply: Reply) {
     signal,
     config,
     transcript,
-    options: { onEvent, bash, model },
+    options: { onEvent, bash, model, extended },
   } = run;
   const { state } = transcript;
   const { meter, cwd } = state;
@@ -158,17 +172,31 @@ async function processReply(run: ModelCalls, reply: Reply) {
       signal.throwIfAborted();
       meter.toolCalls++;
       onEvent?.({ type: 'tool_start', id: call.id, name: call.name, args: structuredClone(call.arguments) });
-      let result: BashResult;
+      let result: Awaited<ReturnType<ExtendedTools['execute']>>;
       try {
-        result = await execute(
-          call,
-          bash,
-          cwd,
-          signal,
-          dirname(transcript.path),
-          config.bashTimeoutSeconds,
-          config.toolOutputMaxChars,
-        );
+        const runBash = (args: unknown) =>
+          execute(
+            { ...call, arguments: args },
+            bash,
+            cwd,
+            signal,
+            dirname(transcript.path),
+            config.bashTimeoutSeconds,
+            config.toolOutputMaxChars,
+          );
+        if (!extended) result = await runBash(call.arguments);
+        else if (
+          call.namespace ||
+          call.argumentsError !== undefined ||
+          (call.name !== 'bash' && !extended.tools.some((tool) => tool.name === call.name))
+        ) {
+          result = { isError: true, output: 'Invalid or unavailable tool call.' };
+        } else {
+          result = await extended.execute(structuredClone(call), signal, runBash, structuredClone(reply));
+          signal.throwIfAborted();
+          if (result.output.length > config.toolOutputMaxChars)
+            result = { ...result, output: result.output.slice(0, config.toolOutputMaxChars) + '\n[truncated]' };
+        }
       } catch (error) {
         onEvent?.({ type: 'tool_end', id: call.id, isError: true, output: 'Interrupted.' });
         throw error;
@@ -178,12 +206,18 @@ async function processReply(run: ModelCalls, reply: Reply) {
         toolCallId: call.id,
         toolName: call.name,
         isError: result.isError,
-        content: [{ type: 'text', text: result.output }],
+        content: [{ type: 'text', text: result.output }, ...(result.images ?? []).map((part) => image.parse(part))],
         timestamp: Date.now(),
       };
       state.pending = [reply, ...results];
       await transcript.checkpoint();
-      onEvent?.({ type: 'tool_end', id: call.id, ...result });
+      onEvent?.({
+        type: 'tool_end',
+        id: call.id,
+        output: result.output,
+        isError: result.isError,
+        ...(result.outputPath ? { outputPath: result.outputPath } : {}),
+      });
     }
   } finally {
     const status = await refresh(run);
@@ -209,9 +243,10 @@ export async function runFreehand(prompt: string, options: FreehandOptions): Pro
     const run = new ModelCalls(options, transcript, signal);
     const { state } = transcript;
     const { meter } = state;
-    const systemPrompt = freehandPrompt(
+    const basePrompt = freehandPrompt(
       process.platform === 'win32' ? transcript.path.replaceAll('\\', '/') : transcript.path,
     );
+    const systemPrompt = options.extended ? basePrompt + '\n' + options.extended.instructions : basePrompt;
     run.checkBudget();
     const opening = await refresh(run);
     if (opening === 'edited') state.items.push(user('[harness] Loaded your edited transcript.'));

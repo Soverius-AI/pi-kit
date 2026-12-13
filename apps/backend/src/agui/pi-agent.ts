@@ -544,7 +544,7 @@ const finishedEvent = (threadId: string, runId: string, aborted = false): BaseEv
   }) as BaseEvent;
 
 /** A resume payload as the renderer sends it: `{ confirmed }` for confirm, `{ value }` for the others. */
-function toAnswer(payload: unknown, request?: PiDialogRequest): DialogAnswer {
+export function toAnswer(payload: unknown, request?: PiDialogRequest): DialogAnswer {
   const p = (payload ?? {}) as { confirmed?: unknown; value?: unknown };
   const confirmed = typeof payload === 'boolean' ? payload : p.confirmed;
   const value = typeof payload === 'string' ? payload : p.value;

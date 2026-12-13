@@ -606,7 +606,8 @@
     },
     "composerToolbar": {
       "freehandHint": "Bash läuft außerhalb der Sandbox mit deinen lokalen Rechten.",
-      "freehandModel": "Modell wählen",
+      "freehandRefresh": "Anbietermodelle aktualisieren",
+      "freehandModel": "Anbietermodell auswählen",
       "freehandLoading": "Modelle werden geladen…",
       "freehandRetry": "Modelle neu laden",
       "freehandEmpty": "Anbieter in den Einstellungen verbinden",
@@ -1495,6 +1496,7 @@
       "chooseEngine": "Engine wählen",
       "defaultEngine": "Standard",
       "piEngine": "Integrierte Tools, Skills und Erweiterungen",
+      "freehandExtended": "Skills, MCP und aktive Pi-Erweiterungen",
       "freehandEngine": "Bash und vom Modell verwalteter Kontext",
       "piLocation": "{{name}} starten in…",
       "newThreadOptions": "Optionen für neuen Chat",

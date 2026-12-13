@@ -6,12 +6,17 @@ import { readStorage, writeStorage } from './store';
 
 const DEFAULT_ENGINE = 'pi-kit.default-engine.v1';
 export const engineKey = (harness?: ThreadHarness) =>
-  harness?.kind === 'acp' ? 'acp:' + harness.agentId : (harness?.kind ?? 'pi');
+  harness?.kind === 'acp'
+    ? 'acp:' + harness.agentId
+    : harness?.kind === 'freehand' && harness.extended
+      ? 'freehand-extended'
+      : (harness?.kind ?? 'pi');
 
 function choice(harness: ThreadHarness) {
   return { key: engineKey(harness), name: harnessName(harness), harness };
 }
 const pi = choice({ kind: 'pi' });
+const extended = choice({ kind: 'freehand', extended: true });
 const freehand = choice({ kind: 'freehand' });
 
 /** The local host owns adapter detection. Only user-created threads use this preference. */
@@ -23,7 +28,7 @@ export class ThreadEngines {
   private readonly preferred = signal(readStorage(DEFAULT_ENGINE) ?? pi.key);
   readonly choices = computed(() =>
     this.local
-      ? [pi, freehand, ...this.acp.choices().map((agent) => choice({ kind: 'acp', agentId: agent.id }))]
+      ? [pi, freehand, extended, ...this.acp.choices().map((agent) => choice({ kind: 'acp', agentId: agent.id }))]
       : [pi],
   );
   readonly defaultEngine = computed(() => this.choices().find((option) => option.key === this.preferred()) ?? pi);

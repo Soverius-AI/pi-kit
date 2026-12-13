@@ -354,25 +354,26 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       throw new ConflictException('This thread cannot change engines.');
     if (
       row.harness.kind === harness.kind &&
+      (harness.kind !== 'freehand' || (row.harness.kind === 'freehand' && row.harness.extended === harness.extended)) &&
       (harness.kind !== 'acp' || (row.harness.kind === 'acp' && row.harness.agentId === harness.agentId))
     )
       return this.detail(row);
     this.switching.add(id);
     try {
+      // The composer opens Pi for the model picker on an empty draft. Let that read finish
+      // before taking the run gate. New opens and prompts are blocked by the switching flag.
+      // On the first open Pi can assign the draft a different file in sessionOpened().
+      const opened = await this.openingSessions.get(id)?.catch(() => undefined);
       await this.engineGate(id, async () => {
         const current = await this.require(id);
         if (
           current.engineRevision !== row.engineRevision ||
           current.sessionCwd !== row.sessionCwd ||
-          current.sessionPath !== row.sessionPath
+          (current.sessionPath !== row.sessionPath && current.sessionPath !== opened?.sessionFile)
         )
           throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
         row = current;
-        if (
-          this.openingSessions.has(id) ||
-          this.sessions.isBusy(id) ||
-          (await this.status.stateOf(row)).activity !== 'idle'
-        )
+        if (this.sessions.isBusy(id) || (await this.status.stateOf(row)).activity !== 'idle')
           throw new ConflictException('Finish the current run or approval before changing engines.');
         if (await this.meta.isVerificationThread(id)) throw new ConflictException('A verification run requires Pi.');
         if (harness.kind !== 'pi') await this.protection.assertHostCapability(id, 'Local agents');
@@ -433,7 +434,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
     if (
       (await this.events.lastRun(id))?.status === 'running' ||
-      (row.harness.kind === 'acp' && (await this.status.stateOf(row)).activity === 'waiting')
+      (row.harness.kind !== 'pi' && (await this.status.stateOf(row)).activity === 'waiting')
     ) {
       throw new ConflictException('Stop the run before deleting the thread.');
     }
@@ -557,6 +558,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     // Every caller is admitted, including callers joining an open and reads of an already-open session.
     await this.protection.assertAdmitted(id);
     const { generation } = await this.protection.binding(id);
+    if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
     let pending = this.openingSessions.get(id);
     if (!pending) {
       pending = (async () => {

@@ -606,7 +606,8 @@
     },
     "composerToolbar": {
       "freehandHint": "Bash runs outside the sandbox with your local permissions.",
-      "freehandModel": "Choose a model",
+      "freehandRefresh": "Refresh provider models",
+      "freehandModel": "Choose a provider model",
       "freehandLoading": "Loading models…",
       "freehandRetry": "Reload models",
       "freehandEmpty": "Connect a provider in Settings",
@@ -1495,6 +1496,7 @@
       "chooseEngine": "Choose an engine",
       "defaultEngine": "Default",
       "piEngine": "Built-in tools, skills and extensions",
+      "freehandExtended": "Skills, MCP and enabled Pi extensions",
       "freehandEngine": "Bash and model-managed context",
       "piLocation": "Start {{name}} in…",
       "newThreadOptions": "New thread options",

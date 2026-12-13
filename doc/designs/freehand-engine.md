@@ -5,6 +5,35 @@ to change what **+**, **New thread** and the keyboard shortcut use on this devic
 or **New thread** overrides the default once. If a preferred ACP adapter is hidden or unavailable,
 new threads fall back to pi-kit. Select a model before the first Freehand send.
 
+## Choosing a Freehand mode
+
+The engine menu offers **Freehand** and **Freehand Extended**. Either can be the default on a
+local device. Both use the same provider picker. Refresh it after connecting another provider.
+The first send saves the provider and model ID together, so two providers can offer the same
+model ID. Virtual Pi routing models are excluded.
+
+**Freehand** uses Microsoft's pinned prompt and Bash as its only tool.
+
+**Freehand Extended** adds instructions after that prompt. It starts an
+[in-memory Pi tool host](../../apps/backend/src/pi/freehand-tools.ts) for each user prompt.
+Freehand still drives the model loop, transcript and compaction.
+
+- Pi discovers skills using its normal project trust rules. Freehand gets the names,
+  descriptions and paths of model-invocable skills and can read their files using Bash.
+- The model uses `pi_search` to discover available extension and MCP tools and `pi_call`
+  to invoke them. Pi validates arguments and applies its tool hooks, including for Bash.
+  Hidden tools stay hidden. The set can change while MCP servers connect.
+- Computer Use must be enabled in Settings and have the necessary OS permissions.
+  Its extension decides which actions ask for approval. Session grants end with the
+  current prompt. Tool images go to vision-capable models. Text-only models get a notice.
+- Approval dialogs suspend the run. Stop cancels the pending operation. An authorized
+  paired client can answer a live request by its ID. New prompts and engine changes stay
+  on the local host. The Cloud client hides Pi model and branch controls for local agents.
+
+Freehand accepts text input in either mode. Pi's slash-command and attachment pickers,
+interactive MCP Apps, Pi session trees and steering are unavailable. Switching between
+the two modes keeps the conversation and starts a fresh Freehand session.
+
 ## Decision
 
 Run the [Freehand approach](https://arxiv.org/abs/2612.02442v2) inside pi-kit's Node backend using
@@ -21,7 +50,7 @@ agents. That design required a second runtime and a WSL distribution on Windows.
 session also adds interactive and progress instructions to the model's prompt. An in-process library
 can call the model directly using the exact template. Leave the existing ACP agents unchanged.
 
-## What the library does today
+## How standard Freehand works
 
 1. [`runFreehand`](../../packages/freehand/lib/index.ts) loads a private session for a working folder
    and physical model. It passes the new user message, working history, official system prompt and
@@ -70,7 +99,12 @@ uses the stored transcript to transfer user and assistant text. Tool results, at
 reasoning and engine-specific state stay out of the handoff. Pi resumes its existing tree and
 imports only later turns. Freehand seeds a fresh checkpoint with role-tagged messages. ACP
 receives a JSON transcript as context with the next prompt. The stored user prompt remains
-unchanged. No model request is made just by switching.
+unchanged. No model request is made just by switching. The backend checks the engine revision
+again before admitting a prompt. It stages Pi imports beside the session file and publishes them
+only after claiming the unchanged thread. [Migration 0027](../../apps/backend/src/db/migrations/0027_engine_display.sql)
+keeps tool cards for imported turns in the UI across reconnects.
+[Migration 0028](../../apps/backend/src/db/migrations/0028_freehand_extended.sql) stores the
+opt-in flag. Existing Freehand threads stay in standard mode.
 
 [Migration 0025](../../apps/backend/src/db/migrations/0025_freehand_threads.sql) preserves Pi and
 ACP threads and keeps their identifiers separate from Freehand sessions. The backend derives the
@@ -85,16 +119,17 @@ streams text, command arguments, output and usage. The model can edit its own wo
 The user can still inspect commands and messages in the AG-UI history.
 
 **Freehand runs Bash outside the sandbox with the user's permissions.** The composer makes this
-visible before sending. The backend checks folder trust and rejects remote, protected and governed
-runs. Use only a trusted project. Freehand accepts text messages and uses one Bash tool. Pi session
-tree operations, extensions, steering and MCP relays are unavailable. A command left pending after
+visible before sending. The backend checks folder trust and rejects new remote, protected and governed
+runs. Use only a trusted project and trusted extensions. A command left pending after
 a crash requires the user to check the workspace before continuing. Windows requires Git Bash.
 
 ## Verification
 
 - The [runner tests](../../apps/backend/src/agui/acp-agent.spec.ts) exercise real local Bash with
   a scripted provider, restart, model binding, missing checkpoint recovery, history, deletion
-  and policy checks. The [database tests](../../apps/backend/src/db/instance.repository.spec.ts)
+  and policy checks. Extended tests use a real stdio MCP server and the shipped Computer Use
+  extension with a simulated native driver. They cover permissions, denied actions, image results
+  and cancellation. The [database tests](../../apps/backend/src/db/instance.repository.spec.ts)
   exercise upgrades from Pi and ACP databases. The sidebar and chat tests cover the default
   engine and per-thread model selection.
 - The backend build copies [Microsoft's MIT notice](../../packages/freehand/NOTICE) to

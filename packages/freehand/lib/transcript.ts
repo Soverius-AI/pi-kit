@@ -16,7 +16,7 @@ export const usage = z.object({
   cost: z.object({ input: price, output: price, cacheRead: price, cacheWrite: price, total: price }),
 });
 const text = z.object({ type: z.literal('text'), text: z.string(), textSignature: z.string().optional() });
-const image = z.object({
+export const image = z.object({
   type: z.literal('image'),
   mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
   data: z.base64().min(1),

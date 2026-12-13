@@ -66,6 +66,7 @@ interface RawThread {
   pi_history_count: number;
   engine_revision: number;
   freehand: number;
+  freehand_extended: number;
   freehand_model: string | null;
   cwd: string;
   title: string | null;
@@ -100,7 +101,7 @@ const toRow = (r: RawThread): ThreadRow => ({
   id: r.id,
   sessionPath: r.session_path,
   harness: r.freehand
-    ? { kind: 'freehand' }
+    ? { kind: 'freehand', ...(r.freehand_extended ? { extended: true as const } : {}) }
     : r.acp_agent_id
       ? { kind: 'acp', agentId: r.acp_agent_id }
       : { kind: 'pi' },
@@ -224,14 +225,15 @@ export class ThreadsRepository {
     const now = Date.now();
     await this.db
       .prepare(
-        `INSERT INTO threads (id, session_path, acp_agent_id, freehand, cwd, title, origin, parent_session_path, created_at, last_opened_at, updated_at, seen_at, worktree_path, branch, project_cwd, base_branch, base_commit, base_source)
-         VALUES (?, ?, ?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO threads (id, session_path, acp_agent_id, freehand, freehand_extended, cwd, title, origin, parent_session_path, created_at, last_opened_at, updated_at, seen_at, worktree_path, branch, project_cwd, base_branch, base_commit, base_source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         thread.id,
         thread.sessionPath,
         thread.harness?.kind === 'acp' ? thread.harness.agentId : null,
         thread.harness?.kind === 'freehand' ? 1 : 0,
+        thread.harness?.kind === 'freehand' && thread.harness.extended ? 1 : 0,
         thread.cwd,
         thread.title ?? null,
         thread.parentSessionPath ?? null,
@@ -262,7 +264,7 @@ export class ThreadsRepository {
         const result = await this.db
           .prepare(
             `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, engine_revision = engine_revision + 1,
-        session_path = ?, acp_agent_id = ?, freehand = ?, freehand_model = NULL, acp_session_id = NULL,
+        session_path = ?, acp_agent_id = ?, freehand = ?, freehand_extended = ?, freehand_model = NULL, acp_session_id = NULL,
         context_pct = NULL, context_at = NULL, log_mtime = NULL, updated_at = ?
        WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ?
          AND session_path IS ? AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')
@@ -274,6 +276,7 @@ export class ThreadsRepository {
             path,
             harness.kind === 'acp' ? harness.agentId : null,
             harness.kind === 'freehand' ? 1 : 0,
+            harness.kind === 'freehand' && harness.extended ? 1 : 0,
             Date.now(),
             row.id,
             row.sessionCwd,

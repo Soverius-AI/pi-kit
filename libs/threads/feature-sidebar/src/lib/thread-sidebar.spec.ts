@@ -490,6 +490,12 @@ describe('ThreadSidebar', () => {
       expect(trigger.querySelector('pk-icon[name="agents"]')).not.toBeNull();
       expect(trigger.getAttribute('aria-label')).toBe('Choose an engine');
       expect(button('new-pi').textContent).toMatch(/pi-kit\s*Default/);
+      button('new-freehand-extended').click();
+      await flush(fixture);
+      expect(store.create).toHaveBeenLastCalledWith(undefined, undefined, undefined, {
+        kind: 'freehand',
+        extended: true,
+      });
       button('new-freehand').click();
       await flush(fixture);
       expect(store.create).toHaveBeenLastCalledWith(undefined, undefined, undefined, { kind: 'freehand' });
