@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type {
   AgentQuestionDialog,
+  HarnessOption,
+  PiDialogRequest,
   BgAgent,
   SkillDraft,
   ThreadScoreBadge,
@@ -99,13 +101,28 @@ export class ThreadStatusService implements OnModuleInit {
     this.agentQuestions = source;
   }
 
+  private acp?: (id: string) => {
+    dialogs: { id: string; request: PiDialogRequest }[];
+    harnessOptions?: HarnessOption[];
+    historyOnly: boolean;
+  };
+
+  useAcp(source: NonNullable<ThreadStatusService['acp']>): void {
+    this.acp = source;
+  }
+
+  harnessState(id: string) {
+    const info = this.acp?.(id);
+    return { harnessOptions: info?.harnessOptions, historyOnly: info?.historyOnly };
+  }
+
   /** The state of a thread. Pass `lookups` when computing many. */
   async stateOf(row: ThreadRow, lookups?: StateLookups): Promise<ThreadState> {
     const lastRun = lookups ? lookups.lastRuns.get(row.id) : await this.events.lastRun(row.id);
     const outcomeRow = lookups ? lookups.outcomes.get(row.id) : await this.outcomes.get(row.id);
     return computeThreadState({
       running: lastRun?.status === 'running',
-      dialogs: this.sessions.pendingDialogs(row.id),
+      dialogs: row.harness?.kind === 'acp' ? (this.acp?.(row.id)?.dialogs ?? []) : this.sessions.pendingDialogs(row.id),
       prose: this.sessions.proseQuestion(row.id) ?? null,
       lastRun,
       contextPct: row.contextPct,

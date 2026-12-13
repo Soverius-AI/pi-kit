@@ -1,16 +1,18 @@
 import { Logger } from '@nestjs/common';
-import { type Cycle, type ModelInfo, type ModelList, THINKING_LEVELS, type ThinkingLevel } from '@pi-kit/protocol';
+import {
+  type Cycle,
+  type PatchModel,
+  type ModelInfo,
+  type ModelList,
+  THINKING_LEVELS,
+  type ThinkingLevel,
+} from '@pi-kit/protocol';
 import type { AgentSession, ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 import type { LiteLlmService } from '../setup/litellm.service';
 import { loadPi } from './load-pi';
 import { modelProviders } from './model-providers';
 
-export interface SessionModelChange {
-  provider?: string;
-  modelId?: string;
-  thinkingLevel?: ThinkingLevel;
-  cycle?: Cycle;
-}
+export type SessionModelChange = PatchModel;
 
 /** API id of an extension's virtual model (pi's `VIRTUAL_MODEL_API`): it names a router, not a provider's model. */
 const VIRTUAL_MODEL_API = 'pi-virtual';

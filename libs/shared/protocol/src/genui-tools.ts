@@ -4,55 +4,19 @@ export const OPEN_GENERATIVE_UI_ACTIVITY = 'open-generative-ui';
 export const OPEN_GENERATIVE_UI_TOOL = 'generateSandboxedUi';
 export const GENUI_SANDBOX_PATH = '/api/genui-sandbox/frame.html';
 
-export const A2UI_COMPONENTS = [
-  'Row',
-  'Column',
-  'Card',
-  'Text',
-  'Image',
-  'Icon',
-  'Video',
-  'AudioPlayer',
-  'List',
-  'Tabs',
-  'Divider',
-  'Modal',
-  'Button',
-  'TextField',
-  'CheckBox',
-  'ChoicePicker',
-  'Slider',
-  'DateTimeInput',
-  'Badge',
-  'Table',
-] as const;
+export const RENDER_UI_TOOL = 'render_ui';
 
-/** A complete surface. pi-kit supplies the framed root Card and the v0.9 envelope. */
-export const RenderA2uiSchema = z
+/** A new surface: A2UI 1.0 operations on CopilotKit's standard catalog, a createSurface first. */
+export const RenderUiSchema = z
   .object({
-    surfaceId: z.string().min(1).max(128),
-    title: z.string().min(1).max(200),
-    body: z
-      .string()
+    target: z.literal('chat').optional(),
+    operations: z
+      .array(z.record(z.string(), z.json()))
       .min(1)
-      .describe('Id of the component placed inside the root Card. Do not use the reserved id root.'),
-    components: z
-      .array(
-        z
-          .object({
-            id: z.string().min(1),
-            component: z.enum(A2UI_COMPONENTS),
-            properties: z
-              .record(z.string(), z.json())
-              .describe('A2UI v0.9 properties, e.g. children, text, columns, rows, action. No id or component keys.'),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(500),
-    data: z
-      .record(z.string(), z.json())
-      .describe('Object at data-model path /. Bind properties with { path: "/key" }.'),
+      .max(500)
+      .describe(
+        'A2UI 1.0 operations, applied in order: a createSurface with a new surfaceId first, then updateComponents and updateDataModel of that surface.',
+      ),
   })
   .strict();
 

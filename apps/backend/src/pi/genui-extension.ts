@@ -1,9 +1,27 @@
 import type { ExtensionAPI, ExtensionFactory, ToolDefinition } from '@earendil-works/pi-coding-agent' with {
   'resolution-mode': 'import',
 };
+import {
+  createGenerativeUI,
+  getOperationKind,
+  getOperationSurfaceId,
+  standardDeclarations,
+  validateOperation,
+  buildGenerativeUIPrompt,
+  type GenerativeUIManifest,
+} from '@copilotkit/shared/generative-ui';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { GenerateSandboxedUiSchema, OPEN_GENERATIVE_UI_TOOL, RenderA2uiSchema } from '@pi-kit/protocol';
+import {
+  A2UI_OPERATIONS_KEY,
+  GENUI_CHAT_TARGET,
+  GenerateSandboxedUiSchema,
+  OPEN_GENERATIVE_UI_TOOL,
+  RENDER_UI_TOOL,
+  RenderUiSchema,
+  STANDARD_CATALOG_ID,
+  type A2uiOperation,
+} from '@pi-kit/protocol';
 import { z } from 'zod';
 
 export const GENUI_SKILL_KEY = 'skills:user:builtin:pi-kit-ui';
@@ -25,58 +43,24 @@ const parameters = (schema: z.ZodType) =>
 export function createGenUiExtension(): ExtensionFactory {
   return (api: ExtensionAPI) => {
     api.registerTool({
-      name: 'render_a2ui',
-      label: 'Render A2UI',
+      name: RENDER_UI_TOOL,
+      label: 'Render UI',
       description:
-        'Display a native interactive A2UI interface inline in this chat: tables, cards, forms and buttons. Read the bundled pi-ui skill for component properties and actions.',
-      promptSnippet: 'Render interactive tables, forms and cards inline using the A2UI component catalog.',
-      parameters: parameters(RenderA2uiSchema),
+        "Display a native interactive interface inline in this chat with A2UI 1.0 operations on CopilotKit's standard catalog: tables, cards, charts, forms and buttons. One call shows one new surface. Read the bundled pi-ui skill and its standard-ui.md for the operations, components and props.",
+      promptSnippet:
+        "Render interactive tables, charts, forms and cards inline with A2UI 1.0 on CopilotKit's standard catalog.",
+      parameters: parameters(RenderUiSchema),
       executionMode: 'sequential',
-      async execute(_id, input) {
-        const { surfaceId, title, body, components, data } = RenderA2uiSchema.parse(input);
-        const ids = new Set(components.map((c) => c.id));
-        if (ids.has('root') || ids.size !== components.length || !ids.has(body))
-          throw new Error('Use unique component ids, include the body component, and reserve root for pi-kit.');
-        for (const { properties } of components) {
-          if ('id' in properties || 'component' in properties)
-            throw new Error('properties must not override id or component.');
-          const children = properties['children'];
-          const child = properties['child'];
-          for (const ref of [
-            ...(Array.isArray(children) ? children : []),
-            ...(typeof child === 'string' ? [child] : []),
-          ]) {
-            if (typeof ref === 'string' && !ids.has(ref)) throw new Error(`Unknown child component: ${ref}`);
-          }
-        }
-        const operations = [
-          {
-            version: 'v0.9',
-            createSurface: { surfaceId, catalogId: 'https://a2ui.org/specification/v0_9/basic_catalog.json' },
-          },
-          {
-            version: 'v0.9',
-            updateComponents: {
-              surfaceId,
-              components: [
-                { id: 'root', component: 'Card', child: body, title },
-                ...components.map(({ id, component, properties }) => ({ ...properties, id, component })),
-              ],
-            },
-          },
-          {
-            version: 'v0.9',
-            updateDataModel: { surfaceId, path: '/', value: Object.keys(data).length ? data : { ready: true } },
-          },
-        ];
+      async execute(toolCallId, input) {
+        const { operations } = RenderUiSchema.parse(input);
         return {
           content: [
             {
               type: 'text',
-              text: `Displayed ${title} inline as A2UI. Buttons send user actions back to you; do not duplicate the interface in prose.`,
+              text: 'Displayed the interface inline. Its events come back to you as user messages; do not duplicate the interface in prose.',
             },
           ],
-          details: { a2ui_operations: operations },
+          details: { [A2UI_OPERATIONS_KEY]: StandardUi.surface(`ui-${toolCallId}`, operations) },
         };
       },
     });
@@ -104,12 +88,59 @@ export function createGenUiExtension(): ExtensionFactory {
     });
     api.on('before_agent_start', (event) => {
       const active = event.systemPromptOptions.selectedTools ?? api.getActiveTools();
-      const tools = ['render_a2ui', OPEN_GENERATIVE_UI_TOOL].filter((tool) => active.includes(tool));
+      const tools = [RENDER_UI_TOOL, OPEN_GENERATIVE_UI_TOOL].filter((tool) => active.includes(tool));
       event.systemPromptOptions.sections[GENUI_SECTION] =
         'This chat natively renders rich Markdown, KaTeX math ($...$ inline, $$...$$ display), and fenced mermaid diagrams (flowchart LR/TD, sequenceDiagram, classDiagram, gantt). For static diagrams or math, write Markdown directly: no UI tool, HTML file, or CDN needed. Read the bundled pi-ui skill for syntax/examples and renderer restrictions, even when UI tools are disabled. Use real data; label illustrative dates and never invent schedules. Keep diagrams small; use app themes, not directives, custom styles, links/callbacks, metadata, or external resources.' +
         (tools.length
-          ? ` Available UI tools: ${tools.join(', ')}. Prefer render_a2ui for catalog-based tables/forms/cards, and generateSandboxedUi for custom interactive charts, dashboards and simulations. Gather real data with your tools first, then render it inline. The iframe cannot access Git, the filesystem, or pi-kit credentials; embed the collected data. UI generation does not require creating an HTML file.`
+          ? ` Available UI tools: ${tools.join(', ')}. Prefer render_ui for catalog-based tables/charts/forms/cards, and generateSandboxedUi for custom interactive charts, dashboards and simulations. Gather real data with your tools first, then render it inline. The iframe cannot access Git, the filesystem, or pi-kit credentials; embed the collected data. UI generation does not require creating an HTML file.`
           : ' Generated UI tools are disabled; native Markdown diagrams and math remain available.');
     });
   };
+}
+
+export class StandardUi {
+  static readonly manifest: GenerativeUIManifest = {
+    catalogId: STANDARD_CATALOG_ID,
+    components: createGenerativeUI({
+      id: STANDARD_CATALOG_ID,
+      components: Object.fromEntries(
+        Object.entries(standardDeclarations).map(([name, declaration]) => [
+          name,
+          { ...declaration, component: () => null },
+        ]),
+      ) as Parameters<typeof createGenerativeUI>[0]['components'],
+    }).manifestComponents,
+    functions: {},
+    targets: [{ id: GENUI_CHAT_TARGET, kind: 'chat' }],
+    surfaces: {},
+  };
+
+  static guide(): string {
+    return `${buildGenerativeUIPrompt(StandardUi.manifest).trim()}\n`;
+  }
+
+  static surface(surfaceId: string, operations: A2uiOperation[]): A2uiOperation[] {
+    if (getOperationKind(operations[0]) !== 'createSurface')
+      throw new Error('Start with a createSurface operation: one render_ui call shows one new surface.');
+    const own = getOperationSurfaceId(operations[0]);
+    const known = new Set<string>();
+    return operations.map((op, index) => {
+      const kind = getOperationKind(op);
+      if (kind === undefined) throw new Error(`Operation ${index} is not an A2UI 1.0 operation.`);
+      if (kind === 'deleteSurface' || kind === 'callRendererFunction' || (kind === 'createSurface' && index > 0))
+        throw new Error(`Operation ${index}: ${kind} is not allowed; one render_ui call shows one new surface.`);
+      if (getOperationSurfaceId(op) !== own) throw new Error(`Operation ${index} must target surface ${own}.`);
+      const payload: Record<string, unknown> = { ...(op[kind] as Record<string, unknown>), surfaceId };
+      if (kind === 'createSurface') payload['catalogId'] = STANDARD_CATALOG_ID;
+      const rewritten = { ...op, [kind]: payload };
+      const checked = validateOperation(rewritten, {
+        manifest: StandardUi.manifest,
+        knownSurfaces: known,
+        createdSurfaces: known,
+      });
+      if (!checked.ok) throw new Error(`Operation ${index}: ${checked.reason}`);
+      known.add(surfaceId);
+      return rewritten;
+    });
+  }
 }

@@ -36,6 +36,7 @@ export class BackendProxy {
     const target = this.target();
     if (!target) return Http.json(res, 503, { error: 'Backend unavailable' });
     const outgoing = Http.headers(req.headers);
+    outgoing['x-pi-kit-relayed'] = '1';
     outgoing['authorization'] = `Bearer ${target.backend.token}`;
     if (options.deviceId) outgoing['x-pi-device-id'] = options.deviceId;
     if (options.peerToken) outgoing['x-pi-peer-session'] = options.peerToken;

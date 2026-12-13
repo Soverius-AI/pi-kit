@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ExtensionFactory, ModelRuntime } from '@earendil-works/pi-coding-agent' with {
   'resolution-mode': 'import',
 };
+import { ForbiddenException } from '@nestjs/common';
+import type { BackendConfig } from '../app/config';
 import type { ChipResources } from '../agui/chip-expansion';
 import { localAddress } from './model-providers';
 
@@ -28,6 +30,20 @@ export interface RunPolicySource {
 }
 
 export class RunPolicyScope {
+  // The trusted loopback proxies stamp this independently of forwardedProps or the team's model policy.
+  static readonly relayed = new AsyncLocalStorage<boolean>();
+
+  static assertLocal(config: BackendConfig): void {
+    if (this.relayed.getStore() || this.current())
+      throw new ForbiddenException('External agents are available only on the local host.');
+    this.assertExternalAgentHost(config);
+  }
+
+  static assertExternalAgentHost(config: BackendConfig): void {
+    if (config.managedHost || config.cloudWorkspace || config.runnerWorkspace)
+      throw new ForbiddenException('External agents are available only on the local host.');
+  }
+
   static readonly NO_CREDENTIAL = 'This model has no credential under the run policy.';
   static readonly LOCAL_MODELS_OFF = 'The run policy has turned local models off.';
   static readonly SKILLS_SECTION = 'pi_kit_required_skills';

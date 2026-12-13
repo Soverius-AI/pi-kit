@@ -267,8 +267,12 @@ describe('ChatStore', () => {
     const chat = await make();
     chat.requestDone();
     // A run's lifecycle as the agent reports it to its subscribers (CopilotKit's agent store among them).
-    const agent = chat.agent() as unknown as { subscribers: Record<string, ((params: unknown) => void) | undefined>[] };
+    const agent = chat.agent() as unknown as {
+      isRunning: boolean;
+      subscribers: Record<string, ((params: unknown) => void) | undefined>[];
+    };
     const runningHere = (value: boolean): void => {
+      agent.isRunning = value;
       for (const subscriber of agent.subscribers)
         subscriber[value ? 'onRunInitialized' : 'onRunFinalized']?.({ agent, messages: [], state: {}, input: {} });
       TestBed.tick();
@@ -303,9 +307,11 @@ describe('ChatStore', () => {
             !!value && typeof value === 'object' && 'onSubagentStartedEvent' in value && 'onRunFinishedEvent' in value,
         )!;
       const agent = chat.agent() as unknown as {
+        isRunning: boolean;
         subscribers: Record<string, ((params: unknown) => void) | undefined>[];
       };
       const lifecycle = (hook: 'onRunInitialized' | 'onRunFinalized'): void => {
+        agent.isRunning = hook === 'onRunInitialized';
         for (const subscriber of agent.subscribers) subscriber[hook]?.({ agent, messages: [], state: {}, input: {} });
         TestBed.tick();
       };
@@ -364,9 +370,11 @@ describe('ChatStore', () => {
             !!value && typeof value === 'object' && 'onSubagentStartedEvent' in value && 'onRunFinishedEvent' in value,
         )!;
       const agent = chat.agent() as unknown as {
+        isRunning: boolean;
         subscribers: Record<string, ((params: unknown) => void) | undefined>[];
       };
       const lifecycle = (hook: 'onRunInitialized' | 'onRunFinalized'): void => {
+        agent.isRunning = hook === 'onRunInitialized';
         for (const subscriber of agent.subscribers) subscriber[hook]?.({ agent, messages: [], state: {}, input: {} });
         TestBed.tick();
       };

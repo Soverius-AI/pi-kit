@@ -2,7 +2,7 @@ import { type BaseEvent, EventType, type Message, type RunAgentInput } from '@ag
 import { firstValueFrom, Observable, of, toArray } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { PiSessionService } from '../pi/pi-session.service';
-import { a2uiEventPrompt, PiAgent } from './pi-agent';
+import { PiAgent } from './pi-agent';
 import { runWithMiddleware } from './run-with-middleware';
 
 const input = (forwardedProps: unknown, messages: Message[] = []): RunAgentInput =>
@@ -49,33 +49,6 @@ describe('PiAgent: an MCP App request', () => {
       type: EventType.RUN_FINISHED,
       result: { error: expect.stringContaining('does not understand') },
     });
-  });
-});
-
-describe('a2uiEventPrompt', () => {
-  const messages = (name: string): Message[] => [
-    { id: 'u', role: 'user', content: 'show specs' },
-    {
-      id: 'a',
-      role: 'assistant',
-      content: '',
-      toolCalls: [{ id: 'c1', type: 'function', function: { name, arguments: '{}' } }],
-    },
-    {
-      id: 't',
-      role: 'tool',
-      toolCallId: 'c1',
-      content: 'User performed action "rerun" on surface "s" (component: b1). Context: {"spec":"a"}',
-    },
-  ];
-
-  it('prompts with what the middleware wrote down about the click', () => {
-    expect(a2uiEventPrompt(messages('log_a2ui_event'))?.text).toContain('User performed action "rerun" on surface "s"');
-  });
-
-  it('ignores any other tool message', () => {
-    expect(a2uiEventPrompt(messages('bash'))).toBeUndefined();
-    expect(a2uiEventPrompt([{ id: 'u', role: 'user', content: 'hi' }])).toBeUndefined();
   });
 });
 

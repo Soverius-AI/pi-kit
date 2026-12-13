@@ -19,14 +19,14 @@
   opacity: 1;
 }
 .pk-turn + .pk-turn {
-  margin-top: 32px;
+  margin-top: 16px;
 }
 /* A turn inside a display-contents wrapper component (the extensions' approval blocks) is spaced the same */
 .pk-measure > .contents > .pk-turn {
-  margin-top: 32px;
+  margin-top: 16px;
 }
 .pk-turn .body > * + * {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .pk-user {
   background: var(--color-base-100);

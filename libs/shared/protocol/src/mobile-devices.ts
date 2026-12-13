@@ -141,6 +141,7 @@ export const MobileDeviceInputSchema = z
     z.object({ kind: z.literal('button'), name: z.string().min(1).max(64) }),
     z.object({ kind: z.literal('posture'), id: z.string().min(1).max(64) }),
     z.object({ kind: z.literal('hinge'), angle: HingeAngle }),
+    z.object({ kind: z.literal('rotate'), direction: z.enum(['clockwise', 'counterclockwise']) }),
   ])
   .meta({ id: 'MobileDeviceInput' });
 export type MobileDeviceInput = z.infer<typeof MobileDeviceInputSchema>;

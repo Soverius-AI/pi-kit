@@ -132,6 +132,7 @@ export class PeerProxy {
             headers: {
               ...PeerProxy.requestHeaders(req.headers),
               ...(peerId ? { [PeerProxy.CALLER_HEADER]: peerId } : {}),
+              'x-pi-kit-relayed': '1',
               authorization: `Bearer ${this.config.token}`,
               ...(body ? { 'content-length': body.length } : {}),
             },

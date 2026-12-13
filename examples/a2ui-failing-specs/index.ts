@@ -1,10 +1,10 @@
 /**
  * "Failing specs": a pi extension that answers with an A2UI surface instead of prose (pi-kit).
  *
- * The tool returns a fixed A2UI v0.9 payload in `details.a2ui_operations`. pi-kit's backend turns that into an
- * `a2ui-surface` activity in the transcript and the renderer draws it with its daisyUI catalog: a card with a
- * table of specs (a button per row) and a "Rerun all" button. Pressing a button sends the model a message that says
- * which action the user took ("User performed action "rerun_spec" on surface "failing-specs" ... Context: ...").
+ * The tool returns a fixed A2UI 1.0 payload on CopilotKit's standard catalog in `details.a2ui_operations`. pi-kit's
+ * backend turns that into a `generative-ui-surface` activity in the transcript and CopilotKit draws it with its standard
+ * components: a table of specs (a button per row) and a "Rerun all" button. Pressing a button sends the model a user
+ * message: the button's `userMessage`, then the event's context, one `key: value` line each.
  *
  * Nothing here needs a remote agent or an LLM-generated UI: the model only decides when to call the tool. Ask it
  * "Which e2e specs fail right now?" or "Show the failing specs".
@@ -17,8 +17,8 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
-/** The A2UI catalog pi-kit registers: the A2UI v0.9 basic catalog, restyled, plus `Table` and `Badge`. */
-const CATALOG_ID = 'https://a2ui.org/specification/v0_9/basic_catalog.json';
+/** CopilotKit's standard catalog, the one pi-kit renders. */
+const CATALOG_ID = 'copilotkit/standard@1';
 const SURFACE_ID = 'failing-specs';
 
 const SPECS = [
@@ -27,52 +27,59 @@ const SPECS = [
   { spec: 'download.spec.ts:102', assertion: 'file name ends with .pdf' },
 ];
 
-/** A2UI v0.9 messages, flat component list (children are referenced by id), data model separate. */
+/** A2UI 1.0 operations, flat component list (children are referenced by id), data model in createSurface. */
 function failingSpecsSurface(specs: typeof SPECS): Record<string, unknown>[] {
   return [
-    { version: 'v0.9', createSurface: { surfaceId: SURFACE_ID, catalogId: CATALOG_ID } },
     {
-      version: 'v0.9',
+      version: '1.0',
+      createSurface: {
+        surfaceId: SURFACE_ID,
+        catalogId: CATALOG_ID,
+        dataModel: { specs },
+        components: [{ id: 'root', component: 'Column', children: ['heading', 'specs', 'footer'] }],
+      },
+    },
+    {
+      version: '1.0',
       updateComponents: {
         surfaceId: SURFACE_ID,
         components: [
-          // The root card's title and badge become the bar above the surface in the transcript.
+          { id: 'heading', component: 'Row', align: 'center', children: ['title', 'count'] },
+          { id: 'title', component: 'Title', text: 'Failing specs', size: 'lg' },
+          { id: 'count', component: 'Badge', label: String(specs.length), color: 'danger' },
+          { id: 'specs', component: 'Table', caption: 'Failing specs', children: ['head', 'body'] },
+          { id: 'head', component: 'TableSection', header: true, children: ['head-row'] },
+          { id: 'head-row', component: 'TableRow', children: ['h-spec', 'h-assertion', 'h-run'] },
+          { id: 'h-spec', component: 'TableCell', header: true, text: 'Spec' },
+          { id: 'h-assertion', component: 'TableCell', header: true, text: 'Assertion' },
+          { id: 'h-run', component: 'TableCell', header: true, text: 'Rerun', align: 'end' },
+          { id: 'body', component: 'TableSection', children: { componentId: 'row', path: '/specs' } },
+          { id: 'row', component: 'TableRow', children: ['c-spec', 'c-assertion', 'c-run'] },
+          { id: 'c-spec', component: 'TableCell', children: ['spec-code'] },
+          { id: 'spec-code', component: 'Code', text: { '@path': 'spec' } },
+          { id: 'c-assertion', component: 'TableCell', text: { '@path': 'assertion' } },
+          { id: 'c-run', component: 'TableCell', align: 'end', children: ['run'] },
           {
-            id: 'root',
-            component: 'Card',
-            child: 'body',
-            title: 'Failing specs',
-            badge: String(specs.length),
-            badgeTone: 'error',
+            id: 'run',
+            component: 'Button',
+            label: 'Run',
+            onClick: {
+              event: { name: 'rerun_spec', userMessage: 'Rerun this spec', context: { spec: { '@path': 'spec' } } },
+            },
           },
-          { id: 'body', component: 'Column', children: ['specs', 'rule', 'footer'] },
-          {
-            id: 'specs',
-            component: 'Table',
-            columns: [
-              { key: 'spec', label: 'Spec', kind: 'code' },
-              { key: 'assertion', label: 'Assertion' },
-              { key: 'rerun', label: 'Rerun', kind: 'action', actionLabel: 'Run', event: 'rerun_spec', align: 'end' },
-            ],
-            rows: { path: '/specs' },
-          },
-          { id: 'rule', component: 'Divider' },
-          // `inset` pads a container; layout components are flush by default so the table and the rule run edge to edge.
-          { id: 'footer', component: 'Row', inset: true, justify: 'end', children: ['rerun-all'] },
+          { id: 'footer', component: 'Row', justify: 'end', children: ['rerun-all'] },
           {
             id: 'rerun-all',
             component: 'Button',
+            label: `Rerun all ${specs.length}`,
             variant: 'primary',
-            child: 'rerun-all-label',
-            action: { event: { name: 'rerun_all', context: { count: specs.length } } },
+            onClick: {
+              event: { name: 'rerun_all', userMessage: 'Rerun all failing specs', context: { count: specs.length } },
+            },
           },
-          { id: 'rerun-all-label', component: 'Text', text: `Rerun all ${specs.length}` },
         ],
       },
     },
-    // A surface's data is an object: the table reads it at `/specs`. A bare array at `/specs` would still render, because
-    // pi-kit rewrites it to this, but CopilotKit's renderer reveals a surface only once it has seen a data update whose value is an object.
-    { version: 'v0.9', updateDataModel: { surfaceId: SURFACE_ID, path: '/', value: { specs } } },
   ];
 }
 

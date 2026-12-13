@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { UiStore } from '@pi-kit/data-access';
 import {
   MobileDeviceSession,
@@ -14,6 +15,7 @@ import type {
   MobileDevicePostures,
   MobileDevicesState,
 } from '@pi-kit/protocol';
+import { MobileDeviceScreen } from './mobile-device-screen';
 import { MobileDevicesView } from './mobile-devices-view';
 
 describe('MobileDevicesView', () => {
@@ -65,6 +67,7 @@ describe('MobileDevicesView', () => {
     locked: computed((): boolean => session.status() !== 'live' || session.driver() === 'agent'),
     bend: vi.fn(),
     fold: vi.fn(),
+    rotate: vi.fn(),
     open: vi.fn((deviceId: string, onFrame: (frame: MobileDeviceFrame) => void) => {
       sink = onFrame;
       session.deviceId.set(deviceId);
@@ -207,6 +210,40 @@ describe('MobileDevicesView', () => {
     session.driver.set('agent');
     fixture.detectChanges();
     expect(folded.disabled).toBe(true);
+  });
+
+  it('turns an iOS device left and right from the footer, and offers no turn for an Android one', () => {
+    const { fixture, find } = render();
+    find('mobile-device-start')?.click();
+    session.status.set('live');
+    fixture.detectChanges();
+    find('mobile-device-rotate-left')?.click();
+    find('mobile-device-rotate-right')?.click();
+    expect(session.rotate.mock.calls).toEqual([['counterclockwise'], ['clockwise']]);
+    store.devices.set(devices.filter((device) => device.platform === 'android'));
+    fixture.detectChanges();
+    expect(find('mobile-device-rotate-left')).toBeNull();
+  });
+
+  it('folds the inner display at the opening angle, and draws the outer display of a closed device flat', () => {
+    const { fixture, find } = render();
+    find('mobile-device-start')?.click();
+    session.status.set('live');
+    const postures = [
+      { id: 'closed', label: 'Folded' },
+      { id: 'open', label: 'Unfolded' },
+    ];
+    session.postures.set({ postures, current: 'open', rotation: 0, angle: 180 });
+    fixture.detectChanges();
+    const screen = fixture.debugElement.query(By.directive(MobileDeviceScreen)).componentInstance as MobileDeviceScreen;
+    expect(screen.angle()).toBe(180);
+    session.pendingAngle.set(90);
+    fixture.detectChanges();
+    expect(screen.angle()).toBe(90);
+    session.pendingAngle.set(undefined);
+    session.postures.set({ postures, current: 'closed', rotation: 0, angle: 30 });
+    fixture.detectChanges();
+    expect(screen.angle()).toBeNull();
   });
 
   it('opens a slider for the opening angle from the footer where the hinge can be set', () => {

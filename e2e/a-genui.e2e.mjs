@@ -1,7 +1,7 @@
 // End to end: generated UI on CopilotKit's own renderer. Run with `pnpm run e2e`. The example extension
-// (examples/a2ui-failing-specs, installed into every scratch project by e2e/support/env.mjs) answers a call with an A2UI surface; these
-// tests look at what the page does with it: CopilotKit's `copilot-a2ui-activity-renderer` draws it, the surface is visible within 500 ms (no
-// 8-second loader), the catalog's root `Card` is the frame, and a click goes back to pi through CopilotKit's bridge and runs a turn.
+// (examples/a2ui-failing-specs, installed into every scratch project by e2e/support/env.mjs) answers a call with an A2UI 1.0 surface; these
+// tests look at what the page does with it: CopilotKit's `copilot-generative-ui-activity` draws it with the standard catalog, the surface is
+// visible within 500 ms, pi-kit's chat card is the frame, and a click goes back to pi as the user message CopilotKit writes and runs a turn.
 // The file's name sorts it before app.e2e.mjs, which ends by killing the backend it restarted. The tests share
 // one thread: the first one asks the model for the surface, the others reload it and click it, and stop pi once its answer has begun (what is
 // under test is that a click starts a turn, not how long the local model takes to finish it).
@@ -17,8 +17,8 @@ after(async () => {
   await app?.close();
 });
 
-const HOST = '[data-testid="a2ui-activity-surface-host"]';
-const FRAME = 'copilot-a2ui-activity-renderer pk-a2ui-card pk-turn pk-genui-frame';
+const HOST = 'copilot-generative-ui-activity';
+const FRAME = 'copilot-generative-ui-activity pk-genui-card pk-turn pk-genui-frame';
 
 /** Waits until pi has finished the run: the composer's stop button is gone (a running tool row has a Stop button of its own, which makes the harness's role query ambiguous). */
 const idle = async (page, h, timeout = 240_000) => {
@@ -47,7 +47,7 @@ const observeSurface = (page) =>
     look();
   }, HOST);
 
-/** Presses a button of the surface and returns the actions the page sent to the runtime (`forwardedProps.a2uiAction`) while pi's answer began, then stops pi. */
+/** Presses a button of the surface and returns the user message CopilotKit made of it, once pi's answer began, then stops pi. */
 async function clickAndStop(app, locator) {
   const { page, h } = app;
   const bodies = [];
@@ -57,7 +57,7 @@ async function clickAndStop(app, locator) {
   page.on('request', onRequest);
   const turnsBefore = await page.locator('pk-turn[role="user"]').count();
   await locator.click();
-  // The middleware turns the action into a prompt: a user turn that says what the user did, and pi starts on it.
+  // CopilotKit turns the event into a user turn that says what the user did, and pi starts on it.
   await page.waitForFunction((n) => document.querySelectorAll('pk-turn[role="user"]').length > n, turnsBefore);
   // A fast answer can already have replaced the streamed user id with its persisted session id. Follow the current turn.
   await page.waitForFunction(() => {
@@ -79,13 +79,13 @@ async function clickAndStop(app, locator) {
   await idle(page, h, 60_000);
   assert.equal(await page.locator('pk-turn[role="user"]').count(), turnsBefore + 1, 'one new user turn');
   return {
-    actions: bodies.map((body) => JSON.parse(body).forwardedProps?.a2uiAction).filter(Boolean),
+    runs: bodies.length,
     user: await page.locator('pk-turn[role="user"]').last().innerText(),
   };
 }
 
 describe('an A2UI surface is drawn by CopilotKit', () => {
-  it('is visible within 500 ms of arriving, in the generated-UI frame, with no pi-kit renderer of its own', async () => {
+  it('is visible within 500 ms of arriving, in the generated-UI frame, drawn by the standard catalog', async () => {
     const { page, h } = app;
     await h.newThread();
     await observeSurface(page);
@@ -110,17 +110,18 @@ describe('an A2UI surface is drawn by CopilotKit', () => {
       `the surface stayed hidden for ${Math.round(marks.visible - marks.host)} ms`,
     );
 
-    // CopilotKit's renderer, the catalog's Card as the frame, the table with its three rows, and nothing of pi-kit's own around it.
-    assert.equal(await page.locator('copilot-a2ui-activity-renderer').count(), 1);
+    // CopilotKit's renderer, pi-kit's chat card as the frame, the table with its three rows, and no pi-kit component inside the surface.
+    assert.equal(await page.locator(HOST).count(), 1);
     assert.equal(await page.locator('pk-a2ui-surface, pk-genui-piece').count(), 0, 'no wrapper component of pi-kit');
     const frame = page.locator(FRAME);
     assert.equal(await frame.count(), 1);
-    assert.match(await frame.locator('.bar').innerText(), /Failing specs\s*3\s*Rendered from A2UI/);
+    assert.match(await frame.locator('.bar').innerText(), /Generated UI\s*Rendered from A2UI/);
+    assert.ok(await frame.getByText('Failing specs').count(), 'the surface title');
     assert.equal(await page.locator(`${HOST}.surface-pending`).count(), 0);
     assert.equal(await frame.locator('table tbody tr').count(), 3);
     assert.equal(await frame.getByRole('button', { name: 'Rerun all 3' }).count(), 1);
     // The turn attributes the transcript and the graph rely on are on the frame's turn, like on every other piece of the answer.
-    const turn = page.locator('copilot-a2ui-activity-renderer pk-turn');
+    const turn = page.locator(`${HOST} pk-turn`);
     assert.ok(await turn.getAttribute('data-turn'), 'data-turn');
     assert.ok(await turn.getAttribute('data-after'), 'data-after');
     assert.deepEqual(app.errors, []);
@@ -143,25 +144,20 @@ describe('an A2UI surface is drawn by CopilotKit', () => {
 
   it('sends a click back to pi through CopilotKit, and pi starts on it', async () => {
     const { page } = app;
-    const { actions, user } = await clickAndStop(app, page.locator(FRAME).getByRole('button', { name: 'Rerun all 3' }));
-    // The request is CopilotKit's `bridgeA2UIAction`: the run carries the action in `forwardedProps.a2uiAction`.
-    assert.equal(actions.length, 1, 'one run carried the action');
-    assert.equal(actions[0].userAction.name, 'rerun_all');
-    assert.equal(actions[0].userAction.surfaceId, 'failing-specs');
-    assert.deepEqual(actions[0].userAction.context, { count: 3 });
-    assert.match(user, /rerun_all/);
+    const { runs, user } = await clickAndStop(app, page.locator(FRAME).getByRole('button', { name: 'Rerun all 3' }));
+    assert.ok(runs >= 1, 'the click started a run');
+    assert.match(user, /Rerun all failing specs/);
+    assert.match(user, /count: 3/);
   });
 
   it('runs one row from the table', async () => {
     const { page } = app;
-    const { actions, user } = await clickAndStop(
+    const { runs, user } = await clickAndStop(
       app,
       page.getByRole('row', { name: /export\.spec\.ts:58/ }).getByRole('button', { name: 'Run' }),
     );
-    assert.equal(actions.length, 1);
-    assert.equal(actions[0].userAction.name, 'rerun_spec');
-    assert.equal(actions[0].userAction.context.spec, 'export.spec.ts:58');
-    assert.match(user, /rerun_spec/);
-    assert.match(user, /export\.spec\.ts:58/);
+    assert.ok(runs >= 1, 'the click started a run');
+    assert.match(user, /Rerun this spec/);
+    assert.match(user, /spec: export\.spec\.ts:58/);
   });
 });

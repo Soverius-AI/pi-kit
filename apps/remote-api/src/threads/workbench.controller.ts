@@ -31,7 +31,8 @@ export class WorkbenchController {
     response
       .set({
         'Cache-Control': 'no-store',
-        'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; connect-src 'self'",
+        'Content-Security-Policy':
+          "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; connect-src 'self' https://tiles.openfreemap.org",
         'Referrer-Policy': 'same-origin',
         'X-Content-Type-Options': 'nosniff',
       })

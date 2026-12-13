@@ -95,7 +95,7 @@ export const RemoteTeamDetailSchema = RemoteTeamSchema.extend({
 const RemoteFleetHostSchema = RemoteTeamRemoteSchema.extend({
   teamId: RemoteTeamIdSchema,
   running: z.number().int().nonnegative(),
-  waiting: z.array(RemoteThreadSchema).max(100),
+  waiting: z.array(RemoteThreadSchema),
 });
 
 export const RemoteCloudSchema = z.object({

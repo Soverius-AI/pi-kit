@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { PkIconButton, PkSegmented, PkSlider, type PkIconName, type PkSegmentOption } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { MobileDeviceSession } from '@pi-kit/mobile-devices/data';
@@ -62,6 +62,25 @@ import { MOBILE_DEVICE_FLAT_ANGLE } from '@pi-kit/protocol';
         [disabled]="session.locked()"
         (click)="session.send({ kind: 'button', name: 'lock' })"
       />
+      @if (rotatable()) {
+        <span class="devices-rule"></span>
+        <pk-icon-button
+          icon="rotate-left"
+          shape="circle"
+          testId="mobile-device-rotate-left"
+          [label]="'mobileDevices.view.rotateLeft' | transloco"
+          [disabled]="session.locked()"
+          (click)="session.rotate('counterclockwise')"
+        />
+        <pk-icon-button
+          icon="rotate-right"
+          shape="circle"
+          testId="mobile-device-rotate-right"
+          [label]="'mobileDevices.view.rotateRight' | transloco"
+          [disabled]="session.locked()"
+          (click)="session.rotate('clockwise')"
+        />
+      }
       @if (hinged()) {
         <span class="devices-rule"></span>
         <pk-icon-button
@@ -143,6 +162,7 @@ import { MOBILE_DEVICE_FLAT_ANGLE } from '@pi-kit/protocol';
   `,
 })
 export class MobileDeviceControls {
+  readonly rotatable = input(false);
   readonly stopped = output<void>();
   protected readonly session = inject(MobileDeviceSession);
   protected readonly shut = 0;

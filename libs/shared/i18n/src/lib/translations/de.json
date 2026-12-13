@@ -548,6 +548,7 @@
       "panDiagram": "Diagrammvorschau. Im vergrößerten Diagramm kannst du durch Scrollen navigieren."
     },
     "composerField": {
+      "messageToAgent": "Nachricht an {{name}}",
       "messagePiShort": "Nachricht an pi …",
       "messageToPi": "Nachricht an pi"
     },
@@ -604,6 +605,10 @@
       "close": "schließen"
     },
     "composerToolbar": {
+      "newAcpThread": "Verlauf schreibgeschützt · Neuen {{name}}-Thread starten",
+      "remoteAcp": "Freigaben hier beantworten. Neue Anfragen an {{name}} auf dem Host starten.",
+      "agentWaiting": "{{name}} wartet auf deine Antwort",
+      "localAgent": "{{name}} · Lokale CLI",
       "messageSettings": "Nachrichteneinstellungen",
       "insert": "Einfügen",
       "stopEsc": "Stoppen (esc)",
@@ -795,12 +800,6 @@
       "theMCPAppResourceHasNoText": "Die MCP-App-Ressource enthält keinen Text- oder Blob-Inhalt.",
       "theFollowUpFailed": "Die Folgeaktion ist fehlgeschlagen: ",
       "theMCPAppResourceContainsInvalidBase64": "Die MCP-App-Ressource enthält ungültige Base64-Inhalte."
-    },
-    "a2uiCatalog": {
-      "renderedFromA2UI": "Gerendert von A2UI"
-    },
-    "a2uiLoading": {
-      "generatingUI": "UI wird generiert"
     },
     "deliverChip": {
       "howAMessageSentDuringTheRun": "Wie eine während des Durchlaufs gesendete Nachricht zugestellt wird: den aktuellen Durchgang steuern oder danach folgen.",
@@ -1157,9 +1156,6 @@
       "skillType": "Skill",
       "extensionType": "Erweiterung"
     },
-    "genui": {
-      "generatedUI": "Generierte UI"
-    },
     "transcriptModel": {
       "summaryOfTheBranchYouLeft": "Zusammenfassung des Zweigs, den du verlassen hast"
     },
@@ -1297,6 +1293,10 @@
         "turn_limit": "Der Agent hat sein Limit an Runden erreicht",
         "unknown": "Der Lauf endete ohne Antwort ({{value1}})"
       }
+    },
+    "genuiCard": {
+      "generatedUI": "Generierte UI",
+      "renderedFromA2UI": "Gerendert von A2UI"
     }
   },
   "threads": {
@@ -1424,7 +1424,43 @@
       "noPlaybook": "Keins: mit dem Lead planen",
       "playbookFacts": "{{value1}} · {{value2}}"
     },
+    "inbox": {
+      "title": "Posteingang",
+      "refresh": "Hosts aktualisieren",
+      "close": "Posteingang schließen",
+      "allowOnce": "Einmal erlauben",
+      "denyOnce": "Einmal ablehnen",
+      "alwaysAllow": "Immer erlauben",
+      "alwaysDeny": "Immer ablehnen",
+      "explain": "Zurückstellen und Erledigen gilt nur auf diesem Gerät. Bei neuer Aktivität erscheinen Threads wieder.",
+      "currentHost": "Dieser Computer",
+      "attention": "Braucht dich",
+      "all": "Alle",
+      "snoozed": "Zurückgestellt",
+      "settled": "Erledigt",
+      "waiting": "Wartet",
+      "error": "Fehler",
+      "unread": "Ungelesen",
+      "running": "Aktiv",
+      "idle": "Inaktiv",
+      "checking": "Andere Computer werden geprüft…",
+      "offline": "{{name}} ist nicht erreichbar. Die Threads werden nach dem Verbinden wieder angezeigt.",
+      "offlineCount": "{{count}} offline",
+      "changed": "Host oder Frage hat sich geändert. Vor der Antwort aktualisieren und prüfen.",
+      "until": "Zurückgestellt bis {{time}}",
+      "reopen": "Wieder öffnen",
+      "snooze": "Zurückstellen",
+      "quarterHour": "15 Minuten",
+      "hour": "1 Stunde",
+      "day": "24 Stunden",
+      "settle": "Erledigen",
+      "caughtUp": "Keine ausstehenden Entscheidungen auf verbundenen Computern.",
+      "empty": "Keine Threads in dieser Ansicht."
+    },
     "threadSidebar": {
+      "localAgent": "Lokales ACP",
+      "manageAcp": "ACP-Agenten verwalten…",
+      "deleteLocalHistory": "Lokalen Verlauf von „{{value1}}“ löschen? Die CLI-Sitzung bleibt in {{name}}.",
       "projects": "Projekte",
       "newThread": "Neuer Chat (",
       "threadNeedsYou": " Chat braucht dich",
@@ -2782,6 +2818,18 @@
       "contextSize": "{{value1}} Kontext"
     },
     "providersSection": {
+      "acpTitle": "Lokale ACP-Agenten",
+      "acpDescription": "Wähle die Agenten für „Neuer Thread“. Jeder verwendet eigene Tools und sein eigenes Konto auf diesem Computer.",
+      "acpRefresh": "Erneut prüfen",
+      "acpError": "Die Agentenerkennung ist auf diesem Host nicht verfügbar.",
+      "acpChecking": "Prüfen…",
+      "acpInstalled": "Erkannt",
+      "acpMissing": "Nicht gefunden",
+      "acpSetup": "Einrichten",
+      "acpShow": "{{name}} in „Neuer Thread“ anzeigen",
+      "acpAgy": "Installiere die Antigravity CLI und melde dich im Terminal an.",
+      "acpAdapter": "Prüfe den Drittanbieter-Adapter vor der Installation auf diesem Host. Richte die Anmeldung für {{name}} außerhalb von Pi-Kit ein.",
+      "acpPath": "Setze bei eigener Installation {{path}} auf den absoluten Programmpfad auf diesem Host und starte Pi-Kit neu.",
       "removeProvider": "Anbieter entfernen",
       "removeNamedProvider": "{{name}} entfernen",
       "removeConfirm": "{{name}} entfernen?",
@@ -5532,6 +5580,8 @@
       "running": "(läuft)",
       "home": "Home",
       "lock": "Sperren",
+      "rotateLeft": "Nach links drehen",
+      "rotateRight": "Nach rechts drehen",
       "fold": "Falten",
       "opening": "Öffnungswinkel",
       "folded": "Zugeklappt",

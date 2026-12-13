@@ -4,8 +4,8 @@ Two small things that exercise pi-kit's generative UI without any remote service
 
 ## `a2ui-failing-specs/`: an A2UI surface from a pi extension
 
-A pi extension with one tool, `show_failing_specs`, that returns a fixed A2UI v0.9 payload: a card with a table
-of failing specs (a button per row) and a "Rerun all" button. The model only decides to call the tool; the UI is the extension's.
+A pi extension with one tool, `show_failing_specs`, that returns a fixed A2UI 1.0 payload on CopilotKit's standard
+catalog: a table of failing specs (a button per row) and a "Rerun all" button. The model only decides to call the tool; the UI is the extension's.
 
 Run it:
 
@@ -25,8 +25,8 @@ Run it:
    Or skip the trust step and copy the folder to `~/.pi/agent/extensions/` instead.
 
 3. Open http://localhost:4200, start a thread and ask "Which e2e specs fail right now?" (or "Show the failing specs").
-   The model calls `show_failing_specs`, and the table appears in the transcript under a bar that says "Rendered from A2UI". "Run" on a row sends pi
-   `User performed action "rerun_spec" ... Context: {"spec":"export.spec.ts:41",...}`.
+   The model calls `show_failing_specs`, and the table appears in the transcript, drawn by CopilotKit's standard components. "Run" on a row
+   sends pi the user message "Rerun this spec", followed by the row's context (`spec: export.spec.ts:41`).
 
 How a tool returns a surface: either `details.a2ui_operations` (what this example does; the model sees only the
 tool's text) or a result text that is JSON with an `a2ui_operations` array (the AG-UI convention, e.g. from an MCP

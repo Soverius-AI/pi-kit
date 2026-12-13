@@ -18,7 +18,8 @@ export type MobileDeviceInput =
   | { kind: 'key'; code: string; modifiers?: MobileDeviceKeyModifier[] }
   | { kind: 'button'; name: string }
   | { kind: 'posture'; id: string }
-  | { kind: 'hinge'; angle: number };
+  | { kind: 'hinge'; angle: number }
+  | { kind: 'rotate'; direction: 'clockwise' | 'counterclockwise' };
 
 export interface MobileDevicePosture {
   id: string;

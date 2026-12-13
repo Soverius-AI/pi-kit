@@ -313,6 +313,26 @@ details[open] > .pk-ic {
   height: 18px;
 }
 
+.pk-inbox-count {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: max-content;
+  min-width: 1.375rem;
+  aspect-ratio: 1;
+  padding-inline: 0.25rem;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.pk-inbox-count.is-empty {
+  background: var(--color-base-200);
+  color: var(--pk-muted);
+}
+
 /* Needs you: a warning-tinted strip across the projects; an item is the title, the project, the question and the answers as chips. Absent when nothing waits. */
 .pk-needs {
   background: color-mix(in srgb, var(--color-warning) 9%, var(--color-base-100));
@@ -385,9 +405,11 @@ details[open] > .pk-ic {
 .pk-needs .ans {
   display: inline-flex;
   align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 9999px;
+  min-height: 20px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 1px 8px;
+  border-radius: 10px;
   background: var(--color-primary);
   color: var(--color-primary-content);
   font-size: 12px;
@@ -807,7 +829,7 @@ details[open] > .pk-ic {
 }
 
 /* Sidebar collapse and resize (layout, ViewPrefs keeps both). The edge is a 6px separator over the border; its line shows on hover, focus and while dragged.
-   Collapsed on a wide window the sidebar is the rail: a 48px column of project tiles; the edge is gone there. Below 1024px the sidebar is a drawer: neither exists. */
+   A collapsed column becomes a 48px rail of project tiles. Drawer layouts hide both the rail and resize edge. */
 .pk-rail {
   display: none;
   flex-direction: column;
@@ -1024,7 +1046,42 @@ html[data-sidebar-drag] {
     z-index: 30;
   }
 }
-@media (max-width: 1023px) {
+/* Keep the conversation visible beside the thread list on open foldables and small tablets. */
+@media (min-width: 768px) and (max-width: 1023px) and (pointer: coarse) {
+  .pk-shell {
+    --pk-threads-col: min(var(--pk-threads), 31vw);
+    --pk-gutter: 16px;
+    --pk-status: 0px;
+  }
+  .pk-status,
+  .pk-resize,
+  .pk-panel-resize,
+  .pk-hint .pk-hide-sm,
+  .pk-side-foot .pk-only-wide,
+  .pk-side-foot .state .truncate {
+    display: none;
+  }
+  .pk-quick:has(.qa) {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-block: 0;
+  }
+  .pk-quick .qa {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .pk-quick .who,
+  .pk-side-foot {
+    height: 44px;
+  }
+  .pk-rail .btn,
+  .pk-quick .qa .pk-ic,
+  .pk-side-foot .btn-square {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 767px), (max-width: 1023px) and (not (pointer: coarse)) {
   .pk-shell,
   .pk-shell[data-panel='open'] {
     grid-template-columns: 0 minmax(0, 1fr) 0;

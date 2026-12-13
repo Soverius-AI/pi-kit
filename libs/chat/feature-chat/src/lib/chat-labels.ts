@@ -1,5 +1,5 @@
 import { inject, type Provider } from '@angular/core';
-import { COPILOT_CHAT_LABELS, type CopilotChatLabels } from '@copilotkit/angular';
+import { COPILOT_CHAT_DEFAULT_LABELS, COPILOT_CHAT_LABELS, type CopilotChatLabels } from '@copilotkit/angular';
 import { Language } from '@pi-kit/i18n';
 
 /** Getters let CopilotKit’s OnPush views track the active language without recreating chat state. */
@@ -8,6 +8,7 @@ export const LOCALIZED_CHAT_LABELS: Provider = {
   useFactory: (): CopilotChatLabels => {
     const language = inject(Language);
     return {
+      ...COPILOT_CHAT_DEFAULT_LABELS,
       get chatInputPlaceholder() {
         return language.t('chat.labels.chatInputPlaceholder');
       },

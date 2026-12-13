@@ -35,7 +35,7 @@
   max-height: var(--pk-overlay-height, calc(100dvh - var(--pk-safe-top) - var(--pk-safe-bottom) - 32px));
   overflow-y: auto;
 }
-@media (max-width: 767px) and (pointer: coarse) {
+@media (max-width: 1023px) and (pointer: coarse) {
   .pk-toolbar.compact .end {
     gap: 4px;
     margin-left: 0;
@@ -69,11 +69,24 @@
     width: 20px;
     height: 20px;
   }
-  .pk-toolbar.compact > .pk-ghost {
-    order: 1;
+  .pk-side-full > .btn:has(.pk-inbox-count) {
+    min-height: 44px;
+  }
+  .pk-toolbar.compact .pk-composer-settings:has(select) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-shrink: 1;
+    flex-wrap: wrap;
+  }
+  .pk-toolbar.compact .pk-composer-settings select {
+    min-width: 0;
+    min-height: 44px;
+    font-size: 16px;
   }
 }
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1023px) and (pointer: coarse) {
   .pk-hint {
     align-items: center;
   }
@@ -124,7 +137,7 @@
 }
 /* Phones: an idle, empty composer is one row (the tools button, the prompt, voice and send) and opens into the full composer as soon as the
    prompt gets the focus or holds text, and stays open while one of its menus (model, tools) is open. The toolbar and its slot dissolve into the input's row for that, so no markup changes. */
-@media (max-width: 767px) and (pointer: coarse) {
+@media (max-width: 1023px) and (pointer: coarse) {
   .pk-well:not(:focus-within, :has([aria-expanded='true'])):has(textarea:placeholder-shown) .copilotKitInput {
     display: flex;
     flex-direction: row;
@@ -144,6 +157,7 @@
     min-width: 0;
   }
   .pk-well:not(:focus-within, :has([aria-expanded='true'])):has(textarea:placeholder-shown) textarea {
+    min-height: 0;
     height: 40px !important;
     padding: 8px 4px;
     overflow: hidden;

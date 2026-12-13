@@ -12,10 +12,8 @@ import type { PushResult } from './push-providers';
 @Injectable()
 export class NotificationDevices implements OnModuleInit {
   static readonly ENROLLMENT_DAYS = 30;
-  static readonly DEVICES_PER_ACCOUNT = 8;
-  static readonly DELIVERY_ATTEMPTS = 3;
   static readonly RETRY_SECONDS = 30;
-  static readonly DUE_BATCH = 32;
+  static readonly PARALLEL_SENDS = 32;
 
   constructor(
     @Inject(NotificationRepository) private readonly devices: NotificationRepository,
@@ -52,7 +50,6 @@ export class NotificationDevices implements OnModuleInit {
           sealedToken,
           days: NotificationDevices.ENROLLMENT_DAYS,
         });
-      await this.devices.keepLatest(tx, subject, NotificationDevices.DEVICES_PER_ACCOUNT);
       return live;
     });
   }
@@ -69,7 +66,11 @@ export class NotificationDevices implements OnModuleInit {
     return this.devices.removeExpired();
   }
 
-  async due(waits: Wait[], platforms: string[]): Promise<(NotificationDelivery & { locale?: CloudLocale })[]> {
+  async due(
+    waits: Wait[],
+    platforms: string[],
+    after?: NotificationDelivery,
+  ): Promise<(NotificationDelivery & { locale?: CloudLocale })[]> {
     const members = await this.hosts.recipients([...new Set(waits.map(({ host }) => host))], ['owner', 'operator']);
     const profiles = await this.accounts.profiles([...new Set(members.map(({ subject }) => subject))]);
     const emails = new Map(profiles.map(({ subject, email }) => [subject, email]));
@@ -78,7 +79,7 @@ export class NotificationDevices implements OnModuleInit {
       return email ? [{ ...member, email }] : [];
     });
     if (!recipients.length) return [];
-    const deliveries = await this.devices.due(waits, recipients, platforms, NotificationDevices.DUE_BATCH);
+    const deliveries = await this.devices.due(waits, recipients, platforms, NotificationDevices.PARALLEL_SENDS, after);
     const locales = await this.accounts.locales([...new Set(deliveries.map(({ subject }) => subject))]);
     return deliveries.map((delivery) => ({ ...delivery, locale: locales.get(delivery.subject) }));
   }
@@ -91,7 +92,7 @@ export class NotificationDevices implements OnModuleInit {
     if (result === 'unregistered') return this.devices.removeDevice(delivery.device, delivery.session);
     if (!(await this.hosts.exists(delivery.host))) return;
     const attempts = delivery.attempts + 1;
-    const finished = result !== 'retry' || attempts >= NotificationDevices.DELIVERY_ATTEMPTS;
+    const finished = result !== 'retry';
     await this.devices.recordDelivery(delivery, attempts, finished, attempts * NotificationDevices.RETRY_SECONDS);
   }
 

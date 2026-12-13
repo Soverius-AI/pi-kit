@@ -22,7 +22,7 @@ share a thread.
   plain `.sql` files in `apps/backend/src/db/migrations`, applied in name order at startup, each in a transaction, recorded in `schema_migrations`; pi migrates its own files.
 - **Columns added to the thread tables.** `threads`: `preview`, `origin` (`app` | `cli`), `parent_session_path`, `message_count`, `created_at`, `log_mtime`;
   `thread_events`: `run_id`; `runs`: `status`, `started_at`, `ended_at`; `workspaces`: `name`, `last_opened_at`; `settings`: `value_json`.
-- **Thread id == pi session id.** Sessions are created with `SessionManager.create(cwd, undefined, { id })`; `PiSessionService.open()` corrects the path if pi picks another. A run for an unknown thread id creates that thread.
+- **Native pi threads use the pi session id.** Sessions are created with `SessionManager.create(cwd, undefined, { id })`; `PiSessionService.open()` corrects the path if pi picks another. A run for an unknown thread id creates that thread.
 - **A run belongs to the runner, not the HTTP request.** A disconnecting client does not stop pi; `stop()` calls `session.abort()`. The lock is an in-process
   `Map<threadId, ActiveRun>` plus a `runs` row under a partial unique index (`UNIQUE (thread_id) WHERE status = 'running'`); a second `run()` throws `Thread already running`.
 - **Log.** Every event is appended to `thread_events` synchronously, in emit order, before it reaches the client (WAL, `synchronous = NORMAL`). `connect()` reads
@@ -40,6 +40,16 @@ share a thread.
 - **Reconcile.** `ThreadsService.reconcile()` runs at startup (not awaited) and every 30 s: `SessionManager.listAll()` is upserted, unseen rows get `origin: "cli"`,
   `pinned`/`archived` are never overwritten, pi's session name wins for the title, `workspaces` is topped up from the sessions' `cwd`s, a thread whose file vanished is removed. One pass at a time.
 - **Renderer.** `ThreadsStore` receives pushed state from `/api/threads/events` and periodically refreshes the REST list as a safety net (see ADR-0015). Thread switching reconnects the selected thread's replay; the selected thread and workspace are kept in `settings`.
+
+### ACP replay and recovery
+
+For [ACP threads](0003-pi-sessions-are-the-source-of-truth.md#external-sessions) the runner
+folds the durable log into a full message snapshot before compaction. Answering an interrupt
+continues the same prompt and adds no second user message. On process loss, the next prompt
+can continue only through an advertised `session/resume` or `session/load`. The host ignores
+history streamed during restoration because the local log already covers those messages.
+If restoration fails, the transcript stays readable and the user can start a separate
+thread. A transcript alone cannot restore the CLI's private state.
 
 ## Consequences
 

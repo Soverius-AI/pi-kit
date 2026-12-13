@@ -2,7 +2,7 @@ import { computed, Directive, inject, input } from '@angular/core';
 import { ChatStore } from '@pi-kit/chat/data';
 
 /**
- * The turn attributes of a generated-UI frame. CopilotKit's message view draws an `a2ui-surface` or
+ * The turn attributes of a generated-UI frame. CopilotKit's message view draws a `generative-ui-surface` or
  * `mcp-apps` activity message as a sibling of the turn's other pieces, so the frame sits in a `<pk-turn>` that carries what every
  * piece of a turn carries: `data-turn` (the hover and graph-sync key), `data-after` (the user message the answer follows),
  * `data-cont` (spacing as a continuation of the turn) and `pk-hot` (the turn is under the pointer). The id is the activity

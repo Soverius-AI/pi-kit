@@ -111,6 +111,58 @@ describe('MobileDeviceScreen', () => {
     vi.unstubAllGlobals();
   });
 
+  it('folds the device around its hinge at an angle between shut and flat, and maps touches on either half', () => {
+    let resized: ((entries: { contentRect: { width: number; height: number } }[]) => void) | undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly observe = vi.fn();
+        readonly disconnect = vi.fn();
+        constructor(callback: typeof resized) {
+          resized = callback;
+        }
+      },
+    );
+    const { fixture, acts } = render();
+    const host = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('bezel', {
+      image: 'iVBORw0KGgoBODY',
+      width: 1400,
+      height: 1000,
+      screen: { x: 40, y: 40, width: 1320, height: 920 },
+      radii: [40, 40, 40, 40],
+      basis: null,
+    });
+    resized?.([{ contentRect: { width: 700, height: 600 } }]);
+    const leaves = () => [...host.querySelectorAll<HTMLElement>('[data-testid=mobile-device-leaf]')];
+    fixture.componentRef.setInput('angle', 180);
+    fixture.detectChanges();
+    expect(leaves()).toHaveLength(1);
+    expect(leaves()[0].style.transform).toBe('');
+
+    fixture.componentRef.setInput('angle', 90);
+    fixture.detectChanges();
+    const body = host.querySelector('[data-testid=mobile-device-body]') as HTMLElement;
+    expect(body.classList.contains('folding')).toBe(true);
+    expect(leaves().map((leaf) => [leaf.style.clipPath, leaf.style.transform])).toEqual([
+      ['inset(0 50% 0 0)', 'rotateY(45deg)'],
+      ['inset(0 0 0 50%)', 'rotateY(-45deg)'],
+    ]);
+    const mirror = host.querySelector('[data-testid=mobile-device-mirror]') as HTMLCanvasElement;
+    Object.defineProperty(mirror, 'offsetWidth', { value: 400 });
+    Object.defineProperty(mirror, 'offsetHeight', { value: 200 });
+    const press = new MouseEvent('pointerdown', { button: 0, bubbles: true });
+    Object.defineProperty(press, 'offsetX', { value: 300 });
+    Object.defineProperty(press, 'offsetY', { value: 50 });
+    mirror.dispatchEvent(press);
+    expect(acts.at(-1)).toMatchObject({ kind: 'touch', phase: 'start', x: 0.75, y: 0.25 });
+
+    fixture.componentRef.setInput('rotation', 90);
+    fixture.detectChanges();
+    expect(leaves().map((leaf) => leaf.style.transform)).toEqual(['rotateX(-45deg)', 'rotateX(45deg)']);
+    vi.unstubAllGlobals();
+  });
+
   it('takes no input while pi operates the device', () => {
     const { acts, pointer, canvas } = render(true);
     pointer('pointerdown', 150, 150);

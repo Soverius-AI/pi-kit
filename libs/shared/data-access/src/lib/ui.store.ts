@@ -9,10 +9,16 @@ export type SettingsTab = SettingsSectionId | 'keys' | 'attendant-activity';
 
 /** Below this width the side panel overlays the page (doc/docs/design-system.md, "Layout"). */
 export const OVERLAY_BELOW_PX = 1440;
-/** Below this width the sidebar is a drawer behind ☰ rather than a column (doc/docs/design-system.md, "Layout"). */
-export const DRAWER_BELOW_PX = 1024;
 /** Below this width the Files and Terminal panels do not exist (a phone). */
 export const PHONE_BELOW_PX = 768;
+
+/** Match the thread drawer in layout.css, including touch windows with room for two panes. */
+export function usesThreadDrawer(): boolean {
+  return (
+    window.innerWidth < PHONE_BELOW_PX ||
+    (window.innerWidth < 1024 && !window.matchMedia?.('(pointer: coarse)').matches)
+  );
+}
 
 const PREVIEW_DISMISSALS_KEY = 'pi-kit.preview-dismissals.v1';
 const PREVIEW_AUTO_OPEN_KEY = 'pi-kit.preview-auto-open.v1';

@@ -1,0 +1,140 @@
+<dialog
+  #dialog
+  class="bg-base-100 shadow-xl border border-base-300"
+  data-testid="thread-inbox"
+  aria-labelledby="inbox-title"
+  (cancel)="close()"
+>
+  <div class="content">
+    <header>
+      <div class="flex items-center gap-1">
+        <pk-icon name="inbox" size="21" class="text-primary me-1.5" />
+        <h2 class="text-lg font-semibold grow" id="inbox-title">{{ 'threads.inbox.title' | transloco }}</h2>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-square text-muted"
+          [attr.aria-label]="'threads.inbox.refresh' | transloco"
+          (click)="environments.refresh()"
+        >
+          <pk-icon name="refresh" size="17" />
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-square"
+          [attr.aria-label]="'threads.inbox.close' | transloco"
+          (click)="close()"
+        >
+          <pk-icon name="close" size="18" />
+        </button>
+      </div>
+      <div class="filters">
+        @for (view of views; track view) {
+          <button
+            type="button"
+            [attr.aria-pressed]="view === inbox.view()"
+            [attr.data-testid]="'inbox-' + view"
+            (click)="inbox.setView(view)"
+          >
+            {{ 'threads.inbox.' + view | transloco }}
+            @if (view === 'attention') {
+              <span class="pk-inbox-count">{{ inbox.attention().length }}</span>
+            }
+          </button>
+        }
+      </div>
+    </header>
+    <div class="rows">
+      @for (host of inbox.offline(); track host.instanceId) {
+        <p class="flex items-start gap-2 text-sm" role="status">
+          <pk-icon class="mt-0.5 text-warning" name="warning" />
+          {{ 'threads.inbox.offline' | transloco: { name: host.name } }}
+        </p>
+      }
+      @if (inbox.checking()) {
+        <p class="text-sm text-muted" role="status">{{ 'threads.inbox.checking' | transloco }}</p>
+      }
+      @for (item of inbox.visible(); track item.key) {
+        <article class="item" [attr.data-owner]="item.instanceId" [attr.data-thread]="item.thread.id">
+          <button type="button" class="summary" (click)="open(item)">
+            <span class="flex items-center gap-2">
+              <span class="inbox-status" [attr.data-kind]="item.kind">{{
+                'threads.inbox.' + item.kind | transloco
+              }}</span>
+              <span class="agent text-xs font-medium">{{ item.agent }}</span>
+              <pk-icon class="ms-auto text-muted" name="chevron-right" size="16" />
+            </span>
+            <strong class="block text-base font-semibold leading-snug">{{ item.title }}</strong>
+            <span class="context flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+              <span><pk-icon name="monitor" size="14" />{{ item.host }}</span>
+              <span><pk-icon name="folder" size="14" />{{ item.project }}</span>
+            </span>
+            @if (item.thread.state.question || item.thread.lastLine; as detail) {
+              @if (detail !== item.title) {
+                <span class="detail text-sm" [class.line-clamp-2]="!item.chips.length">{{ detail }}</span>
+              }
+            }
+          </button>
+          @if (item.chips.length) {
+            <div class="choices" [attr.aria-busy]="inbox.sending().has(item.key)">
+              @for (chip of item.chips; track chip.key) {
+                <button
+                  class="btn btn-sm"
+                  type="button"
+                  [attr.data-decision]="chip.decision"
+                  [disabled]="inbox.sending().has(item.key)"
+                  (click)="inbox.answer(item, chip)"
+                >
+                  @if (chip.decision) {
+                    <pk-icon [name]="chip.decision === 'allow' ? 'check' : 'close'" size="16" />
+                  }
+                  <span>{{ chip.label }}</span>
+                </button>
+              }
+            </div>
+          }
+          <div class="actions">
+            @if (item.mark) {
+              @if (item.mark.until; as until) {
+                <span class="me-auto text-xs">{{
+                  'threads.inbox.until' | transloco: { time: (until | date: 'short') }
+                }}</span>
+              }
+              <button type="button" class="btn btn-sm btn-ghost" (click)="inbox.triage(item, 'reopen')">
+                <pk-icon name="back" size="15" />
+                {{ 'threads.inbox.reopen' | transloco }}
+              </button>
+            } @else {
+              <label class="snooze btn btn-sm btn-ghost">
+                <pk-icon name="clock" size="15" />
+                {{ 'threads.inbox.snooze' | transloco }}
+                <pk-icon name="chevron-down" size="12" />
+                <select
+                  #snoozeMenu
+                  [attr.aria-label]="'threads.inbox.snooze' | transloco"
+                  (change)="snooze(item, snoozeMenu)"
+                >
+                  <option value="" disabled selected>{{ 'threads.inbox.snooze' | transloco }}</option>
+                  <option value="15">{{ 'threads.inbox.quarterHour' | transloco }}</option>
+                  <option value="60">{{ 'threads.inbox.hour' | transloco }}</option>
+                  <option value="1440">{{ 'threads.inbox.day' | transloco }}</option>
+                </select>
+              </label>
+              <button type="button" class="btn btn-sm btn-ghost" (click)="inbox.triage(item, 'settle')">
+                <pk-icon name="check" size="16" />
+                {{ 'threads.inbox.settle' | transloco }}
+              </button>
+            }
+          </div>
+        </article>
+      } @empty {
+        @if (!inbox.checking()) {
+          <div class="empty text-center text-sm text-muted" role="status">
+            <pk-icon [name]="inbox.view() === 'attention' ? 'check' : 'inbox'" size="25" />
+            {{ (inbox.view() === 'attention' ? 'threads.inbox.caughtUp' : 'threads.inbox.empty') | transloco }}
+          </div>
+        }
+      }
+    </div>
+    <footer class="text-xs text-muted">{{ 'threads.inbox.explain' | transloco }}</footer>
+  </div>
+</dialog>

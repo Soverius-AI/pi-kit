@@ -7,6 +7,7 @@ import {
   REPLAY_CURSOR_METADATA,
   REPLAY_RESET_EVENT,
 } from '@pi-kit/protocol';
+import { replayEvent } from '@pi-kit/pi-adapter';
 import { Observable, Subject, type Subscription } from 'rxjs';
 import { EventLogRepository } from '../db/event-log.repository';
 import { COMPACTION, LogCompactor } from '../agui/log-compactor';
@@ -215,7 +216,7 @@ export class BgAgentRunner {
         last = after ?? 0;
         for (const { seq, event } of stored) {
           last = seq;
-          subscriber.next(this.withCursor(agentId, seq, event));
+          subscriber.next(this.withCursor(agentId, seq, replayEvent(event)));
         }
         for (const { seq, event } of pending)
           if (seq > last) {

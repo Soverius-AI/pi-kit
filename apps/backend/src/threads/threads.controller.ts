@@ -34,7 +34,7 @@ const STATUS_PING_MS = 20_000;
 const NO_THREAD = 'There is no such thread.';
 const THREAD_ID = {
   name: 'id',
-  description: 'The thread id (the pi session id).',
+  description: 'The stable Pi-Kit thread id.',
   schema: { type: 'string' },
 } as const;
 
@@ -132,7 +132,7 @@ export class ThreadsController {
     409: 'git could not create the worktree, or the folder cannot switch branch (uncommitted files, a branch a worktree holds, switching turned off).',
   })
   async create(@Body({ schema: CreateThreadSchema }) body: z.infer<typeof CreateThreadSchema>): Promise<ThreadDetail> {
-    return await this.threads.create(body.cwd, body.title, body.worktree, body.local);
+    return await this.threads.create(body.cwd, body.title, body.worktree, body.local, { harness: body.harness });
   }
 
   /** Says where a thread without a message runs: the folder on another branch, or a new worktree (the Where row of the new-thread page). */

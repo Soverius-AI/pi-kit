@@ -134,7 +134,7 @@ describe('indexTurns', () => {
   });
 
   it('draws generated UI as a piece of the turn', () => {
-    const idx = index([user('u1'), assistant('a1', 'Here is a table'), activity('s1', 'a2ui-surface')]);
+    const idx = index([user('u1'), assistant('a1', 'Here is a table'), activity('s1', 'generative-ui-surface')]);
     expect(idx.pieces.get('s1')).toMatchObject({ kind: 'genui', after: 'u1', cont: true });
   });
 });

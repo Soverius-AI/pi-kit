@@ -5,7 +5,7 @@ import {
   type PkSessionStatusTone,
 } from '@pi-kit/design-system';
 import type { Translate } from '@pi-kit/i18n';
-import type { ThreadSuggestion, ThreadSummary, Workspace } from '@pi-kit/protocol';
+import type { PiDialogAnswer, ThreadSuggestion, ThreadSummary, Workspace } from '@pi-kit/protocol';
 import { DEFAULT_CONTEXT_THRESHOLDS, type ContextThresholds } from '@pi-kit/ui';
 import { forkMeta } from './fork-meta';
 import { contextLevel, stateKinds, type ProjectCounts, type StateKind } from './thread-state';
@@ -172,15 +172,37 @@ export function collapsedTags(translate: Translate, counts: ProjectCounts): Coll
 // ---- Needs you
 
 /** What a chip does when it is pressed: answer the thread's pending dialog, or open the thread. */
-export type ChipAction =
-  { type: 'dialog'; dialogId: string; payload: { confirmed: boolean } | { value: string } } | { type: 'open' };
+export type ChipAction = { type: 'dialog'; dialogId: string; payload: PiDialogAnswer } | { type: 'open' };
 
 export interface AnswerChip {
   key: string;
   label: string;
+  decision?: 'allow' | 'deny';
   /** The attendant's suggested answer: drawn as the primary chip, and marked accepted once it was used. */
   suggested: boolean;
   action: ChipAction;
+}
+
+// A paired computer may still send the original "Once" labels. Always answer with its exact value.
+function permissionChoice(translate: Translate, value: string): Pick<AnswerChip, 'label' | 'decision'> {
+  const [action] = value.split(' · ', 1);
+  const detail = value.slice(action.length);
+  const choice = (key: string, decision: 'allow' | 'deny') =>
+    detail ? { label: translate(key) + detail } : { label: translate(key), decision };
+  switch (action) {
+    case 'Once (allow once)':
+    case 'Allow once':
+      return choice('threads.inbox.allowOnce', 'allow');
+    case 'Once (reject once)':
+    case 'Deny once':
+      return choice('threads.inbox.denyOnce', 'deny');
+    case 'Always allow':
+      return choice('threads.inbox.alwaysAllow', 'allow');
+    case 'Always deny':
+      return choice('threads.inbox.alwaysDeny', 'deny');
+    default:
+      return { label: value };
+  }
 }
 
 /** More options than this and the strip shows the first ones and "Open": the full list is in the thread. */
@@ -190,7 +212,11 @@ export const MAX_OPTION_CHIPS = 3;
  * The answers a "Needs you" item offers. A `confirm` dialog: Allow and Deny. A `select`: its options. An `input` or `editor` dialog, and a question in prose:
  * the attendant's suggested answer when there is one, and "Open" otherwise. The suggested answer comes first.
  */
-export function answerChips(translate: Translate, thread: ThreadSummary): AnswerChip[] {
+export function answerChips(
+  translate: Translate,
+  thread: ThreadSummary,
+  surface: 'sidebar' | 'inbox' = 'sidebar',
+): AnswerChip[] {
   const dialog = thread.state.dialog ?? null;
   const suggestion =
     thread.state.suggestions.find((s) => s.kind === 'answer' && (!dialog || s.target === dialog.id)) ?? null;
@@ -206,6 +232,7 @@ export function answerChips(translate: Translate, thread: ThreadSummary): Answer
   if (dialog?.method === 'confirm') {
     const make = (label: 'Allow' | 'Deny'): AnswerChip => ({
       key: label,
+      decision: label === 'Allow' ? 'allow' : 'deny',
       label: translate(label === 'Allow' ? 'shared.approval.allow' : 'shared.approval.deny'),
       suggested: suggestion?.text === label,
       action: { type: 'dialog', dialogId: dialog.id, payload: { confirmed: label === 'Allow' } },
@@ -215,10 +242,11 @@ export function answerChips(translate: Translate, thread: ThreadSummary): Answer
   if (dialog?.method === 'select' && dialog.options?.length) {
     const options = dialog.options.map<AnswerChip>((label) => ({
       key: label,
-      label,
+      ...(thread.harness?.kind === 'acp' ? permissionChoice(translate, label) : { label }),
       suggested: suggestion?.text === label,
       action: { type: 'dialog', dialogId: dialog.id, payload: { value: label } },
     }));
+    if (surface === 'inbox') return first(options);
     const shown = first(options).slice(0, MAX_OPTION_CHIPS);
     return options.length > shown.length ? [...shown, open] : shown;
   }

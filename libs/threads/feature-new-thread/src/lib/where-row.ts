@@ -105,7 +105,7 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
                       <span class="sub mono">{{ project.workspace.cwd }}</span>
                     </button>
                   }
-                  @if (environments.hasPeers()) {
+                  @if (environments.hasPeers() && thread()?.harness?.kind !== 'acp') {
                     <button
                       type="button"
                       class="opt"
@@ -648,6 +648,7 @@ export class WhereRow {
       if (original !== this.threads.selectedId() || !this.visible() || this.chat.running())
         throw new Error(this.i18n.t('environments.projects.changed'));
       if (project.instanceId === this.environments.ownerId()) return this.pickProject(project.cwd);
+      if (this.thread()?.harness?.kind === 'acp') throw new Error(this.i18n.t('threads.threadSidebar.localAgent'));
       const thread = await unwrap(
         threadsCreate({ client: this.environments.api.forOwner(project.instanceId), body: { cwd: project.cwd } }),
       );
@@ -663,7 +664,7 @@ export class WhereRow {
     this.open.set(undefined);
     const current = this.thread();
     if (!current || cwd === current.cwd) return;
-    const next = await this.threads.create(cwd).catch(() => undefined);
+    const next = await this.threads.create(cwd, undefined, undefined, current.harness).catch(() => undefined);
     if (!next) return;
     this.threads.select(next.id);
     await this.threads.remove(current.id).catch(() => undefined);

@@ -98,7 +98,7 @@ export class CoordinationService implements CoordinationHook, OnModuleInit, OnMo
       const files = (await this.leases.activeOf(other.id, now))
         .filter((l) => l.cwd === otherFolder)
         .map((l) => ({ path: l.path, at: l.at }));
-      const modified = fileMtime(other.sessionPath);
+      const modified = other.sessionPath ? fileMtime(other.sessionPath) : other.updatedAt;
       const recent = modified !== null && now - modified < LEASE_TTL_MS;
       const terminal = other.origin === 'cli' && !this.sessions.has(other.id) && recent;
       if (!terminal && state === 'idle' && files.length === 0 && !(recent && other.messageCount > 0)) continue;

@@ -29,6 +29,8 @@ describe('ModelPicker effort slider', () => {
   }));
   const session = {
     draft: signal(''),
+    acpThread: () => undefined,
+    remoteAcp: () => false,
     followUp: signal(undefined),
     caretRequest: signal<{ pos: number; n: number } | undefined>(undefined),
     menuOpen: () => false,

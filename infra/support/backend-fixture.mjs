@@ -20,12 +20,19 @@ export class BackendFixture {
       signal: AbortSignal.timeout(5000),
     });
 
-  start(profile) {
+  start(profile, desktopLink) {
     this.child = spawn(process.execPath, ['dist/apps/backend/main.js'], {
       cwd: this.root,
-      env: { ...process.env, ...profile, NODE_ENV: 'production' },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...profile, NODE_ENV: 'production', ...(desktopLink && { PI_KIT_DESKTOP: '1' }) },
+      stdio: ['ignore', 'pipe', 'pipe', ...(desktopLink ? ['ipc'] : [])],
     });
+    // A linked desktop receives its enrollment from the service host over IPC.
+    if (desktopLink) {
+      this.child.on('message', ({ type, id }) => {
+        if (id)
+          this.child.send({ type: 'desktop-answer', id, result: type === 'cloud-link' ? desktopLink : undefined });
+      });
+    }
     for (const stream of [this.child.stdout, this.child.stderr]) {
       stream.on('data', (data) => {
         this.log = (this.log + data).slice(-6000);
@@ -37,9 +44,9 @@ export class BackendFixture {
     return Processes.stop(this.child);
   }
 
-  async restart(profile) {
+  async restart(profile, desktopLink) {
     await this.stop();
-    this.start(profile);
+    this.start(profile, desktopLink);
   }
 
   send(path, method, body) {

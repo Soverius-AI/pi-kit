@@ -227,6 +227,14 @@ export class RelayServer {
         else socket.deliver({ type: 'input:done', sessionId: message.sessionId, requestId: message.requestId });
         socket.deliver(this.frame(1, [0, 0, 0, 1, 0x23]));
         return;
+      case 'input:rotate':
+        Journal.write(`${message.type} ${message.payload.direction}`);
+        socket.deliver({
+          type: 'session:chrome',
+          sessionId: message.sessionId,
+          payload: { streamRotation: message.payload.direction === 'clockwise' ? 90 : 270 },
+        });
+        return;
       case 'input:posture':
         Journal.write(`${message.type} ${message.payload.postureId}`);
         if (message.payload.postureId !== 'stuck') this.posture = message.payload.postureId;

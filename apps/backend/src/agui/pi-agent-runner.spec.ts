@@ -840,6 +840,48 @@ describe('PiAgentRunner replay compaction', async () => {
     }
   });
 
+  it('explains cached v0.9 surfaces on replay and hydration without rewriting the log', async () => {
+    const { database, log, threads, runner, events, sessionFile, sessions } = await setup();
+    try {
+      const first = await log.append('t1', 'r1', events[0]);
+      const oldSurface = {
+        id: 'a2ui-surface-c1',
+        role: 'activity',
+        activityType: 'a2ui-surface',
+        content: { a2ui_operations: [{ version: 'v0.9', createSurface: { surfaceId: 'chart' } }] },
+      };
+      const user = { id: 'u1', role: 'user', content: 'Show chart' };
+      await log.append('t1', 'r1', {
+        type: EventType.MESSAGES_SNAPSHOT,
+        messages: [user, oldSurface],
+      } as BaseEvent);
+      await log.append('t1', 'r1', events[events.length - 1]);
+      await threads.setLogMtime('t1', sessionMtime(sessionFile));
+      const before = await log.read('t1');
+      const card = {
+        id: 'generative-ui-surface-c1',
+        activityType: 'generative-ui-surface',
+        content: {
+          surfaceId: 'c1',
+          status: 'error',
+          operations: [],
+          rejected: [{ reason: expect.stringMatching(/older A2UI/) }],
+        },
+      };
+      const connect = (headers: Record<string, string>) =>
+        firstValueFrom(runner.connect({ threadId: 't1', headers }).pipe(toArray()));
+      const replay = await connect({ 'x-pi-kit-replay-cursor': log.cursor('t1', first) });
+      expect(replay[1]).toMatchObject({ type: EventType.MESSAGES_SNAPSHOT, messages: [user, card] });
+      const hydrated = await connect({ [THREAD_HYDRATION_HEADER]: '1' });
+      expect(hydrated[2]).toMatchObject({ name: 'pi.thread.hydrate', value: { messages: [user, card] } });
+      expect(sessions.readSession).not.toHaveBeenCalled();
+      expect(await log.read('t1')).toEqual(before);
+    } finally {
+      await database.onApplicationShutdown();
+      rmSync(dirname(database.path), { recursive: true, force: true });
+    }
+  });
+
   it('repairs an oversized legacy log on connect, including deltas before its previous snapshot', async () => {
     const { database, log, threads, runner, events, sessionFile } = await setup();
     try {

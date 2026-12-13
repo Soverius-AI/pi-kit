@@ -72,7 +72,21 @@ describe('instance identity and additive migration', () => {
     const { db, repo } = await open(item);
     expect(await db.db.prepare('SELECT * FROM workspaces').get()).toEqual(project);
     expect(await db.db.prepare('SELECT * FROM settings').all()).toEqual(settings);
-    expect(await db.db.prepare('SELECT * FROM threads').get()).toEqual(thread);
+    expect(await db.db.prepare('SELECT * FROM threads').get()).toEqual({
+      ...thread,
+      acp_agent_id: null,
+      acp_session_id: null,
+    });
+    const indexes = await db.db.prepare('PRAGMA index_list(threads)').all();
+    expect(indexes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'threads_cwd' }),
+        expect.objectContaining({ name: 'threads_session_path', unique: 1 }),
+        expect.objectContaining({ name: 'threads_worktree', partial: 1 }),
+      ]),
+    );
+    await expect(db.db.prepare("UPDATE threads SET acp_agent_id = 'antigravity'").run()).rejects.toThrow();
+    await expect(db.db.prepare('UPDATE threads SET session_path = NULL').run()).rejects.toThrow();
     expect(EnvironmentSchema.parse(await repo.identity())).toEqual(await repo.identity());
     expect((await new MetaRepository(db).listWorkspaces())[0]).toMatchObject({
       cwd: '/project',

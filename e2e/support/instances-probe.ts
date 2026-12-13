@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { readFile, access } from 'node:fs/promises';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile, access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow } from 'electron';
 import { FixtureInstance } from './fixture-instance';
 import { fixtureEncryption, until } from './instance';
@@ -120,8 +121,78 @@ async function main() {
       'approved PWA',
     );
     step('approved PWA');
-    const ref = { instanceId: beta.id, cwd: beta.project, threadId: thread.id };
-    await phone.loadURL(alpha.origin + '/#' + new URLSearchParams({ workbench: JSON.stringify(ref) }));
+    const inboxPage = phone.webContents;
+    await gamma.owner('/api/threads', 'POST', { cwd: gamma.project, title: 'Only Gamma' });
+    const local = await alpha.owner('/api/threads', 'POST', { cwd: alpha.project, title: 'Only Alpha' });
+    // The test adapter is a Unix executable inside Beta's isolated home. Never use an installed agent.
+    let approvalId: string | undefined;
+    if (process.platform !== 'win32') {
+      const bin = join(scratch, beta.label, 'home', '.local', 'bin');
+      await mkdir(bin, { recursive: true });
+      const fixture = pathToFileURL(join(root, 'apps/backend/src/agui/fixtures/agent.mjs')).href;
+      await writeFile(join(bin, 'codex-acp'), `#!/usr/bin/env node\nimport(${JSON.stringify(fixture)});\n`, {
+        mode: 0o700,
+      });
+      const external = await beta.owner('/api/threads', 'POST', {
+        cwd: beta.project,
+        title: 'Beta permission',
+        harness: { kind: 'acp', agentId: 'codex' },
+      });
+      approvalId = external.id;
+      const response = await beta.call('/api/copilotkit/agent/pi/run', 'POST', {
+        threadId: approvalId,
+        runId: randomUUID(),
+        messages: [{ id: randomUUID(), role: 'user', content: 'ask' }],
+        context: [],
+        state: {},
+        tools: [],
+        forwardedProps: {},
+      });
+      assert.equal(response.status, 200);
+      assert.match(String(response.value), /Allow once/);
+    }
+    await inboxPage.executeJavaScript(`
+      document.querySelector('#t-threads').checked=true;
+      document.querySelector('[data-testid="open-inbox"]').click();
+    `);
+    await until(
+      async () => await inboxPage.executeJavaScript(`!!document.querySelector('[data-testid="inbox-all"]')`),
+      'inbox opens',
+    );
+    if (approvalId) {
+      const selector = `[data-testid="thread-inbox"] [data-owner="${beta.id}"][data-thread="${approvalId}"] .choices button`;
+      await until(
+        async () =>
+          inboxPage.executeJavaScript(`document.querySelector('${selector}')?.textContent.includes('Allow once')`),
+        'phone sees Beta ACP approval',
+      );
+      await inboxPage.executeJavaScript(`document.querySelector('${selector}').click()`);
+      await until(async () => {
+        const wire = await readFile(join(beta.project, 'wire.log'), 'utf8');
+        return wire.includes('"optionId":"ok:17"') && !(await beta.owner('/api/threads/' + approvalId)).waiting;
+      }, 'phone answers the native Beta approval');
+      assert.equal(
+        (await readFile(join(beta.project, 'wire.log'), 'utf8')).split('"method":"session/prompt"').length - 1,
+        1,
+      );
+      assert.ok(await inboxPage.executeJavaScript(`!!document.querySelector('[data-testid="thread-inbox"]')`));
+      step('answered an ACP approval through the paired entry without switching hosts');
+    }
+    await inboxPage.executeJavaScript(`document.querySelector('[data-testid="inbox-all"]').click()`);
+    await until(
+      async () =>
+        await inboxPage.executeJavaScript(`(() => {
+      const inbox = document.querySelector('[data-testid="thread-inbox"]');
+      return inbox?.querySelector('[data-owner="${alpha.id}"][data-thread="${local.id}"]')?.textContent.includes('Only Alpha') &&
+        inbox?.querySelector('[data-owner="${beta.id}"][data-thread="${thread.id}"]')?.textContent.includes('Only Beta') &&
+        !inbox.querySelector('[data-owner="${gamma.id}"]') && inbox.scrollWidth <= inbox.clientWidth + 1;
+    })()`),
+      'one inbox with both authorized hosts',
+    );
+    step('combined inbox before switching hosts');
+    await inboxPage.executeJavaScript(
+      `document.querySelector('[data-owner="${beta.id}"][data-thread="${thread.id}"] > button').click()`,
+    );
     await until(
       async () =>
         await phone!.webContents.executeJavaScript(

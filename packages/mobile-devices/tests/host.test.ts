@@ -274,6 +274,10 @@ test('a device that folds reports its postures and takes one', async (context) =
   await host.input('DEVICE-B', [{ kind: 'touch', phase: 'start', x: 0.25, y: 0.1 }]);
   assert.equal(host.postures('DEVICE-B').rotation, 0);
 
+  await host.input('DEVICE-A', [{ kind: 'rotate', direction: 'counterclockwise' }]);
+  await Probe.until(() => host.postures('DEVICE-A').rotation === 270, 'the counterclockwise turn of the device');
+  assert.ok(fake.journal().includes('input:rotate counterclockwise'));
+
   stream.onStarved?.();
   await Probe.until(() => fake.journal().includes('keyframe session-b'), 'the keyframe request');
 

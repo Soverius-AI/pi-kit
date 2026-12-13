@@ -39,6 +39,16 @@ afterEach(() => {
   if (previousTrusted !== undefined) process.env['PI_KIT_TRUSTED_CWDS'] = previousTrusted;
 });
 
+it('honours a refused project for external agents even without pi resources', async () => {
+  const project = folder('project', false);
+  await trust.decide(project, 'never');
+  expect(await trust.allowsExternalAgent(project)).toBe(false);
+  const other = folder('other', true);
+  expect(await trust.allowsExternalAgent(other)).toBe(false);
+  await trust.decide(other, 'once');
+  expect(await trust.allowsExternalAgent(other)).toBe(true);
+});
+
 describe('trustScratch: the scratch worktree of a verification run', () => {
   it('is trusted for this app run when the base commit has no project resources, even in a project nobody answered for', async () => {
     const project = folder('project', true);

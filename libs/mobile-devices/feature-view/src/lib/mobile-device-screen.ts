@@ -3,6 +3,7 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -12,7 +13,12 @@ import {
   viewChild,
 } from '@angular/core';
 import type { MobileDeviceFrame } from '@pi-kit/mobile-devices/data';
-import type { MobileDeviceBezel, MobileDeviceInput, MobileDeviceRotation } from '@pi-kit/protocol';
+import {
+  MOBILE_DEVICE_FLAT_ANGLE,
+  type MobileDeviceBezel,
+  type MobileDeviceInput,
+  type MobileDeviceRotation,
+} from '@pi-kit/protocol';
 import { BezelLayout, type BezelBox } from './bezel-layout';
 import { DeviceScreenRenderer } from './device-screen-renderer';
 
@@ -23,39 +29,84 @@ import { DeviceScreenRenderer } from './device-screen-renderer';
       class="device"
       data-testid="mobile-device-body"
       [class.framed]="!!frame()"
+      [class.folding]="!!fold()"
       [style.width.px]="frame()?.width"
       [style.height.px]="frame()?.height"
     >
-      @if (frame(); as frame) {
-        <img
-          class="bezel"
-          alt=""
-          draggable="false"
-          data-testid="mobile-device-bezel"
-          [src]="frame.image"
-          [style.width.%]="frame.art.width"
-          [style.height.%]="frame.art.height"
-          [style.rotate.deg]="rotation()"
-        />
+      <div
+        class="leaf"
+        data-testid="mobile-device-leaf"
+        [style.clip-path]="fold()?.first?.clip"
+        [style.transform]="fold()?.first?.transform"
+      >
+        @if (frame(); as frame) {
+          <img
+            class="bezel"
+            alt=""
+            draggable="false"
+            data-testid="mobile-device-bezel"
+            [src]="frame.image"
+            [style.width.%]="frame.art.width"
+            [style.height.%]="frame.art.height"
+            [style.rotate.deg]="rotation()"
+          />
+        }
+        <canvas
+          #screen
+          tabindex="0"
+          data-testid="mobile-device-screen"
+          [attr.aria-label]="label()"
+          [class.locked]="locked()"
+          [style.left.%]="frame()?.screen?.left"
+          [style.top.%]="frame()?.screen?.top"
+          [style.width.%]="frame()?.screen?.width"
+          [style.height.%]="frame()?.screen?.height"
+          [style.border-radius]="frame()?.corners"
+          (pointerdown)="down($event)"
+          (pointermove)="move($event)"
+          (pointerup)="up($event)"
+          (pointercancel)="cancel()"
+          (keydown)="key($event)"
+          (contextmenu)="$event.preventDefault()"
+        ></canvas>
+      </div>
+      @if (fold(); as fold) {
+        @if (frame(); as frame) {
+          <div
+            class="leaf"
+            data-testid="mobile-device-leaf"
+            [style.clip-path]="fold.second.clip"
+            [style.transform]="fold.second.transform"
+            [style.filter]="fold.second.shade"
+          >
+            <img
+              class="bezel"
+              alt=""
+              draggable="false"
+              [src]="frame.image"
+              [style.width.%]="frame.art.width"
+              [style.height.%]="frame.art.height"
+              [style.rotate.deg]="rotation()"
+            />
+            <canvas
+              #mirror
+              aria-hidden="true"
+              data-testid="mobile-device-mirror"
+              [class.locked]="locked()"
+              [style.left.%]="frame.screen.left"
+              [style.top.%]="frame.screen.top"
+              [style.width.%]="frame.screen.width"
+              [style.height.%]="frame.screen.height"
+              [style.border-radius]="frame.corners"
+              (pointerdown)="down($event)"
+              (pointermove)="move($event)"
+              (pointerup)="up($event)"
+              (pointercancel)="cancel()"
+              (contextmenu)="$event.preventDefault()"
+            ></canvas>
+          </div>
+        }
       }
-      <canvas
-        #screen
-        tabindex="0"
-        data-testid="mobile-device-screen"
-        [attr.aria-label]="label()"
-        [class.locked]="locked()"
-        [style.left.%]="frame()?.screen?.left"
-        [style.top.%]="frame()?.screen?.top"
-        [style.width.%]="frame()?.screen?.width"
-        [style.height.%]="frame()?.screen?.height"
-        [style.border-radius]="frame()?.corners"
-        (pointerdown)="down($event)"
-        (pointermove)="move($event)"
-        (pointerup)="up($event)"
-        (pointercancel)="cancel()"
-        (keydown)="key($event)"
-        (contextmenu)="$event.preventDefault()"
-      ></canvas>
     </div>
   `,
   styles: `
@@ -75,6 +126,21 @@ import { DeviceScreenRenderer } from './device-screen-renderer';
       display: block;
       position: relative;
       flex: none;
+    }
+    .leaf {
+      display: contents;
+    }
+    .framed .leaf {
+      display: block;
+      position: absolute;
+      inset: 0;
+      transform-origin: 50% 50%;
+      backface-visibility: hidden;
+      transition: transform 120ms ease-out;
+    }
+    .device.folding {
+      perspective: 2400px;
+      transform-style: preserve-3d;
     }
     .bezel {
       position: absolute;
@@ -116,15 +182,37 @@ export class MobileDeviceScreen {
   readonly locked = input(false);
   readonly rotation = input<MobileDeviceRotation>(0);
   readonly bezel = input<MobileDeviceBezel | undefined>(undefined);
+  readonly angle = input<number | null>(null);
   readonly act = output<MobileDeviceInput>();
   readonly rendered = output<number>();
   readonly failed = output<string>();
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('screen');
+  private readonly mirror = viewChild<ElementRef<HTMLCanvasElement>>('mirror');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly box = signal<BezelBox>({ width: 0, height: 0 });
   protected readonly frame = computed(() => {
     const bezel = this.bezel();
     return bezel ? BezelLayout.of(bezel, this.rotation(), this.box()) : undefined;
+  });
+  protected readonly fold = computed(() => {
+    const frame = this.frame();
+    const angle = this.angle();
+    if (!frame || angle === null || angle <= 0 || angle >= MOBILE_DEVICE_FLAT_ANGLE) return undefined;
+    const tilt = (MOBILE_DEVICE_FLAT_ANGLE - angle) / 2;
+    const across = frame.width >= frame.height;
+    const axis = across ? 'rotateY' : 'rotateX';
+    const shade = 1 - 0.2 * Math.sin((tilt * Math.PI) / 180);
+    return {
+      first: {
+        clip: across ? 'inset(0 50% 0 0)' : 'inset(0 0 50% 0)',
+        transform: `${axis}(${across ? tilt : -tilt}deg)`,
+      },
+      second: {
+        clip: across ? 'inset(0 0 0 50%)' : 'inset(50% 0 0 0)',
+        transform: `${axis}(${across ? -tilt : tilt}deg)`,
+        shade: `brightness(${Math.round(shade * 1000) / 1000})`,
+      },
+    };
   });
   private watcher: ResizeObserver | undefined;
   private renderer: DeviceScreenRenderer | undefined;
@@ -136,7 +224,10 @@ export class MobileDeviceScreen {
     afterNextRender(() => {
       this.renderer = new DeviceScreenRenderer(
         this.canvas().nativeElement,
-        (sequence) => this.rendered.emit(sequence),
+        (sequence) => {
+          this.copy();
+          this.rendered.emit(sequence);
+        },
         (message) => this.failed.emit(message),
       );
       this.renderer.rotation = this.rotation();
@@ -150,6 +241,9 @@ export class MobileDeviceScreen {
     effect(() => {
       const rotation = this.rotation();
       if (this.renderer) this.renderer.rotation = rotation;
+    });
+    afterRenderEffect(() => {
+      if (this.mirror()) this.copy();
     });
     inject(DestroyRef).onDestroy(() => {
       this.watcher?.disconnect();
@@ -169,9 +263,8 @@ export class MobileDeviceScreen {
 
   protected down(event: PointerEvent): void {
     if (this.locked() || event.button !== 0) return;
-    const canvas = this.canvas().nativeElement;
-    canvas.setPointerCapture?.(event.pointerId);
-    canvas.focus();
+    (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
+    this.canvas().nativeElement.focus();
     this.pressed = true;
     this.lastAt = event.timeStamp;
     this.act.emit({ kind: 'touch', phase: 'start', ...this.point(event) });
@@ -207,11 +300,27 @@ export class MobileDeviceScreen {
   }
 
   private point(event: PointerEvent): { x: number; y: number } {
+    if (this.fold()) {
+      const target = event.target as HTMLElement;
+      return {
+        x: Math.min(1, Math.max(0, target.offsetWidth > 0 ? event.offsetX / target.offsetWidth : 0)),
+        y: Math.min(1, Math.max(0, target.offsetHeight > 0 ? event.offsetY / target.offsetHeight : 0)),
+      };
+    }
     const bounds = this.canvas().nativeElement.getBoundingClientRect();
     return {
       x: Math.min(1, Math.max(0, bounds.width > 0 ? (event.clientX - bounds.left) / bounds.width : 0)),
       y: Math.min(1, Math.max(0, bounds.height > 0 ? (event.clientY - bounds.top) / bounds.height : 0)),
     };
+  }
+
+  private copy(): void {
+    const target = this.mirror()?.nativeElement;
+    const source = this.canvas().nativeElement;
+    if (!target || source.width === 0 || source.height === 0) return;
+    if (target.width !== source.width) target.width = source.width;
+    if (target.height !== source.height) target.height = source.height;
+    target.getContext('2d')?.drawImage(source, 0, 0);
   }
 
   private elapsed(event: PointerEvent): number {

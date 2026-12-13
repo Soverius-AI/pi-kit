@@ -179,6 +179,16 @@ describe('MobileDeviceSession', () => {
     expect(session.postures()).toEqual(MobileDeviceSession.NO_POSTURES);
   });
 
+  it('turns the device a quarter at a time while it is live', async () => {
+    const session = await live();
+    session.rotate('clockwise');
+    expect(input).toHaveBeenLastCalledWith('A', [{ kind: 'rotate', direction: 'clockwise' }]);
+    session.close();
+    input.mockClear();
+    session.rotate('counterclockwise');
+    expect(input).not.toHaveBeenCalled();
+  });
+
   it('moves the hinge to where the slider is, one request at a time, and ends on the last position', async () => {
     const session = await live();
     session.bend(90);

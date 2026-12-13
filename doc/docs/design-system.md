@@ -118,7 +118,7 @@ Code blocks: mono 13 / 20. Sentence case everywhere; no all-caps labels; no lett
 - Panel padding 16; dense lists 12 horizontal, 8 vertical; menus 4 around items.
 - Header rows are 48 tall with content vertically centred; status bar 28.
 - The chat column and the side panel are inset 8 from the top and right window edges (`--pk-inset`); the sidebar and the status bar are not inset.
-- Transcript: 32 between turns, 12 between blocks inside a turn, gutter 24 (16 under 768px).
+- Transcript: 16 between turns, 8 between blocks inside a turn, gutter 24 (16 under 768px).
 - Nothing is spaced by eye: pick a step.
 
 ### Shape and depth
@@ -221,7 +221,8 @@ square (a panel icon, "Hide sidebar (⌘B)" / "Show sidebar (⌘B)"), the same b
 default, Settings › Keybindings) collapse it to the **rail** (a 48px column of project tiles, see "Sidebar") and bring it back; a 6px separator over its right border drags
 its width between 220 and 480 (320 by default; a double-click resets it, ←/→ step 16px; the rail has none). The line shows in
 primary on hover, focus and while dragging. Both are view preferences (`ViewPrefs.sidebarCollapsed`,
-`sidebarWidth`), saved like the text sizes. Below 1024 neither control exists and there is no rail: ☰ and ⌘B open the drawer, which always holds the full sidebar.
+`sidebarWidth`), saved like the text sizes. On touch screens 768–1023px wide the thread column uses up to 31% of the window.
+The header button and ⌘B collapse it to the rail. In a narrower window the drawer opens independently of that preference.
 
 Breakpoints and what collapses, in order:
 
@@ -229,11 +230,11 @@ Breakpoints and what collapses, in order:
 | --------- | ------------------------------ | -------------------------- | ----------------------------- |
 | ≥ 1440    | open, or collapsed by ⌘B       | open when toggled          | full width, 24px side gutters |
 | 1024–1439 | open, or collapsed by ⌘B       | overlays as a right drawer | full width, 24px side gutters |
-| 768–1023  | drawer behind ☰ in the header | right drawer               | full width, 24px side gutters |
+| 768–1023  | column on touch, else drawer  | right drawer               | 16px gutters on touch, else 24px |
 | < 768     | drawer, status bar hidden      | full-screen sheet          | full width, sticky bottom     |
 
 Alignment: everything is left-aligned on the 4px grid. The transcript, the composer, the new-thread page and a room sit in one
-centred reading column (`--pk-measure`, 760px); when the chat column is narrower they fill it with fixed horizontal gutters: 24px, or 16px below 768px. Right-aligned items are only
+centred reading column (`--pk-measure`, 760px); when the chat column is narrower they fill it with fixed horizontal gutters: 24px, or 16px below 768px and on touch screens below 1024px. Right-aligned items are only
 trailing actions and meta in a row. The transcript, the new-thread heading and the composer share the same left edge.
 
 ## Components
@@ -253,7 +254,7 @@ Shared primitives and feature views use daisyUI classes and the shared tokens; s
   pill chips**: for a `confirm` dialog **Allow** and **Deny**, for a `select` its options (the first three, then **Open**), for an `input` or `editor` dialog and for a question in prose the attendant's suggested answer when there is one and **Open** otherwise. The attendant's suggestion comes first; the first chip
   is filled with primary when it is the suggestion or Allow, the others are outlined. A chip answers the dialog through the same AG-UI resume the approval block uses, **without opening the thread** (and marks the attendant's suggestion accepted); "Open" opens the thread scrolled to its question. Items slide in and out in 160ms (motion off under
   `prefers-reduced-motion`).
-- **Rail** what a collapsed sidebar is on a wide window: a 48px column on the desk with a 32px "+" (new thread) in the text colour, a 32px warning-tinted tile with the count of threads that need you (absent at 0; a click opens the sidebar on the strip), then, under a hairline, one 32px tile for each of the first six visible projects in the sidebar's order, plus the current project and any with a running or waiting thread when they come later (a 24px colour-keyed letter tile; an 11 % tint for the current project; an 8px dot at its top right while a thread of it waits (warning) or runs (primary), a tooltip "name · 2 running, 1 waiting for you"; a click opens the sidebar scrolled to that project, unfolded), a "+N" tile for the projects left out (a click opens the sidebar) and, at the bottom, Settings and the expand button. The resize edge is hidden on the rail. Below 1024px there is no rail: the drawer is the full sidebar.
+- **Rail** what a collapsed sidebar is on a wide window: a 48px column on the desk with a 32px "+" (new thread) in the text colour, a 32px warning-tinted tile with the count of threads that need you (absent at 0; a click opens the sidebar on the strip), then, under a hairline, one 32px tile for each of the first six visible projects in the sidebar's order, plus the current project and any with a running or waiting thread when they come later (a 24px colour-keyed letter tile; an 11 % tint for the current project; an 8px dot at its top right while a thread of it waits (warning) or runs (primary), a tooltip "name · 2 running, 1 waiting for you"; a click opens the sidebar scrolled to that project, unfolded), a "+N" tile for the projects left out (a click opens the sidebar) and, at the bottom, Settings and the expand button. The resize edge is hidden on the rail. The drawer always shows the full sidebar.
 - **New-thread choice** ([ADR-0020](adr/0020-worktrees-and-coordination.md)) the `+` is the left half of a 32px split button (a join of two primary squares: `+` and a 14px SVG chevron). The `+` still starts a thread in the project's folder (⌘N);
   the chevron opens a 288px menu with two rows, each a 13px title over a 12px muted sentence: **In this folder** ("Works in _name_ itself. ⌘N") and **In a new worktree** ("Its own branch and folder, cut from _main_,
   merged back when done."; disabled with "This project is not a git repository." when it is not one). The project menu has the same second row as "New thread in a worktree", and `/worktree new` does it from the composer.
@@ -338,8 +339,9 @@ Shared primitives and feature views use daisyUI classes and the shared tokens; s
   now". Send is the one solid thing: a 32px square with radius 10 in the primary with the primary-content arrow, a 9 % tint with a muted arrow
   while there is nothing to send, and while a run is active a neutral square (the text colour with a raised ■), the primary being kept for go.
   The hint row under the well says what Send will do (one line with an ellipsis; two lines below a 560px card) and the shortcuts. The
-  composer column is a size container (`composer`). Under 768px the toolbar is two rows: the tools with the ring and the send button beside
-  the text, then the chips left-aligned; the usage popover fits the viewport.
+  composer column is a size container (`composer`). On phones the settings chips sit below the tools, ring and Send.
+  In short landscape windows wider than 560px they share a row to leave more room for messages. Touch screens below 1024px
+  keep the 16px input text and 44px Send and Stop buttons when the thread column appears.
   While dictating, the editor row is CopilotKit's waveform (its recorder in the input's
   transcribe mode, primary-coloured, the same 40px as one line of text so nothing moves); the
   words recognised so far and the state are in the hint row, the mic button turns red.
@@ -397,18 +399,15 @@ Shared primitives and feature views use daisyUI classes and the shared tokens; s
   review mode it holds the file tabs instead. A thread in a worktree starts the strip with its **branch crumb** ([ADR-0020](adr/0020-worktrees-and-coordination.md)): the 12px branch glyph and the branch name in the text colour (not the info colour,
   which is for fork points), its tooltip the base and the folder.
 - **Generated UI frame** ([ADR-0011](adr/0011-generative-ui-and-mcp.md)) a hairline box, radius 10, around A2UI surfaces and MCP Apps in
-  the transcript: a 36px bar (status dot for MCP Apps, title in 500, a badge for a count, the tool in muted, and
-  on the right in xs muted what it is: "Rendered from A2UI", "MCP app, sandboxed"), then the surface. The bar
-  is the app's and says where the UI comes from; a surface can set its title and badge, never that label. For A2UI,
-  the frame is the catalog's root `Card`, drawn inside CopilotKit's own A2UI renderer, and carries the turn's
-  attributes like any other piece. The catalog's `Row`, `Column`, `Badge` and `Table` are daisyUI classes
-  (`table table-sm`, `badge`), flush by default so a table and a hairline run edge to edge, `inset` pads a container
-  12px; the other components are CopilotKit's, themed by `.pk-a2ui` through its `--a2ui-*` variables (the tokens as
-  colours, no margins of their own, controls at the 32px height of `btn-sm` and `input-sm`, headings in the 500
-  weight at 20/18/16px). A surface writes its data as an object (`updateDataModel` at `/` with `{ specs: [...] }`).
-  MCP Apps draw on the base-200 page colour and receive the theme as MCP Apps style variables.
-  The catalog and MCP renderer live in `libs/chat/feature-genui/src/lib/a2ui-catalog.ts` and `mcp-app.ts`; the shared frame is `libs/shared/design-system/src/lib/genui-frame.ts`.
-  Open generative UI uses CopilotKit's renderer with the Websandbox loader in `libs/chat/feature-genui/src/lib/open-ui-sandbox.ts`, bootstrapped from the backend rather than `srcdoc`; it is not the A2UI catalog frame.
+  the transcript: a 36px bar (status dot for MCP Apps, title in 500, the tool in muted, and on the right in xs muted what it is:
+  "Rendered from A2UI", "MCP app, sandboxed"), then the surface or the app. The bar is the app's and says where the UI comes from. MCP Apps draw on the
+  base-200 page colour and receive the theme as MCP Apps style variables. The MCP renderer lives in
+  `libs/chat/feature-genui/src/lib/mcp-app.ts`; the frame is `libs/shared/design-system/src/lib/genui-frame.ts`.
+- **A2UI surfaces** ([ADR-0041](adr/0041-a2ui-1-on-copilotkit-2.md)) are CopilotKit's standard components in that frame
+  (`PkGenUiCard`, the `chatCard` of `provideGenerativeUI`, which also carries the turn's attributes), themed through their `--a2ui-*` variables, which `piKitGenerativeUITheme`
+  (`libs/chat/feature-genui/src/lib/generative-ui-theme.ts`) maps to the tokens with `var(...)`, so light and dark
+  follow the active theme.
+  Open generative UI uses CopilotKit's renderer with the Websandbox loader in `libs/chat/feature-genui/src/lib/open-ui-sandbox.ts`, bootstrapped from the backend rather than `srcdoc`.
 - **MCP servers** ([ADR-0011](adr/0011-generative-ui-and-mcp.md)) is a section of Settings, opened from the sidebar's MCP count, `/mcp` or `/connect`, not a separate server-status dialog. It lists configured catalog connectors and custom servers as `pk-item` rows with status in words, scope, tool count and exposure. Sign-in and error details expand within their row; Edit and More expose server actions. The header's **+** opens Add a server. The files view offers editing for the user and project `mcp.json` files. See **List pages** and **Server form**.
 - **Diff viewer** ([ADR-0012](adr/0012-panels-review-settings-and-trust.md)) mono 13/20 in a base-100 box: header with path, origin and ±counts;
   rows of comment gutter (28), old and new line numbers (44 each, muted), code. Added and removed

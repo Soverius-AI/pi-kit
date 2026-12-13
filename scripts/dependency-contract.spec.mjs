@@ -4,20 +4,22 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
-import { FunctionCallSchema, DynamicValueSchema, MessageProcessor, scrapeSchemaBehavior } from '@a2ui/web_core/v0_9';
-import { basicCatalog } from '@a2ui/web_core/v0_9/basic_catalog';
 
 const require = createRequire(import.meta.url);
 
-test('the SDKs share the upgraded AG-UI transport and A2UI implementation', () => {
+test('the SDKs share the upgraded AG-UI transport', () => {
   for (const name of ['@copilotkit/angular', '@copilotkit/core', '@copilotkit/runtime']) {
     const sdkRequire = createRequire(require.resolve(name));
     assert.equal(sdkRequire.resolve('@ag-ui/client'), require.resolve('@ag-ui/client'), name);
   }
-  const angularRequire = createRequire(require.resolve('@copilotkit/angular'));
-  const coreRequire = createRequire(require.resolve('@copilotkit/core'));
-  for (const sdkRequire of [angularRequire, coreRequire]) {
-    assert.equal(sdkRequire.resolve('@a2ui/web_core/v0_9'), require.resolve('@a2ui/web_core/v0_9'));
+});
+
+test('CopilotKit keeps local agents over the agents runtime discovery reports, in both builds', () => {
+  const entry = require.resolve('@copilotkit/core');
+  for (const path of [entry, entry.replace(/\.cjs$/, '.mjs')]) {
+    const source = readFileSync(path, 'utf8');
+    assert.ok(!/\.\.\.this\.localAgents,\s*\.\.\.this\.remoteAgents/.test(source), path);
+    assert.ok(/\.\.\.this\.remoteAgents,\s*\.\.\.this\.localAgents/.test(source), path);
   }
 });
 
@@ -37,7 +39,6 @@ test('the SDKs resolve the same Zod 4 package as the application', () => {
     '@copilotkit/angular',
     '@copilotkit/core',
     '@copilotkit/runtime',
-    '@a2ui/web_core/v0_9',
     '@ag-ui/client',
     '@ag-ui/core',
     '@ag-ui/proto',
@@ -52,24 +53,6 @@ test('legacy converter entry points preserve Zod 4 property validation', () => {
   assert.equal(result.properties.name.type, 'string');
   assert.equal(result.properties.count.minimum, 1);
   assert.deepEqual(result.required, ['name', 'count']);
-});
-
-test('A2UI function arguments use Zod 4 record semantics', () => {
-  assert.deepEqual(FunctionCallSchema.parse({ call: 'format', args: { name: 'Ada' } }).args, { name: 'Ada' });
-});
-
-test('A2UI recognizes data bindings and nested properties in Zod 4 schemas', () => {
-  const behavior = scrapeSchemaBehavior(
-    z.object({ rows: DynamicValueSchema.optional(), labels: z.array(z.object({ text: DynamicValueSchema })) }),
-  );
-  assert.equal(behavior.shape.rows.type, 'DYNAMIC');
-  assert.equal(behavior.shape.labels.type, 'ARRAY');
-  assert.equal(behavior.shape.labels.element.shape.text.type, 'DYNAMIC');
-});
-
-test('A2UI serializes the v0.9 catalog with native Zod 4 conversion', () => {
-  const processor = new MessageProcessor([basicCatalog]);
-  assert.ok(processor.getClientCapabilities()['v0.9']);
 });
 
 test('CopilotKit references local math fonts instead of embedding their bytes in JavaScript', () => {

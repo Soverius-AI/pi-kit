@@ -25,6 +25,21 @@ The optional attendant agent that tends the thread list needs the same channel t
 - **Badges** rank waiting, error, context ≥ 90 %, running, aborted, context ≥ 70 %, unread, cli (`threads/thread-state.ts`). A row shows the ring from 70 %, one glyph and a "Waiting:" pill. A folded project shows the counts and its strongest other state; the open thread never lights its project.
 - Clicking a waiting pill or count opens the thread and `ShellStore.openWaiting` scrolls its `.pk-approval` block into view and outlines it, looking for up to six seconds while replay finishes.
 
+### Inbox across paired computers
+
+The inbox uses the live thread store for the current host and reads thread summaries from the
+other active [paired instances](0035-remote-access-over-the-tailnet.md) every five seconds
+while the window is visible. Rows are keyed by instance and thread. A failed read removes
+that host’s actions until it answers again. Opening a foreign thread switches workbenches.
+For Pi and ACP dialogs, the inbox rechecks the owner, dialog and option before sending
+one resume to that owner. Paired clients can also open the transcript to review the tool
+request and answer from there. The agent stays on its original host.
+
+Snooze and settle store a revision and optional wake time on the viewing device. They
+leave run state, read state and archive unchanged. A new question, a new completed run
+(including failures) or an external CLI edit brings a thread back. The last completed
+run ID distinguishes consecutive runs with the same outcome. Reopen clears the mark.
+
 ## Consequences
 
 - Sidebar state is as fresh as the run lock and the dialogs; a finished run, an answered question or a new title in another window shows within a tick.

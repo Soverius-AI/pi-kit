@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { RemoteNotificationDevice } from '@pi-kit/remote-protocol';
-import { and, desc, eq, gt, inArray, lte, ne, not, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, ne, not, or, sql } from 'drizzle-orm';
 import { CloudDatabase, type CloudTransaction } from '../database/cloud-database';
 import { notificationDeliveries, notificationDevices } from './notifications.schema';
 
@@ -52,22 +52,6 @@ export class NotificationRepository {
       });
   }
 
-  async keepLatest(tx: CloudTransaction, subject: string, limit: number): Promise<void> {
-    await tx
-      .delete(notificationDevices)
-      .where(
-        inArray(
-          notificationDevices.id,
-          tx
-            .select({ id: notificationDevices.id })
-            .from(notificationDevices)
-            .where(eq(notificationDevices.subject, subject))
-            .orderBy(desc(notificationDevices.expiresAt), notificationDevices.id)
-            .offset(limit),
-        ),
-      );
-  }
-
   async removeSession(tx: CloudTransaction, session: string): Promise<void> {
     await tx.delete(notificationDevices).where(eq(notificationDevices.sessionDigest, session));
   }
@@ -86,7 +70,13 @@ export class NotificationRepository {
     );
   }
 
-  due(waits: Wait[], recipients: Recipient[], platforms: string[], limit: number): Promise<NotificationDelivery[]> {
+  due(
+    waits: Wait[],
+    recipients: Recipient[],
+    platforms: string[],
+    limit: number,
+    after?: NotificationDelivery,
+  ): Promise<NotificationDelivery[]> {
     const enabled = notificationDevices.platform.enumValues.filter((platform) => platforms.includes(platform));
     return this.database.query((db) =>
       db
@@ -124,12 +114,16 @@ export class NotificationRepository {
           and(
             gt(notificationDevices.expiresAt, sql`now()`),
             inArray(notificationDevices.platform, enabled),
+            after
+              ? sql`(w.host, w.thread, ${notificationDevices.id}) > (${after.host}::uuid, ${after.thread}, ${after.device})`
+              : undefined,
             or(
               sql`${notificationDeliveries.attentionId} is distinct from w.attention`,
               and(not(notificationDeliveries.finished), lte(notificationDeliveries.retryAt, sql`now()`)),
             ),
           ),
         )
+        .orderBy(sql`w.host`, sql`w.thread`, notificationDevices.id)
         .limit(limit),
     );
   }

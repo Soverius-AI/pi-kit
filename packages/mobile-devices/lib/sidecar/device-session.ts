@@ -228,6 +228,14 @@ export class DeviceSession {
       if (await this.pose.bend(event.angle)) this.onPostures?.(this.postures);
       return;
     }
+    if (event.kind === 'rotate') {
+      this.connection.send({
+        type: 'input:rotate',
+        sessionId: this.sessionId,
+        payload: { direction: event.direction },
+      });
+      return;
+    }
     await this.acknowledged(
       { type: 'input:button', sessionId: this.sessionId, payload: { name: event.name } },
       'The button press',

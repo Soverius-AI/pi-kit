@@ -1,4 +1,12 @@
-import { type BaseEvent, EventType, type Message } from '@ag-ui/core';
+import {
+  type ActivityDeltaEvent,
+  type ActivitySnapshotEvent,
+  type BaseEvent,
+  EventType,
+  type Message,
+  type MessagesSnapshotEvent,
+} from '@ag-ui/core';
+import { GENUI_SURFACE_ACTIVITY, genUiId, genUiSurfaceContent } from '@pi-kit/protocol';
 
 /**
  * Pure helpers for the AG-UI replay log the backend keeps per thread. The log
@@ -28,6 +36,47 @@ export const isInterrupt = (event: BaseEvent): boolean =>
 
 export const messagesSnapshot = (messages: Message[]): BaseEvent =>
   ({ type: EventType.MESSAGES_SNAPSHOT, messages }) as BaseEvent;
+
+const legacySurface = 'a2ui-surface';
+
+function olderSurface(id: string) {
+  const toolCallId = id.replace(/^a2ui-surface-/, '');
+  return {
+    id: genUiId.surface(toolCallId),
+    activityType: GENUI_SURFACE_ACTIVITY,
+    content: genUiSurfaceContent(toolCallId, []),
+  };
+}
+
+/** Cached v0.9 activities bypass sessionToMessages. Show its error card without rewriting the log or its cursors. */
+export function replayEvent(event: BaseEvent): BaseEvent {
+  if (event.type === EventType.MESSAGES_SNAPSHOT) {
+    const { messages } = event as MessagesSnapshotEvent;
+    if (!messages.some((m) => m.role === 'activity' && m.activityType === legacySurface)) return event;
+    return {
+      ...event,
+      messages: messages.map((m) =>
+        m.role === 'activity' && m.activityType === legacySurface ? { ...m, ...olderSurface(m.id) } : m,
+      ),
+    } as BaseEvent;
+  }
+  if (event.type === EventType.ACTIVITY_SNAPSHOT || event.type === EventType.ACTIVITY_DELTA) {
+    const activity = event as ActivitySnapshotEvent | ActivityDeltaEvent;
+    if (activity.activityType !== legacySurface) return event;
+    // A v0.9 delta cannot be applied to the error card. Replace it under the same converted id.
+    const { id, ...surface } = olderSurface(activity.messageId);
+    return {
+      type: EventType.ACTIVITY_SNAPSHOT,
+      messageId: id,
+      ...surface,
+      replace: true,
+      timestamp: activity.timestamp,
+      metadata: activity.metadata,
+      subagentRunId: activity.subagentRunId,
+    } as BaseEvent;
+  }
+  return event;
+}
 
 /**
  * The closing events for text, reasoning and tool-call blocks a stream left open, followed by a

@@ -22,7 +22,7 @@ export class PkComposerWell {
     if (
       pressed &&
       document.activeElement === well.querySelector('textarea') &&
-      matchMedia('(max-width: 767px)').matches
+      matchMedia('(max-width: 767px), (max-width: 1023px) and (pointer: coarse)').matches
     )
       event.preventDefault();
   }

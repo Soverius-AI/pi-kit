@@ -11,6 +11,15 @@
   >
     <pk-icon name="plus" size="18" />
   </button>
+  <button
+    type="button"
+    class="btn btn-ghost btn-sm btn-square"
+    [pkTip]="'threads.inbox.title' | transloco"
+    [attr.aria-label]="'threads.inbox.title' | transloco"
+    (click)="inbox.open()"
+  >
+    <pk-icon name="inbox" size="18" />
+  </button>
   @if (needs().total > 0) {
     <button
       class="pk-rail-needs"
@@ -265,6 +274,26 @@
                 >
               </button>
             </li>
+            @if (acp.local) {
+              @for (provider of acp.choices(); track provider.id) {
+                <li>
+                  <button
+                    type="button"
+                    [attr.data-testid]="'new-' + provider.id"
+                    [disabled]="!store.workspace()"
+                    (click)="menuAgent($event, provider.id)"
+                  >
+                    <span class="flex-1 text-left">{{ provider.name }}</span>
+                    <span class="text-xs text-muted">{{ 'threads.threadSidebar.localAgent' | transloco }}</span>
+                  </button>
+                </li>
+              }
+              <li>
+                <button type="button" data-testid="manage-acp" (click)="manageAgents($event)">
+                  <pk-icon name="settings" size="14" />{{ 'threads.threadSidebar.manageAcp' | transloco }}
+                </button>
+              </li>
+            }
           </ul>
         </details>
       </div>
@@ -398,6 +427,26 @@
     </div>
   }
 
+  @if (!roomsMode()) {
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm mx-2 mt-1 flex justify-start gap-2 max-sm:min-h-11"
+      data-testid="open-inbox"
+      (click)="inbox.open()"
+    >
+      <pk-icon name="inbox" size="15" />
+      {{ 'threads.inbox.title' | transloco }}
+      <span class="grow"></span>
+      @if (inbox.offline().length) {
+        <span class="text-xs text-warning">{{
+          'threads.inbox.offlineCount' | transloco: { count: inbox.offline().length }
+        }}</span>
+      }
+      <span class="pk-inbox-count" [class.is-empty]="inbox.attention().length === 0">{{
+        inbox.attention().length
+      }}</span>
+    </button>
+  }
   <div class="pk-projects" data-testid="projects">
     <!-- Needs you: every thread waiting on the person, across the projects, with the answer as a chip. Absent when nothing waits. -->
     @if (needs().total > 0) {
@@ -763,22 +812,28 @@
                             {{ 'threads.threadSidebar.rename' | transloco }}
                           </button>
                         </li>
-                        <li>
-                          <button type="button" (click)="fork($event, thread)" [disabled]="thread.messageCount === 0">
-                            {{ 'threads.threadSidebar.fork' | transloco }}
-                          </button>
-                        </li>
-                        <li>
-                          <button type="button" (click)="clone($event, thread)" [disabled]="thread.messageCount === 0">
-                            {{ 'threads.threadSidebar.clone' | transloco }}
-                          </button>
-                        </li>
-                        @if (prefs.roomsPreview()) {
+                        @if (thread.harness?.kind !== 'acp') {
                           <li>
-                            <button type="button" data-testid="start-room" (click)="startRoom($event, thread)">
-                              {{ 'threads.startRoom.startARoomFromThisThread' | transloco }}
+                            <button type="button" (click)="fork($event, thread)" [disabled]="thread.messageCount === 0">
+                              {{ 'threads.threadSidebar.fork' | transloco }}
                             </button>
                           </li>
+                          <li>
+                            <button
+                              type="button"
+                              (click)="clone($event, thread)"
+                              [disabled]="thread.messageCount === 0"
+                            >
+                              {{ 'threads.threadSidebar.clone' | transloco }}
+                            </button>
+                          </li>
+                          @if (prefs.roomsPreview()) {
+                            <li>
+                              <button type="button" data-testid="start-room" (click)="startRoom($event, thread)">
+                                {{ 'threads.startRoom.startARoomFromThisThread' | transloco }}
+                              </button>
+                            </li>
+                          }
                         }
                         @if (thread.worktree?.exists) {
                           <li>
@@ -804,33 +859,35 @@
                             </button>
                           </li>
                         }
-                        <li>
-                          <button
-                            type="button"
-                            data-testid="menu-handoff"
-                            [disabled]="!!handoffReason(thread)"
-                            [title]="
-                              handoffReason(thread) ??
-                              ('threads.threadSidebar.moveTheThreadAndItsChangesInto' | transloco)
-                            "
-                            (click)="openHandoff($event, thread, 'handoff')"
-                          >
-                            {{ 'threads.threadSidebar.handOffToLocal' | transloco }}
-                          </button>
-                        </li>
-                        <li>
-                          <button
-                            type="button"
-                            data-testid="menu-move"
-                            [disabled]="!!moveReason(thread)"
-                            [title]="
-                              moveReason(thread) ?? ('threads.threadSidebar.moveTheThreadAndTheFolderS' | transloco)
-                            "
-                            (click)="openHandoff($event, thread, 'move')"
-                          >
-                            {{ 'threads.threadSidebar.moveIntoAWorktree' | transloco }}
-                          </button>
-                        </li>
+                        @if (thread.harness?.kind !== 'acp') {
+                          <li>
+                            <button
+                              type="button"
+                              data-testid="menu-handoff"
+                              [disabled]="!!handoffReason(thread)"
+                              [title]="
+                                handoffReason(thread) ??
+                                ('threads.threadSidebar.moveTheThreadAndItsChangesInto' | transloco)
+                              "
+                              (click)="openHandoff($event, thread, 'handoff')"
+                            >
+                              {{ 'threads.threadSidebar.handOffToLocal' | transloco }}
+                            </button>
+                          </li>
+                          <li>
+                            <button
+                              type="button"
+                              data-testid="menu-move"
+                              [disabled]="!!moveReason(thread)"
+                              [title]="
+                                moveReason(thread) ?? ('threads.threadSidebar.moveTheThreadAndTheFolderS' | transloco)
+                              "
+                              (click)="openHandoff($event, thread, 'move')"
+                            >
+                              {{ 'threads.threadSidebar.moveIntoAWorktree' | transloco }}
+                            </button>
+                          </li>
+                        }
                         <li>
                           <button
                             type="button"
@@ -942,6 +999,11 @@
                       >
                         <pk-run-ring [percent]="ring" [size]="13" />{{ ring }}%
                       </span>
+                    }
+                    @if (thread.harness?.kind === 'acp') {
+                      <span class="badge badge-xs badge-outline" data-testid="harness-badge">{{
+                        harnessName(thread.harness)
+                      }}</span>
                     }
                     @if (thread.worktree?.exists) {
                       <span
@@ -1277,8 +1339,15 @@
     <div class="modal-box">
       <h3 id="delete-title" class="font-medium text-lg">{{ 'threads.threadSidebar.deleteThisThread' | transloco }}</h3>
       <p class="py-3 text-sm">
-        {{ 'threads.threadSidebar.andItsPiSessionFileAreMoved' | transloco: { value1: label(thread) } }}
-        <code>pi --resume</code>.
+        @if (thread.harness?.kind === 'acp') {
+          {{
+            'threads.threadSidebar.deleteLocalHistory'
+              | transloco: { value1: label(thread), name: harnessName(thread.harness) }
+          }}
+        } @else {
+          {{ 'threads.threadSidebar.andItsPiSessionFileAreMoved' | transloco: { value1: label(thread) } }}
+          <code>pi --resume</code>.
+        }
       </p>
       @if (thread.worktree?.exists) {
         <ng-container *ngTemplateOutlet="worktreeChoice; context: { $implicit: thread }" />
@@ -1390,4 +1459,8 @@
 }
 @if (creatingRoom()) {
   <pk-new-room-dialog (closed)="creatingRoom.set(false)" (created)="roomCreated($event)" />
+}
+
+@if (inbox.opened()) {
+  <pk-thread-inbox (selected)="opened.emit($event)" />
 }

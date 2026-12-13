@@ -32,6 +32,13 @@
         "command": "node infra/remote/verify-local.mjs"
       }
     },
+    "verify-acp-inbox": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build", "remote-client:build", "renderer:build", "remote-connector:build", "backend:build"],
+      "options": {
+        "command": "node infra/remote/verify-local.mjs --acp-inbox"
+      }
+    },
     "verify-workbench": {
       "executor": "nx:run-commands",
       "dependsOn": ["build", "remote-client:build", "renderer:build", "remote-connector:build", "backend:build"],

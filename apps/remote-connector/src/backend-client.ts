@@ -243,6 +243,7 @@ export class BackendClient {
         Authorization: `Bearer ${this.token}`,
         ...(options.keyed && this.connectorKey ? { 'x-pi-kit-connector': this.connectorKey } : {}),
         ...options.headers,
+        'x-pi-kit-relayed': '1',
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       redirect: 'error',
@@ -252,6 +253,7 @@ export class BackendClient {
 
   private static typedRead(this: void, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const request = new Request(input, init);
+    request.headers.set('x-pi-kit-relayed', '1');
     request.headers.set('Content-Type', 'application/json');
     return fetch(request);
   }

@@ -36,6 +36,40 @@ and register an `AbstractAgent` subclass in its `agents` map; the frontend then 
 - The frontend uses `provideCopilotKit({ runtimeUrl })` and `injectAgentStore` only; no
   `HttpAgent` in the browser.
 
+### Local ACP threads
+
+The public foreground route stays `pi`. The runner reads the thread binding on the host for
+runs, replay and stop, including headless runs. `AcpAgent` shares the middleware, run lock,
+workspace snapshot and event log. The background route `pi-bg` still serves pi background agents.
+
+On the desktop, **Settings → Providers → Local ACP agents** checks for known executables
+without launching them. Each switch controls visibility in **New thread** on this host.
+Hiding an agent leaves existing threads bound to it. Detection checks installation only.
+Install the adapter and configure its account on the host.
+
+| Agent | Command | Optional absolute executable path |
+|---|---|---|
+| [Antigravity](https://antigravity.google/docs/cli/acp/) | `agy acp` | `PI_KIT_AGY_PATH` |
+| [Codex](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | `PI_KIT_CODEX_ACP_PATH` |
+| [Claude Code](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | `PI_KIT_CLAUDE_AGENT_ACP_PATH` |
+
+The backend resolves a preset from known host installation directories or its path override.
+The executable must be outside the workspace. The backend supplies fixed arguments and a
+limited environment without provider credentials. It runs the adapter in the trusted thread
+folder. Relayed requests, managed hosts and threads requiring pi's sandbox or run policy
+cannot launch the agent.
+
+`AcpSession` negotiates the protocol and capabilities over stdio with the official TypeScript
+SDK. It sends text and exposes the model, mode and effort options the agent advertises.
+`AcpEvents` maps text, emitted reasoning, tools and diffs to AG-UI. A permission request
+interrupts the visible run while the process waits. The host resolves the matching dialog
+with the selected native option ID. Paired clients and authorized Cloud workbench users
+can inspect the transcript and approve, deny or cancel a live request on a linked desktop.
+The runner checks the pending dialog and option before admitting a remote resume. Cloud
+attaches the team model policy to every run request. A permission reply settles an existing
+turn, so only new prompts go through model admission. A resume cannot spawn a process or
+submit a new prompt. Stop cancels outstanding permissions and the prompt.
+
 ## Consequences
 
 - The app depends on CopilotKit's open-source packages (`@copilotkit/runtime`,

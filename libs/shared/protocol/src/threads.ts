@@ -80,6 +80,8 @@ export const ThreadStateSchema = z
     agentQuestions: z.array(AgentQuestionDialogSchema).optional(),
     /** The AG-UI run that holds the lock while the thread runs: a client that already follows it needs no second replay. */
     run: z.string().nullable().optional(),
+    /** Stable for a completed run, independent of title edits and read receipts. Older peers omit this. */
+    lastRunId: z.string().optional(),
   })
   .meta({ id: 'ThreadState' });
 export type ThreadState = z.infer<typeof ThreadStateSchema>;
@@ -98,11 +100,55 @@ export const ThreadsEventSchema = z
   .meta({ id: 'ThreadsEvent' });
 export type ThreadsEvent = z.infer<typeof ThreadsEventSchema>;
 
+// A thread selects a preset by id. Commands and arguments never come from request data.
+export const ACP_PROVIDERS = [
+  { id: 'antigravity', name: 'Antigravity', executable: 'agy', args: ['acp'], pathVariable: 'PI_KIT_AGY_PATH' },
+  { id: 'codex', name: 'Codex', executable: 'codex-acp', args: [], pathVariable: 'PI_KIT_CODEX_ACP_PATH' },
+  {
+    id: 'claude-code',
+    name: 'Claude Code',
+    executable: 'claude-agent-acp',
+    args: [],
+    pathVariable: 'PI_KIT_CLAUDE_AGENT_ACP_PATH',
+  },
+] as const;
+export type AcpProvider = (typeof ACP_PROVIDERS)[number];
+export const acpProvider = (id: string): AcpProvider | undefined => ACP_PROVIDERS.find((item) => item.id === id);
+export const AcpProviderStatusSchema = z
+  .object({ id: z.string(), installed: z.boolean() })
+  .meta({ id: 'AcpProviderStatus' });
+export type AcpProviderStatus = z.infer<typeof AcpProviderStatusSchema>;
+
+export const ThreadHarnessSchema = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('pi') }).strict(),
+    z.object({ kind: z.literal('acp'), agentId: z.string().min(1) }).strict(),
+  ])
+  .meta({ id: 'ThreadHarness' });
+export type ThreadHarness = z.infer<typeof ThreadHarnessSchema>;
+export const harnessName = (harness?: ThreadHarness): string =>
+  harness?.kind === 'acp' ? (acpProvider(harness.agentId)?.name ?? harness.agentId) : 'Pi';
+
+/** Only choices actually advertised by the running agent. Values are opaque ACP ids. */
+export const HarnessOptionSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    current: z.string(),
+    choices: z.array(z.object({ id: z.string(), name: z.string() })),
+  })
+  .meta({ id: 'HarnessOption' });
+export type HarnessOption = z.infer<typeof HarnessOptionSchema>;
+
 export const ThreadSummarySchema = z
   .object({
     /** Stable owner; optional only for pre-federation wire compatibility. New hosts always supply it. */
     instanceId: z.uuid().optional(),
-    /** The pi session id. */
+    /** Absent on older hosts, which always run Pi. */
+    harness: ThreadHarnessSchema.optional(),
+    harnessOptions: z.array(HarnessOptionSchema).optional(),
+    historyOnly: z.boolean().optional(),
+    /** Stable Pi-Kit thread id. */
     id: z.string(),
     /** The project's folder; for a thread in a worktree the main checkout, so the thread stays under its project. */
     cwd: z.string(),
@@ -144,13 +190,14 @@ export const ThreadTransferOriginSchema = z.object({ host: z.uuid(), thread: z.s
 export type ThreadTransferOrigin = z.infer<typeof ThreadTransferOriginSchema>;
 
 export const ThreadDetailSchema = ThreadSummarySchema.extend({
-  sessionPath: z.string(),
+  sessionPath: z.string().nullable(),
   transferOrigin: ThreadTransferOriginSchema.optional(),
 }).meta({ id: 'ThreadDetail' });
 export type ThreadDetail = z.infer<typeof ThreadDetailSchema>;
 
 export const CreateThreadSchema = z
   .object({
+    harness: ThreadHarnessSchema.optional(),
     cwd: z.string().min(1),
     title: z.string().trim().min(1).max(200).optional(),
     /** Give the thread a worktree of the project instead of the project's folder. */

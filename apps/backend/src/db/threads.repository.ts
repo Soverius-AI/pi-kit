@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { redact } from '@pi-kit/protocol';
+import { redact, type ThreadHarness } from '@pi-kit/protocol';
 import { DatabaseService } from './database.service';
 
 export type ThreadOrigin = 'app' | 'cli';
@@ -10,7 +10,9 @@ const mask = <T extends string | null | undefined>(text: T): T =>
 
 export interface ThreadRow {
   id: string;
-  sessionPath: string;
+  sessionPath: string | null;
+  harness: ThreadHarness;
+  acpSessionId: string | null;
   /** The project's folder: the main checkout for a thread that runs in a worktree, else the folder pi runs in. */
   cwd: string;
   title: string | null;
@@ -52,7 +54,9 @@ export interface ThreadRow {
 
 interface RawThread {
   id: string;
-  session_path: string;
+  session_path: string | null;
+  acp_agent_id: string | null;
+  acp_session_id: string | null;
   cwd: string;
   title: string | null;
   preview: string | null;
@@ -85,6 +89,8 @@ interface RawThread {
 const toRow = (r: RawThread): ThreadRow => ({
   id: r.id,
   sessionPath: r.session_path,
+  harness: r.acp_agent_id ? { kind: 'acp', agentId: r.acp_agent_id } : { kind: 'pi' },
+  acpSessionId: r.acp_session_id,
   cwd: r.project_cwd ?? r.cwd,
   title: r.title,
   preview: r.preview,
@@ -189,7 +195,8 @@ export class ThreadsRepository {
   /** A thread the app creates: no session file yet, so counts are zero. */
   async insertDraft(thread: {
     id: string;
-    sessionPath: string;
+    sessionPath: string | null;
+    harness?: ThreadHarness;
     cwd: string;
     title?: string;
     parentSessionPath?: string;
@@ -199,12 +206,13 @@ export class ThreadsRepository {
     const now = Date.now();
     await this.db
       .prepare(
-        `INSERT INTO threads (id, session_path, cwd, title, origin, parent_session_path, created_at, last_opened_at, updated_at, seen_at, worktree_path, branch, project_cwd, base_branch, base_commit, base_source)
-         VALUES (?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO threads (id, session_path, acp_agent_id, cwd, title, origin, parent_session_path, created_at, last_opened_at, updated_at, seen_at, worktree_path, branch, project_cwd, base_branch, base_commit, base_source)
+         VALUES (?, ?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         thread.id,
         thread.sessionPath,
+        thread.harness?.kind === 'acp' ? thread.harness.agentId : null,
         thread.cwd,
         thread.title ?? null,
         thread.parentSessionPath ?? null,
@@ -220,6 +228,13 @@ export class ThreadsRepository {
         // A thread the app starts has been looked at: its base is HEAD now, or there is none (not a repository).
         thread.baseCommit ? 'start' : 'none',
       );
+  }
+
+  async bindAcpSession(id: string, agentId: string, sessionId: string): Promise<void> {
+    const { changes } = await this.db
+      .prepare('UPDATE threads SET acp_session_id = ? WHERE id = ? AND acp_agent_id = ? AND acp_session_id IS NULL')
+      .run(sessionId, id, agentId);
+    if (changes !== 1) throw new Error('The thread was removed or already has a session.');
   }
 
   /** The base commit of a thread, and where it came from. */
@@ -269,7 +284,7 @@ export class ThreadsRepository {
   }
 
   /** A thread without a message is placed in a worktree: its session is created again in the worktree's folder, so the file and `cwd` change with it. */
-  async relocateDraft(id: string, to: { sessionPath: string; worktree: WorktreeFacts }): Promise<void> {
+  async relocateDraft(id: string, to: { sessionPath: string | null; worktree: WorktreeFacts }): Promise<void> {
     await this.db
       .prepare(
         'UPDATE threads SET session_path = ?, cwd = ?, worktree_path = ?, branch = ?, project_cwd = ?, base_branch = ? WHERE id = ?',
@@ -293,6 +308,7 @@ export class ThreadsRepository {
     return await this.database.db
       .transaction(async () => {
         const existing = await this.get(facts.id);
+        if (existing?.harness.kind === 'acp') return 'updated';
         if (!existing) {
           // A session the pi command line started in one of our worktree folders belongs to that worktree's project.
           const sibling = await this.worktreeAt(facts.cwd);

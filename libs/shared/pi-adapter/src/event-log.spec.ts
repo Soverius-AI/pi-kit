@@ -2,12 +2,42 @@ import { EventType, type BaseEvent } from '@ag-ui/core';
 import { verifyEvents } from '@ag-ui/client';
 import { firstValueFrom, from, toArray } from 'rxjs';
 import { describe, expect, it } from 'vitest';
-import { closeRun, compactableIndices, isAborted, messagesSnapshot } from './event-log';
+import { closeRun, compactableIndices, isAborted, messagesSnapshot, replayEvent } from './event-log';
 
 const ev = (type: EventType, extra: Record<string, unknown> = {}) => ({ type, ...extra }) as unknown as BaseEvent;
 const types = (events: BaseEvent[]) => events.map((e) => e.type);
 
 const started = ev(EventType.RUN_STARTED, { threadId: 't', runId: 'r' });
+
+describe('replayEvent', () => {
+  it('preserves current activities and non-surface messages', () => {
+    const activity = ev(EventType.ACTIVITY_SNAPSHOT, { activityType: 'generative-ui-surface', messageId: 'current' });
+    const snapshot = messagesSnapshot([{ id: 'u', role: 'user', content: 'a2ui-surface' }]);
+    expect(replayEvent(activity)).toBe(activity);
+    expect(replayEvent(snapshot)).toBe(snapshot);
+  });
+
+  it('uses the same error card for legacy activity snapshots and subsequent deltas', () => {
+    const old = { messageId: 'a2ui-surface-c1', activityType: 'a2ui-surface', metadata: { source: 'old' } };
+    const snapshot = ev(EventType.ACTIVITY_SNAPSHOT, { ...old, content: { a2ui_operations: [] } });
+    const delta = ev(EventType.ACTIVITY_DELTA, {
+      ...old,
+      patch: [{ op: 'add', path: '/a2ui_operations/-', value: {} }],
+    });
+    for (const event of [snapshot, delta]) {
+      const converted = replayEvent(event);
+      expect(converted).not.toHaveProperty('patch');
+      expect(converted).toMatchObject({
+        type: EventType.ACTIVITY_SNAPSHOT,
+        messageId: 'generative-ui-surface-c1',
+        activityType: 'generative-ui-surface',
+        content: { status: 'error', operations: [], rejected: [{ reason: expect.stringMatching(/older A2UI/) }] },
+        metadata: old.metadata,
+        replace: true,
+      });
+    }
+  });
+});
 
 describe('closeRun', () => {
   it('closes open text, reasoning and tool blocks, answers open tool calls and ends the run', async () => {

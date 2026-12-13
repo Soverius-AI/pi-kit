@@ -122,7 +122,7 @@ describe('buildTranscript', () => {
       user('u1'),
       assistant('a1', 'Three specs fail.', [{ id: 'c1', name: 'show_failing_specs' }]),
       activity('tool:c1', 'pi.tool'),
-      activity('a2ui-surface-c1', 'a2ui-surface', { a2ui_operations: [] }),
+      activity('generative-ui-surface-c1', 'generative-ui-surface', { operations: [] }),
       tool('t1', 'c1', 'Showed it.'),
       assistant('a2', 'Press Run.', [{ id: 'c2', name: 'mcp__issues__open_form' }]),
       activity('mcp-app:c2', 'mcp-apps', { resourceUri: 'ui://x' }),
@@ -132,9 +132,9 @@ describe('buildTranscript', () => {
     const items = (blocks[1] as { items: { kind: string; id: string; activityType?: string }[] }).items;
     expect(items.map((i) => i.kind)).toEqual(['text', 'activity', 'genui', 'text', 'activity', 'genui', 'genui']);
     expect(items[2]).toMatchObject({
-      id: 'a2ui-surface-c1',
-      activityType: 'a2ui-surface',
-      content: { a2ui_operations: [] },
+      id: 'generative-ui-surface-c1',
+      activityType: 'generative-ui-surface',
+      content: { operations: [] },
     });
     expect(items[5]).toMatchObject({ id: 'mcp-app:c2', activityType: 'mcp-apps' });
     expect(items[6]).toMatchObject({ id: 'c3-activity', activityType: 'open-generative-ui' });

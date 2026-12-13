@@ -106,6 +106,7 @@ import { MobileDeviceScreen } from './mobile-device-screen';
           [locked]="byAgent()"
           [rotation]="session.postures().rotation"
           [bezel]="session.bezel()"
+          [angle]="foldAngle()"
           (act)="session.send($event)"
           (rendered)="session.rendered($event)"
           (failed)="session.error.set($event)"
@@ -133,7 +134,7 @@ import { MobileDeviceScreen } from './mobile-device-screen';
       }
     </div>
     @if (active()) {
-      <pk-mobile-device-controls (stopped)="stop()" />
+      <pk-mobile-device-controls [rotatable]="selectedDevice()?.platform === 'ios'" (stopped)="stop()" />
     }
   `,
   styles: `
@@ -196,6 +197,11 @@ export class MobileDevicesView {
   });
   protected readonly active = computed(() => this.session.status() === 'starting' || this.session.live());
   protected readonly byAgent = computed(() => this.session.driver() === 'agent');
+  protected readonly foldAngle = computed(() =>
+    this.session.postures().current === 'closed'
+      ? null
+      : (this.session.pendingAngle() ?? this.session.postures().angle),
+  );
   private readonly screen = viewChild(MobileDeviceScreen);
   private resumeDeviceId: string | undefined;
   private adopted = false;

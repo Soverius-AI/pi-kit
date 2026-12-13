@@ -29,7 +29,7 @@ describe('current-state hydration', () => {
       event('TOOL_CALL_START', {
         toolCallId: 'c',
         parentMessageId: 'a',
-        toolCallName: 'render_a2ui',
+        toolCallName: 'render_ui',
         metadata: { source: 'pi' },
       }),
       event('TOOL_CALL_ARGS', { toolCallId: 'c', delta: '{"surfaceId":"demo"}' }),
@@ -38,13 +38,13 @@ describe('current-state hydration', () => {
       event('TOOL_CALL_RESULT', { toolCallId: 'c', messageId: 'result', content: 'ok' }),
       event('ACTIVITY_SNAPSHOT', {
         messageId: 'ui',
-        activityType: 'a2ui-surface',
+        activityType: 'generative-ui-surface',
         content: { rows: [1] },
         subagentRunId: 'sub',
       }),
       event('ACTIVITY_DELTA', {
         messageId: 'ui',
-        activityType: 'a2ui-surface',
+        activityType: 'generative-ui-surface',
         patch: [{ op: 'add', path: '/rows/-', value: 2 }],
       }),
       event('STATE_SNAPSHOT', { snapshot: { count: 1 } }),

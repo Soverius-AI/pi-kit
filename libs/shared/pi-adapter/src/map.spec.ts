@@ -581,9 +581,9 @@ describe('steering, compaction marker and usage', () => {
 
 describe('generative UI', () => {
   const ops = [
-    { version: 'v0.9', createSurface: { surfaceId: 's1', catalogId: 'c' } },
+    { version: '1.0', createSurface: { surfaceId: 's1', catalogId: 'copilotkit/standard@1' } },
     {
-      version: 'v0.9',
+      version: '1.0',
       updateComponents: { surfaceId: 's1', components: [{ id: 'root', component: 'Text', text: 'hi' }] },
     },
   ];
@@ -601,42 +601,36 @@ describe('generative UI', () => {
       (e) => (e as unknown as { activityType: string }).activityType === activityType,
     );
 
-  it('turns details.a2ui_operations into an a2ui-surface activity before the result, and keeps the result text short', () => {
+  it('turns details.a2ui_operations into a generative-ui-surface activity before the result, and keeps the result text short', () => {
     const { out } = run([
       end({ result: { content: [{ type: 'text', text: 'Showed the table.' }], details: { a2ui_operations: ops } } }),
     ]);
-    const [surface] = activitiesOf(out, 'a2ui-surface');
-    expect(surface).toMatchObject({ messageId: 'a2ui-surface-c1', content: { a2ui_operations: ops }, replace: true });
+    const [surface] = activitiesOf(out, 'generative-ui-surface');
+    expect(surface).toMatchObject({
+      messageId: 'generative-ui-surface-c1',
+      content: { surfaceId: 's1', target: 'chat', operations: ops, status: 'ready', rejected: [] },
+      replace: true,
+    });
     const result = only(out, EventType.TOOL_CALL_RESULT)[0] as unknown as { content: string };
     expect(result.content).toBe('Showed the table.');
     expect(out.indexOf(surface)).toBeLessThan(out.indexOf(only(out, EventType.TOOL_CALL_RESULT)[0]));
   });
 
-  it("writes a surface's data as an object: the old payload (an array at /specs) and the new one (an object at /) reach the renderer the same way", () => {
-    const specs = [{ spec: 'export.spec.ts:41' }];
-    const model = (path: string, value: unknown) => ({
-      version: 'v0.9',
-      updateDataModel: { surfaceId: 's1', path, value },
-    });
-    const drawn = (operation: unknown) => {
-      const { out } = run([
-        end({
-          result: { content: [{ type: 'text', text: 'Showed.' }], details: { a2ui_operations: [...ops, operation] } },
-        }),
-      ]);
-      return (
-        activitiesOf(out, 'a2ui-surface')[0] as unknown as { content: { a2ui_operations: unknown[] } }
-      ).content.a2ui_operations.at(-1);
-    };
-    expect(drawn(model('/specs', specs))).toEqual(model('/', { specs }));
-    expect(drawn(model('/', { specs }))).toEqual(model('/', { specs }));
-  });
-
-  it('leaves a result whose text is the JSON container to the runtime middleware', () => {
+  it('also reads a result whose text is the JSON container, and keeps that text', () => {
     const text = JSON.stringify({ a2ui_operations: ops });
     const { out } = run([end({ result: { content: [{ type: 'text', text }] } })]);
-    expect(activitiesOf(out, 'a2ui-surface')).toHaveLength(0);
+    expect(activitiesOf(out, 'generative-ui-surface')).toHaveLength(1);
     expect((only(out, EventType.TOOL_CALL_RESULT)[0] as unknown as { content: string }).content).toBe(text);
+  });
+
+  it('shows the operations of an older A2UI version as an error surface instead of rendering them', () => {
+    const older = [{ version: 'v0.9', createSurface: { surfaceId: 's1', catalogId: 'c' } }];
+    const { out } = run([
+      end({ result: { content: [{ type: 'text', text: 'Showed.' }], details: { a2ui_operations: older } } }),
+    ]);
+    expect(activitiesOf(out, 'generative-ui-surface')[0]).toMatchObject({
+      content: { surfaceId: 'c1', operations: [], status: 'error', rejected: [{ index: 0 }] },
+    });
   });
 
   it('emits an mcp-apps activity for a call of an MCP tool that links a ui:// resource', () => {

@@ -62,3 +62,4 @@ Date: YYYY-MM-DD
 | [0038](0038-rooms-for-cross-machine-work.md) | Rooms send one goal's work to the owner's other machines (proposed) |
 | [0039](0039-mobile-devices-through-a-downloaded-runtime.md) | Mobile devices through a downloaded runtime, in a package of their own |
 | [0040](0040-cloud-relay-structure.md) | The Cloud relay is feature modules on Drizzle, and Cloud reaches the backend through two hooks |
+| [0041](0041-a2ui-1-on-copilotkit-2.md) | A2UI 1.0 on CopilotKit 2.0's standard catalog, with pi-kit keeping only the tool and the mapping |
