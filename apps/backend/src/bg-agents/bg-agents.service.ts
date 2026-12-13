@@ -228,7 +228,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       );
       const storage = await SqliteStorage.open(await openDurableStore(join(this.config.dataDir, STORE_FILE)));
       this.models = models;
-      this.harness = await Harness.open(
+      const harness = await Harness.open(
         storage,
         {
           models: this.policies.models(models),
@@ -246,20 +246,25 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
         },
         ctx,
       );
+      this.harness = harness;
       this.lock = lock;
       this.disabled = undefined;
-      void this.harness.closed.then((end) => {
-        if (end.kind === 'failed') {
+      void harness.closed.then((end) => {
+        // A harness this service already let go of (a failed start, a reopen) does not turn off its successor.
+        if (end.kind === 'failed' && this.harness === harness) {
           this.disabled = `The agents store failed: ${end.error instanceof Error ? end.error.message : String(end.error)}`;
           this.logger.error(this.disabled);
           this.harness = undefined;
         }
       });
-      await this.recover();
-      this.harness.resume();
+      await this.recover(harness);
+      harness.resume();
       this.logger.log(`Background agents ready (store owner epoch ${lock.epoch}).`);
     } catch (error) {
-      await lock.release();
+      // Ownership is given up only with nothing left open behind it, so a retry takes the lock and recovers from the start.
+      this.lock = lock;
+      await this.close();
+      this.disabled = error instanceof Error ? error.message : String(error);
       throw error;
     }
   }
@@ -270,7 +275,9 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     this.disabled = 'The backend is shutting down.';
     for (const cancel of this.cancelFollowers) cancel();
     await Promise.allSettled([...this.following.values()]);
-    await this.runner.close();
+    await this.runner
+      .close()
+      .catch((error: unknown) => this.logger.warn(`Closing agent followers failed: ${String(error)}`));
     if (harness)
       await harness
         .close(ctx)
@@ -561,6 +568,20 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     return this.questions.userQuestions(threadId);
   }
 
+  /**
+   * A thread on its way out: its running and held agents stop, while their rows, transcripts and worktrees stay until the deletion
+   * commits (`deleteThread`). Refused, before anything stops, while the store that runs them is unavailable.
+   */
+  async stopThread(threadId: string): Promise<void> {
+    const running = (await this.agents.byThread(threadId)).filter(
+      (row) => row.status === 'active' || row.status === 'blocked',
+    );
+    // A row never submitted runs nowhere: without the store it has nothing to stop.
+    if (!this.harness && running.some((row) => row.submissionId))
+      throw new Error('The background agent store is unavailable. Retry deletion when it is open.');
+    if (this.harness) for (const row of running) await this.stop(row.id);
+  }
+
   /** A deleted thread takes its agents along: stopped, and gone from the index (their durable conversations stay in the store). */
   async deleteThread(threadId: string): Promise<void> {
     for (const row of await this.agents.byThread(threadId)) await this.deleteAgent(row.id);
@@ -813,7 +834,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   }
 
   /** What a start does with the agents the last process left: hold what must wait, follow the rest. */
-  private async recover(): Promise<void> {
+  private async recover(harness: DurableHarness): Promise<void> {
     const now = Date.now();
     // The durable scheduler can run pending tasks independently of our followers.
     // Cancel detached conversations before starting it or waiting on any submission.
@@ -855,7 +876,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
           await this.patch(row.id, { failures: loop.failures, status: 'active' });
         }
       }
-      void this.attach(row.id).then(() => this.followAgain(row));
+      void this.attach(row.id).then(() => this.followAgain(row, harness));
       void this.recordOf(row.id).catch(() => undefined);
       void this.questions
         .recover(row.id)
@@ -867,10 +888,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     }
   }
 
-  private async followAgain(row: BgAgentRow): Promise<void> {
-    if (!row.submissionId || !this.harness) return;
-    const submission = await this.harness.submission(submissionId(row.submissionId), ctx).catch(() => undefined);
-    if (submission) this.follow(row.id, submission);
+  /** Follows a recovered agent again, unless the start that recovered it failed and closed its harness meanwhile. */
+  private async followAgain(row: BgAgentRow, harness: DurableHarness): Promise<void> {
+    if (!row.submissionId || this.harness !== harness) return;
+    const submission = await harness.submission(submissionId(row.submissionId), ctx).catch(() => undefined);
+    if (submission && this.harness === harness) this.follow(row.id, submission);
   }
 
   /**

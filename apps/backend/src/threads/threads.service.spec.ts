@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -511,7 +512,7 @@ describe('reconcile timing diagnostics', () => {
     let now = 0;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     const timed = new ThreadsService(
-      { all: () => [] } as never,
+      { all: () => [], pendingCleanups: async () => [] } as never,
       {} as never,
       {} as never,
       { scanSessions: async () => ({ all: [], changed: [], read: 0 }) } as never,
@@ -552,6 +553,7 @@ describe('reconcile timing diagnostics', () => {
     };
     const timed = new ThreadsService(
       {
+        pendingCleanups: async () => [],
         all: () => {
           now = 30;
           return [];
@@ -783,6 +785,105 @@ describe('threads over real session files', () => {
       await modelSees(clone.sessionPath as string);
       // The source keeps its own rows.
       expect((await rows.engineDisplay(source.id)).size).toBe(2);
+    });
+
+    describe('a copy pi wrote but the app has not adopted yet', () => {
+      type Copy = { id: string; path: string; cwd: string };
+      let pi: { forkSession(path: string, cwd: string): Promise<Copy>; trashSession(path: string): string };
+      beforeEach(() => {
+        pi = (disk as unknown as { sessions: typeof pi }).sessions;
+        // The real one moves files to the user's Trash.
+        pi.trashSession = vi.fn((path: string) => {
+          rmSync(path, { force: true });
+          return 'unlink';
+        });
+      });
+      /** Runs `during` once, after pi has written the copy and before the app adopts it. */
+      const whileCopying = (during: (copy: Copy) => Promise<void>) => {
+        const fork = pi.forkSession.bind(pi);
+        pi.forkSession = async (path, cwd) => {
+          pi.forkSession = fork;
+          const copy = await fork(path, cwd);
+          await during(copy);
+          return copy;
+        };
+      };
+      const cards = async (id: string) => [...(await rows.engineDisplay(id)).keys()].sort();
+
+      it('claims the copy for the app with its cards when a scan indexed it first, so it can change engines', async () => {
+        const source = await engineSession();
+        // The scan lands after the copy's ID was checked, while its protection is copied.
+        const protection = (disk as unknown as { protection: { copy(from: string, to: string): Promise<void> } })
+          .protection;
+        const copy = protection.copy.bind(protection);
+        let scanned: ThreadRow | undefined;
+        vi.spyOn(protection, 'copy').mockImplementationOnce(async (from, to) => {
+          await copy(from, to);
+          await disk.reconcile();
+          scanned = await rows.get(to);
+        });
+        const fork = (await disk.fork(source.id)) as unknown as ThreadRow;
+        expect(scanned).toMatchObject({ origin: 'cli', sessionPath: fork.sessionPath });
+        const claimed = (await rows.get(fork.id)) as ThreadRow;
+        expect(claimed).toMatchObject({ origin: 'app', parentSessionPath: source.path, sessionPath: fork.sessionPath });
+        expect(await cards(fork.id)).toEqual([source.answer, source.other].sort());
+        expect(await rows.all()).toHaveLength(2);
+        expect(await rows.changeEngine(claimed, { kind: 'freehand' }, null, 0)).toBe(true);
+      });
+
+      it('fails visibly when the cards cannot be written, leaves no copy behind, and a retry copies them', async () => {
+        const source = await engineSession();
+        let copy!: Copy;
+        whileCopying(async (made) => {
+          copy = made;
+          await disk.reconcile();
+        });
+        await db.db.exec(
+          "CREATE TEMP TRIGGER fail_copy BEFORE INSERT ON thread_engine_display BEGIN SELECT RAISE(ABORT, 'Simulated SQLite IO error'); END;",
+        );
+        try {
+          await expect(disk.fork(source.id)).rejects.toThrow('Simulated SQLite IO error');
+        } finally {
+          await db.db.exec('DROP TRIGGER fail_copy');
+        }
+        expect(existsSync(copy.path)).toBe(false);
+        // The claim and its cards are one step: the scan's row was not taken over without them.
+        expect(await rows.get(copy.id)).toMatchObject({ origin: 'cli' });
+        expect((await rows.engineDisplay(copy.id)).size).toBe(0);
+        await disk.reconcile();
+        expect(await rows.get(copy.id)).toBeUndefined();
+        expect(await cards(source.id)).toEqual([source.answer, source.other].sort());
+
+        const retry = (await disk.fork(source.id)) as unknown as ThreadRow;
+        expect(await rows.get(retry.id)).toMatchObject({ origin: 'app' });
+        expect(await cards(retry.id)).toEqual([source.answer, source.other].sort());
+      });
+
+      it('leaves a thread of another file under the copy’s ID, and one being deleted, as they were', async () => {
+        const source = await engineSession();
+        const other = join(base, 'other.jsonl');
+        writeFileSync(other, '{}\n');
+        let copy!: Copy;
+        whileCopying(async (made) => {
+          copy = made;
+          await rows.insertDraft({ id: made.id, sessionPath: other, cwd: project, baseCommit: null });
+          await rows.addEngineDisplay(made.id, new Map([['kept', card('k', 'KEPT')]]));
+        });
+        await expect(disk.fork(source.id)).rejects.toBeInstanceOf(ConflictException);
+        expect(await rows.get(copy.id)).toMatchObject({ origin: 'app', sessionPath: other });
+        expect(await cards(copy.id)).toEqual(['kept']);
+        expect(existsSync(other)).toBe(true);
+        expect(existsSync(copy.path)).toBe(false);
+
+        whileCopying(async (made) => {
+          copy = made;
+          await disk.reconcile();
+          expect(await rows.beginDeletion((await rows.get(made.id)) as ThreadRow, 'delete')).toBe(true);
+        });
+        await expect(disk.fork(source.id)).rejects.toBeInstanceOf(ConflictException);
+        expect(await rows.get(copy.id)).toMatchObject({ origin: 'cli', deleting: 'delete' });
+        expect((await rows.engineDisplay(copy.id)).size).toBe(0);
+      });
     });
   });
 });

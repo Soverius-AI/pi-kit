@@ -20,6 +20,7 @@ import type { PendingImport, ThreadRow } from '../db/threads.repository';
 import { loadPi } from '../pi/load-pi';
 import { type ImportedMessage, importedMessage } from '../pi/session-files';
 import { sessionMtime } from './session-files';
+import { unavailableSession } from './session-presence';
 
 export interface EngineTurn {
   portable: ImportedMessage;
@@ -59,12 +60,18 @@ function sessionFile(path: string) {
 
 /** Only remove the exact version we staged, or the prefix present before a retry. */
 export function verifyPendingImport(pending: PendingImport): string | undefined {
-  if (!sessionFile(pending.path)) {
-    // A disconnected volume must not count as a successful cleanup.
-    readdirSync(dirname(pending.path));
-    return undefined;
+  let current: string;
+  try {
+    if (!sessionFile(pending.path)) {
+      // A disconnected volume must not count as a successful cleanup.
+      readdirSync(dirname(pending.path));
+      return undefined;
+    }
+    current = digest(pending.path);
+  } catch (error) {
+    if (error instanceof ConflictException) throw error;
+    throw unavailableSession();
   }
-  const current = digest(pending.path);
   if (current !== pending.digest && current !== pending.previousDigest)
     throw new ConflictException('The pending Pi session was edited. Move the file aside before retrying.');
   return current;
@@ -109,6 +116,67 @@ function publishedEntries(branch: SessionEntry[], row: ThreadRow, turns: EngineT
   return recovered;
 }
 
+/** A build before the import journal could publish a file and fail to commit. Accept only
+ * the SDK header, pi-kit's own markers and the exact message prefix from this thread.
+ * Parse the bytes we hash, without letting the SDK repair a file owned by the CLI. */
+export async function legacyImport(
+  row: ThreadRow,
+  path: string,
+  history: () => Promise<EngineTurn[]>,
+): Promise<PendingImport | undefined> {
+  let contents: Buffer;
+  try {
+    if (!sessionFile(path)) return undefined;
+    contents = readFileSync(path);
+  } catch (error) {
+    if (error instanceof ConflictException) throw error;
+    throw unavailableSession();
+  }
+  const conflict = () =>
+    new ConflictException('The previous Pi import cannot be verified. Move the file aside before retrying.');
+  let entries: SessionEntry[];
+  try {
+    const [header, ...rest] = contents
+      .toString('utf8')
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    if (header.type !== 'session' || header.id !== row.id || header.cwd !== row.sessionCwd) throw conflict();
+    entries = rest;
+  } catch {
+    throw conflict();
+  }
+  let parent: string | null = null;
+  let messages = 0,
+    named = false,
+    modelChanged = false;
+  for (const entry of entries) {
+    if (!entry || typeof entry.id !== 'string' || entry.parentId !== parent) throw conflict();
+    parent = entry.id;
+    if (entry.type === 'message' && entry.message) messages++;
+    else if (entry.type === 'custom') {
+      const marker = entry.data as { threadId?: string; sourceIds?: unknown };
+      if (
+        entry.customType !== importMarker ||
+        marker?.threadId !== row.id ||
+        !Array.isArray(marker.sourceIds) ||
+        !marker.sourceIds.length
+      )
+        throw conflict();
+    } else if (entry.type === 'model_change' && messages && !modelChanged && !named) modelChanged = true;
+    else if (entry.type === 'session_info' && messages && !named && row.title && entry.name === redact(row.title))
+      named = true;
+    else throw conflict();
+  }
+  if (!messages || publishedEntries(entries, row, await history()).length !== messages) throw conflict();
+  return {
+    path,
+    revision: row.engineRevision ?? 0,
+    digest: createHash('sha256').update(contents).digest('hex'),
+    previousDigest: null,
+  };
+}
+
 /** Stage alongside the target for an atomic rename, including on Windows. The repository publishes
  * only after it has claimed the unchanged binding. A failed claim never touches the parked tree. */
 export async function stageEngineHistory(
@@ -118,8 +186,8 @@ export async function stageEngineHistory(
   first?: { pending?: PendingImport },
 ) {
   const pi = await loadPi();
-  const prior = sessionFile(path);
   const previousDigest = first?.pending ? verifyPendingImport(first.pending) : undefined;
+  const prior = sessionFile(path);
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const staging = mkdtempSync(join(dir, '.engine-'));

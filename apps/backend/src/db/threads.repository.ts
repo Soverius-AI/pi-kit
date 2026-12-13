@@ -261,6 +261,35 @@ export class ThreadsRepository {
       );
   }
 
+  /**
+   * The row of a session file the app just copied (fork, clone, import) and the display rows it took along, in one
+   * transaction. A scan may have indexed the file first as the command line's: the same ID at the same path is claimed
+   * for the app. A row of another file under the ID, one being deleted or one on another engine is left alone: false.
+   */
+  async claimCopy(
+    thread: { id: string; sessionPath: string; cwd: string; parentSessionPath?: string },
+    display: ReadonlyMap<string, Message[]>,
+  ): Promise<boolean> {
+    return this.db
+      .transaction(async () => {
+        if (!(await this.get(thread.id))) await this.insertDraft({ ...thread, baseCommit: null });
+        else {
+          const now = Date.now();
+          const { changes } = await this.db
+            .prepare(
+              `UPDATE threads SET origin = 'app', parent_session_path = COALESCE(?, parent_session_path),
+            seen_at = COALESCE(seen_at, ?), last_opened_at = COALESCE(last_opened_at, ?)
+           WHERE id = ? AND session_path = ? AND deleting IS NULL AND acp_agent_id IS NULL AND freehand = 0`,
+            )
+            .run(thread.parentSessionPath ?? null, now, now, thread.id, thread.sessionPath);
+          if (changes !== 1) return false;
+        }
+        await this.writeEngineDisplay(thread.id, display);
+        return true;
+      })
+      .immediate();
+  }
+
   async pendingImport(id: string): Promise<PendingImport | undefined> {
     return this.db
       .prepare(
@@ -289,6 +318,20 @@ export class ThreadsRepository {
 
   async deletingThreads(): Promise<ThreadRow[]> {
     return (await this.db.prepare('SELECT * FROM threads WHERE deleting IS NOT NULL').all<RawThread>()).map(toRow);
+  }
+
+  async pendingCleanups(): Promise<{ id: string; kind: ThreadHarness['kind'] }[]> {
+    return this.db
+      .prepare('SELECT thread_id AS id, engine AS kind FROM thread_cleanup')
+      .all<{ id: string; kind: ThreadHarness['kind'] }>();
+  }
+
+  async finishCleanup(id: string): Promise<void> {
+    await this.db.prepare('DELETE FROM thread_cleanup WHERE thread_id = ?').run(id);
+  }
+
+  async cleanupPending(id: string, kind: ThreadHarness['kind']): Promise<boolean> {
+    return !!(await this.db.prepare('SELECT 1 FROM thread_cleanup WHERE thread_id = ? AND engine = ?').get(id, kind));
   }
 
   async beginDeletion(row: ThreadRow, reason: NonNullable<ThreadRow['deleting']>): Promise<boolean> {
@@ -586,6 +629,14 @@ export class ThreadsRepository {
    */
   async delete(id: string): Promise<void> {
     await this.db.transaction(async () => {
+      // Only a lifecycle deletion schedules cleanup. Internal rollbacks of unpublished drafts do not.
+      await this.db
+        .prepare(
+          `INSERT INTO thread_cleanup(thread_id, engine)
+        SELECT id, CASE WHEN freehand = 1 THEN 'freehand' WHEN acp_agent_id IS NOT NULL THEN 'acp' ELSE 'pi' END
+        FROM threads WHERE id = ? AND deleting IS NOT NULL`,
+        )
+        .run(id);
       await this.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM thread_engine_display WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM thread_events WHERE thread_id = ?').run(id);

@@ -94,13 +94,15 @@ export class BgAgentsModule implements OnModuleInit {
   ) {}
 
   /**
-   * The main sessions' `agent_*` tools reach the service through a hook (like the browser's), a deleted thread takes its agents along,
-   * the runtime's runner hands `pi-bg` here, and a change to a thread's agents goes out over the status channel, with the thread's state
-   * (the user questions of its agents are part of it).
+   * The main sessions' `agent_*` tools reach the service through a hook (like the browser's), a thread being deleted stops its agents
+   * and takes them along only once its deletion committed, the runtime's runner hands `pi-bg` here, and a change to a thread's agents
+   * goes out over the status channel, with the thread's state (the user questions of its agents are part of it).
    */
   onModuleInit(): void {
     this.sessions.setAgents(this.agents);
-    this.threads.onDeleting((id) => this.agents.deleteThread(id));
+    // A deletion that fails after this point leaves the parent usable: its children are stopped, not erased.
+    this.threads.onDeleting((id) => this.agents.stopThread(id));
+    this.threads.onDeleted((id) => this.agents.deleteThread(id));
     this.piRunner.useBackground(this.runner);
     // An agent's edit takes the lease like pi's own; its work in the thread's folder is snapshotted like a run, so what it changes is the thread's.
     this.agents.onToolStart((start) => this.coordination.record(start));

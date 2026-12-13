@@ -198,8 +198,10 @@ the matching app version or restoring a compatible backup. The desktop shows it 
 once a day: attendant activity after 90 days, finished runs but each thread's newest, settled follow-up prompts but each
 thread's newest, terminal screens of folders that are gone or unopened for 30 days, and replay logs whose thread or
 background agent is gone. Both explicit deletion and confirmed removal of a Pi session use `ThreadsService`.
-It marks the parent as deleting and awaits `onDeleting` so children stop while their workspace still exists.
-`ThreadsRepository.delete` then removes the thread's rows in one transaction. `onDeleted` releases engine resources.
+After checking for active work, the service claims the parent in SQLite and awaits `onDeleting` so children stop while their workspace still exists.
+A scan checks for a missing file again after children stop. A refusal retains the thread and child history, and other threads still reconcile.
+`ThreadsRepository.delete` removes the parent and records cleanup in one transaction. The `onDeleted` handlers remove child records and release engine resources.
+Startup and periodic scans retry failed handlers. The ID stays reserved until cleanup succeeds.
 `EventLogRepository` uses the same async connection. SQLite generates replay event IDs; IDs increase within each thread and may have gaps when other threads write. SQL migrations own the schema; Drizzle schema declarations supply row types rather than a synchronous runtime connection.
 
 `DbModule` provides and exports the app repositories below. It also provides `MaintenanceRepository` for scheduled
@@ -207,7 +209,7 @@ cleanup without exporting it. `BgAgentsRepository` is provided by its own domain
 
 | Repository | Tables |
 |---|---|
-| `ThreadsRepository` | `threads` holds one row per conversation. `thread_engine_display` stores imported cards and `pending_pi_imports` tracks uncommitted file publication. |
+| `ThreadsRepository` | `threads` holds one row per conversation. `thread_engine_display` stores imported cards, `pending_pi_imports` tracks uncommitted file publication and `thread_cleanup` tracks work left after deletion. |
 | `EventLogRepository` | `thread_events` (the AG-UI replay log) and `runs` (the per-thread run lock, with the snapshots of the run's folder before and after it) |
 | `MetaRepository` | `workspaces`, `settings` |
 | `ChangesRepository` | `review_comments` |

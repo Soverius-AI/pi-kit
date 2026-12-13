@@ -142,9 +142,10 @@ export class EventLogRepository {
     const result = await this.db
       .prepare(
         `INSERT INTO runs(run_id,thread_id,status,started_at) SELECT ?,?,'running',?
-      WHERE NOT EXISTS (SELECT 1 FROM threads WHERE id = ? AND deleting IS NOT NULL)`,
+      WHERE NOT EXISTS (SELECT 1 FROM threads WHERE id = ? AND deleting IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM thread_cleanup WHERE thread_id = ?)`,
       )
-      .run(runId, threadId, Date.now(), threadId);
+      .run(runId, threadId, Date.now(), threadId, threadId);
     if (!result.changes) throw new ConflictException('This thread is being deleted.');
     this.notifyRun(threadId, 'start');
   }

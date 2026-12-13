@@ -1,6 +1,18 @@
 import '../app/telemetry-off';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { verifyEvents } from '@ag-ui/client';
@@ -639,6 +651,7 @@ it('keeps the public CopilotKit SSE and headless routes bound to the same ACP th
 });
 
 it('reconciles Pi files independently of completed ACP history, active runs and drafts', async () => {
+  vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
   await run('complete');
   for (const id of ['draft', 'gone', 'active']) {
     await rows.insertDraft({ id, cwd: dir, sessionPath: join(dir, id + '.jsonl') });
@@ -1549,8 +1562,8 @@ it('waits for child cleanup before deleting its parent and refuses new work in t
   const { children, id, agents } = await backgroundFixture();
   const finish = barrier(),
     started = barrier();
-  const original = agents.deleteThread.bind(agents);
-  vi.spyOn(agents, 'deleteThread').mockImplementation(async (t) => {
+  const original = agents.stopThread.bind(agents);
+  vi.spyOn(agents, 'stopThread').mockImplementation(async (t) => {
     started.resolve();
     await finish.promise;
     await original(t);
@@ -1576,7 +1589,7 @@ it('waits for child cleanup before deleting its parent and refuses new work in t
 it('retains the parent and its session if a background agent cannot be stopped', async () => {
   const { children, id, agents } = await backgroundFixture();
   const file = (await rows.get(threadId))!.sessionPath!;
-  vi.spyOn(agents, 'deleteThread').mockRejectedValueOnce(new Error('abort failed'));
+  vi.spyOn(agents, 'stopThread').mockRejectedValueOnce(new Error('abort failed'));
   await expect(threads.remove(threadId)).rejects.toThrow('abort failed');
   expect((await rows.get(threadId))?.deleting).toBeUndefined();
   expect((await children.unfinished()).map((row) => row.id)).toEqual([id]);
@@ -1598,4 +1611,189 @@ it('finishes interrupted parent and child deletion before startup reconciliation
   }
   expect(await children.get(id)).toBeUndefined();
   expect(await rows.get(threadId)).toBeUndefined();
+}, 20000);
+
+it('refreshes statuses and removes other missing sessions even when one child cannot stop', async () => {
+  const { children, id } = await backgroundFixture();
+  await children.update(id, 0, { submissionId: '42' });
+  const path = (await rows.get(threadId))!.sessionPath!;
+  scanDisk(path);
+  const child = await threads.fork(threadId);
+  renameSync(path, join(dir, 'a-held'));
+  renameSync(child.sessionPath!, join(dir, 'b-held'));
+  const pushes = vi.spyOn(status, 'touchAll');
+  const sweep = vi.spyOn(threads['worktrees'], 'sweep');
+  await threads.reconcile();
+  expect(await rows.get(threadId)).toBeDefined();
+  expect(await rows.get(child.id)).toBeUndefined();
+  await threads.reconcile();
+  expect(pushes).toHaveBeenCalledTimes(2);
+  expect(sweep).toHaveBeenCalledTimes(2);
+  await children.update(id, 0, { status: 'stopped' });
+  await threads.reconcile();
+  expect(await rows.get(threadId)).toBeUndefined();
+}, 20000);
+
+it('keeps a pending import when its project folder is offline, even if the session root is readable', async () => {
+  await scriptedModel();
+  threadId = (await createFreehand()).id;
+  await run('check', provider);
+  vi.spyOn(rows, 'changeEngine').mockResolvedValueOnce(false);
+  const change = () => threads.patch(threadId, { harness: piHarness });
+  await expect(change()).rejects.toThrow(/thread changed/i);
+  const pending = (await rows.pendingImport(threadId))!;
+  const folder = dirname(pending.path);
+  expect(readdirSync(folder)).toEqual([]);
+  const detached = join(dir, 'detached');
+  renameSync(folder, detached);
+  await expect(change()).rejects.toThrow(/reconnect/i);
+  await expect(threads.remove(threadId)).rejects.toThrow(/reconnect/i);
+  expect(await rows.pendingImport(threadId)).toEqual(pending);
+  renameSync(detached, folder);
+  await expect(change()).resolves.toMatchObject({ harness: piHarness });
+}, 20000);
+
+it.each(['active', 'parked'])(
+  'retains the %s Pi conversation when the session volume is offline',
+  async (state) => {
+    const path = await importedConversation();
+    scanDisk(path);
+    await threads.reconcile();
+    if (state === 'parked') await threads.patch(threadId, { harness: acpHarness });
+    const root = dirname(dirname(path)),
+      detached = join(dir, 'detached');
+    expect(root).toBe(join(dir, 'agent', 'sessions'));
+    renameSync(root, detached);
+    if (state === 'parked') await expect(threads.patch(threadId, { harness: piHarness })).rejects.toThrow(/reconnect/i);
+    await expect(threads.remove(threadId)).rejects.toThrow(/reconnect/i);
+    renameSync(detached, root);
+    scanDisk(path);
+    await threads.reconcile();
+    expect(await rows.get(threadId)).toMatchObject({ origin: 'app' });
+    expect((await rows.engineDisplay(threadId)).size).toBe(1);
+    await threads.remove(threadId);
+    expect(existsSync(path)).toBe(false);
+    expect(await rows.get(threadId)).toBeUndefined();
+  },
+  20000,
+);
+
+it('allows deleting a Pi draft before the SDK has created its folder', async () => {
+  await rows.insertDraft({ id: 'empty', cwd, sessionPath: join(dir, 'absent', 'empty.jsonl') });
+  await threads.remove('empty');
+  expect(await rows.get('empty')).toBeUndefined();
+}, 20000);
+
+it('retains the original row, pin and tool cards when a missing file returns while stopping children', async () => {
+  const path = await importedConversation();
+  scanDisk(path);
+  await threads.reconcile();
+  await rows.update(threadId, { pinned: true });
+  const held = join(dir, 'held');
+  renameSync(path, held);
+  threads.onDeleting(async (id) => {
+    if (id === threadId) renameSync(held, path);
+  });
+  await threads.reconcile();
+  await threads.reconcile();
+  expect(await rows.get(threadId)).toMatchObject({ origin: 'app', pinned: true });
+  expect((await rows.engineDisplay(threadId)).size).toBe(1);
+}, 20000);
+
+it('recovers Freehand memory cleanup after interruption immediately after the parent commit', async () => {
+  await scriptedModel();
+  threadId = (await createFreehand()).id;
+  await run('check', provider);
+  const original = rows.delete.bind(rows);
+  vi.spyOn(rows, 'delete').mockImplementationOnce(async (id) => {
+    await original(id);
+    throw new Error('injected stop after commit');
+  });
+  await expect(threads.remove(threadId)).rejects.toThrow('injected stop after commit');
+  expect(await rows.get(threadId)).toBeUndefined();
+  expect(await rows.pendingCleanups()).toEqual([{ id: threadId, kind: 'freehand' }]);
+  expect(freehandSessions()).toHaveLength(1);
+  await expect(rows.insertDraft({ id: threadId, cwd, sessionPath: join(dir, 'new.jsonl') })).rejects.toThrow(
+    /cleanup/i,
+  );
+  await expect(log.beginRun(threadId, 'reuse')).rejects.toThrow(/delet|cleanup/i);
+  await threads.onApplicationBootstrap();
+  try {
+    await threads.reconcile();
+  } finally {
+    threads.onModuleDestroy();
+  }
+  expect(freehandSessions()).toEqual([]);
+  expect(await rows.pendingCleanups()).toEqual([]);
+}, 20000);
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'retries Freehand cleanup after permissions are restored',
+  async () => {
+    await scriptedModel();
+    threadId = (await createFreehand()).id;
+    await run('check', provider);
+    const memory = join(dir, freehandSessions()[0]);
+    const mode = statSync(memory).mode;
+    chmodSync(memory, 0o500);
+    try {
+      await expect(threads.remove(threadId)).rejects.toThrow(/cleanup is still pending/i);
+      await threads.reconcile();
+      expect(await rows.pendingCleanups()).toEqual([{ id: threadId, kind: 'freehand' }]);
+    } finally {
+      chmodSync(memory, mode);
+    }
+    await threads.reconcile();
+    expect(freehandSessions()).toEqual([]);
+    expect(await rows.pendingCleanups()).toEqual([]);
+  },
+  20000,
+);
+
+it('deletes the verified first import left behind by a pre-journal build', async () => {
+  const path = await failedFirstImport();
+  await db.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id=?').run(threadId);
+  await threads.remove(threadId);
+  await threads.reconcile();
+  expect(existsSync(path)).toBe(false);
+  expect(await rows.get(threadId)).toBeUndefined();
+}, 20000);
+
+it('admits a child report racing a deletion claim refused by SQLite', async () => {
+  await importedConversation();
+  const started = barrier(),
+    finish = barrier();
+  const original = rows.beginDeletion.bind(rows);
+  vi.spyOn(rows, 'beginDeletion').mockImplementationOnce(async (row, reason) => {
+    started.resolve();
+    await finish.promise;
+    return original(row, reason);
+  });
+  const deletion = expect(threads.remove(threadId)).rejects.toThrow(/run started/i);
+  await started.promise;
+  await log.beginRun(threadId, 'raced');
+  const report = threads.withAgentAdmission(threadId, async () => 'delivered');
+  finish.resolve();
+  await deletion;
+  await expect(report).resolves.toBe('delivered');
+}, 20000);
+
+it('refuses to delete an unverified file at the pre-journal import path', async () => {
+  const path = await failedFirstImport();
+  await db.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id=?').run(threadId);
+  const edited = readFileSync(path, 'utf8').replace('pi-kit.engine-import', 'unrelated-marker');
+  writeFileSync(path, edited);
+  await expect(threads.remove(threadId)).rejects.toThrow(/cannot be verified/i);
+  expect(readFileSync(path, 'utf8')).toBe(edited);
+  expect(await rows.get(threadId)).toBeDefined();
+}, 20000);
+
+it('keeps an edited session even if its old import marker and messages still match', async () => {
+  const path = await failedFirstImport();
+  await db.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id=?').run(threadId);
+  const piModule = await loader.loadPi();
+  piModule.SessionManager.open(path).appendSessionInfo('Edited from the command line');
+  await expect(threads.remove(threadId)).rejects.toThrow(/cannot be verified/i);
+  expect(readFileSync(path, 'utf8')).toContain('Edited from the command line');
+  expect(await rows.get(threadId)).toBeDefined();
 }, 20000);

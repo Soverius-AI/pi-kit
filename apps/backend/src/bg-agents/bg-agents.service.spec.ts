@@ -15,11 +15,13 @@ import { isPlainDatabase } from '../db/database-file-guards';
 import { DatabaseService } from '../db/database.service';
 import { ThreadsRepository } from '../db/threads.repository';
 import { EventLogRepository } from '../db/event-log.repository';
+import { MetaRepository } from '../db/meta.repository';
+import { ThreadsService } from '../threads/threads.service';
 import { BgAgentRunner } from './bg-agent-runner';
 import { type BgAgentRow, BgAgentsRepository } from './bg-agents.repository';
 import { DocsPatch } from './docs-patch';
 import { BgAgentsService } from './bg-agents.service';
-import { LOCK_FILE } from './durable-storage';
+import { LOCK_FILE, takeOwnerLock } from './durable-storage';
 import type { ProtectionBinding } from '../db/thread-protection.repository';
 import { SandboxPackage, type ThreadProtectionService } from '../pi/thread-protection.service';
 import { ThreadProtectionTesting } from '../pi/thread-protection.testing';
@@ -1191,4 +1193,165 @@ describe('BgAgentsService', () => {
     expect(JSON.stringify(view.entries.at(-1)?.model)).toContain('Done after the restart.');
     expect(await service.get(id)).toMatchObject({ status: 'done', cleanup: null, ownerEpoch: 2 });
   }, 60_000);
+
+  it('closes the store when recovery fails after it opened, gives up the lock, and recovers again on retry', async () => {
+    await agents.insert(
+      {
+        id: '91',
+        threadId: 'gone',
+        name: 'offline',
+        role: 'review',
+        model: null,
+        permission: 'read-only',
+        brief: 'Review.',
+        submissionId: '41',
+        status: 'active',
+        createdAt: Date.now(),
+      },
+      0,
+    );
+    const stop = vi.spyOn(service, 'stop').mockRejectedValueOnce(new Error('simulated failure to stop'));
+    const { models } = faux([]);
+    await expect(service.open(models)).rejects.toThrow('simulated failure to stop');
+    expect(service.available()).toBe(false);
+    expect(service.state()).toEqual({ enabled: false, reason: 'simulated failure to stop' });
+    // Nothing of the failed start is left behind the released lock: another owner could take it.
+    const other = await takeOwnerLock(dir);
+    await other.release();
+    await service.open(models);
+    expect(service.state()).toEqual({ enabled: true });
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect((await service.get('91'))?.status).toBe('stopped');
+  }, 20_000);
+});
+
+describe('BgAgentsService with the thread lifecycle', () => {
+  /** A real ThreadsService on this spec's database, wired to the service the way BgAgentsModule wires them. */
+  const lifecycle = (sessions: Record<string, unknown> = {}) => {
+    const rows = new ThreadsRepository(database);
+    const events = new EventLogRepository(database);
+    const threads = new ThreadsService(
+      rows,
+      events,
+      new MetaRepository(database),
+      { dispose: () => undefined, trashSession: () => undefined, isBusy: () => true, ...sessions } as never,
+      { gone: () => undefined, listChanged: () => undefined, touch: async () => undefined } as never,
+      {} as never,
+      {} as never,
+      { defaultCwd: project } as never,
+      ThreadProtectionTesting.bypass(),
+    );
+    const host = (service as unknown as { threads: Record<string, unknown> }).threads;
+    Object.assign(host, { withAdmission: threads.withAgentAdmission.bind(threads) });
+    threads.onDeleting((id) => service.stopThread(id));
+    threads.onDeleted((id) => service.deleteThread(id));
+    return { rows, events, threads, host };
+  };
+
+  it('stops the children of a thread whose deletion fails and keeps their rows, transcripts and worktrees until it succeeds', async () => {
+    let trash = (): void => {
+      throw new Error('The session file is busy.');
+    };
+    const { rows, threads, host } = lifecycle({ trashSession: () => trash() });
+    const discard = vi.fn(async () => undefined);
+    Object.assign(host, {
+      isolate: async () => ({ path: dir, branch: 'agent-asker', projectCwd: dir, base: 'main' }),
+      discard,
+    });
+    const { models, model } = faux([
+      fauxAssistantMessage([fauxToolCall('ask', { question: 'Go on?', kind: 'user' })], { stopReason: 'toolUse' }),
+    ]);
+    await service.open(models);
+    const row = await service.spawn({
+      threadId: 't1',
+      name: 'asker',
+      role: 'worker',
+      brief: 'Ask.',
+      permission: 'isolated',
+      model,
+    });
+    await until(async () => (await service.userQuestions('t1')).length === 1, 'the user question');
+    const log = new EventLogRepository(database);
+    await until(async () => (await log.count(row.id)) > 0, 'the transcript');
+
+    await expect(threads.remove('t1')).rejects.toThrow('The session file is busy.');
+    expect(await rows.get('t1')).toBeDefined();
+    expect(await service.get(row.id)).toMatchObject({ status: 'stopped' });
+    expect(await log.count(row.id)).toBeGreaterThan(0);
+    expect(discard).not.toHaveBeenCalled();
+
+    trash = () => undefined;
+    await threads.remove('t1');
+    await until(async () => (await service.list('t1')).length === 0, 'the children gone with the deleted thread');
+    expect(await log.count(row.id)).toBe(0);
+    expect(discard).toHaveBeenCalledWith(expect.objectContaining({ path: dir, branch: 'agent-asker' }));
+  }, 20_000);
+
+  it('records a child that finishes while a refused deletion runs its checks, tells the parent, and leaves engine changes open', async () => {
+    const { rows, events, threads } = lifecycle();
+    threads.useEngineGate(async (_id, work) => work());
+    let generating!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      generating = resolve;
+    });
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const { models, model } = faux([
+      async () => {
+        generating();
+        await held;
+        return fauxAssistantMessage('Done.');
+      },
+    ]);
+    await service.open(models);
+    delivered.length = 0;
+    const child = await service.spawn({ threadId: 't1', name: 'tester', role: 'worker', brief: 'Work.', model });
+    await ready;
+    await events.beginRun('t1', 'real-run');
+    // The deletion's run check is held while the child finishes: the completion must not depend on the deletion's outcome.
+    let checking!: () => void;
+    const checked = new Promise<void>((resolve) => {
+      checking = resolve;
+    });
+    let resume!: () => void;
+    const resumed = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const lastRun = events.lastRun.bind(events);
+    vi.spyOn(events, 'lastRun').mockImplementationOnce(async (id) => {
+      checking();
+      await resumed;
+      return lastRun(id);
+    });
+    const refused = threads.remove('t1').then(
+      () => null,
+      (error: Error) => error.message,
+    );
+    await checked;
+    let status: string | undefined;
+    try {
+      finish();
+      status = await service.wait(child.id);
+    } finally {
+      finish();
+      resume();
+    }
+    expect(await refused).toContain('Stop the run');
+    await events.endRun('real-run', 'finished');
+
+    expect(status).toBe('done');
+    expect(await service.get(child.id)).toMatchObject({ status: 'done' });
+    expect(delivered).toEqual([
+      expect.objectContaining({ threadId: 't1', content: 'Agent "tester" ended without a report.' }),
+    ]);
+    expect(await rows.get('t1')).toBeDefined();
+    expect(await rows.hasActiveAgents('t1')).toBe(false);
+    const switched = await threads.patch('t1', { harness: { kind: 'freehand' } }).then(
+      () => null,
+      (error: Error) => error.message,
+    );
+    expect(switched ?? '').not.toContain('background agents');
+  }, 20_000);
 });
