@@ -1,75 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile, symlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, realpath, rm, writeFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createLocalBashOperations } from '@earendil-works/pi-coding-agent';
 import { freehandPrompt, localBash, runFreehand } from '../dist/index.js';
 
-const model = { provider: 'offline', id: 'test', contextWindow: 8192 };
-const tool = (command, id = 'call-1', timeout_s = 8) => ({
-  type: 'toolCall',
-  id,
-  name: 'bash',
-  arguments: { command, timeout_s },
-});
-const say = (text) => ({ type: 'text', text });
-
-async function session(t, ...script) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'freehand ü ')));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const cwd = join(root, 'my project');
-  await mkdir(cwd);
-  const sessionDir = join(root, 'private');
-  const path = join(sessionDir, 'transcript.json');
-  const requests = [],
-    events = [];
-  const options = {
-    cwd,
-    sessionDir,
-    model,
-    onEvent: (event) => events.push(event),
-    bash: {
-      exec: async () => {
-        throw new Error('Unexpected shell call');
-      },
-    },
-    runtime: {
-      async *streamSimple(_model, context, { signal }) {
-        signal.throwIfAborted();
-        requests.push(structuredClone(context));
-        const input = script.shift();
-        if (!input) throw new Error('Unexpected model request');
-        const content = typeof input === 'function' ? await input(context) : input;
-        for (const part of content) if (part.type === 'text') yield { type: 'text_delta', delta: part.text };
-        const reason = content.some((x) => x.type === 'toolCall') ? 'toolUse' : 'stop';
-        yield {
-          type: 'done',
-          reason,
-          message: {
-            content,
-            role: 'assistant',
-            model: model.id,
-            provider: model.provider,
-            api: 'test',
-            timestamp: Date.now(),
-            stopReason: reason,
-            usage: {
-              input: 8,
-              cacheRead: 2,
-              cacheWrite: 1,
-              output: 4,
-              totalTokens: 15,
-              cost: { input: 0.01, output: 0.01, cacheRead: 0, cacheWrite: 0, total: 0.02 },
-            },
-          },
-        };
-      },
-    },
-  };
-  return { options, requests, events, path, read: async () => JSON.parse(await readFile(path, 'utf8')).items };
-}
+import { session, tool, say } from './fixture.mjs';
 
 test('matches Microsoft v0.1.5 byte for byte before the two substitutions', () => {
   const prompt = freehandPrompt('{transcript_path}');
@@ -107,7 +44,10 @@ test('native Bash edits working memory, keeps this turn, and resumes without rep
     ['assistant', 'toolResult', 'user'],
   );
   assert.match(requests[1].messages[1].content[0].text, /hello.*exit code 0/s);
-  assert.match(requests[1].messages[2].content, /turn 1.*context 15.*cached 2.*0.0200/);
+  assert.match(
+    requests[1].messages[2].content,
+    /turn 1.*context 11.*cached 2.*0\.02.*min elapsed.*loaded edited transcript/,
+  );
   assert.equal((await read()).length, 5);
   assert.equal((await runFreehand('follow-up', { ...options })).meter.turn, 3);
   assert.deepEqual(
@@ -123,7 +63,10 @@ test('native Bash edits working memory, keeps this turn, and resumes without rep
     assert(!request.messages.some((m) => m.role === 'system'));
   }
   assert.equal(requests[2].messages.at(-1).content, 'follow-up');
-  await assert.rejects(runFreehand('another model', { ...options, model: { ...model, id: 'changed' } }), /different/);
+  await assert.rejects(
+    runFreehand('another model', { ...options, model: { ...options.model, id: 'changed' } }),
+    /different/,
+  );
 });
 
 test('preserves call order, validates arguments, limits output and keeps provider credentials out of the shell', async (t) => {
@@ -132,6 +75,7 @@ test('preserves call order, validates arguments, limits output and keeps provide
     [tool('first'), tool('bad', 'two', -1), { ...tool('bad', 'three'), name: 'other' }, tool('last', 'four', 3)],
     [say('done')],
   );
+  options.model = { ...options.model, contextWindow: 128000 };
   const seen = [];
   options.bash = {
     exec: async (command, cwd, { onData, timeout, env }) => {
@@ -219,29 +163,32 @@ test('turn limit stops further model requests and an aborted run leaves paired r
 
 test('rejects concurrent sessions, duplicate call IDs and an in-project transcript', async (t) => {
   let calls = 0;
-  const { options } = await session(t, async () => {
+  const { options, requests } = await session(t, async () => {
     await assert.rejects(runFreehand('race', options), /already running/);
     return [tool('skip'), tool('skip')];
-  });
+  }, [say('corrected')]);
   options.bash = {
     exec: async () => {
       calls++;
       return { exitCode: 0 };
     },
   };
-  await assert.rejects(runFreehand('once', options), /Duplicate tool/);
+  assert.equal((await runFreehand('once', options)).text, 'corrected');
+  assert.match(requests[1].messages.at(-1).content, /Duplicate tool/);
   assert.equal(calls, 0);
   await assert.rejects(runFreehand('bad', { ...options, sessionDir: options.cwd }), /outside the project/);
 });
 
 test('does not follow a symlink substituted for working memory', { skip: process.platform === 'win32' }, async (t) => {
-  const { options, path } = await session(t, [say('ok')]);
+  const { options, path, events } = await session(t, [say('ok')], [say('recovered')]);
   await runFreehand('first', options);
   const target = join(options.cwd, 'unrelated');
   await writeFile(target, 'keep');
   await rm(path);
   await symlink(target, path);
-  await assert.rejects(runFreehand('bad', options), /private session file/);
+  assert.equal((await runFreehand('continue', options)).text, 'recovered');
+  assert.ok(events.some((e) => e.status === 'invalid'));
+  assert.ok(JSON.parse(await readFile(path, 'utf8')).items.length);
   assert.equal(await readFile(target, 'utf8'), 'keep');
 });
 
@@ -290,6 +237,8 @@ test('a process loss between command start and result is recorded on the next pr
   await runFreehand('inspect', options);
   assert.equal(count, 1);
   assert.match(requests.at(-1).messages.at(-2).content, /effects are unknown/);
+  assert.equal(requests.at(-1).messages.at(-4).content[0].arguments.command, 'one');
+  assert.equal(requests.at(-1).messages.at(-3).isError, true);
   assert.equal(events.filter((e) => e.status === 'interrupted').length, 1);
 });
 
@@ -324,3 +273,68 @@ test(
     assert.match(result.content[0].text, /timed out after 1s/);
   },
 );
+
+test('long command output preserves both ends, complete UTF-8 characters and a byte-exact private log', async (t) => {
+  const { options, requests, events } = await session(t, [tool('log')], [say('ok')]);
+  const raw = Buffer.from('first line\n' + '測試😀'.repeat(17500) + '\nfinal diagnostic');
+  options.model = { ...options.model, contextWindow: 128000 };
+  options.bash = {
+    exec: async (_cmd, _cwd, { onData }) => {
+      for (let i = 0; i < raw.length; i += 8999) onData(raw.subarray(i, i + 8999));
+      return { exitCode: 1 };
+    },
+  };
+  await runFreehand('go', options);
+  const event = events.find((e) => e.type === 'tool_end');
+  assert.equal(event.isError, true);
+  assert.match(event.output, /^first line/);
+  assert.match(event.output, /output truncated.*full output/);
+  assert.match(event.output, /final diagnostic\n\[exit code 1\]$/);
+  assert.ok(!event.output.includes('\ufffd'));
+  assert.ok(event.outputPath.startsWith(options.sessionDir));
+  assert.deepEqual(await readFile(event.outputPath), raw);
+  assert.equal(requests[1].messages.find((m) => m.role === 'toolResult').content[0].text, event.output);
+});
+
+test('description, configurable timeouts, command environment and short output limits reach the executor', async (t) => {
+  const first = tool('first', '1');
+  first.arguments = { command: 'first', description: 'Read the fixture' };
+  const { options, requests, events } = await session(
+    t,
+    [first, tool('second', '2', '45'), tool('too long', '3', 86401)],
+    [say('ok')],
+  );
+  const timeouts = [];
+  options.bash = {
+    exec: async (_cmd, _cwd, { env, onData, timeout }) => {
+      timeouts.push(timeout);
+      assert.equal(env.FREEHAND_SESSION, options.sessionDir.replaceAll('\\', '/'));
+      onData(Buffer.from('ABC123456XYZ'));
+      return { exitCode: 0 };
+    },
+  };
+  await runFreehand('go', { ...options, toolOutputMaxChars: 6, bashTimeoutSeconds: 42 });
+  assert.deepEqual(timeouts, [42, 45]);
+  assert.deepEqual(requests[0].tools[0].parameters.required, ['command', 'description']);
+  const results = events.filter((e) => e.type === 'tool_end');
+  assert.match(results[0].output, /^ABC\n.*truncated.*\nXYZ/);
+  assert.equal(await readFile(results[0].outputPath, 'utf8'), 'ABC123456XYZ');
+  assert.equal(results[2].isError, true);
+});
+
+test('native Bash receives the session path and excludes a synthetic provider key', async (t) => {
+  const { options, events } = await session(
+    t,
+    [tool('test -n "$FREEHAND_SESSION" && test -z "$OPENAI_API_KEY" && printf safe')],
+    [say('ok')],
+  );
+  const old = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'fake-key';
+  try {
+    await runFreehand('go', { ...options, bash: localBash(createLocalBashOperations) });
+  } finally {
+    if (old === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = old;
+  }
+  assert.match(events.find((e) => e.type === 'tool_end').output, /safe.*exit code 0/s);
+});

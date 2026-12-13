@@ -1,9 +1,21 @@
 import type { BashOperations, ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { bashTool, execute, type BashResult } from './bash.js';
+import { dirname } from 'node:path';
+import { execute, type BashResult } from './bash.js';
+import { compact, needsCompaction, type CompactionEvent } from './compaction.js';
+import {
+  ContextLimitError,
+  ModelCalls,
+  ModelFailure,
+  replyText,
+  type Reply,
+  type RetryReason,
+  type Settings,
+} from './model.js';
 import { freehandPrompt } from './prompt.js';
-import { assistant, withTranscript, type Item, type Meter } from './transcript.js';
+import { user, withTranscript, type Item, type Meter } from './transcript.js';
 
 export { localBash } from './bash.js';
+export { ContextLimitError, CostLimitError, ModelFailure } from './model.js';
 export { freehandPrompt } from './prompt.js';
 export type { Item, Meter } from './transcript.js';
 
@@ -11,10 +23,12 @@ export type FreehandEvent =
   | { type: 'text'; delta: string }
   | { type: 'tool_start'; id: string; name: string; args: unknown }
   | ({ type: 'tool_end'; id: string } & BashResult)
-  | { type: 'transcript'; status: 'edited' | 'invalid' | 'interrupted' }
+  | { type: 'transcript'; status: 'edited' | 'invalid' | 'interrupted' | 'reverted' }
+  | { type: 'retry'; reason: RetryReason; attempt: number; delayMs: number; discardText: boolean }
+  | CompactionEvent
   | { type: 'meter'; meter: Meter };
 
-export interface FreehandOptions {
+export interface FreehandOptions extends Settings {
   cwd: string;
   /** A private directory per thread, outside the project. */
   sessionDir: string;
@@ -22,125 +36,214 @@ export interface FreehandOptions {
   model: Parameters<ModelRuntime['streamSimple']>[0];
   /** Supplied by the host after applying its command policy. No implicit local fallback. */
   bash: BashOperations;
+  /** Drain user messages queued while the previous model/tool round was in flight. */
+  takePending?: () => readonly string[];
   signal?: AbortSignal;
-  maxTurns?: number;
   onEvent?: (event: FreehandEvent) => void;
 }
 
 function statusLine(m: Meter, window: number): string {
-  return `[harness] turn ${m.turn} | context ${m.context} / ${window} tokens | total in ${m.input} (cached ${m.cached}) out ${m.output} | $${m.costUsd.toFixed(4)} | ${(m.elapsedMs / 1000).toFixed(1)} s elapsed`;
+  const size = window > 0 ? ' / ' + window : '';
+  const cost = m.costKnown ? ` | $${m.costUsd.toFixed(2)}` : '';
+  return `[harness] turn ${m.turn} | context ${m.context}${size} tokens | total in ${m.input} (cached ${m.cached}) out ${m.output}${cost} | ${(m.elapsedMs / 60000).toFixed(1)} min elapsed`;
 }
 
-function user(content: string): Item {
-  return { role: 'user', content, timestamp: Date.now() };
+async function refresh(run: ModelCalls) {
+  const {
+    transcript,
+    options: { onEvent },
+  } = run;
+  const status = await transcript.reload();
+  if (status !== 'unchanged') onEvent?.({ type: 'transcript', status });
+  if (status === 'invalid') transcript.append(user('[harness] Invalid transcript edit. Kept the previous history.'));
+  return status;
+}
+
+async function revert(run: ModelCalls) {
+  if (!run.transcript.revert()) return false;
+  run.transcript.append(
+    user(
+      '[harness] The provider rejected the edited transcript. Restored the previous history, including new actions.',
+    ),
+  );
+  await run.transcript.save();
+  run.options.onEvent?.({ type: 'transcript', status: 'reverted' });
+  return true;
+}
+
+async function respond(run: ModelCalls, systemPrompt: string) {
+  const { transcript } = run;
+  let compacted = false;
+  let reverted = false;
+  let stripped = false;
+  for (;;) {
+    try {
+      return await run.request(systemPrompt, transcript.state.items);
+    } catch (error) {
+      if (!(error instanceof ModelFailure)) throw error;
+      if (!reverted && (error.rejectsEdit || error.overflow) && (await revert(run))) {
+        reverted = true;
+        continue;
+      }
+      if (error.overflow) {
+        if (!compacted && (await compact(run, 'overflow'))) {
+          compacted = true;
+          continue;
+        }
+        throw new ContextLimitError(
+          'The conversation exceeds the model context window. Shorten the transcript or start a new session.',
+          { cause: error },
+        );
+      }
+      // Some providers reject previously valid media or opaque reasoning signatures.
+      // Keep visible text and tool pairs, and attempt at most one repair.
+      if (
+        !stripped &&
+        error.rejectsEdit &&
+        /image|vision|multimodal|thinking|reasoning signature/i.test(error.message)
+      ) {
+        const images = /image|vision|multimodal/i.test(error.message);
+        const repaired = transcript.repairBlocks(images ? 'image' : 'thinking');
+        if (repaired) {
+          stripped = true;
+          await transcript.save();
+          continue;
+        }
+      }
+      throw error;
+    }
+  }
+}
+
+async function processReply(run: ModelCalls, reply: Reply) {
+  const {
+    signal,
+    config,
+    transcript,
+    options: { onEvent, bash, model },
+  } = run;
+  const { state } = transcript;
+  const { meter, cwd } = state;
+  const calls = reply.content.filter((part) => part.type === 'toolCall');
+  const duplicate = new Set(calls.map((c) => c.id)).size !== calls.length;
+  if (duplicate || (calls.length && reply.stopReason === 'length')) {
+    const problem = duplicate
+      ? 'Duplicate tool call ID. Retry with distinct IDs.'
+      : 'The tool request was cut off. Retry with a shorter call.';
+    transcript.append(user('[harness] ' + problem + ' No command ran.'));
+    await transcript.save();
+    onEvent?.({ type: 'meter', meter: { ...meter } });
+    return;
+  }
+  const results: Item[] = calls.map((call) => ({
+    role: 'toolResult',
+    toolCallId: call.id,
+    toolName: call.name,
+    isError: true,
+    content: [{ type: 'text', text: 'Interrupted. Check the workspace before retrying.' }],
+    timestamp: Date.now(),
+  }));
+  try {
+    for (const [index, call] of calls.entries()) {
+      signal.throwIfAborted();
+      state.interrupted = true;
+      state.pending = [reply, ...results];
+      await transcript.checkpoint();
+      signal.throwIfAborted();
+      meter.toolCalls++;
+      onEvent?.({ type: 'tool_start', id: call.id, name: call.name, args: structuredClone(call.arguments) });
+      let result: BashResult;
+      try {
+        result = await execute(
+          call,
+          bash,
+          cwd,
+          signal,
+          dirname(transcript.path),
+          config.bashTimeoutSeconds,
+          config.toolOutputMaxChars,
+        );
+      } catch (error) {
+        onEvent?.({ type: 'tool_end', id: call.id, isError: true, output: 'Interrupted.' });
+        throw error;
+      }
+      results[index] = {
+        role: 'toolResult',
+        toolCallId: call.id,
+        toolName: call.name,
+        isError: result.isError,
+        content: [{ type: 'text', text: result.output }],
+        timestamp: Date.now(),
+      };
+      state.pending = [reply, ...results];
+      await transcript.checkpoint();
+      onEvent?.({ type: 'tool_end', id: call.id, ...result });
+    }
+  } finally {
+    const status = await refresh(run);
+    run.elapsed();
+    const line = statusLine(meter, model.contextWindow);
+    transcript.append(reply, ...results, user(status === 'edited' ? line + ' | loaded edited transcript' : line));
+    state.interrupted = false;
+    delete state.pending;
+    await transcript.save();
+    onEvent?.({ type: 'meter', meter: { ...meter } });
+  }
+  signal.throwIfAborted();
+  if (!calls.length && reply.stopReason !== 'length') return replyText(reply);
+  return undefined;
 }
 
 /** Run one user message. Only complete calls from a fresh model response can reach Bash. */
 export async function runFreehand(prompt: string, options: FreehandOptions): Promise<{ text: string; meter: Meter }> {
-  const { runtime, model, bash, signal = new AbortController().signal, maxTurns = 1000, onEvent } = options;
+  const { signal = new AbortController().signal, onEvent } = options;
   signal.throwIfAborted();
   if (!prompt.trim()) throw new Error('Freehand requires a text prompt.');
-  if (!Number.isSafeInteger(maxTurns) || maxTurns < 1) throw new RangeError('maxTurns must be a positive integer.');
   return withTranscript(options, async (transcript) => {
+    const run = new ModelCalls(options, transcript, signal);
     const { state } = transcript;
-    const { meter, cwd } = state;
+    const { meter } = state;
     const systemPrompt = freehandPrompt(
       process.platform === 'win32' ? transcript.path.replaceAll('\\', '/') : transcript.path,
     );
-    const started = Date.now() - meter.elapsedMs;
-    const refresh = async () => {
-      const status = await transcript.reload();
-      if (status === 'unchanged') return;
-      onEvent?.({ type: 'transcript', status });
-      if (status === 'invalid') state.items.push(user('[harness] Invalid transcript edit. Kept the previous history.'));
-    };
-    await refresh();
-    signal.throwIfAborted();
+    run.checkBudget();
+    const opening = await refresh(run);
+    if (opening === 'edited') state.items.push(user('[harness] Loaded your edited transcript.'));
     if (state.interrupted) {
-      state.items.push(user('[harness] The previous run stopped during a command. Its effects are unknown.'));
+      transcript.append(
+        ...(state.pending ?? []),
+        user('[harness] The previous run stopped during a command. Its effects are unknown.'),
+      );
       state.interrupted = false;
+      delete state.pending;
       onEvent?.({ type: 'transcript', status: 'interrupted' });
     }
-    state.items.push(user(prompt));
+    transcript.append(user(prompt));
     await transcript.save();
-    for (let i = 0; i < maxTurns; i++) {
-      signal.throwIfAborted();
-      const stream = runtime.streamSimple(
-        model,
-        {
-          systemPrompt,
-          messages: [...state.items],
-          tools: [bashTool],
-        },
-        { signal },
-      );
-      let reply: ReturnType<typeof assistant> | undefined;
-      for await (const event of stream) {
-        signal.throwIfAborted();
-        if (event.type === 'text_delta') onEvent?.({ type: 'text', delta: event.delta });
-        if (event.type === 'error') throw new Error(event.error.errorMessage ?? 'Model request failed.');
-        if (event.type === 'done') {
-          if (event.reason === 'deferred') throw new Error('Deferred model responses are unsupported.');
-          reply = assistant(event.message);
-          break;
-        }
-      }
-      signal.throwIfAborted();
-      if (!reply) throw new Error('Model stream ended without a final message.');
-      const calls = reply.content.filter((block) => block.type === 'toolCall');
-      if (new Set(calls.map((c) => c.id)).size !== calls.length) throw new Error('Duplicate tool call ID.');
-      if (calls.length && reply.stopReason === 'length') throw new Error('Incomplete tool call. No command executed.');
-      const text = reply.content
-        .filter((block) => block.type === 'text')
-        .map((block) => block.text)
-        .join('');
-      const { usage } = reply;
-      meter.turn++;
-      meter.input += usage.input + usage.cacheRead + usage.cacheWrite;
-      meter.cached += usage.cacheRead;
-      meter.output += usage.output;
-      meter.context = usage.totalTokens;
-      meter.costUsd += usage.cost.total;
-
-      const results: Item[] = calls.map((call) => ({
-        role: 'toolResult',
-        toolCallId: call.id,
-        toolName: call.name,
-        isError: true,
-        content: [{ type: 'text', text: 'Interrupted. Check the workspace before retrying.' }],
-        timestamp: Date.now(),
-      }));
-      if (calls.length) await transcript.beforeCommands();
-      try {
-        for (const [index, call] of calls.entries()) {
-          signal.throwIfAborted();
-          onEvent?.({ type: 'tool_start', id: call.id, name: call.name, args: structuredClone(call.arguments) });
-          let result: BashResult;
-          try {
-            result = await execute(call, bash, cwd, signal);
-          } catch (error) {
-            onEvent?.({ type: 'tool_end', id: call.id, isError: true, output: 'Interrupted.' });
-            throw error;
-          }
-          results[index] = {
-            role: 'toolResult',
-            toolCallId: call.id,
-            toolName: call.name,
-            isError: result.isError,
-            content: [{ type: 'text', text: result.output }],
-            timestamp: Date.now(),
-          };
-          onEvent?.({ type: 'tool_end', id: call.id, ...result });
-        }
-      } finally {
-        await refresh();
-        meter.elapsedMs = Math.max(meter.elapsedMs, Date.now() - started);
-        state.items.push(reply, ...results, user(statusLine(meter, model.contextWindow)));
-        await transcript.save();
+    let empty = 0;
+    for (let i = 0; i < run.config.maxTurns; i++) {
+      run.checkBudget();
+      const status = i ? await refresh(run) : 'unchanged';
+      if (status === 'edited') state.items.push(user('[harness] Loaded your edited transcript.'));
+      const pending = options.takePending?.().filter((text) => text.trim()) ?? [];
+      if (pending.length) transcript.append(...pending.map(user));
+      if (status !== 'unchanged' || pending.length) await transcript.save();
+      const reason = needsCompaction(run);
+      if (reason) await compact(run, reason);
+      const reply = await respond(run, systemPrompt);
+      if (
+        reply.stopReason !== 'length' &&
+        !replyText(reply).trim() &&
+        !reply.content.some((p) => p.type === 'toolCall')
+      ) {
         onEvent?.({ type: 'meter', meter: { ...meter } });
+        if (++empty >= 3 || i + 1 >= run.config.maxTurns || !(await run.wait('empty', empty, false)))
+          throw new Error('Freehand received no assistant text or tool calls. No final answer was received.');
+        continue;
       }
-      signal.throwIfAborted();
-      if (!calls.length && reply.stopReason !== 'length') return { text, meter: { ...meter } };
+      empty = 0;
+      const text = await processReply(run, reply);
+      if (text !== undefined) return { text, meter: { ...meter } };
     }
     throw new Error('Freehand reached the configured turn limit.');
   });

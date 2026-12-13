@@ -5,6 +5,7 @@
     "moduleResolution": "NodeNext",
     "types": ["node"],
     "strict": true,
+    "noImplicitReturns": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmitOnError": true,

@@ -23,8 +23,8 @@ can call the model directly using the exact template. Leave the existing ACP age
 
 1. [`runFreehand`](../../packages/freehand/lib/index.ts) loads a private session for a working folder
    and physical model. It passes the new user message, working history, official system prompt and
-   one tool to `ModelRuntime.streamSimple`. No Pi agent session, workflow prompt, MCP catalog or
-   automatic compaction is added.
+   one tool to `ModelRuntime.streamSimple`. The library can drain queued user messages between
+   rounds. The host supplies the provider and shell without starting a Pi agent session.
 2. [The template](../../packages/freehand/lib/prompt.ts) is Microsoft's
    [v0.1.5 prompt](https://github.com/microsoft/FreeHand/blob/v0.1.5/src/freehand/prompt.md) under
    [its MIT license](../../packages/freehand/NOTICE). A test pins its original SHA-256 to
@@ -37,12 +37,21 @@ can call the model directly using the exact template. Leave the existing ACP age
    the same abort signal to model requests and command execution.
 4. [Working memory](../../packages/freehand/lib/transcript.ts) is a model-editable JSON transcript.
    Validate changes, retain the current reply and tool results, then append resource feedback.
-   Rejected edits keep the prior history. The model cannot register tools or replace the system
-   prompt by editing history. Restored calls are inert. A separate checkpoint records usage and
-   warns of unknown side effects after a process loss during execution.
+   The checkpoint retains a rollback copy until the provider accepts the edit, including new
+   instructions and completed actions. The model cannot register tools or replace the system
+   prompt by editing history. Restored calls are inert. Pending command identities and known
+   results survive a crash. Uncertain effects require inspection before resuming.
 5. The host receives text, tool, transcript and meter events. A final answer ends the loop.
    Tool output and session files are bounded. The durable UI log must remain independent of
-   working memory so the user can still inspect commands the model pruned.
+   working memory so the user can still inspect commands the model pruned. Include private
+   output logs and compaction archives in the thread's storage quota and deletion policy.
+6. [Provider handling](../../packages/freehand/lib/model.ts) meters reported usage before
+   validating command batches, checks the session cost limit and bounds retries. On a
+   stream retry, discard provisional text from that attempt. Never replay completed commands.
+7. [Context compaction](../../packages/freehand/lib/compaction.ts) is a fallback near the model
+   limit. A host may opt into an earlier threshold. A separate request with no tools summarizes
+   older history. Keep recent tool batches paired and prefer concurrent transcript edits.
+   [The library contract](../../packages/freehand/README.md#limits-and-recovery) lists defaults.
 
 ## Desktop integration plan
 
@@ -88,7 +97,9 @@ can call the model directly using the exact template. Leave the existing ACP age
   alongside the application license and verify it survives bundling.
 - Run `pnpm exec nx test freehand`. The [engine tests](../../packages/freehand/tests/engine.test.mjs)
   cover the prompt hash, actual shell execution, editable history, cancellation, timeout, restart
-  and malformed input. The [provider test](../../packages/freehand/tests/provider.test.mjs) inspects
+  and malformed input. [Recovery tests](../../packages/freehand/tests/recovery.test.mjs) exercise
+  rollbacks, accounting, retry budgets and simulated Windows file locks. [Compaction tests](../../packages/freehand/tests/compaction.test.mjs)
+  cover context overflow, concurrent edits and summary isolation. The [provider test](../../packages/freehand/tests/provider.test.mjs) inspects
   requests sent by the real model SDK to a scripted loopback endpoint. No paid calls are required.
 - The package tests passed on macOS and in the Linux ARM64 release container.
   The [Windows CI job](../../.github/workflows/check.yml) runs the suite with Git for Windows.
@@ -98,7 +109,9 @@ can call the model directly using the exact template. Leave the existing ACP age
   Git Bash and a nonstandard installation.
 - The [opt-in backend check](../../packages/freehand/README.md#optional-live-check-in-pi-kit)
   passed with `openai/gpt-6.2-sol` on macOS, including a real Bash read, streamed text and
-  session recall. A separate local exercise used `loadPi`, the backend model runtime and
+  session recall. A separate live run forced compaction and recovered a random reference code
+  from the summary alone. The summary had no tools and its usage counted toward the session
+  budget. A local coding exercise used `loadPi`, the backend model runtime and
   pi-kit's sandbox with restricted commands. Sol fixed two comparison operators in a temporary
   TypeScript file, taking the fixture from four passing cases to six out of six. The exercise
   used a fixed edit template and kept the session directory in `protectedPaths`. Protected
