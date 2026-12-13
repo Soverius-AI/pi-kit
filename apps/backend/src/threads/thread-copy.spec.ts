@@ -7,10 +7,6 @@ import * as loader from '../pi/load-pi';
 import { acpHarness, type EngineHost, messages, setupEngineHost } from '../agui/testing/engine-host.testing';
 import { importedConversation, scanDisk } from './pi-import.testing';
 
-vi.mock('node:child_process', async (original) =>
-  (await import('../agui/testing/acp-process.testing')).spawnFixtureAgent(original),
-);
-
 let host: EngineHost;
 beforeEach(async () => {
   host = await setupEngineHost();

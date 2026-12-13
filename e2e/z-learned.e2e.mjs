@@ -26,7 +26,7 @@ import {
   registerFakeModel,
   startFakeModel,
 } from './support/fake-model.mjs';
-import { commitFile, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
+import { clickNewThreadIn, commitFile, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
 
 const NAME = 'learned-app';
 const SKILL = 'tidy-notes';
@@ -172,13 +172,8 @@ async function prompt(text, timeout = 240_000) {
 }
 
 async function plainThread(title) {
-  await head().hover();
-  await app.page.getByRole('button', { name: `New thread in ${NAME}` }).click();
-  await box().waitFor();
-  await app.h.settle(500);
-  const created = (await threads())
-    .filter((t) => !t.title && t.messageCount === 0)
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const draft = await clickNewThreadIn(app.h, head(), NAME);
+  const created = (await threads()).find((t) => t.id === draft.id && !t.title && t.messageCount === 0);
   assert.ok(created, 'the new thread is listed');
   await call('PATCH', `/api/threads/${created.id}`, { title });
   await eventually(async () => (await rowOf(title).count()) > 0, `the row of ${title}`);
@@ -191,7 +186,8 @@ async function worktreeThread(title) {
   await call('PATCH', `/api/threads/${created.id}`, { title });
   await call('PATCH', `/api/threads/${created.id}/model`, { provider: FAKE_PROVIDER, modelId: FAKE_MODEL });
   await eventually(async () => (await rowOf(title).count()) > 0, `the row of ${title}`);
-  await rowOf(title).click();
+  await rowOf(title).getByText(title, { exact: true }).click();
+  await app.page.getByRole('heading', { name: title, exact: true }).waitFor();
   await box().waitFor();
   return created.id;
 }
@@ -205,8 +201,9 @@ async function openSkills() {
   return settings;
 }
 const closeSettings = async () => {
-  await app.page.keyboard.press('Escape');
-  await app.page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'detached' });
+  const settings = app.page.getByRole('dialog', { name: 'Settings' });
+  await settings.getByRole('button', { name: 'Close settings', exact: true }).click();
+  await settings.waitFor({ state: 'detached' });
 };
 const learnedBlock = (settings) => settings.locator(`[data-testid=learned-skill][data-skill=${SKILL}]`);
 const recordText = async (settings) =>

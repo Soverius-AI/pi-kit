@@ -1,5 +1,5 @@
 import { type BaseEvent, EventType } from '@ag-ui/client';
-import { Observable, firstValueFrom, toArray } from 'rxjs';
+import { Observable, firstValueFrom, of, toArray } from 'rxjs';
 import { type ComposerRegistration } from '@pi-kit/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { PiSessionService } from '../pi/pi-session.service';
@@ -244,6 +244,40 @@ describe('PiAgentRunner.followTurn (a turn pi started by itself)', () => {
     const runs = [...new Set((await log.read('t1')).map((row) => row.runId))];
     expect(runs).toHaveLength(2);
     expect(runs[1]).toMatch(/^turn-/);
+  });
+
+  it('replays a complete Pi turn that landed after the last snapshot while the runner was still finishing', async () => {
+    const { log, sessions, runner } = await setup();
+    // The first snapshot ends at a1. Pi can start and settle another turn before
+    // the runner has compacted that snapshot and released its in-memory lock.
+    const unsubscribe = log.onRunChange((threadId, change) => {
+      if (threadId !== 't1' || change !== 'end') return;
+      unsubscribe();
+      sessions.startTurn();
+      sessions.leaf = 'a2';
+      sessions.emit({ type: 'agent_settled', aborted: false });
+    });
+    const ids = { threadId: 't1', runId: 'r1' };
+    const agent = {
+      run: () =>
+        of({ type: EventType.RUN_STARTED, ...ids } as BaseEvent, { type: EventType.RUN_FINISHED, ...ids } as BaseEvent),
+    };
+    await firstValueFrom(
+      runner
+        .run({
+          threadId: 't1',
+          agent: agent as never,
+          input: { ...ids, messages: [], tools: [], state: {}, context: [] },
+        } as never)
+        .pipe(toArray()),
+    );
+
+    await vi.waitFor(async () => {
+      const replay = await firstValueFrom(runner.connect({ threadId: 't1' }).pipe(toArray()));
+      expect(replay.filter((event) => event.type === EventType.MESSAGES_SNAPSHOT).at(-1)).toMatchObject({
+        messages: [{ id: 'u1' }, { id: 'a1' }, { id: 'u2' }, { id: 'a2' }],
+      });
+    });
   });
 
   it('does not follow afterwards a turn the run itself carried to the end', async () => {

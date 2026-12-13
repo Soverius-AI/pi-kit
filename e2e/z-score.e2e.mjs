@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { env, openApp } from './support/app.mjs';
 import {
@@ -28,7 +28,7 @@ import {
   startFakeModel,
   userTextOf,
 } from './support/fake-model.mjs';
-import { gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
+import { clickNewThreadIn, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
 
 const NAME = 'score-app';
 const TITLE = 'Add notes';
@@ -155,13 +155,8 @@ async function prompt(text) {
 
 /** A thread in the project's folder itself, named. */
 async function plainThread(title) {
-  await head().hover();
-  await app.page.getByRole('button', { name: `New thread in ${NAME}` }).click();
-  await box().waitFor();
-  await app.h.settle(500);
-  const created = (await threads())
-    .filter((t) => !t.title && t.messageCount === 0)
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const draft = await clickNewThreadIn(app.h, head(), NAME);
+  const created = (await threads()).find((t) => t.id === draft.id && !t.title && t.messageCount === 0);
   assert.ok(created, 'the new thread is listed');
   await call('PATCH', `/api/threads/${created.id}`, { title });
   await eventually(async () => (await rowOf(title).count()) > 0, `the row of ${title}`);
@@ -285,11 +280,14 @@ describe('a finished thread: two prompts, a review comment and a hand edit', () 
     // What the model was sent: the ledger (the review comment, the hand edit), the hunks of the files pi touched; the hand-edited file is not listed.
     const sent = lastScorePrompt();
     assert.match(sent, /review comment on notes\/alpha\.md:\d+: Write the word FIRST/);
-    assert.match(sent, /- notes\/gamma\.md: pi never edited it; changed by hand \d+ times? outside pi/);
+    assert.match(sent, /- notes\/gamma\.md: pi never edited it; changed outside pi$/m);
     assert.match(sent, /h\d+ \| notes\/alpha\.md \| @@/);
     assert.match(sent, /h\d+ \| notes\/beta\.md \| @@/);
     assert.doesNotMatch(sent, /h\d+ \| notes\/gamma\.md/);
-    assert.match(sent, /1 hunks? in files only the person changed by hand are labelled manual without you/);
+    assert.match(
+      sent,
+      /1 hunks in files pi never edited \(changed outside pi\) are labelled manual without you and are not listed\./,
+    );
 
     // Every hunk is labelled, and the label traces to an input.
     const byFile = Object.fromEntries(scored.hunks.map((h) => [h.file, h]));
@@ -388,7 +386,10 @@ describe('a finished thread: two prompts, a review comment and a hand edit', () 
       assert.ok((await app.page.getByTestId('hunk-trace').first().innerText()).trim().length > 0);
     }
     await openFile('gamma.md');
-    assert.match(await app.page.getByTestId('hunk-trace').first().innerText(), /changed by hand outside pi/);
+    assert.match(
+      await app.page.getByTestId('hunk-trace').first().innerText(),
+      /changed outside pi; no run of the thread edited this file/,
+    );
   });
 });
 
@@ -527,7 +528,8 @@ describe('Settings › Projects', () => {
 describe('pi remove leaves no trace in the UI', () => {
   it('the badge shows the outcome alone, the Outcome view has plain hunks, Settings has no histogram, the route answers 404', async () => {
     const folder = packageFolder('pi-kit-meat-proxy');
-    const removed = pi('remove', folder);
+    const path = resolve(env.agentDir, folder);
+    const removed = pi('remove', path);
     assert.equal(removed.status, 0, removed.stderr + removed.stdout);
     assert.doesNotMatch(pi('list').stdout, /meat-proxy/);
 
@@ -554,7 +556,7 @@ describe('pi remove leaves no trace in the UI', () => {
     await dialog.waitFor({ state: 'detached' });
 
     // The labels it stored are still in the database, so it comes back as it was.
-    const installed = pi('install', folder);
+    const installed = pi('install', path);
     assert.equal(installed.status, 0, installed.stderr + installed.stdout);
     await eventually(async () => (await scoreOf()).status === 200, 'the score to come back', 30_000);
     await eventually(

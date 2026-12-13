@@ -11,10 +11,6 @@ import { BgAgentsService } from '../bg-agents/bg-agents.service';
 import { acpHarness, barrier, type EngineHost, setupEngineHost } from '../agui/testing/engine-host.testing';
 import { importedConversation, scanDisk } from './pi-import.testing';
 
-vi.mock('node:child_process', async (original) =>
-  (await import('../agui/testing/acp-process.testing')).spawnFixtureAgent(original),
-);
-
 let host: EngineHost;
 beforeEach(async () => {
   host = await setupEngineHost();

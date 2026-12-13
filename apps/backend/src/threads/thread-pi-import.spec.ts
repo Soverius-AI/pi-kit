@@ -6,7 +6,7 @@ import { createSession } from '../pi/session-files';
 import { SessionIndex } from '../pi/session-index';
 import * as loader from '../pi/load-pi';
 import { barrier, type EngineHost, messages, piHarness, setupEngineHost } from '../agui/testing/engine-host.testing';
-import { failedFirstImport, failImportCommit, scanDisk } from './pi-import.testing';
+import { failedFirstImport, failImportCommit, scanDisk, seedAcpTurn } from './pi-import.testing';
 
 vi.mock('node:child_process', async (original) =>
   (await import('../agui/testing/acp-process.testing')).spawnFixtureAgent(original),
@@ -20,7 +20,7 @@ beforeEach(async () => {
 
 it('rebuilds tool display rows from a first Pi import published before a failed commit', async () => {
   host.threadId = (await host.createAcp()).id;
-  await host.run('check');
+  await seedAcpTurn(host);
   const sessions = dirname((await createSession(host.cwd, host.threadId)).path);
   mkdirSync(sessions, { recursive: true });
   const files = () => readdirSync(sessions).filter((file) => file.endsWith('.jsonl'));
@@ -39,19 +39,11 @@ it('rebuilds tool display rows from a first Pi import published before a failed 
   ).toHaveLength(1);
 }, 20000);
 
-it('does not reindex a deleted conversation after the first Pi import failed to commit', async () => {
+it('keeps an uncommitted import deleted across a concurrent scan and a fresh scan', async () => {
   const path = await failedFirstImport(host);
   await host.threads.reconcile();
   expect((await host.rows.get(host.threadId))?.harness.kind).toBe('acp');
-  await host.threads.remove(host.threadId);
-  expect(readdirSync(dirname(path)).filter((f) => f.endsWith('.jsonl'))).toEqual([]);
-  expect(await host.rows.pendingImport(host.threadId)).toBeUndefined();
-  await host.threads.reconcile();
-  expect(await host.rows.get(host.threadId)).toBeUndefined();
-}, 20000);
 
-it('ignores a scan of an uncommitted import that finishes after deletion', async () => {
-  const path = await failedFirstImport(host);
   const snapshot = await new SessionIndex(() => dirname(dirname(path))).scan();
   expect(snapshot.changed.map((file) => file.id)).toContain(host.threadId);
   const started = barrier(),
@@ -69,6 +61,10 @@ it('ignores a scan of an uncommitted import that finishes after deletion', async
     release.resolve();
     await reconciliation;
   }
+  expect(await host.rows.get(host.threadId)).toBeUndefined();
+  expect(readdirSync(dirname(path)).filter((f) => f.endsWith('.jsonl'))).toEqual([]);
+  expect(await host.rows.pendingImport(host.threadId)).toBeUndefined();
+  await host.threads.reconcile();
   expect(await host.rows.get(host.threadId)).toBeUndefined();
 }, 20000);
 
@@ -99,7 +95,7 @@ it('leaves externally changed imports intact on both retry and deletion', async 
 
 it('keeps a pending import when its project folder is offline, even if the session root is readable', async () => {
   host.threadId = (await host.createAcp()).id;
-  await host.run('check');
+  await seedAcpTurn(host);
   vi.spyOn(host.rows, 'changeEngine').mockResolvedValueOnce(false);
   const change = () => host.threads.patch(host.threadId, { harness: piHarness });
   await expect(change()).rejects.toThrow(/thread changed/i);
@@ -149,7 +145,7 @@ it('deletes a verified older import even when the thread has a parked, unwritten
   await host.threads.patch(host.threadId, { harness: { kind: 'acp', agentId: 'antigravity' } });
   const parked = (await host.rows.get(host.threadId))!.parkedSessionPath!;
   expect(existsSync(parked)).toBe(false);
-  await host.run('check');
+  await seedAcpTurn(host);
   const folder = dirname(parked);
   mkdirSync(folder, { recursive: true });
   const files = () => readdirSync(folder).filter((f) => f.endsWith('.jsonl'));

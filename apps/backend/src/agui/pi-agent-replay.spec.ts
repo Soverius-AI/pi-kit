@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { EventLogRepository } from '../db/event-log.repository';
 import { sessionMtime } from '../threads/session-files';
 import { setupRunner, FakeSessions } from './testing/pi-runner.testing';
+import { hydrateThread } from './thread-hydration';
 
 describe('PiAgentRunner replay compaction', () => {
   async function setup() {
@@ -20,6 +21,43 @@ describe('PiAgentRunner replay compaction', () => {
     ] as BaseEvent[];
     return { ...host, input, events };
   }
+
+  it('recovers a report missed before a crash exactly once while preserving the previous transcript and abort', async () => {
+    const { log, runner, sessions } = await setup();
+    const report = (ref: string) => ({
+      type: 'custom_message',
+      id: ref,
+      customType: 'pikit.agent-report',
+      display: true,
+      content: 'Tests pass.',
+      details: { agentId: 'tester', name: 'tester', ref },
+    });
+    const session = { id: 't1', entries: [report('first'), report('second')] };
+    sessions.readSession.mockResolvedValue(session);
+    await log.append('t1', 'previous', {
+      type: EventType.MESSAGES_SNAPSHOT,
+      messages: [
+        { id: 'prompt', role: 'user', content: 'Check the tests.' },
+        { id: 'streamed', role: 'user', content: 'Tests pass.', subagentRunId: 'tester/first' },
+      ],
+    } as BaseEvent);
+    await log.beginRun('t1', 'turn-report');
+    await log.append('t1', 'turn-report', {
+      type: EventType.RUN_STARTED,
+      threadId: 't1',
+      runId: 'turn-report',
+    } as BaseEvent);
+
+    await runner.onModuleInit();
+    const replay = await firstValueFrom(runner.connect({ threadId: 't1' }).pipe(toArray()));
+    expect(hydrateThread(replay).messages).toMatchObject([
+      { content: 'Check the tests.' },
+      { content: 'Tests pass.', subagentRunId: 'tester/first' },
+      { content: 'Tests pass.', subagentRunId: 'tester/second' },
+    ]);
+    expect(replay.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, code: 'aborted' });
+    expect(await log.lastRun('t1')).toMatchObject({ runId: 'turn-report', status: 'aborted' });
+  });
 
   it('compacts argument chunks when a real run finishes and delivers its snapshot once', async () => {
     const { log, runner, input, events } = await setup();

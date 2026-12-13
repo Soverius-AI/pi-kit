@@ -401,7 +401,7 @@ it('attaches a run reserved during an idle replay read before allowing its first
       }),
     ).pipe(toArray()),
   );
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await vi.waitFor(async () => expect(await runner.isRunning({ threadId: 't1' })).toBe(true));
   expect(began).toBe(false);
   release();
   await running;
@@ -439,7 +439,7 @@ it('abandons a stale filesystem reconciliation when a run reserves the thread du
       }),
     ).pipe(toArray()),
   );
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await vi.waitFor(async () => expect(await runner.isRunning({ threadId: 't1' })).toBe(true));
   expect(began).toBe(false);
   release();
   await Promise.all([running, replay]);

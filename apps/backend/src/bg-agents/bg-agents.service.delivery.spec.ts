@@ -231,9 +231,10 @@ describe('BgAgentsService', () => {
     const row = await service.spawn({ threadId: 't1', name: 'tester', role: 'tester', brief: 'Test.', model });
     await until(async () => (await service.get(row.id))?.status === 'done', 'the agent to finish');
     await until(() => refusals.failed > 0, 'the refused handoff');
+    // Shutdown drains the completion handler that discards the redundant end notification.
+    await service.close();
     expect(delivered).toEqual([]);
     expect(await pendingDeliveries()).toBe(1);
-    await service.close();
 
     make();
     await service.open(faux([]).models);

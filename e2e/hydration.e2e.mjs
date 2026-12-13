@@ -46,6 +46,8 @@ before(async () => {
   });
   assert.ok(saved.ok);
   app = await openApp({ scrollbars: true });
+  // Pi restores missing thinking metadata and registers composer actions on open. Finish both before the cold reload.
+  assert.equal((await api(`/api/threads/${thread.id}/stats`)).sessionFile, file);
 });
 after(async () => {
   try {

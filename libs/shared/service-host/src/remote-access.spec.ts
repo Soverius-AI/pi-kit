@@ -14,7 +14,7 @@ const dns = 'phone.example.ts.net';
 function fakeGateway(): RemoteAccessGateway {
   return {
     listen: async () => 'http://127.0.0.1:60001',
-    close: async () => undefined,
+    close: vi.fn(async () => undefined),
     beginPairing: () => ({
       code: 'ABCDEFGHJKLM',
       url: 'https://x.y.ts.net:8443/phone#ABCDEFGHJKLM',
@@ -128,7 +128,6 @@ afterEach(async () => {
 describe('RemoteAccess', () => {
   it('closes direct access while the Cloud team locks it and restores the saved consent when the lock ends', async () => {
     const gateway = fakeGateway();
-    const close = vi.spyOn(gateway, 'close');
     const preferences = { load: async () => ({ desiredEnabled: true, httpsPort: 8443 }), save: vi.fn() };
     const { access, launch, deps } = harness({ gateway, stores: { preferences } });
     await access.restore();
@@ -137,7 +136,7 @@ describe('RemoteAccess', () => {
     const lock = access.setDirectAccessLocked(true);
     expect(gate()).toBe(true);
     await lock;
-    expect(close).toHaveBeenCalledOnce();
+    expect(gateway.close).toHaveBeenCalledOnce();
     expect(await access.start()).toMatchObject({ issue: 'cloud-sign-in-required' });
     await expect(access.beginPairing()).rejects.toThrow('not serving');
     await access.restore();
@@ -340,7 +339,8 @@ describe('RemoteAccess', () => {
   it.each([8443, 9443])(
     'detects a retained owned mapping on %i after foreground shutdown without blindly deleting it',
     async (port) => {
-      const h = harness();
+      const gateway = fakeGateway();
+      const h = harness({ gateway });
       await h.access.start(port);
       h.kill.mockImplementation(() => undefined);
       const result = await h.access.stop();
@@ -348,7 +348,7 @@ describe('RemoteAccess', () => {
       expect(result.message).toContain(`retained the previous remote access mapping on port ${port}`);
       expect(result.port).toBe(port);
       expect(h.run.mock.calls.every(([, args]) => args.includes('--json'))).toBe(true);
-      await expect(fetch(h.target)).rejects.toThrow();
+      expect(gateway.close).toHaveBeenCalledOnce();
     },
   );
 
@@ -391,12 +391,13 @@ describe('RemoteAccess', () => {
   });
 
   it('bounds pending HTTPS consent, terminates its process, and gives safe guidance', async () => {
-    const h = harness({ pending: true, stubborn: true });
+    const gateway = fakeGateway();
+    const h = harness({ gateway, pending: true, stubborn: true });
     const result = await h.access.start();
     expect(result.state).toBe('error');
     expect(result.message).toContain('enable HTTPS');
     expect(h.kill.mock.calls.map(([signal]) => signal)).toEqual(['SIGINT', 'SIGKILL']);
-    await expect(fetch(h.target)).rejects.toThrow();
+    expect(gateway.close).toHaveBeenCalledOnce();
   });
 
   it('never reports serving for Funnel, HTTP or a different target', async () => {

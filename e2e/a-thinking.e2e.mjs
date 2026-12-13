@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { env, openApp } from './support/app.mjs';
+import { env, openApp, stopTestBackend } from './support/app.mjs';
 import { THINKING_MODEL, createWorld, isUp, root } from './support/env.mjs';
 import { startFakeModel, userTextOf } from './support/fake-model.mjs';
 
@@ -54,13 +54,7 @@ before(async () => {
 });
 after(async () => {
   await app?.close();
-  if (backend) {
-    try {
-      process.kill(-backend.pid, 'SIGTERM');
-    } catch {
-      /* Already stopped. */
-    }
-  }
+  await stopTestBackend(backend);
   if (log !== undefined) closeSync(log);
   await model?.stop();
   world?.dispose();

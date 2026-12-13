@@ -16,6 +16,28 @@ export const env = {
   server: JSON.parse(process.env.E2E_ENV ?? '{}'),
 };
 
+/** Wait for the detached backend to flush its files before removing a scratch world. */
+export async function stopTestBackend(child, graceMs = 5000) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  const kill = (signal) => {
+    try {
+      if (process.platform === 'win32') child.kill(signal);
+      else process.kill(-child.pid, signal);
+    } catch {
+      /* already gone */
+    }
+  };
+  kill('SIGTERM');
+  const timer = setTimeout(() => kill('SIGKILL'), graceMs);
+  timer.unref();
+  try {
+    await exited;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** app.e2e's restart test stops its backend. Later suites own a replacement only when needed. */
 export async function ensureBackend() {
   const up = async () => {
@@ -51,25 +73,7 @@ export async function ensureBackend() {
   child.once('error', (error) => {
     spawnError = error;
   });
-  const exited = new Promise((resolve) => child.once('exit', resolve));
-  const stop = async () => {
-    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
-    const kill = (signal) => {
-      try {
-        process.kill(-child.pid, signal);
-      } catch {
-        /* already gone */
-      }
-    };
-    kill('SIGTERM');
-    const timer = setTimeout(() => kill('SIGKILL'), 5000);
-    timer.unref();
-    try {
-      await exited;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  const stop = () => stopTestBackend(child);
   try {
     const deadline = Date.now() + 60_000;
     while (!(await up())) {

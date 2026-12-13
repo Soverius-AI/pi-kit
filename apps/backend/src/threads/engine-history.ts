@@ -19,8 +19,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { PendingImport, ThreadRow } from '../db/threads.repository';
 import { loadPi } from '../pi/load-pi';
 import { type ImportedMessage, importedMessage } from '../pi/session-files';
-import { sessionMtime } from './session-files';
-import { unavailableSession } from './session-presence';
+import { sessionMtime, unavailableSession } from './session-files';
 
 export interface EngineTurn {
   portable: ImportedMessage;

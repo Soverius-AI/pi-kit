@@ -120,6 +120,16 @@ after(async () => {
 });
 const idle = () => app.page.getByTestId('stop').waitFor({ state: 'detached' });
 
+// The scripted model can finish between two browser frames. Observe the request, then the expected UI in each case.
+async function send(text) {
+  const box = app.page.getByLabel('Message to pi');
+  await box.fill(text);
+  await Promise.all([
+    app.page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/agent/pi/run')),
+    box.press('Enter'),
+  ]);
+}
+
 describe('built-in generated UI and standard pi interrupts', () => {
   it('renders an interactive commits chart in WebSandbox and restores it after reload', async () => {
     const { page, h } = app;
@@ -129,7 +139,7 @@ describe('built-in generated UI and standard pi interrupts', () => {
     };
     page.on('request', fontRequest);
     await h.newThread();
-    await h.startPrompt('Commit chart: show how many commits per day we had in this project.');
+    await send('Commit chart: show how many commits per day we had in this project.');
     const selector = '[data-testid="open-generative-ui-final-sandbox"]';
     const chart = page.frameLocator(selector);
     await chart.getByRole('img', { name: 'Commits per day' }).waitFor();
@@ -218,7 +228,7 @@ describe('built-in generated UI and standard pi interrupts', () => {
   it('renders an A2UI 1.0 table from the same Git data, persists it, and sends a button event to pi', async () => {
     const { page, h } = app;
     await h.newThread();
-    await h.startPrompt('A2UI table: show commits per day with a refresh button.');
+    await send('A2UI table: show commits per day with a refresh button.');
     const table = page.locator('copilot-generative-ui-activity table');
     await table.waitFor();
     await idle();
@@ -264,7 +274,7 @@ describe('built-in generated UI and standard pi interrupts', () => {
     assert.equal(info.openGenerativeUIEnabled, true);
     const { page, h } = app;
     await h.newThread();
-    await h.startPrompt('Ask range: ask which commit range I want before proceeding.');
+    await send('Ask range: ask which commit range I want before proceeding.');
     const choice = page.getByRole('button', { name: 'All history', exact: true });
     await choice.waitFor();
     const resumed = page.waitForRequest(
@@ -286,15 +296,15 @@ describe('built-in generated UI and standard pi interrupts', () => {
       await h.newThread();
       const { id } = await (await created).json();
       // A prior completed turn means the log already has a snapshot and a file checkpoint.
-      await h.startPrompt('Warmup: get ready for a question.');
+      await send('Warmup: get ready for a question.');
       await page.locator('pk-transcript').getByText('Ready for the next request.', { exact: true }).waitFor();
       await idle();
-      await h.startPrompt('Ask location: clarify where the name appears.');
+      await send('Ask location: clarify where the name appears.');
       const question = page.getByRole('group', { name: 'Where are you seeing the name?', exact: true });
       await question.getByRole('textbox').waitFor();
       await h.newThread();
       // A second active conversation changes the coordination prompt on the edited branch.
-      await h.startPrompt('Warmup: another chat keeps the context fresh.');
+      await send('Warmup: another chat keeps the context fresh.');
       await page.locator('pk-transcript').getByText('Ready for the next request.', { exact: true }).waitFor();
       await idle();
       await page.locator(`.pk-thread[data-thread="${id}"]`).click();
@@ -342,7 +352,7 @@ describe('built-in generated UI and standard pi interrupts', () => {
           console.error('Branch state:', (await page.locator('body').innerText()).slice(-4500));
           throw error;
         });
-      await h.startPrompt(`Warmup: branch after ${resolution}.`);
+      await send(`Warmup: branch after ${resolution}.`);
       await page.waitForFunction(
         () => document.querySelector('copilot-chat-user-message-branch-navigation')?.innerText.includes('2/2'),
         undefined,

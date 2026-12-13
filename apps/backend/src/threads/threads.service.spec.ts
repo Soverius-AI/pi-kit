@@ -172,24 +172,72 @@ describe('session opening', () => {
   let protection: ReturnType<ThreadProtectionTesting['service']>;
   let refreshBase: ReturnType<typeof vi.fn>;
   let open: ReturnType<typeof vi.fn>;
+  let dispose: ReturnType<typeof vi.fn>;
   let release: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     protection = ThreadProtectionTesting.bypass();
     refreshBase = vi.fn(async () => undefined);
     open = vi.fn(async () => ({ threadId: 'plain' }));
+    dispose = vi.fn();
+    const createSession = (cwd: string, id: string) => ({ id, path: join(cwd, `${id}.jsonl`) });
     release = vi.spyOn(protection, 'release').mockResolvedValue();
     service = new ThreadsService(
       rows,
       { lastRun: () => undefined } as never,
       meta,
-      { open, dispose: vi.fn(), trashSession: () => 'trash', isBusy: () => false } as never,
-      { gone: vi.fn(), listChanged: vi.fn() } as never,
-      {} as never,
-      { refreshBase, track: async () => undefined } as never,
+      { open, dispose, createSession, trashSession: () => 'trash', isBusy: () => false } as never,
+      { gone: vi.fn(), listChanged: vi.fn(), touch: vi.fn(), stateOf: () => ({ activity: 'idle' }) } as never,
+      {
+        create: () => ({ path: scratch, branch: 'test', projectCwd: project, base: 'main' }),
+        describe: () => undefined,
+      } as never,
+      { refreshBase, track: async () => undefined, headOf: () => null } as never,
       { defaultCwd: project } as never,
       protection,
     );
+  });
+
+  it('allows the picker and first prompt to bind the same draft file concurrently, but not different files', async () => {
+    const threadId = 'draft';
+    const bind = (file: string) =>
+      service.sessionOpened(threadId, {
+        threadId,
+        sessionId: threadId,
+        cwd: project,
+        sessionFile: join(project, file),
+        model: undefined,
+        thinkingLevel: 'off',
+      });
+    await rows.insertDraft({ id: threadId, cwd: project, sessionPath: join(project, 'initial.jsonl') });
+    await Promise.all([bind('assigned.jsonl'), bind('assigned.jsonl')]);
+    expect(await service.sessionPathOf(threadId)).toBe(join(project, 'assigned.jsonl'));
+    const attempts = await Promise.allSettled([bind('one.jsonl'), bind('two.jsonl')]);
+    expect(attempts.filter((attempt) => attempt.status === 'rejected')).toHaveLength(1);
+  });
+
+  it('finishes the model picker open before moving a draft into its worktree', async () => {
+    await rows.insertDraft({ id: 'draft', cwd: project, sessionPath: join(project, 'draft.jsonl') });
+    const preparation = deferred();
+    const started = deferred();
+    refreshBase.mockImplementationOnce(async () => {
+      started.resolve();
+      await preparation.promise;
+    });
+    open.mockImplementationOnce(async () => ({ threadId: 'draft', sessionFile: join(project, 'assigned.jsonl') }));
+    service.useEngineGate((_id, work) => work());
+    const picker = service.openSession('draft');
+    await started.promise;
+    const placement = service.place('draft', { worktree: {} });
+    const duringMove = await service.prepareRun('draft', project).catch((error: unknown) => error);
+    preparation.resolve();
+    await Promise.all([picker, placement]);
+    expect(duringMove).toBeInstanceOf(ConflictException);
+    expect(dispose).toHaveBeenCalledAfter(open);
+    expect(await service.prepareRun('draft', project)).toMatchObject({
+      cwd: scratch,
+      sessionPath: join(scratch, 'draft.jsonl'),
+    });
   });
 
   it('shares preparation and session creation for concurrent cold opens, but caches no settled info', async () => {

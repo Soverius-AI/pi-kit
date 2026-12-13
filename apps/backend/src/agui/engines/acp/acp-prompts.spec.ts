@@ -28,13 +28,6 @@ async function expectPrompts(...expected: string[]) {
   expect(history).toEqual(expected);
 }
 
-it('cancels a running prompt and closes it only once', async () => {
-  const result = host.run('block');
-  await vi.waitFor(() => expect(host.wire().some(({ method }) => method === 'session/prompt')).toBe(true));
-  expect(await host.runner.stop({ threadId: host.threadId } as never)).toBe(true);
-  expect((await result).at(-1)).toMatchObject({ result: { aborted: true } });
-});
-
 it('keeps a prompt denied by folder trust out of the stream and subsequent snapshots', async () => {
   await host.run('one');
   host.trust.allowsExternalAgent.mockResolvedValueOnce(false);
@@ -72,7 +65,7 @@ it.each(['ask', 'block'])('waits for the agent to cancel %s before allowing an i
   expect(await stopping).toBe(true);
   expect(host.acp.state(host.threadId).running).toBe(false);
   expect((await host.run('after-stop')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
-  await turn;
+  if (text === 'block') expect((await turn).at(-1)).toMatchObject({ result: { aborted: true } });
   await expectPrompts(text, 'after-stop');
   expect(host.wire().filter(({ method }) => method === 'initialize')).toHaveLength(1);
 });

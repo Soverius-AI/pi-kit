@@ -130,20 +130,22 @@ export class Harness {
     await this.settle();
   }
 
-  async newThread() {
+  async newThread(button = this.page.getByTestId('new-thread')) {
     // The old composer remains visible while creation and the sidebar refresh are pending. Wait for this thread's selection.
-    const created = this.page.waitForResponse(
-      (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/threads',
-    );
+    const created = this.page
+      .waitForResponse(
+        (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/threads',
+      )
+      .then((response) => response.json());
     const selected = this.page.waitForRequest(async (request) => {
       if (request.method() !== 'PUT' || new URL(request.url()).pathname !== '/api/settings/thread') return false;
-      const thread = await (await created).json();
+      const thread = await created;
       return request.postDataJSON()?.value === thread.id;
     });
-    await this.page.getByTestId('new-thread').click();
-    await selected;
+    const [thread] = await Promise.all([created, selected, button.click()]);
     await this.page.getByLabel('Message to pi').waitFor();
     await this.settle();
+    return thread;
   }
 
   async selectThread(text) {

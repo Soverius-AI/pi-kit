@@ -4,14 +4,14 @@ import { spawn } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, it } from 'node:test';
-import { env, openApp } from './support/app.mjs';
+import { env, openApp, stopTestBackend } from './support/app.mjs';
 import { createWorld, isUp, root } from './support/env.mjs';
 import { CANNED_SKILL, FAKE_MODEL, FAKE_PROVIDER, registerFakeModel, startFakeModel } from './support/fake-model.mjs';
 
 const API = `http://127.0.0.1:${Number(new URL(env.api).port) + 49}`;
 let app, fake, releaseDraft, world, backend, log;
 let learnCalls = 0;
-async function call(method, path, body) {
+async function call(method, path, body, { allowMissing = false } = {}) {
   const { token } = await (await fetch(`${API}/api/dev/token`, { headers: { Origin: env.base } })).json();
   const response = await fetch(`${API}/api${path}`, {
     method,
@@ -19,6 +19,7 @@ async function call(method, path, body) {
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const result = await response.json();
+  if (allowMissing && response.status === 404) return null;
   assert.ok(response.ok, `${method} ${path}: ${JSON.stringify(result)}`);
   return result;
 }
@@ -68,19 +69,7 @@ before(async () => {
 after(async () => {
   releaseDraft?.();
   await app?.close();
-  if (backend?.exitCode === null) {
-    const exited = new Promise((resolve) => backend.once('exit', resolve));
-    const deadline = setTimeout(() => {
-      try {
-        process.kill(-backend.pid, 'SIGKILL');
-      } catch {
-        /* Already stopped. */
-      }
-    }, 10000);
-    backend.kill('SIGTERM');
-    await exited;
-    clearTimeout(deadline);
-  }
+  await stopTestBackend(backend, 10000);
   if (log !== undefined) closeSync(log);
   await fake?.stop();
   world?.dispose();
@@ -111,7 +100,8 @@ it('drafts in a persistent learning chat while another chat stays usable, then r
   assert.equal(await review().count(), 0, 'learning does not overlay another chat');
   releaseDraft();
   await until(
-    async () => (await call('GET', `/threads/${source.id}/skill-draft`)).state === 'pending',
+    async () =>
+      (await call('GET', `/threads/${source.id}/skill-draft`, undefined, { allowMissing: true }))?.state === 'pending',
     'the completed skill draft',
   );
   assert.equal(await composer.inputValue(), 'Keep this draft in the other chat.');

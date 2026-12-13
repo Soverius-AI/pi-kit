@@ -2,18 +2,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sessionFileGone } from './session-presence';
+import { sessionFileGone } from './session-files';
 
-/** Folders whose `readdir` fails with the given code. */
-const failing = vi.hoisted(() => new Map<string, string>());
+/** Override a folder's listing or make readdir fail with a filesystem error code. */
+const listings = vi.hoisted(() => new Map<string, string[] | string>());
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   const readdir = actual.readdir as (...args: unknown[]) => Promise<unknown>;
   return {
     ...actual,
     readdir: async (path: unknown, ...rest: unknown[]) => {
-      const code = failing.get(String(path));
-      if (code) throw Object.assign(new Error(`${code}: readdir '${String(path)}'`), { code });
+      const result = listings.get(String(path));
+      if (Array.isArray(result)) return result;
+      if (result) throw Object.assign(new Error(`${result}: readdir '${String(path)}'`), { code: result });
       return await readdir(path, ...rest);
     },
   };
@@ -30,7 +31,7 @@ beforeEach(() => {
   writeFileSync(file, '{}\n');
 });
 afterEach(() => {
-  failing.clear();
+  listings.clear();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -41,9 +42,14 @@ describe('sessionFileGone', () => {
     expect(await sessionFileGone(file)).toBe(true);
   });
 
+  it('keeps a file that a stale directory listing omitted', async () => {
+    listings.set(folder, []);
+    expect(await sessionFileGone(file)).toBe(false);
+  });
+
   it.each(['EACCES', 'EPERM', 'EIO', 'ETIMEDOUT'])('proves nothing when the folder fails with %s', async (code) => {
     rmSync(file);
-    failing.set(folder, code);
+    listings.set(folder, code);
     expect(await sessionFileGone(file)).toBe(false);
   });
 

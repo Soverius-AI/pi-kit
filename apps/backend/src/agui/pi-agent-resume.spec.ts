@@ -132,9 +132,7 @@ describe('PiAgentRunner with a resume pi cannot take', () => {
     const { log, resume } = await setup(false);
     const events = await resume('r2', 'Month', ['gone', 'gone']);
     expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, code: 'invalid_resume' });
-    expect(
-      events.some((event) => event.type === EventType.CUSTOM && (event as { name?: string }).name === 'pi.notify'),
-    ).toBe(false);
+    expect(events.some((event) => event.type === EventType.CUSTOM)).toBe(false);
     expect(await log.lastRun('t1')).toMatchObject({ runId: 'r2', status: 'error' });
   });
 });

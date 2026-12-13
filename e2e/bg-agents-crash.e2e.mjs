@@ -10,8 +10,8 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createWorld, root } from './support/env.mjs';
-import { createScript } from './support/bg-agents-script.mjs';
-import { FAKE_MODEL, FAKE_PROVIDER, registerFakeModel, startFakeModel } from './support/fake-model.mjs';
+import { agentOf, createScript } from './support/bg-agents-script.mjs';
+import { FAKE_MODEL, FAKE_PROVIDER, registerFakeModel, startFakeModel, userTextOf } from './support/fake-model.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -52,6 +52,8 @@ async function startBackend(world) {
     env: {
       ...process.env,
       ...world.env,
+      // Let the agent run its own node --test command outside this test runner.
+      NODE_TEST_CONTEXT: undefined,
       NODE_ENV: 'development',
       PI_KIT_PORT: String(port),
       PI_KIT_ORIGIN: `http://localhost:${port}`,
@@ -297,15 +299,20 @@ describe('UC-7 and UC-8 across a restart', () => {
       if (childSurvived) spawnSync('kill', ['-9', String(child)]);
       await until(async () => (await byName(backend, thread.id, 'tester'))?.status === 'done', 'tester done', 120_000);
       const testerLog = await connectLogOf(backend, agents.tester.id);
-      const bashCalls = testerLog.filter((e) => e.type === 'TOOL_CALL_START' && e.toolCallName === 'bash').length;
-      const interrupted = testerLog.filter(
-        (e) => e.type === 'TOOL_CALL_RESULT' && /interrupted/i.test(e.content ?? ''),
-      ).length;
+      // The final snapshot includes both attempts. The live stream may only include the retry.
+      const messages = testerLog.findLast((event) => event.type === 'MESSAGES_SNAPSHOT')?.messages ?? [];
+      const calls = messages
+        .flatMap((message) => message.toolCalls ?? [])
+        .filter((call) => call.function.name === 'bash');
+      const bashCalls = new Set(calls.map((call) => call.id)).size;
+      const results = (id) => messages.filter((message) => message.role === 'tool' && message.toolCallId === id);
+      const interrupted = results(calls[0]?.id).filter((result) => /interrupted/i.test(result.content)).length;
       outcomes.push(
         `mid-bash, resumed: tester's transcript shows ${bashCalls} bash call(s) and ${interrupted} result(s) reporting the interruption; it reported "Tests for add, sub, mul and greet pass." after the second run.`,
       );
       assert.equal(bashCalls, 2, 'the interrupted command ran again');
       assert.equal(interrupted, 1, 'the first run is reported as interrupted');
+      assert.match(results(calls[1].id)[0]?.content ?? '', /\bpass 4\b/, 'the resumed command ran all four tests');
       // UC-8: the user's answer after the restart reaches reviewer; its report arrives in the thread.
       await answer(backend, thread.id, agents.reviewer.id, reviewerQuestion.id, 'Keep as is');
       const block = await until(async () => {
@@ -319,11 +326,13 @@ describe('UC-7 and UC-8 across a restart', () => {
         'reviewer done',
         120_000,
       );
-      const log = await connectLog(backend, thread.id);
-      const texts = textsOf(log);
+      // The reviewer can finish while its report is still queued behind another turn in the parent.
+      const texts = await until(async () => {
+        const transcript = textsOf(await connectLog(backend, thread.id));
+        return transcript.includes('Both agents are done.') ? transcript : undefined;
+      }, 'the main agent to acknowledge both reports');
       assert.match(texts, /Report from agent "reviewer": Reviewed src\//);
       assert.match(texts, /Report from agent "tester": Tests for add, sub, mul and greet pass\./);
-      assert.match(texts, /Both agents are done\./);
       outcomes.push(
         `UC-8 across the restart: the answer given to the next backend reached reviewer verbatim; both reports arrived in the thread and the main agent said "Both agents are done."`,
       );
@@ -343,28 +352,21 @@ const connectLogOf = (backend, agentId) =>
 
 describe('the crash matrix', () => {
   it('killed mid-generation: the pending request is made again by the next backend, once, and the agent goes on', async () => {
-    const w = await makeWorld({});
+    const w = await makeWorld({ gateQuestions: true });
+    const testerRequests = () => w.fake.requests.filter((body) => agentOf(body) === 'tester').length;
     let backend = await startBackend(w.world);
     try {
-      const { thread, agents } = await startStory(backend, w.world);
-      // tester's second request waits at the gate tester:ask: the model has not answered when the backend dies.
-      await until(
-        async () =>
-          (await byName(backend, thread.id, 'tester'))?.activity === 'running' &&
-          w.fake.requests.some((r) => /pikit-agent: tester/.test(JSON.stringify(r))),
-        "tester's pending request",
-      );
-      const requestsBefore = w.fake.requests.length;
+      const { thread } = await startStory(backend, w.world);
+      // The first request writes the test file. The second waits at tester:ask.
+      await until(() => testerRequests() === 2, "tester's pending question");
       await backend.kill();
       backend = await startBackend(w.world);
       w.script.release('tester:ask');
       const question = await questionOf(backend, thread.id, 'tester');
       assert.equal(question.kind, 'main');
       await until(async () => (await byName(backend, thread.id, 'tester'))?.turns >= 2, "tester's turns");
-      const testerRequests = w.fake.requests.filter((r) => /pikit-agent: tester/.test(JSON.stringify(r))).length;
-      outcomes.push(
-        `mid-generation: killed while tester's model request was pending; the next backend made the request again (${w.fake.requests.length - requestsBefore} more request(s) to the model, ${testerRequests} of tester's in all), tester's question was asked once (${(await agentsOf(backend, thread.id)).length} agents, no duplicate).`,
-      );
+      assert.equal(testerRequests(), 3, 'only the pending request was retried');
+      outcomes.push('mid-generation: the next backend retried the pending question once and kept both agents.');
       assert.equal((await agentsOf(backend, thread.id)).length, 2);
     } finally {
       w.script.releaseAll();
@@ -388,7 +390,7 @@ describe('the crash matrix', () => {
       // tester reports; the main agent's answer to the report waits at the gate main:report when the backend dies.
       await until(async () => (await byName(backend, thread.id, 'tester'))?.report, "tester's report");
       await until(
-        async () => (await backend.api('/api/threads')).find((t) => t.id === thread.id)?.state?.activity === 'running',
+        () => w.fake.requests.some((body) => userTextOf(body).startsWith('Report from agent "tester"')),
         'the main agent answering the report',
       );
       await backend.kill();

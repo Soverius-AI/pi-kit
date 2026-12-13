@@ -3,7 +3,7 @@ import { constants, copyFileSync, linkSync, lstatSync, renameSync, unlinkSync, u
 import { dirname, join } from 'node:path';
 import type { RemovalFile } from '../db/threads.repository';
 import { sessionProof, SessionChanged, verifySession } from '../pi/session-identity';
-import { sessionFileGone, unavailableSession } from './session-presence';
+import { sessionFileGone, unavailableSession } from './session-files';
 
 /** Freeze the exact bytes covered by the user's request before stopping children.
  * A pending import has already been checked against its own journal. */

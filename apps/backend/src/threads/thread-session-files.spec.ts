@@ -172,22 +172,6 @@ describe('threads over real session files', () => {
       expect(roles).not.toContain('toolResult');
     };
 
-    it('a fork takes the cards of every entry it copied, and keeps them when the source is deleted', async () => {
-      const source = await engineSession();
-      const fork = (await disk.fork(source.id)) as unknown as ThreadRow;
-      expect(fork.id).not.toBe(source.id);
-      const copied = await rows.engineDisplay(fork.id);
-      expect([...copied.keys()].sort()).toEqual([source.answer, source.other].sort());
-      expect(copied.get(source.answer)).toEqual(card('a', 'TOOL-OUTPUT-ANSWER'));
-      await modelSees(fork.sessionPath as string);
-
-      await rows.delete(source.id);
-      rmSync(source.path);
-      await disk.reconcile();
-      expect(await rows.get(fork.id)).toBeDefined();
-      expect([...(await rows.engineDisplay(fork.id)).keys()].sort()).toEqual([source.answer, source.other].sort());
-    });
-
     it('a clone of one branch takes only that branch’s cards', async () => {
       const source = await engineSession();
       const clone = (await disk.fork(source.id, { entryId: source.answer })) as unknown as ThreadRow;
@@ -238,7 +222,7 @@ describe('threads over real session files', () => {
           "CREATE TEMP TRIGGER fail_copy BEFORE INSERT ON thread_engine_display BEGIN SELECT RAISE(ABORT, 'Simulated SQLite IO error'); END;",
         );
 
-      it('stages the copy where no scan lists it, then publishes it where pi would have written it, with its cards', async () => {
+      it('protects the source while staging a hidden fork and keeps both branches’ cards after source deletion', async () => {
         const source = await engineSession();
         let copy!: Copy;
         whileCopying(async (made) => {
@@ -247,8 +231,10 @@ describe('threads over real session files', () => {
           expect(existsSync(made.path)).toBe(false);
           await disk.reconcile();
           expect(await rows.get(made.id)).toBeUndefined();
+          await expect(disk.remove(source.id)).rejects.toBeInstanceOf(ConflictException);
         });
-        const fork = (await disk.fork(source.id)) as unknown as ThreadRow;
+        const fork = await disk.fork(source.id);
+        expect(fork.id).not.toBe(source.id);
         expect(fork).toMatchObject({ id: copy.id, sessionPath: copy.path });
         expect(dirname(copy.path)).toBe(forks());
         expect(existsSync(copy.staged)).toBe(false);
@@ -263,8 +249,16 @@ describe('threads over real session files', () => {
           messageCount: 3,
         });
         expect(await cards(fork.id)).toEqual([source.answer, source.other].sort());
+        expect((await rows.engineDisplay(fork.id)).get(source.answer)).toEqual(card('a', 'TOOL-OUTPUT-ANSWER'));
+        await modelSees(copy.path);
         expect(await rows.pendingCopies()).toEqual([]);
         expect(await rows.all()).toHaveLength(2);
+
+        await disk.remove(source.id);
+        await disk.reconcile();
+        expect(await rows.get(source.id)).toBeUndefined();
+        expect(await rows.get(fork.id)).toBeDefined();
+        expect(await cards(fork.id)).toEqual([source.answer, source.other].sort());
       });
 
       it('fails visibly when the cards cannot be written, leaving neither a file nor a row, and a retry copies them', async () => {
@@ -315,21 +309,6 @@ describe('threads over real session files', () => {
         expect(existsSync(copy.path)).toBe(false);
         expect(await rows.get(copy.id)).toBeUndefined();
         expect(await rows.pendingCopies()).toEqual([]);
-      });
-
-      it('refuses to delete the source while it is copied, so the copy keeps its cards', async () => {
-        const source = await engineSession();
-        let refused: unknown;
-        whileCopying(async () => {
-          refused = await disk.remove(source.id).catch((error: unknown) => error);
-        });
-        const fork = (await disk.fork(source.id)) as unknown as ThreadRow;
-        expect(refused).toBeInstanceOf(ConflictException);
-        expect(await cards(fork.id)).toEqual([source.answer, source.other].sort());
-
-        await disk.remove(source.id);
-        expect(await rows.get(source.id)).toBeUndefined();
-        expect(await cards(fork.id)).toEqual([source.answer, source.other].sort());
       });
 
       it('never replaces or removes a file already where the copy would be published', async () => {

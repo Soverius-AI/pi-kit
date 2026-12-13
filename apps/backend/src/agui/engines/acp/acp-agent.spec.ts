@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BaseEvent, EventType } from '@ag-ui/core';
 import { isTerminal } from '@pi-kit/pi-adapter';
+import { acpProviderRegistry } from '@pi-kit/protocol';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RunPolicyScope } from '../../../pi/run-policy';
 import * as loader from '../../../pi/load-pi';
@@ -180,31 +181,27 @@ it('drains a running ACP prompt on shutdown and releases its lock', async () => 
   expect(await host.log.staleRuns()).toEqual([]);
 });
 
-it.each([
-  ['codex', 'PI_KIT_CODEX_ACP_PATH', 'Codex', []],
-  ['claude-code', 'PI_KIT_CLAUDE_AGENT_ACP_PATH', 'Claude Code', []],
-  ['mistral-vibe', 'PI_KIT_VIBE_ACP_PATH', 'Mistral Vibe', []],
-  ['freehand', 'PI_KIT_FREEHAND_ACP_PATH', 'Freehand', ['acp']],
-] as const)(
-  'uses the registered command for %s even if the request names another provider',
-  async (agentId, variable, name, args) => {
-    vi.stubEnv(variable, process.execPath);
-    vi.stubEnv('PI_KIT_AGY_PATH', './unavailable');
-    const controller = new AcpProvidersController(host.config as never);
-    expect(controller.list()).toContainEqual({ id: agentId, installed: true });
-    expect(controller.list()).toContainEqual({ id: 'antigravity', installed: false });
-    expect(() => RunPolicyScope.relayed.run(true, () => controller.list())).toThrow(/local host/);
-    const target = await host.threads.create(host.cwd, undefined, undefined, undefined, {
-      harness: { kind: 'acp', agentId },
-    });
-    host.threadId = target.id;
-    const events = await host.run('ask', { forwardedProps: { agentId: 'antigravity', command: 'ignored' } });
-    expect(JSON.stringify(events.at(-1))).toContain(name);
-    expect(readFileSync(join(host.cwd, 'args.json'), 'utf8')).toBe(JSON.stringify(args));
-    expect((await host.threads.open(host.threadId)).harness).toEqual({ kind: 'acp', agentId });
-    await host.runner.stop({ threadId: host.threadId } as never);
-  },
-);
+it('detects registered agents and launches only the provider bound to the thread', async () => {
+  const controller = new AcpProvidersController(host.config as never);
+  const providers = acpProviderRegistry.list();
+  for (const provider of providers) vi.stubEnv(provider.pathVariable, './unavailable');
+  for (const enabled of providers) {
+    vi.stubEnv(enabled.pathVariable, process.execPath);
+    expect(controller.list()).toEqual(providers.map(({ id }) => ({ id, installed: id === enabled.id })));
+    vi.stubEnv(enabled.pathVariable, './unavailable');
+  }
+  expect(() => RunPolicyScope.relayed.run(true, () => controller.list())).toThrow(/local host/);
+
+  vi.stubEnv('PI_KIT_FREEHAND_ACP_PATH', process.execPath);
+  const harness = { kind: 'acp', agentId: 'freehand' } as const;
+  const target = await host.threads.create(host.cwd, undefined, undefined, undefined, { harness });
+  host.threadId = target.id;
+  const events = await host.run('ask', { forwardedProps: { agentId: 'antigravity', command: 'ignored' } });
+  expect(JSON.stringify(events.at(-1))).toContain('Freehand');
+  expect(JSON.parse(readFileSync(join(host.cwd, 'args.json'), 'utf8'))).toEqual(['acp']);
+  expect((await host.threads.open(host.threadId)).harness).toEqual(harness);
+  await host.runner.stop({ threadId: host.threadId } as never);
+});
 
 it('refuses arbitrary commands as provider IDs', async () => {
   await expect(
@@ -222,7 +219,9 @@ it('keeps two threads with the same agent in the same folder independent', async
     });
   const first = await create();
   host.threadId = first.id;
-  await host.run('ask');
+  const events = await host.run('ask', { forwardedProps: { agentId: 'antigravity', command: 'ignored' } });
+  expect(JSON.stringify(events.at(-1))).toContain('Claude Code');
+  expect(JSON.parse(readFileSync(join(host.cwd, 'args.json'), 'utf8'))).toEqual([]);
   const pending = (await host.threads.open(first.id)).state.dialog;
   expect(pending?.method).toBe('select');
   const second = await create();
@@ -244,12 +243,16 @@ it('releases the deletion listener when a host restarts', async () => {
   expect(previous).not.toHaveBeenCalled();
 });
 
-it.each([
-  { followTurn: true },
-  { streamingBehavior: 'steer' },
-  { streamingBehavior: 'followUp' },
-  { __proxiedMCPRequest: {} },
-])('refuses Pi-only input %j before opening an ACP session', async (forwardedProps) => {
-  await expect(host.run('check', { forwardedProps })).rejects.toThrow(/steering or MCP relays/);
+it('rejects Pi-only inputs before opening an ACP session', async () => {
+  for (const forwardedProps of [
+    { followTurn: true },
+    { streamingBehavior: 'steer' },
+    { streamingBehavior: 'followUp' },
+    { __proxiedMCPRequest: {} },
+  ]) {
+    await expect(host.run('check', { forwardedProps }), JSON.stringify(forwardedProps)).rejects.toThrow(
+      /steering or MCP relays/,
+    );
+  }
   expect(await host.log.lastRun(host.threadId)).toBeUndefined();
 });

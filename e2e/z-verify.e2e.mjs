@@ -26,7 +26,7 @@ import {
   registerFakeModel,
   startFakeModel,
 } from './support/fake-model.mjs';
-import { commitFile, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
+import { clickNewThreadIn, commitFile, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
 
 const NAME = 'verify-app';
 const SKILL = 'replay-notes';
@@ -140,7 +140,11 @@ const rowOf = (text) =>
     .filter({ has: app.page.getByText(text, { exact: true }) })
     .first();
 /** Opens a thread from its title: the row also carries chips (a drafted skill's opens the Learn chat), so its middle is not a safe place to click. */
-const openRow = (text) => rowOf(text).getByText(text, { exact: true }).first().click();
+const openRow = async (text) => {
+  await rowOf(text).getByText(text, { exact: true }).first().click();
+  // The composer is reused across threads. Wait until it belongs to the selected conversation.
+  await app.page.getByRole('heading', { name: text, exact: true, level: 1 }).waitFor();
+};
 const threads = async () => (await api('/api/threads')).filter((t) => t.cwd === project);
 const box = () => app.page.getByLabel('Message to pi');
 const dialog = () => app.page.getByTestId('review-dialog');
@@ -166,7 +170,11 @@ const verificationDone = (ms = 120_000) =>
   eventually(
     async () => {
       const v = await verificationOf();
-      return v && v.state !== 'running' ? v : undefined;
+      if (!v || v.state === 'running') return undefined;
+      // The result is stored before the scratch worktree is cleaned up and the replay slot is released.
+      const plan = await call('GET', `/api/skill-drafts/${draftId}/verify`);
+      assert.equal(plan.status, 200);
+      return plan.body.busy === false ? v : undefined;
     },
     'the verification to end',
     ms,
@@ -174,23 +182,20 @@ const verificationDone = (ms = 120_000) =>
 
 const replayThread = async () => (await threads()).find((t) => t.title === REPLAY);
 
-async function prompt(text, timeout = 240_000) {
+async function prompt(threadId, text, timeout = 240_000) {
   await box().fill(text);
   await box().press('Enter');
-  const stop = app.page.getByTestId('stop');
-  await stop.waitFor({ timeout: 30_000 }).catch(() => undefined);
-  await stop.waitFor({ state: 'detached', timeout });
-  await app.h.settle(800);
+  // These are fresh threads. The stop button can disappear between tool calls.
+  await eventually(
+    async () => (await threads()).find((t) => t.id === threadId)?.state.lastRunId,
+    'the writing turn to finish',
+    timeout,
+  );
 }
 
 async function plainThread(title) {
-  await head().hover();
-  await app.page.getByRole('button', { name: `New thread in ${NAME}` }).click();
-  await box().waitFor();
-  await app.h.settle(500);
-  const created = (await threads())
-    .filter((t) => !t.title && t.messageCount === 0)
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const draft = await clickNewThreadIn(app.h, head(), NAME);
+  const created = (await threads()).find((t) => t.id === draft.id && !t.title && t.messageCount === 0);
   assert.ok(created, 'the new thread is listed');
   await call('PATCH', `/api/threads/${created.id}`, { title });
   await eventually(async () => (await rowOf(title).count()) > 0, `the row of ${title}`);
@@ -213,7 +218,7 @@ describe('the thread that will be replayed', () => {
     await eventually(async () => (await rowOf(TITLE).count()) > 0, `the row of ${TITLE}`);
     await openRow(TITLE);
     await box().waitFor();
-    await prompt(PROMPT);
+    await prompt(id, PROMPT);
     const worktree = (await threads()).find((t) => t.id === id).worktree.path;
     const written = gitIn(worktree, 'status', '--porcelain', '--untracked-files=all')
       .split('\n')
@@ -587,7 +592,7 @@ describe('/learn verify in the composer', () => {
   it('replays through the plugin events and says the result in the thread', async () => {
     const before = (await verificationOf()).finishedAt;
     await openRow(TITLE);
-    await box().waitFor();
+    await app.page.locator('pk-transcript').getByText(PROMPT, { exact: true }).waitFor();
     await box().fill('/learn verify ');
     // The Send button, not Enter: Enter did not send this message in the test (the composer kept the text), where `/learn ` alone is sent by Enter in z-learn.e2e.mjs; the button always sends.
     await app.page.getByTestId('send').click();
@@ -615,6 +620,7 @@ describe('a thread without an outcome cannot be replayed', () => {
     await openRow('Add one note');
     await box().waitFor();
     await prompt(
+      plain,
       'Use the write tool once to create notes/solo.md with the single line "A solo note." Then say done in one short sentence.',
     );
     const asked = await call('POST', `/api/threads/${plain}/skill-draft`, {});

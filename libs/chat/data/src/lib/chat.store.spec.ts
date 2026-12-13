@@ -363,22 +363,32 @@ describe('ChatStore', () => {
         subscriber[value ? 'onRunInitialized' : 'onRunFinalized']?.({ agent, messages: [], state: {}, input: {} });
       TestBed.tick();
     };
-    const announce = (run: string) =>
-      threads.pushStatus({ type: 'state', id: 't1', state: { ...thread('t1').state, activity: 'running', run } });
+    const announce = (run: string, activity: 'running' | 'waiting') =>
+      threads.pushStatus({ type: 'state', id: 't1', state: { ...thread('t1').state, activity, run } });
     const before = chat.reconnects();
     // The next turn starts before this transcript saw the last one end: not joined yet, but once the run here is over.
     runningHere(true);
-    announce('turn-next');
+    announce('turn-next', 'waiting');
     expect(chat.reconnects()).toBe(before);
     runningHere(false);
     expect(chat.reconnects()).toBe(before + 1);
     // Announced during a run that turns out to be that very run (its push came before its RUN_STARTED): nothing to join.
     chat.requestDone();
     runningHere(true);
-    announce('turn-own');
+    announce('turn-own', 'running');
     (chat as unknown as { _internal: { seenRuns: Set<string> } })._internal.seenRuns.add('turn-own');
     runningHere(false);
     expect(chat.reconnects()).toBe(before + 1);
+    // A very fast report can finish before the status worker reads the row. Only the completed id reaches us.
+    const completed = (lastRunId: string) =>
+      threads.pushStatus({ type: 'state', id: 't1', state: { ...thread('t1').state, activity: 'idle', lastRunId } });
+    completed('turn-own');
+    expect(chat.reconnects()).toBe(before + 1);
+    completed('report');
+    expect(chat.reconnects()).toBe(before + 2);
+    chat.requestDone();
+    completed('report');
+    expect(chat.reconnects()).toBe(before + 2);
   });
 
   it('never shows a live-state sync run or a sync reconnect as busy, and keeps what the last real run left', async () => {

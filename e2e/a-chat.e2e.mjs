@@ -98,9 +98,19 @@ describe('regenerate, branch navigation and thumbs', () => {
     await h.prompt('Say the word alpha and nothing else.');
     const answer = page.locator('pk-turn', { has: page.locator('copilot-chat-assistant-message') }).last();
     await answer.hover();
-    await answer.locator('copilot-chat-assistant-message-thumbs-up-button button').click();
-    await page.locator('.pk-rate.on').waitFor();
     const thread = await newestThread();
+    // The thumb changes optimistically. Read the stored rating only once the write completes.
+    const toggleRating = async () => {
+      const saved = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          new URL(response.url()).pathname === `/api/threads/${thread.id}/feedback`,
+      );
+      await answer.locator('copilot-chat-assistant-message-thumbs-up-button button').click();
+      assert.ok((await saved).ok(), 'feedback saved');
+    };
+    await toggleRating();
+    await page.locator('.pk-rate.on').waitFor();
     const stored = await api(`/api/threads/${thread.id}/feedback`);
     assert.equal(stored.length, 1);
     assert.equal(stored[0].rating, 'up');
@@ -108,11 +118,8 @@ describe('regenerate, branch navigation and thumbs', () => {
     await page.getByLabel('Message to pi').waitFor();
     await page.locator('.pk-rate.on').waitFor();
     // Rating the same answer again clears it.
-    await page
-      .locator('pk-turn', { has: page.locator('copilot-chat-assistant-message') })
-      .last()
-      .hover();
-    await page.locator('copilot-chat-assistant-message-thumbs-up-button button').click();
+    await answer.hover();
+    await toggleRating();
     await page.locator('.pk-rate.on').waitFor({ state: 'detached' });
     assert.deepEqual(await api(`/api/threads/${thread.id}/feedback`), []);
   });
@@ -141,7 +148,7 @@ describe('regenerate, branch navigation and thumbs', () => {
     // Previous: the first sibling's branch comes back.
     const user = page.locator('pk-turn[role="user"]').first();
     await user.hover();
-    await page.getByLabel('Previous message branch').click();
+    await page.getByLabel('Previous branch').click();
     await page.waitForFunction(
       () => document.querySelector('copilot-chat-user-message-branch-navigation')?.innerText.includes('1/2'),
       undefined,
@@ -154,7 +161,7 @@ describe('regenerate, branch navigation and thumbs', () => {
     );
     // Next goes forward again.
     await page.locator('pk-turn[role="user"]').first().hover();
-    await page.getByLabel('Next message branch').click();
+    await page.getByLabel('Next branch').click();
     await page.waitForFunction(
       () => document.querySelector('copilot-chat-user-message-branch-navigation')?.innerText.includes('2/2'),
       undefined,
@@ -247,7 +254,7 @@ describe('what a pi extension adds to the composer, without touching the rendere
     await menu.waitFor();
     await menu.getByRole('option', { name: /src\/greet\.ts/ }).click();
     await composerIs(page, 'look at @src/greet.ts ');
-    const chip = page.locator('.copilotKitAttachmentQueueItem--document', { hasText: 'src/greet.ts' });
+    const chip = page.locator('.cpk-attachment-queue-item-document', { hasText: 'src/greet.ts' });
     await chip.waitFor();
     await chip.getByRole('button', { name: 'Remove attachment' }).click();
     await composerIs(page, 'look at ');

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACP_PROVIDERS, acpProvider } from '../threads';
 import type { AcpProviderDefinition } from './definition';
-import { acpProviderRegistry } from './index';
-import { createAcpProviderRegistry } from './registry';
+import { acpProviderRegistry, createAcpProviderRegistry } from './index';
 
 const valid = (): AcpProviderDefinition => ({
   id: 'example',

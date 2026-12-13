@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiteLlmConnectSchema } from '@pi-kit/protocol';
 import type { SecretsService } from '../secrets/secrets.service';
@@ -89,6 +90,21 @@ describe('LiteLLM proxy discovery', () => {
       discoverLiteLlm('http://host', 'secret', vi.fn().mockRejectedValue(new Error('secret'))),
     ).rejects.toThrow('Could not reach LiteLLM');
   });
+});
+
+it('refreshes the Pi catalog through LiteLLM only after the module starts', async () => {
+  const runtime = {} as ModelRuntime;
+  const catalogs = new ModelCatalogs();
+  const liteLlm = new LiteLlmService({} as SecretsService, catalogs);
+  const refresh = vi.spyOn(liteLlm, 'refreshCatalog').mockResolvedValue(undefined);
+
+  await expect(catalogs.refreshCatalog(runtime)).resolves.toBeUndefined();
+  expect(refresh).not.toHaveBeenCalled();
+
+  liteLlm.onModuleInit();
+  await catalogs.refreshCatalog(runtime);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(refresh.mock.calls[0][0]).toBe(runtime);
 });
 
 describe('persisted LiteLLM connection', () => {

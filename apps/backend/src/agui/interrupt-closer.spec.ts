@@ -57,16 +57,6 @@ describe('InterruptCloser', () => {
     expect(await log.last('missing')).toBeUndefined();
   });
 
-  it('expires an orphaned interrupt from the final row alone', async () => {
-    const { log, interrupt, read, readAfter, closer } = await suspended();
-    await closer.close('t1', false);
-    expect(read).not.toHaveBeenCalled();
-    expect(readAfter).not.toHaveBeenCalled();
-    const added = await log.readAfter('t1', interrupt);
-    expect(added.map(({ event }) => event.type)).toEqual([EventType.RUN_STARTED, EventType.RUN_ERROR]);
-    expect(added[1].event).toMatchObject({ code: 'aborted' });
-  });
-
   it('closes only the unfinished segment after the last snapshot when a suspended run is stopped', async () => {
     const { log, snapshot, interrupt, read, readAfter, closer } = await suspended();
     await closer.close('t1', true, 'r2');

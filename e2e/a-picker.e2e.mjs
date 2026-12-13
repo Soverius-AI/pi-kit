@@ -223,7 +223,8 @@ describe('the model picker', () => {
       `llama-swap/${ALT_MODEL.id}`,
       `llama-swap/${THINKING_MODEL.id}`,
     ]);
-    await picker().waitFor();
+    // The settings file is written before the refreshed model list reaches the picker.
+    await section('pinned').waitFor();
     assert.equal(await section('pinned').count(), 1);
     assert.equal(await qwen.getByTestId('picker-pin').getAttribute('aria-pressed'), 'true');
     await picker().getByTestId('picker-search').fill('');

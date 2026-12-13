@@ -20,6 +20,16 @@ after(async () => {
 const HOST = 'copilot-generative-ui-activity';
 const FRAME = 'copilot-generative-ui-activity pk-genui-card pk-turn pk-genui-frame';
 
+async function assertFailingSpecs(frame) {
+  const table = frame.getByRole('table', { name: 'Failing specs' });
+  assert.deepEqual(await table.getByRole('columnheader').allInnerTexts(), ['Spec', 'Assertion', 'Rerun']);
+  assert.deepEqual(await table.getByRole('cell').locator('code').allInnerTexts(), [
+    'export.spec.ts:41',
+    'export.spec.ts:58',
+    'download.spec.ts:102',
+  ]);
+}
+
 /** Waits until pi has finished the run: the composer's stop button is gone (a running tool row has a Stop button of its own, which makes the harness's role query ambiguous). */
 const idle = async (page, h, timeout = 240_000) => {
   await page.getByTestId('stop').waitFor({ state: 'detached', timeout });
@@ -118,7 +128,7 @@ describe('an A2UI surface is drawn by CopilotKit', () => {
     assert.match(await frame.locator('.bar').innerText(), /Generated UI\s*Rendered from A2UI/);
     assert.ok(await frame.getByText('Failing specs').count(), 'the surface title');
     assert.equal(await page.locator(`${HOST}.surface-pending`).count(), 0);
-    assert.equal(await frame.locator('table tbody tr').count(), 3);
+    await assertFailingSpecs(frame);
     assert.equal(await frame.getByRole('button', { name: 'Rerun all 3' }).count(), 1);
     // The turn attributes the transcript and the graph rely on are on the frame's turn, like on every other piece of the answer.
     const turn = page.locator(`${HOST} pk-turn`);
@@ -139,7 +149,7 @@ describe('an A2UI surface is drawn by CopilotKit', () => {
       marks.visible - marks.host < 500,
       `the stored surface stayed hidden for ${Math.round(marks.visible - marks.host)} ms`,
     );
-    assert.equal(await page.locator(`${FRAME} table tbody tr`).count(), 3);
+    await assertFailingSpecs(page.locator(FRAME));
   });
 
   it('sends a click back to pi through CopilotKit, and pi starts on it', async () => {

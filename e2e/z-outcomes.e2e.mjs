@@ -11,10 +11,11 @@
 //   3. A thread in a worktree writes a file and merges back: `merged` with the merge commit, and the Outcome diff the API serves is `git diff base..head`.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { api, env, openApp } from './support/app.mjs';
-import { gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
+import { clickNewThreadIn, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
 
 const NAME = 'outcomes-app';
 let app;
@@ -98,13 +99,8 @@ async function eventually(check, what, ms = 15_000) {
 
 /** A new thread in the project through its own "+", named through the API so its row can be found. */
 async function newThread(title) {
-  await head().hover();
-  await app.page.getByRole('button', { name: `New thread in ${NAME}` }).click();
-  await app.page.getByLabel('Message to pi').waitFor();
-  await app.h.settle(500);
-  const created = (await threads())
-    .filter((t) => !t.title && t.messageCount === 0)
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const draft = await clickNewThreadIn(app.h, head(), NAME);
+  const created = (await threads()).find((t) => t.id === draft.id && !t.title && t.messageCount === 0);
   assert.ok(created, 'the new thread is listed');
   await call('PATCH', `/api/threads/${created.id}`, { title });
   await eventually(
@@ -296,14 +292,19 @@ describe('a worktree merged back', () => {
     await app.page.getByTestId('new-thread-menu').click();
     await app.page.getByTestId('new-in-worktree').click();
     await app.page.getByTestId('where-row').waitFor();
+    assert.equal(await app.page.getByTestId('where-worktree').getAttribute('aria-checked'), 'true');
     const draft = (await threads()).find((t) => !before.has(t.id));
+    assert.ok(draft && !draft.worktree, 'the draft has no worktree before its first message');
     await prompt(
-      'Use the write tool to create docs/outcome.md containing exactly: # Outcome\nThen say done in one short sentence.',
+      'Call the write tool once with path "docs/outcome.md" and content "# Outcome". Use the relative path in this worktree. Then say done in one short sentence.',
     );
-    const created = await eventually(
-      async () => (await threads()).find((t) => t.id === draft.id && t.worktree?.exists),
-      'the worktree thread',
-    );
+    // The composer can become idle during the switch from the draft to its worktree.
+    const created = await eventually(async () => {
+      const thread = (await threads()).find((t) => t.id === draft.id);
+      return thread?.worktree?.exists && !thread.running && existsSync(join(thread.worktree.path, 'docs/outcome.md'))
+        ? thread
+        : undefined;
+    }, 'the worktree thread to finish writing docs/outcome.md');
     id = created.id;
     worktree = created.worktree.path;
     await call('PATCH', `/api/threads/${id}`, { title: TITLE });

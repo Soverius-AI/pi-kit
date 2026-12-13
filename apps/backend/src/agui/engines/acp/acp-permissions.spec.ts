@@ -6,7 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { RunPolicyScope } from '../../../pi/run-policy';
 import { permissionChoices } from './acp-session';
 import { LogCompactor } from '../../log-compactor';
-import { AcpRun } from './acp-run';
+import { AcpRun } from './acp-agent';
 import { barrier, type EngineHost, messages, setupEngineHost } from '../../testing/engine-host.testing';
 
 vi.mock('node:child_process', async (original) =>

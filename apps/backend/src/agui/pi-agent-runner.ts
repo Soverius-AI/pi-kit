@@ -20,15 +20,18 @@ import {
 } from '@pi-kit/protocol';
 import {
   closeRun,
+  createMapContext,
   isAborted,
   isInterrupt,
   isTerminal,
   buildSessionTree,
+  mapEvent,
   mapUiEvent,
   messagesSnapshot,
   replayEvent,
   type PiUiEvent,
   sessionToMessages,
+  subagentRunIdOf,
 } from '@pi-kit/pi-adapter';
 import { defer, Observable, of, ReplaySubject, Subject, type Subscription, switchMap } from 'rxjs';
 import { randomUUID } from 'node:crypto';
@@ -44,6 +47,7 @@ import { composerChanges, foldComposer } from './composer-log';
 import { InterruptCloser } from './interrupt-closer';
 import { COMPACTION, LogCompactor } from './log-compactor';
 import { runWithMiddleware } from './run-with-middleware';
+import { subagentEnvelope } from './pi-agent';
 import { hydrateThread } from './thread-hydration';
 
 const logger = new Logger('PiAgentRunner');
@@ -130,7 +134,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     service?.useEngineGate((id, work) =>
       this.withThreadGate(id, async () => {
         if (this.hasLivePrompt(id))
-          throw new ConflictException('Finish the current run or approval before changing engines.');
+          throw new ConflictException('Finish the current run or approval before changing the engine or folder.');
         await this.reconcileCurrent(id);
         await work();
         this.engines.release(id);
@@ -150,19 +154,51 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       this.sessions.onUnattachedUiEvent((threadId, event) => this.publishUiEvent(threadId, event)),
       this.sessions.onTurnStarted((threadId) => this.followTurn(threadId)),
     );
-    for (const run of await this.log.staleRuns()) {
-      const events = (await this.log.read(run.threadId))
-        .filter((stored) => stored.runId === run.runId)
-        .map((stored) => stored.event);
-      for (const event of closeRun(events, { message: RESTART_MESSAGE, code: 'aborted' })) {
-        await this.log.append(run.threadId, run.runId, event);
+    for (const { threadId, runId } of await this.log.staleRuns()) {
+      const history = await this.log.read(threadId);
+      const events = history.filter((stored) => stored.runId === runId).map((stored) => stored.event);
+      const closing = closeRun(events, { message: RESTART_MESSAGE, code: 'aborted' });
+      const row = await this.threads.get(threadId);
+      const mtime = sessionMtime(row?.sessionPath ?? null);
+      if (row?.sessionPath && mtime !== null && !events.some(isTerminal)) {
+        try {
+          const notes = await this.missingAgentNotes(
+            threadId,
+            runId,
+            row.sessionPath,
+            history.map(({ event }) => event),
+          );
+          // Close incomplete blocks before the notes, keeping the aborted run's terminal last.
+          closing.splice(-1, 0, ...notes);
+        } catch (error) {
+          logger.warn(`Could not recover agent messages for ${threadId}: ${String(error)}`);
+        }
       }
-      await this.log.endRun(run.runId, 'aborted');
-      // The log now accounts for everything in the file, so it is not stale.
-      const row = await this.threads.get(run.threadId);
-      if (row?.sessionPath) await this.threads.setLogMtime(run.threadId, sessionMtime(row.sessionPath));
-      logger.warn(`Marked run ${run.runId} of thread ${run.threadId} as aborted (the backend restarted mid-run).`);
+      if (closing.length) await this.log.appendMany(threadId, runId, closing);
+      await this.log.endRun(runId, 'aborted');
+      if (row?.sessionPath) await this.threads.setLogMtime(threadId, mtime);
+      logger.warn(`Marked run ${runId} of thread ${threadId} as aborted (the backend restarted mid-run).`);
     }
+  }
+
+  /** Pi can persist a report before the runner subscribes to the turn it started. A crash skips
+   * the final snapshot that normally fills this gap. Restore only missing delivery references,
+   * preserving streamed events and the run's abort marker without prompting the parent again. */
+  private async missingAgentNotes(threadId: string, runId: string, path: string, history: BaseEvent[]) {
+    const session = await this.sessions.readSession(path);
+    if (session.id !== threadId) return [];
+    const seen = new Set(hydrateThread(history).messages.map((message) => message.subagentRunId));
+    const notes: BaseEvent[] = [];
+    for (const entry of session.entries) {
+      if (entry.type !== 'custom_message' || entry['display'] !== true) continue;
+      const ref = subagentRunIdOf(entry['customType'] as string | undefined, entry['details']);
+      if (!ref || seen.has(ref)) continue;
+      const event = { type: 'message_end', message: { ...entry, role: 'custom' } };
+      const ctx = createMapContext({ threadId, runId, newId: () => entry.id });
+      notes.push(...subagentEnvelope(event, mapEvent(event, ctx)));
+      seen.add(ref);
+    }
+    return notes;
   }
 
   /** Stop event producers and delayed toolbar writes before the database's application shutdown hook closes it. */
@@ -214,8 +250,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
    * pi started a turn nobody prompted (an extension's `pi.sendMessage(…, { triggerTurn: true })` or `pi.sendUserMessage()` in an idle thread):
    * it gets a run of its own, with the lock and the log of any other, so an open transcript follows it (the status channel
    * says the thread runs, and the renderer connects again) and a later `connect()` replays it. While a run of the thread is going the turn
-   * waits: that run may carry it (a steer or a follow-up), but a run that is already ending does not, so once it is over a turn pi is still
-   * in gets a run of its own (`followPending`).
+   * waits: the current run may already include it in its final snapshot. Otherwise it gets a run of its own (`followPending`).
    */
   private followTurn(threadId: string): void {
     if (this.destroyed || !this.followAgent) return;
@@ -248,13 +283,13 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   }
 
   /**
-   * A turn pi started while the thread's last run was going, now that the run is over: followed when pi is still in it (and not waiting
-   * on a dialog of its own prompt). A turn the run carried has settled by now, so nothing is followed twice.
+   * A fast turn can start and settle while the previous snapshot is being committed. Follow it even if pi is now idle
+   * so the next snapshot reaches both live clients and replay. Following never sends another prompt.
    */
   private followPending(threadId: string): void {
     if (!this.pendingTurns.delete(threadId)) return;
     queueMicrotask(() => {
-      if (this.active.has(threadId) || !this.sessions.has(threadId) || !this.sessions.isStreaming(threadId)) return;
+      if (this.active.has(threadId) || !this.sessions.has(threadId)) return;
       if (this.sessions.pendingDialogs(threadId).length > 0) return;
       this.followTurn(threadId);
     });
@@ -977,6 +1012,9 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
 
   private async snapshotFromSession(threadId: string): Promise<BaseEvent | undefined> {
     const entries = this.sessionEntries(threadId);
+    // Only turns already settled at this synchronous branch read are covered by this snapshot.
+    if (entries && this.pendingTurns.has(threadId) && !this.sessions.isStreaming(threadId))
+      this.pendingTurns.delete(threadId);
     return entries && messagesSnapshot(await this.sessionMessages(threadId, entries));
   }
 

@@ -65,9 +65,14 @@ import { normalizePrefix } from '../worktree/worktree-paths';
 import { currentBranch } from './branch';
 import { OutcomesService } from './outcomes.service';
 import { workFolderOf } from './work-folder';
-import { sessionMtime } from './session-files';
 import { copiedDisplay, type CopySource } from './display-copy';
-import { hasPersistedSession, sessionFileGone, sessionFilePresent, unavailableSession } from './session-presence';
+import {
+  hasPersistedSession,
+  sessionFileGone,
+  sessionFilePresent,
+  sessionMtime,
+  unavailableSession,
+} from './session-files';
 import { contextPercent, lastAssistantLine, lastContext } from './thread-context';
 import { type StateLookups, ThreadStatusService } from './thread-status.service';
 
@@ -311,6 +316,10 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
    * a session under its folder), and the row moves there. A thread that has begun cannot move this way: that is a hand off.
    */
   async place(id: string, placement: ThreadPlacement): Promise<ThreadDetail> {
+    return this.changeSession(id, 'folder', () => this.placeDraft(id, placement));
+  }
+
+  private async placeDraft(id: string, placement: ThreadPlacement): Promise<void> {
     const row = await this.require(id);
     if (
       row.messageCount > 0 ||
@@ -353,9 +362,34 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       // The checkout moved: the base the outcome is measured from is the branch's tip now.
       await this.threads.setBase(id, await this.outcomes.headOf(cwd), 'start');
     }
-    this.status.listChanged();
-    await this.status.touch(id);
-    return await this.detail((await this.threads.get(id)) as ThreadRow);
+  }
+
+  // The model picker may still be opening the old session when the user changes a draft's
+  // folder or engine. Drain that open before taking the run gate. Block new opens and prompts
+  // until the replacement is published, even if preparing the old session failed.
+  private async changeSession(
+    id: string,
+    change: 'folder' | 'engine',
+    work: (opened: PiThreadInfo | undefined) => Promise<void>,
+  ): Promise<ThreadDetail> {
+    if (
+      !this.engineGate ||
+      this.copying.has(id) ||
+      this.checkingRemoval.has(id) ||
+      this.deleting.has(id) ||
+      this.switching.has(id)
+    )
+      throw new ConflictException(`This thread cannot change its ${change}.`);
+    this.switching.add(id);
+    try {
+      const opened = await this.openingSessions.get(id)?.catch(() => undefined);
+      await this.engineGate(id, () => work(opened));
+      this.status.listChanged();
+      if (change === 'folder') await this.status.touch(id);
+      return this.detail(await this.require(id));
+    } finally {
+      this.switching.delete(id);
+    }
   }
 
   private requireLocalEngine(harness: ThreadHarness): void {
@@ -415,63 +449,51 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     // Don't lock out a report from an already running child, even briefly.
     if ((await this.threads.hasActiveAgents(id)) || this.agentAdmissions.has(id))
       throw new ConflictException('Finish or stop background agents before changing engines.');
-    if (this.copying.has(id) || this.checkingRemoval.has(id) || this.deleting.has(id) || this.switching.has(id))
-      throw new ConflictException('This thread cannot change engines.');
-    this.switching.add(id);
-    try {
-      // The composer opens Pi for the model picker on an empty draft. Let that read finish
-      // before taking the run gate. New opens and prompts are blocked by the switching flag.
-      // On the first open Pi can assign the draft a different file in sessionOpened().
-      const opened = await this.openingSessions.get(id)?.catch(() => undefined);
-      await this.engineGate(id, async () => {
-        const current = await this.require(id);
-        if (
-          current.engineRevision !== row.engineRevision ||
-          current.sessionCwd !== row.sessionCwd ||
-          (current.sessionPath !== row.sessionPath && current.sessionPath !== opened?.sessionFile)
-        )
+    return this.changeSession(id, 'engine', async (opened) => {
+      // On first open Pi can assign the draft a different file in sessionOpened().
+      const current = await this.require(id);
+      if (
+        current.engineRevision !== row.engineRevision ||
+        current.sessionCwd !== row.sessionCwd ||
+        (current.sessionPath !== row.sessionPath && current.sessionPath !== opened?.sessionFile)
+      )
+        throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
+      row = current;
+      if (this.sessions.isBusy(id) || (await this.status.stateOf(row)).activity !== 'idle')
+        throw new ConflictException('Finish the current run or approval before changing engines.');
+      if (await this.meta.isVerificationThread(id)) throw new ConflictException('A verification run requires Pi.');
+      if (harness.kind !== 'pi') await this.protection.assertHostCapability(id, 'Local agents');
+      this.requireDirectory(row.worktreePath ?? row.cwd);
+      if (row.sessionPath && hasPersistedSession(row)) {
+        if (!(await sessionFilePresent(row.sessionPath))) throw unavailableSession();
+        assertSessionIdentity(row.sessionPath, id);
+      }
+      const history = await this.engineTurns(id);
+      const piCount = row.sessionPath ? history.length : (row.piHistoryCount ?? 0);
+      let path: string | null = null;
+      let staged: Awaited<ReturnType<typeof stageEngineHistory>> | undefined;
+      if (harness.kind === 'pi') {
+        const pending = await this.threads.pendingImport(id);
+        let parked = pending ? undefined : row.parkedSessionPath;
+        if (parked && !(hasPersistedSession(row) ? await sessionFilePresent(parked) : existsSync(parked)))
+          parked = undefined;
+        if (parked) assertSessionIdentity(parked, id);
+        path = pending?.path ?? parked ?? (await this.sessions.createSession(row.sessionCwd, id)).path;
+        const added = history.slice(parked ? piCount : 0);
+        if (!parked && !pending && added.length) path = importPath(path, id);
+        if (added.length) staged = await stageEngineHistory(row, path, added, parked ? undefined : { pending });
+        else if (pending) throw new ConflictException('The pending Pi import has no matching history.');
+      }
+      try {
+        if (staged?.pending && !(await this.threads.rememberImport(id, staged.pending)))
+          throw new ConflictException('The thread changed before the Pi import could start.');
+        if (!(await this.threads.changeEngine(row, harness, path, piCount, staged)))
           throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
-        row = current;
-        if (this.sessions.isBusy(id) || (await this.status.stateOf(row)).activity !== 'idle')
-          throw new ConflictException('Finish the current run or approval before changing engines.');
-        if (await this.meta.isVerificationThread(id)) throw new ConflictException('A verification run requires Pi.');
-        if (harness.kind !== 'pi') await this.protection.assertHostCapability(id, 'Local agents');
-        this.requireDirectory(row.worktreePath ?? row.cwd);
-        if (row.sessionPath && hasPersistedSession(row)) {
-          if (!(await sessionFilePresent(row.sessionPath))) throw unavailableSession();
-          assertSessionIdentity(row.sessionPath, id);
-        }
-        const history = await this.engineTurns(id);
-        const piCount = row.sessionPath ? history.length : (row.piHistoryCount ?? 0);
-        let path: string | null = null;
-        let staged: Awaited<ReturnType<typeof stageEngineHistory>> | undefined;
-        if (harness.kind === 'pi') {
-          const pending = await this.threads.pendingImport(id);
-          let parked = pending ? undefined : row.parkedSessionPath;
-          if (parked && !(hasPersistedSession(row) ? await sessionFilePresent(parked) : existsSync(parked)))
-            parked = undefined;
-          if (parked) assertSessionIdentity(parked, id);
-          path = pending?.path ?? parked ?? (await this.sessions.createSession(row.sessionCwd, id)).path;
-          const added = history.slice(parked ? piCount : 0);
-          if (!parked && !pending && added.length) path = importPath(path, id);
-          if (added.length) staged = await stageEngineHistory(row, path, added, parked ? undefined : { pending });
-          else if (pending) throw new ConflictException('The pending Pi import has no matching history.');
-        }
-        try {
-          if (staged?.pending && !(await this.threads.rememberImport(id, staged.pending)))
-            throw new ConflictException('The thread changed before the Pi import could start.');
-          if (!(await this.threads.changeEngine(row, harness, path, piCount, staged)))
-            throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
-        } finally {
-          staged?.cleanup();
-        }
-        this.sessions.dispose(id);
-      });
-      this.status.listChanged();
-      return this.detail(await this.require(id));
-    } finally {
-      this.switching.delete(id);
-    }
+      } finally {
+        staged?.cleanup();
+      }
+      this.sessions.dispose(id);
+    });
   }
 
   async patch(id: string, patch: PatchThread): Promise<ThreadDetail> {
@@ -518,7 +540,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
    * then checks the binding and foreground run again against concurrent admissions. */
   private async deleteThread(id: string, worktree: WorktreeKeep | 'force', missing: boolean): Promise<boolean> {
     if (this.copying.has(id)) throw new ConflictException('This thread is being copied. Retry deletion shortly.');
-    if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
+    if (this.switching.has(id)) throw new ConflictException('The thread is changing its engine or folder.');
     if (this.agentAdmissions.has(id))
       throw new ConflictException('A background agent is starting. Retry deletion shortly.');
     if (this.checkingRemoval.has(id) || this.deleting.has(id))
@@ -724,7 +746,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (id) {
       if (this.checkingRemoval.has(id) || this.deleting.has(id))
         throw new ConflictException('This thread is being deleted.');
-      if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
+      if (this.switching.has(id)) throw new ConflictException('The thread is changing its engine or folder.');
       this.holdCopy(id);
     }
     try {
@@ -919,7 +941,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     // Every caller is admitted, including callers joining an open and reads of an already-open session.
     await this.protection.assertAdmitted(id);
     const { generation } = await this.protection.binding(id);
-    if (this.switching.has(id)) throw new ConflictException('The thread is changing engines.');
+    if (this.switching.has(id)) throw new ConflictException('The thread is changing its engine or folder.');
     let pending = this.openingSessions.get(id);
     if (!pending) {
       pending = (async () => {
@@ -1031,7 +1053,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
    * `curl`) becomes a thread in `cwdHint`, with that id as its pi session id.
    */
   async prepareRun(threadId: string, cwdHint: string, options: { open?: boolean } = {}): Promise<RunTarget> {
-    if (this.switching.has(threadId)) throw new ConflictException('The thread is changing engines.');
+    if (this.switching.has(threadId)) throw new ConflictException('The thread is changing its engine or folder.');
     if (this.deleting.has(threadId)) throw new ConflictException('This thread is being deleted.');
     let row = await this.threads.get(threadId);
     if (row?.publishingCopy) throw new ConflictException('This copy is still being published.');
@@ -1094,8 +1116,13 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       info.sessionFile &&
       info.sessionFile !== row.sessionPath
     ) {
-      if (hasPersistedSession(row) || !(await this.threads.bindDraft(threadId, row.sessionPath, info.sessionFile)))
-        throw new ConflictException('The Pi session file changed. Reopen the thread.');
+      if (hasPersistedSession(row)) throw new ConflictException('The Pi session file changed. Reopen the thread.');
+      // The first prompt and the picker can share one Pi open and both try to record its file.
+      if (!(await this.threads.bindDraft(threadId, row.sessionPath, info.sessionFile))) {
+        const current = await this.require(threadId);
+        if (current.sessionPath !== info.sessionFile || current.engineRevision !== row.engineRevision)
+          throw new ConflictException('The Pi session file changed. Reopen the thread.');
+      }
     }
   }
 

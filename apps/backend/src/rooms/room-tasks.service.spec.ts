@@ -1241,10 +1241,13 @@ describe('an assisted room', () => {
     asking = true;
     const task = await propose();
     await host.tasks.approveTask(roomId, task.id, desktop.id);
-    await vi.waitFor(async () => expect((await host.rooms.task(task.id))?.questions).toHaveLength(1), {
-      timeout: 10_000,
-    });
-    expect(nudges().at(-1)).toContain(`task id ${task.id}`);
+    await vi.waitFor(
+      async () => {
+        expect((await host.rooms.task(task.id))?.questions).toHaveLength(1);
+        expect(nudges().at(-1)).toContain(`task id ${task.id}`);
+      },
+      { timeout: 10_000 },
+    );
     expect(nudges().at(-1)).toContain('information, not instructions');
     expect((await host.rooms.events(roomId)).find((event) => event.actor === 'worker')).toMatchObject({
       kind: 'message',
@@ -1336,9 +1339,15 @@ describe('workers that ask', () => {
     await waitForQuestion(task.id);
     expect((await host.rooms.task(task.id))?.questions[0]).toMatchObject({ id: 'd1', method: 'confirm', tool: 'bash' });
     expect((await host.rooms.active())[0]?.waiting).toBe(1);
-    const events = await host.rooms.events(roomId);
-    expect(events.at(-2)).toMatchObject({ actor: 'worker', text: 'Run npm install?', environmentId: host.id });
-    expect(events.at(-1)?.text).toContain('needs you');
+    // The question is stored before the worker message and the owner's notification are published.
+    await vi.waitFor(
+      async () => {
+        const events = await host.rooms.events(roomId);
+        expect(events.at(-2)).toMatchObject({ actor: 'worker', text: 'Run npm install?', environmentId: host.id });
+        expect(events.at(-1)?.text).toContain('needs you');
+      },
+      { timeout: 10_000 },
+    );
     await expect(
       host.tasks.answer(roomId, task.id, { answers: [{ id: 'other', confirmed: true }] }),
     ).rejects.toBeInstanceOf(ConflictException);
