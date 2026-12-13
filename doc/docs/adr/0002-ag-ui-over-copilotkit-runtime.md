@@ -36,11 +36,41 @@ and register an `AbstractAgent` subclass in its `agents` map; the frontend then 
 - The frontend uses `provideCopilotKit({ runtimeUrl })` and `injectAgentStore` only; no
   `HttpAgent` in the browser.
 
-### Local ACP threads
+### Thread engines
 
-The public foreground route stays `pi`. The runner reads the thread binding on the host for
-runs, replay and stop, including headless runs. `AcpAgent` shares the middleware, run lock,
-workspace snapshot and event log. The background route `pi-bg` still serves pi background agents.
+The public foreground route stays `pi`. The runner reads the saved thread binding for
+runs, replay and stop, including headless runs. The background route `pi-bg` still serves
+pi background agents. Two registries keep the foreground route independent of the list
+of installed tools.
+
+- `EngineRegistry` in `apps/backend/src/agui/engine-registry.ts` resolves a thread kind to
+  one host-scoped `EngineProvider`. The Nest factory in `agui.module.ts` registers
+  `PiKitEngine`, `FreehandSessions` (both modes) and `AcpSessions` (all local ACP agents).
+  The provider binds each run to an agent, a history source and a stop handler. The runner
+  owns middleware, snapshots, the thread lock, event logging and replay. Status, suspended
+  approvals, engine changes and shutdown use the same provider instances.
+- `AcpProviderRegistry` in `libs/shared/protocol/src/acp-providers/` holds the built-in
+  executable definitions. The host checks installation and launches the approved command.
+  The renderer reads the same definitions for names, logos and setup instructions.
+  Requests carry a provider ID. Only trusted application code defines launch commands.
+
+`threadEnginePresets` in `libs/shared/protocol/src/threads.ts` supplies stable keys for
+the thread picker and saved default. A missing preference or unavailable adapter falls
+back to pi-kit for a new thread. The host checks that every advertised kind has an
+implementation at startup. An existing thread keeps its binding even if an adapter is hidden.
+
+To add a standard ACP agent, define an `AcpProviderDefinition` in its own file beside
+`mistral-vibe.ts` and add it to the list in `acp-providers/index.ts`. Use a permanent ID,
+a bare executable name, fixed arguments, an absolute-path override variable, a bundled
+icon and setup steps. Cover the definition and detection in tests. No runner or picker
+branch is needed.
+
+For a new runtime with different execution semantics, implement `EngineProvider` and
+register it in the module factory. Add the kind to `ThreadHarnessSchema`, storage and
+the preset catalog. Define its host policy, history handoff and menu presentation.
+Test startup, cancellation, approval ownership, replay and switching in both directions.
+
+### Local ACP threads
 
 On the desktop, **Settings → Providers → Local ACP agents** checks for known executables
 without launching them. Each switch controls visibility in **New thread** on this host.
@@ -52,6 +82,14 @@ Install the adapter and configure its account on the host.
 | [Antigravity](https://antigravity.google/docs/cli/acp/) | `agy acp` | `PI_KIT_AGY_PATH` |
 | [Codex](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | `PI_KIT_CODEX_ACP_PATH` |
 | [Claude Code](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | `PI_KIT_CLAUDE_AGENT_ACP_PATH` |
+| [Mistral Vibe](https://github.com/mistralai/mistral-vibe/blob/main/docs/acp-setup.md) | `vibe-acp` | `PI_KIT_VIBE_ACP_PATH` |
+
+[Install Mistral Vibe](https://github.com/mistralai/mistral-vibe#get-started) with
+`uv tool install --python 3.14 mistral-vibe` on macOS, Linux or Windows. Run `vibe`
+in the project folder to sign in or configure your model. In **Local ACP agents**, click
+**Check again**. If discovery fails, point `PI_KIT_VIBE_ACP_PATH` at `vibe-acp`
+(`vibe-acp.exe` on Windows) and restart pi-kit. Vibe uses its own configuration and
+credentials, separate from the Mistral model provider in pi-kit.
 
 The backend resolves a preset from known host installation directories or its path override.
 The executable must be outside the workspace. The backend supplies fixed arguments and a

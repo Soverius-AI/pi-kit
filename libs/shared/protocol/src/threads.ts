@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { acpProviderRegistry, type AcpProviderDefinition } from './acp-providers';
 import { ThreadDraftBadgeSchema } from './learn';
 import { ThreadOutcomeBadgeSchema } from './outcome';
 import { AgentQuestionDialogSchema, BgAgentSchema } from './bg-agents';
@@ -101,19 +102,9 @@ export const ThreadsEventSchema = z
 export type ThreadsEvent = z.infer<typeof ThreadsEventSchema>;
 
 // A thread selects a preset by id. Commands and arguments never come from request data.
-export const ACP_PROVIDERS = [
-  { id: 'antigravity', name: 'Antigravity', executable: 'agy', args: ['acp'], pathVariable: 'PI_KIT_AGY_PATH' },
-  { id: 'codex', name: 'Codex', executable: 'codex-acp', args: [], pathVariable: 'PI_KIT_CODEX_ACP_PATH' },
-  {
-    id: 'claude-code',
-    name: 'Claude Code',
-    executable: 'claude-agent-acp',
-    args: [],
-    pathVariable: 'PI_KIT_CLAUDE_AGENT_ACP_PATH',
-  },
-] as const;
-export type AcpProvider = (typeof ACP_PROVIDERS)[number];
-export const acpProvider = (id: string): AcpProvider | undefined => ACP_PROVIDERS.find((item) => item.id === id);
+export const ACP_PROVIDERS = acpProviderRegistry.list();
+export type AcpProvider = AcpProviderDefinition;
+export const acpProvider = (id: string): AcpProvider | undefined => acpProviderRegistry.get(id);
 export const AcpProviderStatusSchema = z
   .object({ id: z.string(), installed: z.boolean() })
   .meta({ id: 'AcpProviderStatus' });
@@ -127,14 +118,38 @@ export const ThreadHarnessSchema = z
   ])
   .meta({ id: 'ThreadHarness' });
 export type ThreadHarness = z.infer<typeof ThreadHarnessSchema>;
-export const harnessName = (harness?: ThreadHarness): string =>
-  harness?.kind === 'acp'
-    ? (acpProvider(harness.agentId)?.name ?? harness.agentId)
-    : harness?.kind === 'freehand'
-      ? harness.extended
-        ? 'Freehand Extended'
-        : 'Freehand'
-      : 'pi-kit';
+/** Stable keys shared by saved preferences and engine-switch comparisons. */
+export function harnessKey(harness: ThreadHarness = { kind: 'pi' }): string {
+  switch (harness.kind) {
+    case 'pi':
+      return 'pi';
+    case 'freehand':
+      return harness.extended ? 'freehand-extended' : 'freehand';
+    case 'acp':
+      return 'acp:' + harness.agentId;
+  }
+}
+
+function preset(harness: ThreadHarness, name: string) {
+  return Object.freeze({ key: harnessKey(harness), name, harness: Object.freeze(harness) });
+}
+
+export const defaultThreadEngine = preset({ kind: 'pi' }, 'pi-kit');
+/** Host availability and menu visibility are evaluated separately from this ordered catalog. */
+export const threadEnginePresets = Object.freeze([
+  defaultThreadEngine,
+  preset({ kind: 'freehand' }, 'Freehand'),
+  preset({ kind: 'freehand', extended: true }, 'Freehand Extended'),
+  ...acpProviderRegistry.list().map(({ id, name }) => preset({ kind: 'acp', agentId: id }, name)),
+]);
+
+export function harnessName(harness?: ThreadHarness): string {
+  const key = harnessKey(harness);
+  return (
+    threadEnginePresets.find((engine) => engine.key === key)?.name ??
+    (harness?.kind === 'acp' ? harness.agentId : defaultThreadEngine.name)
+  );
+}
 
 /** Only choices actually advertised by the running agent. Values are opaque ACP ids. */
 export const HarnessOptionSchema = z

@@ -134,6 +134,7 @@ export class AcpSession {
   private sessionId?: string;
   private events?: AcpEvents;
   private turn?: Promise<void>;
+  private suspended?: string;
   private run?: { id: string; send: (event: BaseEvent) => void };
   private readonly buffered: BaseEvent[] = [];
   private readonly pending: Permission[] = [];
@@ -163,6 +164,14 @@ export class AcpSession {
       this.child.kill();
       disconnected();
     });
+  }
+
+  get busy(): boolean {
+    return !!this.turn && !this.pending.length;
+  }
+
+  get suspendedRunId(): string | undefined {
+    return this.suspended;
   }
 
   get dialogs(): PendingDialog[] {
@@ -280,6 +289,7 @@ export class AcpSession {
   private interrupt(): void {
     if (!this.run) return;
     this.events?.closeText();
+    this.suspended = this.run.id;
     this.run.send(interruptFinished(this.threadId, this.run.id, this.dialogs));
     this.run = undefined;
   }
@@ -302,6 +312,7 @@ export class AcpSession {
   }
 
   resume(input: RunAgentInput, send: (event: BaseEvent) => void): void {
+    this.suspended = undefined;
     this.run = { id: input.runId, send };
     for (const event of this.buffered.splice(0)) send(event);
     const validated = this.permissionsFor(input);
@@ -363,6 +374,7 @@ export class AcpSession {
   }
 
   private cancelPermissions(): void {
+    this.suspended = undefined;
     for (const { resolve } of this.pending.splice(0)) resolve(cancelled);
   }
 

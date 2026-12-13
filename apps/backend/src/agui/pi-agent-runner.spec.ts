@@ -21,6 +21,9 @@ import { sessionMtime } from '../threads/session-files';
 import { composerChanges } from './composer-log';
 import { PiAgent } from './pi-agent';
 import { PiAgentRunner } from './pi-agent-runner';
+import { EngineRegistry, PiKitEngine } from './engine-registry';
+
+const piEngines = (sessions: unknown) => new EngineRegistry([new PiKitEngine(sessions as PiSessionService)]);
 
 const entries: PiSessionEntry[] = [
   { type: 'message', id: 'u1', parentId: null, message: { role: 'user', content: 'one' } },
@@ -105,7 +108,7 @@ describe('PiAgentRunner.publishBranch (a leaf change outside a run)', async () =
   const sessionFile = join(dir, 'session.jsonl');
   writeFileSync(sessionFile, '{}\n');
   await threads.insertDraft({ id: 't1', sessionPath: sessionFile, cwd: dir });
-  const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService);
+  const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService, piEngines(sessions));
   await runner.onModuleInit();
 
   afterEach(async () => undefined);
@@ -154,7 +157,7 @@ describe('PiAgentRunner.publishUiEvent (toolbar registrations outside a run)', a
   const sessionFile = join(dir, 'session.jsonl');
   writeFileSync(sessionFile, '{}\n');
   await threads.insertDraft({ id: 't1', sessionPath: sessionFile, cwd: dir });
-  const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService);
+  const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService, piEngines(sessions));
   await runner.onModuleInit();
 
   const hello: ComposerRegistration = { op: 'action', id: 'hello', label: 'Say hello', text: '/hello ' };
@@ -250,7 +253,7 @@ describe('PiAgentRunner.followTurn (a turn pi started by itself)', async () => {
     writeFileSync(sessionFile, '{}\n');
     await threads.insertDraft({ id: 't1', sessionPath: sessionFile, cwd: dir });
     const sessions = new TurnSessions();
-    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService);
+    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService, piEngines(sessions));
     await runner.onModuleInit();
     const agent = new PiAgent(sessions as unknown as PiSessionService, {
       defaultCwd: dir,
@@ -410,11 +413,13 @@ describe('PiAgentRunner.followTurn (a turn pi started by itself)', async () => {
             subscriber.next({ type: EventType.RUN_STARTED, threadId: 't1', runId: 'r1' } as BaseEvent);
           }),
       };
-      runner.run({
-        threadId: 't1',
-        agent: agent as never,
-        input: { threadId: 't1', runId: 'r1', messages: [], tools: [], state: {}, context: [] },
-      } as never);
+      runner
+        .run({
+          threadId: 't1',
+          agent: agent as never,
+          input: { threadId: 't1', runId: 'r1', messages: [], tools: [], state: {}, context: [] },
+        } as never)
+        .subscribe();
       sessions.startTurn();
       await vi.waitFor(async () => expect(await log.lastRun('t1')).toMatchObject({ runId: 'r1' }));
       await flush();
@@ -433,7 +438,7 @@ describe('PiAgentRunner event order with asynchronous middleware', async () => {
     const threads = new ThreadsRepository(database);
     const sessions = new FakeSessions();
     await threads.insertDraft({ id: 't1', sessionPath: join(dir, 'missing.jsonl'), cwd: dir });
-    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService);
+    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService, piEngines(sessions));
     await runner.onModuleInit();
     try {
       const agent = {
@@ -478,14 +483,9 @@ describe('PiAgentRunner: the snapshot before a prompt', async () => {
     await threads.insertDraft({ id: 't1', sessionPath: join(dir, 'missing.jsonl'), cwd: dir });
     let taken!: () => void;
     const snapshot = new Promise<void>((resolve) => (taken = resolve));
-    const runner = new PiAgentRunner(
-      log,
-      threads,
-      sessions as unknown as PiSessionService,
-      {
-        whenStarted: () => snapshot,
-      } as never,
-    );
+    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService, piEngines(sessions), {
+      whenStarted: () => snapshot,
+    } as never);
     const input = (runId: string, forwardedProps: Record<string, unknown> = {}) =>
       ({ threadId: 't1', runId, messages: [], tools: [], state: {}, context: [], forwardedProps }) as never;
     /** Behaves as PiAgent does: the run starts, and pi gets the prompt once `beforePrompt` allows it. */
@@ -677,7 +677,7 @@ describe('PiAgentRunner replay compaction', async () => {
     writeFileSync(sessionFile, '{}\n');
     await threads.insertDraft({ id: 't1', sessionPath: sessionFile, cwd: dir });
     const sessions = new FakeSessions();
-    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService);
+    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService, piEngines(sessions));
     const input = { threadId: 't1', runId: 'r1', messages: [], tools: [], state: {}, context: [] };
     const events = [
       { type: EventType.RUN_STARTED, threadId: 't1', runId: 'r1' },
@@ -1144,7 +1144,7 @@ describe('PiAgentRunner with a resume pi cannot take', async () => {
     writeFileSync(sessionFile, '{}\n');
     await threads.insertDraft({ id: 't1', sessionPath: sessionFile, cwd: dir });
     const sessions = new DialogSessions();
-    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService);
+    const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService, piEngines(sessions));
     const carry = new Map([['t1', createMapContext({ threadId: 't1', runId: 'r1' })]]);
     const agent = new PiAgent(sessions as unknown as PiSessionService, {
       defaultCwd: dir,
@@ -1186,10 +1186,22 @@ describe('PiAgentRunner with a resume pi cannot take', async () => {
       await database.onApplicationShutdown();
       rmSync(dir, { recursive: true, force: true });
     };
-    return { log, sessions, dialogs, answer, resume, hydrate, close };
+    return { log, sessions, dialogs, answer, resume, hydrate, close, runner };
   }
   const snapshots = async (log: EventLogRepository) =>
     (await log.read('t1')).filter((row) => row.event.type === EventType.MESSAGES_SNAPSHOT);
+
+  it('ignores a delayed stop for a different Pi approval', async () => {
+    const { runner, sessions, close } = await setup();
+    try {
+      expect(await runner.stop({ threadId: 't1', runId: 'older' } as never)).toBe(false);
+      expect(sessions.abort).not.toHaveBeenCalled();
+      expect(await runner.stop({ threadId: 't1', runId: 'r1' } as never)).toBe(true);
+      expect(sessions.abort).toHaveBeenCalledOnce();
+    } finally {
+      await close();
+    }
+  });
 
   it('keeps the thread suspended at the interrupt when the answer is not an option, and says why', async () => {
     const { log, sessions, dialogs, resume, hydrate, close } = await setup();

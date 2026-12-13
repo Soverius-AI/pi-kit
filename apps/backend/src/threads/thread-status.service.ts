@@ -1,8 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type {
   AgentQuestionDialog,
-  HarnessOption,
-  PiDialogRequest,
   BgAgent,
   SkillDraft,
   ThreadScoreBadge,
@@ -10,6 +8,7 @@ import type {
   ThreadSuggestion,
   ThreadsEvent,
 } from '@pi-kit/protocol';
+import type { EngineRegistry } from '../agui/engine-registry';
 import { AttendantRepository } from '../db/attendant.repository';
 import { EventLogRepository, type RunRow } from '../db/event-log.repository';
 import { type OutcomeRow, OutcomesRepository } from '../db/outcomes.repository';
@@ -101,41 +100,26 @@ export class ThreadStatusService implements OnModuleInit {
     this.agentQuestions = source;
   }
 
-  // An empty list means the prompt is still executing or draining. Undefined means idle.
-  private freehand?: (id: string) => { id: string; request: PiDialogRequest }[] | undefined;
+  private engines!: EngineRegistry;
 
-  useFreehand(source: NonNullable<ThreadStatusService['freehand']>) {
-    this.freehand = source;
+  /** Bound at host composition, after providers that publish status have been constructed. */
+  useEngines(engines: EngineRegistry): void {
+    this.engines = engines;
   }
 
-  private acp?: (id: string) => {
-    dialogs: { id: string; request: PiDialogRequest }[];
-    harnessOptions?: HarnessOption[];
-    historyOnly: boolean;
-  };
-
-  useAcp(source: NonNullable<ThreadStatusService['acp']>): void {
-    this.acp = source;
-  }
-
-  harnessState(id: string) {
-    const info = this.acp?.(id);
-    return { harnessOptions: info?.harnessOptions, historyOnly: info?.historyOnly };
+  harnessState(row: ThreadRow) {
+    const info = this.engines.resolve(row.harness).state(row.id);
+    return { harnessOptions: info.harnessOptions, historyOnly: info.historyOnly };
   }
 
   /** The state of a thread. Pass `lookups` when computing many. */
   async stateOf(row: ThreadRow, lookups?: StateLookups): Promise<ThreadState> {
     const lastRun = lookups ? lookups.lastRuns.get(row.id) : await this.events.lastRun(row.id);
     const outcomeRow = lookups ? lookups.outcomes.get(row.id) : await this.outcomes.get(row.id);
-    const freehand = row.harness?.kind === 'freehand' ? this.freehand?.(row.id) : undefined;
+    const state = this.engines.resolve(row.harness).state(row.id);
     return computeThreadState({
-      running: lastRun?.status === 'running' || freehand?.length === 0,
-      dialogs:
-        row.harness?.kind === 'acp'
-          ? (this.acp?.(row.id)?.dialogs ?? [])
-          : row.harness?.kind === 'freehand'
-            ? (freehand ?? [])
-            : this.sessions.pendingDialogs(row.id),
+      running: lastRun?.status === 'running' || !!state.running,
+      dialogs: state.dialogs,
       prose: this.sessions.proseQuestion(row.id) ?? null,
       lastRun,
       contextPct: row.contextPct,

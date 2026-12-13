@@ -11,6 +11,9 @@ import { EventLogRepository } from '../db/event-log.repository';
 import { ThreadsRepository } from '../db/threads.repository';
 import type { PiSessionService } from '../pi/pi-session.service';
 import { PiAgentRunner } from './pi-agent-runner';
+import { EngineRegistry, PiKitEngine } from './engine-registry';
+
+const piEngines = (sessions: unknown) => new EngineRegistry([new PiKitEngine(sessions as PiSessionService)]);
 
 const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -45,7 +48,7 @@ async function world() {
     },
     onTurnStarted: () => leave,
   };
-  const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService);
+  const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService, piEngines(sessions));
   await runner.onModuleInit();
   cleanup.push(() => runner.onModuleDestroy());
   const run = (threadId: string, source: Observable<BaseEvent>) =>

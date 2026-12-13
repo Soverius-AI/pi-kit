@@ -2845,6 +2845,8 @@
       "acpSetup": "Einrichten",
       "acpShow": "{{name}} in „Neuer Thread“ anzeigen",
       "acpAgy": "Installiere die Antigravity CLI und melde dich im Terminal an.",
+      "acpVibe": "Mistral Vibe enthält vibe-acp. Führe diesen Befehl im Terminal aus, um es mit uv zu installieren.",
+      "acpVibeSignIn": "Starte vibe im Projektordner und melde dich mit deinem Mistral-Konto oder API-Schlüssel an. Klicke dann auf „Erneut prüfen“.",
       "acpAdapter": "Prüfe den Drittanbieter-Adapter vor der Installation auf diesem Host. Richte die Anmeldung für {{name}} außerhalb von Pi-Kit ein.",
       "acpPath": "Setze bei eigener Installation {{path}} auf den absoluten Programmpfad auf diesem Host und starte Pi-Kit neu.",
       "removeProvider": "Anbieter entfernen",

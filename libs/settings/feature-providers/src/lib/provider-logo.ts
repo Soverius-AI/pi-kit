@@ -1,5 +1,7 @@
+import { acpProviderRegistry, type ProviderMark } from '@pi-kit/protocol';
+
 /** Explicit bundled brand marks. Never construct an asset URL from a user-defined provider ID. */
-const providerMarks = new Map<string, string>([
+const providerMarks = new Map<string, ProviderMark>([
   ['anthropic', 'anthropic'],
   ['openrouter', 'openrouter'],
   ['ollama', 'ollama'],
@@ -11,9 +13,6 @@ const providerMarks = new Map<string, string>([
   ['zai-coding-plan', 'zai'],
   ['zai-coding-cn', 'zai'],
   ['openai', 'openai'],
-  ['codex', 'openai'],
-  ['claude-code', 'anthropic'],
-  ['antigravity', 'google'],
   ['mistral', 'mistral'],
   ['groq', 'groq'],
   ['github-copilot', 'githubcopilot'],
@@ -39,7 +38,7 @@ const providerMarks = new Map<string, string>([
   ['minimax-cn', 'minimax'],
 ]);
 
-const colorMarks = new Set([
+const colorMarks = new Set<ProviderMark>([
   'anthropic',
   'cerebras',
   'cohere',
@@ -58,7 +57,13 @@ export interface ProviderLogo {
   color: boolean;
 }
 
+/** The logo of a bundled mark, such as an ACP agent's `icon`. */
+export function markLogo(mark: ProviderMark): ProviderLogo {
+  return { src: `/provider-logos/${mark}.svg`, color: colorMarks.has(mark) };
+}
+
 export function providerLogo(id: string): ProviderLogo | undefined {
-  const mark = providerMarks.get(id.toLowerCase());
-  return mark ? { src: `/provider-logos/${mark}.svg`, color: colorMarks.has(mark) } : undefined;
+  const key = id.toLowerCase();
+  const mark = providerMarks.get(key) ?? acpProviderRegistry.get(key)?.icon;
+  return mark ? markLogo(mark) : undefined;
 }

@@ -4,6 +4,9 @@ import { McpModule } from '../mcp/mcp.module';
 import { PiModule } from '../pi/pi.module';
 import { SnapshotsModule } from '../snapshots/snapshots.module';
 import { ThreadsModule } from '../threads/threads.module';
+import { PiSessionService } from '../pi/pi-session.service';
+import { ThreadStatusService } from '../threads/thread-status.service';
+import { createEngineRegistry, EngineRegistry } from './engine-registry';
 import { AcpProvidersController } from './acp-providers.controller';
 import { FreehandSessions } from './freehand-agent';
 import { AcpSessions } from './acp-agent';
@@ -20,7 +23,17 @@ import { GenUiSandboxController } from './genui-sandbox.controller';
 @Module({
   imports: [PiModule, DbModule, ThreadsModule, McpModule, SnapshotsModule],
   controllers: [AcpProvidersController, AguiController, GenUiSandboxController],
-  providers: [AguiService, PiAgentRunner, AcpSessions, FreehandSessions],
+  providers: [
+    AguiService,
+    PiAgentRunner,
+    AcpSessions,
+    FreehandSessions,
+    {
+      provide: EngineRegistry,
+      inject: [ThreadStatusService, PiSessionService, FreehandSessions, AcpSessions],
+      useFactory: createEngineRegistry,
+    },
+  ],
   // `AguiService.runHeadless` starts a run without a browser (a skill verification thread); the runner takes the `pi-bg` agent's runner.
   exports: [AguiService, PiAgentRunner],
 })

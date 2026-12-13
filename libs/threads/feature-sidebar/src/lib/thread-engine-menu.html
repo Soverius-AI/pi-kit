@@ -11,10 +11,7 @@
     [attr.aria-disabled]="disabled()"
   >
     @if (thread()) {
-      <pk-icon
-        [name]="current() === 'pi' ? 'brackets' : current()?.startsWith('freehand') ? 'prompt' : 'agents'"
-        size="16"
-      />
+      <pk-icon [name]="icon()" size="16" />
       <span class="pk-hide-sm px-1 text-xs font-medium">{{ name() }}</span>
     } @else if (engines.local) {
       <pk-icon name="agents" size="16" />
@@ -31,7 +28,7 @@
           {{ (disabled() ? 'threads.threadSidebar.engineBusy' : 'threads.threadSidebar.engineHistory') | transloco }}
         </li>
       }
-      @for (option of engines.choices(); track option.key) {
+      @for (option of choices(); track option.key) {
         @let harness = option.harness;
         <li>
           <button
@@ -41,10 +38,7 @@
             [attr.aria-current]="current() === option.key ? 'true' : null"
             (click)="choose(harness)"
           >
-            <pk-icon
-              [name]="harness.kind === 'pi' ? 'brackets' : harness.kind === 'freehand' ? 'prompt' : 'agents'"
-              size="16"
-            />
+            <pk-icon [name]="option.icon" size="16" />
             <span class="flex-1 text-left">
               <span class="font-medium">{{ option.name }}</span>
               @if (engines.defaultEngine().key === option.key) {
@@ -53,14 +47,7 @@
                 }}</span>
               }
               <span class="block text-xs" [class.text-muted]="current() !== option.key">{{
-                (harness.kind === 'pi'
-                  ? 'threads.threadSidebar.piEngine'
-                  : harness.kind === 'freehand'
-                    ? harness.extended
-                      ? 'threads.threadSidebar.freehandExtended'
-                      : 'threads.threadSidebar.freehandEngine'
-                    : 'threads.threadSidebar.localAgent'
-                ) | transloco
+                option.description | transloco
               }}</span>
             </span>
             @if (current() === option.key) {

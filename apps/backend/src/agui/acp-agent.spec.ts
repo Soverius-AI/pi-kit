@@ -41,6 +41,7 @@ import { AcpProvidersController } from './acp-providers.controller';
 import { AcpSessions } from './acp-agent';
 import { FreehandSessions } from './freehand-agent';
 import { LocalAgent } from './local-agent';
+import { createEngineRegistry } from './engine-registry';
 import { permissionChoices } from './acp-session';
 import { AguiService } from './agui.service';
 import { PiAgentRunner } from './pi-agent-runner';
@@ -108,7 +109,8 @@ function start() {
     ...config,
     dataDir: dir,
   } as never);
-  runner = new PiAgentRunner(log, rows, pi as never, { whenStarted: snapshot } as never, acp, freehand, threads);
+  const engines = createEngineRegistry(status, pi as never, freehand, acp);
+  runner = new PiAgentRunner(log, rows, pi as never, engines, { whenStarted: snapshot } as never, threads);
   return runner.onModuleInit();
 }
 beforeEach(async () => {
@@ -484,13 +486,17 @@ it('keeps native model and mode IDs separate from thought level', async () => {
     'native-review',
   ]);
 });
-it('stops a suspended prompt and removes its approval from replay', async () => {
+it('stops only the matching suspended ACP prompt and removes its approval from replay', async () => {
   await run('ask');
-  expect(await runner.stop({ threadId } as never)).toBe(true);
+  const runId = (await log.lastRun(threadId))!.runId;
+  expect(acp.state(threadId).suspendedRunId).toBe(runId);
+  expect(await runner.stop({ threadId, runId: randomUUID() } as never)).toBe(false);
+  expect(acp.state(threadId).dialogs).toHaveLength(1);
+  expect(await runner.stop({ threadId, runId } as never)).toBe(true);
   await vi.waitFor(() =>
     expect(wire()).toContainEqual(expect.objectContaining({ id: 900, result: { outcome: { outcome: 'cancelled' } } })),
   );
-  expect(acp.waiting(threadId)).toBe(false);
+  expect(acp.state(threadId).dialogs).toHaveLength(0);
   expect((await replay()).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, result: { aborted: true } });
   expect((await log.lastRun(threadId))?.status).toBe('aborted');
   expect(messages(await replay())).toContainEqual(
@@ -621,7 +627,7 @@ it('refuses sandboxed execution and never falls back to the project when the wor
   expect(pi.admitRun).not.toHaveBeenCalled();
   protection.bindings.clear();
   await rows.clearWorktree(threadId);
-  await expect(threads.prepareAcpRun(threadId)).rejects.toThrow(/original agent folder/);
+  await expect(threads.prepareLocalRun(threadId, 'acp')).rejects.toThrow(/original agent folder/);
   expect(pi.open).not.toHaveBeenCalled();
 });
 
@@ -696,6 +702,7 @@ it('drains a running ACP prompt on shutdown and releases its lock', async () => 
 it.each([
   ['codex', 'PI_KIT_CODEX_ACP_PATH', 'Codex'],
   ['claude-code', 'PI_KIT_CLAUDE_AGENT_ACP_PATH', 'Claude Code'],
+  ['mistral-vibe', 'PI_KIT_VIBE_ACP_PATH', 'Mistral Vibe'],
 ] as const)(
   'uses the bound %s adapter without arguments, even if the request names another provider',
   async (agentId, variable, name) => {
@@ -778,7 +785,13 @@ it.each(['ask', 'block'])('waits for the agent to cancel %s before allowing an i
   const turn = run(text);
   if (text === 'ask') await turn;
   else await vi.waitFor(() => expect(wire().some(({ method }) => method === 'session/prompt')).toBe(true));
-  expect(await runner.stop({ threadId } as never)).toBe(true);
+  const stopping = runner.stop({ threadId } as never);
+  if (text === 'ask') {
+    await vi.waitFor(() => expect(acp.state(threadId).running).toBe(true));
+    expect(await runner.isRunning({ threadId } as never)).toBe(true);
+  }
+  expect(await stopping).toBe(true);
+  expect(acp.state(threadId).running).toBe(false);
   expect((await run('after-stop')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
   await turn;
   await expectPrompts(text, 'after-stop');

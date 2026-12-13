@@ -38,9 +38,7 @@ import { PiSessionService } from '../pi/pi-session.service';
 import { RunSnapshotsService } from '../snapshots/run-snapshots.service';
 import { sessionMtime } from '../threads/session-files';
 import { lastAssistantLine } from '../threads/thread-context';
-import { LocalAgent } from './local-agent';
-import { FreehandSessions } from './freehand-agent';
-import { AcpSessions } from './acp-agent';
+import { EngineRegistry, type EngineRun } from './engine-registry';
 import { streamingBehavior, withInput } from './pi-agent';
 import { composerChanges, foldComposer } from './composer-log';
 import { InterruptCloser } from './interrupt-closer';
@@ -59,7 +57,7 @@ const RESTART_MESSAGE = 'The app was closed while this run was in progress.';
 
 interface ActiveRun {
   runId: string;
-  local?: LocalAgent;
+  engine: EngineRun;
   /** This run's events so far, to close it properly if its stream ends badly. */
   events: BaseEvent[];
   /** Live feed for `connect()` followers; a storage failure has no durable log position. */
@@ -121,16 +119,15 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     private readonly log: EventLogRepository,
     private readonly threads: ThreadsRepository,
     private readonly sessions: PiSessionService,
+    private readonly engines: EngineRegistry,
     /** The snapshot of the folder is taken before pi gets the prompt (`beforePrompt`); absent in tests that do not care. */
     @Optional() private readonly snapshots?: RunSnapshotsService,
-    @Optional() private readonly acp?: AcpSessions,
-    @Optional() private readonly freehand?: FreehandSessions,
     @Optional() service?: ThreadsService,
   ) {
     super();
     this.compactor = new LogCompactor(log);
     this.interrupts = new InterruptCloser(log);
-    freehand?.onWithdrawn((id, runId) => {
+    engines.onWithdrawn((id, runId) => {
       // The extension can withdraw before or after the interrupt has reached the log.
       const active = this.active.get(id);
       if (active?.runId === runId) {
@@ -148,7 +145,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
           throw new ConflictException('Finish the current run or approval before changing engines.');
         await this.reconcileCurrent(id);
         await work();
-        this.acp?.release(id);
+        this.engines.release(id);
       }),
     );
   }
@@ -193,8 +190,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
         `RUN_SHUTDOWN ${JSON.stringify({ pid: process.pid, runs: runs.map(([threadId, { runId }]) => ({ threadId, runId })) })}`,
       );
     for (const [, run] of runs) run.shutdown?.();
-    this.acp?.close();
-    await this.freehand?.close();
+    await this.engines.close();
     for (const [, run] of runs) {
       await run.drain;
       // Initialization may have installed a later event queue while we awaited it.
@@ -250,7 +246,12 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       forwardedProps: { followTurn: true },
     };
     try {
-      this.run({ threadId, agent: this.followAgent(), input }).subscribe({ error: () => undefined });
+      this.run({ threadId, agent: this.followAgent(), input }).subscribe({
+        error: () => {
+          // A foreground request can win the lock while we look up the thread's engine.
+          if (this.active.has(threadId)) this.pendingTurns.add(threadId);
+        },
+      });
     } catch (error) {
       logger.warn(
         `Could not follow the turn pi started in ${threadId}: ${error instanceof Error ? error.message : String(error)}`,
@@ -272,6 +273,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   }
 
   run(request: AgentRunnerRunRequest): Observable<BaseEvent> {
+    if (this.destroyed) throw new Error('The backend is shutting down.');
     const backgroundRunner = this.background;
     if (!backgroundRunner) return this.selectAgent(request);
     return defer(() => this.isBackground(request)).pipe(
@@ -280,25 +282,23 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   }
 
   private selectAgent(request: AgentRunnerRunRequest): Observable<BaseEvent> {
-    if (!this.acp && !this.freehand) return this.runForeground(request);
     if (request.threadId !== request.input.threadId) throw new Error('Thread owner mismatch.');
     return defer(() => this.threads.get(request.threadId)).pipe(
       switchMap((row) => {
-        const kind = row?.harness?.kind ?? 'pi';
-        if (kind === 'pi') return this.runForeground(request, undefined, row);
-        const sessions = kind === 'freehand' ? this.freehand : this.acp;
-        if (!sessions) throw new Error('Thread engine is unavailable.');
-        sessions.assertRunAllowed(request.input);
-        if (streamingBehavior(request.input) || isProxiedMcpRun(request.input.forwardedProps))
-          throw new Error('This agent does not support Pi steering or MCP relays.');
-        return this.runForeground(request, new LocalAgent(sessions, (id) => this.beforePrompt(id)), row);
+        const provider = this.engines.resolve(row?.harness);
+        const engine = provider.prepare({
+          input: request.input,
+          agent: request.agent,
+          beforePrompt: (id) => this.beforePrompt(id),
+        });
+        return this.runForeground(request, engine, row);
       }),
     );
   }
 
   private runForeground(
     request: AgentRunnerRunRequest,
-    external?: LocalAgent,
+    engine: EngineRun,
     selected?: ThreadRow,
   ): Observable<BaseEvent> {
     if (this.destroyed) throw new Error('The backend is shutting down.');
@@ -326,13 +326,13 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     if (isProxiedMcpRun(input.forwardedProps)) return runWithMiddleware(agent, input);
     // The user's answer to a background agent's question is a relay too: the agents settle it, nothing of pi's changes.
     if (
-      !external &&
+      engine.history === 'pi-session' &&
       input.resume?.length &&
       input.resume.every((entry) => parseAgentQuestionId((entry as { interruptId?: string }).interruptId))
     )
       return runWithMiddleware(agent, input);
     if (this.active.has(threadId)) throw new Error('Thread already running');
-    const active: ActiveRun = { runId, local: external, events: [], live: new Subject() };
+    const active: ActiveRun = { runId, engine, events: [], live: new Subject() };
     this.active.set(threadId, active);
     const out = new ReplaySubject<BaseEvent>(Infinity);
     active.close = () => {
@@ -377,9 +377,9 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       }
       // Dispatch cancellation before clients see the error and can start a replacement run.
       try {
-        void (active.local ? active.local.stop() : this.sessions.abort(threadId)).catch((abortError: unknown) =>
-          logger.warn(`Stopping run ${runId} failed: ${String(abortError)}`),
-        );
+        void active.engine
+          .stop()
+          .catch((abortError: unknown) => logger.warn(`Stopping run ${runId} failed: ${String(abortError)}`));
       } catch (abortError) {
         logger.warn(`Stopping run ${runId} failed: ${String(abortError)}`);
       }
@@ -436,8 +436,8 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       if (this.active.get(threadId) !== active) return;
       accepting = false;
       await this.endRun(threadId, active, terminal, emit);
-      if (active.stopped && active.local && isInterrupt(terminal)) {
-        await active.local.stop();
+      if (active.stopped && active.engine.history === 'events' && isInterrupt(terminal)) {
+        await active.engine.stop();
         await this.closeInterrupt(threadId, true, active.runId);
       }
       this.active.delete(threadId);
@@ -484,14 +484,14 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
         return;
       }
       try {
-        const upstream = runWithMiddleware(agent, input, external);
+        const upstream = runWithMiddleware(agent, input, engine.agent);
         active.upstream = upstream.subscribe({
           next: (event) => {
             if (isTerminal(event)) enqueue(() => finish(event));
             else if (event.type === EventType.RUN_STARTED)
               enqueue(async () => {
                 // A local agent supplies its own input only when the prompt reaches the transport.
-                await emit(external ? event : withInput(event, input));
+                await emit(engine.history === 'events' ? event : withInput(event, input));
                 started = true;
                 for (const queued of beforeStart.splice(0)) await emit(queued);
                 await this.flushComposer(threadId, emit);
@@ -526,7 +526,8 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       let closed = false;
 
       void (async () => {
-        await this.acp?.owns(threadId);
+        const row = await this.threads.get(threadId);
+        this.engines.resolve(row?.harness).assertHost?.();
         await this.ensureCurrent(threadId);
         if (closed) return;
         if (this.destroyed) {
@@ -658,7 +659,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   async isRunning(request: AgentRunnerIsRunningRequest): Promise<boolean> {
     if (await this.isBackground(request))
       return Promise.resolve((this.background as NonNullable<typeof this.background>).isRunning(request.threadId));
-    return this.active.has(request.threadId) || !!this.freehand?.running(request.threadId);
+    return this.active.has(request.threadId) || this.engines.isRunning(request.threadId);
   }
 
   /**
@@ -669,35 +670,32 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
    */
   async stop(request: AgentRunnerStopRequest): Promise<boolean> {
     if (await this.isBackground(request)) return (this.background as NonNullable<typeof this.background>).stop(request);
-    const suspendedId = this.freehand?.suspendedRunId(request.threadId);
-    const external = suspendedId ? this.freehand : (await this.acp?.owns(request.threadId)) ? this.acp : undefined;
-    const run = this.active.get(request.threadId);
-    if (!run && external) {
-      if (!suspendedId && !this.acp?.waiting(request.threadId)) return false;
-      // Reconnect must not expire the interrupt as orphaned while session/cancel is draining.
-      return this.withThreadGate(request.threadId, async () => {
-        const suspended = suspendedId ?? (await this.log.lastRun(request.threadId))?.runId;
-        if (request.runId !== undefined && suspended !== request.runId) return false;
-        await external.stop(request.threadId);
-        await this.closeInterrupt(request.threadId, true, suspended);
+    const { threadId } = request;
+    const provider = this.engines.resolve((await this.threads.get(threadId))?.harness);
+    provider.assertHost?.();
+    const run = this.active.get(threadId);
+    if (!run) {
+      // Recheck ownership under the same gate as replay and engine switches. A delayed
+      // stop from a previous turn must never dismiss a newer approval.
+      return this.withThreadGate(threadId, async () => {
+        const { dialogs, suspendedRunId } = provider.state(threadId);
+        if (!suspendedRunId && !dialogs.length) return false;
+        if (request.runId !== undefined) {
+          const owner = suspendedRunId ?? (await this.log.lastRun(threadId))?.runId;
+          if (owner !== request.runId) return false;
+        }
+        if (this.active.has(threadId)) return false;
+        await provider.stop(threadId);
+        if (suspendedRunId) await this.closeInterrupt(threadId, true, suspendedRunId);
         return true;
       });
-    }
-    if (!run) {
-      if (this.sessions.pendingDialogs(request.threadId).length === 0) return false;
-      logger.warn(
-        `RUN_STOP ${JSON.stringify({ pid: process.pid, threadId: request.threadId, reason: 'stop-request', waitingForAnswer: true })}`,
-      );
-      await this.sessions.abort(request.threadId);
-      return true;
     }
     if (request.runId !== undefined && request.runId !== run.runId) return false;
     run.stopped = true;
     logger.warn(
       `RUN_STOP ${JSON.stringify({ pid: process.pid, threadId: request.threadId, runId: run.runId, reason: 'stop-request' })}`,
     );
-    if (run.local) await run.local.stop();
-    else await this.sessions.abort(request.threadId);
+    await run.engine.stop();
     await run.drain;
     return true;
   }
@@ -882,13 +880,14 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       await emit(terminal);
       await this.log.endRun(active.runId, 'finished');
       // The prompt is still alive, but its persisted entries are already represented by this run's stream.
-      if (!active.local) await this.recordTree(threadId);
+      if (active.engine.history === 'pi-session') await this.recordTree(threadId);
       return;
     }
     // Local non-Pi engines have no Pi file to rebuild from. Fold the complete durable history before allowing compaction.
-    const history = active.local
-      ? hydrateThread((await this.log.read(threadId)).map(({ event }) => event)).messages
-      : undefined;
+    const history =
+      active.engine.history === 'events'
+        ? hydrateThread((await this.log.read(threadId)).map(({ event }) => event)).messages
+        : undefined;
     const snapshot = history ? messagesSnapshot(history) : await this.snapshotFromSession(threadId);
     // The log gets the snapshot in front of the terminal event. Live clients get it too: the messages they streamed
     // carry provisional ids, and everything that addresses a message later (the thumbs, regenerate, branch navigation, Edit) needs
@@ -1041,9 +1040,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   private hasLivePrompt(threadId: string): boolean {
     return (
       this.active.has(threadId) ||
-      this.acp?.waiting(threadId) ||
-      this.freehand?.has(threadId) ||
-      this.sessions.pendingDialogs(threadId).length > 0 ||
+      this.engines.hasLivePrompt(threadId) ||
       (this.sessions.has(threadId) && this.sessions.isStreaming(threadId))
     );
   }

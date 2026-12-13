@@ -10,6 +10,7 @@ import { MetaRepository } from '../db/meta.repository';
 import { OutcomesRepository } from '../db/outcomes.repository';
 import { SkillDraftsRepository } from '../db/skill-drafts.repository';
 import { ThreadsRepository } from '../db/threads.repository';
+import { EngineRegistry, PiKitEngine } from '../agui/engine-registry';
 import { ThreadStatusService } from './thread-status.service';
 
 let dir: string;
@@ -54,6 +55,7 @@ beforeEach(async () => {
     outcomeRows,
     new SkillDraftsRepository(db),
   );
+  service.useEngines(new EngineRegistry([new PiKitEngine(sessions as never)]));
   service.onModuleInit();
   seen = [];
   service.subscribe((event) => seen.push(event));

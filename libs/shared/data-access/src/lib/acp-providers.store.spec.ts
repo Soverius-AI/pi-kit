@@ -59,6 +59,22 @@ describe('AcpProvidersStore', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
+  it('offers Mistral Vibe after detection and keeps its default separate from pi-kit models', async () => {
+    vi.stubGlobal('piKit', {});
+    const adapters = await load();
+    const engines = TestBed.inject(ThreadEngines);
+    expect(engines.choices().some((item) => item.key === 'acp:mistral-vibe')).toBe(false);
+    list.mockResolvedValueOnce([{ id: 'mistral-vibe', installed: true }]);
+    await adapters.refresh();
+    const harness = { kind: 'acp', agentId: 'mistral-vibe' };
+    expect(engines.choices()).toContainEqual({ key: 'acp:mistral-vibe', name: 'Mistral Vibe', harness });
+    expect(engines.defaultEngine().key).toBe('pi');
+    engines.setDefault('acp:mistral-vibe');
+    expect(await engines.forCreation()).toEqual(harness);
+    adapters.show('mistral-vibe', false);
+    expect(await engines.forCreation()).toEqual({ kind: 'pi' });
+  });
+
   it('offers only installed agents and remembers which ones to show', async () => {
     vi.stubGlobal('piKit', {});
     const store = await load();

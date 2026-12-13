@@ -11,6 +11,8 @@ import { ThreadsRepository } from '../db/threads.repository';
 import { importedMessage } from '../pi/session-files';
 import { loadPi } from '../pi/load-pi';
 import { openFreehandTools } from '../pi/freehand-tools';
+import type { EngineContext, EngineProvider, EngineState } from './engine-registry';
+import { prepareLocalRun } from './local-agent';
 import { FreehandRun } from './freehand-run';
 import { createModelRuntime } from '../pi/model-runtime';
 import { PiSessionService } from '../pi/pi-session.service';
@@ -107,7 +109,8 @@ class FreehandEvents {
 
 /** Freehand uses the local model catalog and owns its memory. UI history lives in the AG-UI log. */
 @Injectable()
-export class FreehandSessions {
+export class FreehandSessions implements EngineProvider {
+  readonly kind = 'freehand';
   private readonly active = new Map<string, FreehandRun>();
   private withdrawn?: (threadId: string, runId: string) => void;
   constructor(
@@ -118,7 +121,6 @@ export class FreehandSessions {
     private readonly status: ThreadStatusService,
     @Inject(CONFIG) private readonly config: BackendConfig,
   ) {
-    status.useFreehand((id) => this.active.get(id)?.dialogs);
     threads.onDeleted(async (id) => {
       await this.stop(id);
       await rm(this.directory(id), { recursive: true, force: true });
@@ -129,9 +131,13 @@ export class FreehandSessions {
     return resolve(this.config.dataDir, 'freehand-' + createHash('sha256').update(id).digest('hex'));
   }
 
+  assertHost(): void {
+    RunPolicyScope.assertExternalAgentHost(this.config);
+  }
+
   assertRunAllowed(input: RunAgentInput) {
     // As with ACP a paired client may answer an existing dialog. No new turn or model is admitted.
-    if (RunPolicyScope.relayed.getStore() && input.resume?.length) RunPolicyScope.assertExternalAgentHost(this.config);
+    if (RunPolicyScope.relayed.getStore() && input.resume?.length) this.assertHost();
     else RunPolicyScope.assertLocal(this.config);
     const run = this.active.get(input.threadId);
     if (input.resume?.length) {
@@ -141,19 +147,18 @@ export class FreehandSessions {
   }
 
   onWithdrawn(listener: NonNullable<FreehandSessions['withdrawn']>) {
+    if (this.withdrawn) throw new Error('Freehand already has a withdrawal listener.');
     this.withdrawn = listener;
   }
 
-  has(id: string) {
-    return this.active.has(id);
+  prepare(context: EngineContext) {
+    return prepareLocalRun(this, context);
   }
 
-  suspendedRunId(id: string) {
-    return this.active.get(id)?.suspendedRunId;
-  }
-
-  running(id: string) {
-    return this.active.get(id)?.dialogs.length === 0;
+  state(id: string): EngineState {
+    const run = this.active.get(id);
+    const dialogs = run?.dialogs ?? [];
+    return { dialogs, running: !!run && !dialogs.length, suspendedRunId: run?.suspendedRunId };
   }
 
   async stop(id: string) {

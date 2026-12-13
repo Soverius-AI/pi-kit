@@ -2,15 +2,27 @@ import { AbstractAgent } from '@ag-ui/client';
 import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { Observable } from 'rxjs';
 import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
+import { isProxiedMcpRun } from '@pi-kit/protocol';
+import type { EngineContext, EngineRun } from './engine-registry';
+import { isFollowRun, streamingBehavior } from './pi-agent';
 
 interface LocalSessions {
+  assertRunAllowed(input: RunAgentInput): void;
   run(
     input: RunAgentInput,
     send: (event: BaseEvent) => void,
     beforePrompt: () => Promise<boolean>,
     signal: AbortSignal,
   ): Promise<void>;
-  stop?(id: string): Promise<void>;
+  stop(id: string): Promise<void>;
+}
+
+export function prepareLocalRun(sessions: LocalSessions, { input, beforePrompt }: EngineContext): EngineRun {
+  sessions.assertRunAllowed(input);
+  if (isFollowRun(input.forwardedProps) || streamingBehavior(input) || isProxiedMcpRun(input.forwardedProps))
+    throw new Error('This agent does not support Pi steering or MCP relays.');
+  const agent = new LocalAgent(sessions, beforePrompt);
+  return { agent, history: 'events', stop: () => agent.stop() };
 }
 
 export class LocalAgent extends AbstractAgent {
@@ -31,7 +43,7 @@ export class LocalAgent extends AbstractAgent {
       identity: { name: 'Local thread agent', type: 'coding-agent' },
       transport: { streaming: true, resumable: true },
       tools: { supported: true, clientProvided: false },
-      humanInTheLoop: { supported: true, approvals: !!this.sessions.stop, interrupts: !!this.sessions.stop },
+      humanInTheLoop: { supported: true, approvals: true, interrupts: true },
     };
   }
 
@@ -44,7 +56,7 @@ export class LocalAgent extends AbstractAgent {
     if (!active) return;
     if (!active.stopping) {
       active.controller.abort();
-      active.stopping = this.sessions.stop?.(active.threadId) ?? Promise.resolve();
+      active.stopping = this.sessions.stop(active.threadId);
     }
     await active.stopping;
   }

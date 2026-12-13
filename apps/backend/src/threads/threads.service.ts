@@ -16,7 +16,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { buildSessionTree } from '@pi-kit/pi-adapter';
-import { acpProvider } from '@pi-kit/protocol';
+import { acpProviderRegistry, harnessKey } from '@pi-kit/protocol';
 import type {
   NewLocal,
   NewWorktree,
@@ -361,7 +361,8 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private requireLocalEngine(harness: ThreadHarness): void {
     RunPolicyScope.assertLocal(this.config);
-    if (harness.kind === 'acp' && !acpProvider(harness.agentId)) throw new BadRequestException('Unknown local agent.');
+    if (harness.kind === 'acp' && !acpProviderRegistry.get(harness.agentId))
+      throw new BadRequestException('Unknown local agent.');
   }
 
   useEngineGate(gate: NonNullable<ThreadsService['engineGate']>): void {
@@ -411,12 +412,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     const { id } = row;
     if (row.origin !== 'app' || !this.engineGate || this.deleting.has(id) || this.switching.has(id))
       throw new ConflictException('This thread cannot change engines.');
-    if (
-      row.harness.kind === harness.kind &&
-      (harness.kind !== 'freehand' || (row.harness.kind === 'freehand' && row.harness.extended === harness.extended)) &&
-      (harness.kind !== 'acp' || (row.harness.kind === 'acp' && row.harness.agentId === harness.agentId))
-    )
-      return this.detail(row);
+    if (harnessKey(row.harness) === harnessKey(harness)) return this.detail(row);
     // Don't lock out a report from an already running child, even briefly.
     if ((await this.threads.hasActiveAgents(id)) || this.agentAdmissions.has(id))
       throw new ConflictException('Finish or stop background agents before changing engines.');
@@ -1016,11 +1012,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     return source;
   }
 
-  async prepareAcpRun(id: string): Promise<ThreadRow> {
-    return this.prepareLocalRun(id, 'acp');
-  }
-
-  async prepareLocalRun(id: string, kind: 'freehand' | 'acp'): Promise<ThreadRow> {
+  async prepareLocalRun(id: string, kind: Exclude<ThreadHarness['kind'], 'pi'>): Promise<ThreadRow> {
     const row = await this.require(id);
     if (row.harness.kind !== kind || this.deleting.has(id) || this.switching.has(id))
       throw new ConflictException('Unavailable local agent thread.');
@@ -1337,7 +1329,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       instanceId: this.meta.instanceId,
       harness: row.harness,
       ...(row.freehandModel ? { freehandModel: row.freehandModel } : {}),
-      ...(row.harness.kind === 'acp' ? this.status.harnessState(row.id) : {}),
+      ...(row.harness.kind === 'pi' ? {} : this.status.harnessState(row)),
       id: row.id,
       cwd: row.cwd,
       title: row.title,

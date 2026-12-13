@@ -1,6 +1,6 @@
 import { Controller, Get, Inject } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ACP_PROVIDERS, AcpProviderStatusSchema, type AcpProviderStatus } from '@pi-kit/protocol';
+import { acpProviderRegistry, AcpProviderStatusSchema, type AcpProviderStatus } from '@pi-kit/protocol';
 import type { BackendConfig } from '../app/config';
 import { CONFIG } from '../app/config.token';
 import { Responds } from '../contract';
@@ -21,6 +21,6 @@ export class AcpProvidersController {
   @Responds(AcpProviderStatusSchema, { array: true })
   list(): AcpProviderStatus[] {
     RunPolicyScope.assertLocal(this.config);
-    return ACP_PROVIDERS.map((provider) => ({ id: provider.id, installed: !!acpExecutable(provider) }));
+    return acpProviderRegistry.list().map((provider) => ({ id: provider.id, installed: !!acpExecutable(provider) }));
   }
 }

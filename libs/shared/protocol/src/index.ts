@@ -18,6 +18,8 @@ export * from './mcp-entry';
 export * from './mcp-file';
 export * from './connectors';
 export * from './session';
+export * from './acp-providers';
+export * from './provider-marks';
 export * from './threads';
 export * from './thread-protection';
 export * from './tree';

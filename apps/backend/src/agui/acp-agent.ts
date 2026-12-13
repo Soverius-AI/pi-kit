@@ -1,6 +1,6 @@
 import { type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { acpProvider } from '@pi-kit/protocol';
+import { acpProviderRegistry } from '@pi-kit/protocol';
 import { z } from 'zod';
 import type { BackendConfig } from '../app/config';
 import { CONFIG } from '../app/config.token';
@@ -10,6 +10,8 @@ import { RunPolicyScope } from '../pi/run-policy';
 import { TrustService } from '../pi/trust.service';
 import { ThreadStatusService } from '../threads/thread-status.service';
 import { ThreadsService } from '../threads/threads.service';
+import type { EngineContext, EngineProvider, EngineState } from './engine-registry';
+import { prepareLocalRun } from './local-agent';
 import { AcpSession } from './acp-session';
 import { newestUserMessage, withInput } from './pi-agent';
 
@@ -17,7 +19,8 @@ const settings = z.object({ harnessOptions: z.record(z.string(), z.string()).opt
 
 /** Process ownership outlives each CopilotKit request, including a run suspended for approval. */
 @Injectable()
-export class AcpSessions {
+export class AcpSessions implements EngineProvider {
+  readonly kind = 'acp';
   private readonly live = new Map<string, AcpSession>();
   private readonly history = new Set<string>();
 
@@ -30,25 +33,37 @@ export class AcpSessions {
     @Inject(CONFIG) private readonly config: BackendConfig,
   ) {
     threads.onDeleted((id) => this.release(id));
-    status.useAcp((id) => ({
-      dialogs: this.live.get(id)?.dialogs ?? [],
-      harnessOptions: this.live.get(id)?.options,
+  }
+
+  prepare(context: EngineContext) {
+    return prepareLocalRun(this, context);
+  }
+
+  state(id: string): EngineState {
+    const session = this.live.get(id);
+    const dialogs = session?.dialogs ?? [];
+    return {
+      dialogs,
+      running: session?.busy,
+      suspendedRunId: session?.suspendedRunId,
+      get harnessOptions() {
+        return session?.options;
+      },
       historyOnly: this.history.has(id),
-    }));
+    };
   }
 
-  async owns(id: string): Promise<boolean> {
-    if ((await this.rows.get(id))?.harness.kind !== 'acp') return false;
+  assertHost(): void {
     RunPolicyScope.assertExternalAgentHost(this.config);
-    return true;
   }
 
-  /** Paired devices and Cloud can answer only a permission held by the live process on this host. */
   assertRunAllowed(input: RunAgentInput): void {
     if (!RunPolicyScope.relayed.getStore()) {
       RunPolicyScope.assertLocal(this.config);
-      if (!input.resume?.length && this.waiting(input.threadId))
+      const session = this.live.get(input.threadId);
+      if (!input.resume?.length && session?.suspendedRunId)
         throw new Error('Answer the pending approval before sending another prompt.');
+      if (session?.busy) throw new Error('This agent is already running.');
       return;
     }
     RunPolicyScope.assertExternalAgentHost(this.config);
@@ -56,10 +71,6 @@ export class AcpSessions {
       throw new ForbiddenException(
         'Only a pending approval can be answered remotely. Start new prompts on the local host.',
       );
-  }
-
-  waiting(id: string): boolean {
-    return !!this.live.get(id)?.dialogs.length;
   }
 
   async stop(id: string): Promise<void> {
@@ -88,9 +99,9 @@ export class AcpSessions {
   ): Promise<void> {
     const { threadId, runId } = input;
     this.assertRunAllowed(input);
-    const row = await this.threads.prepareAcpRun(threadId);
+    const row = await this.threads.prepareLocalRun(threadId, 'acp');
     if (row.harness.kind !== 'acp') throw new Error('This thread does not use ACP.');
-    const provider = acpProvider(row.harness.agentId);
+    const provider = acpProviderRegistry.get(row.harness.agentId);
     if (!provider) throw new Error('Unsupported local agent.');
     const cwd = row.worktreePath ?? row.cwd;
     if (this.history.has(threadId)) throw new Error(`Read-only history. Start a new ${provider.name} thread.`);
