@@ -442,7 +442,7 @@
           'threads.inbox.offlineCount' | transloco: { count: inbox.offline().length }
         }}</span>
       }
-      <span class="badge badge-sm" [class.badge-primary]="inbox.attention().length > 0">{{
+      <span class="pk-inbox-count" [class.is-empty]="inbox.attention().length === 0">{{
         inbox.attention().length
       }}</span>
     </button>

@@ -313,6 +313,26 @@ details[open] > .pk-ic {
   height: 18px;
 }
 
+.pk-inbox-count {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: max-content;
+  min-width: 1.375rem;
+  aspect-ratio: 1;
+  padding-inline: 0.25rem;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.pk-inbox-count.is-empty {
+  background: var(--color-base-200);
+  color: var(--pk-muted);
+}
+
 /* Needs you: a warning-tinted strip across the projects; an item is the title, the project, the question and the answers as chips. Absent when nothing waits. */
 .pk-needs {
   background: color-mix(in srgb, var(--color-warning) 9%, var(--color-base-100));
