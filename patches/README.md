@@ -3,14 +3,14 @@
 pnpm applies these patches during installation. They are scoped to the exact versions in
 `pnpm-workspace.yaml`; dependency upgrades must revalidate or remove them.
 
-- `@copilotkit/angular` (2.0.0-rc.75): replace the 40 embedded KaTeX font faces with local font asset
+- `@copilotkit/angular` (2.0.0-rc.76): replace the 40 embedded KaTeX font faces with local font asset
   URLs. Each replaced face matches the bytes of a KaTeX 0.16.47 file; browser font loading fetches only
   the faces needed by rendered math. The patch is large because upstream embeds the font bytes in one
   single-line style declaration. It also drops the `cpk-markdown` class from the assistant message's
   Markdown wrapper: pi-kit renders replies with its own `pk-prose`, and CopilotKit's unlayered
   typography for that class (light colours, margins, list markers, table and code styles) would
   otherwise override it.
-- `@copilotkit/core` (2.0.0-rc.75): retain explicitly supplied local agents when runtime discovery
+- `@copilotkit/core` (2.0.0-rc.76): retain explicitly supplied local agents when runtime discovery
   reports the same id, in ESM and CommonJS builds. This keeps pi-kit's hydration/cache transport in
   place rather than replacing it with a default proxy.
 - `@ag-ui/client` (1.0.5): raise both the SSE parser's accumulated-buffer limit and the protobuf

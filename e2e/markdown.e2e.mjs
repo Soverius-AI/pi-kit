@@ -99,6 +99,35 @@ it('renders math and Mermaid, copies source, changes theme, and survives cold hy
   assert.equal(app.errors.length, 0, app.errors.join('\n'));
 });
 
+it('keeps restored Markdown, math, code and diagrams inside a narrow phone viewport', async () => {
+  const { page, h } = app;
+  await h.prompt('Show rich Markdown for the phone layout.');
+  const desktop = page.viewportSize();
+  try {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.reload();
+    const prose = page.locator('pk-transcript pk-prose').last();
+    await prose.locator('pk-mermaid img').waitFor();
+    await prose.locator('pk-code-block').waitFor();
+    assert.equal(await prose.locator('.katex').count(), 2);
+    const fits = await prose.evaluate(async (reply) => {
+      await document.fonts.ready;
+      const blocks = [reply, ...reply.querySelectorAll('.katex, pk-code-block, pk-mermaid img')];
+      return (
+        !reply.closest('.cpk-markdown') &&
+        document.documentElement.scrollWidth <= innerWidth &&
+        blocks.every((block) => {
+          const { left, right, width } = block.getBoundingClientRect();
+          return width > 0 && left >= 0 && right <= innerWidth;
+        })
+      );
+    });
+    assert.ok(fits, 'the transcript fits without sideways page scrolling');
+  } finally {
+    await page.setViewportSize(desktop);
+  }
+});
+
 it('opens a fit-to-window viewer and downloads real SVG/PNG snapshots', async () => {
   const { page } = app;
   const chart = page.locator('pk-transcript pk-mermaid').last();
