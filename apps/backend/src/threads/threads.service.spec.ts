@@ -1,11 +1,21 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import type { Message } from '@ag-ui/core';
 import { ConflictException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
-import { ThreadsRepository } from '../db/threads.repository';
+import { type ThreadRow, ThreadsRepository } from '../db/threads.repository';
 import { ThreadsService } from './threads.service';
 import { ThreadProtectionTesting } from '../pi/thread-protection.testing';
 import { ExternalImportsService } from './external-imports.service';
@@ -589,5 +599,190 @@ describe('reconcile timing diagnostics', () => {
       debug.mockRestore();
       log.mockRestore();
     }
+  });
+});
+
+describe('threads over real session files', () => {
+  let index: SessionIndex;
+  let disk: ThreadsService;
+  const sessions = () => join(base, 'pi');
+  const folder = () => join(base, 'pi', 'project');
+  const card = (id: string, output: string): Message[] => [
+    {
+      id: `${id}-call`,
+      role: 'assistant',
+      content: '',
+      toolCalls: [
+        { id: `${id}-tc`, type: 'function', function: { name: 'bash', arguments: '{"command":"npm test"}' } },
+      ],
+    },
+    { id: `${id}-result`, role: 'tool', toolCallId: `${id}-tc`, content: output },
+  ];
+
+  beforeEach(async () => {
+    await rows.delete('plain');
+    await rows.delete('replay');
+    index = new SessionIndex(sessions);
+    disk = new ThreadsService(
+      rows,
+      { lastRun: () => undefined } as never,
+      meta,
+      {
+        dispose: vi.fn(),
+        scanSessions: async () => await index.scan(),
+        has: () => false,
+        treeSource: async (_id: string, path: string) => await files.readSession(path),
+        modelWindow: async () => undefined,
+        // pi's `forkFrom`, as `files.forkSession` calls it, but into the test's folder rather than the user's agent folder.
+        forkSession: async (path: string, cwd: string) => {
+          const pi = await import('@earendil-works/pi-coding-agent');
+          const manager = pi.SessionManager.forkFrom(path, cwd, join(base, 'pi', 'forks'));
+          return { id: manager.getSessionId(), path: manager.getSessionFile() as string, cwd };
+        },
+        cloneSession: files.cloneSession,
+      } as never,
+      {
+        stateOf: () => ({ activity: 'idle', lastRun: null }),
+        listChanged: vi.fn(),
+        touchAll: vi.fn(),
+        gone: vi.fn(),
+      } as never,
+      { describe: () => undefined, sweep: async () => undefined } as never,
+      { headOf: async () => null, estimateBases: async () => undefined } as never,
+      { defaultCwd: project } as never,
+      ThreadProtectionTesting.bypass(),
+    );
+    vi.spyOn(disk as unknown as { detail(row: ThreadRow): Promise<unknown> }, 'detail').mockImplementation(
+      async (row) => row,
+    );
+  });
+
+  describe('reconcile', () => {
+    /** An app thread with a pi file of two messages and a display row, as a reconcile pass leaves it. */
+    const appThread = async () => {
+      const made = await files.importHistory(
+        project,
+        'Kept',
+        [
+          { role: 'user', text: 'Run the tests', timestamp: 1 },
+          { role: 'assistant', text: 'All tests pass.', timestamp: 2 },
+        ],
+        {},
+        folder(),
+      );
+      await rows.insertDraft({ id: made.id, sessionPath: made.path, cwd: project, baseCommit: null });
+      await rows.addEngineDisplay(made.id, new Map([['entry', card('a', 'ok')]]));
+      await disk.reconcile();
+      expect(await rows.get(made.id)).toMatchObject({ origin: 'app', messageCount: 2 });
+      return made;
+    };
+    const intact = async (id: string) => {
+      expect(await rows.get(id)).toMatchObject({ origin: 'app', messageCount: 2 });
+      expect((await rows.engineDisplay(id)).size).toBe(1);
+    };
+
+    it('keeps a thread and its rows while the sessions volume is missing, also after a restart, and removes them once a readable folder lacks the file', async () => {
+      const made = await appThread();
+      renameSync(sessions(), join(base, 'unmounted'));
+      await disk.reconcile();
+      await intact(made.id);
+      // A restart: a fresh index knows nothing, and the folder still cannot be listed.
+      index = new SessionIndex(sessions);
+      await disk.reconcile();
+      await intact(made.id);
+
+      renameSync(join(base, 'unmounted'), sessions());
+      await disk.reconcile();
+      await intact(made.id);
+
+      rmSync(made.path);
+      await disk.reconcile();
+      expect(await rows.get(made.id)).toBeUndefined();
+      expect((await rows.engineDisplay(made.id)).size).toBe(0);
+    });
+
+    it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+      'keeps a thread whose session folder loses access (EACCES), and does not reindex it as a CLI session when access returns',
+      async () => {
+        const made = await appThread();
+        try {
+          chmodSync(dirname(made.path), 0o000);
+          await disk.reconcile();
+          await intact(made.id);
+          index = new SessionIndex(sessions);
+          await disk.reconcile();
+          await intact(made.id);
+        } finally {
+          chmodSync(dirname(made.path), 0o755);
+        }
+        await disk.reconcile();
+        await intact(made.id);
+      },
+    );
+  });
+
+  describe('fork and clone of a thread with imported tool cards', () => {
+    /** A pi file an engine switch wrote (the import marker, then text only), with a second branch from the question. */
+    const engineSession = async () => {
+      const pi = await import('@earendil-works/pi-coding-agent');
+      const manager = pi.SessionManager.create(project, folder());
+      manager.appendCustomEntry('pi-kit.engine-import', { threadId: manager.getSessionId(), revision: 0 });
+      const question = manager.appendMessage(
+        files.importedMessage({ role: 'user', text: 'Run the tests', timestamp: 1 }),
+      );
+      const answer = manager.appendMessage(
+        files.importedMessage({ role: 'assistant', text: 'All tests pass.', timestamp: 2 }),
+      );
+      manager.branch(question);
+      const other = manager.appendMessage(
+        files.importedMessage({ role: 'assistant', text: 'Trying another way.', timestamp: 3 }),
+      );
+      const source = { id: manager.getSessionId(), path: manager.getSessionFile() as string, answer, other };
+      await rows.insertDraft({ id: source.id, sessionPath: source.path, cwd: project, baseCommit: null });
+      await rows.addEngineDisplay(
+        source.id,
+        new Map([
+          [answer, card('a', 'TOOL-OUTPUT-ANSWER')],
+          [other, card('o', 'TOOL-OUTPUT-OTHER')],
+        ]),
+      );
+      return source;
+    };
+    /** What the model reads of a copy: pi's file, which must hold neither a tool result nor its output. */
+    const modelSees = async (path: string) => {
+      const text = readFileSync(path, 'utf8');
+      expect(text).not.toContain('TOOL-OUTPUT');
+      const session = await files.readSession(path);
+      const roles = session.entries.map((e) => (e['message'] as { role?: string } | undefined)?.role);
+      expect(roles).toContain('assistant');
+      expect(roles).not.toContain('toolResult');
+    };
+
+    it('a fork takes the cards of every entry it copied, and keeps them when the source is deleted', async () => {
+      const source = await engineSession();
+      const fork = (await disk.fork(source.id)) as unknown as ThreadRow;
+      expect(fork.id).not.toBe(source.id);
+      const copied = await rows.engineDisplay(fork.id);
+      expect([...copied.keys()].sort()).toEqual([source.answer, source.other].sort());
+      expect(copied.get(source.answer)).toEqual(card('a', 'TOOL-OUTPUT-ANSWER'));
+      await modelSees(fork.sessionPath as string);
+
+      await rows.delete(source.id);
+      rmSync(source.path);
+      await disk.reconcile();
+      expect(await rows.get(fork.id)).toBeDefined();
+      expect([...(await rows.engineDisplay(fork.id)).keys()].sort()).toEqual([source.answer, source.other].sort());
+    });
+
+    it('a clone of one branch takes only that branch’s cards', async () => {
+      const source = await engineSession();
+      const clone = (await disk.fork(source.id, { entryId: source.answer })) as unknown as ThreadRow;
+      const copied = await rows.engineDisplay(clone.id);
+      expect([...copied.keys()]).toEqual([source.answer]);
+      expect(copied.get(source.answer)).toEqual(card('a', 'TOOL-OUTPUT-ANSWER'));
+      await modelSees(clone.sessionPath as string);
+      // The source keeps its own rows.
+      expect((await rows.engineDisplay(source.id)).size).toBe(2);
+    });
   });
 });

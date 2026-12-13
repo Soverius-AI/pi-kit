@@ -9,7 +9,7 @@ import { MetaRepository } from '../db/meta.repository';
 import { RoomsRepository } from '../db/rooms.repository';
 import { RoomTelegramTransport } from './room-telegram.transport';
 import type { RoomTelegramCredentials } from './room-telegram-credentials';
-import type { PhoneMessage } from './room-phone.types';
+import type { PhoneMessage } from '../db/room-phone.types';
 
 const TOKEN = '123456:abcdefghijklmnopqrstuvwxyz1234567890';
 const NEXT_TOKEN = '123456:zyxwvutsrqponmlkjihgfedcba1234567890';

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiteLlmConnectSchema } from '@pi-kit/protocol';
 import type { SecretsService } from '../secrets/secrets.service';
 import { loadPi } from '../pi/load-pi';
+import { ModelCatalogs } from '../pi/model-catalog';
 
 vi.mock('../pi/load-pi', async () => {
   const pi = await import('@earendil-works/pi-coding-agent');
@@ -127,9 +128,10 @@ describe('persisted LiteLLM connection', () => {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
-    service = new LiteLlmService({
-      keep: async (_provider: string, key: string) => ({ value: key, storage: 'auth.json' }),
-    } as SecretsService);
+    service = new LiteLlmService(
+      { keep: async (_provider: string, key: string) => ({ value: key, storage: 'auth.json' }) } as SecretsService,
+      new ModelCatalogs(),
+    );
     writeFileSync(
       join(dir, 'models.json'),
       JSON.stringify({

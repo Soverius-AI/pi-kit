@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLeaseActive, LEASE_TTL_MS, renewLease } from './leases';
+import { isLeaseActive, LEASE_TTL_MS, renewLease } from '../db/leases';
 import { ago, buildSection, computeNotices, type OtherAgent, SECTION_RULES, SECTION_TITLE } from './section';
 
 const NOW = 10_000_000;

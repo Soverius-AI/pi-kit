@@ -2,10 +2,21 @@ import type { Message } from '@ag-ui/core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { redact } from '@pi-kit/protocol';
 import { ConflictException } from '@nestjs/common';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { ThreadRow } from '../db/threads.repository';
+import type { PendingImport, ThreadRow } from '../db/threads.repository';
 import { loadPi } from '../pi/load-pi';
 import { type ImportedMessage, importedMessage } from '../pi/session-files';
 import { sessionMtime } from './session-files';
@@ -35,6 +46,29 @@ export function engineTurns(messages: Message[]): EngineTurn[] {
 }
 
 const importMarker = 'pi-kit.engine-import';
+
+function digest(path: string): string {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+function sessionFile(path: string) {
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (file && !file.isFile()) throw new ConflictException('The Pi session file has been replaced.');
+  return file;
+}
+
+/** Only remove the exact version we staged, or the prefix present before a retry. */
+export function verifyPendingImport(pending: PendingImport): string | undefined {
+  if (!sessionFile(pending.path)) {
+    // A disconnected volume must not count as a successful cleanup.
+    readdirSync(dirname(pending.path));
+    return undefined;
+  }
+  const current = digest(pending.path);
+  if (current !== pending.digest && current !== pending.previousDigest)
+    throw new ConflictException('The pending Pi session was edited. Move the file aside before retrying.');
+  return current;
+}
 
 /** A first import needs a repeatable destination if the process exits between rename and COMMIT.
  * The SDK has already validated the session ID and chosen the directory for this workspace. */
@@ -77,9 +111,15 @@ function publishedEntries(branch: SessionEntry[], row: ThreadRow, turns: EngineT
 
 /** Stage alongside the target for an atomic rename, including on Windows. The repository publishes
  * only after it has claimed the unchanged binding. A failed claim never touches the parked tree. */
-export async function stageEngineHistory(row: ThreadRow, path: string, turns: EngineTurn[]) {
+export async function stageEngineHistory(
+  row: ThreadRow,
+  path: string,
+  turns: EngineTurn[],
+  first?: { pending?: PendingImport },
+) {
   const pi = await loadPi();
-  const prior = existsSync(path) ? statSync(path) : undefined;
+  const prior = sessionFile(path);
+  const previousDigest = first?.pending ? verifyPendingImport(first.pending) : undefined;
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const staging = mkdtempSync(join(dir, '.engine-'));
@@ -92,6 +132,13 @@ export async function stageEngineHistory(row: ThreadRow, path: string, turns: En
       : pi.SessionManager.create(row.sessionCwd, staging, { id: row.id });
     if (manager.getSessionId() !== row.id) throw new ConflictException('The previous Pi session changed.');
     const published = prior ? publishedEntries(manager.getBranch(), row, turns) : [];
+    if (
+      first &&
+      prior &&
+      !previousDigest &&
+      (!published.length || manager.getBranch().filter((entry) => entry.type === 'message').length !== published.length)
+    )
+      throw new ConflictException('The Pi import destination is already in use.');
     if (prior && !published.length && row.leafId && row.leafMtime === sessionMtime(path)) manager.branch(row.leafId);
     const display = new Map<string, Message[]>();
     if (published.length < turns.length)
@@ -114,13 +161,24 @@ export async function stageEngineHistory(row: ThreadRow, path: string, turns: En
     }
     const staged = manager.getSessionFile();
     if (!staged || !existsSync(staged)) throw new Error('Pi did not persist the imported conversation.');
+    const pending = first
+      ? {
+          path,
+          revision: row.engineRevision ?? 0,
+          digest: digest(staged),
+          previousDigest: previousDigest ?? (prior ? digest(path) : null),
+        }
+      : undefined;
     return {
+      pending,
       display,
       cleanup,
       publish: () => {
-        const current = existsSync(path) ? statSync(path) : undefined;
+        const current = sessionFile(path);
         if (current?.mtimeMs !== prior?.mtimeMs || current?.size !== prior?.size || current?.ino !== prior?.ino)
           throw new ConflictException('The previous Pi session changed while switching engines.');
+        if (pending && prior && digest(path) !== pending.previousDigest)
+          throw new ConflictException('The Pi import changed while switching engines.');
         if (published.length < turns.length) renameSync(staged, path);
       },
     };

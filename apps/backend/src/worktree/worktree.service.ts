@@ -820,6 +820,21 @@ export class WorktreeService {
 
   // ---- remove
 
+  /** Check before stopping children, then again at removal in case a child wrote a file while stopping. */
+  async assertRemovable(row: ThreadRow, request: WorktreeRemoveRequest): Promise<void> {
+    const path = row.worktreePath;
+    if (!path || !existsSync(path)) return;
+    await this.requireIdle(row);
+    if (request.force) return;
+    const dirty = (await wt.changedFiles(path)).length;
+    if (dirty > 0)
+      throw new ConflictException(
+        `The worktree has ${dirty} uncommitted ${dirty === 1 ? 'change' : 'changes'}. Merge them back, keep the worktree, or remove it anyway.`,
+      );
+    if ((await this.threads.all()).some((t) => t.id !== row.id && t.worktreePath === path))
+      throw new ConflictException('Another thread runs in this worktree too. Keep it, or remove it anyway.');
+  }
+
   /**
    * Removes the worktree folder (and, when `deleteBranch` is given, the merged branch). Without `force` only a clean worktree goes; a dirty one, or one that
    * another thread also runs in, is a conflict the caller turns into a question.
@@ -828,17 +843,7 @@ export class WorktreeService {
     const path = row.worktreePath;
     if (!path) return { removed: false };
     if (existsSync(path)) {
-      await this.requireIdle(row);
-      if (!request.force) {
-        const dirty = (await wt.changedFiles(path)).length;
-        if (dirty > 0)
-          throw new ConflictException(
-            `The worktree has ${dirty} uncommitted ${dirty === 1 ? 'change' : 'changes'}. Merge them back, keep the worktree, or remove it anyway.`,
-          );
-        const shared = (await this.threads.all()).filter((t) => t.id !== row.id && t.worktreePath === path).length;
-        if (shared > 0)
-          throw new ConflictException('Another thread runs in this worktree too. Keep it, or remove it anyway.');
-      }
+      await this.assertRemovable(row, request);
       this.sessions.dispose(row.id);
       this.terminals.kill(path);
       try {

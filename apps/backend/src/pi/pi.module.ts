@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { LiteLlmService } from '../setup/litellm.service';
+import { ModelCatalogs } from './model-catalog';
 import { PiConfigService } from './pi-config.service';
 import { PiUpdateService } from './pi-update.service';
 import { PiPluginService } from './pi-plugin.service';
@@ -10,14 +10,13 @@ import { ThreadProtectionService } from './thread-protection.service';
 import { TrustService } from './trust.service';
 
 /**
- * pi itself: its sessions, config, plugins, trust, resources and updates, and the LiteLLM catalog refresh the model
- * picker needs.
+ * Shared Pi services. Setup registers the LiteLLM catalog through ModelCatalogs.
  */
 @Module({
   imports: [DbModule],
   providers: [
     ThreadProtectionService,
-    LiteLlmService,
+    ModelCatalogs,
     PiPluginService,
     TrustService,
     PiSessionService,
@@ -27,7 +26,7 @@ import { TrustService } from './trust.service';
   ],
   exports: [
     ThreadProtectionService,
-    LiteLlmService,
+    ModelCatalogs,
     PiPluginService,
     PiSessionService,
     PiConfigService,

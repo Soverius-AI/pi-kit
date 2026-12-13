@@ -31,9 +31,9 @@ import { RoomPhoneRepository } from '../db/room-phone.repository';
 import { RoomsRepository } from '../db/rooms.repository';
 import { LEAD_BUSY, LEAD_WAITS, RoomLeadService } from './room-lead.service';
 import type { RoomMessagingTransport } from './room-messaging.transport';
-import type { PhoneMessage } from './room-phone.types';
+import type { PhoneMessage } from '../db/room-phone.types';
 import { presentPhoneHelp, presentPhonePrompt } from './room-phone.presenter';
-import type { PhoneAttachment, PhonePromptKind } from './room-phone.types';
+import type { PhoneAttachment, PhonePromptKind } from '../db/room-phone.types';
 
 interface PhoneControlCompletion {
   binding: PhoneLinkRow;

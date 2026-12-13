@@ -1,5 +1,5 @@
 import type { RoomChannelStatus, RoomPhoneStatus } from '@pi-kit/protocol';
-import type { PhoneMessage } from './room-phone.types';
+import type { PhoneMessage } from '../db/room-phone.types';
 
 /** Provider I/O only. Authorization, durable work and delivery retries belong to RoomPhoneService. */
 export interface RoomMessagingTransport {

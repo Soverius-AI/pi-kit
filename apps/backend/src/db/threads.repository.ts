@@ -5,11 +5,19 @@ import { DatabaseService } from './database.service';
 
 export type ThreadOrigin = 'app' | 'cli';
 
+export interface PendingImport {
+  path: string;
+  revision: number;
+  digest: string;
+  previousDigest: string | null;
+}
+
 /** The first user message and the title are text the person typed: key shapes in them are masked before they are kept (the thread list shows them). */
 const mask = <T extends string | null | undefined>(text: T): T =>
   typeof text === 'string' ? (redact(text) as T) : text;
 
 export interface ThreadRow {
+  deleting?: 'delete' | 'missing';
   id: string;
   sessionPath: string | null;
   harness: ThreadHarness;
@@ -58,6 +66,7 @@ export interface ThreadRow {
 }
 
 interface RawThread {
+  deleting: ThreadRow['deleting'] | null;
   id: string;
   session_path: string | null;
   acp_agent_id: string | null;
@@ -98,6 +107,7 @@ interface RawThread {
 }
 
 const toRow = (r: RawThread): ThreadRow => ({
+  ...(r.deleting ? { deleting: r.deleting } : {}),
   id: r.id,
   sessionPath: r.session_path,
   harness: r.freehand
@@ -165,8 +175,8 @@ export interface SessionFacts {
 }
 
 /**
- * `threads`: one row per pi session the app knows, with what the sidebar shows (title, preview, counts, pins,
- * archive), what the reconcile pass learnt from the session file, and the thread's worktree and base commit.
+ * One row per conversation records the current engine, its Pi session if any, sidebar metadata,
+ * worktree and base commit. Reconciliation updates only Pi bindings.
  */
 const NOT_A_ROOM_LEAD =
   'id NOT IN (SELECT lead_thread_id FROM rooms WHERE lead_thread_id IS NOT NULL) AND id NOT IN (SELECT worker_thread_id FROM room_tasks WHERE worker_thread_id IS NOT NULL) AND id NOT IN (SELECT worker_thread_id FROM room_worker_tasks WHERE worker_thread_id IS NOT NULL) AND id NOT IN (SELECT thread_id FROM room_consult_threads)';
@@ -251,6 +261,50 @@ export class ThreadsRepository {
       );
   }
 
+  async pendingImport(id: string): Promise<PendingImport | undefined> {
+    return this.db
+      .prepare(
+        'SELECT revision, path, digest, previous_digest AS previousDigest FROM pending_pi_imports WHERE thread_id = ?',
+      )
+      .get<PendingImport>(id);
+  }
+
+  /** Commit separately so even a failed binding transaction leaves the file accounted for. */
+  async rememberImport(id: string, pending: PendingImport): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        `INSERT OR REPLACE INTO pending_pi_imports
+      (thread_id, revision, path, digest, previous_digest)
+      SELECT id, engine_revision, ?, ?, ? FROM threads WHERE id = ? AND engine_revision = ? AND deleting IS NULL`,
+      )
+      .run(pending.path, pending.digest, pending.previousDigest, id, pending.revision);
+    return result.changes === 1;
+  }
+
+  async hasActiveAgents(id: string): Promise<boolean> {
+    return !!(await this.db
+      .prepare("SELECT 1 FROM bg_agents WHERE thread_id = ? AND status IN ('active', 'blocked') LIMIT 1")
+      .get(id));
+  }
+
+  async deletingThreads(): Promise<ThreadRow[]> {
+    return (await this.db.prepare('SELECT * FROM threads WHERE deleting IS NOT NULL').all<RawThread>()).map(toRow);
+  }
+
+  async beginDeletion(row: ThreadRow, reason: NonNullable<ThreadRow['deleting']>): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        `UPDATE threads SET deleting = ? WHERE id = ? AND engine_revision = ? AND session_path IS ?
+      AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')`,
+      )
+      .run(reason, row.id, row.engineRevision ?? 0, row.sessionPath);
+    return result.changes === 1;
+  }
+
+  async cancelDeletion(id: string): Promise<void> {
+    await this.db.prepare('UPDATE threads SET deleting = NULL WHERE id = ?').run(id);
+  }
+
   /** A concurrent run or a different engine selection must not inherit the new binding. */
   async changeEngine(
     row: ThreadRow,
@@ -266,7 +320,8 @@ export class ThreadsRepository {
             `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, engine_revision = engine_revision + 1,
         session_path = ?, acp_agent_id = ?, freehand = ?, freehand_extended = ?, freehand_model = NULL, acp_session_id = NULL,
         context_pct = NULL, context_at = NULL, log_mtime = NULL, updated_at = ?
-       WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ?
+       WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ? AND deleting IS NULL
+         AND NOT EXISTS (SELECT 1 FROM bg_agents WHERE thread_id = threads.id AND status IN ('active', 'blocked'))
          AND session_path IS ? AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')
          AND ${NOT_A_ROOM_LEAD}`,
           )
@@ -284,14 +339,10 @@ export class ThreadsRepository {
             row.sessionPath,
           );
         if (result.changes !== 1) return false;
+        if (harness.kind === 'pi')
+          await this.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id = ?').run(row.id);
         if (staged) {
-          for (const [entry, messages] of staged.display) {
-            await this.db
-              .prepare(
-                'INSERT OR REPLACE INTO thread_engine_display (thread_id, entry_id, messages_json) VALUES (?, ?, ?)',
-              )
-              .run(row.id, entry, JSON.stringify(messages));
-          }
+          await this.writeEngineDisplay(row.id, staged.display);
           staged.publish();
         }
         return true;
@@ -304,6 +355,19 @@ export class ThreadsRepository {
       .prepare('SELECT entry_id, messages_json FROM thread_engine_display WHERE thread_id = ?')
       .all<{ entry_id: string; messages_json: string }>(threadId);
     return new Map(rows.map((row) => [row.entry_id, JSON.parse(row.messages_json) as Message[]]));
+  }
+
+  /** Display rows a fork or clone took along from its source, under the copy's entry IDs. */
+  async addEngineDisplay(threadId: string, display: ReadonlyMap<string, Message[]>): Promise<void> {
+    await this.db.transaction(() => this.writeEngineDisplay(threadId, display)).immediate();
+  }
+
+  private async writeEngineDisplay(threadId: string, display: ReadonlyMap<string, Message[]>): Promise<void> {
+    for (const [entry, messages] of display) {
+      await this.db
+        .prepare('INSERT OR REPLACE INTO thread_engine_display (thread_id, entry_id, messages_json) VALUES (?, ?, ?)')
+        .run(threadId, entry, JSON.stringify(messages));
+    }
   }
 
   async bindFreehandModel(id: string, model: string): Promise<void> {
@@ -391,7 +455,7 @@ export class ThreadsRepository {
     return await this.database.db
       .transaction(async () => {
         const existing = await this.get(facts.id);
-        if (existing && existing.harness.kind !== 'pi') return 'updated';
+        if (existing && (existing.deleting || existing.harness.kind !== 'pi')) return 'updated';
         if (!existing) {
           // A session the pi command line started in one of our worktree folders belongs to that worktree's project.
           const sibling = await this.worktreeAt(facts.cwd);
@@ -518,10 +582,11 @@ export class ThreadsRepository {
   /**
    * Removes the thread and everything the app keeps for it, in one transaction. What outlives a thread on purpose: an approved
    * skill draft (the skill exists as a file), the uses of skills (`skill_uses`, history of the skill) and the attendant's
-   * activity (`attendant_actions` keeps the title). Background agents go through `ThreadsService.onDeleted`: they have a process to stop.
+   * activity (`attendant_actions` keeps the title). Background agents stop in `ThreadsService.onDeleting` before their parent goes.
    */
   async delete(id: string): Promise<void> {
     await this.db.transaction(async () => {
+      await this.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM thread_engine_display WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM thread_events WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM runs WHERE thread_id = ?').run(id);

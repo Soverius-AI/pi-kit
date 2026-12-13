@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, unlinkSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
@@ -174,10 +174,10 @@ export async function nameSession(sessionPath: string, name: string): Promise<bo
 
 /** Removes a session file the way pi's session picker does: `trash` if it is installed, else unlink. */
 export function trashSession(path: string): 'trash' | 'unlink' | 'missing' {
-  if (!existsSync(path)) return 'missing';
+  if (!lstatSync(path, { throwIfNoEntry: false })) return 'missing';
   const args = path.startsWith('-') ? ['--', path] : [path];
   const result = spawnSync('trash', args, { encoding: 'utf-8' });
-  if (result.status === 0 || !existsSync(path)) return 'trash';
+  if (result.status === 0 || !lstatSync(path, { throwIfNoEntry: false })) return 'trash';
   unlinkSync(path);
   return 'unlink';
 }

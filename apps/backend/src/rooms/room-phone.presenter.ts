@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { PhonePromptDraft, PhonePromptKind } from './room-phone.types';
+import type { PhonePromptDraft, PhonePromptKind } from '../db/room-phone.types';
 
 export interface PhoneCommandFormat {
   prefix?: string;

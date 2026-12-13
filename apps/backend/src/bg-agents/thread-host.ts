@@ -20,6 +20,8 @@ export interface ReportMessage {
  */
 export const THREAD_HOST = Symbol('THREAD_HOST');
 export interface ThreadHost {
+  /** Keep the Pi binding stable until the agent has joined the thread. */
+  withAdmission?<T>(threadId: string, work: () => Promise<T>): Promise<T>;
   cwdOf(threadId: string): Promise<string>;
   /** Hands the main agent a message, which starts a turn (a steer while it runs); resolves once handed over, not when the turn ends. */
   deliver(threadId: string, message: ReportMessage): Promise<void>;

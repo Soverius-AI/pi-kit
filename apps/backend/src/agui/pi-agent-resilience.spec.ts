@@ -394,14 +394,12 @@ it('attaches a run reserved during an idle replay read before allowing its first
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  let reads = 0;
   let blocked = false;
-  vi.spyOn(log, 'read').mockImplementation(async (threadId) => {
+  // The interrupt check uses last(). Hold the actual replay read while the run reserves its slot.
+  vi.spyOn(log, 'read').mockImplementationOnce(async (threadId) => {
     const rows = await read(threadId);
-    if (++reads === 2) {
-      blocked = true;
-      await gate;
-    }
+    blocked = true;
+    await gate;
     return rows;
   });
   const replay = firstValueFrom(runner.connect({ threadId: 't1' }).pipe(toArray()));

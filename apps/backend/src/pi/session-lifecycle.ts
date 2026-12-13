@@ -11,8 +11,8 @@ import type {
   'resolution-mode': 'import',
 };
 import type { SessionDiagnostic } from '@pi-kit/protocol';
-import { type AgentsHook, createAgentTools } from '../bg-agents/agent-tools';
-import { McpTap } from '../mcp/mcp-tap';
+import { type AgentsHook, createAgentTools } from './agent-tools';
+import { McpTap } from './mcp-tap';
 import { createAskUserExtension } from './ask-user-extension';
 import { type BrowserHook, browserSkillPath, createBrowserExtension } from './browser-extension';
 import { type CoordinationHook, createCoordinationExtension } from './coordination-extension';

@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { BaseEvent } from '@ag-ui/core';
 import { DatabaseService } from './database.service';
@@ -85,6 +85,15 @@ export class EventLogRepository {
       event: JSON.parse(row.event) as BaseEvent,
     }));
   }
+  /** The thread's newest event only, through the (thread_id, seq) index. */
+  async last(threadId: string): Promise<StoredEvent | undefined> {
+    const row = (await this.db
+      .prepare(
+        'SELECT seq,run_id AS runId,event_json AS event FROM thread_events WHERE thread_id=? ORDER BY seq DESC LIMIT 1',
+      )
+      .get(threadId)) as { seq: number; runId: string | null; event: string } | undefined;
+    return row && { ...row, event: JSON.parse(row.event) as BaseEvent };
+  }
   async lastSnapshotSeq(threadId: string, before = Number.MAX_SAFE_INTEGER): Promise<number> {
     const row = (await this.db
       .prepare("SELECT MAX(seq) AS seq FROM thread_events WHERE thread_id=? AND type='MESSAGES_SNAPSHOT' AND seq<?")
@@ -130,9 +139,13 @@ export class EventLogRepository {
     await this.db.prepare('DELETE FROM thread_events WHERE thread_id=?').run(threadId);
   }
   async beginRun(threadId: string, runId: string): Promise<void> {
-    await this.db
-      .prepare("INSERT INTO runs(run_id,thread_id,status,started_at) VALUES(?,?,'running',?)")
-      .run(runId, threadId, Date.now());
+    const result = await this.db
+      .prepare(
+        `INSERT INTO runs(run_id,thread_id,status,started_at) SELECT ?,?,'running',?
+      WHERE NOT EXISTS (SELECT 1 FROM threads WHERE id = ? AND deleting IS NOT NULL)`,
+      )
+      .run(runId, threadId, Date.now(), threadId);
+    if (!result.changes) throw new ConflictException('This thread is being deleted.');
     this.notifyRun(threadId, 'start');
   }
   async endRun(runId: string, status: Exclude<RunStatus, 'running'>): Promise<void> {

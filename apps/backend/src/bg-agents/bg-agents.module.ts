@@ -28,6 +28,7 @@ const threadHost = (
   trust: TrustService,
   worktrees: WorktreeService,
 ): ThreadHost => ({
+  withAdmission: (id, work) => threads.withAgentAdmission(id, work),
   cwdOf: (id) => threads.cwdOf(id),
   requiredSkillContext: (id) => sessions.requiredSkillContext(id, () => threads.openSession(id)),
   allowed: async (id) => {
@@ -99,7 +100,7 @@ export class BgAgentsModule implements OnModuleInit {
    */
   onModuleInit(): void {
     this.sessions.setAgents(this.agents);
-    this.threads.onDeleted((id) => void this.agents.deleteThread(id));
+    this.threads.onDeleting((id) => this.agents.deleteThread(id));
     this.piRunner.useBackground(this.runner);
     // An agent's edit takes the lease like pi's own; its work in the thread's folder is snapshotted like a run, so what it changes is the thread's.
     this.agents.onToolStart((start) => this.coordination.record(start));

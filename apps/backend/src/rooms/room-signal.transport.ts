@@ -9,7 +9,7 @@ import type { RoomChannelStatus, RoomPhoneStatus } from '@pi-kit/protocol';
 import type { BackendConfig } from '../app/config';
 import { CONFIG } from '../app/config.token';
 import type { RoomMessagingTransport } from './room-messaging.transport';
-import type { PhoneMessage } from './room-phone.types';
+import type { PhoneMessage } from '../db/room-phone.types';
 import { SignalCliClient } from './room-signal-client';
 
 const run = promisify(execFile);

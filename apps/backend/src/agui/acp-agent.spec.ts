@@ -12,7 +12,11 @@ import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
 import { MetaRepository } from '../db/meta.repository';
 import { ThreadsRepository } from '../db/threads.repository';
-import { createSession, readSession, trashSession } from '../pi/session-files';
+import { cloneSession, createSession, forkSession, readSession, readTree, trashSession } from '../pi/session-files';
+import { SessionIndex } from '../pi/session-index';
+import { BgAgentsModule } from '../bg-agents/bg-agents.module';
+import { BgAgentsRepository } from '../bg-agents/bg-agents.repository';
+import { BgAgentsService } from '../bg-agents/bg-agents.service';
 import { RunPolicyScope } from '../pi/run-policy';
 import * as loader from '../pi/load-pi';
 import * as models from '../pi/model-runtime';
@@ -60,6 +64,10 @@ const pi = {
   has: () => false,
   isBusy: () => false,
   createSession,
+  forkSession,
+  cloneSession,
+  treeSource: (_id: string, file: string) => readTree(file),
+  modelWindow: async () => 128000,
   readSession,
   trashSession,
   composerRegistrations: () => [],
@@ -1366,4 +1374,228 @@ it('loads the Computer Use extension in Freehand Extended with a simulated drive
   expect(payload).toContain('"type":"image"');
   expect(payload).toContain('did not allow computer use');
   expect(payload).not.toContain('simulated click');
+}, 20000);
+
+async function importedConversation() {
+  await scriptedModel();
+  threadId = (await createFreehand()).id;
+  await run('check', provider);
+  const target = await threads.patch(threadId, { harness: piHarness });
+  expect((await rows.engineDisplay(threadId)).size).toBe(1);
+  return target.sessionPath!;
+}
+
+function scanDisk(path: string) {
+  const index = new SessionIndex(() => dirname(dirname(path)));
+  vi.spyOn(pi, 'scanSessions').mockImplementation(() => index.scan() as never);
+}
+
+it.each(['fork', 'clone'] as const)(
+  'keeps imported tool cards after %s and deletion of the original',
+  async (method) => {
+    scanDisk(await importedConversation());
+    const old = threadId;
+    const child = await threads[method](old);
+    threadId = child.id;
+    await threads.remove(old);
+    const tools = messages(await replay()).filter((m) => m.role === 'tool' && JSON.stringify(m).includes('test-ok'));
+    expect(tools).toHaveLength(1);
+    expect(await turnTexts()).toEqual(['check']);
+    expect(readFileSync(child.sessionPath!, 'utf8')).not.toContain('test-ok');
+  },
+  20000,
+);
+
+async function failedFirstImport() {
+  await scriptedModel();
+  threadId = (await createFreehand()).id;
+  await run('check', provider);
+  const sessions = dirname((await createSession(cwd, threadId)).path);
+  mkdirSync(sessions, { recursive: true });
+  const files = () => readdirSync(sessions).filter((f) => f.endsWith('.jsonl'));
+  await failImportCommit(() => files().length === 1);
+  const path = join(sessions, files()[0]);
+  expect(await rows.pendingImport(threadId)).toMatchObject({ path });
+  scanDisk(path);
+  return path;
+}
+
+it('does not reindex a deleted conversation after the first Pi import failed to commit', async () => {
+  const path = await failedFirstImport();
+  await threads.reconcile();
+  expect((await rows.get(threadId))?.harness.kind).toBe('freehand');
+  await threads.remove(threadId);
+  expect(readdirSync(dirname(path)).filter((f) => f.endsWith('.jsonl'))).toEqual([]);
+  expect(await rows.pendingImport(threadId)).toBeUndefined();
+  await threads.reconcile();
+  expect(await rows.get(threadId)).toBeUndefined();
+}, 20000);
+
+it('ignores a scan of an uncommitted import that finishes after deletion', async () => {
+  const path = await failedFirstImport();
+  const snapshot = await new SessionIndex(() => dirname(dirname(path))).scan();
+  expect(snapshot.changed.map((file) => file.id)).toContain(threadId);
+  const started = barrier(),
+    release = barrier();
+  vi.mocked(pi.scanSessions).mockImplementationOnce(async () => {
+    started.resolve();
+    await release.promise;
+    return snapshot as never;
+  });
+  const reconciliation = threads.reconcile();
+  await started.promise;
+  try {
+    await threads.remove(threadId);
+  } finally {
+    release.resolve();
+    await reconciliation;
+  }
+  expect(await rows.get(threadId)).toBeUndefined();
+}, 20000);
+
+it('still owns the published prefix if a retry with new turns fails before rename', async () => {
+  const path = await failedFirstImport();
+  const before = readFileSync(path, 'utf8');
+  await run('one more', provider);
+  vi.spyOn(rows, 'changeEngine').mockResolvedValueOnce(false);
+  await expect(threads.patch(threadId, { harness: piHarness })).rejects.toThrow(/thread changed/i);
+  expect(readFileSync(path, 'utf8')).toBe(before);
+  await threads.remove(threadId);
+  expect(readdirSync(dirname(path)).filter((f) => f.endsWith('.jsonl'))).toEqual([]);
+}, 20000);
+
+it('leaves externally changed imports intact on both retry and deletion', async () => {
+  const path = await failedFirstImport();
+  const before = readFileSync(path, 'utf8');
+  const changed = before + '\n';
+  writeFileSync(path, changed);
+  await expect(threads.patch(threadId, { harness: piHarness })).rejects.toThrow('edited');
+  await expect(threads.remove(threadId)).rejects.toThrow('edited');
+  expect(readFileSync(path, 'utf8')).toBe(changed);
+  expect((await rows.get(threadId))?.harness.kind).toBe('freehand');
+  writeFileSync(path, before);
+  await threads.patch(threadId, { harness: piHarness });
+  expect(await rows.pendingImport(threadId)).toBeUndefined();
+}, 20000);
+
+async function backgroundFixture() {
+  await importedConversation();
+  const children = new BgAgentsRepository(db);
+  const id = randomUUID();
+  await children.insert(
+    {
+      id,
+      threadId,
+      name: 'offline',
+      role: 'review',
+      model: null,
+      permission: 'read-only',
+      brief: 'review',
+      submissionId: null,
+      status: 'active',
+      createdAt: Date.now(),
+    },
+    0,
+  );
+  const noop = vi.fn();
+  const agents = new BgAgentsService(
+    { dataDir: dir },
+    db,
+    children,
+    {} as never,
+    { useActions: noop, forget: noop } as never,
+    protection.service(),
+  );
+  const module = new BgAgentsModule(
+    agents,
+    {} as never,
+    { setAgents: noop } as never,
+    threads,
+    { setAgentQuestions: noop, pushAgents: noop, touch: noop } as never,
+    { useBackground: noop } as never,
+    {} as never,
+    {} as never,
+  );
+  module.onModuleInit();
+  return { children, id, agents };
+}
+
+it('retains the Pi session for active, blocked and starting agents', async () => {
+  const { children, id } = await backgroundFixture();
+  const change = () => threads.patch(threadId, { harness: acpHarness });
+  await expect(change()).rejects.toThrow(/background agents/);
+  await children.update(id, 0, { status: 'blocked' });
+  await expect(change()).rejects.toThrow(/background agents/);
+  await children.update(id, 0, { status: 'done' });
+  const started = barrier(),
+    finish = barrier();
+  const admission = threads.withAgentAdmission(threadId, async () => {
+    started.resolve();
+    await finish.promise;
+  });
+  await started.promise;
+  try {
+    await expect(change()).rejects.toThrow(/background agents/);
+    await expect(threads.remove(threadId)).rejects.toThrow(/background agent/);
+  } finally {
+    finish.resolve();
+    await admission;
+  }
+  expect((await change()).harness).toEqual(acpHarness);
+  await expect(threads.withAgentAdmission(threadId, async () => undefined)).rejects.toThrow(/require Pi/);
+}, 20000);
+
+it('waits for child cleanup before deleting its parent and refuses new work in the meantime', async () => {
+  const { children, id, agents } = await backgroundFixture();
+  const finish = barrier(),
+    started = barrier();
+  const original = agents.deleteThread.bind(agents);
+  vi.spyOn(agents, 'deleteThread').mockImplementation(async (t) => {
+    started.resolve();
+    await finish.promise;
+    await original(t);
+  });
+  const completed = vi.fn();
+  const deleting = threads.remove(threadId).then(completed);
+  await started.promise;
+  try {
+    expect(await children.unfinished()).toEqual([]);
+    expect(await children.get(id)).toBeDefined();
+    expect((await rows.get(threadId))?.deleting).toBe('delete');
+    await expect(log.beginRun(threadId, randomUUID())).rejects.toThrow(/being deleted/);
+    await expect(threads.withAgentAdmission(threadId, async () => undefined)).rejects.toThrow(/being deleted/);
+    expect(completed).not.toHaveBeenCalled();
+  } finally {
+    finish.resolve();
+    await deleting;
+  }
+  expect(await children.get(id)).toBeUndefined();
+  expect(await rows.get(threadId)).toBeUndefined();
+}, 20000);
+
+it('retains the parent and its session if a background agent cannot be stopped', async () => {
+  const { children, id, agents } = await backgroundFixture();
+  const file = (await rows.get(threadId))!.sessionPath!;
+  vi.spyOn(agents, 'deleteThread').mockRejectedValueOnce(new Error('abort failed'));
+  await expect(threads.remove(threadId)).rejects.toThrow('abort failed');
+  expect((await rows.get(threadId))?.deleting).toBeUndefined();
+  expect((await children.unfinished()).map((row) => row.id)).toEqual([id]);
+  expect(readFileSync(file, 'utf8')).toContain('check');
+  await threads.remove(threadId);
+  expect(await children.get(id)).toBeUndefined();
+}, 20000);
+
+it('finishes interrupted parent and child deletion before startup reconciliation', async () => {
+  const { children, id } = await backgroundFixture();
+  const row = (await rows.get(threadId))!;
+  expect(await rows.beginDeletion(row, 'delete')).toBe(true);
+  await expect(threads.prepareRun(threadId, cwd)).rejects.toThrow('being deleted');
+  await threads.onApplicationBootstrap();
+  try {
+    await threads.reconcile();
+  } finally {
+    threads.onModuleDestroy();
+  }
+  expect(await children.get(id)).toBeUndefined();
+  expect(await rows.get(threadId)).toBeUndefined();
 }, 20000);

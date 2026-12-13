@@ -7,7 +7,7 @@ import {
   expandHome,
   resolveConfigValue,
 } from './mcp-transport';
-import { McpTap } from '../mcp/mcp-tap';
+import { McpTap } from './mcp-tap';
 
 describe('resolveConfigValue', () => {
   it('substitutes environment variables and fails clearly on a missing one', () => {

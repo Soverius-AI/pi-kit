@@ -8,7 +8,7 @@ import type { CoordinationHook } from '../pi/coordination-extension';
 import { PiSessionService, type ToolStart } from '../pi/pi-session.service';
 import { currentBranch } from '../threads/branch';
 import { ThreadStatusService } from '../threads/thread-status.service';
-import { LEASE_TTL_MS } from './leases';
+import { LEASE_TTL_MS } from '../db/leases';
 import { buildSection, computeNotices, type OtherAgent, type OtherLease } from './section';
 
 const PRUNE_MS = 10 * 60_000;

@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { LiteLlmConnect, LiteLlmConnection } from '@pi-kit/protocol';
 import { agentDirOf } from '../pi/pi-resolution';
 import { loadPi } from '../pi/load-pi';
+import { type ModelCatalog, ModelCatalogs } from '../pi/model-catalog';
 import { SecretsService } from '../secrets/secrets.service';
 import { discoverLiteLlm, liteLlmBaseUrl, liteLlmModelDetails } from './litellm';
 import { saveLocalProvider } from './local-models';
@@ -15,10 +16,17 @@ import { saveLocalProvider } from './local-models';
  * catalog for the model picker, one probe per saved connection at a time.
  */
 @Injectable()
-export class LiteLlmService {
+export class LiteLlmService implements ModelCatalog, OnModuleInit {
   private refreshing?: { version: string; request: Promise<boolean> };
 
-  constructor(private readonly secrets: SecretsService) {}
+  constructor(
+    private readonly secrets: SecretsService,
+    private readonly catalogs: ModelCatalogs,
+  ) {}
+
+  onModuleInit(): void {
+    this.catalogs.register(this);
+  }
 
   private entry(): Record<string, unknown> | undefined {
     const path = join(agentDirOf(process.env), 'models.json');

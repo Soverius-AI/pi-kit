@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { LEASE_TTL_MS, type Lease, renewLease } from '../coordination/leases';
+import { LEASE_TTL_MS, type Lease, renewLease } from './leases';
 import { DatabaseService } from './database.service';
 
 interface RawLease {

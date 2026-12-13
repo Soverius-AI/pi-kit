@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LEASE_TTL_MS } from '../coordination/leases';
+import { LEASE_TTL_MS } from './leases';
 import { DatabaseService } from './database.service';
 import { LeasesRepository } from './leases.repository';
 import { MetaRepository } from './meta.repository';

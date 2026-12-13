@@ -27,7 +27,7 @@ import { BUILTIN_PATTERNS, type RoomChannelStatus, type RoomPhoneStatus } from '
 import { MetaRepository } from '../db/meta.repository';
 import { RoomTelegramCredentials, RoomTelegramCredentialsSchema } from './room-telegram-credentials';
 import type { RoomMessagingTransport } from './room-messaging.transport';
-import type { PhoneMessage } from './room-phone.types';
+import type { PhoneMessage } from '../db/room-phone.types';
 
 const API = 'https://api.telegram.org';
 const MAX_FILE = 16 * 1024 * 1024;

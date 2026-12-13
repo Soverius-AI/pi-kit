@@ -43,6 +43,7 @@ import { FreehandSessions } from './freehand-agent';
 import { AcpSessions } from './acp-agent';
 import { streamingBehavior, withInput } from './pi-agent';
 import { composerChanges, foldComposer } from './composer-log';
+import { InterruptCloser } from './interrupt-closer';
 import { COMPACTION, LogCompactor } from './log-compactor';
 import { runWithMiddleware } from './run-with-middleware';
 import { hydrateThread } from './thread-hydration';
@@ -107,6 +108,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     { timer: NodeJS.Timeout; registrations: ComposerRegistration[] }
   >();
   private readonly compactor: LogCompactor;
+  private readonly interrupts: InterruptCloser;
   /** The agent a run of a turn pi started by itself attaches with (`AguiService` hands over the registered `PiAgent`). */
   private followAgent?: () => AbstractAgent;
   /** The runner of the agent `pi-bg`, whose requests the runtime sends here like every other agent's. */
@@ -127,6 +129,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   ) {
     super();
     this.compactor = new LogCompactor(log);
+    this.interrupts = new InterruptCloser(log);
     freehand?.onWithdrawn((id, runId) => {
       // The extension can withdraw before or after the interrupt has reached the log.
       const active = this.active.get(id);
@@ -950,33 +953,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
 
   private async closeInterrupt(threadId: string, stopped: boolean, expectedRunId?: string): Promise<void> {
     if (this.destroyed) return;
-    const stored = await this.log.read(threadId);
-    if (expectedRunId !== undefined && stored.at(-1)?.runId !== expectedRunId) return;
-    const events = stored.map(({ event }) => event);
-    const last = events.at(-1);
-    if (!last || !isInterrupt(last)) return;
-    const runId = `expired-${randomUUID()}`;
-    if (stopped) await this.log.beginRun(threadId, runId);
-    await this.log.append(threadId, runId, { type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
-    if (stopped) {
-      // The previous run ended with an interrupt. Close unfinished tool calls in a separate cancellation run.
-      const current = events.slice(events.map((event) => event.type).lastIndexOf(EventType.MESSAGES_SNAPSHOT) + 1);
-      for (const event of closeRun(current, { message: 'Stopped while waiting for permission.', code: 'aborted' }))
-        await this.log.append(threadId, runId, event);
-      await this.log.append(threadId, runId, {
-        type: EventType.RUN_FINISHED,
-        threadId,
-        runId,
-        result: { aborted: true },
-      } as BaseEvent);
-      await this.log.endRun(runId, 'aborted');
-      return;
-    }
-    await this.log.append(threadId, runId, {
-      type: EventType.RUN_ERROR,
-      message: 'The agent stopped while waiting for an answer.',
-      code: 'aborted',
-    } as BaseEvent);
+    await this.interrupts.close(threadId, stopped, expectedRunId);
   }
 
   /** What `sessionToMessages` needs besides the file: which MCP tools link an app (only an open session knows). */

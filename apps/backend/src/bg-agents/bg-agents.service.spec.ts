@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_LIVE_SYNC_RUN } from '@pi-kit/protocol';
 import { isPlainDatabase } from '../db/database-file-guards';
 import { DatabaseService } from '../db/database.service';
+import { ThreadsRepository } from '../db/threads.repository';
 import { EventLogRepository } from '../db/event-log.repository';
 import { BgAgentRunner } from './bg-agent-runner';
 import { type BgAgentRow, BgAgentsRepository } from './bg-agents.repository';
@@ -98,6 +99,9 @@ beforeEach(async () => {
   project = dir;
   database = await DatabaseService.create({ dataDir: dir });
   agents = new BgAgentsRepository(database);
+  const threads = new ThreadsRepository(database);
+  for (const id of ['t1', 't2', 'governed', 'protected', 'off'])
+    await threads.insertDraft({ id, sessionPath: join(dir, id + '.jsonl'), cwd: dir });
   delivered.length = 0;
   deliveredUnder.length = 0;
   service = make();
@@ -823,6 +827,29 @@ describe('BgAgentsService', () => {
       'The question was dismissed without an answer. Decide yourself and go on.',
     ]);
   });
+
+  it.each(['deleting', 'missing'] as const)(
+    'cancels a durable question on restart when the parent is %s',
+    async (state) => {
+      const { models, model } = faux([
+        fauxAssistantMessage([fauxToolCall('ask', { question: 'Continue?', kind: 'user' })], { stopReason: 'toolUse' }),
+      ]);
+      await service.open(models);
+      const row = await service.spawn({ threadId: 't1', name: 'worker', role: 'worker', brief: 'Ask.', model });
+      await until(async () => (await service.userQuestions('t1')).length === 1, 'a durable question');
+      await service.close();
+      const threads = new ThreadsRepository(database);
+      if (state === 'deleting') await threads.beginDeletion((await threads.get('t1'))!, 'delete');
+      else await threads.delete('t1');
+      expect(await agents.unfinished()).toEqual([]);
+      service = make();
+      await service.open(faux([]).models);
+      expect((await service.get(row.id))?.status).toBe('stopped');
+      await (await service.conversationOf(row.id))!.waitForIdle(BACKGROUND_CONTEXT);
+      expect(await service.userQuestions('t1')).toEqual([]);
+      expect(delivered).toEqual([]);
+    },
+  );
 
   it('keeps a question open until answered beyond a legacy deadline and across restart', async () => {
     const { models, model } = faux([

@@ -29,7 +29,7 @@ import { type AgentTokens, type AgentQuestionDialog, type BgAgent, type PiDialog
 import { AgentViews } from './agent-events';
 import { AgentDoc, agentMessage, type AgentRecord, createAgentExtension } from './agent-extension';
 import { AgentRunPolicies } from './agent-run-policies';
-import type { AgentsHook } from './agent-tools';
+import type { AgentsHook } from '../pi/agent-tools';
 import { BgAgentRunner } from './bg-agent-runner';
 import { type AgentPermission, type AgentStatus, type BgAgentRow, BgAgentsRepository } from './bg-agents.repository';
 import { openDurableStore, type OwnerLock, STORE_FILE, StoreOwnedError, takeOwnerLock } from './durable-storage';
@@ -101,6 +101,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   private readonly endings = new Set<string>();
   /** What `follow` does once a submission settles, by submission id, until it has recorded how the run ended. */
   private readonly following = new Map<string, Promise<void>>();
+  private readonly stopping = new Map<string, Promise<void>>();
   private readonly cancelFollowers = new Set<() => void>();
   /** The sandboxed environments of agents, by agent id. */
   private readonly environments = new Map<string, Promise<ExecutionEnv>>();
@@ -308,6 +309,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
    * `isolated`, in a worktree of its own; refused while the project is untrusted or has switched agents off.
    */
   async spawn(input: SpawnInput): Promise<BgAgentRow> {
+    const start = () => this.startAgent(input);
+    return this.threads.withAdmission?.(input.threadId, start) ?? start();
+  }
+
+  private async startAgent(input: SpawnInput): Promise<BgAgentRow> {
     const harness = this.require();
     const refused = await this.threads.allowed(input.threadId);
     if (refused) throw new Error(refused);
@@ -391,6 +397,16 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
 
   /** More instructions for a running agent, through its inbox; `requestId` keeps a retried call from sending twice. */
   async send(id: string, text: string, mode: 'steer' | 'followUp', requestId: string): Promise<void> {
+    return this.admit(id, () => this.sendInput(id, text, mode, requestId));
+  }
+
+  private async admit(id: string, work: () => Promise<void>): Promise<void> {
+    const row = await this.agents.get(id);
+    if (!row) throw new Error(`Agent ${id} does not exist.`);
+    return this.threads.withAdmission?.(row.threadId, work) ?? work();
+  }
+
+  private async sendInput(id: string, text: string, mode: 'steer' | 'followUp', requestId: string): Promise<void> {
     this.assertNotHeld(id);
     const conversation = await this.require().conversation(conversationId(id), ctx);
     const row = await this.agents.get(id);
@@ -554,8 +570,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   async deleteAgent(id: string): Promise<void> {
     const row = await this.agents.get(id);
     if (!row) return;
-    if (this.harness && (row.status === 'active' || row.status === 'blocked'))
-      await this.stop(id).catch(() => undefined);
+    if (row.status === 'active' || row.status === 'blocked') {
+      if (!this.harness && row.submissionId)
+        throw new Error('The background agent store is unavailable. Retry deletion when it is open.');
+      if (this.harness) await this.stop(id);
+    }
     await this.runner.forget(id);
     this.environments.delete(id);
     await this.protection.forget(`agent:${id}`);
@@ -612,14 +631,20 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
 
   /** Aborts the agent's work, background tasks included; its row stays for History. */
   async stop(id: string): Promise<void> {
+    const pending = this.stopping.get(id);
+    if (pending) return pending;
+    const stop = this.abortAgent(id).finally(() => this.stopping.delete(id));
+    this.stopping.set(id, stop);
+    return stop;
+  }
+
+  private async abortAgent(id: string): Promise<void> {
     const conversation = await this.require().conversation(conversationId(id), ctx);
+    // Keep the child recoverable until the durable scheduler has actually stopped it.
+    await conversation?.abort(ctx, { background: true });
     await this.patch(id, { status: 'stopped', finishedAt: Date.now(), cost: await this.refreshUsage(id) });
-    try {
-      await conversation?.abort(ctx, { background: true });
-    } finally {
-      this.holds.release(id);
-      await this.releaseProtection(id);
-    }
+    this.holds.release(id);
+    await this.releaseProtection(id);
     this.protectionRecovery.delete(id);
     this.policies.forget(id);
   }
@@ -646,18 +671,20 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
 
   /** The user says the processes of the interrupted command are gone (or may be): the agent goes on. */
   async discardCleanup(id: string): Promise<void> {
-    this.assertNotHeld(id);
-    if (!(await this.agents.get(id))) throw new Error(`Agent ${id} does not exist.`);
-    await this.patch(id, { cleanup: null, status: 'active' });
-    this.holds.release(id);
+    return this.admit(id, async () => {
+      this.assertNotHeld(id);
+      await this.patch(id, { cleanup: null, status: 'active' });
+      this.holds.release(id);
+    });
   }
 
   /** The user lets an agent go on after the crash-loop limit paused it. */
   async resumeAgent(id: string): Promise<void> {
-    this.assertNotHeld(id);
-    if (!(await this.agents.get(id))) throw new Error(`Agent ${id} does not exist.`);
-    await this.patch(id, { failures: [], status: 'active' });
-    this.holds.release(id);
+    return this.admit(id, async () => {
+      this.assertNotHeld(id);
+      await this.patch(id, { failures: [], status: 'active' });
+      this.holds.release(id);
+    });
   }
 
   // ---- internals
@@ -788,6 +815,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   /** What a start does with the agents the last process left: hold what must wait, follow the rest. */
   private async recover(): Promise<void> {
     const now = Date.now();
+    // The durable scheduler can run pending tasks independently of our followers.
+    // Cancel detached conversations before starting it or waiting on any submission.
+    const detached = await this.agents.unfinished('unavailable');
+    for (const row of detached) this.holds.hold(row.id, 'cleanup');
+    for (const row of detached) await this.stop(row.id);
     for (const row of await this.agents.unfinished()) {
       const sandboxed = await this.recordOf(row.id)
         .then((record) => this.savedProtection(record).mode === 'sandboxed')
@@ -853,31 +885,35 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       .wait(waiting.context)
       .then(async (settled) => {
         const row = await this.agents.get(id);
-        if (!row || row.status === 'stopped') return;
-        if (settled.status === 'done') {
-          if (!(await this.inboxEmpty(id))) return; // another input follows: the agent goes on
-          await this.patch(id, { status: 'done', finishedAt: Date.now(), cost: await this.refreshUsage(id) });
-          await this.runner.detach(id);
-          const now = await this.agents.get(id);
-          if (now?.status === 'done' && now.report == null)
-            await this.ended(id, row.name, String(submission.id), `Agent "${row.name}" ended without a report.`);
-        } else {
-          const reason = typeof settled.detail === 'string' ? settled.detail : (settled.reason ?? null);
-          await this.patch(id, {
-            status: 'failed',
-            finishedAt: Date.now(),
-            cost: await this.refreshUsage(id),
-            failures: [...row.failures, Date.now()],
-            report: reason,
-          });
-          if ((await this.agents.get(id))?.status === 'failed')
-            await this.ended(
-              id,
-              row.name,
-              String(submission.id),
-              `Agent "${row.name}" failed: ${reason ?? 'no reason given'}`,
-            );
-        }
+        if (!row || row.status === 'stopped' || this.stopping.has(id)) return;
+        // A synthetic completion report still needs Pi after the status leaves 'active'.
+        const finish = async () => {
+          if (settled.status === 'done') {
+            if (!(await this.inboxEmpty(id))) return; // another input follows: the agent goes on
+            await this.patch(id, { status: 'done', finishedAt: Date.now(), cost: await this.refreshUsage(id) });
+            await this.runner.detach(id);
+            const now = await this.agents.get(id);
+            if (now?.status === 'done' && now.report == null)
+              await this.ended(id, row.name, String(submission.id), `Agent "${row.name}" ended without a report.`);
+          } else {
+            const reason = typeof settled.detail === 'string' ? settled.detail : (settled.reason ?? null);
+            await this.patch(id, {
+              status: 'failed',
+              finishedAt: Date.now(),
+              cost: await this.refreshUsage(id),
+              failures: [...row.failures, Date.now()],
+              report: reason,
+            });
+            if ((await this.agents.get(id))?.status === 'failed')
+              await this.ended(
+                id,
+                row.name,
+                String(submission.id),
+                `Agent "${row.name}" failed: ${reason ?? 'no reason given'}`,
+              );
+          }
+        };
+        await (this.threads.withAdmission?.(row.threadId, finish) ?? finish());
       })
       .catch((error: unknown) =>
         this.logger.debug(`Following agent ${id} ended: ${error instanceof Error ? error.message : String(error)}`),

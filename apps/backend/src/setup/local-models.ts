@@ -64,31 +64,6 @@ export function saveLocalProvider(
   return { path, models: ids.length };
 }
 
-/** Remove one connection, not model files or unrelated providers. Refuse malformed configuration. */
-export function removeConfiguredProvider(agentDir: string, provider: string): unknown {
-  const path = join(agentDir, 'models.json');
-  if (!existsSync(path)) return undefined;
-  const file = JSON.parse(readFileSync(path, 'utf8')) as { providers?: Record<string, Record<string, unknown>> };
-  if (
-    !file ||
-    typeof file !== 'object' ||
-    Array.isArray(file) ||
-    (file.providers !== undefined &&
-      (!file.providers || typeof file.providers !== 'object' || Array.isArray(file.providers)))
-  ) {
-    throw new Error('models.json is not a valid configuration. Fix it before removing a provider.');
-  }
-  if (!file.providers || !Object.hasOwn(file.providers, provider)) return undefined;
-  const apiKey = file.providers[provider]?.['apiKey'];
-  delete file.providers[provider];
-  const mode = statSync(path).mode & 0o777;
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(file, null, 2)}\n`, { mode });
-  chmodSync(temp, mode);
-  renameSync(temp, path);
-  return apiKey;
-}
-
 /** A provider id for a server the user did not name: the product the probe recognised, or `local`. */
 export function providerIdFor(kind: string | undefined): string {
   return kind === 'ollama' ? 'ollama' : kind === 'llama-swap' ? 'llama-swap' : 'local';

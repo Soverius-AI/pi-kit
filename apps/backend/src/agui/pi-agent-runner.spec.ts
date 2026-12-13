@@ -941,6 +941,65 @@ describe('PiAgentRunner replay compaction', async () => {
     }
   });
 
+  it('answers an up-to-date cursor without reading the stored transcript', async () => {
+    const { database, log, threads, runner, sessionFile } = await setup();
+    try {
+      await threads.setLogMtime('t1', sessionMtime(sessionFile));
+      const messages = Array.from({ length: 500 }, (_, i) => ({
+        id: `m${i}`,
+        role: 'user',
+        content: 'x'.repeat(1000),
+      }));
+      await log.append('t1', 'r1', { type: EventType.RUN_STARTED, threadId: 't1', runId: 'r1' } as BaseEvent);
+      await log.append('t1', 'r1', { type: EventType.MESSAGES_SNAPSHOT, messages } as BaseEvent);
+      const seq = await log.append('t1', 'r1', {
+        type: EventType.RUN_FINISHED,
+        threadId: 't1',
+        runId: 'r1',
+      } as BaseEvent);
+      const read = vi.spyOn(log, 'read');
+      const readAfter = vi.spyOn(log, 'readAfter');
+      const replay = await firstValueFrom(
+        runner
+          .connect({ threadId: 't1', headers: { 'x-pi-kit-replay-cursor': log.cursor('t1', seq) } })
+          .pipe(toArray()),
+      );
+      expect(replay).toEqual([{ type: EventType.CUSTOM, name: 'pi.replay', value: { reset: false } }]);
+      expect(read).not.toHaveBeenCalled();
+      expect(readAfter.mock.calls).toEqual([['t1', seq]]);
+    } finally {
+      await database.onApplicationShutdown();
+      rmSync(dirname(database.path), { recursive: true, force: true });
+    }
+  });
+
+  it('expires an orphaned interrupt behind an up-to-date cursor from the final row alone', async () => {
+    const { database, log, threads, runner, sessionFile } = await setup();
+    try {
+      await threads.setLogMtime('t1', sessionMtime(sessionFile));
+      await log.append('t1', 'r1', { type: EventType.RUN_STARTED, threadId: 't1', runId: 'r1' } as BaseEvent);
+      const seq = await log.append(
+        't1',
+        'r1',
+        interruptFinished('t1', 'r1', [{ id: 'question', request: { method: 'input', title: 'Continue?' } }]),
+      );
+      const read = vi.spyOn(log, 'read');
+      const readAfter = vi.spyOn(log, 'readAfter');
+      const replay = await firstValueFrom(
+        runner
+          .connect({ threadId: 't1', headers: { 'x-pi-kit-replay-cursor': log.cursor('t1', seq) } })
+          .pipe(toArray()),
+      );
+      expect(replay.map((e) => e.type)).toEqual([EventType.CUSTOM, EventType.RUN_STARTED, EventType.RUN_ERROR]);
+      expect(replay.at(-1)).toMatchObject({ code: 'aborted' });
+      expect(read).not.toHaveBeenCalled();
+      expect(readAfter.mock.calls).toEqual([['t1', seq]]);
+    } finally {
+      await database.onApplicationShutdown();
+      rmSync(dirname(database.path), { recursive: true, force: true });
+    }
+  });
+
   it('hydrates a cold client once without changing or compacting its AG-UI log', async () => {
     const { database, log, threads, runner, sessionFile, events } = await setup();
     try {

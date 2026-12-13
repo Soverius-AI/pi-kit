@@ -32,7 +32,7 @@ import { RoomPlaybookFiles } from './room-playbook-files.service';
 import { RoomQuestions, type WorkerAnswers } from './room-questions';
 import { RoomLive } from './room-live';
 import { RoomRuns, type RunCause } from './room-runs';
-import { ROOM_MEMORY_INSTRUCTIONS } from './room-memory-instructions';
+import { ROOM_MEMORY_INSTRUCTIONS } from '../pi/room-memory-instructions';
 
 export const NO_ROOM = 'No room with this id.';
 export const LEAD_BUSY = 'The lead is still answering. Send again when it is done, or post without prompting it.';

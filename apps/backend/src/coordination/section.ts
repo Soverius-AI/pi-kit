@@ -1,4 +1,4 @@
-import { LEASE_TTL_MS } from './leases';
+import { LEASE_TTL_MS } from '../db/leases';
 
 /** One agent that works next to the thread in the same folder, or in a worktree of the same repository. */
 export interface OtherAgent {

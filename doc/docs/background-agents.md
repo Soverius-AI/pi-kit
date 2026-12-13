@@ -31,7 +31,7 @@ The agent runs with the durable extension `pikit.agent` (`bg-agents/agent-extens
 
 ## Spawning
 
-Every main pi session loads `createAgentTools` (`bg-agents/agent-tools.ts`). It registers the tools below and a
+Every main pi session loads `createAgentTools` (`pi/agent-tools.ts`). It registers the tools below and a
 `background_agents` section of the system prompt, which appears only when agents are available for the thread.
 
 `agent_spawn` takes:
@@ -70,7 +70,8 @@ that call.
   overwrite a newer one's row.
 - **Working folder.** `NodeExecutionEnv({ cwd })` with the agent's worktree, or the thread's current folder; resolved
   on every call.
-- **Restart.** `recover()` runs before `harness.resume()`. For every `active` or `blocked` row it holds the agent with
+- **Thread lifetime.** An active, blocked or starting background agent keeps its parent on Pi so reports can reach it. Deleting the thread waits for children to stop before removing their workspace.
+- **Restart.** `recover()` runs before `harness.resume()`. It cancels unfinished work if the parent is missing, being deleted or no longer using Pi. For every remaining `active` or `blocked` row it holds the agent with
   reason `cleanup` when `cleanup_json` is set; holds it with reason `crash-loop` after three recorded recovery interruptions within ten
   minutes (`process-job.ts`); otherwise marks it `active`. In every case it re-attaches the event stream, follows the
   stored submission again, warms the record and reloads the question cache. Holds are in memory; the hooks wait on
@@ -180,7 +181,7 @@ sequenceDiagram
 
 | Kind | Name | Notes |
 | --- | --- | --- |
-| Main pi tool | `agent_spawn`, `agent_send`, `agent_list`, `agent_wait`, `agent_stop`, `agent_reply`, `agent_forward` | `agent-tools.ts` |
+| Main pi tool | `agent_spawn`, `agent_send`, `agent_list`, `agent_wait`, `agent_stop`, `agent_reply`, `agent_forward` | `pi/agent-tools.ts` |
 | Agent tool | `read`, `write`, `edit`, `bash`, `report`, `ask`, `agent_send`, `agent_list` | `agent-extension.ts` |
 | HTTP | `GET /api/threads/:id/agents` | List; warms the records first |
 | HTTP | `POST /api/threads/:id/agents/:agent/message` · `answer` · `resume` · `stop`, `DELETE …/agents/:agent` | `bg-agents.controller.ts` |
