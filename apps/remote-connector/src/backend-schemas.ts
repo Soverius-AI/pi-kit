@@ -8,13 +8,19 @@ const ListedThread = ThreadSummarySchema.pick({ cwd: true, title: true, running:
 });
 
 export const BackendThreadSchema = z.object({
+  harness: ThreadSummarySchema.shape.harness,
   transferOrigin: RemoteTransferOriginSchema.optional(),
   state: ThreadStateSchema.pick({ activity: true, run: true, question: true, dialog: true }),
 });
 export type BackendThread = z.infer<typeof BackendThreadSchema>;
 
+/** Freehand and ACP threads run local engines Cloud must not drive; Pi and pre-harness threads stay undefined. */
+export const localEngineOf = (harness: BackendThread['harness']): 'freehand' | 'acp' | undefined =>
+  harness && harness.kind !== 'pi' ? harness.kind : undefined;
+
 export const OverviewThreadsSchema = z.array(
   ListedThread.pick({ title: true, running: true, waiting: true }).extend({
+    harness: ThreadSummarySchema.shape.harness,
     id: z.string().min(1).max(128),
     cwd: z.string().optional(),
     updatedAt: z.number().optional().catch(undefined),

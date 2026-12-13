@@ -309,11 +309,13 @@
                 class="messages"
                 [thread]="thread()"
                 [transcript]="view"
-                [readOnly]="!!readOnlyReason()"
+                [readOnly]="!!readOnlyReason() || !!localEngineReason()"
                 (composingBranch)="workspaceComposerReady()"
               />
             }
-            @if (!readOnlyReason()) {
+            @if (!readOnlyReason() && localEngineReason() && !view.running && !view.interrupt) {
+              <div class="composer read-only"><pk-icon name="lock" /> {{ localEngineReason() }}</div>
+            } @else if (!readOnlyReason()) {
               <div class="composer">
                 @if (view.interrupt; as interrupt) {
                   @defer {

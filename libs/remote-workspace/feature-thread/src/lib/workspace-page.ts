@@ -123,6 +123,16 @@ export class WorkspacePage {
       return this.language.t('cloud.workspace.transcript.readOnly.computer');
     return '';
   });
+  /** Freehand and ACP threads stay readable, stoppable and archivable; approvals still work, prompts do not. */
+  protected readonly localEngineReason = computed(() => {
+    const engine = this.workspace.localEngine();
+    if (!engine) return '';
+    return this.language.t(
+      engine === 'acp'
+        ? 'cloud.workspace.transcript.localEngine.acp'
+        : 'cloud.workspace.transcript.localEngine.freehand',
+    );
+  });
   protected readonly workspaceSetup = computed(() => {
     const overview = this.workspace.overview();
     return overview?.state === 'online' ? overview.workspace : undefined;

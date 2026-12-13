@@ -39,3 +39,28 @@ it('preserves every active and archived thread in host order and identifies dist
     expect(current.archivedThreads?.map((t) => t.id)).toEqual(archived.map((t) => t.id));
   }
 });
+
+it('marks only local engine threads, leaving Pi and pre-harness threads as they were', async () => {
+  const backend = await FakeBackend.start();
+  const overview = new HostOverview(new BackendClient(backend.port, FakeBackend.token), true, true);
+  const idle = { title: 'Idle', running: false, waiting: false };
+  backend.reply(
+    'GET /api/threads?archived=1',
+    FakeBackend.json([
+      { ...idle, id: 'legacy' },
+      { ...idle, id: 'pi', harness: { kind: 'pi' } },
+      { ...idle, id: 'freehand', harness: { kind: 'freehand' } },
+      { ...idle, id: 'acp', harness: { kind: 'acp', agentId: 'codex' } },
+      { ...idle, id: 'old-acp', archived: true, harness: { kind: 'acp', agentId: 'codex' } },
+    ]),
+  );
+  const current = await overview.read(true);
+  if (current.state !== 'online') throw new Error('Expected the connected host');
+  expect(current.threads.map(({ id, localEngine }) => [id, localEngine])).toEqual([
+    ['legacy', undefined],
+    ['pi', undefined],
+    ['freehand', 'freehand'],
+    ['acp', 'acp'],
+  ]);
+  expect(current.archivedThreads?.[0]?.localEngine).toBe('acp');
+});

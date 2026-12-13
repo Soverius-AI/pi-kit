@@ -71,6 +71,28 @@ describe('AcpProvidersStore', () => {
     expect(restored.failed()).toBe(true);
     expect(restored.choices()).toEqual([]);
   });
+  it.each(['owner', 'device'])('falls back to pi in the relayed %s browser', async (connection) => {
+    vi.stubGlobal('piKit', undefined);
+    localStorage.setItem('pi-kit.default-engine.v1', 'freehand');
+    const meta = document.createElement('meta');
+    meta.name = 'pi-kit-connection';
+    meta.content = connection;
+    document.head.append(meta);
+    try {
+      await load();
+      const engines = TestBed.inject(ThreadEngines);
+      expect(engines.local).toBe(false);
+      expect(engines.choices().map((o) => o.key)).toEqual(['pi']);
+      expect(engines.defaultEngine().key).toBe('pi');
+      expect(await engines.forCreation()).toEqual({ kind: 'pi' });
+      engines.setDefault('freehand');
+      expect(localStorage.getItem('pi-kit.default-engine.v1')).toBe('freehand');
+      expect(engines.defaultEngine().key).toBe('pi');
+    } finally {
+      meta.remove();
+    }
+  });
+
   it('does not probe the host from the browser client', async () => {
     vi.stubGlobal('piKit', undefined);
     expect((await load()).choices()).toEqual([]);

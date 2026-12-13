@@ -150,22 +150,25 @@ export class AcpSessions {
       }
       session = current;
     }
-    // A failed configuration must leave the handoff pending for the next attempt.
+    // A native session id is proof of a completed handoff only after the agent accepts its first turn.
+    const agentId = row.harness.agentId;
+    const bind = async () => {
+      if (!unbound) return;
+      await this.rows.bindAcpSession(threadId, agentId, unbound);
+      unbound = undefined;
+    };
     try {
       await session.configure(changes, signal);
       if (!(await beforePrompt())) return;
       signal.throwIfAborted();
-      if (unbound) {
-        await this.rows.bindAcpSession(threadId, row.harness.agentId, unbound);
-        unbound = undefined;
-      }
+      if (!history.length) await bind();
+      signal.throwIfAborted();
+      // Only dispatched prompts belong in durable history. Approval resumes keep this turn alive.
+      const turn = session.prompt(runId, prompt, send, unbound ? bind : undefined);
+      send(withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input));
+      await turn;
     } finally {
-      if (unbound) this.release(threadId);
+      if (unbound && this.live.get(threadId) === session) this.release(threadId);
     }
-    signal.throwIfAborted();
-    // prompt checks availability synchronously. Only dispatched prompts belong in durable history.
-    const turn = session.prompt(runId, prompt, send);
-    send(withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input));
-    await turn;
   }
 }

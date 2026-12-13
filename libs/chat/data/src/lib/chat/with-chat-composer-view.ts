@@ -1,6 +1,6 @@
 import { engineKey } from '@pi-kit/data-access';
 import { inject } from '@angular/core';
-import { isDeviceConnection, isLocalExecution } from '@pi-kit/api';
+import { canRunLocalEngines } from '@pi-kit/api';
 import { harnessName } from '@pi-kit/protocol';
 import { Language } from '@pi-kit/i18n';
 import { computed, linkedSignal } from '@angular/core';
@@ -31,7 +31,8 @@ export function withChatComposerView<_>() {
           ? thread
           : undefined;
       });
-      const remoteAgent = computed(() => !!localAgentThread() && (isDeviceConnection() || !isLocalExecution()));
+      // Read-only wherever the backend refuses local engines: devices, the owner's relayed browser, Cloud and peers.
+      const remoteAgent = computed(() => !!localAgentThread() && !canRunLocalEngines());
       const freehandThread = computed(() =>
         localAgentThread()?.harness?.kind === 'freehand' ? localAgentThread() : undefined,
       );

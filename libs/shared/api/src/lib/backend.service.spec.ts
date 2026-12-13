@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   BACKEND_CONNECTION,
   BackendService,
+  canRunLocalEngines,
   createBackendConnection,
   isDeviceConnection,
   type BackendConnection,
@@ -158,6 +159,27 @@ describe('BackendService transport', () => {
     expect(await createBackendConnection().token()).toBe('owner-browser-token');
     expect(fetch).toHaveBeenCalledOnce();
     localStorage.removeItem('pi-kit.owner');
+  });
+
+  it('allows local engines only in the desktop app or an unmarked local browser, never through a relay', () => {
+    vi.stubGlobal('piKit', {});
+    expect(canRunLocalEngines()).toBe(true);
+    vi.stubGlobal('piKit', undefined);
+    expect(canRunLocalEngines()).toBe(true);
+    for (const connection of ['owner', 'device']) {
+      const meta = document.createElement('meta');
+      meta.name = 'pi-kit-connection';
+      meta.content = connection;
+      document.head.append(meta);
+      expect(canRunLocalEngines()).toBe(false);
+      meta.remove();
+    }
+    const cloud = document.createElement('meta');
+    cloud.name = 'pi-kit-cloud-host';
+    cloud.content = '00000000-0000-4000-8000-000000000000';
+    document.head.append(cloud);
+    expect(canRunLocalEngines()).toBe(false);
+    cloud.remove();
   });
 
   it('signs the owner browser out only when the owner listener itself refuses its token', async () => {

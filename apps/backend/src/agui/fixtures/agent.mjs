@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 writeFileSync('args.json', JSON.stringify(process.argv.slice(2)));
@@ -79,6 +79,11 @@ for await (const line of createInterface({ input: process.stdin })) {
     case 'session/prompt': {
       prompt = id;
       const message = params.prompt[0].text;
+      if (existsSync('reject-next-prompt')) {
+        unlinkSync('reject-next-prompt');
+        reply(id, { stopReason: 'refusal' });
+        break;
+      }
       if (message === 'die') process.exit(1);
       if (message === 'block') break;
       if (message !== 'ask') {

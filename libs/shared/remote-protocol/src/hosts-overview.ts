@@ -14,6 +14,11 @@ export const RemoteThreadSchema = z.object({
     .optional(),
   activity: z.enum(['idle', 'running', 'waiting']),
   attentionId: RemoteDigestSchema.optional(),
+  /**
+   * Set only for threads a local engine runs on the host (Freehand or an ACP agent). Cloud may read, stop, archive and
+   * answer their approvals, but never prompt, change models or switch branches. Absent on Pi threads and older hosts.
+   */
+  localEngine: z.enum(['freehand', 'acp']).optional(),
 });
 export const RemoteOverviewSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('offline') }),

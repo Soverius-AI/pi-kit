@@ -92,20 +92,6 @@ export function importedMessage({ role, text, timestamp }: ImportedMessage) {
   };
 }
 
-/** Keep Pi's original tree and branch. Only turns added by the other engines belong after this leaf. */
-export async function appendHistory(
-  id: string,
-  path: string,
-  leaf: string | null,
-  messages: readonly ImportedMessage[],
-): Promise<void> {
-  const pi = await loadPi();
-  const manager = pi.SessionManager.open(path, dirname(path));
-  if (manager.getSessionId() !== id) throw new Error('The previous Pi session changed.');
-  if (leaf) manager.branch(leaf);
-  for (const message of messages) manager.appendMessage(importedMessage(message));
-}
-
 /** Writes history into a fresh pi file without opening the source in pi or loading any project resources. */
 export async function importHistory(
   cwd: string,

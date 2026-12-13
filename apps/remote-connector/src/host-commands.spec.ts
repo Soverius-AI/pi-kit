@@ -2,6 +2,7 @@ import type { ModelInfo, ModelList } from '@pi-kit/protocol';
 import { REMOTE_COMMAND_RETRY_WINDOW_MS, type RemoteCommand } from '@pi-kit/remote-protocol';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HostCommands } from './host-commands';
 import { Connector } from './testing/connector';
 import { FakeBackend } from './testing/fake-backend';
 import { Tree } from './testing/tree';
@@ -723,6 +724,53 @@ describe('HostCommands without --control', () => {
       status: 'branches',
       branches: Tree.branches,
     });
+  });
+});
+
+describe('HostCommands local engines', () => {
+  const harnesses = [{ kind: 'freehand' }, { kind: 'acp', agentId: 'codex' }];
+  const commands = [
+    { name: 'prompt', command: (connector: Connector): RemoteCommand => connector.prompt() },
+    { name: 'setModel', command: (): RemoteCommand => Catalog.setModel() },
+    { name: 'switchBranch', command: (): RemoteCommand => Tree.switchTo('b1x-end') },
+  ];
+
+  it.each(harnesses.flatMap((harness) => commands.map((entry) => ({ ...entry, harness, kind: harness.kind }))))(
+    'refuses $name on a $kind thread, even from a stale client, and dispatches nothing',
+    async ({ command, harness }) => {
+      const connector = await Connector.start();
+      connector.thread({}, { harness });
+      await expect(connector.run(command(connector))).resolves.toEqual({
+        status: 'rejected',
+        message: HostCommands.localEngine,
+      });
+      expect(connector.backend.log).toEqual([Connector.threadRoute]);
+    },
+  );
+
+  it('still stops, answers and archives a local engine thread', async () => {
+    const connector = await Connector.start();
+    connector
+      .thread({ activity: 'waiting', run: 'run-9', dialog: Connector.dialog }, { harness: { kind: 'freehand' } })
+      .backend.reply(Stop.route, FakeBackend.json({}))
+      .reply(Connector.runRoute, Connector.started())
+      .reply(Archive.route, FakeBackend.json({}));
+    await expect(connector.run({ type: 'stop', threadId: Connector.thread, runId: 'run-9' })).resolves.toEqual({
+      status: 'accepted',
+    });
+    await expect(connector.run(connector.answer())).resolves.toEqual({ status: 'accepted' });
+    await expect(connector.run(Archive.command(false))).resolves.toEqual({ status: 'accepted' });
+    expect(connector.backend.sent(Stop.route)).toHaveLength(1);
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+    expect(connector.backend.sent(Archive.route)).toHaveLength(1);
+  });
+
+  it('keeps prompting a Pi thread and a thread from a host without harnesses', async () => {
+    const connector = await Connector.start();
+    connector.thread({}, { harness: { kind: 'pi' } }).backend.reply(Connector.runRoute, Connector.started());
+    await expect(connector.run(connector.prompt())).resolves.toEqual({ status: 'accepted' });
+    connector.thread();
+    await expect(connector.run(connector.prompt())).resolves.toEqual({ status: 'accepted' });
   });
 });
 

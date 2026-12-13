@@ -33,7 +33,7 @@ import {
 import { defer, Observable, of, ReplaySubject, Subject, type Subscription, switchMap } from 'rxjs';
 import { randomUUID } from 'node:crypto';
 import { EventLogRepository } from '../db/event-log.repository';
-import { ThreadsRepository } from '../db/threads.repository';
+import { type ThreadRow, ThreadsRepository } from '../db/threads.repository';
 import { PiSessionService } from '../pi/pi-session.service';
 import { RunSnapshotsService } from '../snapshots/run-snapshots.service';
 import { sessionMtime } from '../threads/session-files';
@@ -270,18 +270,22 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     return defer(() => this.threads.get(request.threadId)).pipe(
       switchMap((row) => {
         const kind = row?.harness?.kind ?? 'pi';
-        if (kind === 'pi') return this.runForeground(request);
+        if (kind === 'pi') return this.runForeground(request, undefined, row);
         const sessions = kind === 'freehand' ? this.freehand : this.acp;
         if (!sessions) throw new Error('Thread engine is unavailable.');
         sessions.assertRunAllowed(request.input);
         if (streamingBehavior(request.input) || isProxiedMcpRun(request.input.forwardedProps))
           throw new Error('This agent does not support Pi steering or MCP relays.');
-        return this.runForeground(request, new LocalAgent(sessions, (id) => this.beforePrompt(id)));
+        return this.runForeground(request, new LocalAgent(sessions, (id) => this.beforePrompt(id)), row);
       }),
     );
   }
 
-  private runForeground(request: AgentRunnerRunRequest, external?: LocalAgent): Observable<BaseEvent> {
+  private runForeground(
+    request: AgentRunnerRunRequest,
+    external?: LocalAgent,
+    selected?: ThreadRow,
+  ): Observable<BaseEvent> {
     if (this.destroyed) throw new Error('The backend is shutting down.');
     const { threadId, agent, input } = request;
     const runId = input.runId;
@@ -436,7 +440,15 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     };
     const initialize = async (): Promise<void> => {
       try {
-        await this.withThreadGate(threadId, () => this.log.beginRun(threadId, runId));
+        await this.withThreadGate(threadId, async () => {
+          // A pending switch can finish while this prompt waits for admission, even between two ACP adapters.
+          if (selected) {
+            const current = await this.threads.get(threadId);
+            if (!current || current.engineRevision !== selected.engineRevision)
+              throw new ConflictException('The engine changed. Check the selected engine before sending again.');
+          }
+          await this.log.beginRun(threadId, runId);
+        });
       } catch (error) {
         this.active.delete(threadId);
         out.error(error);
@@ -711,7 +723,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     const leafId = this.sessions.leafId(threadId);
     const events = [
       { type: EventType.RUN_STARTED, threadId, runId },
-      messagesSnapshot(sessionToMessages(entries, this.sessionOptions(threadId))),
+      messagesSnapshot(await this.sessionMessages(threadId, entries)),
       { type: EventType.CUSTOM, name: 'pi.tree', value: { leafId, changed: leafId ? [leafId] : [] } },
       { type: EventType.RUN_FINISHED, threadId, runId, outcome: { type: 'success' } },
     ] as BaseEvent[];
@@ -855,7 +867,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     const history = active.local
       ? hydrateThread((await this.log.read(threadId)).map(({ event }) => event)).messages
       : undefined;
-    const snapshot = history ? messagesSnapshot(history) : this.snapshotFromSession(threadId);
+    const snapshot = history ? messagesSnapshot(history) : await this.snapshotFromSession(threadId);
     // The log gets the snapshot in front of the terminal event. Live clients get it too: the messages they streamed
     // carry provisional ids, and everything that addresses a message later (the thumbs, regenerate, branch navigation, Edit) needs
     // the pi entry ids the snapshot names. CopilotKit's message view keeps a row's element across such an id change.
@@ -955,9 +967,27 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     }
   }
 
-  private snapshotFromSession(threadId: string): BaseEvent | undefined {
+  /** Reattach display-only rows to imported text using the current branch's native entry IDs. */
+  private async sessionMessages(threadId: string, entries: Parameters<typeof sessionToMessages>[0]) {
+    const messages = sessionToMessages(entries, this.sessionOptions(threadId));
+    if (!entries.some((entry) => entry.type === 'custom' && entry['customType'] === 'pi-kit.engine-import'))
+      return messages;
+    const display = await this.threads.engineDisplay(threadId);
+    return messages.flatMap((message) => {
+      const group = display.get(message.id);
+      if (!group?.length) return [message];
+      const first = group[0];
+      const anchor =
+        first.role === 'assistant' && message.role === 'assistant' && first.toolCalls?.length
+          ? { ...message, toolCalls: first.toolCalls }
+          : message;
+      return [anchor, ...group.slice(1)];
+    });
+  }
+
+  private async snapshotFromSession(threadId: string): Promise<BaseEvent | undefined> {
     const entries = this.sessionEntries(threadId);
-    return entries && messagesSnapshot(sessionToMessages(entries, this.sessionOptions(threadId)));
+    return entries && messagesSnapshot(await this.sessionMessages(threadId, entries));
   }
 
   private async compact(threadId: string): Promise<void> {
@@ -989,7 +1019,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     if (this.hasLivePrompt(threadId)) return; // a prompt started or suspended while the file was being read
     await this.log.clear(threadId);
     const runId = `history-${mtime}`;
-    const messages = sessionToMessages(session.entries, this.sessionOptions(threadId));
+    const messages = await this.sessionMessages(threadId, session.entries);
     // Clearing the log also dropped the toolbar registrations; the open session still holds them.
     const composer = this.sessions
       .composerRegistrations(threadId)

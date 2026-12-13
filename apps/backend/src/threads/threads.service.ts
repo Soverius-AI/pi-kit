@@ -36,7 +36,8 @@ import { MetaRepository } from '../db/meta.repository';
 import { type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { hydrateThread } from '../agui/thread-hydration';
-import { appendHistory, importHistory, type ImportedMessage, readTransferOrigin } from '../pi/session-files';
+import { engineTurns, stageEngineHistory } from './engine-history';
+import { type ImportedMessage, readTransferOrigin } from '../pi/session-files';
 import { type NewPiSession, type PiThreadInfo, PiSessionService } from '../pi/pi-session.service';
 import { WorktreeService } from '../worktree/worktree.service';
 import { ThreadProtectionService } from '../pi/thread-protection.service';
@@ -337,21 +338,13 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     this.engineGate = gate;
   }
 
-  /** Only the conversation is portable. Keep provider metadata, tool calls, attachments and reasoning local. */
-  async engineHistory(id: string): Promise<ImportedMessage[]> {
+  private async engineTurns(id: string) {
     const events = await this.events.read(id);
-    const { messages } = hydrateThread(events.map(({ event }) => event));
-    const history: ImportedMessage[] = [];
-    for (const message of messages) {
-      if (message.role !== 'assistant' && message.role !== 'user') continue;
-      if (message.subagentRunId) continue;
-      const text =
-        typeof message.content === 'string'
-          ? message.content
-          : message.content?.map((part) => (part.type === 'text' ? part.text : '')).join('\n');
-      if (text?.trim()) history.push({ role: message.role, text, timestamp: Date.now() });
-    }
-    return history;
+    return engineTurns(hydrateThread(events.map(({ event }) => event)).messages);
+  }
+
+  async engineHistory(id: string): Promise<ImportedMessage[]> {
+    return (await this.engineTurns(id)).map((turn) => turn.portable);
   }
 
   private async changeEngine(row: ThreadRow, harness: ThreadHarness): Promise<ThreadDetail> {
@@ -367,6 +360,14 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     this.switching.add(id);
     try {
       await this.engineGate(id, async () => {
+        const current = await this.require(id);
+        if (
+          current.engineRevision !== row.engineRevision ||
+          current.sessionCwd !== row.sessionCwd ||
+          current.sessionPath !== row.sessionPath
+        )
+          throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
+        row = current;
         if (
           this.openingSessions.has(id) ||
           this.sessions.isBusy(id) ||
@@ -376,31 +377,22 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         if (await this.meta.isVerificationThread(id)) throw new ConflictException('A verification run requires Pi.');
         if (harness.kind !== 'pi') await this.protection.assertHostCapability(id, 'Local agents');
         this.requireDirectory(row.worktreePath ?? row.cwd);
-        const history = await this.engineHistory(id);
+        const history = await this.engineTurns(id);
         const piCount = row.sessionPath ? history.length : (row.piHistoryCount ?? 0);
         let path: string | null = null;
+        let staged: Awaited<ReturnType<typeof stageEngineHistory>> | undefined;
         if (harness.kind === 'pi') {
-          if (row.parkedSessionPath && existsSync(row.parkedSessionPath)) {
-            path = row.parkedSessionPath;
-            const leaf = row.leafMtime === sessionMtime(path) ? row.leafId : null;
-            if (history.length > piCount) await appendHistory(id, path, leaf, history.slice(piCount));
-          } else if (history.length) {
-            path = (
-              await importHistory(
-                row.sessionCwd,
-                row.title ?? row.preview ?? '',
-                history,
-                { kind: 'engine' },
-                undefined,
-                id,
-              )
-            ).path;
-          } else {
-            path = (await this.sessions.createSession(row.sessionCwd, id)).path;
-          }
+          const parked = row.parkedSessionPath && existsSync(row.parkedSessionPath) ? row.parkedSessionPath : undefined;
+          path = parked ?? (await this.sessions.createSession(row.sessionCwd, id)).path;
+          const added = history.slice(parked ? piCount : 0);
+          if (added.length) staged = await stageEngineHistory(row, path, added);
         }
-        if (!(await this.threads.changeEngine(row, harness, path, piCount)))
-          throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
+        try {
+          if (!(await this.threads.changeEngine(row, harness, path, piCount, staged)))
+            throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
+        } finally {
+          staged?.cleanup();
+        }
         this.sessions.dispose(id);
       });
       this.status.listChanged();
@@ -668,7 +660,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   async prepareLocalRun(id: string, kind: 'freehand' | 'acp'): Promise<ThreadRow> {
     const row = await this.require(id);
-    if (row.harness.kind !== kind || this.deleting.has(id))
+    if (row.harness.kind !== kind || this.deleting.has(id) || this.switching.has(id))
       throw new ConflictException('Unavailable local agent thread.');
     await this.protection.assertHostCapability(id, 'External agents');
     const cwd = row.worktreePath ?? row.cwd;

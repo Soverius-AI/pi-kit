@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { isDeviceConnection, isLocalExecution } from '@pi-kit/api';
+import { canRunLocalEngines } from '@pi-kit/api';
 import { harnessName, type ThreadHarness } from '@pi-kit/protocol';
 import { AcpProvidersStore } from './acp-providers.store';
 import { readStorage, writeStorage } from './store';
@@ -17,7 +17,8 @@ const freehand = choice({ kind: 'freehand' });
 /** The local host owns adapter detection. Only user-created threads use this preference. */
 @Injectable({ providedIn: 'root' })
 export class ThreadEngines {
-  readonly local = isLocalExecution() && !isDeviceConnection();
+  /** False on paired devices, the owner's relayed browser, Cloud workbenches and peers: the saved default falls back to Pi. */
+  readonly local = canRunLocalEngines();
   readonly acp = inject(AcpProvidersStore);
   private readonly preferred = signal(readStorage(DEFAULT_ENGINE) ?? pi.key);
   readonly choices = computed(() =>

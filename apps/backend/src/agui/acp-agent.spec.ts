@@ -175,15 +175,20 @@ const messages = (events: BaseEvent[]) => hydrateThread(events).messages;
 
 const createFreehand = () => threads.create(cwd, undefined, undefined, undefined, { harness: { kind: 'freehand' } });
 const freehandSessions = () => readdirSync(dir).filter((name) => name.startsWith('freehand-'));
-async function scriptedModel() {
+async function scriptedModel(selected?: string[]) {
   const model = { provider: 'offline', id: 'test', api: 'fake', contextWindow: 128000 };
   const contexts: unknown[] = [];
   vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
   vi.spyOn(models, 'createModelRuntime').mockResolvedValue({
     getAuth: vi.fn(),
     checkAuth: vi.fn(),
-    getAvailableSnapshot: () => [model],
-    async *streamSimple(_model: unknown, context: unknown) {
+    getAvailableSnapshot: () => [
+      model,
+      { ...model, provider: 'custom' },
+      { ...model, provider: 'router', api: 'pi-virtual' },
+    ],
+    async *streamSimple(model: { provider: string; id: string; api: string }, context: unknown) {
+      selected?.push(model.provider);
       contexts.push(context);
       const call = contexts.length === 1;
       const reason = call ? 'toolUse' : 'stop';
@@ -823,4 +828,126 @@ it('keeps an idle non-resumable session alive when stopped during the next snaps
   expect((await threads.open(threadId)).historyOnly).toBe(false);
   expect(wire().filter(({ method }) => method === 'initialize')).toHaveLength(1);
   await expectPrompts('one', 'three');
+});
+const piHarness = { kind: 'pi' } as const;
+const acpHarness = { kind: 'acp', agentId: 'antigravity' } as const;
+const turnTexts = async () =>
+  messages(await replay())
+    .filter((m) => m.role === 'user')
+    .map((m) => m.content);
+async function parkedPi() {
+  await scriptedModel();
+  await run('before');
+  await threads.patch(threadId, { harness: piHarness });
+  expect(await turnTexts()).toEqual(['before']);
+  await threads.patch(threadId, { harness: acpHarness });
+}
+it('keeps the ACP handoff pending until an accepted turn, even across a restart', async () => {
+  await parkedPi();
+  writeFileSync(join(cwd, 'reject-next-prompt'), '');
+  expect((await run('declined')).at(-1)?.type).toBe(EventType.RUN_ERROR);
+  expect((await rows.get(threadId))?.acpSessionId).toBeNull();
+  await runner.onModuleDestroy();
+  await start();
+  expect((await run('retry')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  const prompts = () =>
+    wire()
+      .filter((m) => m.method === 'session/prompt')
+      .map((m) => m.params.prompt[0].text);
+  expect(prompts().at(-1)).toContain('answer before');
+  expect((await rows.get(threadId))?.acpSessionId).toBeTruthy();
+  await run('next');
+  expect(prompts().at(-1)).toBe('next');
+}, 20000);
+it('does not modify the parked Pi session when a binding update fails', async () => {
+  await parkedPi();
+  await run('after');
+  expect(await turnTexts()).toEqual(['before', 'after']);
+  vi.spyOn(rows, 'changeEngine').mockResolvedValueOnce(false);
+  await expect(threads.patch(threadId, { harness: piHarness })).rejects.toThrow(/thread changed/i);
+  expect((await rows.get(threadId))?.harness).toEqual(acpHarness);
+  await threads.patch(threadId, { harness: piHarness });
+  expect(await turnTexts()).toEqual(['before', 'after']);
+}, 20000);
+it('retains Freehand tool output in the UI across a Pi reconnect without putting it into model history', async () => {
+  await scriptedModel();
+  threadId = (await createFreehand()).id;
+  await run('check', { forwardedProps: { harnessOptions: { model: 'offline/test' } } });
+  expect(messages(await replay()).some((m) => m.role === 'tool' && JSON.stringify(m).includes('test-ok'))).toBe(true);
+  await threads.patch(threadId, { harness: piHarness });
+  expect(await turnTexts()).toEqual(['check']);
+  expect(messages(await replay()).some((m) => m.role === 'tool')).toBe(true);
+  expect(JSON.stringify(await log.read(threadId))).toContain('test-ok');
+  const native = await rows.get(threadId);
+  expect(readFileSync(native!.sessionPath!, 'utf8')).not.toContain('test-ok');
+  expect(JSON.stringify(await threads.engineHistory(threadId))).not.toContain('test-ok');
+  await threads.remove(threadId);
+  expect((await rows.engineDisplay(threadId)).size).toBe(0);
+}, 20000);
+it('a sandbox binding refuses a local unsandboxed engine', async () => {
+  await scriptedModel();
+  const draft = await threads.create(cwd);
+  protection.bindings.set(draft.id, {
+    version: 1,
+    mode: 'sandboxed',
+    generation: 1,
+    experimentalWindowsAccepted: false,
+  });
+  await expect(threads.patch(draft.id, { harness: { kind: 'freehand' } })).rejects.toThrow(/sandbox/i);
+  expect((await rows.get(draft.id))?.harness.kind).toBe('pi');
+}, 20000);
+// Hold the repository write under the same gate as a real engine switch.
+async function overlap(target: typeof piHarness | { kind: 'acp'; agentId: string }) {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<void>();
+  const change = rows.changeEngine.bind(rows);
+  vi.spyOn(rows, 'changeEngine').mockImplementationOnce(async (...args) => {
+    started.resolve();
+    await release.promise;
+    return change(...args);
+  });
+  const switchEngine = threads.patch(threadId, { harness: target });
+  await started.promise;
+  const validate = acp.assertRunAllowed.bind(acp);
+  vi.spyOn(acp, 'assertRunAllowed').mockImplementationOnce((input) => {
+    validate(input);
+    prepared.resolve();
+  });
+  const pending = expect(run('queued during change')).rejects.toThrow(/engine changed/i);
+  await prepared.promise;
+  expect((await rows.get(threadId))?.harness).toEqual(acpHarness);
+  release.resolve();
+  await switchEngine;
+  return await pending;
+}
+it.each([piHarness, { kind: 'acp' as const, agentId: 'codex' }])(
+  'refuses to deliver an already selected ACP prompt after a concurrent switch to %j',
+  async (target) => {
+    await scriptedModel();
+    vi.stubEnv('PI_KIT_CODEX_ACP_PATH', process.execPath);
+    await overlap(target);
+    expect((await rows.get(threadId))?.harness).toEqual(target);
+    expect(await log.lastRun(threadId)).toBeUndefined();
+  },
+  15000,
+);
+
+it('binds provider-qualified models with identical IDs and reuses the original provider', async () => {
+  const selected: string[] = [];
+  await scriptedModel(selected);
+  threadId = (await createFreehand()).id;
+  expect((await run('provider', { forwardedProps: { harnessOptions: { model: 'custom/test' } } })).at(-1)?.type).toBe(
+    EventType.RUN_FINISHED,
+  );
+  expect((await threads.open(threadId)).freehandModel).toBe('custom/test');
+  await runner.onModuleDestroy();
+  await start();
+  expect((await run('resume')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(selected).toEqual(['custom', 'custom', 'custom']);
+  threadId = (await createFreehand()).id;
+  expect((await run('virtual', { forwardedProps: { harnessOptions: { model: 'router/test' } } })).at(-1)?.type).toBe(
+    EventType.RUN_ERROR,
+  );
+  expect(selected).toHaveLength(3);
 });

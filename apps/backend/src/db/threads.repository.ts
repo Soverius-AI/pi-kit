@@ -1,3 +1,4 @@
+import type { Message } from '@ag-ui/core';
 import { Injectable } from '@nestjs/common';
 import { redact, type ThreadHarness } from '@pi-kit/protocol';
 import { DatabaseService } from './database.service';
@@ -249,29 +250,57 @@ export class ThreadsRepository {
   }
 
   /** A concurrent run or a different engine selection must not inherit the new binding. */
-  async changeEngine(row: ThreadRow, harness: ThreadHarness, path: string | null, piCount: number): Promise<boolean> {
-    const result = await this.db
-      .prepare(
-        `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, engine_revision = engine_revision + 1,
+  async changeEngine(
+    row: ThreadRow,
+    harness: ThreadHarness,
+    path: string | null,
+    piCount: number,
+    staged?: { display: ReadonlyMap<string, Message[]>; publish: () => void },
+  ): Promise<boolean> {
+    return this.db
+      .transaction(async () => {
+        const result = await this.db
+          .prepare(
+            `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, engine_revision = engine_revision + 1,
         session_path = ?, acp_agent_id = ?, freehand = ?, freehand_model = NULL, acp_session_id = NULL,
         context_pct = NULL, context_at = NULL, log_mtime = NULL, updated_at = ?
        WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ?
          AND session_path IS ? AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')
          AND ${NOT_A_ROOM_LEAD}`,
-      )
-      .run(
-        path ? null : (row.sessionPath ?? row.parkedSessionPath ?? null),
-        piCount,
-        path,
-        harness.kind === 'acp' ? harness.agentId : null,
-        harness.kind === 'freehand' ? 1 : 0,
-        Date.now(),
-        row.id,
-        row.sessionCwd,
-        row.engineRevision ?? 0,
-        row.sessionPath,
-      );
-    return result.changes === 1;
+          )
+          .run(
+            path ? null : (row.sessionPath ?? row.parkedSessionPath ?? null),
+            piCount,
+            path,
+            harness.kind === 'acp' ? harness.agentId : null,
+            harness.kind === 'freehand' ? 1 : 0,
+            Date.now(),
+            row.id,
+            row.sessionCwd,
+            row.engineRevision ?? 0,
+            row.sessionPath,
+          );
+        if (result.changes !== 1) return false;
+        if (staged) {
+          for (const [entry, messages] of staged.display) {
+            await this.db
+              .prepare(
+                'INSERT OR REPLACE INTO thread_engine_display (thread_id, entry_id, messages_json) VALUES (?, ?, ?)',
+              )
+              .run(row.id, entry, JSON.stringify(messages));
+          }
+          staged.publish();
+        }
+        return true;
+      })
+      .immediate();
+  }
+
+  async engineDisplay(threadId: string): Promise<Map<string, Message[]>> {
+    const rows = await this.db
+      .prepare('SELECT entry_id, messages_json FROM thread_engine_display WHERE thread_id = ?')
+      .all<{ entry_id: string; messages_json: string }>(threadId);
+    return new Map(rows.map((row) => [row.entry_id, JSON.parse(row.messages_json) as Message[]]));
   }
 
   async bindFreehandModel(id: string, model: string): Promise<void> {
@@ -490,6 +519,7 @@ export class ThreadsRepository {
    */
   async delete(id: string): Promise<void> {
     await this.db.transaction(async () => {
+      await this.db.prepare('DELETE FROM thread_engine_display WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM thread_events WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM runs WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM agent_spans WHERE thread_id = ?').run(id);

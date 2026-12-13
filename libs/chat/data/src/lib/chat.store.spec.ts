@@ -196,6 +196,33 @@ describe('ChatStore', () => {
     expect(chat.canSend()).toBe(true);
   });
 
+  it('keeps local engine threads read-only in the owner browser, whose relay refuses local engines', async () => {
+    vi.stubGlobal('piKit', undefined);
+    const meta = document.createElement('meta');
+    meta.name = 'pi-kit-connection';
+    meta.content = 'owner';
+    document.head.append(meta);
+    try {
+      threads.open(thread('local', { harness: { kind: 'freehand' }, freehandModel: 'offline/existing' }));
+      const chat = await make();
+      chat.setDraft('hello');
+      expect(chat.remoteAgent()).toBe(true);
+      expect(chat.canSend()).toBe(false);
+      threads.open(thread('acp', { harness: { kind: 'acp', agentId: 'codex' } }));
+      TestBed.tick();
+      expect(chat.remoteAgent()).toBe(true);
+      threads.open(thread('pi'));
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      chat.setDraft('hello');
+      expect(chat.remoteAgent()).toBe(false);
+      expect(chat.canSend()).toBe(true);
+    } finally {
+      meta.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('loads the stats, the commands and the models of the selected thread', async () => {
     const chat = await make();
     expect(chat.threadId()).toBe('t1');

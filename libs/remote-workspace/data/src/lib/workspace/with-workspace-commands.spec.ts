@@ -1,5 +1,11 @@
 import { CloudProblem } from '@pi-kit/remote-cloud-http';
-import { REMOTE_COMMAND_RETRY_WINDOW_MS, type RemoteBranches, type RemoteCommandResult } from '@pi-kit/remote-protocol';
+import {
+  REMOTE_COMMAND_RETRY_WINDOW_MS,
+  type RemoteBranches,
+  type RemoteCommandResult,
+  type RemoteOverview,
+  type RemoteThread,
+} from '@pi-kit/remote-protocol';
 import { WorkspaceBackend } from './workspace-backend.testing';
 
 describe('withWorkspaceCommands', () => {
@@ -143,6 +149,46 @@ describe('withWorkspaceCommands', () => {
     expect(await backend.store.chooseModel(model)).toBe(false);
     expect(backend.store.draft()).toBe('hello');
     expect(backend.store.commandPending()).toBe(false);
+  });
+
+  it('keeps a local engine thread to stop, approvals and archive, and follows a same-ID engine change', async () => {
+    const listed: RemoteThread = { id: 'thread-1', title: 'Local', activity: 'idle' };
+    const host = (thread: RemoteThread): RemoteOverview => ({
+      state: 'online',
+      threads: [thread],
+      canStreamChat: true,
+      canUseDesktopChat: true,
+    });
+    const hosts = await backend.follow(host({ ...listed, localEngine: 'acp' }));
+    const chat = await backend.open('thread-1');
+    chat.send({ type: 'snapshot', transcript: transcript() });
+    await WorkspaceBackend.settle();
+    expect(backend.store.localEngine()).toBe('acp');
+    expect(await prompt('hello')).toBe('');
+    expect(await backend.store.chooseModel(model)).toBe(false);
+    await backend.store.switchBranch('entry-1');
+    expect(backend.store.draft()).toBe('hello');
+
+    chat.send({
+      type: 'snapshot',
+      transcript: transcript({
+        running: true,
+        runId: 'run-1',
+        interrupt: { id: 'dialog-1', method: 'confirm', question: 'Allow?', options: [] },
+      }),
+    });
+    await WorkspaceBackend.settle();
+    await backend.store.answer({ confirmed: true });
+    await backend.store.stop();
+    await backend.store.archiveSession('thread-1', false);
+    expect(backend.commands.map(({ type }) => type)).toEqual(['answer', 'stop', 'archive']);
+
+    hosts.send(host(listed));
+    await WorkspaceBackend.settle();
+    expect(backend.store.localEngine()).toBeUndefined();
+    chat.send({ type: 'snapshot', transcript: transcript() });
+    await WorkspaceBackend.settle();
+    expect(await prompt('hello')).not.toBe('');
   });
 
   it('hands an expired session to its caller', async () => {
