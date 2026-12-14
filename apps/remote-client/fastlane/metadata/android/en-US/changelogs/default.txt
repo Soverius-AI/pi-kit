@@ -1,1 +1,1 @@
-pi-kit Remote now supports 13 more languages. Set up a computer in fewer steps, browse existing projects and review file changes on supported computers. Find sessions faster with a full-width list and a more compact team menu on mobile.
+Session previews now show the engine reported by the connected computer. The workspace uses the available screen height more consistently when you open a conversation.

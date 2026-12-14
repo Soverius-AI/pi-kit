@@ -1,1 +1,1 @@
-pi-kit Remote unterstützt jetzt 13 weitere Sprachen. Richte einen Computer in weniger Schritten ein, durchsuche vorhandene Projekte und prüfe Dateiänderungen auf unterstützten Computern. Die Sitzungsliste nutzt jetzt die volle Bildschirmbreite und das Teammenü braucht weniger Platz.
+In der Sitzungsvorschau siehst du jetzt, welche Engine der verbundene Computer meldet. Wenn du eine Unterhaltung öffnest, nutzt der Arbeitsbereich die verfügbare Bildschirmhöhe besser aus.
