@@ -232,6 +232,14 @@ export function hydrateThread(events: readonly BaseEvent[]): ThreadHydration<Mes
       }
       case EventType.CUSTOM: {
         const event = raw as CustomEvent;
+        if (event.name === 'message.replace') {
+          const patch = event.value as { messageId?: unknown; text?: unknown } | null;
+          if (typeof patch?.messageId === 'string' && typeof patch.text === 'string') {
+            const message = messages.get(patch.messageId);
+            if (message?.role === 'assistant' || message?.role === 'reasoning') message.content = patch.text;
+          }
+          break;
+        }
         const parsed = parsePiCustomEvent({ name: event.name, value: event.value });
         if (!parsed) break;
         switch (parsed.name) {

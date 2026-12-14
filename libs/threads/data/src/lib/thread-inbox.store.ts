@@ -5,6 +5,7 @@ import {
   ClockStore,
   EnvironmentsStore,
   HealthStore,
+  ThreadEngines,
   readStorage,
   ToastStore,
   withLatestRequest,
@@ -12,7 +13,7 @@ import {
   writeStorage,
 } from '@pi-kit/data-access';
 import { Language } from '@pi-kit/i18n';
-import { harnessName, type ThreadSummary } from '@pi-kit/protocol';
+import type { ThreadSummary } from '@pi-kit/protocol';
 import { answerChips, threadLabel, type AnswerChip } from '@pi-kit/threads/util';
 import { ThreadShell } from './ports';
 import { ThreadsStore } from './threads.store';
@@ -156,6 +157,7 @@ export const ThreadInboxStore = signalStore(
   }),
   withComputed((store) => {
     const threads = inject(ThreadsStore);
+    const engines = inject(ThreadEngines);
     const rows = computed(() => {
       const result: InboxItem[] = [];
       const current = store._env.ownerId();
@@ -184,7 +186,7 @@ export const ThreadInboxStore = signalStore(
           kind,
           rank: { waiting: 0, error: 1, unread: 2, running: 3, idle: 4 }[kind],
           title: threadLabel(store._t, thread),
-          agent: harnessName(thread.harness),
+          agent: engines.name(thread.harness),
           chips:
             kind === 'waiting' && !mark
               ? answerChips(store._t, thread, 'inbox').filter((chip) => chip.action.type === 'dialog')

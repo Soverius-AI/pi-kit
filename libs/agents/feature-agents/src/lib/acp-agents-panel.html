@@ -1,0 +1,127 @@
+<div class="pk-bar gap-2">
+  <span class="font-medium">{{ 'agents.agentsPanel.agents' | transloco }}</span>
+  <span class="badge badge-sm">{{ store.tasks().length }}</span>
+  <span
+    class="ml-auto min-w-0 truncate text-xs opacity-70"
+    [title]="store.version() ? 'ACP v' + store.version() : ''"
+    >{{ 'agents.acp.managed' | transloco: { name: name() } }}</span
+  >
+  <button
+    type="button"
+    class="btn btn-ghost btn-sm btn-square"
+    [attr.aria-label]="'agents.agentsPanel.closeAgents' | transloco"
+    (click)="ui.closePanel()"
+  >
+    <pk-icon name="close" size="16" />
+  </button>
+</div>
+@if (store.error()) {
+  <p role="alert" class="p-3 text-error">{{ store.error() }}</p>
+}
+@if (opened(); as child) {
+  <nav>
+    @for (item of store.tasks(); track item.id) {
+      <button
+        type="button"
+        class="agent"
+        [class.nested]="item.parentId"
+        [attr.aria-pressed]="child.id === item.id"
+        (click)="selected.set(item.id)"
+      >
+        <span class="branch"><pk-icon name="git-branch" size="15" /></span>
+        <span class="min-w-0 text-left"
+          ><strong class="block truncate">{{ item.title || ('agents.acp.one' | transloco) }}</strong>
+          <span class="block truncate text-xs opacity-70">{{ summary(item) }}</span></span
+        >
+        <span class="state" [attr.data-state]="state(item)">{{ 'agents.acp.' + state(item) | transloco }}</span>
+      </button>
+    }
+  </nav>
+  @for (current of [child]; track current.id) {
+    <section>
+      <div class="flex items-center justify-between gap-2">
+        <h3>{{ current.title || ('agents.acp.one' | transloco) }}</h3>
+        @if (current.canCancel && (state(current) === 'running' || state(current) === 'waiting')) {
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-testid="acp-stop"
+            [disabled]="store.acting()"
+            (click)="store.act(current.id, { type: 'cancel' })"
+          >
+            <pk-icon name="square" size="12" />{{ 'agents.agentsPanel.stop' | transloco }}
+          </button>
+        }
+      </div>
+      @if (current.description) {
+        <p>{{ current.description }}</p>
+      }
+      @if (current.error) {
+        <p class="text-error">{{ current.error }}</p>
+      }
+      @for (permission of current.permissions; track permission.id) {
+        <div class="permission" data-testid="acp-approval">
+          <strong>{{ permission.title }}</strong>
+          @if (permission.detail) {
+            <code>{{ permission.detail }}</code>
+          }
+          <div class="flex flex-wrap gap-2">
+            @for (choice of permission.choices; track choice) {
+              <button
+                type="button"
+                class="btn btn-sm"
+                [disabled]="store.acting()"
+                (click)="store.act(current.id, { type: 'answer', request: permission.id, choice })"
+              >
+                {{ choice }}
+              </button>
+            }
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              [disabled]="store.acting()"
+              (click)="store.act(current.id, { type: 'answer', request: permission.id, choice: null })"
+            >
+              {{ 'agents.acp.dismiss' | transloco }}
+            </button>
+          </div>
+        </div>
+      }
+      @if (current.state === 'launched') {
+        <p class="launch-note">{{ 'agents.acp.launchNote' | transloco: { name: name() } }}</p>
+      } @else if (current.entries.length) {
+        <h4>{{ 'agents.acp.activity' | transloco }}</h4>
+      }
+      @for (entry of entries(); track entry.id) {
+        @if (entry.kind === 'tool' && entry.detail) {
+          <details class="tool">
+            <summary>
+              {{ entry.text }} <small>{{ entry.status }}</small>
+            </summary>
+            <code>{{ entry.detail }}</code>
+          </details>
+        } @else if (entry.kind === 'tool') {
+          <div class="tool">
+            {{ entry.text }} <small>{{ entry.status }}</small>
+          </div>
+        } @else if (entry.kind === 'task' && current.state !== 'launched' && entry.text.length > 180) {
+          <details>
+            <summary class="text-xs font-semibold">{{ 'agents.acp.task' | transloco }}</summary>
+            <p>{{ entry.text }}</p>
+          </details>
+        } @else if (entry.text && entry.text !== current.description) {
+          @if (entry.kind !== 'text') {
+            <strong class="text-xs">{{ 'agents.acp.' + entry.kind | transloco }}</strong>
+          }
+          <p>{{ entry.text }}</p>
+        }
+      }
+    </section>
+  }
+} @else {
+  <div class="empty">
+    <pk-icon name="git-branch" size="24" />
+    <h3>{{ 'agents.acp.empty' | transloco }}</h3>
+    <p>{{ 'agents.acp.explain' | transloco: { name: name() } }}</p>
+  </div>
+}

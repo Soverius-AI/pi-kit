@@ -204,7 +204,11 @@
     }
     @case ('agents') {
       @defer (on immediate) {
-        <pk-agents-panel />
+        @if (threads.selected()?.harness?.kind === 'acp') {
+          <pk-acp-agents-panel />
+        } @else {
+          <pk-agents-panel />
+        }
       }
     }
   }

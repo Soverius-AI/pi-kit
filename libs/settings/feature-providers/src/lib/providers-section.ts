@@ -1,17 +1,18 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { Component, NgZone, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, NgZone, computed, effect, inject, input, signal, linkedSignal, untracked } from '@angular/core';
+import { AcpAgents } from './acp-agents';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { groupProviders, providerConnectionFamily } from '@pi-kit/protocol';
-import { PkIcon, PkItem, PkQuota, PkTip } from '@pi-kit/design-system';
+import { PkTabs, PkTabPanel, PkIcon, PkItem, PkQuota, PkTip } from '@pi-kit/design-system';
 import { LoginFlow, PiSettingsStore, ProviderCardsStore, SecretsStore, SettingsStore } from '@pi-kit/settings/api';
 import { type ProviderRow, environmentRows, letters, modelCountText, providerRows } from '@pi-kit/settings/util';
-import { addProvider } from '@pi-kit/ui';
+import { addProvider, type ProviderLogo } from '@pi-kit/ui';
 import { AcpProvidersStore, ProviderUsageStore, ToastStore } from '@pi-kit/data-access';
 import { AddProviderWizard } from './add-provider-wizard';
 
-import { markLogo, providerLogo, type ProviderLogo } from './provider-logo';
+import { providerLogo } from './provider-logo';
 
 /**
  * Settings › Providers: the page shows what is signed in, as `pk-item` rows with the state chip
@@ -23,6 +24,9 @@ import { markLogo, providerLogo, type ProviderLogo } from './provider-logo';
   selector: 'pk-providers-section',
   providers: [PiSettingsStore],
   imports: [
+    PkTabs,
+    PkTabPanel,
+    AcpAgents,
     AddProviderWizard,
     LoginFlow,
     PkItem,
@@ -38,7 +42,8 @@ import { markLogo, providerLogo, type ProviderLogo } from './provider-logo';
   templateUrl: './providers-section.html',
 })
 export class ProvidersSection {
-  protected readonly setup = signal<string | undefined>(undefined);
+  readonly openAcp = input(false);
+  protected readonly tab = linkedSignal(() => (this.openAcp() ? 'acp' : 'models'));
   protected readonly acp = inject(AcpProvidersStore);
   protected readonly i18n = inject(Language);
   readonly usageRefreshMs = input(60_000);
@@ -143,8 +148,6 @@ export class ProvidersSection {
 
   /** Model-specific local routes may use a recognized model-family mark; custom names keep initials. */
   protected readonly providerLogo = providerLogo;
-  /** An ACP agent's logo comes from its definition's bundled `icon`. */
-  protected readonly markLogo = markLogo;
 
   protected logo(row: ProviderRow): ProviderLogo | undefined {
     let logo = providerLogo(row.id);

@@ -1,0 +1,80 @@
+:host {
+  display: block;
+}
+.welcome {
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+  padding: clamp(36px, 9vh, 84px) 16px;
+}
+.agent-mark {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  width: 58px;
+  height: 58px;
+  margin-bottom: 10px;
+  color: var(--color-primary);
+}
+.agent-mark::before,
+.agent-mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  background: color-mix(in srgb, currentColor 10%, var(--color-base-100));
+}
+.agent-mark::before {
+  transform: rotate(-14deg) translateX(-8px);
+  opacity: 0.45;
+}
+.welcome button {
+  flex: 0 1 auto;
+  min-height: 38px;
+  font-size: 14px;
+}
+.pk-gallery {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  overflow: visible;
+  max-height: none;
+}
+.pk-gallery > button {
+  align-items: center;
+  min-height: 78px;
+  padding: 14px;
+}
+.pk-gallery > button:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--color-primary) 60%, var(--pk-hair));
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-base-100));
+}
+.availability {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.availability::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pk-muted);
+}
+.availability.detected::before {
+  background: var(--color-success);
+}
+.agent-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.agent-form label {
+  font-size: 13px;
+  font-weight: 500;
+}
+code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

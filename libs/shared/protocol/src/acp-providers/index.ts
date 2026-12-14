@@ -11,6 +11,16 @@ export type { AcpProviderDefinition, AcpSetupStep, AcpSetupText } from './defini
 
 const line = /^[^\0\r\n]*$/;
 
+/** User-authorized local adapters are stored on the desktop, separate from the built-in registry. */
+export const CustomAcpConfigSchema = z.strictObject({
+  name: z.string().trim().min(1).max(64).regex(line),
+  executable: z.string().trim().min(1).max(4096).regex(line),
+  args: z.array(z.string().max(4096).regex(line)).max(64),
+});
+export type CustomAcpConfig = z.infer<typeof CustomAcpConfigSchema>;
+export const CustomAcpAgentSchema = CustomAcpConfigSchema.extend({ id: z.string().regex(/^custom-[a-f0-9-]{36}$/) });
+export type CustomAcpAgent = z.infer<typeof CustomAcpAgentSchema>;
+
 const DefinitionSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   name: z.string().regex(/^\S(?:.*\S)?$/),

@@ -398,6 +398,7 @@ describe('ThreadsStore', () => {
     const engines = TestBed.inject(ThreadEngines);
     try {
       await engines.acp.refresh();
+      engines.acp.addBuiltIn('freehand');
       engines.setDefault('acp:freehand');
       await store.create();
       expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, { kind: 'acp', agentId: 'freehand' });
@@ -413,6 +414,7 @@ describe('ThreadsStore', () => {
       expect(engines.defaultEngine().key).toBe('acp:freehand');
     } finally {
       engines.setDefault('pi');
+      await engines.acp.remove('freehand');
     }
   });
 

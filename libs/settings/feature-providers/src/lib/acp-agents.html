@@ -1,0 +1,251 @@
+<section
+  class="pk-group"
+  data-setting="providers"
+  data-testid="acp-providers"
+  [attr.aria-label]="'settings.providersSection.acpTitle' | transloco"
+>
+  @if (acp.failed()) {
+    <div class="row text-error" role="alert">
+      {{ 'settings.providersSection.acpError' | transloco }}
+      <button type="button" class="btn btn-sm" (click)="acp.refresh()">
+        {{ 'settings.providersSection.acpRefresh' | transloco }}
+      </button>
+    </div>
+  } @else if (added().length) {
+    <header>
+      <div>
+        <h4>{{ 'settings.providersSection.acpTitle' | transloco }}</h4>
+        <p>{{ 'settings.providersSection.acpDescription' | transloco }}</p>
+      </div>
+      <button type="button" class="btn btn-sm" [disabled]="acp.loading()" (click)="acp.refresh()">
+        {{ 'settings.providersSection.acpRefresh' | transloco }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary btn-square add"
+        aria-haspopup="dialog"
+        [pkTip]="'settings.providersSection.addAgent' | transloco"
+        [attr.aria-label]="'settings.providersSection.addAgent' | transloco"
+        #addButton
+        data-testid="add-acp"
+        (click)="view.set('choose')"
+      >
+        <pk-icon name="plus" size="18" />
+      </button>
+    </header>
+    <div role="list">
+      @for (provider of added(); track provider.id) {
+        <div pkItem role="listitem" [attr.data-acp-provider]="provider.id">
+          @if ('icon' in provider) {
+            @let image = markLogo(provider.icon);
+            <img tile class="provider-logo" [class.provider-logo--color]="image.color" [src]="image.src" alt="" />
+          } @else {
+            <span tile class="grid place-items-center rounded-lg bg-base-200"><pk-icon name="agents" /></span>
+          }
+          <ng-container nm>
+            {{ provider.name }}
+            <span class="chip" [class.ok]="provider.installed" [class.off]="!provider.installed">
+              {{
+                (acp.loading()
+                  ? 'settings.providersSection.acpChecking'
+                  : provider.installed
+                    ? 'settings.providersSection.acpInstalled'
+                    : 'settings.providersSection.acpMissing'
+                ) | transloco
+              }}
+            </span>
+          </ng-container>
+          <ng-container ds
+            ><code>{{ provider.executable }} {{ provider.args.join(' ') }}</code></ng-container
+          >
+          @if ('setup' in provider) {
+            <button
+              type="button"
+              act
+              class="btn btn-sm btn-ghost"
+              [attr.aria-expanded]="setup() === provider.id"
+              (click)="setup.set(setup() === provider.id ? undefined : provider.id)"
+            >
+              {{ 'settings.providersSection.acpSetup' | transloco }}
+            </button>
+          }
+          <button
+            act
+            type="button"
+            class="btn btn-ghost btn-sm btn-square"
+            [disabled]="acp.loading()"
+            [attr.aria-label]="'settings.providersSection.removeNamedProvider' | transloco: { name: provider.name }"
+            [pkTip]="'settings.providersSection.removeNamedProvider' | transloco: { name: provider.name }"
+            (click)="acp.remove(provider.id)"
+          >
+            <pk-icon name="trash" size="16" />
+          </button>
+        </div>
+        @if ('setup' in provider && setup() === provider.id) {
+          <div class="px-4 pb-4 text-sm flex flex-col gap-2 break-words" [attr.data-acp-setup]="provider.id">
+            @for (step of provider.setup; track $index) {
+              @if (step.kind === 'command') {
+                <code class="select-all rounded bg-base-200 p-2 break-all">{{ step.command }}</code>
+              } @else {
+                <p>{{ step.text | transloco: { name: provider.name } }}</p>
+              }
+            }
+            <p>{{ 'settings.providersSection.acpPath' | transloco: { path: provider.pathVariable } }}</p>
+          </div>
+        }
+      }
+    </div>
+  } @else if (acp.loading()) {
+    <p class="p-6 text-center text-sm text-muted" role="status">
+      {{ 'settings.providersSection.acpChecking' | transloco }}
+    </p>
+  } @else {
+    <div class="welcome" data-testid="acp-empty">
+      <pk-empty-state
+        [art]="true"
+        [heading]="'settings.providersSection.emptyAcp' | transloco"
+        [text]="'settings.providersSection.emptyAcpHint' | transloco"
+      >
+        <span art class="agent-mark" aria-hidden="true"><pk-icon name="agents" size="28" /></span>
+        <button
+          actions
+          type="button"
+          class="btn btn-primary"
+          aria-haspopup="dialog"
+          #addButton
+          data-testid="add-acp"
+          (click)="view.set('choose')"
+        >
+          <pk-icon name="plus" size="18" />{{ 'settings.providersSection.addAgent' | transloco }}
+        </button>
+      </pk-empty-state>
+    </div>
+  }
+</section>
+
+@if (view() !== 'list') {
+  <div class="pk-wf">
+    <button
+      type="button"
+      class="pk-backdrop"
+      tabindex="-1"
+      [attr.aria-label]="'settings.addProviderWizard.close' | transloco"
+      [disabled]="savingAgent()"
+      (click)="close()"
+    ></button>
+    <section
+      class="win"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="acp-dialog-title"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      tabindex="-1"
+      data-testid="acp-dialog"
+      (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); close()"
+    >
+      <header class="head">
+        <h2 id="acp-dialog-title">
+          {{
+            (view() === 'choose' ? 'settings.providersSection.addAgent' : 'settings.providersSection.customAcp')
+              | transloco
+          }}
+        </h2>
+        <button
+          type="button"
+          class="pk-close ml-auto"
+          [disabled]="savingAgent()"
+          [attr.aria-label]="'settings.addProviderWizard.close' | transloco"
+          (click)="close()"
+        >
+          <pk-icon name="close" />
+        </button>
+      </header>
+      @if (view() === 'choose') {
+        <div class="body" data-testid="acp-chooser">
+          <div class="pk-choices pk-gallery" role="group" aria-labelledby="acp-dialog-title">
+            @for (provider of acp.providers(); track provider.id) {
+              @if (!provider.shown && 'icon' in provider) {
+                @let logo = markLogo(provider.icon);
+                <button pkChoice [attr.data-acp-add]="provider.id" (click)="choose(provider.id, provider.installed)">
+                  <img tile class="provider-logo" [class.provider-logo--color]="logo.color" [src]="logo.src" alt="" />
+                  <ng-container t>{{ provider.name }}</ng-container>
+                  <span d class="availability" [class.detected]="!acp.loading() && provider.installed">
+                    {{
+                      (acp.loading()
+                        ? 'settings.providersSection.acpChecking'
+                        : provider.installed
+                          ? 'settings.providersSection.acpInstalled'
+                          : 'settings.providersSection.acpNeedsSetup'
+                      ) | transloco
+                    }}
+                  </span>
+                </button>
+              }
+            }
+            <button #customTile pkChoice data-testid="custom-acp" (click)="startAgent()">
+              <pk-icon tile name="terminal" size="18" />
+              <ng-container t>{{ 'settings.providersSection.customAcp' | transloco }}</ng-container>
+              <ng-container d>{{ 'settings.providersSection.customAcpHint' | transloco }}</ng-container>
+            </button>
+          </div>
+        </div>
+      } @else {
+        <form class="agent-form" data-testid="acp-config" (submit)="$event.preventDefault(); saveAgent()">
+          <div class="body">
+            <label class="flex flex-col gap-1">
+              {{ 'settings.providersSection.agentName' | transloco }}
+              <input #nameInput class="input input-sm w-full" [formField]="agentForm.name" autocomplete="off" />
+            </label>
+            <div class="flex gap-2 items-end">
+              <label class="flex flex-col gap-1 grow min-w-0">
+                {{ 'settings.providersSection.executable' | transloco }}
+                <input
+                  class="input input-sm w-full font-mono"
+                  [formField]="agentForm.executable"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+              @if (canBrowse) {
+                <button type="button" class="btn btn-sm" (click)="browseAgent()">
+                  {{ 'settings.providersSection.browseAgent' | transloco }}
+                </button>
+              }
+            </div>
+            <label class="flex flex-col gap-1">
+              {{ 'settings.providersSection.arguments' | transloco }}
+              <textarea
+                class="textarea w-full font-mono"
+                rows="2"
+                spellcheck="false"
+                [formField]="agentForm.args"
+              ></textarea>
+            </label>
+            <p class="text-xs text-base-content/70">{{ 'settings.providersSection.agentHint' | transloco }}</p>
+            @if (agentError()) {
+              <p class="text-error text-sm" role="alert">{{ 'settings.providersSection.agentError' | transloco }}</p>
+            }
+          </div>
+          <footer class="foot">
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost mr-auto"
+              [disabled]="savingAgent()"
+              (click)="view.set('choose')"
+            >
+              {{ 'settings.addProviderWizard.back' | transloco }}
+            </button>
+            <button
+              class="btn btn-sm btn-primary"
+              type="submit"
+              [disabled]="!agentConfig() || savingAgent() || acp.loading()"
+            >
+              {{ 'settings.providersSection.saveAgent' | transloco }}
+            </button>
+          </footer>
+        </form>
+      }
+    </section>
+  </div>
+}

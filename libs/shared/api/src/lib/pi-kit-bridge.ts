@@ -1,5 +1,5 @@
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Type-only Electron IPC contract; protocol validators never enter the transport runtime.
-import type { RemoteAccessSetupAction, RemoteAccessStatus } from '@pi-kit/protocol';
+import type { CustomAcpAgent, CustomAcpConfig, RemoteAccessSetupAction, RemoteAccessStatus } from '@pi-kit/protocol';
 
 /** The backend watchdog's state (libs/shared/service-host/src/watchdog.ts, run by the service host). */
 export interface BackendStatus {
@@ -102,6 +102,10 @@ export interface PiKitBridge {
   setUpLinuxSandbox?(): Promise<void>;
   /** Quits and starts the app again: macOS applies a new Screen Recording grant only to a restarted app (Settings › Computer use); absent in a browser. */
   relaunch?(): Promise<void>;
+  customAcpAgents?(): Promise<CustomAcpAgent[]>;
+  addAcpAgent?(config: CustomAcpConfig): Promise<boolean>;
+  removeAcpAgent?(id: string): Promise<boolean>;
+  pickAcpExecutable?(): Promise<string | undefined>;
   /** The native folder picker; `undefined` if cancelled. */
   showOpenDialog?(): Promise<string | undefined>;
   /** `system` follows the OS, `light` and `dark` pin the window's colour scheme. */

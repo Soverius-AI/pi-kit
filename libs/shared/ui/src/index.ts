@@ -4,6 +4,7 @@ export * from './lib/composer/base64';
 export * from './lib/composer/composer-frame';
 export * from './lib/context-policy';
 export * from './lib/diff';
+export * from './lib/engine-logo';
 export * from './lib/menu/context-menu';
 export * from './lib/model-picker/model-panel';
 export * from './lib/model-picker/model-picker';

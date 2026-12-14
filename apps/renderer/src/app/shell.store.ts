@@ -216,6 +216,15 @@ export const ShellStore = signalStore(
         threads.select(threadId);
         void threads.refresh();
       },
+      agentOptions(thread: ThreadSummary) {
+        const active = chat.localAgentThread();
+        return active?.id === thread.id &&
+          active.harness?.kind === 'acp' &&
+          thread.harness?.kind === 'acp' &&
+          active.harness.agentId === thread.harness.agentId
+          ? chat.agentOptions()
+          : (thread.harnessOptions ?? []);
+      },
       /** A waiting badge was clicked: the thread opens scrolled to the approval block that asks the question. */
       openWaiting(threadId: string): void {
         threads.select(threadId);

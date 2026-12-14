@@ -1,3 +1,4 @@
+export * from './custom-acp';
 export * from './backend';
 export * from './cli-host';
 export * from './desktop-app';

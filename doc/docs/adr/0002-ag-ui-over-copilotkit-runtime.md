@@ -52,7 +52,8 @@ of installed tools.
 - `AcpProviderRegistry` in `libs/shared/protocol/src/acp-providers/` holds the built-in
   executable definitions. The host checks installation and launches the approved command.
   The renderer reads the same definitions for names, logos and setup instructions.
-  Requests carry a provider ID. Only trusted application code defines launch commands.
+  Thread requests carry a provider ID. The desktop also supports custom agents.
+  Only the local desktop bridge can save a command after native confirmation.
 
 Keep each adapter and its tests together under `agui/engines/`, as in `acp/`.
 Shared run input parsing lives in `agui/run-input.ts`. Adapters may use
@@ -79,10 +80,18 @@ Test startup, cancellation, approval ownership, replay and switching in both dir
 
 ### Local ACP threads
 
-On the desktop, **Settings → Providers → Local ACP agents** checks for known executables
-without launching them. Each switch controls visibility in **New thread** on this host.
-Hiding an agent leaves existing threads bound to it. Detection checks installation only.
-Install the adapter and configure its account on the host.
+On the desktop, open **Settings → Providers → ACP agents** and click **+**, or choose
+**Add ACP agent…** in the thread engine menu. The chooser checks for executables
+without launching them. Add a preset to see its setup instructions. Configure the
+agent’s account on this computer and click **Check again** after installing it.
+**New thread** offers pi-kit and the agents you added that pi-kit can detect. A previously
+saved ACP default stays selected when available. Removing a preset from the list leaves
+its existing threads usable.
+
+**Custom configuration** accepts a local executable and one literal argument per line.
+The desktop requests confirmation before saving the command in its local
+`acp-agents.json` file. Keep credentials out of the arguments. Removing a custom
+configuration preserves the transcript. Switch engines to continue that thread.
 
 | Agent | Command | Optional absolute executable path |
 |---|---|---|
@@ -109,14 +118,31 @@ in the project folder to sign in or configure your model. In **Local ACP agents*
 (`vibe-acp.exe` on Windows) and restart pi-kit. Vibe uses its own configuration and
 credentials, separate from the Mistral model provider in pi-kit.
 
-The backend resolves a preset from known host installation directories or its path override.
-The executable must be outside the workspace. The backend supplies fixed arguments and a
+The backend resolves presets from known installation directories or their path overrides.
+A custom agent may use a command in those directories or an absolute path.
+The executable must be outside the workspace. The backend supplies the saved arguments and a
 limited environment without provider credentials. It runs the adapter in the trusted thread
 folder. Relayed requests, managed hosts and threads requiring pi's sandbox or run policy
 cannot launch the agent.
 
-`AcpSession` negotiates the protocol and capabilities over stdio with the official TypeScript
-SDK. It sends text and exposes the model, mode and effort options the agent advertises.
+The host requests [ACP v2 Preview](https://agentclientprotocol.com/protocol/v2/migration)
+on each connection. An agent selecting v1 or declining the v2 initialization gets a
+fresh v1 connection with the subagent capability. Negotiation ends before session
+setup. Errors opening a session or submitting a prompt never cause a protocol retry.
+The official TypeScript SDK handles both versions. `acp-v1.ts` adapts the legacy
+methods, modes, command lists, tool calls and permissions to the same session interface.
+
+Selecting a trusted local ACP thread opens its session for model, thinking, mode
+and slash command discovery. The first send reuses the session. A v2 prompt response
+acknowledges insertion. Foreground state changes determine completion, cancellation
+and failure. A v1 prompt completes with its response. For v2 we resume without a
+history cursor because the AG-UI log already owns the transcript.
+
+The [Agents panel](../background-agents.md#local-acp-agents) uses local activity snapshots.
+The thread status channel carries only an invalidation with the thread ID. A local
+action resolves an opaque handle on the same connection and checks the current
+capabilities or pending permission before sending anything to the agent.
+
 `AcpEvents` maps text, emitted reasoning, tools and diffs to AG-UI. A permission request
 interrupts the visible run while the process waits. The host resolves the matching dialog
 with the selected native option ID. Paired clients and authorized Cloud workbench users

@@ -24,6 +24,41 @@
     <pk-agent-live [live]="state" [nested]="chat.agentLive().nested" [timing]="chat.agentLive().timing" />
   }
   <ng-container *ngTemplateOutlet="tailTpl" />
+  @if (acp.tasks().length; as total) {
+    <button
+      data-testid="acp-summary"
+      type="button"
+      class="btn btn-ghost my-3 w-full justify-start gap-2 border-base-content/15 bg-base-content/5 text-xs font-normal"
+      (click)="ui.setPanel('agents')"
+    >
+      @if (acp.running()) {
+        <span class="loading loading-spinner loading-xs text-primary"></span>
+      } @else {
+        <pk-icon name="git-branch" size="14" />
+      }
+      <span class="min-w-0 truncate"
+        >{{ total }}
+        @if (acp.launchesOnly()) {
+          {{ (total === 1 ? 'agents.acp.launchOne' : 'agents.acp.launchMany') | transloco }}
+        } @else {
+          {{
+            (acp.subagentsOnly() ? (total === 1 ? 'agents.acp.one' : 'agents.acp.many') : 'agents.acp.background')
+              | transloco
+          }}
+        }
+        @if (acp.waiting()) {
+          · <span class="text-warning">{{ acp.waiting() }} {{ 'agents.acp.waiting' | transloco }}</span>
+        }
+        @if (acp.running()) {
+          · {{ acp.running() }} {{ 'agents.acp.running' | transloco }}
+        }
+        @if (acp.finished()) {
+          · {{ acp.finished() }} {{ 'agents.acp.finished' | transloco }}
+        }
+      </span>
+      <span class="ml-auto"><pk-icon name="chevron-right" size="14" /></span>
+    </button>
+  }
   @if (showCursor() && !live() && chat.messages().at(-1)?.role !== 'reasoning') {
     <ng-container *ngTemplateOutlet="cursorTpl" />
   }

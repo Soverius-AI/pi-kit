@@ -1,7 +1,7 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { Component, computed, effect, inject, signal, untracked, DestroyRef } from '@angular/core';
-import { AgentsPanel } from '@pi-kit/agents/feature-agents';
+import { AgentsPanel, AcpAgentsPanel } from '@pi-kit/agents/feature-agents';
 import { ArtifactsPanel } from '@pi-kit/artifacts/feature-artifacts';
 import { cloudWorkbenchHost } from '@pi-kit/api';
 import { ChatStore, CommandRegistry } from '@pi-kit/chat/api';
@@ -63,6 +63,7 @@ import { RoomView } from '@pi-kit/rooms/feature-room';
   imports: [
     RoomView,
     AgentsPanel,
+    AcpAgentsPanel,
     ArtifactsPanel,
     ChangesPanel,
     ChatPage,

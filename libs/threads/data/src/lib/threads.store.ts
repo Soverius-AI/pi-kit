@@ -623,6 +623,7 @@ export const ThreadsStore = signalStore(
         case 'list':
           void methods.refresh();
           return;
+        case 'acp-activity':
         case 'agents':
         case 'ping':
           return;

@@ -1310,77 +1310,6 @@
 .pk-chip > .btn[aria-disabled='true'] {
   opacity: 0.5;
 }
-/* Effort as a flask: liquid rises in the bowl with the level, so the chip needs no word. Two masks: the liquid (the bowl filled by a gradient
-   that stops at the level; the bowl spans 12.5 % to 64.6 % of the height from the bottom) under the outline, which turns primary from high and
-   glows at max. `--level` is a registered number so the liquid moves rather than jumps. */
-@property --level {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
-.pk-flask {
-  position: relative;
-  display: inline-block;
-  flex: none;
-  width: var(--pk-flask-size, 16px);
-  height: var(--pk-flask-size, 16px);
-  color: var(--pk-muted);
-  --level: 0;
-  transition: --level 220ms cubic-bezier(0.3, 1.4, 0.5, 1);
-}
-.pk-flask::before,
-.pk-flask::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  mask: var(--icon) center / contain no-repeat;
-}
-.pk-flask::before {
-  --icon: var(--pk-icon-flask-bowl);
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--color-primary) 75%, transparent) calc(8.3% + var(--level) * 56%),
-    transparent 0
-  );
-}
-.pk-flask::after {
-  --icon: var(--pk-icon-flask);
-  background-color: currentColor;
-  transition: filter 220ms ease-out;
-}
-.pk-flask[data-level='minimal'] {
-  color: var(--color-base-content);
-  --level: 0.15;
-}
-.pk-flask[data-level='low'] {
-  color: var(--color-base-content);
-  --level: 0.3;
-}
-.pk-flask[data-level='medium'] {
-  color: var(--color-base-content);
-  --level: 0.5;
-}
-.pk-flask[data-level='high'] {
-  color: var(--color-primary);
-  --level: 0.65;
-}
-.pk-flask[data-level='xhigh'] {
-  color: var(--color-primary);
-  --level: 0.8;
-}
-.pk-flask[data-level='max'] {
-  color: var(--color-primary);
-  --level: 1;
-}
-.pk-flask[data-level='max']::after {
-  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--color-primary) 70%, transparent));
-}
-@media (prefers-reduced-motion: reduce) {
-  .pk-flask,
-  .pk-flask::after {
-    transition: none;
-  }
-}
 /* Context meter: a 56px track with the fill, a tick where pi compacts on its own, and the percentage next to it */
 .pk-meter {
   display: inline-flex;
@@ -4496,7 +4425,7 @@ pk-transcript[data-usage='show'] .pk-usage {
     border-top: 1px solid var(--pk-hair);
     padding-top: 6px;
   }
-  .pk-composer-settings .pk-chip:not(.effort-control):not(.mode) {
+  .pk-composer-settings .pk-chip:not(.mode) {
     flex: 0 1 auto;
     min-width: 0;
   }
@@ -4506,7 +4435,6 @@ pk-transcript[data-usage='show'] .pk-usage {
     height: 40px;
     min-height: 40px;
   }
-  .pk-toolbar.compact .pk-composer-settings .effort-control,
   .pk-toolbar.compact .pk-composer-settings .pk-chip.mode {
     flex: none;
     min-height: 40px;
@@ -7228,9 +7156,6 @@ pk-where-row .pk-where {
   container: composer / inline-size;
 }
 @container composer (max-width: 560px) {
-  .pk-toolbar.compact .effort-control .effort-value {
-    display: none;
-  }
   .pk-hint .pk-hide-sm {
     display: none;
   }
@@ -7277,26 +7202,6 @@ pk-where-row .pk-where {
     animation: none;
   }
 }
-.pk-toolbar.compact .pk-chip.effort-control {
-  gap: 6px;
-  padding: 0 8px 0 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--pk-muted);
-  font-size: 13px;
-}
-.pk-toolbar.compact .pk-chip.effort-control:hover,
-.pk-toolbar.compact .pk-chip.effort-control[aria-expanded='true'] {
-  background: var(--pk-tint);
-  color: var(--color-base-content);
-}
-.pk-toolbar.compact .pk-chip.effort-control .effort-value {
-  color: inherit;
-}
-.pk-toolbar.compact .pk-chip.effort-control > pk-icon:last-child {
-  display: none;
-}
 .pk-where[data-mode='local'] .pk-where-panel .grid .k:has(+ [data-testid='where-from']),
 .pk-where[data-mode='local'] .pk-where-panel [data-testid='where-from'] {
   display: none;
@@ -7306,7 +7211,7 @@ pk-where-row .pk-where {
 .pk-toolbar.compact .end {
   gap: 6px;
 }
-.pk-toolbar.compact :is(.pk-tools .btn, .pk-chip > .btn, .pk-chip.effort-control, .end .pk-ghost, .end .pk-ring),
+.pk-toolbar.compact :is(.pk-tools .btn, .pk-chip > .btn, .end .pk-ghost, .end .pk-ring),
 .pk-toolbar.compact > .pk-ghost,
 .pk-room-well :is(.pk-chip > .btn, .row > .btn-square, .pk-room-lock) {
   height: 32px;
@@ -7316,8 +7221,7 @@ pk-where-row .pk-where {
   background: var(--pk-tint);
   box-shadow: none;
 }
-.pk-toolbar.compact
-  :is(.pk-tools .btn, .pk-chip > .btn, .pk-chip.effort-control, .end .pk-ghost, .end .pk-ring):hover:not(:disabled),
+.pk-toolbar.compact :is(.pk-tools .btn, .pk-chip > .btn, .end .pk-ghost, .end .pk-ring):hover:not(:disabled),
 .pk-toolbar.compact > .pk-ghost:hover:not(:disabled),
 .pk-room-well :is(.pk-chip > .btn, .row > .btn-square, .pk-room-lock):hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-base-content) 11%, transparent);
@@ -7331,7 +7235,7 @@ pk-where-row .pk-where {
   padding: 0;
   justify-content: center;
 }
-.pk-toolbar.compact :is(.pk-chip > .btn, .pk-chip.effort-control):not([data-testid='protection-chip']),
+.pk-toolbar.compact .pk-chip > .btn:not([data-testid='protection-chip']),
 .pk-room-well :is(.pk-chip > .btn, .pk-room-lock) {
   padding: 0 10px;
 }
@@ -7347,29 +7251,14 @@ pk-where-row .pk-where {
   width: 18px;
   height: 18px;
 }
-.pk-toolbar.compact .pk-chip.effort-control .pk-flask {
-  --pk-flask-size: 18px;
-}
-@container composer (max-width: 560px) {
-  .pk-toolbar.compact .pk-composer-settings .pk-chip.effort-control {
-    width: 32px;
-    min-width: 32px;
-    padding: 0;
-    justify-content: center;
-  }
-}
 @media (max-width: 1023px) and (pointer: coarse) {
-  .pk-toolbar.compact .pk-composer-settings :is(.pk-chip > .btn, .pk-chip.effort-control) {
+  .pk-toolbar.compact .pk-composer-settings .pk-chip > .btn {
     height: 40px;
     min-height: 40px;
   }
   .pk-toolbar.compact .pk-composer-settings [data-testid='protection-chip'] {
     width: 40px;
     min-width: 40px;
-  }
-  .pk-toolbar.compact .pk-composer-settings .pk-chip.effort-control {
-    min-width: 40px;
-    justify-content: center;
   }
   .pk-toolbar.compact :is(.end .pk-ghost, .end .pk-ring),
   .pk-toolbar.compact > .pk-ghost {

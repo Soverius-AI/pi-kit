@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import type { ThinkingLevel } from '@pi-kit/protocol';
 import { PkIcon } from '@pi-kit/design-system';
-import { FlaskIcon } from './flask-icon';
+import { FlaskIcon, effortFlask } from './flask-icon';
 
 const descriptions = (translate: Translate): Record<ThinkingLevel, string> => ({
   off: translate('chat.effortPanel.respondDirectlyWithoutExtendedThinking'),
@@ -47,7 +47,7 @@ const descriptions = (translate: Translate): Record<ThinkingLevel, string> => ({
       data-testid="effort-popover"
     >
       <header>
-        <span class="flask-tile"><pk-flask [level]="level()" /></span>
+        <span class="flask-tile"><pk-flask [level]="flask()" /></span>
         <div>
           <h2>{{ 'chat.effortPanel.thinkingEffort' | transloco }}</h2>
           <p>{{ 'chat.effortPanel.giveThisResponseMoreRoomToThink' | transloco }}</p>
@@ -77,7 +77,7 @@ const descriptions = (translate: Translate): Record<ThinkingLevel, string> => ({
           [max]="max()"
           [value]="index()"
           [disabled]="!adjustable()"
-          [attr.aria-valuetext]="'common.effortValue.' + level() | transloco"
+          [attr.aria-valuetext]="labels()?.get(level()) ?? ('common.effortValue.' + level() | transloco)"
           [attr.data-testid]="testId()"
           (input)="preview.emit(slider.valueAsNumber)"
           (change)="commit.emit()"
@@ -331,8 +331,10 @@ const descriptions = (translate: Translate): Record<ThinkingLevel, string> => ({
 })
 export class EffortPanel {
   protected readonly i18n = inject(Language);
-  readonly levels = input.required<readonly ThinkingLevel[]>();
-  readonly level = input.required<ThinkingLevel>();
+  readonly levels = input.required<readonly string[]>();
+  readonly level = input.required<string>();
+  readonly labels = input<ReadonlyMap<string, string>>();
+  protected readonly flask = computed(() => effortFlask(this.level(), this.labels()?.get(this.level())));
   readonly adjustable = input(true);
   readonly unavailable = input<string>();
   readonly testId = input('effort-slider');
@@ -342,7 +344,7 @@ export class EffortPanel {
   protected readonly max = computed(() => Math.max(0, this.levels().length - 1));
   protected readonly index = computed(() => Math.max(0, this.levels().indexOf(this.level())));
   protected readonly position = computed(() => (this.max() ? this.index() / this.max() : 0));
-  protected readonly description = computed(() => descriptions(this.i18n.t)[this.level()]);
+  protected readonly description = computed(() => descriptions(this.i18n.t)[this.flask()]);
   private readonly slider = viewChild<ElementRef<HTMLInputElement>>('slider');
 
   constructor() {
@@ -363,7 +365,7 @@ export class EffortPanel {
       });
     });
   }
-  protected label(level: ThinkingLevel): string {
-    return this.i18n.t(`common.effort.${level}`);
+  protected label(level: string): string {
+    return this.labels()?.get(level) ?? this.i18n.t(`common.effort.${level}`);
   }
 }

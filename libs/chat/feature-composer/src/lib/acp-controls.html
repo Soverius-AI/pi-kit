@@ -1,0 +1,70 @@
+<pk-engine-logo
+  [harness]="chat.localAgentThread()?.harness"
+  role="img"
+  [attr.aria-label]="chat.agentName()"
+  [pkTip]="chat.agentName()"
+>
+  <span class="agent-name">{{ chat.agentName() }}</span>
+</pk-engine-logo>
+@if (chat.preparingAgent()) {
+  <span
+    role="status"
+    class="loading loading-spinner loading-xs"
+    [attr.aria-label]="'chat.composerToolbar.acpLoading' | transloco"
+  ></span>
+}
+@if (chat.retryAgentOptions(); as retry) {
+  <button type="button" class="btn btn-ghost btn-xs" (click)="retry()">
+    {{ 'chat.composerToolbar.acpRetry' | transloco }}
+  </button>
+}
+@for (option of controls(); track chat.threadId() + '/' + option.id) {
+  @if (option.category === 'thought_level') {
+    @let level = preview() ?? option.selected;
+    <pk-effort-control
+      placement="acp"
+      [open]="open() === option.id"
+      [levels]="option.levels"
+      [labels]="option.labels"
+      [level]="level"
+      [disabled]="disabled()"
+      [titleText]="option.name + ' · ' + (option.labels.get(level) ?? level)"
+      (opened)="open.set(option.id)"
+      (closed)="open.set(undefined)"
+      (preview)="preview.set(option.levels[$event])"
+      (commit)="pick(option.id, preview() ?? option.selected)"
+    />
+  } @else {
+    <button
+      type="button"
+      class="choice"
+      [class.model]="option.category === 'model'"
+      [cdkMenuTriggerFor]="menu"
+      [cdkMenuPosition]="positions"
+      [disabled]="disabled()"
+      [attr.data-acp-option]="option.id"
+      [attr.aria-label]="option.name + ' · ' + option.label"
+      [pkTip]="option.name + ' · ' + option.label"
+    >
+      <span>{{ option.label }}</span
+      ><pk-icon name="chevron-down" size="14" />
+    </button>
+    <ng-template #menu>
+      <div class="agent-menu" cdkMenu pkSafeOverlay [attr.aria-label]="option.name">
+        <div class="heading">{{ option.name }}</div>
+        @for (item of option.choices; track item.id) {
+          <button
+            type="button"
+            cdkMenuItemRadio
+            [cdkMenuItemChecked]="option.selected === item.id"
+            (cdkMenuItemTriggered)="pick(option.id, item.id)"
+          >
+            <pk-icon name="check" size="15" [class.invisible]="option.selected !== item.id" /><span>{{
+              item.name
+            }}</span>
+          </button>
+        }
+      </div>
+    </ng-template>
+  }
+}

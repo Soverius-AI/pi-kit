@@ -27,18 +27,22 @@ describe('AcpProvidersStore', () => {
   });
   it('persists the selected engine, falling back to pi-kit when an adapter is unavailable', async () => {
     vi.stubGlobal('piKit', {});
-    await load();
+    const store = await load();
     const engines = TestBed.inject(ThreadEngines);
+    expect(engines.choices().map((o) => o.key)).toEqual(['pi']);
+    store.addBuiltIn('codex');
     expect(engines.defaultEngine().key).toBe('pi');
     expect(engines.choices().map((o) => o.key)).toEqual(['pi', 'acp:codex']);
     engines.setDefault('acp:codex');
     const adapters = await load();
     const restored = TestBed.inject(ThreadEngines);
     expect(restored.defaultEngine().harness).toEqual({ kind: 'acp', agentId: 'codex' });
-    adapters.show('codex', false);
+    await adapters.remove('codex');
     expect(restored.defaultEngine().key).toBe('pi');
-    adapters.show('codex', true);
-    expect(restored.defaultEngine().key).toBe('acp:codex');
+    expect((await load()).choices()).toEqual([]);
+    const fresh = TestBed.inject(AcpProvidersStore);
+    fresh.addBuiltIn('codex');
+    expect(TestBed.inject(ThreadEngines).defaultEngine().key).toBe('acp:codex');
   });
 
   it.each(['freehand', 'freehand-extended', 'acp:freehand'])(
@@ -50,14 +54,15 @@ describe('AcpProvidersStore', () => {
       const adapters = await load();
       const engines = TestBed.inject(ThreadEngines);
       expect(await engines.forCreation()).toEqual({ kind: 'acp', agentId: 'freehand' });
-      adapters.show('freehand', false);
+      expect(localStorage.getItem('pi-kit.acp-added.v1')).toBe('freehand');
+      await adapters.remove('freehand');
       expect(engines.defaultEngine().key).toBe('pi');
     },
   );
 
   it('waits for startup detection when creating a thread with an ACP default', async () => {
     vi.stubGlobal('piKit', {});
-    await load();
+    (await load()).addBuiltIn('codex');
     TestBed.inject(ThreadEngines).setDefault('acp:codex');
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: provideMockApi([[acpProvidersList, list, () => []]]) });
@@ -73,6 +78,8 @@ describe('AcpProvidersStore', () => {
     const adapters = await load();
     const engines = TestBed.inject(ThreadEngines);
     expect(engines.choices().some((item) => item.key === 'acp:mistral-vibe')).toBe(false);
+    adapters.addBuiltIn('mistral-vibe');
+    expect(engines.choices().map((o) => o.key)).toEqual(['pi']);
     list.mockResolvedValueOnce([{ id: 'mistral-vibe', installed: true }]);
     await adapters.refresh();
     const harness = { kind: 'acp', agentId: 'mistral-vibe' };
@@ -80,18 +87,46 @@ describe('AcpProvidersStore', () => {
     expect(engines.defaultEngine().key).toBe('pi');
     engines.setDefault('acp:mistral-vibe');
     expect(await engines.forCreation()).toEqual(harness);
-    adapters.show('mistral-vibe', false);
+    await adapters.remove('mistral-vibe');
     expect(await engines.forCreation()).toEqual({ kind: 'pi' });
+  });
+
+  it('offers confirmed custom agents in the thread menu and restores their default after detection', async () => {
+    const config = { name: 'Local example', executable: 'example', args: ['--acp', 'a b'] };
+    const agent = { ...config, id: 'custom-123' };
+    const addAcpAgent = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const customAcpAgents = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([agent]);
+    vi.stubGlobal('piKit', { addAcpAgent, customAcpAgents, removeAcpAgent: async () => true });
+    list.mockResolvedValue([{ id: agent.id, installed: true }]);
+    try {
+      const store = await load();
+      expect(await store.add(config)).toBe(false);
+      expect(store.choices()).toEqual([]);
+      expect(await store.add(config)).toBe(true);
+      const engines = TestBed.inject(ThreadEngines);
+      engines.setDefault('acp:' + agent.id);
+      expect(engines.defaultEngine().name).toBe(agent.name);
+      const again = await load();
+      const restored = TestBed.inject(ThreadEngines);
+      expect(await restored.forCreation()).toEqual({ kind: 'acp', agentId: agent.id });
+      customAcpAgents.mockResolvedValueOnce([]);
+      await again.remove(agent.id);
+      expect(restored.defaultEngine().key).toBe('pi');
+    } finally {
+      list.mockReset();
+    }
   });
 
   it('offers only installed agents and remembers which ones to show', async () => {
     vi.stubGlobal('piKit', {});
     const store = await load();
+    expect(store.choices()).toEqual([]);
+    store.addBuiltIn('codex');
     expect(store.choices().map((p) => p.name)).toEqual(['Codex']);
-    store.show('codex', false);
+    await store.remove('codex');
     const restored = await load();
     expect(restored.choices()).toEqual([]);
-    restored.show('codex', true);
+    restored.addBuiltIn('codex');
     expect(restored.choices().map((p) => p.name)).toEqual(['Codex']);
     list.mockRejectedValueOnce(new Error('offline'));
     await restored.refresh();

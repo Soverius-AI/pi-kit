@@ -11,7 +11,7 @@
     [attr.aria-disabled]="disabled()"
   >
     @if (thread()) {
-      <pk-icon [name]="icon()" size="16" />
+      <pk-engine-logo [harness]="thread()?.harness"><pk-icon name="agents" size="16" /></pk-engine-logo>
       <span class="pk-hide-sm px-1 text-xs font-medium">{{ name() }}</span>
     } @else if (engines.local) {
       <pk-icon name="agents" size="16" />
@@ -28,7 +28,7 @@
           {{ (disabled() ? 'threads.threadSidebar.engineBusy' : 'threads.threadSidebar.engineHistory') | transloco }}
         </li>
       }
-      @for (option of choices(); track option.key) {
+      @for (option of engines.choices(); track option.key) {
         @let harness = option.harness;
         <li>
           <button
@@ -38,7 +38,7 @@
             [attr.aria-current]="current() === option.key ? 'true' : null"
             (click)="choose(harness)"
           >
-            <pk-icon [name]="option.icon" size="16" />
+            <pk-engine-logo [harness]="harness"><pk-icon name="agents" size="16" /></pk-engine-logo>
             <span class="flex-1 text-left">
               <span class="font-medium">{{ option.name }}</span>
               @if (engines.defaultEngine().key === option.key) {
@@ -47,7 +47,8 @@
                 }}</span>
               }
               <span class="block text-xs" [class.text-muted]="current() !== option.key">{{
-                option.description | transloco
+                (harness.kind === 'pi' ? 'threads.threadSidebar.piEngine' : 'threads.threadSidebar.localAgent')
+                  | transloco
               }}</span>
             </span>
             @if (current() === option.key) {
@@ -61,9 +62,9 @@
           <button
             type="button"
             [attr.data-testid]="compact() ? 'manage-acp' : prefix() + 'manage-acp'"
-            (click)="bus.openSettings('providers')"
+            (click)="bus.openAcpSettings()"
           >
-            <pk-icon name="settings" size="14" />{{ 'threads.threadSidebar.manageAcp' | transloco }}
+            <pk-icon name="plus" size="16" />{{ 'threads.threadSidebar.manageAcp' | transloco }}
           </button>
         </li>
       }

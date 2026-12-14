@@ -227,6 +227,10 @@ export class ThreadStatusService implements OnModuleInit {
     this.emit({ type: 'list' });
   }
 
+  acpActivityChanged(id: string): void {
+    this.emit({ type: 'acp-activity', id });
+  }
+
   /** The background agents of a thread changed: the whole list goes out, so a panel needs no second request. */
   pushAgents(threadId: string, agents: BgAgent[]): void {
     this.emit({ type: 'agents', id: threadId, agents });

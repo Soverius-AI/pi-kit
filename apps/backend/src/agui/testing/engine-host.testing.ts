@@ -45,7 +45,7 @@ export class EngineHost {
   readonly status: ThreadStatusService;
   readonly threads: ThreadsService;
   readonly protection = new ThreadProtectionTesting();
-  readonly config = { defaultCwd: '/unused' };
+  readonly config = { defaultCwd: '/unused', dataDir: '' };
   readonly snapshot = vi.fn(async () => undefined);
   readonly trust = { resolveForOpen: async () => true, allowsExternalAgent: vi.fn(async () => true) };
   readonly pi = {
@@ -81,6 +81,7 @@ export class EngineHost {
     readonly dir: string,
     readonly db: DatabaseService,
   ) {
+    this.config.dataDir = dir;
     const pi = this.pi as never;
     this.cwd = join(dir, 'worktree with space');
     mkdirSync(this.cwd);

@@ -54,7 +54,6 @@ import {
   type PkSegmentOption,
   type PkSessionStatus,
 } from '@pi-kit/design-system';
-import { harnessName } from '@pi-kit/protocol';
 import type { ProjectRef, Room, RoomDirectoryEntry, ThreadSuggestion, ThreadSummary } from '@pi-kit/protocol';
 import { OpenRoomStore, RoomsStore } from '@pi-kit/rooms/api';
 import { ConnectorsStore } from '@pi-kit/settings/api';
@@ -98,7 +97,7 @@ import {
   threadLabel,
   TileLetters,
 } from '@pi-kit/threads/util';
-import { formatCombo } from '@pi-kit/ui';
+import { EngineLogo, formatCombo } from '@pi-kit/ui';
 import { UpdateStore } from '@pi-kit/update/api';
 
 /** A project as the sidebar draws it: its threads after the search, whether its group is open, and the sections when it has many. */
@@ -137,6 +136,7 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
 @Component({
   selector: 'pk-thread-sidebar',
   imports: [
+    EngineLogo,
     FocusSelect,
     NgTemplateOutlet,
     PkEmptyState,
@@ -163,7 +163,24 @@ export class ThreadSidebar {
   protected readonly inbox = inject(ThreadInboxStore);
   protected readonly engines = inject(ThreadEngines);
   protected readonly localEngines = this.engines.local;
-  protected readonly harnessName = harnessName;
+  protected readonly harnessName = this.engines.name;
+
+  protected agentTip(thread: ThreadSummary): string {
+    const options = this.shell.agentOptions(thread);
+    const selection = (category: 'model' | 'thought_level') => {
+      const option = options.find((o) => (o.category ?? o.id) === category);
+      return option?.choices.find((c) => c.id === option.current)?.name;
+    };
+    const effort = selection('thought_level');
+    return [
+      this.harnessName(thread.harness),
+      selection('model'),
+      effort && this.i18n.t('threads.threadSidebar.agentEffort', { level: effort }),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
   protected readonly i18n = inject(Language);
   private readonly isMac = inject(IS_MAC);
   private readonly contextPolicy = inject(CONTEXT_POLICY);

@@ -29,6 +29,8 @@ import {
   cliLauncherName,
   otherCommand,
   type DesktopAnswer,
+  changeCustomAcpAgent,
+  customAcpAgents,
   detachedAnswer,
   FileLog,
   HostClient,
@@ -54,7 +56,12 @@ import { DatabaseResetDialog } from './database-reset';
 import { setUpLinuxSandbox } from './linux-sandbox-setup';
 import { configureLoopbackConnections } from './loopback-network';
 import { BrowserArtifacts } from './browser';
-import { BrowserActionSchema, BrowserOperationError, BrowserViewportSchema } from '@pi-kit/protocol';
+import {
+  CustomAcpConfigSchema,
+  BrowserActionSchema,
+  BrowserOperationError,
+  BrowserViewportSchema,
+} from '@pi-kit/protocol';
 import { MICROPHONE_SETTINGS_URL, requestMicrophone } from './microphone';
 import { omarchyCurrentDir, type OmarchyTheme, OmarchyThemeWatcher } from './omarchy-theme';
 import { omarchyThemeArgument, startingOmarchyTheme } from './omarchy-theme-handoff';
@@ -926,6 +933,51 @@ async function boot(): Promise<void> {
   ipcMain.handle('pi-kit:relaunch', (event) => {
     if (!fromRenderer(event)) throw new Error('forbidden');
     relaunch();
+  });
+  ipcMain.handle('pi-kit:acp-list', (event) => {
+    if (!fromRenderer(event)) throw new Error('forbidden');
+    return customAcpAgents(app.getPath('userData'));
+  });
+  ipcMain.handle('pi-kit:acp-pick', async (event) => {
+    if (!fromRenderer(event)) throw new Error('forbidden');
+    const result = await dialog.showOpenDialog({ properties: ['openFile'] });
+    return result.canceled ? undefined : result.filePaths[0];
+  });
+  ipcMain.handle('pi-kit:acp-add', async (event, input: unknown) => {
+    if (!fromRenderer(event)) throw new Error('forbidden');
+    const config = CustomAcpConfigSchema.parse(input);
+    const { response } = await dialog.showMessageBox({
+      type: 'question',
+      message: 'Trust this local ACP agent?',
+      detail: [
+        config.name,
+        JSON.stringify([config.executable, ...config.args]),
+        'Opening one of its threads can run this program with your user permissions.',
+      ].join('\n\n'),
+      buttons: ['Cancel', 'Add agent'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response !== 1 || !fromRenderer(event)) return false;
+    changeCustomAcpAgent(app.getPath('userData'), { add: config });
+    return true;
+  });
+  ipcMain.handle('pi-kit:acp-remove', async (event, id: unknown) => {
+    if (!fromRenderer(event) || typeof id !== 'string') throw new Error('forbidden');
+    const dir = app.getPath('userData');
+    const agent = customAcpAgents(dir).find((a) => a.id === id);
+    if (!agent) return false;
+    const { response } = await dialog.showMessageBox({
+      type: 'question',
+      message: 'Remove ' + agent.name + '?',
+      detail: 'Existing transcripts are kept. Switch their engine to continue.',
+      buttons: ['Cancel', 'Remove'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response !== 1 || !fromRenderer(event)) return false;
+    changeCustomAcpAgent(dir, { remove: id });
+    return true;
   });
   // The folder picker behind `piKit.showOpenDialog` (the sidebar's "Add project", Settings › Projects, the onboarding's Open a folder).
   ipcMain.handle('pi-kit:open-folder', async (event) => {

@@ -1,8 +1,7 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
 import { PkActivityRow } from '@pi-kit/design-system';
-import type { PiActivityContent } from '@pi-kit/protocol';
-import { PkDiffViewer, modelFromActivity } from '@pi-kit/ui';
+import { PkDiffViewer } from '@pi-kit/ui';
 import { ToolRowBase } from './tool-row-base';
 
 /**
@@ -49,13 +48,6 @@ import { ToolRowBase } from './tool-row-base';
   `,
 })
 export class EditToolRow extends ToolRowBase {
-  protected readonly diff = computed(
-    () => this.session.activities().get(`diff:${this.callId()}`)?.content as PiActivityContent<'pi.diff'> | undefined,
-  );
-  protected readonly model = computed(() => {
-    const diff = this.diff();
-    return diff ? modelFromActivity(diff) : undefined;
-  });
   protected readonly target = computed(() => this.diff()?.path ?? this.str('path') ?? this.str('file_path') ?? '');
   protected readonly written = computed(() => this.diff()?.written === true);
   protected readonly hasBody = computed(() => !!this.diff() || (this.state() === 'error' && !!this.result()?.content));

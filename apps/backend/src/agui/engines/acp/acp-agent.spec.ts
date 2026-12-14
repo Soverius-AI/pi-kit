@@ -1,13 +1,15 @@
 import '../../../app/telemetry-off';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BaseEvent, EventType } from '@ag-ui/core';
 import { isTerminal } from '@pi-kit/pi-adapter';
+import { changeCustomAcpAgent } from '@pi-kit/service-host';
 import { acpProviderRegistry } from '@pi-kit/protocol';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RunPolicyScope } from '../../../pi/run-policy';
 import * as loader from '../../../pi/load-pi';
+import { AntigravityActivity } from './antigravity-activity';
 import { AcpProvidersController } from './acp-providers.controller';
 import { AguiService } from '../../agui.service';
 import { type EngineHost, messages, setupEngineHost } from '../../testing/engine-host.testing';
@@ -19,6 +21,60 @@ vi.mock('node:child_process', async (original) =>
 let host: EngineHost;
 beforeEach(async () => {
   host = await setupEngineHost();
+});
+
+it('discovers choices before sending and uses the same unbound session for the first prompt', async () => {
+  const [options] = await Promise.all([host.acp.options(host.threadId), host.acp.options(host.threadId)]);
+  expect(options.map((o) => o.category)).toEqual(['thought_level', 'model', 'mode']);
+  expect(host.wire().map((m) => m.method)).toEqual(['initialize', 'initialize', 'session/new']);
+  expect((await host.rows.get(host.threadId))?.acpSessionId).toBeNull();
+  expect(await host.log.count(host.threadId)).toBe(0);
+  await host.run('first', {
+    forwardedProps: { harnessOptions: { 'effort.native': 'high-v2', model: 'provider/second', mode: 'native-review' } },
+  });
+  expect(host.wire().map((m) => m.method)).toEqual([
+    'initialize',
+    'initialize',
+    'session/new',
+    'session/set_config_option',
+    'session/set_config_option',
+    'session/set_mode',
+    'session/prompt',
+  ]);
+  expect(
+    host
+      .wire()
+      .filter((m) => m.method === 'session/set_config_option')
+      .map((m) => m.params.configId),
+  ).toEqual(['model', 'effort.native']);
+  expect((await host.rows.get(host.threadId))?.acpSessionId).toBeTruthy();
+});
+
+it('uses only a saved local command for custom ACP threads', async () => {
+  const add = { name: 'Local example', executable: process.execPath, args: ['acp'] };
+  const [agent] = changeCustomAcpAgent(host.dir, { add });
+  const controller = new AcpProvidersController(host.config as never, host.acp);
+  expect(controller.list().at(-1)).toEqual({ id: agent.id, installed: true });
+  expect(() => changeCustomAcpAgent(host.dir, { add })).toThrow(/name/);
+  expect(() => changeCustomAcpAgent(host.dir, { add: { ...add, executable: './workspace' } })).toThrow(/absolute/);
+  const harness = { kind: 'acp' as const, agentId: agent.id };
+  host.threadId = (await host.threads.create(host.cwd, undefined, undefined, undefined, { harness })).id;
+  await host.run('hello', { forwardedProps: { command: 'ignored', args: ['ignored'] } });
+  expect(JSON.parse(readFileSync(join(host.cwd, 'args.json'), 'utf8'))).toEqual(['acp']);
+  changeCustomAcpAgent(host.dir, { remove: agent.id });
+  expect(controller.list().some((item) => item.id === agent.id)).toBe(false);
+  await expect(host.threads.create(host.cwd, undefined, undefined, undefined, { harness })).rejects.toThrow(/Unknown/);
+});
+
+it('still lists built-ins without overwriting unreadable custom agent definitions', () => {
+  const file = join(host.dir, 'acp-agents.json');
+  writeFileSync(file, '{');
+  const controller = new AcpProvidersController(host.config as never, host.acp);
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  expect(controller.list().map((item) => item.id)).toEqual(acpProviderRegistry.list().map((item) => item.id));
+  expect(warning).toHaveBeenCalled();
+  expect(() => changeCustomAcpAgent(host.dir, { remove: 'custom-broken' })).toThrow(/configuration/);
+  expect(readFileSync(file, 'utf8')).toBe('{');
 });
 
 it('keeps native model and mode IDs separate from thought level', async () => {
@@ -46,7 +102,9 @@ it.each(['load', 'resume'])('uses session/%s after restart without duplicating h
   await host.start();
   await host.run('two');
   const original = host.wire().find((item) => item.method === 'session/prompt').params.sessionId;
-  expect(host.wire().find((item) => item.method === 'session/' + method).params.sessionId).toBe(original);
+  const restored = host.wire().find((item) => item.method === 'session/' + method).params;
+  expect(restored.sessionId).toBe(original);
+  expect(restored.configOptions).toEqual(method === 'resume' ? [] : undefined);
   expect(messages(await host.replay()).map((m) => 'content' in m && m.content)).toEqual([
     'one',
     'answer one',
@@ -69,6 +127,10 @@ it('retains read-only history after death without resume support', async () => {
 });
 
 it('rejects relayed prompts, governed and untrusted runs and unsupported settings', async () => {
+  await expect(RunPolicyScope.relayed.run(true, () => host.acp.options(host.threadId))).rejects.toThrow(/local host/);
+  host.trust.allowsExternalAgent.mockResolvedValueOnce(false);
+  expect(await host.acp.options(host.threadId)).toEqual([]);
+  expect(existsSync(join(host.cwd, 'wire.log'))).toBe(false);
   await expect(RunPolicyScope.relayed.run(true, () => host.run('remote'))).rejects.toThrow(/local host/);
   await expect(
     RunPolicyScope.relayed.run(true, () =>
@@ -182,7 +244,7 @@ it('drains a running ACP prompt on shutdown and releases its lock', async () => 
 });
 
 it('detects registered agents and launches only the provider bound to the thread', async () => {
-  const controller = new AcpProvidersController(host.config as never);
+  const controller = new AcpProvidersController(host.config as never, host.acp);
   const providers = acpProviderRegistry.list();
   for (const provider of providers) vi.stubEnv(provider.pathVariable, './unavailable');
   for (const enabled of providers) {
@@ -255,4 +317,217 @@ it('rejects Pi-only inputs before opening an ACP session', async () => {
     );
   }
   expect(await host.log.lastRun(host.threadId)).toBeUndefined();
+});
+
+it.each(['v2', 'strict-v1'])(
+  'discovers slash commands before sending and routes child requests after foreground idle (%s)',
+  async (mode) => {
+    writeFileSync(join(host.cwd, mode), '');
+    await host.acp.options(host.threadId);
+    const activity = () => host.acp.activity(host.threadId);
+    expect(activity().commands).toEqual([
+      { name: 'review', description: 'Review changes with subagents', hint: 'scope' },
+    ]);
+    expect(
+      host
+        .wire()
+        .filter((m) => m.method === 'initialize')
+        .map((m) => m.params.protocolVersion),
+    ).toEqual(mode === 'v2' ? [2] : [2, 1]);
+    expect(host.wire().some((m) => m.method === 'session/prompt')).toBe(false);
+    const events = await host.run('/review recovery');
+    expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+    expect(JSON.stringify(events)).not.toContain('Checking replay');
+    expect(activity().commands).toHaveLength(1);
+    const [first, second] = activity().tasks;
+    expect(first.entries.filter((e) => e.kind === 'task')).toHaveLength(1);
+    expect(second).toMatchObject({ title: 'Windows compatibility', state: 'finished' });
+    expect(second.entries).toEqual([
+      expect.objectContaining({ kind: 'reply', text: 'Windows paths with spaces are covered.' }),
+    ]);
+    expect(host.acp.state(host.threadId)).toMatchObject({ running: false, hasBackgroundWork: true });
+    const request = first.permissions[0];
+    const answer = { type: 'answer', request: request.id, choice: request.choices[0] } as const;
+    await expect(host.acp.act(host.threadId, second.id, answer)).rejects.toThrow();
+    await expect(host.acp.act(host.threadId, second.id, { type: 'cancel' })).rejects.toThrow();
+    await expect(RunPolicyScope.relayed.run(true, () => host.acp.act(host.threadId, first.id, answer))).rejects.toThrow(
+      /local host/,
+    );
+    await host.acp.act(host.threadId, first.id, answer);
+    await expect(host.acp.act(host.threadId, first.id, answer)).rejects.toThrow();
+    await vi.waitFor(() => expect(activity().tasks[0].entries.at(-1)?.text).toContain('Reviewing'));
+    await host.acp.act(host.threadId, first.id, { type: 'cancel' });
+    await vi.waitFor(() => expect(activity().tasks[0].state).toBe('cancelled'));
+    expect(host.wire().find((m) => m.method === 'session/cancel').params.sessionId).toBe('a');
+  },
+);
+
+it('shows confirmed Antigravity launches once without assuming child status or controls', async () => {
+  await host.run('delegate');
+  const tasks = () => host.acp.activity(host.threadId).tasks;
+  expect(tasks()).toMatchObject([
+    { title: 'Range review', state: 'launched', canCancel: false, entries: [{ kind: 'task', text: 'Read range.ts' }] },
+    { title: 'Price review', state: 'launched', canCancel: false, entries: [{ kind: 'task', text: 'Read price.ts' }] },
+  ]);
+  expect(host.acp.state(host.threadId).hasBackgroundWork).toBe(false);
+  await expect(host.acp.act(host.threadId, tasks()[0].id, { type: 'cancel' })).rejects.toThrow();
+  expect(host.wire().some((m) => m.method === 'session/cancel')).toBe(false);
+  await host.run('/review');
+  expect(tasks().map((child) => child.title)).toEqual(['Crash recovery', 'Windows compatibility']);
+});
+
+it('links modern agy records by parent and tool ID, keeping interim messages separate from reports', async () => {
+  const parent = randomUUID();
+  const dir = (id: string, part: string) => join(host.dir, id, '.system_generated', part);
+  const put = (id: string, part: string, file: string, value: unknown) => {
+    mkdirSync(dir(id, part), { recursive: true });
+    writeFileSync(join(dir(id, part), file + '.json'), JSON.stringify(value));
+  };
+  const time = '2026-01-01T10:00:00Z';
+  const link = (call: string, source = parent, state = 'SUBAGENT_STATE_ALIVE') => {
+    const id = randomUUID();
+    put(parent, 'subagents', id, { conversationId: id, state });
+    put(id, 'messages', randomUUID(), {
+      sender: parent,
+      recipient: id,
+      timestamp: time,
+      sourceMetadata: { tool: { conversationId: source, toolCall: { name: 'invoke_subagent', id: call } } },
+    });
+    return id;
+  };
+  const child = link('call');
+  link('call', randomUUID()); // Same call ID from a different conversation.
+  const report = randomUUID();
+  put(parent, 'messages', report, { sender: child, recipient: parent, timestamp: time, content: 'Still working' });
+  mkdirSync(dir(child, 'logs'), { recursive: true });
+  const path = join(dir(child, 'logs'), 'transcript.jsonl');
+  // The reader must skip a large old result and avoid pairing a missing result with a later call.
+  const log =
+    [
+      { step_index: 0, type: 'GENERIC', status: 'DONE', content: 'x'.repeat(530000) },
+      { step_index: 1, type: 'PLANNER_RESPONSE', status: 'DONE', tool_calls: [{ name: 'omitted' }] },
+      {
+        step_index: 2,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        model: 'test-model',
+        thinking: 'private',
+        tool_calls: [{ name: 'read_file', args: { Path: '"range.ts"' } }],
+      },
+      { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'file content' },
+    ]
+      .map((row) => JSON.stringify(row))
+      .join('\n') + '\n';
+  writeFileSync(path, log + '{"step_index":');
+  const view = new AntigravityActivity(parent, vi.fn(), host.dir);
+  try {
+    for (const toolCallId of ['call', 'unrelated'])
+      view.launch({ toolCallId, title: 'Run invoke_subagent', rawInput: { Role: 'Review', Prompt: 'Review this' } });
+    await vi.waitFor(() =>
+      expect(view.tasks[0]).toMatchObject({
+        state: 'running',
+        description: 'test-model',
+        canCancel: false,
+        entries: [
+          { kind: 'task' },
+          { kind: 'tool', text: 'omitted', status: 'unknown' },
+          { kind: 'tool', text: 'read_file · range.ts', detail: 'file content' },
+          { kind: 'message', text: 'Still working' },
+        ],
+      }),
+    );
+    expect(JSON.stringify(view.tasks)).not.toContain('private');
+    view.finishTurn();
+    await vi.waitFor(() => expect(view.tasks[0].state).toBe('unknown'));
+    put(parent, 'messages', report, { sender: child, recipient: parent, timestamp: time, content: 'Finished review' });
+    writeFileSync(path, log + JSON.stringify({ step_index: 4, type: 'PLANNER_RESPONSE', status: 'DONE' }));
+    await vi.waitFor(() =>
+      expect(view.tasks[0].entries.at(-1)).toMatchObject({ kind: 'reply', text: 'Finished review' }),
+    );
+    // A later scan should not erase a finished result when its descriptor is being rewritten.
+    writeFileSync(join(dir(parent, 'subagents'), child + '.json'), '{');
+    link('unrelated', parent, 'SUBAGENT_STATE_KILLED');
+    await vi.waitFor(() => expect(view.tasks.map((t) => t.state)).toEqual(['finished', 'cancelled']));
+  } finally {
+    view.close();
+  }
+});
+
+it('records each agent-initiated v2 follow-up after idle without sending another prompt', async () => {
+  writeFileSync(join(host.cwd, 'v2'), '');
+  await host.run('launch');
+  await vi.waitFor(async () => {
+    expect(messages(await host.replay()).map((m) => 'content' in m && m.content)).toEqual([
+      'launch',
+      'Both running',
+      'First report',
+      'Second report',
+    ]);
+  });
+  const runs = (await host.log.read(host.threadId)).filter(({ event }) => isTerminal(event));
+  expect(new Set(runs.map(({ runId }) => runId)).size).toBe(3);
+  expect(await host.turnTexts()).toEqual(['launch']);
+  expect(host.wire().filter((m) => m.method === 'session/prompt')).toHaveLength(1);
+});
+
+it('waits for v2 idle, renders patches once, resumes and never retries a rejected or failed prompt on v1', async () => {
+  writeFileSync(join(host.cwd, 'v2'), '');
+  const events = await host.run('hello', { forwardedProps: { harnessOptions: { model: 'provider/second' } } });
+  expect(host.wire().find((m) => m.method === 'session/set_config_option').params).toMatchObject({
+    type: 'id',
+    configId: 'model',
+  });
+  const diff = messages(events).find((message) => message.role === 'activity' && message.activityType === 'pi.diff');
+  const tool = messages(events).find((message) => message.role === 'tool');
+  expect(diff?.id).toBe('diff:' + (tool?.role === 'tool' ? tool.toolCallId : undefined));
+  expect(messages(events)).toContainEqual(expect.objectContaining({ content: 'answer hello' }));
+  await host.runner.onModuleDestroy();
+  await host.start();
+  expect((await host.run('fail')).at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: 'Failure after insertion',
+  });
+  expect((await host.run('reject')).at(-1)?.type).toBe(EventType.RUN_ERROR);
+  expect(host.wire().filter((m) => m.method === 'session/resume')).toHaveLength(1);
+  expect(
+    host
+      .wire()
+      .filter((m) => m.method === 'initialize')
+      .map((m) => m.params.protocolVersion),
+  ).toEqual([2, 2]);
+  expect(host.wire().filter((m) => m.method === 'session/prompt')).toHaveLength(3);
+  expect(await host.turnTexts()).toEqual(['hello', 'fail']);
+});
+
+it('keeps an acknowledged v2 prompt active until cancellation completes', async () => {
+  writeFileSync(join(host.cwd, 'v2'), '');
+  const turn = host.run('block');
+  await vi.waitFor(() => expect(host.wire().some((m) => m.method === 'session/prompt')).toBe(true));
+  expect(host.acp.state(host.threadId).running).toBe(true);
+  await host.runner.stop({ threadId: host.threadId } as never);
+  expect((await turn).at(-1)).toMatchObject({ result: { aborted: true } });
+  expect((await host.run('again')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+});
+
+it('keeps only the final message revision and gates v2 background cancellation by capability', async () => {
+  writeFileSync(join(host.cwd, 'v2'), '');
+  const events = await host.run('revise');
+  expect(
+    messages(events)
+      .filter((m) => m.role === 'assistant')
+      .map((m) => m.content),
+  ).toEqual(['final']);
+  const background = await host.run('background');
+  expect(background.filter((event) => event.type === EventType.TOOL_CALL_RESULT)).toMatchObject([
+    { metadata: { status: 'completed' } },
+    { metadata: { status: 'completed' } },
+  ]);
+  const tasks = () => host.acp.activity(host.threadId).tasks;
+  await vi.waitFor(() => expect(tasks().find((item) => item.kind === 'terminal')?.entries[0]?.text).toBe('watching'));
+  const [terminal, tool] = tasks();
+  expect(tool.kind).toBe('tool_call');
+  await expect(host.acp.act(host.threadId, tool.id, { type: 'cancel' })).rejects.toThrow();
+  await host.acp.act(host.threadId, terminal.id, { type: 'cancel' });
+  expect(host.wire().find((item) => item.method === 'terminal/cancel').params.terminalId).toBe('term');
+  expect(tasks()).toHaveLength(0);
 });

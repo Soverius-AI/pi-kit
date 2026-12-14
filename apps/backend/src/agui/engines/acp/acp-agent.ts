@@ -1,8 +1,9 @@
 import { AbstractAgent } from '@ag-ui/client';
 import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
-import { acpProviderRegistry, isProxiedMcpRun } from '@pi-kit/protocol';
+import { localAcpAgent } from '@pi-kit/service-host';
+import { type AcpTaskAction, type AcpActivity, type HarnessOption, isProxiedMcpRun } from '@pi-kit/protocol';
 import { Observable } from 'rxjs';
 import { z } from 'zod';
 import type { BackendConfig } from '../../../app/config';
@@ -13,7 +14,7 @@ import { RunPolicyScope } from '../../../pi/run-policy';
 import { TrustService } from '../../../pi/trust.service';
 import { ThreadStatusService } from '../../../threads/thread-status.service';
 import { ThreadsService } from '../../../threads/threads.service';
-import type { EngineContext, EngineProvider, EngineRun, EngineState } from '../engine-registry';
+import type { EngineContext, EngineProvider, EngineRun, EngineState, EngineTurn } from '../engine-registry';
 import { AcpSession } from './acp-session';
 import { isFollowRun, newestUserMessage, streamingBehavior, withInput } from '../../run-input';
 
@@ -24,6 +25,18 @@ const settings = z.object({ harnessOptions: z.record(z.string(), z.string()).opt
 export class AcpSessions implements EngineProvider {
   readonly kind = 'acp';
   private readonly live = new Map<string, AcpSession>();
+  private listener?: (turn: EngineTurn) => void;
+
+  onTurn(listener: (turn: EngineTurn) => void) {
+    this.listener = listener;
+    return () => {
+      this.listener = undefined;
+    };
+  }
+
+  /** Keep at most one speculative session. A first send takes ownership even during initialization. */
+  private preview?: AcpSession;
+  private generation = 0;
   private readonly history = new Set<string>();
   private readonly unsubscribeDeleted: () => void;
 
@@ -52,9 +65,10 @@ export class AcpSessions implements EngineProvider {
     return {
       dialogs,
       running: session?.busy,
+      hasBackgroundWork: session?.activity.busy,
       suspendedRunId: session?.suspendedRunId,
       get harnessOptions() {
-        return session?.options;
+        return session?.ready ? session.options : undefined;
       },
       historyOnly: this.history.has(id),
     };
@@ -87,13 +101,89 @@ export class AcpSessions implements EngineProvider {
     await this.status.touch(id);
   }
 
+  private connect(threadId: string, cwd: string, provider: NonNullable<ReturnType<typeof localAcpAgent>>): AcpSession {
+    const session = new AcpSession(
+      threadId,
+      cwd,
+      provider,
+      () => {
+        if (this.live.get(threadId) !== session) return;
+        this.live.delete(threadId);
+        if (this.preview === session) this.preview = undefined;
+        this.status.listChanged();
+        this.status.acpActivityChanged(threadId);
+      },
+      () => this.status.acpActivityChanged(threadId),
+      (runId, events, stop) =>
+        this.listener?.({
+          threadId,
+          runId,
+          history: 'events',
+          events,
+          stop,
+          current: () => this.live.get(threadId) === session,
+        }),
+    );
+    this.live.set(threadId, session);
+    return session;
+  }
+
+  activity(id: string): AcpActivity {
+    RunPolicyScope.assertLocal(this.config);
+    return this.live.get(id)?.activity.snapshot() ?? { commands: [], tasks: [] };
+  }
+
+  async act(id: string, child: string, action: AcpTaskAction) {
+    RunPolicyScope.assertLocal(this.config);
+    const session = this.live.get(id);
+    if (!session) throw new ConflictException('This agent is disconnected.');
+    if (
+      action.type === 'answer' &&
+      action.choice !== null &&
+      (!(await this.trust.allowsExternalAgent(session.cwd)) || (await this.pi.admitRun(id)))
+    )
+      throw new ForbiddenException('This folder no longer permits external agents.');
+    if (this.live.get(id) !== session) throw new ConflictException('The session has changed.');
+    await session.act(child, action);
+  }
+
+  async options(id: string): Promise<HarnessOption[]> {
+    RunPolicyScope.assertLocal(this.config);
+    const generation = this.generation;
+    const row = await this.threads.prepareLocalRun(id, 'acp', true);
+    if (row.harness.kind !== 'acp' || this.history.has(id)) return [];
+    const cwd = row.worktreePath ?? row.cwd;
+    if (!(await this.trust.allowsExternalAgent(cwd)) || (await this.pi.admitRun(id))) return [];
+    // A folder or engine change can finish while trust or model policy is checked.
+    const latest = await this.threads.prepareLocalRun(id, 'acp', true);
+    if (this.generation !== generation || latest.engineRevision !== row.engineRevision || latest.sessionCwd !== cwd)
+      return [];
+    const provider = localAcpAgent(this.config.dataDir, row.harness.agentId);
+    if (!provider) return [];
+    let session = this.live.get(id);
+    if (!session) {
+      if (this.preview && !this.preview.activity.busy) this.release(this.preview.threadId);
+      session = this.preview = this.connect(id, cwd, provider);
+    }
+    try {
+      await session.open(latest.acpSessionId);
+      return this.live.get(id) === session ? session.options : [];
+    } catch (error) {
+      if (this.preview === session) this.release(id);
+      throw error;
+    }
+  }
+
   release(id: string): void {
+    if (this.preview?.threadId === id) this.preview = undefined;
     this.live.get(id)?.close();
-    this.live.delete(id);
+    if (this.live.delete(id)) this.status.acpActivityChanged(id);
     this.history.delete(id);
   }
 
   close(): void {
+    this.generation++;
+    this.preview = undefined;
     this.unsubscribeDeleted();
     for (const session of this.live.values()) session.close();
     this.live.clear();
@@ -109,7 +199,7 @@ export class AcpSessions implements EngineProvider {
     this.assertRunAllowed(input);
     const row = await this.threads.prepareLocalRun(threadId, 'acp');
     if (row.harness.kind !== 'acp') throw new Error('This thread does not use ACP.');
-    const provider = acpProviderRegistry.get(row.harness.agentId);
+    const provider = localAcpAgent(this.config.dataDir, row.harness.agentId);
     if (!provider) throw new Error('Unsupported local agent.');
     const cwd = row.worktreePath ?? row.cwd;
     if (this.history.has(threadId)) throw new Error(`Read-only history. Start a new ${provider.name} thread.`);
@@ -128,7 +218,7 @@ export class AcpSessions implements EngineProvider {
     if (input.resume?.length) throw new Error('This permission is no longer pending.');
     // Cloud attaches a model policy to every run request. Only a new prompt needs model admission.
     if (await this.pi.admitRun(threadId)) throw new Error(`${provider.name} cannot enforce this run policy.`);
-    let session = this.live.get(threadId);
+    const existing = this.live.get(threadId);
     const text = newestUserMessage(input.messages)?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);
     // ACP has a text prompt, not a history import API. Keep the durable user message unchanged.
@@ -142,32 +232,26 @@ export class AcpSessions implements EngineProvider {
     const changes = settings.parse(input.forwardedProps ?? {}).harnessOptions ?? {};
     if (!(await beforePrompt())) return;
     signal.throwIfAborted();
-    if (session && session.cwd !== cwd) throw new Error('The original worktree is no longer available.');
+    if (existing && existing !== this.live.get(threadId)) throw new Error('The agent disconnected before sending.');
+    const session = this.live.get(threadId) ?? this.connect(threadId, cwd, provider);
+    if (session.cwd !== cwd) throw new Error('The original worktree is no longer available.');
+    if (this.preview === session) this.preview = undefined;
     let unbound: string | undefined;
-    if (!session) {
-      const current = new AcpSession(threadId, cwd, provider, () => {
-        if (this.live.get(threadId) !== current) return;
-        this.live.delete(threadId);
+    try {
+      const sessionId = await session.open(row.acpSessionId);
+      if (!row.acpSessionId) unbound = sessionId;
+    } catch (error) {
+      if (this.live.get(threadId) === session) this.release(threadId);
+      // Cancellation leaves the saved session eligible for another restore attempt.
+      signal.throwIfAborted();
+      if (row.acpSessionId) {
+        this.history.add(threadId);
         this.status.listChanged();
-      });
-      this.live.set(threadId, current);
-      try {
-        const sessionId = await current.open(row.acpSessionId);
-        if (!row.acpSessionId) unbound = sessionId;
-      } catch (error) {
-        current.close();
-        // Cancellation leaves the saved session eligible for another restore attempt.
-        signal.throwIfAborted();
-        if (row.acpSessionId) {
-          this.history.add(threadId);
-          this.status.listChanged();
-          throw new Error(`Cannot continue this ${provider.name} session. History is read-only. Start a new thread.`, {
-            cause: error,
-          });
-        }
-        throw error;
+        throw new Error(`Cannot continue this ${provider.name} session. History is read-only. Start a new thread.`, {
+          cause: error,
+        });
       }
-      session = current;
+      throw error;
     }
     // A native session id is proof of a completed handoff only after the agent accepts its first turn.
     const agentId = row.harness.agentId;
@@ -183,9 +267,8 @@ export class AcpSessions implements EngineProvider {
       if (!history.length) await bind();
       signal.throwIfAborted();
       // Only dispatched prompts belong in durable history. Approval resumes keep this turn alive.
-      const turn = session.prompt(runId, prompt, send, unbound ? bind : undefined);
-      send(withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input));
-      await turn;
+      const start = withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input);
+      await session.prompt(runId, prompt, send, start, unbound ? bind : undefined);
     } finally {
       if (unbound && this.live.get(threadId) === session) this.release(threadId);
     }

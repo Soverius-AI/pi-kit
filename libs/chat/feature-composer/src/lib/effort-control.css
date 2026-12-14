@@ -1,0 +1,81 @@
+:host {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--pk-tint);
+  color: var(--pk-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+button:hover,
+button[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--color-base-content) 11%, transparent);
+  color: var(--color-base-content);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible {
+  outline-offset: -1px;
+}
+pk-flask {
+  display: block;
+  --pk-flask-size: 16px;
+}
+.effort-value {
+  text-transform: capitalize;
+  max-width: 8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:host(.header) button {
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  border-radius: var(--radius-selector);
+  background: var(--color-base-200);
+}
+:host(.header) button:hover,
+:host(.header) button[aria-expanded='true'] {
+  border-color: var(--color-base-300);
+}
+:host(.header) .effort-value {
+  color: var(--color-base-content);
+}
+@container composer (max-width:560px) {
+  :host(:not(.acp)) button {
+    padding: 0;
+  }
+  :host(:not(.acp)) .effort-value {
+    display: none;
+  }
+}
+@container composer (max-width:400px) {
+  button {
+    padding: 0;
+  }
+  .effort-value {
+    display: none;
+  }
+}
+@media (max-width: 1023px) and (pointer: coarse) {
+  button {
+    min-width: 40px;
+    height: 40px;
+  }
+}

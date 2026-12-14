@@ -49,6 +49,10 @@ contextBridge.exposeInMainWorld('piKit', {
   setUpLinuxSandbox: (): Promise<void> => ipcRenderer.invoke('pi-kit:linux-sandbox-setup'),
   /** Quits and starts the app again (Settings › Computer use, after a new macOS permission). */
   relaunch: (): Promise<void> => ipcRenderer.invoke('pi-kit:relaunch'),
+  customAcpAgents: () => ipcRenderer.invoke('pi-kit:acp-list'),
+  addAcpAgent: (config: unknown) => ipcRenderer.invoke('pi-kit:acp-add', config),
+  removeAcpAgent: (id: string) => ipcRenderer.invoke('pi-kit:acp-remove', id),
+  pickAcpExecutable: () => ipcRenderer.invoke('pi-kit:acp-pick'),
   /** The folder picker; `undefined` if cancelled. */
   showOpenDialog: (): Promise<string | undefined> => ipcRenderer.invoke('pi-kit:open-folder'),
   /** `system` follows the OS, `light` and `dark` pin the window's colour scheme. */

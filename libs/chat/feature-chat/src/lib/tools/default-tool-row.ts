@@ -1,12 +1,13 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { PkActivityRow, PkLightboxService, PkToolOutput } from '@pi-kit/design-system';
+import { PkDiffViewer } from '@pi-kit/ui';
 import { ToolRowBase } from './tool-row-base';
 
 /** Every other tool (MCP tools, extension tools): the name, a one-line summary of the arguments, the details when expanded. */
 @Component({
   selector: 'pk-default-tool-row',
-  imports: [PkActivityRow, PkToolOutput, TranslocoPipe],
+  imports: [PkDiffViewer, PkActivityRow, PkToolOutput, TranslocoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
   template: `
@@ -20,6 +21,9 @@ import { ToolRowBase } from './tool-row-base';
     >
       <span stat>{{ took() }}</span>
       @if (open()) {
+        @if (model(); as m) {
+          <div class="pk-out patch"><pk-diff [model]="m" [compact]="true" /></div>
+        }
         <div class="pk-out term">
           <pre>{{ argsText() }}</pre>
           @if (result(); as r) {

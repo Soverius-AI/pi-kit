@@ -1,3 +1,4 @@
+import { markLogo, type ProviderLogo } from '@pi-kit/ui';
 import { acpProviderRegistry, type ProviderMark } from '@pi-kit/protocol';
 
 /** Explicit bundled brand marks. Never construct an asset URL from a user-defined provider ID. */
@@ -37,30 +38,6 @@ const providerMarks = new Map<string, ProviderMark>([
   ['minimax', 'minimax'],
   ['minimax-cn', 'minimax'],
 ]);
-
-const colorMarks = new Set<ProviderMark>([
-  'anthropic',
-  'cerebras',
-  'cohere',
-  'deepseek',
-  'google',
-  'kimi',
-  'minimax',
-  'mistral',
-  'openrouter',
-  'perplexity',
-  'qwen',
-]);
-
-export interface ProviderLogo {
-  src: string;
-  color: boolean;
-}
-
-/** The logo of a bundled mark, such as an ACP agent's `icon`. */
-export function markLogo(mark: ProviderMark): ProviderLogo {
-  return { src: `/provider-logos/${mark}.svg`, color: colorMarks.has(mark) };
-}
 
 export function providerLogo(id: string): ProviderLogo | undefined {
   const key = id.toLowerCase();
