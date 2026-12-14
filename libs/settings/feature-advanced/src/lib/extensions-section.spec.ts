@@ -204,10 +204,8 @@ describe('Extensions and Skills sections', () => {
 
   it('renders packages and extension files without owning package loading', () => {
     const f = render();
-    expect(Array.from(el(f).querySelectorAll('.pk-group > header h4')).map((h) => h.textContent)).toEqual([
-      'Packages',
-      'Your extensions and prompts',
-    ]);
+    expect(q(f, '[data-testid=packages-group]')).not.toBeNull();
+    expect(q(f, '[data-testid=files-group]')).not.toBeNull();
     expect(pkgs.load).not.toHaveBeenCalled();
     expect(q(f, '[data-testid=skills-group]')).toBeNull();
     expect(q(f, 'pk-learned-retired')).toBeNull();

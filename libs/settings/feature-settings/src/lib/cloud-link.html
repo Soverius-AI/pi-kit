@@ -1,9 +1,13 @@
-<section class="pk-group" aria-labelledby="cloud-link-title" data-testid="cloud-link" [attr.aria-busy]="busy()">
+<section
+  class="pk-group"
+  [attr.aria-label]="'settings.remoteAccessSection.cloudLink.title' | transloco"
+  data-testid="cloud-link"
+  [attr.aria-busy]="busy()"
+>
   <header>
     <div class="brand">
       <span class="mark"><pk-logo [size]="28" tone="gold" /></span>
       <div class="min-w-0">
-        <h4 id="cloud-link-title">{{ 'settings.remoteAccessSection.cloudLink.title' | transloco }}</h4>
         <p>{{ 'settings.remoteAccessSection.cloudLink.help' | transloco }}</p>
       </div>
     </div>

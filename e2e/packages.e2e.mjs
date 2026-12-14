@@ -138,7 +138,8 @@ describe('separate resource pages', () => {
   it('Extensions has packages and prompt files, while Skills has its own page', async () => {
     await ext();
     const packages = settings().getByTestId('packages-group');
-    await packages.getByRole('heading', { name: 'Packages', exact: true }).waitFor();
+    await settings().getByRole('tab', { name: 'Packages', selected: true }).waitFor();
+    await packages.waitFor();
     assert.equal(await settings().getByTestId('files-group').isVisible(), false);
     await settings().getByTestId('section-extensions').getByRole('tab', { name: 'Local files', exact: true }).click();
     await settings().getByTestId('files-group').getByRole('heading', { name: 'Your extensions and prompts' }).waitFor();

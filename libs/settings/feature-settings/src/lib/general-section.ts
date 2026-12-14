@@ -218,12 +218,6 @@ import {
           @if (dialog.shows('retry', 'steering-mode', 'follow-up-mode')) {
             <pk-tab-panel value="runs" [label]="'settings.generalSection.runs' | transloco">
               <section class="pk-group" [attr.aria-label]="'settings.generalSection.runs' | transloco">
-                <header>
-                  <div>
-                    <h4>{{ 'settings.generalSection.runs' | transloco }}</h4>
-                    <p>{{ 'settings.generalSection.retriesAndQueuedMessages' | transloco }}</p>
-                  </div>
-                </header>
                 <div pkSetting="retry">
                   <input
                     type="checkbox"

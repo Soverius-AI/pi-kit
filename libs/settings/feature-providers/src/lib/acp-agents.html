@@ -14,7 +14,6 @@
   } @else if (added().length) {
     <header>
       <div>
-        <h4>{{ 'settings.providersSection.acpTitle' | transloco }}</h4>
         <p>{{ 'settings.providersSection.acpDescription' | transloco }}</p>
       </div>
       <button type="button" class="btn btn-sm" [disabled]="acp.loading()" (click)="acp.refresh()">

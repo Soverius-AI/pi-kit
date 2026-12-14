@@ -63,7 +63,6 @@ const projectSettingIds = (translate: Translate) =>
               >
                 <header>
                   <div>
-                    <h4>{{ 'settings.projectsSection.projects' | transloco }}</h4>
                     <p>
                       {{
                         onlyPageHits()
@@ -205,7 +204,6 @@ const projectSettingIds = (translate: Translate) =>
               >
                 <header>
                   <div>
-                    <h4>{{ 'settings.projectsSection.defaultsForEveryProject' | transloco }}</h4>
                     <p>{{ 'settings.projectsSection.aProjectCanOverrideEachOfThese' | transloco }}</p>
                   </div>
                 </header>

@@ -47,7 +47,6 @@ const keyOf = (m: Pick<SettingsModel, 'provider' | 'id'>): string => `${m.provid
               <section class="pk-group" [attr.aria-label]="'settings.modelManagement.newChatDefaults' | transloco">
                 <header>
                   <div>
-                    <h4>{{ 'settings.modelManagement.newChatDefaults' | transloco }}</h4>
                     <p>{{ 'settings.modelManagement.appliesWhenYouCreateAChatUseThe' | transloco }}</p>
                   </div>
                 </header>
@@ -110,7 +109,6 @@ const keyOf = (m: Pick<SettingsModel, 'provider' | 'id'>): string => `${m.provid
               <section class="pk-group" [attr.aria-label]="'shared.catalog.pinnedModels' | transloco">
                 <header>
                   <div>
-                    <h4>{{ 'shared.catalog.pinnedModels' | transloco }}</h4>
                     <p>
                       {{ 'settings.modelsSection.mCyclesThroughTheseFirstToLast' | transloco }}
                     </p>

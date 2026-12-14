@@ -2834,8 +2834,7 @@
 .pk-settings .intro {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 4px 12px;
   flex-wrap: wrap;
 }
 .pk-settings .intro h3 {
@@ -6314,9 +6313,6 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
 }
 .pk-detail .intro h3:focus {
   outline: none;
-}
-.pk-detail .intro {
-  margin-bottom: 0;
 }
 @keyframes pk-detail-in {
   from {

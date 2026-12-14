@@ -29,7 +29,6 @@ import { SettingsStore } from '@pi-kit/settings/data';
           <section class="pk-group" [attr.aria-label]="'mobileDevices.settings.title' | transloco">
             <header>
               <div>
-                <h4>{{ 'mobileDevices.settings.title' | transloco }}</h4>
                 <p>{{ 'mobileDevices.settings.download' | transloco }}</p>
               </div>
             </header>

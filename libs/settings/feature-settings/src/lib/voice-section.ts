@@ -21,12 +21,6 @@ import { PkSetting } from '@pi-kit/settings/api';
         @if (store.shows('voice-engine')) {
           <pk-tab-panel value="model" [label]="'settings.voiceSection.speechModel' | transloco">
             <section class="pk-group" [attr.aria-label]="'settings.voiceSection.speechModel' | transloco">
-              <header>
-                <div>
-                  <h4>{{ 'settings.voiceSection.speechModel' | transloco }}</h4>
-                  <p>{{ 'settings.voiceSection.speechToTextOnThisMachine' | transloco }}</p>
-                </div>
-              </header>
               <div pkSetting="voice-engine">
                 <span
                   chips
@@ -117,12 +111,6 @@ import { PkSetting } from '@pi-kit/settings/api';
         @if (store.shows('voice-language', 'voice-ptt', 'voice-ptt-mode', 'voice-live', 'voice-send')) {
           <pk-tab-panel value="dictation" [label]="'settings.voiceSection.dictation' | transloco">
             <section class="pk-group" [attr.aria-label]="'settings.voiceSection.dictation' | transloco">
-              <header>
-                <div>
-                  <h4>{{ 'settings.voiceSection.dictation' | transloco }}</h4>
-                  <p>{{ 'settings.voiceSection.howTheMicrophoneBehaves' | transloco }}</p>
-                </div>
-              </header>
               <div pkSetting="voice-language">
                 <select
                   class="select select-sm"
@@ -183,12 +171,6 @@ import { PkSetting } from '@pi-kit/settings/api';
         @if (store.shows('voice-privacy')) {
           <pk-tab-panel value="privacy" [label]="'settings.voiceSection.privacy' | transloco">
             <section class="pk-group" [attr.aria-label]="'settings.voiceSection.privacy' | transloco">
-              <header>
-                <div>
-                  <h4>{{ 'settings.voiceSection.privacy' | transloco }}</h4>
-                  <p>{{ 'settings.voiceSection.audioStaysOnThisMachine' | transloco }}</p>
-                </div>
-              </header>
               <div pkSetting="voice-privacy">
                 <span class="chip ok">{{ 'settings.voiceSection.localOnly' | transloco }}</span>
               </div>

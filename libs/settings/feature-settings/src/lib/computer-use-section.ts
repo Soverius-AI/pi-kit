@@ -32,11 +32,6 @@ const POLL_MS = 1500;
         }
         @if (settings.shows('computer-use')) {
           <section class="pk-group" [attr.aria-label]="'shared.catalog.computerUse' | transloco">
-            <header>
-              <div>
-                <h4>{{ 'shared.catalog.computerUse' | transloco }}</h4>
-              </div>
-            </header>
             <div pkSetting="computer-use">
               <span
                 chips

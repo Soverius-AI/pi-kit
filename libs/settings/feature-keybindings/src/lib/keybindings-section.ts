@@ -47,7 +47,6 @@ interface Clash extends Target {
             >
               <header>
                 <div>
-                  <h4>{{ 'settings.keybindingsSection.piKit' | transloco }}</h4>
                   <p>{{ 'settings.keybindingsSection.handledByThisWindow' | transloco }}</p>
                 </div>
                 <span class="chip store">{{ storageKit }}</span>
@@ -162,7 +161,6 @@ interface Clash extends Target {
             <section class="pk-group pk-keys" [attr.aria-label]="'settings.keybindingsSection.piShortcuts' | transloco">
               <header>
                 <div>
-                  <h4>{{ 'settings.keybindingsSection.piSTerminalShortcuts' | transloco }}</h4>
                   <p>
                     {{
                       store.bindings()
@@ -285,7 +283,6 @@ interface Clash extends Target {
             <section class="pk-group" [attr.aria-label]="'settings.keybindingsSection.exportAndImport' | transloco">
               <header>
                 <div>
-                  <h4>{{ 'settings.keybindingsSection.exportAndImport' | transloco }}</h4>
                   <p>{{ 'settings.keybindingsSection.everyCustomShortcutAsOneJSONFile' | transloco }}</p>
                 </div>
                 <span class="chip store">{{ storageKit }}</span>

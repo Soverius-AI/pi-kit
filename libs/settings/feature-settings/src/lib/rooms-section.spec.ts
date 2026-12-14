@@ -99,6 +99,8 @@ describe('Settings rooms', () => {
 
   it('shows each machine with its A2A card and keeps the room sandbox off until switched on', async () => {
     const { element } = await render();
+    expect(element.querySelector('[data-testid=collaboration]')?.getAttribute('aria-label')).toBe('Rooms');
+    expect(element.querySelector('[data-testid=collaboration] h4')).toBeNull();
     const card = element.querySelector(`[data-testid=rooms-card-${PEER}]`)?.textContent ?? '';
     expect(card).toContain('https://peer/api/a2a');
     expect(card).toContain('Room task');

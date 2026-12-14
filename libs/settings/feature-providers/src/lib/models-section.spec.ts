@@ -153,7 +153,7 @@ describe('chat model settings', () => {
     expect([...element.querySelectorAll<HTMLElement>('[role=tabpanel]')].filter((panel) => !panel.hidden)).toHaveLength(
       1,
     );
-    expect(element.querySelector<HTMLElement>('[role=tabpanel]')?.textContent).toContain('Pinned models');
+    expect(element.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Pinned models');
   });
 
   it('offers one llama.cpp group while saving the original connection of a selected default', () => {

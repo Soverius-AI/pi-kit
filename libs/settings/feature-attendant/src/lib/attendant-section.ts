@@ -42,14 +42,6 @@ const kindLabels = (translate: Translate): Record<AttendantAction['kind'], strin
         @if (dialog.shows('attendant', 'attendant-model')) {
           <pk-tab-panel value="general" [label]="'shared.catalog.general' | transloco">
             <section class="pk-group" [attr.aria-label]="'settings.attendantSection.attendant' | transloco">
-              <header>
-                <div>
-                  <h4>{{ 'settings.attendantSection.attendant' | transloco }}</h4>
-                  <p>
-                    {{ 'settings.attendantSection.itNeverSendsAnythingForYouTitles' | transloco }}
-                  </p>
-                </div>
-              </header>
               <div pkSetting="attendant">
                 <span
                   chips
@@ -234,7 +226,6 @@ const kindLabels = (translate: Translate): Record<AttendantAction['kind'], strin
             >
               <header>
                 <div>
-                  <h4>{{ 'settings.attendantSection.projects' | transloco }}</h4>
                   <p>{{ 'settings.attendantSection.turnItOffForAProjectAnd' | transloco }}</p>
                 </div>
               </header>
@@ -274,7 +265,6 @@ const kindLabels = (translate: Translate): Record<AttendantAction['kind'], strin
             >
               <header>
                 <div>
-                  <h4>{{ 'settings.attendantSection.attendantActivity' | transloco }}</h4>
                   <p>{{ totals() }}</p>
                 </div>
                 <button

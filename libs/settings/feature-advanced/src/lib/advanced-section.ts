@@ -37,7 +37,6 @@ function size(bytes: number): string {
             >
               <header>
                 <div>
-                  <h4>{{ 'settings.advancedSection.diagnostics' | transloco }}</h4>
                   <p>{{ 'settings.advancedSection.whatABugReportNeedsToKnow' | transloco }}</p>
                 </div>
                 <span class="chip store" [pkTip]="'settings.advancedSection.readFromTheRunningBackend' | transloco">{{

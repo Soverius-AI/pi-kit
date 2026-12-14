@@ -42,12 +42,6 @@ interface Machine extends RoomWorkerCandidate {
           [attr.aria-label]="'settings.roomsSection.title' | transloco"
           data-testid="collaboration"
         >
-          <header>
-            <div>
-              <h4>{{ 'settings.roomsSection.title' | transloco }}</h4>
-              <p>{{ 'settings.roomsSection.intro' | transloco }}</p>
-            </div>
-          </header>
           <div pkSetting="rooms-preview">
             @if (roomsManaged()) {
               <span sub class="hint" role="status">{{ 'settings.cloudHostPolicy.disabled' | transloco }}</span>

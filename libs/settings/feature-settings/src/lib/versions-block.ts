@@ -31,7 +31,6 @@ function ago(translate: Translate, at: number | undefined): string {
     <section class="pk-group" [attr.aria-label]="'settings.versionsBlock.versions' | transloco" data-testid="versions">
       <header>
         <div>
-          <h4>{{ 'settings.versionsBlock.versions' | transloco }}</h4>
           <p>{{ 'settings.versionsBlock.whatIsInstalledAndWhetherAnythingHas' | transloco }}</p>
         </div>
         @if (!store.running()) {

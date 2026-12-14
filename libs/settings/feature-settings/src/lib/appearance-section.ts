@@ -26,12 +26,6 @@ const themeOptions = (translate: Translate): { id: ThemePreference; label: strin
         @if (store.shows('theme', 'density', 'prose-size', 'code-size')) {
           <pk-tab-panel value="look" [label]="'settings.appearanceSection.look' | transloco">
             <section class="pk-group" [attr.aria-label]="'settings.appearanceSection.look' | transloco">
-              <header>
-                <div>
-                  <h4>{{ 'settings.appearanceSection.look' | transloco }}</h4>
-                  <p>{{ 'settings.appearanceSection.colourSizeAndSpacing' | transloco }}</p>
-                </div>
-              </header>
               <div pkSetting="theme">
                 <select
                   class="select select-sm"
@@ -88,12 +82,6 @@ const themeOptions = (translate: Translate): { id: ThemePreference; label: strin
         @if (store.shows('show-usage', 'thinking-expanded', 'collapse-tool-output')) {
           <pk-tab-panel value="transcript" [label]="'settings.appearanceSection.transcript' | transloco">
             <section class="pk-group" [attr.aria-label]="'settings.appearanceSection.transcript' | transloco">
-              <header>
-                <div>
-                  <h4>{{ 'settings.appearanceSection.transcript' | transloco }}</h4>
-                  <p>{{ 'settings.appearanceSection.whatEachTurnShows' | transloco }}</p>
-                </div>
-              </header>
               <div pkSetting="show-usage">
                 <input
                   type="checkbox"

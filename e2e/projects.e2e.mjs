@@ -166,14 +166,14 @@ describe('the list', () => {
     assert.deepEqual(await chips(SPARE), ['nothing to trust', 'not git']);
     assert.match(await facts(SPARE), /^\S*spare-folder · 0 threads$/);
     assert.match(await dialog().getByRole('tab', { name: 'Projects' }).innerText(), new RegExp(`${names.length}$`));
-    assert.equal(await dialog().getByTestId('projects-list').locator('header h4').innerText(), 'Projects');
+    assert.equal(await dialog().getByRole('heading', { name: 'Projects', exact: true }).count(), 1);
   });
 
   it('the defaults for every project are in the control column, and a project that says nothing follows them', async () => {
     await openProjects();
     await dialog().getByTestId('section-projects').getByRole('tab', { name: 'Defaults', exact: true }).click();
     const defaults = dialog().getByTestId('project-defaults');
-    assert.equal(await defaults.locator('header h4').innerText(), 'Defaults for every project');
+    await dialog().getByRole('tabpanel', { name: 'Defaults', exact: true }).waitFor();
     await defaults.getByTestId('default-start').selectOption('worktree');
     await eventually(
       async () => (await call('GET', '/api/workspaces/defaults')).body.start === 'worktree',

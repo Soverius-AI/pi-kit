@@ -110,7 +110,6 @@ const serverActions = (translate: Translate): Record<string, string> => ({
             >
               <header>
                 <div>
-                  <h4>{{ 'settings.mcpSection.servers' | transloco }}</h4>
                   <p>{{ summary() }}</p>
                 </div>
                 <span class="chip store" [pkTip]="storeTip()">{{ 'settings.mcpSection.piMcpJson' | transloco }}</span>
