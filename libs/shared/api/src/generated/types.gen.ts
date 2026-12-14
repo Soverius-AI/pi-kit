@@ -38,9 +38,51 @@ export type About = {
     node: string;
 };
 
+export type AcpActivity = {
+    protocolVersion?: 1 | 2;
+    commands: Array<{
+        name: string;
+        description: string;
+        hint?: string;
+    }>;
+    tasks: Array<AcpTask>;
+};
+
 export type AcpProviderStatus = {
     id: string;
     installed: boolean;
+};
+
+export type AcpTask = {
+    id: string;
+    kind: 'subagent' | 'tool_call' | 'terminal';
+    parentId?: string;
+    title?: string;
+    description?: string;
+    state: 'launched' | 'running' | 'waiting' | 'idle' | 'finished' | 'cancelled' | 'failed' | 'unknown';
+    error?: string;
+    canCancel: boolean;
+    entries: Array<{
+        id: string;
+        kind: 'task' | 'reply' | 'text' | 'tool' | 'plan' | 'message';
+        text: string;
+        detail?: string;
+        status?: string;
+    }>;
+    permissions: Array<{
+        id: string;
+        title: string;
+        detail: string;
+        choices: Array<string>;
+    }>;
+};
+
+export type AcpTaskAction = {
+    type: 'cancel';
+} | {
+    type: 'answer';
+    request: string;
+    choice: string | null;
 };
 
 export type AddA2aAgent = {
@@ -791,6 +833,7 @@ export type GitInitResult = {
 export type HarnessOption = {
     id: string;
     name: string;
+    category?: 'model' | 'mode' | 'thought_level';
     current: string;
     choices: Array<{
         id: string;
@@ -3519,6 +3562,9 @@ export type ThreadsEvent = {
     type: 'agents';
     id: string;
     agents: Array<BgAgent>;
+} | {
+    type: 'acp-activity';
+    id: string;
 } | {
     type: 'list';
 } | {
@@ -10633,6 +10679,92 @@ export type SkillsReadResponses = {
 };
 
 export type SkillsReadResponse = SkillsReadResponses[keyof SkillsReadResponses];
+
+export type AcpProvidersOptionsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/acp/threads/{id}/options';
+};
+
+export type AcpProvidersOptionsErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+};
+
+export type AcpProvidersOptionsError = AcpProvidersOptionsErrors[keyof AcpProvidersOptionsErrors];
+
+export type AcpProvidersOptionsResponses = {
+    /**
+     * OK
+     */
+    200: Array<HarnessOption>;
+};
+
+export type AcpProvidersOptionsResponse = AcpProvidersOptionsResponses[keyof AcpProvidersOptionsResponses];
+
+export type AcpProvidersActivityData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/acp/threads/{id}/activity';
+};
+
+export type AcpProvidersActivityErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+};
+
+export type AcpProvidersActivityError = AcpProvidersActivityErrors[keyof AcpProvidersActivityErrors];
+
+export type AcpProvidersActivityResponses = {
+    /**
+     * OK
+     */
+    200: AcpActivity;
+};
+
+export type AcpProvidersActivityResponse = AcpProvidersActivityResponses[keyof AcpProvidersActivityResponses];
+
+export type AcpProvidersTaskActionData = {
+    body: AcpTaskAction;
+    path: {
+        id: string;
+        task: string;
+    };
+    query?: never;
+    url: '/api/acp/threads/{id}/activity/{task}';
+};
+
+export type AcpProvidersTaskActionErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+};
+
+export type AcpProvidersTaskActionError = AcpProvidersTaskActionErrors[keyof AcpProvidersTaskActionErrors];
+
+export type AcpProvidersTaskActionResponses = {
+    /**
+     * OK
+     */
+    200: AcpActivity;
+};
+
+export type AcpProvidersTaskActionResponse = AcpProvidersTaskActionResponses[keyof AcpProvidersTaskActionResponses];
 
 export type AcpProvidersListData = {
     body?: never;

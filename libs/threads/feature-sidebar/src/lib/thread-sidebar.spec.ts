@@ -11,7 +11,15 @@ import {
   worktreeRemove,
   worktreeState,
 } from '@pi-kit/api';
-import { HealthStore, SIDEBAR_WIDTH, ThemeStore, ToastStore, UiStore, ViewPrefs } from '@pi-kit/data-access';
+import {
+  AcpProvidersStore,
+  HealthStore,
+  SIDEBAR_WIDTH,
+  ThemeStore,
+  ToastStore,
+  UiStore,
+  ViewPrefs,
+} from '@pi-kit/data-access';
 import type { Room, ThreadSummary, Workspace } from '@pi-kit/protocol';
 import { OpenRoomStore, RoomsStore } from '@pi-kit/rooms/api';
 import { ConnectorsStore } from '@pi-kit/settings/api';
@@ -56,6 +64,7 @@ const project = (ws: Workspace, threads: ThreadSummary[], selectedId?: string): 
 describe('ThreadSidebar', () => {
   const opened = vi.fn();
   const shell = {
+    agentOptions: (thread: ThreadSummary) => thread.harnessOptions ?? [],
     openWaiting: vi.fn(),
     acceptSuggestion: vi.fn(async () => undefined),
     dismissSuggestion: vi.fn(async () => undefined),
@@ -417,6 +426,28 @@ describe('ThreadSidebar', () => {
         worktree: { path: '/wt/a/w1', branch: 'pi-kit/w1', base: 'main', exists: true } as ThreadSummary['worktree'],
       });
 
+    it('labels the agent icon with the model and effort reported by that thread', () => {
+      const agent = thread('a1', {
+        harness: { kind: 'acp', agentId: 'claude-code' },
+        harnessOptions: [
+          { id: 'model', name: 'Model', current: 'opaque-model', choices: [{ id: 'opaque-model', name: 'Opus' }] },
+          {
+            id: 'native-level',
+            category: 'thought_level',
+            name: 'Effort',
+            current: 'v2',
+            choices: [{ id: 'v2', name: 'High' }],
+          },
+        ],
+      });
+      projects.set([project(workspace('/a'), [agent, thread('p1')], 'a1')]);
+      const badges = el(render()).querySelectorAll('[data-testid=harness-badge]');
+      expect(badges).toHaveLength(1);
+      expect(badges[0].querySelector('img')?.getAttribute('src')).toBe('/provider-logos/anthropic.svg');
+      expect(badges[0].textContent?.trim()).toBe('');
+      expect(badges[0].getAttribute('aria-label')).toBe('Claude Code · Opus · High effort');
+    });
+
     it('a row shows the worktree badge while the worktree exists, and not once it was removed', () => {
       const gone = thread('w2', {
         title: 'Merged',
@@ -498,6 +529,13 @@ describe('ThreadSidebar', () => {
       expect(trigger.getAttribute('aria-label')).toBe('Choose an engine');
       expect(button('new-pi').textContent).toMatch(/pi-kit\s*Default/);
       await flush(fixture);
+      expect(button('new-freehand')).toBeNull();
+      expect(button('new-pi').querySelector('pk-logo')).not.toBeNull();
+      const agents = TestBed.inject(AcpProvidersStore);
+      agents.addBuiltIn('freehand');
+      onTestFinished(() => agents.remove('freehand'));
+      await flush(fixture);
+      expect(button('new-freehand').querySelector('img')?.getAttribute('src')).toBe('/provider-logos/microsoft.svg');
       button('new-freehand').click();
       await flush(fixture);
       expect(store.create).toHaveBeenLastCalledWith(undefined, undefined, undefined, {

@@ -978,10 +978,18 @@
                         <pk-run-ring [percent]="ring" [size]="13" />{{ ring }}%
                       </span>
                     }
-                    @if ((thread.harness?.kind ?? 'pi') !== 'pi') {
-                      <span class="badge badge-xs badge-outline" data-testid="harness-badge">{{
-                        harnessName(thread.harness)
-                      }}</span>
+                    @if (thread.harness?.kind === 'acp') {
+                      @let agent = agentTip(thread);
+                      <pk-engine-logo
+                        class="ic"
+                        [harness]="thread.harness"
+                        role="img"
+                        [pkTip]="agent"
+                        [attr.aria-label]="agent"
+                        data-testid="harness-badge"
+                      >
+                        <span class="badge badge-xs badge-outline">{{ harnessName(thread.harness) }}</span>
+                      </pk-engine-logo>
                     }
                     @if (thread.worktree?.exists) {
                       <span

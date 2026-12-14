@@ -67,7 +67,12 @@ it.each(['ask', 'block'])('waits for the agent to cancel %s before allowing an i
   expect((await host.run('after-stop')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
   if (text === 'block') expect((await turn).at(-1)).toMatchObject({ result: { aborted: true } });
   await expectPrompts(text, 'after-stop');
-  expect(host.wire().filter(({ method }) => method === 'initialize')).toHaveLength(1);
+  expect(
+    host
+      .wire()
+      .filter(({ method }) => method === 'initialize')
+      .map(({ params }) => params.protocolVersion),
+  ).toEqual([2, 1]);
 });
 
 it('closes an unresponsive agent after the cancellation timeout and reopens its session on retry', async () => {
@@ -170,6 +175,11 @@ it('keeps an idle non-resumable session alive when stopped during the next snaps
   }
   expect((await running).at(-1)).toMatchObject({ result: { aborted: true } });
   expect((await host.threads.open(host.threadId)).historyOnly).toBe(false);
-  expect(host.wire().filter(({ method }) => method === 'initialize')).toHaveLength(1);
+  expect(
+    host
+      .wire()
+      .filter(({ method }) => method === 'initialize')
+      .map(({ params }) => params.protocolVersion),
+  ).toEqual([2, 1]);
   await expectPrompts('one', 'three');
 });

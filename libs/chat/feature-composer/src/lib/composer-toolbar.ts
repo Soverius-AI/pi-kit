@@ -1,9 +1,11 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, untracked, viewChild } from '@angular/core';
 import { CopilotChatToolsMenu } from '@copilotkit/angular';
+import { EngineLogo } from '@pi-kit/ui';
 import { ChatStore, ComposerExtensions } from '@pi-kit/chat/data';
 import { ContextRing } from './context-ring';
 import { DeliverChip } from '@pi-kit/chat/ui';
+import { AcpControls } from './acp-controls';
 import { ModelPicker } from './model-picker';
 import { ThreadProtectionPicker } from './thread-protection-picker';
 import { VoiceButton } from './voice-button';
@@ -25,6 +27,8 @@ import { PkIcon } from '@pi-kit/design-system';
     ContextRing,
     DeliverChip,
     ModelPicker,
+    AcpControls,
+    EngineLogo,
     ThreadProtectionPicker,
     VoiceButton,
     TranslocoPipe,
@@ -44,32 +48,20 @@ import { PkIcon } from '@pi-kit/design-system';
     @if (chat.localAgentThread(); as thread) {
       <div class="pk-composer-settings" data-testid="acp-settings">
         @if (chat.remoteAgent()) {
-          <span class="text-xs font-medium">{{ chat.agentName() }}</span>
+          <pk-engine-logo
+            [harness]="thread.harness"
+            role="img"
+            [attr.aria-label]="chat.agentName()"
+            [title]="chat.agentName()"
+            >{{ chat.agentName() }}</pk-engine-logo
+          >
         } @else if (thread.historyOnly) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="chat.restartAcp()">
             {{ 'chat.composerToolbar.newAcpThread' | transloco: { name: chat.agentName() } }}
           </button>
         } @else {
-          <span class="text-xs font-medium">{{ chat.agentName() }}</span>
-          @for (option of thread.harnessOptions; track option.id) {
-            @if (option.choices.length > 1) {
-              <select
-                #setting
-                class="select select-sm w-auto max-w-36"
-                [attr.aria-label]="option.name"
-                [disabled]="chat.running() || chat.waitingForAnswer()"
-                (change)="chat.selectHarnessOption(option.id, setting.value)"
-              >
-                @for (choice of option.choices; track choice.id) {
-                  <option
-                    [value]="choice.id"
-                    [selected]="(chat.harnessChanges()[option.id] ?? option.current) === choice.id"
-                  >
-                    {{ choice.name }}
-                  </option>
-                }
-              </select>
-            }
+          @defer (on immediate) {
+            <pk-acp-controls />
           }
         }
       </div>

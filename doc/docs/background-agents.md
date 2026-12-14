@@ -9,6 +9,30 @@ in the same backend, and report back when they are done. This page describes how
 is [ADR-0033](adr/0033-durable-background-agents.md); where the code and that record disagree, this page follows the code
 rather than treating the record as a list of implemented features.
 
+## Local ACP agents
+
+In a trusted ACP thread, type `/` to see commands the agent has published.
+You can choose a command and edit its arguments before sending the first message.
+To delegate work, ask the selected agent to run a task in the background. The agent
+decides whether to use helpers.
+
+Open **Agents** or click the activity summary beneath the conversation to see reported
+tasks, tool calls, replies and permission requests. The parent can finish while a
+helper continues. The **Stop** button appears only for work the agent allows you to
+cancel. ACP v2 can also report independent tools and terminals. Their output is
+display-only. These controls are local to the desktop, and the activity list reflects
+what the connected agent reports.
+
+For Antigravity over ACP v1, the desktop reads the current CLI profile's local
+JSON messages and JSONL transcripts to show each helper's progress, model, tools
+and report. This read-only view works with the modern CLI layout. If pi-kit cannot
+match a launch to a local child, **Launched** still shows the assignment. Check
+the main chat for results. Antigravity does not offer a separate Stop button for
+these helpers.
+
+The following sections describe pi-kit's built-in background agents.
+
+
 ## What a background agent is
 
 A background agent is a **pi-durable conversation** (created `ownerless`) that belongs to exactly one pi-kit thread. It

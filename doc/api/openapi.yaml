@@ -7350,6 +7350,103 @@ paths:
       summary: Read a skill file
       tags:
         - skills
+  /api/acp/threads/{id}/options:
+    post:
+      description: Opens the selected, trusted ACP session and returns its advertised composer options without sending a prompt.
+      operationId: AcpProviders_options
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HarnessOption'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Read local agent options
+      tags:
+        - settings
+  /api/acp/threads/{id}/activity:
+    get:
+      description: The current session’s slash commands and announced subagents, without launching an agent.
+      operationId: AcpProviders_activity
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcpActivity'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Read local ACP activity
+      tags:
+        - settings
+  /api/acp/threads/{id}/activity/{task}:
+    post:
+      description: Stop cancellable work or answer a pending permission request on the local host.
+      operationId: AcpProviders_taskAction
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: task
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcpTaskAction'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcpActivity'
+        '400':
+          description: 'The request is not valid. `message` lists each problem as `path: reason`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Act on a background ACP task
+      tags:
+        - settings
   /api/acp/providers:
     get:
       description: Checks the host for known adapter executables without launching them, reading credentials or exposing paths.
@@ -16261,6 +16358,40 @@ components:
         - pi
         - node
       additionalProperties: false
+    AcpActivity:
+      type: object
+      properties:
+        protocolVersion:
+          anyOf:
+            - type: number
+              enum:
+                - 1
+            - type: number
+              enum:
+                - 2
+        commands:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              description:
+                type: string
+              hint:
+                type: string
+            required:
+              - name
+              - description
+            additionalProperties: false
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcpTask'
+      required:
+        - commands
+        - tasks
+      additionalProperties: false
     AcpProviderStatus:
       type: object
       properties:
@@ -16272,6 +16403,122 @@ components:
         - id
         - installed
       additionalProperties: false
+    AcpTask:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - subagent
+            - tool_call
+            - terminal
+        parentId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        state:
+          type: string
+          enum:
+            - launched
+            - running
+            - waiting
+            - idle
+            - finished
+            - cancelled
+            - failed
+            - unknown
+        error:
+          type: string
+        canCancel:
+          type: boolean
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              kind:
+                type: string
+                enum:
+                  - task
+                  - reply
+                  - text
+                  - tool
+                  - plan
+                  - message
+              text:
+                type: string
+              detail:
+                type: string
+              status:
+                type: string
+            required:
+              - id
+              - kind
+              - text
+            additionalProperties: false
+        permissions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              detail:
+                type: string
+              choices:
+                type: array
+                items:
+                  type: string
+            required:
+              - id
+              - title
+              - detail
+              - choices
+            additionalProperties: false
+      required:
+        - id
+        - kind
+        - state
+        - canCancel
+        - entries
+        - permissions
+      additionalProperties: false
+    AcpTaskAction:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - cancel
+          required:
+            - type
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - answer
+            request:
+              type: string
+            choice:
+              type:
+                - string
+                - 'null'
+          required:
+            - type
+            - request
+            - choice
+          additionalProperties: false
     AddA2aAgent:
       type: object
       properties:
@@ -18673,6 +18920,12 @@ components:
           type: string
         name:
           type: string
+        category:
+          type: string
+          enum:
+            - model
+            - mode
+            - thought_level
         current:
           type: string
         choices:
@@ -27444,6 +27697,17 @@ components:
             - type
             - id
             - agents
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: acp-activity
+            id:
+              type: string
+          required:
+            - type
+            - id
           additionalProperties: false
         - type: object
           properties:

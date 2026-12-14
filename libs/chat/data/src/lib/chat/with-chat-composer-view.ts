@@ -1,6 +1,7 @@
-import { inject } from '@angular/core';
-import { canRunLocalEngines } from '@pi-kit/api';
-import { harnessName } from '@pi-kit/protocol';
+import { inject, resource } from '@angular/core';
+import { canRunLocalEngines, acpProvidersOptions, unwrap } from '@pi-kit/api';
+import { AcpActivityStore } from '@pi-kit/threads/api';
+import { ThreadEngines, engineKey } from '@pi-kit/data-access';
 import { Language } from '@pi-kit/i18n';
 import { computed, linkedSignal } from '@angular/core';
 import { type SignalStoreFeatureType, signalStoreFeature, type, withComputed, withLinkedState } from '@ngrx/signals';
@@ -26,13 +27,62 @@ export function withChatComposerView<_>() {
       });
       // Read-only wherever the backend refuses local engines: devices, the owner's relayed browser, Cloud and peers.
       const remoteAgent = computed(() => !!localAgentThread() && !canRunLocalEngines());
-      const agentName = computed(() => harnessName(localAgentThread()?.harness));
+      const engines = inject(ThreadEngines);
+      const agentName = computed(() => engines.name(localAgentThread()?.harness));
+      // Ask only for the selected local session. An engine switch on the same thread
+      // invalidates the response, just like selecting another thread.
+      const optionsKey = computed(
+        () => {
+          const thread = localAgentThread();
+          return thread &&
+            !remoteAgent() &&
+            !thread.historyOnly &&
+            !thread.harnessOptions &&
+            !store.running() &&
+            !store.waitingForAnswer()
+            ? { id: thread.id, engine: engineKey(thread.harness) }
+            : undefined;
+        },
+        { equal: (a, b) => a?.id === b?.id && a?.engine === b?.engine },
+      );
+      const discovery = resource({
+        params: optionsKey,
+        loader: ({ params, abortSignal }) =>
+          unwrap(acpProvidersOptions({ client: store._api.client, path: { id: params.id }, signal: abortSignal })),
+      });
       // ---- the menus: the first provider that recognises the text before the caret decides what the menu shows
+      const activity = inject(AcpActivityStore);
+      const slash: CompletionProvider = {
+        id: 'acp-slash',
+        order: 10,
+        title: translate('chat.chatBuiltIns.commands'),
+        match(text, caret) {
+          const found = /^\/(\S*)$/.exec(text.slice(0, caret));
+          return found && !/^\S/.test(text.slice(caret)) ? { start: 0, query: found[1] } : undefined;
+        },
+        complete(token, ctx) {
+          const query = token.query.toLowerCase();
+          return activity
+            .commands()
+            .filter((command) => command.name.toLowerCase().includes(query))
+            .map((command) => ({
+              id: command.name,
+              group: agentName(),
+              name: '/' + command.name,
+              description: command.description,
+              badge: command.hint,
+              apply() {
+                const prefix = '/' + command.name + ' ';
+                return { text: prefix + ctx.text.slice(ctx.caret).trimStart(), caret: prefix.length };
+              },
+            }));
+        },
+      };
       const active = computed<{ provider: CompletionProvider; token: CompletionToken; key: string } | undefined>(() => {
-        if (localAgentThread()) return undefined;
+        if (remoteAgent()) return undefined;
         const text = store.draft();
         const caret = store.caret();
-        for (const provider of extensions.completionProviders()) {
+        for (const provider of localAgentThread() ? [slash] : extensions.completionProviders()) {
           const token = provider.match(text, caret);
           if (token) return { provider, token, key: `${provider.id}:${token.start}:${token.query}` };
         }
@@ -48,6 +98,19 @@ export function withChatComposerView<_>() {
         localAgentThread,
         remoteAgent,
         agentName,
+        // The composer and the sidebar should agree while a change is still part of the draft.
+        agentOptions: computed(() => {
+          const options = localAgentThread()?.harnessOptions ?? (discovery.hasValue() ? discovery.value() : []);
+          const changes = store.harnessChanges();
+          return options.map((option) => {
+            const pending = changes[option.id];
+            return pending && option.choices.some((choice) => choice.id === pending)
+              ? { ...option, current: pending }
+              : option;
+          });
+        }),
+        preparingAgent: discovery.isLoading,
+        retryAgentOptions: computed(() => (discovery.error() ? () => discovery.reload() : undefined)),
         /** Advisory text for the main thread only. Attachments, drafts and pending work take precedence. */
         followUp: computed(() => {
           const selected = store._threads.selected();

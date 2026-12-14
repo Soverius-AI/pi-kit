@@ -1,9 +1,9 @@
 import { Language } from '@pi-kit/i18n';
 import { Directive, computed, inject, input, signal } from '@angular/core';
 import type { AngularToolCall } from '@copilotkit/angular';
-import type { PiActivityContent } from '@pi-kit/protocol';
+import { activityId, type PiActivityContent } from '@pi-kit/protocol';
 import { type PkActivityState } from '@pi-kit/design-system';
-import { formatDuration } from '@pi-kit/ui';
+import { formatDuration, modelFromActivity } from '@pi-kit/ui';
 import { ChatStore } from '@pi-kit/chat/data';
 import { AgentLiveState } from '@pi-kit/chat/util';
 import { PkToolCall } from './tool-call-scope';
@@ -22,6 +22,15 @@ export abstract class ToolRowBase {
   private readonly scope = inject(PkToolCall);
   protected readonly callId = this.scope.callId;
   protected readonly session = inject(ChatStore);
+  protected readonly diff = computed(
+    () =>
+      this.session.activities().get(activityId.diff(this.callId()))?.content as
+        PiActivityContent<'pi.diff'> | undefined,
+  );
+  protected readonly model = computed(() => {
+    const diff = this.diff();
+    return diff ? modelFromActivity(diff) : undefined;
+  });
   private readonly clock = inject(ClockStore);
 
   protected readonly name = computed(() => this.toolCall().name ?? 'tool');

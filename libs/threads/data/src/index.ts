@@ -1,4 +1,5 @@
 // Domain stores and public contracts. Stores call generated operations from @pi-kit/api directly.
+export * from './lib/acp-activity.store';
 export * from './lib/attendant.store';
 export * from './lib/changed-count.store';
 export * from './lib/coordination.store';

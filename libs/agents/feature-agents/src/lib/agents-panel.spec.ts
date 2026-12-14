@@ -1,10 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AgentsStore } from '@pi-kit/agents/data';
-import { ClockStore } from '@pi-kit/data-access';
-import type { BgAgent } from '@pi-kit/protocol';
-import { ThreadsStore } from '@pi-kit/threads/api';
+import { ClockStore, ThreadEngines } from '@pi-kit/data-access';
+import type { AcpTask, BgAgent } from '@pi-kit/protocol';
+import { AcpActivityStore, ThreadsStore } from '@pi-kit/threads/api';
 import { AgentsPanel } from './agents-panel';
+import { AcpAgentsPanel } from './acp-agents-panel';
 
 const agent = (over: Partial<BgAgent>): BgAgent => ({
   id: '1',
@@ -187,4 +188,34 @@ describe('AgentsPanel', () => {
     (held.querySelector('[data-testid="agent-resume"]') as HTMLButtonElement).click();
     expect(store.resume).toHaveBeenCalledWith('3');
   });
+});
+
+it('keeps the streamed child message until an identical report arrives, then shows the report once', () => {
+  const entries = signal<AcpTask['entries']>([
+    { id: 'progress', kind: 'text', text: 'Checking price.ts' },
+    { id: 'result', kind: 'text', text: 'Round to cents' },
+  ]);
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ThreadsStore, useValue: { selected: () => undefined } },
+      { provide: ThreadEngines, useValue: { name: () => 'Codex' } },
+      {
+        provide: AcpActivityStore,
+        useValue: {
+          tasks: () => [{ id: 'price', title: 'Price', state: 'finished', permissions: [], entries: entries() }],
+          error: () => '',
+          version: () => 2,
+        },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(AcpAgentsPanel);
+  const section = () => (fixture.nativeElement as HTMLElement).querySelector('section')?.textContent;
+  fixture.detectChanges();
+  expect(section()).toContain('Round to cents');
+  entries.update((items) => [...items, { id: 'report', kind: 'reply', text: 'Round to cents' }]);
+  fixture.detectChanges();
+  expect(section()).toContain('Checking price.ts');
+  expect(section()).toContain('Report');
+  expect(section()?.match(/Round to cents/g)).toHaveLength(1);
 });

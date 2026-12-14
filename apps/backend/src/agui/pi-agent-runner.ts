@@ -41,7 +41,7 @@ import { PiSessionService } from '../pi/pi-session.service';
 import { RunSnapshotsService } from '../snapshots/run-snapshots.service';
 import { sessionMtime } from '../threads/session-files';
 import { lastAssistantLine } from '../threads/thread-context';
-import { EngineRegistry, type EngineRun } from './engines/engine-registry';
+import { EngineRegistry, type EngineRun, type EngineTurn } from './engines/engine-registry';
 import { streamingBehavior, withInput } from './run-input';
 import { composerChanges, foldComposer } from './composer-log';
 import { InterruptCloser } from './interrupt-closer';
@@ -61,7 +61,7 @@ const RESTART_MESSAGE = 'The app was closed while this run was in progress.';
 
 interface ActiveRun {
   runId: string;
-  engine: EngineRun;
+  engine: Pick<EngineRun, 'history' | 'stop'>;
   /** This run's events so far, to close it properly if its stream ends badly. */
   events: BaseEvent[];
   /** Live feed for `connect()` followers; a storage failure has no durable log position. */
@@ -133,7 +133,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     this.interrupts = new InterruptCloser(log);
     service?.useEngineGate((id, work) =>
       this.withThreadGate(id, async () => {
-        if (this.hasLivePrompt(id))
+        if (this.hasLivePrompt(id) || this.engines.hasBackgroundWork(id))
           throw new ConflictException('Finish the current run or approval before changing the engine or folder.');
         await this.reconcileCurrent(id);
         await work();
@@ -153,6 +153,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       ),
       this.sessions.onUnattachedUiEvent((threadId, event) => this.publishUiEvent(threadId, event)),
       this.sessions.onTurnStarted((threadId) => this.followTurn(threadId)),
+      this.engines.onTurn((turn) => this.followEngineTurn(turn)),
     );
     for (const { threadId, runId } of await this.log.staleRuns()) {
       const history = await this.log.read(threadId);
@@ -319,6 +320,19 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     );
   }
 
+  private followEngineTurn(turn: EngineTurn): void {
+    if (this.destroyed || !turn.current()) return;
+    const active = this.active.get(turn.threadId);
+    if (active) {
+      // The provider may already be on its next turn while the last snapshot is being committed.
+      active.live.subscribe({ complete: () => this.followEngineTurn(turn) });
+      return;
+    }
+    this.recordRun(turn).subscribe({
+      error: (error) => logger.warn(`Could not record agent turn in ${turn.threadId}: ${String(error)}`),
+    });
+  }
+
   private runForeground(
     request: AgentRunnerRunRequest,
     engine: EngineRun,
@@ -354,6 +368,16 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       input.resume.every((entry) => parseAgentQuestionId((entry as { interruptId?: string }).interruptId))
     )
       return runWithMiddleware(agent, input);
+    return this.recordRun({ threadId, runId, engine, request, selected });
+  }
+
+  private recordRun(
+    source:
+      | EngineTurn
+      | { threadId: string; runId: string; engine: EngineRun; request: AgentRunnerRunRequest; selected?: ThreadRow },
+  ): Observable<BaseEvent> {
+    const { threadId, runId } = source;
+    const engine = 'engine' in source ? source.engine : source;
     if (this.active.has(threadId)) throw new Error('Thread already running');
     const active: ActiveRun = { runId, engine, events: [], live: new Subject() };
     this.active.set(threadId, active);
@@ -483,6 +507,8 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     const initialize = async (): Promise<void> => {
       try {
         await this.withThreadGate(threadId, async () => {
+          if ('current' in source && !source.current()) throw new ConflictException('The engine session changed.');
+          const selected = 'selected' in source ? source.selected : undefined;
           // A pending switch can finish while this prompt waits for admission, even between two ACP adapters.
           if (selected) {
             const current = await this.threads.get(threadId);
@@ -507,14 +533,21 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
         return;
       }
       try {
-        const upstream = runWithMiddleware(agent, input, engine.agent);
+        const upstream =
+          'events' in source
+            ? source.events
+            : runWithMiddleware(source.request.agent, source.request.input, source.engine.agent);
         active.upstream = upstream.subscribe({
           next: (event) => {
             if (isTerminal(event)) enqueue(() => finish(event));
             else if (event.type === EventType.RUN_STARTED)
               enqueue(async () => {
                 // A local agent supplies its own input only when the prompt reaches the transport.
-                await emit(engine.history === 'events' ? event : withInput(event, input));
+                await emit(
+                  'request' in source && source.engine.history === 'pi-session'
+                    ? withInput(event, source.request.input)
+                    : event,
+                );
                 started = true;
                 for (const queued of beforeStart.splice(0)) await emit(queued);
                 await this.flushComposer(threadId, emit);

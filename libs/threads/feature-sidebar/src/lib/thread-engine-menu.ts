@@ -2,21 +2,13 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { engineKey, ThreadEngines, UiStore } from '@pi-kit/data-access';
 import { PkIcon, PkTip, PkViewportMenu } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { harnessName, type ThreadHarness, type ThreadSummary } from '@pi-kit/protocol';
+import { type ThreadHarness, type ThreadSummary } from '@pi-kit/protocol';
+import { EngineLogo } from '@pi-kit/ui';
 import { ThreadsStore } from '@pi-kit/threads/data';
-
-function presentation(harness: ThreadHarness) {
-  switch (harness.kind) {
-    case 'pi':
-      return { icon: 'brackets', description: 'threads.threadSidebar.piEngine' } as const;
-    case 'acp':
-      return { icon: 'agents', description: 'threads.threadSidebar.localAgent' } as const;
-  }
-}
 
 @Component({
   selector: 'pk-thread-engine-menu',
-  imports: [PkIcon, PkTip, PkViewportMenu, TranslocoPipe],
+  imports: [EngineLogo, PkIcon, PkTip, PkViewportMenu, TranslocoPipe],
   templateUrl: './thread-engine-menu.html',
 })
 export class ThreadEngineMenu {
@@ -28,11 +20,7 @@ export class ThreadEngineMenu {
   private readonly store = inject(ThreadsStore);
   private readonly saving = signal(false);
   protected readonly current = computed(() => (this.thread() ? engineKey(this.thread()?.harness) : undefined));
-  protected readonly icon = computed(() => presentation(this.thread()?.harness ?? { kind: 'pi' }).icon);
-  protected readonly choices = computed(() =>
-    this.engines.choices().map((option) => ({ ...option, ...presentation(option.harness) })),
-  );
-  protected readonly name = computed(() => harnessName(this.thread()?.harness));
+  protected readonly name = computed(() => this.engines.name(this.thread()?.harness));
   protected readonly prefix = computed(() => (this.thread() ? 'switch-' : this.compact() ? 'new-' : 'welcome-'));
   protected readonly disabled = computed(() => {
     const thread = this.thread();

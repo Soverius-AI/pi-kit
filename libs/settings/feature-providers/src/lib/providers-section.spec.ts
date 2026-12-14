@@ -130,23 +130,51 @@ describe('ProvidersSection', () => {
     });
     await TestBed.compileComponents();
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.removeItem('pi-kit.acp-added.v1');
+  });
 
   it('shows the bundled Vibe ACP command and its own install instructions on desktop', async () => {
     vi.stubGlobal('piKit', {});
     try {
       const fixture = render();
       await fixture.whenStable();
+      const tabs = el(fixture).querySelectorAll<HTMLButtonElement>('[role=tab]');
+      expect([...tabs].map((t) => t.textContent?.trim())).toEqual(['Model providers', 'ACP agents']);
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      tabs[1].click();
+      await fixture.whenStable();
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(el(fixture).querySelector('[data-acp-provider]')).toBeNull();
+      expect(el(fixture).querySelector('[data-testid=acp-empty]')?.textContent).toContain('Add your first ACP agent');
+      const add = () => el(fixture).querySelector<HTMLButtonElement>('[data-testid=add-acp]')!.click();
+      add();
+      await fixture.whenStable();
+      const modal = el(fixture).querySelector('[role=dialog][aria-modal=true]')!;
+      expect(modal.querySelectorAll('.pk-gallery [data-acp-add]')).toHaveLength(acpProviderRegistry.list().length);
+      modal.querySelector<HTMLButtonElement>('[data-acp-add=mistral-vibe]')!.click();
+      await fixture.whenStable();
+      expect(el(fixture).querySelector('[data-testid=acp-dialog]')).toBeNull();
+      expect(el(fixture).querySelectorAll('[data-acp-provider]')).toHaveLength(1);
       const row = el(fixture).querySelector<HTMLElement>('[data-acp-provider="mistral-vibe"]')!;
       expect(row.textContent).toContain('Mistral Vibe');
       expect(row.querySelector('code')?.textContent?.trim()).toBe('vibe-acp');
-      expect(row.querySelector('input')?.disabled).toBe(true);
-      row.querySelector('button')!.click();
-      fixture.detectChanges();
+      expect(row.textContent).toContain('Not found');
       const setup = row.nextElementSibling?.textContent;
       expect(setup).toContain('uv tool install --python 3.14 mistral-vibe');
       expect(setup).toContain('PI_KIT_VIBE_ACP_PATH');
       expect(setup).not.toContain('npm install');
+      add();
+      await fixture.whenStable();
+      expect(el(fixture).querySelector('[data-acp-add=mistral-vibe]')).toBeNull();
+      el(fixture).querySelector<HTMLButtonElement>('[data-testid=custom-acp]')!.click();
+      await fixture.whenStable();
+      const form = el(fixture).querySelector<HTMLElement>('[data-testid=acp-config]')!;
+      expect(form.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
+      form.querySelector<HTMLButtonElement>('footer button[type=button]')!.click();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(el(fixture).querySelector('[data-testid=custom-acp]'));
     } finally {
       vi.unstubAllGlobals();
     }
@@ -157,6 +185,8 @@ describe('ProvidersSection', () => {
     try {
       const fixture = render();
       await fixture.whenStable();
+      for (const agent of acpProviderRegistry.list()) TestBed.inject(AcpProvidersStore).addBuiltIn(agent.id);
+      fixture.detectChanges();
       const rows = [...el(fixture).querySelectorAll<HTMLElement>('[data-acp-provider]')];
       expect(rows.map((row) => row.dataset['acpProvider'])).toEqual(acpProviderRegistry.list().map((p) => p.id));
       for (const provider of acpProviderRegistry.list()) {

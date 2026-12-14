@@ -1,4 +1,5 @@
-import type { AbstractAgent, RunAgentInput } from '@ag-ui/client';
+import type { Observable } from 'rxjs';
+import type { AbstractAgent, BaseEvent, RunAgentInput } from '@ag-ui/client';
 import { threadEnginePresets, type ThreadHarness } from '@pi-kit/protocol';
 import type { ThreadEngineState, ThreadStatusService } from '../../threads/thread-status.service';
 import type { PiSessionService } from '../../pi/pi-session.service';
@@ -17,16 +18,29 @@ export interface EngineRun {
   stop(): Promise<void>;
 }
 
+// A native agent can start a new turn on its own when a background task reports back.
+// Its events must be replayable while the previous run finishes writing to the log.
+export interface EngineTurn {
+  threadId: string;
+  runId: string;
+  history: 'events';
+  events: Observable<BaseEvent>;
+  current(): boolean;
+  stop(): Promise<void>;
+}
+
 /** What the thread status reads of an engine, and what only the runner needs. */
 export interface EngineState extends ThreadEngineState {
   /** Event-backed engines retain ownership of a detached approval across streams. */
   suspendedRunId?: string;
+  hasBackgroundWork?: boolean;
 }
 
 export interface EngineProvider {
   readonly kind: ThreadHarness['kind'];
   /** Validate admission and bind the target without starting work before the run lock. */
   prepare(context: EngineContext): EngineRun;
+  onTurn?(listener: (turn: EngineTurn) => void): () => void;
   state(threadId: string): EngineState;
   /** Cancel a suspended prompt even after its original response stream closed. */
   stop(threadId: string): Promise<void>;
@@ -71,8 +85,18 @@ export class EngineRegistry {
     return provider;
   }
 
+  onTurn(listener: (turn: EngineTurn) => void): () => void {
+    const subscriptions = [...this.providers.values()].map((provider) => provider.onTurn?.(listener));
+    return () => subscriptions.forEach((unsubscribe) => unsubscribe?.());
+  }
+
   isRunning(id: string): boolean {
     for (const engine of this.providers.values()) if (engine.state(id).running) return true;
+    return false;
+  }
+
+  hasBackgroundWork(id: string): boolean {
+    for (const engine of this.providers.values()) if (engine.state(id).hasBackgroundWork) return true;
     return false;
   }
 

@@ -24,8 +24,15 @@ import type { PiActivityContent } from '@pi-kit/protocol';
 import { RADIUS_FUNDS_URL, formatDuration, isOutOfFunds, newestSentence, thoughtLabel } from '@pi-kit/ui';
 import { AgentLiveState, type PieceInfo, type StepPiece, type WorkPiece, percentLabel } from '@pi-kit/chat/util';
 import { GraphStore } from '@pi-kit/session-tree/api';
-import { LearnStore, ThreadsStore, draftCardText, draftVerifiedNote, isNewThread } from '@pi-kit/threads/api';
-import { ViewPrefs, ClockStore } from '@pi-kit/data-access';
+import {
+  AcpActivityStore,
+  LearnStore,
+  ThreadsStore,
+  draftCardText,
+  draftVerifiedNote,
+  isNewThread,
+} from '@pi-kit/threads/api';
+import { UiStore, ViewPrefs, ClockStore } from '@pi-kit/data-access';
 import { ChatStore, EMPTY_THREAD_PAGE, userContent } from '@pi-kit/chat/data';
 import { Interrupts } from '@pi-kit/chat/feature-interrupts';
 import { AgentLive, SkillChip } from '@pi-kit/chat/ui';
@@ -121,6 +128,8 @@ function callHint(args: string | undefined, max = 80): string {
 })
 export class Transcript {
   protected readonly i18n = inject(Language);
+  protected readonly acp = inject(AcpActivityStore);
+  protected readonly ui = inject(UiStore);
   // The context CopilotChatView's scroll view hands the `messageView` slot: only what this component needs is declared.
   readonly agentId = input<string | undefined>(undefined);
   readonly state = input<unknown>({});

@@ -40,6 +40,86 @@ const configOptions = [
     ],
   },
 ];
+const v2 = existsSync('v2');
+const availableCommands = [{ name: 'review', description: 'Review changes with subagents', input: { hint: 'scope' } }];
+const settings = () =>
+  v2
+    ? {
+        configOptions: configOptions.map(({ id, ...option }) => ({ ...option, configId: id })),
+        availableCommands: availableCommands.map((command) => ({
+          ...command,
+          type: 'command',
+          input: { ...command.input, type: 'text' },
+        })),
+      }
+    : { configOptions, modes };
+const child = (sessionId, sessionUpdate, data) =>
+  write({ method: 'session/update', params: { sessionId, update: { sessionUpdate, ...data } } });
+const state = (state, extra = {}) => update('state_update', { state, ...extra });
+const content = (text) => ({ type: 'text', text });
+function review() {
+  update('subagent_update', {
+    sessionId: 'a',
+    title: 'Crash recovery',
+    description: 'Check whether an interrupted session can reconnect without repeating work.',
+    capabilities: { cancel: {} },
+    state: { state: 'running' },
+  });
+  update('subagent_update', { sessionId: 'b', title: 'Windows compatibility', state: { state: 'running' } });
+  update('session_message', {
+    recipientSessionId: 'a',
+    messageId: 'task',
+    recipientMessageId: 'received',
+    content: [content('Check the recovery tests.')],
+  });
+  child('a', 'session_message', {
+    senderSessionId: sessionId,
+    messageId: 'received',
+    senderMessageId: 'task',
+    content: [content('Check the recovery tests.')],
+  });
+  child('a', 'available_commands_update', { availableCommands: [] });
+  child('a', 'tool_call_update', { toolCallId: 'read', title: 'Read session.ts', status: 'completed' });
+  child('a', 'agent_message_chunk', { messageId: 'partial', content: content('Checking replay behavior') });
+  update('session_message', {
+    senderSessionId: 'b',
+    recipientSessionId: sessionId,
+    senderMessageId: 'sent-report',
+    messageId: 'report',
+    content: [content('Windows paths with spaces are covered.')],
+  });
+  child('b', 'session_message', {
+    senderSessionId: 'b',
+    recipientSessionId: sessionId,
+    recipientMessageId: 'report',
+    messageId: 'sent-report',
+    content: [content('Windows paths with spaces are covered.')],
+  });
+  update('subagent_update', { sessionId: 'b', state: { state: 'idle', stopReason: 'end_turn' } });
+  if (v2)
+    update('agent_message', {
+      messageId: 'reply',
+      content: [content('I started both reviews. I’ll check the release notes while they run.')],
+    });
+  else text('I started both reviews.');
+  write({
+    id: 901,
+    method: 'session/request_permission',
+    params: {
+      sessionId: 'a',
+      ...(v2
+        ? {
+            title: 'Run recovery tests?',
+            subject: { type: 'command', command: 'pnpm test recovery', cwd: process.cwd() },
+          }
+        : { toolCall: { toolCallId: 'run', title: 'Run recovery tests?' } }),
+      options: [
+        { name: 'Once', kind: 'allow_once', optionId: 'test' },
+        { name: 'Once', kind: 'reject_once', optionId: 'no' },
+      ],
+    },
+  });
+}
 let prompt;
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line);
@@ -48,23 +128,37 @@ for await (const line of createInterface({ input: process.stdin })) {
     await new Promise((resolve) => setTimeout(resolve, 200));
   switch (method) {
     case 'initialize':
+      if (v2) {
+        reply(id, { protocolVersion: 2, capabilities: {}, info: { name: 'fixture', version: '1' } });
+        break;
+      }
+      if (existsSync('strict-v1') && params.protocolVersion !== 1) {
+        write({ id, error: { code: -32602, message: 'Only v1' } });
+        break;
+      }
       reply(id, {
-        protocolVersion: params.protocolVersion,
+        protocolVersion: 1,
         agentCapabilities: existsSync('no-load')
           ? {}
           : existsSync('resume')
-            ? { sessionCapabilities: { resume: {} } }
+            ? { sessionCapabilities: { resume: {}, options: {} } }
             : { loadSession: true },
       });
       break;
     case 'session/new':
       sessionId = 'server-private-id-' + randomUUID();
-      reply(id, { sessionId, configOptions, modes });
+      if (!v2) update('available_commands_update', { availableCommands });
+      reply(id, { sessionId, ...settings() });
       break;
     case 'session/load':
     case 'session/resume':
       if (existsSync('pause-restore')) break;
       sessionId = params.sessionId;
+      if (v2) {
+        state('idle', { stopReason: 'end_turn' });
+        reply(id, settings());
+        break;
+      }
       text('duplicate from history');
       reply(id, { configOptions });
       break;
@@ -74,14 +168,112 @@ for await (const line of createInterface({ input: process.stdin })) {
       break;
     case 'session/set_config_option':
       configOptions.find((o) => o.id === params.configId).currentValue = params.value;
-      reply(id, { configOptions });
+      reply(id, settings());
       break;
     case 'session/prompt': {
       prompt = id;
       const message = params.prompt[0].text;
+      if (v2) {
+        if (message === 'reject') {
+          write({ id, error: { code: -32602, message: 'Rejected prompt' } });
+          break;
+        }
+        const messageId = randomUUID();
+        reply(id, { messageId });
+        update('user_message', { messageId, content: params.prompt });
+        state('idle', { stopReason: 'end_turn' });
+        state('running');
+        if (message === 'block') break;
+        if (message === 'fail') {
+          state('idle', { stopReason: 'error', error: { code: -32603, message: 'Failure after insertion' } });
+          break;
+        }
+        if (message === 'background') {
+          update('terminal_update', { terminalId: 'term', command: 'pnpm watch', capabilities: { cancel: {} } });
+          update('tool_call_update', {
+            toolCallId: 'watch',
+            title: 'Watch',
+            status: 'in_progress',
+            content: [{ type: 'terminal', terminalId: 'term' }],
+          });
+          update('tool_call_update', { toolCallId: 'tool', title: 'Build', status: 'in_progress' });
+          state('idle', {
+            stopReason: 'end_turn',
+            background: [
+              { type: 'terminal', terminalId: 'term' },
+              { type: 'tool_call', toolCallId: 'tool' },
+            ],
+          });
+          update('terminal_output_chunk', { terminalId: 'term', data: Buffer.from('watching').toString('base64') });
+          break;
+        }
+        if (message === 'launch') {
+          update('agent_message', { messageId: 'launch', content: [content('Both running')] });
+          state('idle', { stopReason: 'end_turn' });
+          for (const report of ['First report', 'Second report']) {
+            state('running');
+            update('agent_message', { messageId: randomUUID(), content: [content(report)] });
+            state('idle', { stopReason: 'end_turn' });
+          }
+          break;
+        }
+        if (message === 'revise') {
+          update('agent_message', { messageId: 'reply', content: [content('draft')] });
+          update('agent_message', { messageId: 'reply', content: null });
+          update('agent_message_chunk', { messageId: 'reply', content: content('final') });
+          state('idle', { stopReason: 'end_turn' });
+          break;
+        }
+        if (message.startsWith('/review')) review();
+        else {
+          update('tool_call_update', {
+            toolCallId: 'edit',
+            title: 'Update settings',
+            rawInput: { path: 'demo.ts' },
+            status: 'in_progress',
+          });
+          update('tool_call_content_chunk', {
+            toolCallId: 'edit',
+            content: {
+              type: 'diff',
+              changes: [{ operation: 'modify', path: process.cwd() + '/demo.ts' }],
+              patch: { format: 'git_patch', text: '@@ -1 +1 @@\n-old\n+new\n' },
+            },
+          });
+          update('tool_call_update', { toolCallId: 'edit', status: 'completed' });
+          update('agent_message_chunk', { messageId: 'reply', content: content('answer ') });
+          update('agent_message', { messageId: 'reply', content: [content('answer ' + message)] });
+        }
+        state('idle', { stopReason: 'end_turn' });
+        break;
+      }
+      if (message.startsWith('/review')) {
+        review();
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
       if (existsSync('reject-next-prompt')) {
         unlinkSync('reject-next-prompt');
         reply(id, { stopReason: 'refusal' });
+        break;
+      }
+      if (message === 'delegate') {
+        for (const role of ['Range review', 'Price review', 'Rejected']) {
+          const toolCallId = randomUUID();
+          update('tool_call', {
+            toolCallId,
+            name: 'invoke_subagent',
+            title: 'Run invoke_subagent',
+            kind: 'other',
+            status: 'in_progress',
+            rawInput: { Role: role, TypeName: 'explorer', Prompt: 'Read ' + role.split(' ')[0].toLowerCase() + '.ts' },
+          });
+          const status = role === 'Rejected' ? 'failed' : 'completed';
+          update('tool_call_update', { toolCallId, status });
+          update('tool_call_update', { toolCallId, status });
+        }
+        text('Reviews requested.');
+        reply(id, { stopReason: 'end_turn' });
         break;
       }
       if (message === 'die') process.exit(1);
@@ -133,11 +325,30 @@ for await (const line of createInterface({ input: process.stdin })) {
       });
       break;
     }
+    case 'terminal/cancel':
+      state('idle', { stopReason: 'end_turn', background: [] });
+      reply(id, {});
+      break;
+    case 'session/close':
+      reply(id, {});
+      break;
     case 'session/cancel':
+      if (params.sessionId === 'a') {
+        update('subagent_update', { sessionId: 'a', state: { state: 'idle', stopReason: 'cancelled' } });
+        break;
+      }
+      if (v2) {
+        state('idle', { stopReason: 'cancelled' });
+        break;
+      }
       if (existsSync('ignore-cancel')) break;
       if (prompt !== undefined) reply(prompt, { stopReason: 'cancelled' });
       break;
     default:
+      if (id === 901) {
+        child('a', 'agent_message_chunk', { messageId: 'running', content: content('Reviewing recovery tests…') });
+        break;
+      }
       if (id !== 900) break;
       if (result?.outcome?.outcome === 'cancelled') {
         reply(prompt, { stopReason: 'cancelled' });

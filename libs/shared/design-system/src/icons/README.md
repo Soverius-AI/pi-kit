@@ -11,7 +11,7 @@ template never names a Lucide icon directly; the table below says which drawing 
 - `env-*`: the nine identity glyphs. Square caps and mitred joins on purpose, on the same grid and stroke.
 - `stop`, `square`: a 12-unit rounded square, filled and outlined. Lucide's square fills the box and is too heavy as a state mark.
 - `flask`, `flask-bowl`: Lucide's `flask-conical` without its liquid line, and the same outline closed and filled. The effort control
-  paints the level through the bowl (`.pk-flask` in `components.css`), so the two must keep the same outline.
+  paints the level through the bowl (`flask-icon.css`), so the two must keep the same outline.
 
 ## From Lucide
 

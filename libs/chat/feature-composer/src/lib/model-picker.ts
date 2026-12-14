@@ -2,7 +2,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
-import { CdkConnectedOverlay, CdkOverlayOrigin, type ConnectedPosition } from '@angular/cdk/overlay';
+import { CdkConnectedOverlay, type ConnectedPosition } from '@angular/cdk/overlay';
 import {
   Component,
   ElementRef,
@@ -17,10 +17,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { ChatStore } from '@pi-kit/chat/data';
-import { FlaskIcon } from '@pi-kit/chat/ui';
+import { EffortControl, effortPositions } from './effort-control';
 import { ModelPanel } from '@pi-kit/ui';
-import { EffortPanel } from '@pi-kit/chat/ui/effort';
-import { PkIcon, PkTip, PkSafeOverlay } from '@pi-kit/design-system';
+import { PkIcon } from '@pi-kit/design-system';
 import { effortTip } from '@pi-kit/chat/util';
 import { ProviderUsageStore, UiStore } from '@pi-kit/data-access';
 import type { ModelInfo } from '@pi-kit/protocol';
@@ -28,19 +27,7 @@ import type { ModelInfo } from '@pi-kit/protocol';
 /** Independent model and effort popovers; slider stops come from the active model. */
 @Component({
   selector: 'pk-model-picker',
-  imports: [
-    FlaskIcon,
-    EffortPanel,
-    ModelPanel,
-    NgTemplateOutlet,
-    CdkTrapFocus,
-    CdkConnectedOverlay,
-    CdkOverlayOrigin,
-    PkTip,
-    PkSafeOverlay,
-    TranslocoPipe,
-    PkIcon,
-  ],
+  imports: [EffortControl, ModelPanel, NgTemplateOutlet, CdkTrapFocus, CdkConnectedOverlay, TranslocoPipe, PkIcon],
   host: {
     '[class]': 'placement() === "composer" ? "contents" : "relative block"',
     '(document:click)': 'onDocumentClick($event)',
@@ -105,54 +92,18 @@ import type { ModelInfo } from '@pi-kit/protocol';
       </ng-template>
     }
     <ng-template #effortControl>
-      <button
-        #effortTrigger
-        cdkOverlayOrigin
-        #origin="cdkOverlayOrigin"
-        type="button"
-        class="pk-chip effort-control"
-        [pkTip]="effortTitle()"
-        [attr.aria-label]="
-          ('chat.modelPicker.thinkingEffort' | transloco) + ('common.effortValue.' + selectedEffort() | transloco)
-        "
-        aria-haspopup="dialog"
-        [attr.aria-expanded]="effortOpen()"
-        [attr.data-testid]="placement() + '-effort-control'"
-        (click)="toggleEffort()"
-      >
-        <pk-flask [level]="selectedEffort()" />
-        <span class="effort-value">{{ 'common.effortValue.' + selectedEffort() | transloco }}</span>
-        <pk-icon name="chevron-down" size="14" />
-      </button>
-      <ng-template
-        cdkConnectedOverlay
-        [cdkConnectedOverlayOrigin]="origin"
-        [cdkConnectedOverlayOpen]="effortOpen()"
-        [cdkConnectedOverlayPositions]="effortPositions()"
-        [cdkConnectedOverlayViewportMargin]="8"
-        [cdkConnectedOverlayPush]="true"
-        [cdkConnectedOverlayHasBackdrop]="true"
-        [cdkConnectedOverlayDisableClose]="true"
-        cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
-        (backdropClick)="closeEffort(false)"
-        (overlayKeydown)="onEffortKey($event)"
-        (detach)="closeEffort(false)"
-      >
-        <div pkSafeOverlay>
-          @defer (on immediate) {
-            <pk-effort-panel
-              [levels]="session.levels()"
-              [level]="selectedEffort()"
-              [adjustable]="effortAdjustable()"
-              [unavailable]="effortTitle()"
-              [testId]="placement() + '-effort-slider'"
-              (preview)="previewEffort($event)"
-              (commit)="commitEffort()"
-              (dismiss)="closeEffort()"
-            />
-          }
-        </div>
-      </ng-template>
+      <pk-effort-control
+        [placement]="placement()"
+        [open]="effortOpen()"
+        [titleText]="effortTitle()"
+        [levels]="session.levels()"
+        [level]="selectedEffort()"
+        [adjustable]="effortAdjustable()"
+        (opened)="showEffort()"
+        (closed)="closeEffort()"
+        (preview)="previewEffort($event)"
+        (commit)="commitEffort()"
+      />
     </ng-template>
     <ng-template #panel>
       <pk-model-panel
@@ -184,29 +135,6 @@ import type { ModelInfo } from '@pi-kit/protocol';
       min-width: 0;
       flex-shrink: 1;
     }
-    .effort-control {
-      flex-shrink: 0;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 0 9px;
-      min-height: 32px;
-      border: 1px solid transparent;
-      color: var(--pk-muted);
-      font-size: 12px;
-      border-radius: var(--radius-selector);
-      background: var(--color-base-200);
-      cursor: pointer;
-    }
-    .effort-control:hover,
-    .effort-control[aria-expanded='true'] {
-      border-color: var(--color-base-300);
-      color: var(--color-base-content);
-    }
-    .effort-value {
-      color: var(--color-base-content);
-      text-transform: capitalize;
-    }
   `,
 })
 export class ModelPicker {
@@ -223,31 +151,11 @@ export class ModelPicker {
   protected readonly open = signal(false);
   protected readonly modelTrigger = viewChild<ElementRef<HTMLButtonElement>>('modelTrigger');
   private readonly modelPopup = viewChild<ElementRef<HTMLElement>>('modelPopup');
-  protected readonly modelPositions = computed<ConnectedPosition[]>(() =>
-    this.effortPositions().map((position) => ({ ...position, originX: 'start', overlayX: 'start' })),
-  );
-  private readonly effortTrigger = viewChild<ElementRef<HTMLButtonElement>>('effortTrigger');
+  protected readonly modelPositions = computed<ConnectedPosition[]>(() => effortPositions(this.placement(), 'start'));
   private readonly effortOwner = computed(
     () => `${this.session.threadId()}/${this.session.model()?.provider}/${this.session.model()?.id}`,
   );
   protected readonly effortOpen = linkedSignal({ source: this.effortOwner, computation: () => false });
-  protected readonly effortPositions = computed<ConnectedPosition[]>(() => {
-    const above: ConnectedPosition = {
-      originX: 'end',
-      originY: 'top',
-      overlayX: 'end',
-      overlayY: 'bottom',
-      offsetY: -8,
-    };
-    const below: ConnectedPosition = {
-      originX: 'end',
-      originY: 'bottom',
-      overlayX: 'end',
-      overlayY: 'top',
-      offsetY: 8,
-    };
-    return this.placement() === 'composer' ? [above, below] : [below, above];
-  });
   // Equivalent stats/list refreshes do not reset an in-progress drag. A different thread, model, capability set or confirmed effort does.
   private readonly effortContext = computed(
     () =>
@@ -331,26 +239,13 @@ export class ModelPicker {
       this.selectedEffort.set(this.session.effort());
   }
 
-  protected toggleEffort(): void {
-    if (this.effortOpen()) this.closeEffort();
-    else this.showEffort();
-  }
-
-  protected closeEffort(restoreFocus = true): void {
+  protected closeEffort(): void {
     this.effortOpen.set(false);
     if (this.effortDraft) this.selectedEffort.set(this.session.effort());
     this.effortDraft = false;
-    if (restoreFocus) queueMicrotask(() => this.effortTrigger()?.nativeElement.focus());
   }
 
-  protected onEffortKey(event: KeyboardEvent): void {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    this.closeEffort();
-  }
-
-  private showEffort(): void {
+  protected showEffort(): void {
     if (!this.session.threadId()) return;
     this.open.set(false);
     this.effortOpen.set(true);
@@ -389,7 +284,7 @@ export class ModelPicker {
 
   private show(): void {
     if (!this.session.threadId()) return;
-    this.closeEffort(false);
+    this.closeEffort();
     this.open.set(true);
     void this.session.loadModels();
   }

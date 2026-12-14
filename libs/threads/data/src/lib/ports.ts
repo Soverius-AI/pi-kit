@@ -1,4 +1,4 @@
-import type { ChangeSource, ThreadSuggestion, ThreadSummary } from '@pi-kit/protocol';
+import type { ChangeSource, HarnessOption, ThreadSuggestion, ThreadSummary } from '@pi-kit/protocol';
 
 /**
  * What the threads domain needs from code that imports it. A domain library may not import the app, and may not import a domain that imports it back
@@ -8,6 +8,8 @@ import type { ChangeSource, ThreadSuggestion, ThreadSummary } from '@pi-kit/prot
 
 /** The window shell's answers to the sidebar: a waiting badge or an attendant suggestion was clicked. The shell knows the chat's interrupts, the sidebar does not. */
 export abstract class ThreadShell {
+  /** The selected thread may already have ACP choices in the composer before its first run. */
+  abstract agentOptions(thread: ThreadSummary): readonly HarnessOption[];
   /** A waiting badge was clicked: the thread opens scrolled to the approval block that asks the question. */
   abstract openWaiting(threadId: string): void;
   /** The user accepted one of the attendant's suggestions. */

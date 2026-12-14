@@ -16,7 +16,8 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { buildSessionTree } from '@pi-kit/pi-adapter';
-import { acpProviderRegistry, harnessKey } from '@pi-kit/protocol';
+import { localAcpAgent } from '@pi-kit/service-host';
+import { harnessKey } from '@pi-kit/protocol';
 import type {
   NewLocal,
   NewWorktree,
@@ -394,7 +395,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private requireLocalEngine(harness: ThreadHarness): void {
     RunPolicyScope.assertLocal(this.config);
-    if (harness.kind === 'acp' && !acpProviderRegistry.get(harness.agentId))
+    if (harness.kind === 'acp' && !localAcpAgent(this.config.dataDir, harness.agentId))
       throw new BadRequestException('Unknown local agent.');
   }
 
@@ -1033,7 +1034,11 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     return source;
   }
 
-  async prepareLocalRun(id: string, kind: Exclude<ThreadHarness['kind'], 'pi'>): Promise<ThreadRow> {
+  async prepareLocalRun(
+    id: string,
+    kind: Exclude<ThreadHarness['kind'], 'pi'>,
+    optionsOnly = false,
+  ): Promise<ThreadRow> {
     const row = await this.require(id);
     if (row.harness.kind !== kind || this.deleting.has(id) || this.switching.has(id))
       throw new ConflictException('Unavailable local agent thread.');
@@ -1041,6 +1046,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     const cwd = row.worktreePath ?? row.cwd;
     if (cwd !== row.sessionCwd) throw new ConflictException('The original agent folder is unavailable.');
     this.requireDirectory(cwd);
+    if (optionsOnly) return row;
     await this.outcomes.refreshBase(row);
     void this.outcomes.track(cwd);
     return row;

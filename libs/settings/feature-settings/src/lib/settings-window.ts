@@ -217,7 +217,7 @@ import { RoomsSection } from './rooms-section';
                     <pk-local-runtime-wizard />
                   }
                   @case ('providers') {
-                    <pk-providers-section />
+                    <pk-providers-section [openAcp]="!!bus.settings()?.acp" />
                   }
                   @case ('mcp') {
                     <pk-mcp-section />

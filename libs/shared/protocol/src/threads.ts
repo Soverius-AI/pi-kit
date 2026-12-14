@@ -95,6 +95,8 @@ export const ThreadsEventSchema = z
     z.object({ type: z.literal('gone'), id: z.string() }),
     /** The background agents of a thread changed: the whole list, so a panel needs no second request. */
     z.object({ type: z.literal('agents'), id: z.string(), agents: z.array(BgAgentSchema) }),
+    // Invalidation only. Commands, permissions and child transcripts stay on the local host.
+    z.object({ type: z.literal('acp-activity'), id: z.string() }),
     z.object({ type: z.literal('list') }),
     z.object({ type: z.literal('ping') }),
   ])
@@ -127,15 +129,15 @@ export function harnessKey(harness: ThreadHarness = { kind: 'pi' }): string {
   }
 }
 
-function preset(harness: ThreadHarness, name: string) {
+export function threadEnginePreset(harness: ThreadHarness, name: string) {
   return Object.freeze({ key: harnessKey(harness), name, harness: Object.freeze(harness) });
 }
 
-export const defaultThreadEngine = preset({ kind: 'pi' }, 'pi-kit');
+export const defaultThreadEngine = threadEnginePreset({ kind: 'pi' }, 'pi-kit');
 /** Host availability and menu visibility are evaluated separately from this ordered catalog. */
 export const threadEnginePresets = Object.freeze([
   defaultThreadEngine,
-  ...acpProviderRegistry.list().map(({ id, name }) => preset({ kind: 'acp', agentId: id }, name)),
+  ...acpProviderRegistry.list().map(({ id, name }) => threadEnginePreset({ kind: 'acp', agentId: id }, name)),
 ]);
 
 export function harnessName(harness?: ThreadHarness): string {
@@ -151,6 +153,7 @@ export const HarnessOptionSchema = z
   .object({
     id: z.string(),
     name: z.string(),
+    category: z.enum(['model', 'mode', 'thought_level']).optional(),
     current: z.string(),
     choices: z.array(z.object({ id: z.string(), name: z.string() })),
   })
