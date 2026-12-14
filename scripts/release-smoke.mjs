@@ -31,6 +31,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { tar, unzip } from './archives.mjs';
 import { loadInElectron } from './natives.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -367,7 +368,7 @@ function prepareApp(path, scratch) {
     const out = join(scratch, 'unzipped');
     mkdirSync(out);
     if (process.platform === 'darwin') execFileSync('ditto', ['-x', '-k', path, out]);
-    else execFileSync('tar', ['-xf', path, '-C', out]);
+    else unzip(path, out);
     log(`unzipped ${basename(path)}`);
     return fromDir(out);
   }
@@ -465,7 +466,7 @@ async function startPackageRegistry(scratch) {
   const tarballs = new Map(
     ['1.0.0', '1.0.1'].map((release) => {
       writeFileSync(join(folder, 'package.json'), JSON.stringify({ ...manifest, version: release }));
-      execFileSync('tar', ['-czf', archive, '-C', dirname(folder), 'package']);
+      execFileSync(tar, ['-czf', archive, '-C', dirname(folder), 'package']);
       return [release, readFileSync(archive)];
     }),
   );
