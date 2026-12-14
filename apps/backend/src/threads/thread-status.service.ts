@@ -1,9 +1,9 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type {
   AgentQuestionDialog,
+  BgAgent,
   HarnessOption,
   PiDialogRequest,
-  BgAgent,
   SkillDraft,
   ThreadScoreBadge,
   ThreadState,
@@ -29,6 +29,17 @@ export interface StateLookups {
   drafts: Map<string, SkillDraft>;
 }
 
+/** The part of engine state needed to report thread activity. */
+export interface ThreadEngineState {
+  dialogs: readonly { id: string; request: PiDialogRequest }[];
+  /** A prompt still draining or working between AG-UI streams. */
+  running?: boolean;
+  harnessOptions?: HarnessOption[];
+  historyOnly?: boolean;
+}
+
+type EngineStateReader = (thread: Pick<ThreadRow, 'id' | 'harness'>) => ThreadEngineState;
+
 /**
  * The state of every thread at a glance, and the status channel that carries it: `running`, `waiting` with the question's
  * first words, the context share, `error` / `aborted`, `unread` and `cli`. It is computed here, in one place, from the lock rows, the pending
@@ -53,6 +64,9 @@ export class ThreadStatusService implements OnModuleInit {
   private scoreBadge: ((row: OutcomeRow) => ThreadScoreBadge | undefined) | undefined;
   /** The questions of a thread's background agents the user has to answer; set by the agents module. */
   private agentQuestions: ((threadId: string) => AgentQuestionDialog[] | Promise<AgentQuestionDialog[]>) | undefined;
+  private engineStateOf: EngineStateReader = () => {
+    throw new Error('Thread status is not bound to an engine state reader.');
+  };
 
   constructor(
     private readonly threads: ThreadsRepository,
@@ -101,28 +115,24 @@ export class ThreadStatusService implements OnModuleInit {
     this.agentQuestions = source;
   }
 
-  private acp?: (id: string) => {
-    dialogs: { id: string; request: PiDialogRequest }[];
-    harnessOptions?: HarnessOption[];
-    historyOnly: boolean;
-  };
-
-  useAcp(source: NonNullable<ThreadStatusService['acp']>): void {
-    this.acp = source;
+  /** The host binds this after constructing the providers that publish status. */
+  setEngineState(source: EngineStateReader): void {
+    this.engineStateOf = source;
   }
 
-  harnessState(id: string) {
-    const info = this.acp?.(id);
-    return { harnessOptions: info?.harnessOptions, historyOnly: info?.historyOnly };
+  harnessState(row: ThreadRow) {
+    const info = this.engineStateOf(row);
+    return { harnessOptions: info.harnessOptions, historyOnly: info.historyOnly };
   }
 
   /** The state of a thread. Pass `lookups` when computing many. */
   async stateOf(row: ThreadRow, lookups?: StateLookups): Promise<ThreadState> {
     const lastRun = lookups ? lookups.lastRuns.get(row.id) : await this.events.lastRun(row.id);
     const outcomeRow = lookups ? lookups.outcomes.get(row.id) : await this.outcomes.get(row.id);
+    const state = this.engineStateOf(row);
     return computeThreadState({
-      running: lastRun?.status === 'running',
-      dialogs: row.harness?.kind === 'acp' ? (this.acp?.(row.id)?.dialogs ?? []) : this.sessions.pendingDialogs(row.id),
+      running: lastRun?.status === 'running' || !!state.running,
+      dialogs: state.dialogs,
       prose: this.sessions.proseQuestion(row.id) ?? null,
       lastRun,
       contextPct: row.contextPct,

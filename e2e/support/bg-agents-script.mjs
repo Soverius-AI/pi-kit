@@ -20,7 +20,7 @@ export const TURN_REPLIES = {
   user: 'The user turn was answered.',
 };
 
-export function createScript({ slowBash = false, gateReports = false } = {}) {
+export function createScript({ slowBash = false, gateReports = false, gateQuestions = false } = {}) {
   const gates = new Map();
   /** A promise the model waits on before the step `name`; the test releases it. */
   const gate = (name) => {
@@ -68,6 +68,8 @@ export function createScript({ slowBash = false, gateReports = false } = {}) {
     // UC-4: a question from an agent: answered when the main agent knows, forwarded to the user when it is their call.
     const question = /^Question from agent "(\S+)" \(agent (\S+), question (\S+)\): (.*)/.exec(prompt);
     if (question) {
+      // Hold the first question until the recovery test observes it, before the answer triggers the next one.
+      if (gateQuestions) await gate('main:question');
       const [, , agent, id, text] = question;
       if (results(body).length > 0) return /bigint/.test(text) ? 'Answered tester.' : 'Forwarded to you.';
       if (/bigint/.test(text)) return tool('agent_reply', { agent, question: id, text: 'No, numbers only.' });

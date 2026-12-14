@@ -6,7 +6,7 @@ import type { SlackAdapter, SlackAdapterConfig } from '@chat-adapter/slack';
 import type { RoomPhoneStatus } from '@pi-kit/protocol';
 import { z } from 'zod';
 import type { RoomMessagingTransport } from './room-messaging.transport';
-import type { PhoneMessage } from './room-phone.types';
+import type { PhoneMessage } from '../db/room-phone.types';
 import { MetaRepository } from '../db/meta.repository';
 import { RoomSlackCredentials, RoomSlackCredentialsSchema } from './room-slack-credentials';
 

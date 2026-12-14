@@ -169,6 +169,92 @@ describe('ChatStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('lets Freehand ACP use its configured model without a pi-kit model selection', async () => {
+    const harness = { kind: 'acp', agentId: 'freehand' } as const;
+    threads.open(thread('first', { harness }));
+    const chat = await make();
+    expect(api.models).not.toHaveBeenCalled();
+    expect(api.stats).not.toHaveBeenCalled();
+    const run = vi.fn(async () => undefined);
+    (chat as unknown as { _copilotKit: { core: { runAgent: unknown } } })._copilotKit.core.runAgent = run;
+    chat.setDraft('!read the file');
+    expect(chat.shellMode()).toBe(false);
+    expect(chat.canSend()).toBe(true);
+    await chat.submit();
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ forwardedProps: { harnessOptions: {} } }));
+  });
+
+  it('scopes a draft and pending provider to the thread without waiting for the replay effect', async () => {
+    const freehand = thread('one', { harness: { kind: 'acp', agentId: 'freehand' } });
+    threads.open(freehand);
+    const chat = await make();
+    chat.setDraft('only for one', 4);
+    chat.selectHarnessOption('model', 'local/gemma');
+    threads.open(thread('two'));
+    expect(chat.draft()).toBe('');
+    expect(chat.caret()).toBe(0);
+    expect(chat.caretRequest()).toBeUndefined();
+    expect(chat.harnessChanges()).toEqual({});
+    expect(chat.canSend()).toBe(false);
+    chat.setDraft('only for two', 8);
+    threads.open(freehand);
+    expect(chat.draft()).toBe('only for one');
+    expect(chat.caret()).toBe(4);
+    expect(chat.caretRequest()).toBeUndefined();
+    expect(chat.harnessChanges()).toEqual({ model: 'local/gemma' });
+    threads.open(thread('one', { harness: { kind: 'acp', agentId: 'codex' } }));
+    expect(chat.draft()).toBe('only for one');
+    expect(chat.harnessChanges()).toEqual({});
+    threads.open(thread('two'));
+    expect(chat.draft()).toBe('only for two');
+    threads.pushStatus({ type: 'gone', id: 'one' });
+    threads.open(freehand);
+    expect(chat.draft()).toBe('');
+    expect(chat.harnessChanges()).toEqual({});
+  });
+
+  it('restores attached images only in the originating thread and forgets them on clear', async () => {
+    const chat = await make();
+    vi.useRealTimers();
+    expect(await chat.addImages([new File(['test'], 'private.png', { type: 'image/png' })])).toBe(true);
+    threads.open(thread('t2'));
+    expect(chat.images()).toEqual([]);
+    threads.open(thread('t1'));
+    expect(chat.images().map((image) => image.name)).toEqual(['private.png']);
+    chat.clearDraft();
+    threads.open(thread('t2'));
+    threads.open(thread('t1'));
+    expect(chat.images()).toEqual([]);
+    TestBed.resetTestingModule();
+  });
+
+  it('keeps local engine threads read-only in the owner browser, whose relay refuses local engines', async () => {
+    vi.stubGlobal('piKit', undefined);
+    const meta = document.createElement('meta');
+    meta.name = 'pi-kit-connection';
+    meta.content = 'owner';
+    document.head.append(meta);
+    try {
+      threads.open(thread('local', { harness: { kind: 'acp', agentId: 'freehand' } }));
+      const chat = await make();
+      chat.setDraft('hello');
+      expect(chat.remoteAgent()).toBe(true);
+      expect(chat.canSend()).toBe(false);
+      threads.open(thread('acp', { harness: { kind: 'acp', agentId: 'codex' } }));
+      TestBed.tick();
+      expect(chat.remoteAgent()).toBe(true);
+      threads.open(thread('pi'));
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      chat.setDraft('hello');
+      expect(chat.remoteAgent()).toBe(false);
+      expect(chat.canSend()).toBe(true);
+    } finally {
+      meta.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('loads the stats, the commands and the models of the selected thread', async () => {
     const chat = await make();
     expect(chat.threadId()).toBe('t1');
@@ -277,22 +363,32 @@ describe('ChatStore', () => {
         subscriber[value ? 'onRunInitialized' : 'onRunFinalized']?.({ agent, messages: [], state: {}, input: {} });
       TestBed.tick();
     };
-    const announce = (run: string) =>
-      threads.pushStatus({ type: 'state', id: 't1', state: { ...thread('t1').state, activity: 'running', run } });
+    const announce = (run: string, activity: 'running' | 'waiting') =>
+      threads.pushStatus({ type: 'state', id: 't1', state: { ...thread('t1').state, activity, run } });
     const before = chat.reconnects();
     // The next turn starts before this transcript saw the last one end: not joined yet, but once the run here is over.
     runningHere(true);
-    announce('turn-next');
+    announce('turn-next', 'waiting');
     expect(chat.reconnects()).toBe(before);
     runningHere(false);
     expect(chat.reconnects()).toBe(before + 1);
     // Announced during a run that turns out to be that very run (its push came before its RUN_STARTED): nothing to join.
     chat.requestDone();
     runningHere(true);
-    announce('turn-own');
+    announce('turn-own', 'running');
     (chat as unknown as { _internal: { seenRuns: Set<string> } })._internal.seenRuns.add('turn-own');
     runningHere(false);
     expect(chat.reconnects()).toBe(before + 1);
+    // A very fast report can finish before the status worker reads the row. Only the completed id reaches us.
+    const completed = (lastRunId: string) =>
+      threads.pushStatus({ type: 'state', id: 't1', state: { ...thread('t1').state, activity: 'idle', lastRunId } });
+    completed('turn-own');
+    expect(chat.reconnects()).toBe(before + 1);
+    completed('report');
+    expect(chat.reconnects()).toBe(before + 2);
+    chat.requestDone();
+    completed('report');
+    expect(chat.reconnects()).toBe(before + 2);
   });
 
   it('never shows a live-state sync run or a sync reconnect as busy, and keeps what the last real run left', async () => {

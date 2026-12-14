@@ -134,6 +134,7 @@ export class AcpSession {
   private sessionId?: string;
   private events?: AcpEvents;
   private turn?: Promise<void>;
+  private suspended?: string;
   private run?: { id: string; send: (event: BaseEvent) => void };
   private readonly buffered: BaseEvent[] = [];
   private readonly pending: Permission[] = [];
@@ -163,6 +164,14 @@ export class AcpSession {
       this.child.kill();
       disconnected();
     });
+  }
+
+  get busy(): boolean {
+    return !!this.turn && !this.pending.length;
+  }
+
+  get suspendedRunId(): string | undefined {
+    return this.suspended;
   }
 
   get dialogs(): PendingDialog[] {
@@ -280,6 +289,7 @@ export class AcpSession {
   private interrupt(): void {
     if (!this.run) return;
     this.events?.closeText();
+    this.suspended = this.run.id;
     this.run.send(interruptFinished(this.threadId, this.run.id, this.dialogs));
     this.run = undefined;
   }
@@ -302,6 +312,7 @@ export class AcpSession {
   }
 
   resume(input: RunAgentInput, send: (event: BaseEvent) => void): void {
+    this.suspended = undefined;
     this.run = { id: input.runId, send };
     for (const event of this.buffered.splice(0)) send(event);
     const validated = this.permissionsFor(input);
@@ -314,7 +325,7 @@ export class AcpSession {
     if (this.pending.length) this.interrupt();
   }
 
-  prompt(runId: string, text: string, send: (event: BaseEvent) => void): Promise<void> {
+  prompt(runId: string, text: string, send: (event: BaseEvent) => void, accepted?: () => Promise<void>): Promise<void> {
     if (!this.sessionId || this.connection.signal.aborted || this.turn)
       throw new Error('The session is unavailable or busy.');
     const response = this.connection.agent.request('session/prompt', {
@@ -324,16 +335,17 @@ export class AcpSession {
     this.run = { id: runId, send };
     this.stopped = false;
     this.events = new AcpEvents((event) => (this.run ? this.run.send(event) : this.buffered.push(event)));
-    this.turn = this.finishPrompt(response);
+    this.turn = this.finishPrompt(response, accepted);
     return this.turn;
   }
 
-  private async finishPrompt(response: Promise<PromptResponse>): Promise<void> {
+  private async finishPrompt(response: Promise<PromptResponse>, accepted?: () => Promise<void>): Promise<void> {
     let failure: unknown;
     try {
       const { stopReason } = await response;
       if (stopReason === 'cancelled') this.stopped = true;
       else if (stopReason !== 'end_turn') failure = new Error(`${this.provider.name} stopped (${stopReason}).`);
+      else if (!this.stopped) await accepted?.();
     } catch (error) {
       failure = error;
     }
@@ -362,6 +374,7 @@ export class AcpSession {
   }
 
   private cancelPermissions(): void {
+    this.suspended = undefined;
     for (const { resolve } of this.pending.splice(0)) resolve(cancelled);
   }
 

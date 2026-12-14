@@ -94,10 +94,9 @@ describe('pi updates from inside the app', () => {
     assert.equal(status.job.state, 'done', JSON.stringify(status.job));
     assert.equal(status.rows.find((r) => r.target === 'packages').state, 'done');
     // the output reached the open page through the event stream, and the log file has it too
-    await versions
-      .getByTestId('update-log')
-      .getByText(/Updated packages/)
-      .waitFor();
+    const output = versions.getByTestId('update-log');
+    await output.filter({ hasText: 'Update done.' }).waitFor();
+    assert.match(await output.innerText(), /Packages are already up to date/);
     assert.ok(existsSync(status.job.logPath), 'update.log exists');
     assert.match(readFileSync(status.job.logPath, 'utf8'), /\[packages\] \$ pi update --extensions \(bundled copy\)/);
     await page.keyboard.press('Escape');
@@ -113,7 +112,7 @@ describe('pi updates from inside the app', () => {
     assert.equal(before.pi.source, 'bundled');
 
     // pi leaves a new managed release and moves `current-version`; pi-kit's backend keeps the pi it loaded and says a restart would change it.
-    addFakeRelease(env.agentDir, FAKE);
+    await addFakeRelease(env.agentDir, FAKE);
     const status = await (async () => {
       for (let i = 0; i < 20; i++) {
         const s = await api('/api/update/status');

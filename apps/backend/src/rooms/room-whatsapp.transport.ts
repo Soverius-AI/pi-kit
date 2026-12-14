@@ -7,10 +7,10 @@ import type { WAMessage } from 'baileys';
 import type { RoomPhoneStatus } from '@pi-kit/protocol';
 import type { BackendConfig } from '../app/config';
 import { CONFIG } from '../app/config.token';
-import type { PhoneMessage } from './room-phone.types';
+import type { PhoneMessage } from '../db/room-phone.types';
 import type { RoomMessagingTransport } from './room-messaging.transport';
 import { randomBytes } from 'node:crypto';
-export type { PhoneMessage } from './room-phone.types';
+export type { PhoneMessage } from '../db/room-phone.types';
 
 /** One dedicated WhatsApp assistant account; owner messages arrive from a separate account. Durable routing lives outside the SDK's transient state. */
 @Injectable()

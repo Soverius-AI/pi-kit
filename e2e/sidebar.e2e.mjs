@@ -9,6 +9,7 @@ import { after, before, describe, it } from 'node:test';
 import { api, env, git, hitlLog, nextHitl, openApp } from './support/app.mjs';
 import { FAKE_MODEL, FAKE_PROVIDER, registerFakeModel, startFakeModel, userTextOf } from './support/fake-model.mjs';
 import { writeSecondProject } from './support/sidebar-world.mjs';
+import { clickNewThreadIn } from './support/worktree-world.mjs';
 import { MODEL as INFERENCE_MODEL } from './support/env.mjs';
 
 let app;
@@ -121,10 +122,7 @@ async function backendOrder(expected) {
 
 /** A new thread in a project through its own "+" (the project must be on screen); it opens. */
 async function newThreadIn(name) {
-  await head(name).hover();
-  await app.page.getByRole('button', { name: `New thread in ${name}` }).click();
-  await app.page.getByLabel('Message to pi').waitFor();
-  await app.h.settle(500);
+  await clickNewThreadIn(app.h, head(name), name);
 }
 
 describe('projects in the sidebar', () => {
@@ -186,6 +184,7 @@ describe('projects in the sidebar', () => {
     await head(SECOND).waitFor();
     assert.equal((await api('/api/workspaces')).find((w) => w.name === SECOND).hidden, false);
     if ((await group(FIRST).getAttribute('data-collapsed')) === 'true') await head(FIRST).click();
+    await page.locator(`.pk-project[data-project="${FIRST}"][data-collapsed="false"]`).waitFor();
   });
 
   it('⌘1 and ⌘2 jump to the first and second project, ⌘] and ⌘[ step through the threads of the open one', async () => {
@@ -213,17 +212,15 @@ describe('projects in the sidebar', () => {
   it('/project opens the menu of the current project, /attendant turns the attendant off and on for it', async () => {
     const { page } = app;
     await rowIn(SECOND, 'Quarter used').click();
+    await page.getByRole('heading', { name: 'Quarter used', exact: true, level: 1 }).waitFor();
     const box = page.getByLabel('Message to pi');
-    await box.waitFor();
     await box.fill('/project');
     await page.getByRole('option', { name: /^\/project/ }).click();
-    await page.locator(`details[data-project-menu][open]`).waitFor();
-    assert.equal(await page.locator('details[data-project-menu][open]').getAttribute('data-project-menu'), second);
+    const menu = page.locator('details[data-project-menu][open]');
+    await menu.waitFor();
+    assert.equal(await menu.getAttribute('data-project-menu'), second);
     await page.keyboard.press('Escape');
-    await page
-      .locator('details[data-project-menu][open]')
-      .evaluate((el) => el.removeAttribute('open'))
-      .catch(() => undefined);
+    await menu.waitFor({ state: 'detached' });
 
     // It takes an optional argument, so the menu completes the name and Enter sends it.
     await box.fill('/attendant');
@@ -779,6 +776,23 @@ describe('the attendant', () => {
     await dialog.getByTestId('section-attendant').waitFor();
     return dialog;
   };
+  const setAttendant = async (dialog, enabled) => {
+    // The switch reflects the optimistic value before the settings write completes.
+    const [saved] = await Promise.all([
+      app.page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/attendant/settings' &&
+          response.request().method() === 'PATCH' &&
+          response.request().postDataJSON().enabled === enabled,
+      ),
+      dialog.getByTestId('attendant-toggle').setChecked(enabled),
+    ]);
+    assert.ok(saved.ok());
+    await dialog
+      .getByTestId('attendant-state')
+      .filter({ hasText: enabled ? 'on' : 'off' })
+      .waitFor();
+  };
   const closeSettings = async () => {
     await app.page.keyboard.press('Escape');
     await app.page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'detached' });
@@ -828,8 +842,7 @@ describe('the attendant', () => {
     const { page } = app;
     let dialog = await openAttendant();
     await dialog.getByTestId('attendant-model').selectOption(MODEL);
-    await dialog.getByTestId('attendant-toggle').check();
-    await dialog.getByTestId('attendant-state').filter({ hasText: 'on' }).waitFor();
+    await setAttendant(dialog, true);
     const settings = (await api('/api/attendant')).settings;
     assert.equal(settings.enabled, true);
     assert.deepEqual(settings.model, { provider: INFERENCE_MODEL.provider, modelId: INFERENCE_MODEL.id });
@@ -956,8 +969,7 @@ describe('the attendant', () => {
     await dialog.getByTestId('section-attendant').getByRole('tab', { name: 'Projects', exact: true }).click();
     await dialog.getByTestId(`attendant-project-${FIRST}`).locator('input[type=checkbox]').check();
     await dialog.getByTestId('section-attendant').getByRole('tab', { name: 'General', exact: true }).click();
-    await dialog.getByTestId('attendant-toggle').uncheck();
-    await dialog.getByTestId('attendant-state').filter({ hasText: 'off' }).waitFor();
+    await setAttendant(dialog, false);
     await closeSettings();
     await eventually(
       async () => (await api('/api/attendant')).queued === 0,

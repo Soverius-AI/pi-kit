@@ -4,7 +4,7 @@ import type { ExtensionAPI, ExtensionFactory, ToolDefinition } from '@earendil-w
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { ROOM_MEMORY_INSTRUCTIONS } from '../rooms/room-memory-instructions';
+import { ROOM_MEMORY_INSTRUCTIONS } from './room-memory-instructions';
 import { RoomAssistantCommandSchema, RoomFactInputSchema, type RoomAssistantCommand } from '@pi-kit/protocol';
 
 /** Providers require an object at the tool root. Derive its discoverable fields

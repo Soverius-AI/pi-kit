@@ -54,6 +54,7 @@ beforeEach(async () => {
     outcomeRows,
     new SkillDraftsRepository(db),
   );
+  service.setEngineState(() => ({ dialogs }));
   service.onModuleInit();
   seen = [];
   service.subscribe((event) => seen.push(event));
@@ -153,6 +154,31 @@ describe('ThreadStatusService', () => {
     await service.touch('t1');
     expect(seen.at(-1)).toMatchObject({ state: { activity: 'idle', question: null } });
     expect((seen.at(-1) as { state?: { agentQuestions?: unknown } }).state?.agentQuestions).toBeUndefined();
+  });
+
+  it('reports activity and harness options between engine streams', async () => {
+    await addThread('t1');
+    await service.snapshot();
+    const harnessOptions = [{ id: 'model', name: 'Model', current: 'a', choices: [{ id: 'a', name: 'A' }] }];
+    service.setEngineState(({ id }) => ({ dialogs, running: id === 't1', harnessOptions, historyOnly: true }));
+    await service.touch('t1');
+    expect(seen.at(-1)).toMatchObject({ type: 'state', id: 't1', state: { activity: 'running' } });
+    expect(service.harnessState((await rows.get('t1'))!)).toEqual({ harnessOptions, historyOnly: true });
+  });
+
+  it('fails if the host omitted the engine state reader', async () => {
+    await addThread('t1');
+    const unbound = new ThreadStatusService(
+      rows,
+      events,
+      attendant,
+      {} as never,
+      outcomeRows,
+      new SkillDraftsRepository(db),
+    );
+    await expect(unbound.snapshot()).rejects.toThrow(/not bound/);
+    await expect(unbound.touch('t1')).rejects.toThrow(/not bound/);
+    expect(() => unbound.harnessState({ id: 't1' } as never)).toThrow(/not bound/);
   });
 
   it('the attendant’s summary reaches the stream when the thread is touched', async () => {

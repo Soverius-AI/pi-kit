@@ -2,7 +2,7 @@ import { RemoteOverviewSchema, type RemoteOverview } from '@pi-kit/remote-protoc
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import type { BackendClient } from './backend-client';
-import { OverviewThreadsSchema } from './backend-schemas';
+import { localEngineOf, OverviewThreadsSchema } from './backend-schemas';
 import { ConnectorLog } from './connector-log';
 import type { WorkspaceConnector } from './workspace';
 
@@ -51,6 +51,7 @@ export class HostOverview {
             thread.waiting && attention !== undefined
               ? createHash('sha256').update(String(attention)).digest('hex')
               : undefined,
+          localEngine: localEngineOf(thread.harness),
         };
       });
       const overview = RemoteOverviewSchema.parse({

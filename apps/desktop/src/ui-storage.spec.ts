@@ -48,6 +48,7 @@ it('persists thread selection and all current renderer preferences across a rest
     'pi-kit.copilotInspector': 'false',
     'pi-kit.entryInstance': 'local-instance',
     'pi-kit.acp-hidden.v1': 'antigravity',
+    'pi-kit.default-engine.v1': 'acp:freehand',
     'pi-kit.inbox.v1': '[]',
     'pi-kit.workbench-ref.v1': JSON.stringify({
       instanceId: 'local-instance',

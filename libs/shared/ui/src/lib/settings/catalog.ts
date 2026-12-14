@@ -186,6 +186,15 @@ export const settingsCatalog = (translate: Translate): readonly SettingEntry[] =
   },
   // ---- General
   {
+    id: 'default-engine',
+    section: 'general',
+    group: translate('settings.threadEngine.heading'),
+    name: translate('settings.threadEngine.name'),
+    description: translate('settings.threadEngine.description'),
+    storage: 'pi-kit',
+    keywords: 'pi-kit freehand microsoft acp codex claude antigravity mistral vibe',
+  },
+  {
     id: 'watchdog',
     section: 'general',
     group: translate('settings.watchdog.heading'),

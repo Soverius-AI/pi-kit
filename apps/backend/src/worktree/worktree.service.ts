@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type {
@@ -31,6 +31,14 @@ import { currentBranch, readHead } from '../threads/branch';
 import { OutcomesService } from '../threads/outcomes.service';
 import { ThreadStatusService } from '../threads/thread-status.service';
 import { generateCommitMessage, mergeCommitMessage } from './commit-message';
+import {
+  changedSince,
+  checkpointOf,
+  folderIdentity,
+  type IsolatedOwnership,
+  legacyDiscardKey,
+  ownershipKey,
+} from './isolated-worktree';
 import * as wt from './worktree-git';
 import { copyScriptFiles, detectSetupScriptIn, effectiveScripts, pickScript } from './setup-scripts';
 import {
@@ -45,6 +53,25 @@ import {
 
 /** The settings key that holds the worktree folders waiting to be removed (Remove the folder: after 7 days). */
 const SWEEP_KEY = 'worktree.sweep';
+
+/** What `create` is asked for. */
+export interface CreateWorktreeOptions {
+  threadId: string;
+  title?: string;
+  request?: NewWorktree;
+  setup?: 'terminal' | 'skip';
+}
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+const samePath = (a: string, b: string): boolean => {
+  if (a === b) return true;
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+};
 
 /** Is the GitHub CLI installed? Looked up once; `PI_KIT_GH` overrides the command (the tests point it at a script, or at nothing). */
 let ghChecked: boolean | undefined;
@@ -219,10 +246,7 @@ export class WorktreeService {
    * (fetched first); the thread merges back into the local branch of that name. `carryChanges` applies the folder's uncommitted changes, which stay where they are.
    * The setup script (the project's first unless the request names one or none) has its files copied in and its command typed into the new folder's terminal.
    */
-  async create(
-    projectCwd: string,
-    options: { threadId: string; title?: string; request?: NewWorktree; setup?: 'terminal' | 'skip' },
-  ): Promise<WorktreeFacts> {
+  async create(projectCwd: string, options: CreateWorktreeOptions): Promise<WorktreeFacts> {
     const request = options.request ?? {};
     if (!(await wt.toplevel(projectCwd)))
       throw new BadRequestException('A worktree needs a git repository. This folder is not one.');
@@ -300,6 +324,28 @@ export class WorktreeService {
     );
     // A verification run runs the setup itself and waits for it, so the checks it repeats have what they need: it asks for `skip` here.
     if (script && options.setup !== 'skip') await this.runSetup(real, script, projectCwd);
+    return facts;
+  }
+
+  /**
+   * `create` for a background agent: the worktree is recorded as pi-kit's, so `discardIsolated` may remove it when the agent goes. A worktree
+   * that cannot be recorded is removed again (nothing is in it yet): an unrecorded one would never be.
+   */
+  async createIsolated(projectCwd: string, options: CreateWorktreeOptions): Promise<WorktreeFacts> {
+    const facts = await this.create(projectCwd, options);
+    try {
+      const owned: IsolatedOwnership = {
+        path: facts.path,
+        branch: facts.branch,
+        projectCwd: facts.projectCwd,
+        identity: folderIdentity(facts.path),
+        head: (await wt.out(facts.path, ['rev-parse', 'HEAD'])).trim(),
+      };
+      await this.meta.setSetting(ownershipKey(facts.path), owned);
+    } catch (error) {
+      await this.discard(facts);
+      throw error;
+    }
     return facts;
   }
 
@@ -631,7 +677,8 @@ export class WorktreeService {
    * goes on in the new folder: only its working directory changes.
    */
   async handoff(row: ThreadRow, request: WorktreeHandoffRequest): Promise<WorktreeHandoffResult> {
-    if (row.harness?.kind === 'acp') throw new ConflictException('External sessions stay in their original folder.');
+    if ((row.harness?.kind ?? 'pi') !== 'pi')
+      throw new ConflictException('External sessions stay in their original folder.');
     await this.requireIdle(row);
     return request.to === 'local' ? await this.handOffToLocal(row, request) : await this.moveIntoWorktree(row, request);
   }
@@ -819,6 +866,21 @@ export class WorktreeService {
 
   // ---- remove
 
+  /** Check before stopping children, then again at removal in case a child wrote a file while stopping. */
+  async assertRemovable(row: ThreadRow, request: WorktreeRemoveRequest): Promise<void> {
+    const path = row.worktreePath;
+    if (!path || !existsSync(path)) return;
+    await this.requireIdle(row);
+    if (request.force) return;
+    const dirty = (await wt.changedFiles(path)).length;
+    if (dirty > 0)
+      throw new ConflictException(
+        `The worktree has ${dirty} uncommitted ${dirty === 1 ? 'change' : 'changes'}. Merge them back, keep the worktree, or remove it anyway.`,
+      );
+    if ((await this.threads.all()).some((t) => t.id !== row.id && t.worktreePath === path))
+      throw new ConflictException('Another thread runs in this worktree too. Keep it, or remove it anyway.');
+  }
+
   /**
    * Removes the worktree folder (and, when `deleteBranch` is given, the merged branch). Without `force` only a clean worktree goes; a dirty one, or one that
    * another thread also runs in, is a conflict the caller turns into a question.
@@ -827,17 +889,7 @@ export class WorktreeService {
     const path = row.worktreePath;
     if (!path) return { removed: false };
     if (existsSync(path)) {
-      await this.requireIdle(row);
-      if (!request.force) {
-        const dirty = (await wt.changedFiles(path)).length;
-        if (dirty > 0)
-          throw new ConflictException(
-            `The worktree has ${dirty} uncommitted ${dirty === 1 ? 'change' : 'changes'}. Merge them back, keep the worktree, or remove it anyway.`,
-          );
-        const shared = (await this.threads.all()).filter((t) => t.id !== row.id && t.worktreePath === path).length;
-        if (shared > 0)
-          throw new ConflictException('Another thread runs in this worktree too. Keep it, or remove it anyway.');
-      }
+      await this.assertRemovable(row, request);
       this.sessions.dispose(row.id);
       this.terminals.kill(path);
       try {
@@ -872,6 +924,96 @@ export class WorktreeService {
     }
   }
 
+  /**
+   * Removes the worktree of a deleted background agent, with its changes and its branch, or throws: the caller keeps its reference and
+   * retries. Only a folder `createIsolated` recorded goes, while it is still that folder (not a replacement at the same path) and a worktree
+   * of the project on the recorded branch that no thread runs in. The first attempt records what the folder holds before it asks git
+   * anything, so a retry, after the project was unavailable or a restart too, discards only that (or less: a removal that got half way).
+   * A folder found reused or edited loses its record: it is the user's from then on, on every later call too.
+   */
+  async discardIsolated(facts: WorktreeFacts): Promise<void> {
+    // One row per folder: concurrent cleanups of different agents do not overwrite one another's checkpoints.
+    const key = ownershipKey(facts.path);
+    // Earlier versions recorded removals without knowing who made the folder: such a folder stays.
+    await this.meta.deleteSetting(legacyDiscardKey(facts.path));
+    const owned = (await this.meta.getSetting(key)) as IsolatedOwnership | undefined;
+    if (!lstatSync(facts.path, { throwIfNoEntry: false })) return this.meta.deleteSetting(key);
+    if (!owned || owned.branch !== facts.branch || owned.projectCwd !== facts.projectCwd) {
+      this.logger.warn(
+        `The worktree ${facts.path} stays: pi-kit has no record of making it for this agent. Remove it yourself when it is no longer needed.`,
+      );
+      return;
+    }
+    if (this.identityOf(facts.path) !== owned.identity)
+      return this.release(key, facts.path, 'it was replaced since the agent made it');
+    let checkpoint = owned.checkpoint;
+    if (!checkpoint) {
+      try {
+        const head = await wt.run(facts.path, ['rev-parse', 'HEAD']);
+        checkpoint = await checkpointOf(facts.path, head.ok ? head.stdout.trim() : null);
+      } catch (error) {
+        return this.release(key, facts.path, `its files could not be read (${errorText(error)})`);
+      }
+      // Recorded before anything can fail on git: a crash, an unavailable project or a refusal leaves what a retry may still discard.
+      await this.meta.setSetting(key, { ...owned, checkpoint } satisfies IsolatedOwnership);
+    }
+    const foreign = await this.foreignReason(facts);
+    if (foreign) return this.release(key, facts.path, foreign);
+    if (owned.checkpoint) {
+      const changed = await changedSince(facts.path, checkpoint).catch((error: unknown) => {
+        throw new ConflictException(
+          `The agent worktree ${facts.path} cannot be read (${errorText(error)}). Cleanup will retry.`,
+        );
+      });
+      if (changed) return this.release(key, facts.path, `${changed} changed since its removal failed`);
+    }
+    // A commit leaves the files alone. Without a commit from the first attempt, only the one it was made at is known to be the agent's.
+    if ((await wt.out(facts.path, ['rev-parse', 'HEAD'])).trim() !== (checkpoint.head ?? owned.head))
+      return this.release(key, facts.path, 'it has commits made after its removal was first attempted');
+    this.terminals.kill(facts.path);
+    try {
+      await wt.removeWorktree(facts.projectCwd, facts.path, {
+        force: true,
+        ...(facts.branch ? { deleteBranch: facts.branch } : {}),
+      });
+    } catch (error) {
+      throw new ConflictException(
+        `git could not remove the agent worktree ${facts.path}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    await this.meta.deleteSetting(key);
+  }
+
+  /** Drops the record of an agent's worktree: the folder is the user's now. */
+  private async release(key: string, path: string, reason: string): Promise<void> {
+    this.logger.warn(`The agent worktree ${path} stays: ${reason}. Remove it yourself when it is no longer needed.`);
+    await this.meta.deleteSetting(key);
+  }
+
+  /** `folderIdentity`, or undefined when the folder is no worktree checkout any more (its `.git` is gone). */
+  private identityOf(path: string): string | undefined {
+    try {
+      return folderIdentity(path);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Why the folder is no longer the agent's worktree to remove; undefined while it is. */
+  private async foreignReason(facts: WorktreeFacts): Promise<string | undefined> {
+    if (!existsSync(facts.projectCwd))
+      throw new ConflictException('The project folder is unavailable. Reconnect it to finish cleanup.');
+    const listed = (await wt.listWorktrees(facts.projectCwd)).find((w) => samePath(w.path, facts.path));
+    if (!listed) return 'it is no worktree of the project any more';
+    if (listed.branch !== facts.branch) return `it has ${listed.branch ?? 'a detached HEAD'} checked out now`;
+    if ((await this.threads.all()).some((t) => t.worktreePath && samePath(t.worktreePath, facts.path)))
+      return 'a thread works in it';
+    const top = await wt.toplevel(facts.path);
+    if (!top) throw new ConflictException('Git cannot read the agent worktree. Cleanup will retry.');
+    if (!samePath(top, facts.path)) return 'the worktree root changed';
+    return undefined;
+  }
+
   /** Worktree facts for the row, or a 404 for a thread without one. */
   requireWorktree(row: ThreadRow): string {
     if (!row.worktreePath) throw new NotFoundException('This thread does not run in a worktree.');
@@ -885,7 +1027,7 @@ export class WorktreeService {
   }
 
   private async requireIdle(row: ThreadRow): Promise<void> {
-    if (row.harness?.kind === 'acp' && (await this.status.stateOf(row)).activity !== 'idle')
+    if ((row.harness?.kind ?? 'pi') !== 'pi' && (await this.status.stateOf(row)).activity !== 'idle')
       throw new ConflictException('Stop the external agent before changing its worktree.');
     if (this.sessions.has(row.id) && this.sessions.isStreaming(row.id))
       throw new ConflictException('Stop the run first: its files are about to change.');

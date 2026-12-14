@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { Logger } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
+import { assertSessionIdentity, SessionChanged } from './session-identity';
 import type {
   AgentSession,
   AgentSessionRuntimeDiagnostic,
@@ -11,8 +12,8 @@ import type {
   'resolution-mode': 'import',
 };
 import type { SessionDiagnostic } from '@pi-kit/protocol';
-import { type AgentsHook, createAgentTools } from '../bg-agents/agent-tools';
-import { McpTap } from '../mcp/mcp-tap';
+import { type AgentsHook, createAgentTools } from './agent-tools';
+import { McpTap } from './mcp-tap';
 import { createAskUserExtension } from './ask-user-extension';
 import { type BrowserHook, browserSkillPath, createBrowserExtension } from './browser-extension';
 import { type CoordinationHook, createCoordinationExtension } from './coordination-extension';
@@ -36,6 +37,8 @@ import { ThreadProtectionExtension } from './thread-protection-extension';
 export interface OpenTarget {
   cwd: string;
   sessionPath?: string;
+  /** Existing threads must never fall back to a newly allocated draft. */
+  requireFile?: boolean;
   title?: string;
   /** The leaf the app had moved to (pi itself persists a leaf only by appending an entry); applied when it still exists. */
   leafId?: string;
@@ -113,12 +116,16 @@ export class SessionLifecycle {
     return thread;
   }
 
-  ensure(threadId: string, target: OpenTarget): Promise<OpenThread> {
+  async ensure(threadId: string, target: OpenTarget): Promise<OpenThread> {
     if (this.destroyed) return Promise.reject(new Error('The backend is shutting down.'));
     const open = this.opened.get(threadId);
-    if (open) {
+    if (open && target.requireFile && open.info.sessionFile !== target.sessionPath) {
+      if (open.session.isStreaming || open.session.isBashRunning || open.prompting)
+        throw new ConflictException('The session file changed during an active run.');
+      this.dispose(threadId);
+    } else if (open) {
       this.used.set(threadId, ++this.uses);
-      return Promise.resolve(open);
+      return open;
     }
     let pending = this.opening.get(threadId);
     if (!pending) {
@@ -131,7 +138,10 @@ export class SessionLifecycle {
         .finally(() => this.opening.delete(threadId));
       this.opening.set(threadId, pending);
     }
-    return pending;
+    const resolved = await pending;
+    if (target.requireFile && resolved.info.sessionFile !== target.sessionPath)
+      throw new ConflictException('The session file changed while opening. Reopen the thread.');
+    return resolved;
   }
 
   dispose(threadId: string): void {
@@ -186,9 +196,13 @@ export class SessionLifecycle {
     const pi = await loadPi();
     finishPhase('sdk');
     const existing = target.sessionPath && existsSync(target.sessionPath);
+    if (target.requireFile && !existing) throw new ConflictException('Reconnect the Pi session folder and retry.');
+    if (existing && target.sessionPath) assertSessionIdentity(target.sessionPath, threadId);
     const sessionManager = existing
       ? pi.SessionManager.open(target.sessionPath as string, undefined, target.forceCwd ? target.cwd : undefined)
       : pi.SessionManager.create(target.cwd, undefined, { id: threadId });
+    if (existing && target.sessionPath && sessionManager.getSessionId() !== threadId)
+      throw new SessionChanged(target.sessionPath);
     if (!existing && target.title) sessionManager.appendSessionInfo(target.title);
     // The leaf the app moved to survives a restart only if the file has not changed since (the caller checks that).
     if (

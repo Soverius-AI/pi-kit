@@ -8,8 +8,8 @@ import {
   type ThinkingLevel,
 } from '@pi-kit/protocol';
 import type { AgentSession, ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
-import type { LiteLlmService } from '../setup/litellm.service';
 import { loadPi } from './load-pi';
+import type { ModelCatalog } from './model-catalog';
 import { modelProviders } from './model-providers';
 
 export type SessionModelChange = PatchModel;
@@ -36,7 +36,7 @@ export class SessionModels {
   private readonly logger = new Logger(SessionModels.name);
   private windowRuntime: Promise<ModelRuntime> | undefined;
 
-  constructor(private readonly liteLlm: LiteLlmService) {}
+  constructor(private readonly catalog: ModelCatalog) {}
 
   /**
    * Models that have credentials (what pi's `/model` lists), the current one, the effort levels it accepts, the cycling scope and the
@@ -45,7 +45,7 @@ export class SessionModels {
   async list(session: AgentSession): Promise<ModelList> {
     // Pick up provider connections and refreshed catalogs saved from Settings in open chats.
     await session.modelRuntime.refresh({ allowNetwork: false });
-    await this.liteLlm.refreshCatalog(session.modelRuntime);
+    await this.catalog.refreshCatalog(session.modelRuntime);
     await this.refreshScope(session);
     const available = await session.modelRuntime.getAvailable();
     const scope = this.scope(session);

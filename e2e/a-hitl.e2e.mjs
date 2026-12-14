@@ -3,9 +3,11 @@
 // (`hitlLog()`): the assertions on "pi's side" read that log, and pi's queue is read from `GET /api/threads/:id/queue`, which is the session's own.
 // The file's name sorts it before app.e2e.mjs, which ends by killing the backend it restarted.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { VIEWPORTS } from '../scripts/screenshots.mjs';
+import { WAIT_MS } from './support/timeouts.mjs';
 import { api, env, hitlCount, nextHitl, openApp } from './support/app.mjs';
 
 let app;
@@ -79,10 +81,16 @@ describe('extension dialogs are interactive blocks', () => {
   it('confirm: Enter right after the block appears does not answer it', async () => {
     const { page, h } = app;
     const before = hitlCount('confirm');
-    await send(page, '/hitl-confirm now');
     const q = block(page, 'Publish the release?');
-    await q.waitFor();
-    await page.keyboard.press('Enter');
+    // Keep the key inside the 400 ms guard even when the browser is busy between Playwright calls.
+    await page.clock.setFixedTime(Date.now());
+    try {
+      await send(page, '/hitl-confirm now');
+      await q.waitFor();
+      await page.keyboard.press('Enter');
+    } finally {
+      await page.clock.setSystemTime(Date.now());
+    }
     await page.waitForTimeout(250);
     assert.equal(await q.count(), 1, 'a key pressed in the first moments is ignored');
     assert.equal(hitlCount('confirm'), before);
@@ -395,9 +403,18 @@ describe('the queue bar', () => {
   it('lists what pi holds; Steer now, Remove, Merge, Edit and Clear all change pi’s own queue; a reload shows it again', async () => {
     const { page, h } = app;
     await h.newThread();
-    await send(page, 'Use the bash tool to run exactly this command: sleep 60');
+    const marker = `.queue-ready-${crypto.randomUUID()}`;
+    const path = join(env.project, marker);
+    await send(page, `Use the bash tool to run exactly this command: touch ${marker} && sleep 60`);
     await composerStop(page).waitFor();
     await page.getByText('Agent is running').first().waitFor();
+    // The initial model turn can consume an early steer. Wait until bash is actually running.
+    const deadline = WAIT_MS ? Date.now() + WAIT_MS : Infinity;
+    while (!existsSync(path)) {
+      if (Date.now() > deadline) assert.fail('bash did not create its queue marker');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    rmSync(path);
     const id = (await newestThread()).id;
     assert.equal(await rows(page).count(), 0, 'nothing is queued, so there is no bar');
 

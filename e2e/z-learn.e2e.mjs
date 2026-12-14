@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { api, env, openApp } from './support/app.mjs';
 import { CANNED_SKILL, FAKE_MODEL, FAKE_PROVIDER, registerFakeModel, startFakeModel } from './support/fake-model.mjs';
-import { gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
+import { clickNewThreadIn, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
 
 const NAME = 'learn-app';
 const SECRET = `sk-${'q7Zr3Kd9'.repeat(5)}`;
@@ -142,13 +142,8 @@ async function worktreeThread(title) {
 
 /** A thread in the project's folder itself. */
 async function plainThread(title) {
-  await head().hover();
-  await app.page.getByRole('button', { name: `New thread in ${NAME}` }).click();
-  await box().waitFor();
-  await app.h.settle(500);
-  const created = (await threads())
-    .filter((t) => !t.title && t.messageCount === 0)
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const draft = await clickNewThreadIn(app.h, head(), NAME);
+  const created = (await threads()).find((t) => t.id === draft.id && !t.title && t.messageCount === 0);
   assert.ok(created, 'the new thread is listed');
   await call('PATCH', `/api/threads/${created.id}`, { title });
   await eventually(async () => (await rowOf(title).count()) > 0, `the row of ${title}`);

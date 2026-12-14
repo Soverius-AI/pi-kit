@@ -137,12 +137,11 @@ const searchLogs = () =>
 describe('separate resource pages', () => {
   it('Extensions has packages and prompt files, while Skills has its own page', async () => {
     await ext();
-    const headings = await settings().locator('.pk-group > header h4').allInnerTexts();
-    assert.deepEqual(headings, ['Packages', 'Your extensions and prompts']);
+    const packages = settings().getByTestId('packages-group');
+    await packages.getByRole('heading', { name: 'Packages', exact: true }).waitFor();
     assert.equal(await settings().getByTestId('files-group').isVisible(), false);
     await settings().getByTestId('section-extensions').getByRole('tab', { name: 'Local files', exact: true }).click();
-    // The tab's panel switches after the click.
-    await settings().getByTestId('files-group').waitFor();
+    await settings().getByTestId('files-group').getByRole('heading', { name: 'Your extensions and prompts' }).waitFor();
     assert.equal(await settings().getByTestId('packages-group').isVisible(), false);
     assert.equal(await settings().getByTestId('skills-group').count(), 0);
     await settings()
@@ -564,10 +563,19 @@ describe('local models in Settings', () => {
       await owned.waitFor();
       assert.match(await owned.innerText(), /From config/);
       await guided.getByRole('tab', { name: 'Engines', exact: true }).click();
-      await guided.getByRole('button', { name: 'Use automatic detection', exact: true }).click();
-      await app.page.waitForFunction(
-        () => !document.querySelector('[aria-label="llama-swap configuration"] button')?.disabled,
+      // An invalid external config can already show the fallback path while the saved choice is still external.
+      const reset = app.page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/setup/local-runtime/config' &&
+          response.request().method() === 'POST' &&
+          response.request().postDataJSON().path === '',
       );
+      await guided.getByRole('button', { name: 'Use automatic detection', exact: true }).click();
+      assert.equal((await reset).status(), 200);
+      await guided
+        .getByTestId('llama-swap-config-path')
+        .filter({ hasText: realpathSync(sharedFile) })
+        .waitFor();
     } finally {
       if (previous !== undefined) writeFileSync(sharedFile, previous);
       else rmSync(sharedFile, { force: true });
@@ -583,8 +591,15 @@ describe('local models in Settings', () => {
     try {
       await settings().getByRole('tab', { name: 'Local models', exact: true }).click();
       const guided = settings().getByTestId('local-runtime-wizard');
+      // Wait for the restored file to replace the previous scan before opening its editor.
+      await guided.getByTestId('installed-models-list').locator('[data-config-model="existing-model"]').waitFor();
       await guided.getByRole('tab', { name: 'Engines', exact: true }).click();
-      await guided.getByRole('button', { name: 'Advanced YAML…', exact: true }).first().click();
+      await guided
+        .getByTestId('llama-swap-config-path')
+        .filter({ hasText: realpathSync(file) })
+        .waitFor();
+      const target = guided.getByText(/^Download target/).locator('../..');
+      await target.getByRole('button', { name: 'Advanced YAML…', exact: true }).click();
       const modal = editor(),
         field = modal.locator('textarea');
       await field.waitFor();
@@ -920,26 +935,17 @@ describe('local models in Settings', () => {
   });
 
   it('organizes Chat models into defaults, pinned shortcuts and a bounded searchable catalog', async () => {
-    const overviewRoute = '**/api/pi-settings*';
+    const modelsRoute = '**/api/pi-settings/models';
     const viewport = app.page.viewportSize();
-    await app.page.route(overviewRoute, async (route) => {
-      if (route.request().method() !== 'GET') return route.continue();
-      const response = await route.fetch(),
-        data = await response.json();
-      await route.fulfill({
-        json: {
-          ...data,
-          models: Array.from({ length: 60 }, (_, index) => ({
-            provider: index % 2 ? 'second' : 'fixture',
-            id: `fixture-${String(index).padStart(3, '0')}`,
-            name: `Fixture ${index}`,
-            available: true,
-            reasoning: index % 2 === 0,
-            contextWindow: 16384,
-          })),
-        },
-      });
-    });
+    const models = Array.from({ length: 60 }, (_, index) => ({
+      provider: index % 2 ? 'second' : 'fixture',
+      id: `fixture-${String(index).padStart(3, '0')}`,
+      name: `Fixture ${index}`,
+      available: true,
+      reasoning: index % 2 === 0,
+      contextWindow: 16384,
+    }));
+    await app.page.route(modelsRoute, (route) => route.fulfill({ json: models }));
     try {
       await settings().locator('.head > .pk-close').first().click();
       await app.h.openSettings();
@@ -959,7 +965,10 @@ describe('local models in Settings', () => {
         });
       await page.getByRole('tab', { name: /^Catalog/ }).click();
       const catalog = page.getByRole('region', { name: 'Model catalog', exact: true });
-      await catalog.locator('tbody tr').last().scrollIntoViewIfNeeded();
+      await catalog
+        .locator('tbody tr')
+        .nth(models.length - 1)
+        .scrollIntoViewIfNeeded();
       const size = await catalog.evaluate((element) => ({ height: element.clientHeight, full: element.scrollHeight }));
       assert.ok(size.full > size.height && size.height <= 352, 'the catalog scrolls inside its height budget');
       await page.getByRole('searchbox', { name: 'Filter model catalog' }).fill('fixture-059');
@@ -992,7 +1001,7 @@ describe('local models in Settings', () => {
           path: join(process.env.E2E_CAPTURE_SETTINGS, 'chat-catalog-phone.png'),
         });
     } finally {
-      await app.page.unroute(overviewRoute);
+      await app.page.unroute(modelsRoute);
       await app.page.setViewportSize(viewport);
       if (await settings().count()) {
         await settings().locator('.head > .pk-close').first().click();

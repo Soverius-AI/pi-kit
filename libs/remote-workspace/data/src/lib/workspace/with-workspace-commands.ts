@@ -17,7 +17,11 @@ export function withWorkspaceCommands<_>() {
     type<SignalStoreFeatureType<typeof withWorkspaceDrafts>>(),
     withMethods((store) => {
       const scopes = store._scopes;
+      /** Prompts, models and branches are Pi's; local engine threads only allow stop, approvals and archive. */
+      const piOnly = (action: ThreadAction): boolean =>
+        action.type === 'prompt' || action.type === 'setModel' || action.type === 'switchBranch';
       const loadModels = async (scope: ThreadScope): Promise<void> => {
+        if (store.localEngine()) return;
         try {
           const result = await WorkspaceApi.sendCommand(
             scope.access,
@@ -56,6 +60,7 @@ export function withWorkspaceCommands<_>() {
       const run = async (scope: ThreadScope, action: ThreadAction): Promise<boolean> => {
         const overview = store.overview();
         if (store.commandPending() || overview?.state !== 'online' || overview.canControl === false) return false;
+        if (piOnly(action) && store.localEngine()) return false;
         const { command, settle } = prepare(scope, action);
         const clearDraft = action.type === 'prompt' ? store._promptSent(scope, action.text) : undefined;
         try {

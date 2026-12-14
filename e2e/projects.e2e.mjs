@@ -146,7 +146,8 @@ async function close() {
 
 const facts = async (name = NAME) => (await row(name).locator('.ds').innerText()).replace(/\s+/g, ' ');
 const chips = async (name = NAME) => {
-  await row(name).waitFor();
+  // Trust is loaded independently for each folder after its row appears.
+  await row(name).getByTestId('project-trust-chip').waitFor();
   return (await row(name).locator('.nm .chip').allInnerTexts()).map((t) => t.trim());
 };
 /** The row's detail line, waited for until it says what is wanted (the list is drawn from the projects the store has read again). */
@@ -157,7 +158,6 @@ describe('the list', () => {
     await openProjects();
     const names = await workspaceNames();
     assert.ok(names.includes(NAME) && names.includes(SPARE));
-    await eventually(async () => (await chips()).includes('waiting'), 'the trust chip to be read');
     assert.deepEqual(await chips(), ['waiting', 'main']);
     assert.match(
       await facts(),
@@ -261,7 +261,7 @@ describe('a project’s page', () => {
       await page()
         .locator('section.pk-group')
         .evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label'))),
-      ['Trust', 'New threads', 'Worktrees', 'Setup scripts', 'Open worktrees', 'Sidebar'],
+      ['Trust', 'Import sessions', 'New threads', 'Worktrees', 'Setup scripts', 'Open worktrees', 'Sidebar'],
     );
     await page().getByTestId('project-back').click();
     await dialog().getByTestId('section-projects').getByRole('tab', { name: 'Folders', exact: true }).click();
@@ -325,7 +325,8 @@ describe('a project’s page', () => {
     }, 'the other fields to be saved');
     await page().getByTestId('project-branch').selectOption('detached');
     await eventually(async () => (await workspace()).worktree.branchMode === 'detached', 'detached to be saved');
-    assert.equal(await page().getByTestId('project-prefix').count(), 0, 'a detached worktree has no prefix to type');
+    // The workspace API can report the save before the page has rendered the detached mode.
+    await page().getByTestId('project-prefix').waitFor({ state: 'detached' });
     // back to the defaults: the select goes back to the checked-out branch
     await base.selectOption('');
     await page().getByTestId('project-branch').selectOption('named');
@@ -377,13 +378,15 @@ describe('a project’s page', () => {
       async () => (await call('GET', `/api/workspaces/${id}/trust`)).body.status === 'trusted',
       'the folder to be trusted',
     );
-    assert.equal(await page().getByTestId('project-trust-chip').innerText(), 'trusted');
+    // The settings store reloads the folder list after the trust decision is persisted.
+    const chip = page().getByTestId('project-trust-chip');
+    await eventually(async () => (await chip.innerText()) === 'trusted', 'the chip to read trusted');
     await page().getByTestId('project-trusted').uncheck();
     await eventually(
       async () => (await call('GET', `/api/workspaces/${id}/trust`)).body.status === 'untrusted',
       'the folder to be not trusted',
     );
-    assert.equal(await page().getByTestId('project-trust-chip').innerText(), 'not trusted');
+    await eventually(async () => (await chip.innerText()) === 'not trusted', 'the chip to read not trusted');
     await page().getByTestId('project-back').click();
     assert.ok((await chips()).includes('not trusted'));
   });
@@ -394,7 +397,7 @@ describe('a project’s page', () => {
       await page()
         .locator('section.pk-group')
         .evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label'))),
-      ['Trust', 'New threads and worktrees', 'Sidebar'],
+      ['Trust', 'Import sessions', 'New threads and worktrees', 'Sidebar'],
     );
     assert.match(await page().getByTestId('project-not-git').innerText(), /not a git repository/);
     await close();
@@ -644,7 +647,7 @@ describe('the alignment rule', () => {
     await app.page.setViewportSize({ width: 375, height: 812 });
     // On a phone the Settings button is in the drawer of the threads.
     const drawer = app.page.locator('#t-threads');
-    if (!(await drawer.isChecked())) await app.page.locator('label[for="t-threads"]').click();
+    if (!(await drawer.isChecked())) await app.page.locator('label[for="t-threads"][aria-label]').click();
     await app.h.settle(400);
     await app.h.openSettings('General');
     await dialog().getByTestId('section-general').waitFor();

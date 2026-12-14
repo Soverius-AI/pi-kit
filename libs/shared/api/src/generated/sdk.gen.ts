@@ -288,7 +288,7 @@ export const threadsGet = <ThrowOnError extends boolean = false>(options: Option
 /**
  * Change a thread
  *
- * Renames, pins or archives a thread. Archiving can also remove the thread's worktree when it is clean.
+ * Renames, pins or archives a thread. Archiving can also remove a clean worktree. Send harness alone to switch an idle local thread and carry its conversation text to the next engine.
  */
 export const threadsPatch = <ThrowOnError extends boolean = false>(options: Options<ThreadsPatchData, ThrowOnError>): RequestResult<ThreadsPatchResponses, ThreadsPatchErrors, ThrowOnError> => (options.client ?? client).patch<ThreadsPatchResponses, ThreadsPatchErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

@@ -58,7 +58,10 @@ class RemoteConnector {
         ? new WorkspaceConnector(backend, process.env['PI_KIT_WORKSPACE_CONNECTION_FILE'])
         : undefined;
     workspace?.connection(false);
-    const usage = new UsageOutbox();
+    const usageLog = new ConnectorLog('usage');
+    const usage = new UsageOutbox((_, total) =>
+      usageLog.problem(`The usage queue is full: dropped the oldest report (${total} dropped so far).`),
+    );
     const chat = new ChatFollow(backend);
     const requests = new HostRequests(
       new HostCommands(backend, canControl, chat, managed ? new MeteredRun(backend, usage.report) : undefined),
@@ -183,8 +186,14 @@ class RemoteConnector {
           usage.attach((frame) => {
             if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > UsageOutbox.maxBufferedBytes)
               return false;
-            socket.send(JSON.stringify(frame));
-            return true;
+            try {
+              socket.send(JSON.stringify(frame));
+              usageLog.recovered();
+              return true;
+            } catch (error) {
+              usageLog.recurring(error);
+              return false;
+            }
           });
         }
         if (pair) {

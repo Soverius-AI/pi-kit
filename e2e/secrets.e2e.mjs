@@ -257,7 +257,7 @@ describe('an API key through the workflow, with a credential store', () => {
     assert.deepEqual(auth().groq, { type: 'api_key', key: '!pi-kit-secret get groq' });
     assert.equal(secrets().groq, GROQ);
     assert.deepEqual(auth().openrouter, { type: 'api_key', key: '!pi-kit-secret get openrouter' });
-    assert.equal(await settings().getByTestId('move-keys').count(), 0, 'nothing is left to move');
+    await banner.waitFor({ state: 'detached' });
     assert.deepEqual(filesContaining(world.agent, GROQ), [], 'the plain-text key is gone from pi’s folder');
     assert.match(
       await settings().locator('[data-provider="groq"] [data-testid="credential-line"]').innerText(),
@@ -361,6 +361,7 @@ describe('redaction', () => {
       { name: 'acme token', regex: 'acme_[a-z0-9]{12}' },
     ]);
     await app.page.keyboard.press('Escape');
+    await settings().waitFor({ state: 'detached' });
     await app.h.prompt(`The token is ${CUSTOM}. Reply with the single word ok.`);
     assert.match(
       await app.page
@@ -379,6 +380,7 @@ describe('redaction', () => {
       .uncheck();
     await app.page.getByText('Saved').first().waitFor();
     await app.page.keyboard.press('Escape');
+    await settings().waitFor({ state: 'detached' });
     await app.h.prompt(`Remember ${GITHUB}. Reply with the single word ok.`);
     const shown = await app.page
       .locator('pk-transcript')

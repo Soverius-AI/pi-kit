@@ -41,3 +41,11 @@ export function commitFile(folder, relative, text, message) {
   gitIn(folder, 'commit', '-q', '-m', message, '--', relative);
   return gitIn(folder, 'rev-parse', '--short', 'HEAD').trim();
 }
+
+/** The project + is visible on an expanded heading while it has hover or focus. Focus survives sidebar reordering. */
+export async function clickNewThreadIn(harness, heading, name) {
+  if ((await heading.getAttribute('aria-expanded')) === 'false') await heading.click();
+  await heading.hover();
+  await heading.focus();
+  return harness.newThread(heading.getByRole('button', { name: `New thread in ${name}`, exact: true }));
+}

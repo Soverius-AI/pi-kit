@@ -8,12 +8,13 @@
 //      the same session, Sync with base (clean, then conflicting and routed to review mode), Merge back with a merge commit on main and the worktree removed.
 //   3. Archive asks what happens to the worktree; `/worktree new` and Settings › Projects.
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { api, env, openApp } from './support/app.mjs';
-import { commitFile, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
+import { clickNewThreadIn, commitFile, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
 
 const NAME = 'reporting-adapter';
 const PI_CLI = new URL('../node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js', import.meta.url).pathname;
@@ -109,13 +110,8 @@ async function eventually(check, what, ms = 15_000) {
 
 /** A new thread in the project through its own "+", named through the API so its row can be found (a thread with no message has no title). */
 async function newThreadIn(title) {
-  await head().hover();
-  await app.page.getByRole('button', { name: `New thread in ${NAME}` }).click();
-  await app.page.getByLabel('Message to pi').waitFor();
-  await app.h.settle(500);
-  const created = (await threads())
-    .filter((t) => !t.title && t.messageCount === 0)
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const draft = await clickNewThreadIn(app.h, head(), NAME);
+  const created = (await threads()).find((t) => t.id === draft.id && !t.title && t.messageCount === 0);
   assert.ok(created, 'the new thread is listed');
   await patch(`/api/threads/${created.id}`, { title });
   await eventually(
@@ -177,6 +173,19 @@ const cliEnv = () => ({
   PI_OFFLINE: '1',
   PI_SKIP_VERSION_CHECK: '1',
 });
+
+// Keep the event loop free to service the browser and retire idle HTTP sockets during local inference.
+async function runPi(cwd, ...args) {
+  const child = spawn(process.execPath, [PI_CLI, '--no-extensions', '--no-skills', '--no-prompt-templates', ...args], {
+    cwd,
+    env: cliEnv(),
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let error = '';
+  child.stderr.on('data', (chunk) => (error += chunk));
+  const [status] = await once(child, 'close');
+  assert.equal(status, 0, error);
+}
 
 describe('two threads in one folder', () => {
   let fixId;
@@ -273,16 +282,7 @@ describe('two threads in one folder', () => {
 
   it('lists a pi started in a terminal in the same folder, without details', async () => {
     // What the pi command line writes: a session file in the project folder, changed just now.
-    const out = spawnSync(
-      'node',
-      [PI_CLI, '--no-extensions', '--no-skills', '--no-prompt-templates', '-p', 'Reply with the single word hi.'],
-      {
-        cwd: project,
-        env: cliEnv(),
-        encoding: 'utf8',
-      },
-    );
-    assert.equal(out.status, 0, out.stderr);
+    await runPi(project, '-p', 'Reply with the single word hi.');
     const terminal = await eventually(
       async () => {
         const state = await api(`/api/threads/${adapterId}/coordination`);
@@ -380,24 +380,7 @@ describe('a thread in a worktree', () => {
 
   it('is found again by `pi -c` in the worktree folder: the same session, continued', async () => {
     const before = await api(`/api/threads/${id}`);
-    const out = spawnSync(
-      'node',
-      [
-        PI_CLI,
-        '-c',
-        '--no-extensions',
-        '--no-skills',
-        '--no-prompt-templates',
-        '-p',
-        'Reply with the single word pong.',
-      ],
-      {
-        cwd: path,
-        env: cliEnv(),
-        encoding: 'utf8',
-      },
-    );
-    assert.equal(out.status, 0, out.stderr);
+    await runPi(path, '-c', '-p', 'Reply with the single word pong.');
     // The CLI appended to the thread's own session file, so the app's thread has the new messages and no second thread appeared.
     const entries = await sessionEntries(id);
     const users = entries

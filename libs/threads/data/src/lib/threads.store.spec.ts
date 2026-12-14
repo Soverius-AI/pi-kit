@@ -1,7 +1,9 @@
+import { onTestFinished } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import {
   appSettingsSetSetting,
   appSettingsSettings,
+  acpProvidersList,
   provideMockApi,
   threadsClone,
   threadsCreate,
@@ -24,7 +26,7 @@ import type {
   WatchEvent,
   Workspace,
 } from '@pi-kit/protocol';
-import { ToastStore, UiStore } from '@pi-kit/data-access';
+import { ThreadEngines, ToastStore, UiStore } from '@pi-kit/data-access';
 
 import { TrustStore } from './trust.store';
 
@@ -154,9 +156,14 @@ describe('ThreadsStore', () => {
         { provide: TrustStore, useValue: trust },
         ...provideMockApi(
           [
+            [acpProvidersList, vi.fn(async () => [{ id: 'freehand', installed: true }]), () => []],
             [workspacesWorkspaces, api.workspaces, (o) => [o.signal]],
             [threadsList, api.list, (o) => [o.query?.['workspace'], o.query?.['archived'] === '1', o.signal]],
-            [threadsCreate, api.create, (o) => [o.body?.['cwd'], o.body?.['worktree'], o.body?.['local']]],
+            [
+              threadsCreate,
+              api.create,
+              (o) => [o.body?.['cwd'], o.body?.['worktree'], o.body?.['local'], o.body?.['harness']],
+            ],
             [threadsPatch, api.patch, (o) => [o.path?.['id'], o.body]],
             [threadsRemove, api.remove, (o) => [o.path?.['id'], o.query?.['worktree']]],
             [threadsFork, api.fork, (o) => [o.path?.['id'], o.body?.['entryId']]],
@@ -376,9 +383,37 @@ describe('ThreadsStore', () => {
     const store = make();
     await store.init();
     expect((await store.create())?.id).toBe('new');
-    expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined);
+    expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, undefined);
     await store.create('/b');
-    expect(api.create).toHaveBeenLastCalledWith('/b', undefined, undefined);
+    expect(api.create).toHaveBeenLastCalledWith('/b', undefined, undefined, undefined);
+  });
+
+  it('applies the default to creation, lets a one-off choice override it and switches a selected thread in place', async () => {
+    vi.stubGlobal('piKit', {});
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const store = make();
+    await store.init();
+    const engines = TestBed.inject(ThreadEngines);
+    try {
+      await engines.acp.refresh();
+      engines.setDefault('acp:freehand');
+      await store.create();
+      expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, { kind: 'acp', agentId: 'freehand' });
+      await store.create(undefined, undefined, undefined, { kind: 'pi' });
+      expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, undefined);
+      store.select('t1');
+      await vi.advanceTimersByTimeAsync(0);
+      api.patch.mockResolvedValueOnce(thread('t1', '/a', { harness: { kind: 'acp', agentId: 'freehand' } }) as never);
+      await store.changeEngine('t1', { kind: 'acp', agentId: 'freehand' });
+      expect(api.patch).toHaveBeenCalledWith('t1', { harness: { kind: 'acp', agentId: 'freehand' } });
+      expect(store.selected()?.id).toBe('t1');
+      expect(store.selected()?.harness).toEqual({ kind: 'acp', agentId: 'freehand' });
+      expect(engines.defaultEngine().key).toBe('acp:freehand');
+    } finally {
+      engines.setDefault('pi');
+    }
   });
 
   describe('projects', () => {

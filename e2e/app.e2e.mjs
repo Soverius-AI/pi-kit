@@ -204,9 +204,10 @@ describe('files panel', () => {
     await h.openPanel('Files');
     const node = (path) => page.locator(`.pk-node[data-path="${path}"]`);
     await node('README.md').waitFor();
-    // An edit from outside the app shows within a few seconds, as a badge in git's tint.
+    // Files rereads external edits when the user returns from their editor.
     editProjectFile('README.md', (text) => `${text}\nan edit from outside\n`);
     try {
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       await node('README.md').locator('.bdg').waitFor();
       assert.equal((await node('README.md').locator('.bdg').innerText()).trim(), 'M');
       await node('README.md').click({ button: 'right' });
@@ -439,6 +440,19 @@ describe('settings', () => {
 
   it('keeps three settings across a reload and a backend restart, each in its own store', async () => {
     const { page, h } = app;
+    // A previous tab's Saved indicator can still be visible while the next change is queued.
+    const savePiSetting = async (key, value, change) => {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            new URL(res.url()).pathname === '/api/pi-settings' &&
+            res.request().method() === 'PATCH' &&
+            res.request().postDataJSON()[key] === value,
+        ),
+        change(),
+      ]);
+      assert.ok(response.ok(), `Saving ${key} returned ${response.status()}`);
+    };
     const dialog = await h.openSettings('Appearance');
     // 1. the theme, in pi-kit's database
     await dialog.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('pi-light');
@@ -448,12 +462,11 @@ describe('settings', () => {
     await dialog.getByRole('tab', { name: 'General' }).click();
     const compaction = dialog.getByRole('checkbox', { name: /Compact the context automatically/ });
     const before = await compaction.isChecked();
-    await compaction.setChecked(!before);
+    await savePiSetting('autoCompaction', !before, () => compaction.setChecked(!before));
     await dialog.getByTestId('saved').getByText('Saved').waitFor();
     // 3. the default effort, in pi's settings.json too (Models and effort)
     await dialog.getByRole('tab', { name: 'Chat models' }).click();
-    await dialog.getByTestId('default-effort').selectOption('low');
-    await h.settle(800);
+    await savePiSetting('defaultThinkingLevel', 'low', () => dialog.getByTestId('default-effort').selectOption('low'));
     assert.equal(readPiSettings().compaction?.enabled, !before);
     assert.equal(readPiSettings().defaultThinkingLevel, 'low');
     assert.equal((await api('/api/settings')).theme, 'pi-light');
@@ -485,13 +498,16 @@ describe('settings', () => {
 
     // Put things back for the tests after this one.
     const again = await h.openSettings('General');
-    await again.getByRole('checkbox', { name: /Compact the context automatically/ }).setChecked(before);
+    await savePiSetting('autoCompaction', before, () =>
+      again.getByRole('checkbox', { name: /Compact the context automatically/ }).setChecked(before),
+    );
     await again.getByRole('tab', { name: 'Chat models' }).click();
-    await again.getByTestId('default-effort').selectOption('off');
+    await savePiSetting('defaultThinkingLevel', 'off', () => again.getByTestId('default-effort').selectOption('off'));
     await again.getByRole('tab', { name: 'Appearance' }).click();
     await again.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('pi-dark');
     await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'pi-dark');
-    await h.settle(800);
+    await again.getByTestId('saved').getByText('Saved').waitFor();
+    assert.equal(readPiSettings().compaction?.enabled, before);
     assert.equal(readPiSettings().defaultThinkingLevel, 'off');
     await page.keyboard.press('Escape');
   });
@@ -978,6 +994,7 @@ describe('usage and context', () => {
     assert.equal(after.turns, before.turns + 1);
     assert.ok(Math.abs(after.cost - before.cost - 0.5) < 1e-9);
     await page.locator('.pk-thread', { hasText: 'Meter fifteen' }).first().click();
+    await page.getByText('A question from the CLI.', { exact: true }).first().waitFor();
     const box = page.getByLabel('Message to pi');
     await box.waitFor();
     await box.fill('/cost');

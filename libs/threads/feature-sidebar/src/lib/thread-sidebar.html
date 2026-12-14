@@ -5,7 +5,7 @@
     type="button"
     data-testid="rail-new"
     [attr.aria-label]="'threads.threadSidebar.newThread' | transloco"
-    [pkTip]="('threads.threadSidebar.newThread' | transloco) + key('new-thread') + ')'"
+    [pkTip]="('threads.threadSidebar.newThread' | transloco) + ' (' + key('new-thread') + ')'"
     [disabled]="!store.workspace()"
     (click)="create()"
   >
@@ -224,78 +224,56 @@
           type="button"
           data-testid="new-thread"
           [attr.aria-label]="'threads.threadSidebar.newThread' | transloco"
-          [pkTip]="('threads.threadSidebar.newThread' | transloco) + key('new-thread') + ')'"
+          [pkTip]="('threads.threadSidebar.newThread' | transloco) + ' (' + key('new-thread') + ')'"
           [disabled]="!store.workspace()"
           (click)="create()"
         >
           <pk-icon name="plus" size="18" />
         </button>
-        <details pkViewportMenu class="dropdown dropdown-end border-l border-primary-content/20">
-          <summary
-            class="btn btn-sm btn-primary min-h-8 w-7 rounded-l-none rounded-r-lg border-0 px-0 shadow-none list-none"
-            [pkTip]="'threads.threadSidebar.newThreadOptions' | transloco"
-            [attr.aria-label]="'threads.threadSidebar.newThreadOptions' | transloco"
-            data-testid="new-thread-menu"
-            [attr.aria-disabled]="!store.workspace()"
-          >
-            <pk-icon name="chevron-down" size="16" />
-          </summary>
-          <ul
-            class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-60 p-1 z-40"
-          >
-            <li>
-              <button type="button" data-testid="new-in-folder" (click)="menuNewLocal($event, store.workspace()!)">
-                <span class="flex-1 text-left"
-                  >{{ 'threads.threadSidebar.inThisFolder' | transloco
-                  }}<span class="block text-xs text-muted">{{
-                    'threads.threadSidebar.worksInItselfN'
-                      | transloco: { value1: store.workspaceName() ?? ('threads.threadSidebar.theProject' | transloco) }
-                  }}</span></span
-                >
-              </button>
+        <pk-thread-engine-menu [compact]="true" (opened)="opened.emit($event)">
+          @if (localEngines) {
+            <li class="menu-title mt-1 border-t border-base-300 pt-2 text-xs">
+              {{ 'threads.threadSidebar.piLocation' | transloco: { name: engines.defaultEngine().name } }}
             </li>
-            <li>
-              <button
-                type="button"
-                data-testid="new-in-worktree"
-                [disabled]="!canWorktree()"
-                [title]="canWorktree() ? '' : ('threads.threadSidebar.aWorktreeNeedsAGitRepository' | transloco)"
-                (click)="menuNewWorktree($event, store.workspace()!)"
-              >
-                <span class="flex-1 text-left"
-                  >{{ 'threads.threadSidebar.inANewWorktree' | transloco
-                  }}<span class="block text-xs text-muted">{{
-                    canWorktree()
-                      ? ('threads.threadSidebar.itsOwnBranchAndFolderCutFrom' | transloco) +
-                        worktreeBase() +
-                        ('threads.threadSidebar.mergedBackWhenDoneNa7c41' | transloco)
-                      : ('threads.threadSidebar.thisProjectIsNotAGitRepository' | transloco)
-                  }}</span></span
-                >
-              </button>
-            </li>
-            @if (acp.local) {
-              @for (provider of acp.choices(); track provider.id) {
-                <li>
-                  <button
-                    type="button"
-                    [attr.data-testid]="'new-' + provider.id"
-                    [disabled]="!store.workspace()"
-                    (click)="menuAgent($event, provider.id)"
-                  >
-                    <span class="flex-1 text-left">{{ provider.name }}</span>
-                    <span class="text-xs text-muted">{{ 'threads.threadSidebar.localAgent' | transloco }}</span>
-                  </button>
-                </li>
+          }
+          <li>
+            <button type="button" data-testid="new-in-folder" (click)="menuNewLocal($event, store.workspace()!)">
+              @if (localEngines) {
+                <pk-icon name="folder" size="16" />
               }
-              <li>
-                <button type="button" data-testid="manage-acp" (click)="manageAgents($event)">
-                  <pk-icon name="settings" size="14" />{{ 'threads.threadSidebar.manageAcp' | transloco }}
-                </button>
-              </li>
-            }
-          </ul>
-        </details>
+              <span class="flex-1 text-left"
+                >{{ 'threads.threadSidebar.inThisFolder' | transloco
+                }}<span class="block text-xs text-muted">{{
+                  'threads.threadSidebar.worksInItselfN'
+                    | transloco: { value1: store.workspaceName() ?? ('threads.threadSidebar.theProject' | transloco) }
+                }}</span></span
+              >
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              data-testid="new-in-worktree"
+              [disabled]="!canWorktree()"
+              [title]="canWorktree() ? '' : ('threads.threadSidebar.aWorktreeNeedsAGitRepository' | transloco)"
+              (click)="menuNewWorktree($event, store.workspace()!)"
+            >
+              @if (localEngines) {
+                <pk-icon name="worktree" size="16" />
+              }
+              <span class="flex-1 text-left"
+                >{{ 'threads.threadSidebar.inANewWorktree' | transloco
+                }}<span class="block text-xs text-muted">{{
+                  canWorktree()
+                    ? ('threads.threadSidebar.itsOwnBranchAndFolderCutFrom' | transloco) +
+                      worktreeBase() +
+                      ('threads.threadSidebar.mergedBackWhenDoneNa7c41' | transloco)
+                    : ('threads.threadSidebar.thisProjectIsNotAGitRepository' | transloco)
+                }}</span></span
+              >
+            </button>
+          </li>
+        </pk-thread-engine-menu>
       </div>
     } @else {
       <button
@@ -812,7 +790,7 @@
                             {{ 'threads.threadSidebar.rename' | transloco }}
                           </button>
                         </li>
-                        @if (thread.harness?.kind !== 'acp') {
+                        @if ((thread.harness?.kind ?? 'pi') === 'pi') {
                           <li>
                             <button type="button" (click)="fork($event, thread)" [disabled]="thread.messageCount === 0">
                               {{ 'threads.threadSidebar.fork' | transloco }}
@@ -859,7 +837,7 @@
                             </button>
                           </li>
                         }
-                        @if (thread.harness?.kind !== 'acp') {
+                        @if ((thread.harness?.kind ?? 'pi') === 'pi') {
                           <li>
                             <button
                               type="button"
@@ -1000,7 +978,7 @@
                         <pk-run-ring [percent]="ring" [size]="13" />{{ ring }}%
                       </span>
                     }
-                    @if (thread.harness?.kind === 'acp') {
+                    @if ((thread.harness?.kind ?? 'pi') !== 'pi') {
                       <span class="badge badge-xs badge-outline" data-testid="harness-badge">{{
                         harnessName(thread.harness)
                       }}</span>

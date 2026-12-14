@@ -1,3 +1,4 @@
+import { engineKey } from '@pi-kit/data-access';
 import { DestroyRef, inject } from '@angular/core';
 import { Language } from '@pi-kit/i18n';
 import { WorkbenchSelectionSchema } from '@pi-kit/api';
@@ -140,15 +141,23 @@ export function withChatSession<_>() {
           internal.retryTimer = setTimeout(() => store.reconnect(), delay);
         };
 
+        const selectedEngine = computed(() => engineKey(threads.selected()?.harness));
+        let lastEngine: string | undefined;
+        let lastCompletedRun: string | undefined;
         // Connect the agent to the selected thread: empty it, then replay the stored log.
         effect((onCleanup) => {
           const threadId = threads.selectedId();
+          const engine = selectedEngine();
           const agent = store._agentStore().agent;
           store.reconnects();
           // The backend restarted (or was unreachable and is back): the replay stream that was open is gone, open it again.
           health.epoch();
           untracked(() => {
-            if (internal.selectionThreadId !== threadId) {
+            const changedEngine = lastEngine !== undefined && lastEngine !== engine;
+            lastEngine = engine;
+            if (changedEngine && threadId && internal.selectionThreadId === threadId) replay.forget(threadId);
+            if (internal.selectionThreadId !== threadId || changedEngine) {
+              lastCompletedRun = threads.selected()?.state.lastRunId;
               internal.selectionThreadId = threadId;
               internal.selectionEpoch++;
             }
@@ -178,7 +187,7 @@ export function withChatSession<_>() {
                 if (failed) store.requestFailed(translate('chat.withChatSession.theReplayOfTheThreadBroke'));
                 else store.requestDone();
                 // After a reload the bar shows pi's queue, not what the replayed log last said about it.
-                if (store._agent.session && !store.acpThread()) void store.loadQueue(threadId);
+                if (store._agent.session && !store.localAgentThread()) void store.loadQueue(threadId);
                 store._settleConnect();
                 // The stream broke while the thread is still on screen (the network, a sleeping laptop): open it again after a pause.
                 // A dead backend is handled by the health epoch, which reconnects as soon as it answers again.
@@ -193,7 +202,7 @@ export function withChatSession<_>() {
                 }
               });
             // Replay cancellation also cancels command hydration: restart it for this connection, even when the id is unchanged.
-            if (store._agent.session && !store.acpThread()) {
+            if (store._agent.session && !store.localAgentThread()) {
               void store.loadCommands(threadId);
               void store.refreshStats(threadId);
               void store.loadFeedback(threadId);
@@ -206,14 +215,18 @@ export function withChatSession<_>() {
           });
         });
 
-        // A run pi-kit did not start (an extension's turn in an idle thread, an agent's report): the status channel
-        // says the thread runs while nothing here follows it, so the replay is opened again and joins the run (or, when the run is
-        // already over, its events come as the delta). The channel's events are taken as they come: a turn of a few milliseconds
-        // pushes "running" and "idle" within one tick, which a signal would fold into no change at all.
+        // Background turns can finish before the status worker reads the row. In that case
+        // only lastRunId reaches us. A later title edit or read receipt repeats that same id.
         const stopStatus = threads.onStatusEvent((event) => {
-          if (event.type !== 'state' || event.id !== store.threadId() || event.state.activity !== 'running') return;
-          // A run of our own, or one already joined, announces itself too (its push can even come after it ended): no news.
-          const run = event.state.run;
+          if (event.type === 'gone') return store._forgetDraft(event.id);
+          if (event.type !== 'state' || event.id !== store.threadId()) return;
+          // An unanswered question can take precedence over 'running' while the run is active.
+          const run = event.state.run ?? event.state.lastRunId;
+          if (!run && event.state.activity !== 'running') return;
+          if (event.state.lastRunId) {
+            if (event.state.lastRunId === lastCompletedRun) return;
+            lastCompletedRun = event.state.lastRunId;
+          }
           if (run && internal.seenRuns.has(run)) return;
           // Another run is going here: pi may start the next turn the moment the last one ends (an agent's question right after the
           // answer to the one before), before this transcript saw that end. It is joined once the run here is over.
@@ -236,7 +249,7 @@ export function withChatSession<_>() {
               const replayed = internal.idleReplay;
               internal.idleReplay = false;
               if (!replayed) {
-                if (id && store._agent.session && !store.acpThread()) void store.refreshStats(id);
+                if (id && store._agent.session && !store.localAgentThread()) void store.refreshStats(id);
                 // The list shows the outcome, message count and preview of the run that just ended.
                 void threads.refresh();
                 bus.markTreeStale();
@@ -267,7 +280,7 @@ export function withChatSession<_>() {
               modelsFor?.switched === true && modelsFor.key === null && modelsFor.id === id && modelsFor.at === at;
             modelsFor = { id, key, at, switched: modelsFor?.id !== id };
             if (loaded) return;
-            if (id && store._agent.session && !store.acpThread()) void store.loadModels(id);
+            if (id && store._agent.session && !store.localAgentThread()) void store.loadModels(id);
             else patchState(store, { modelList: undefined });
           });
         });

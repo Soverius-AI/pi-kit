@@ -293,6 +293,8 @@ describe('desktop browser artifact', () => {
         await menu.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
         await page.locator(selector).waitFor();
         await menu.waitFor({ state: 'detached' });
+        // The terminal takes focus when its shell attaches, after the panel itself is visible.
+        if (selector === 'pk-terminal-panel') await page.locator('pk-terminal-panel:focus-within').waitFor();
       }
       await until(
         async () => (await nativeUrls()).includes(`${base}/`),

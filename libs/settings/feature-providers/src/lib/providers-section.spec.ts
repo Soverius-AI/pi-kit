@@ -1,9 +1,15 @@
 import { LocalRuntimeStore } from '@pi-kit/settings/data';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideMockApi, usageGet } from '@pi-kit/api';
-import type { ProviderInfo, SettingsModel } from '@pi-kit/protocol';
-import { ToastStore } from '@pi-kit/data-access';
+import { acpProvidersList, provideMockApi, usageGet } from '@pi-kit/api';
+import { english, german } from '@pi-kit/i18n/testing';
+import {
+  acpProviderRegistry,
+  type AcpProviderDefinition,
+  type ProviderInfo,
+  type SettingsModel,
+} from '@pi-kit/protocol';
+import { AcpProvidersStore, ToastStore } from '@pi-kit/data-access';
 import { PiSettingsStore, ProviderCardsStore, SecretsStore, SettingsStore } from '@pi-kit/settings/api';
 import { ProvidersSection } from './providers-section';
 
@@ -113,7 +119,10 @@ describe('ProvidersSection', () => {
         { provide: SecretsStore, useValue: secrets },
         { provide: LocalRuntimeStore, useValue: runtimeStub },
         { provide: ToastStore, useValue: toasts },
-        ...provideMockApi([[usageGet, usage, (o) => [o.path?.['id'], o.query?.['refresh']]]]),
+        ...provideMockApi([
+          [usageGet, usage, (o) => [o.path?.['id'], o.query?.['refresh']]],
+          [acpProvidersList, async () => [], () => []],
+        ]),
       ],
     });
     TestBed.overrideComponent(ProvidersSection, {
@@ -122,6 +131,98 @@ describe('ProvidersSection', () => {
     await TestBed.compileComponents();
   });
   afterEach(() => vi.useRealTimers());
+
+  it('shows the bundled Vibe ACP command and its own install instructions on desktop', async () => {
+    vi.stubGlobal('piKit', {});
+    try {
+      const fixture = render();
+      await fixture.whenStable();
+      const row = el(fixture).querySelector<HTMLElement>('[data-acp-provider="mistral-vibe"]')!;
+      expect(row.textContent).toContain('Mistral Vibe');
+      expect(row.querySelector('code')?.textContent?.trim()).toBe('vibe-acp');
+      expect(row.querySelector('input')?.disabled).toBe(true);
+      row.querySelector('button')!.click();
+      fixture.detectChanges();
+      const setup = row.nextElementSibling?.textContent;
+      expect(setup).toContain('uv tool install --python 3.14 mistral-vibe');
+      expect(setup).toContain('PI_KIT_VIBE_ACP_PATH');
+      expect(setup).not.toContain('npm install');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('renders every registered ACP agent from its definition, with copy in English and German', async () => {
+    vi.stubGlobal('piKit', {});
+    try {
+      const fixture = render();
+      await fixture.whenStable();
+      const rows = [...el(fixture).querySelectorAll<HTMLElement>('[data-acp-provider]')];
+      expect(rows.map((row) => row.dataset['acpProvider'])).toEqual(acpProviderRegistry.list().map((p) => p.id));
+      for (const provider of acpProviderRegistry.list()) {
+        const row = el(fixture).querySelector<HTMLElement>(`[data-acp-provider="${provider.id}"]`)!;
+        expect(row.querySelector('img')?.getAttribute('src')).toBe(`/provider-logos/${provider.icon}.svg`);
+        expect(row.querySelector('code')?.textContent?.trim()).toBe(
+          [provider.executable, ...provider.args].join(' ').trim(),
+        );
+        row.querySelector('button')!.click();
+        fixture.detectChanges();
+        const panel = el(fixture).querySelector<HTMLElement>(`[data-acp-setup="${provider.id}"]`)!;
+        const text = panel.textContent ?? '';
+        expect(text).not.toContain('settings.');
+        expect(text).toContain(provider.pathVariable);
+        for (const step of provider.setup) {
+          if (step.kind === 'command') expect(text).toContain(step.command);
+          else {
+            expect(text).toContain(english(step.text, { name: provider.name }));
+            expect(german(step.text, { name: provider.name })).toBeTruthy();
+          }
+        }
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('draws an ACP agent only from its metadata, with no provider-specific branches', () => {
+    const agent: AcpProviderDefinition = {
+      id: 'example',
+      name: 'Example Agent',
+      executable: 'example-acp',
+      args: ['--acp'],
+      pathVariable: 'PI_KIT_EXAMPLE_ACP_PATH',
+      icon: 'cohere',
+      setup: [
+        { kind: 'command', command: 'pipx install example-agent' },
+        { kind: 'text', text: 'settings.providersSection.acpAdapter' },
+      ],
+    };
+    TestBed.overrideProvider(AcpProvidersStore, {
+      useValue: {
+        local: true,
+        loading: signal(false),
+        failed: signal(false),
+        providers: signal([{ ...agent, installed: true, shown: true }]),
+        refresh: vi.fn(async () => undefined),
+        show: vi.fn(),
+      },
+    });
+    const fixture = render();
+    const row = el(fixture).querySelector<HTMLElement>('[data-acp-provider="example"]')!;
+    const logo = row.querySelector('img')!;
+    expect(logo.getAttribute('src')).toBe('/provider-logos/cohere.svg');
+    expect(logo.classList.contains('provider-logo--color')).toBe(true);
+    expect(row.querySelector('code')?.textContent?.trim()).toBe('example-acp --acp');
+    row.querySelector('button')!.click();
+    fixture.detectChanges();
+    const panel = el(fixture).querySelector<HTMLElement>('[data-acp-setup="example"]')!;
+    expect([...panel.children].map((child) => [child.tagName, child.textContent?.trim()])).toEqual([
+      ['CODE', 'pipx install example-agent'],
+      ['P', english('settings.providersSection.acpAdapter', { name: 'Example Agent' })],
+      ['P', english('settings.providersSection.acpPath', { path: 'PI_KIT_EXAMPLE_ACP_PATH' })],
+    ]);
+    expect(panel.textContent).not.toContain('npm install');
+  });
 
   it('fetches Radius credit and reconciles a top-up when the window regains focus', async () => {
     overview.set({

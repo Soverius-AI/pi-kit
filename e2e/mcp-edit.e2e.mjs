@@ -370,6 +370,10 @@ describe('Edit here: the file in an editor', () => {
     await settings().getByTestId('edit-file-user').click();
     const e = editor();
     await e.locator('textarea').fill('{}');
+    const dialog = e.getByRole('dialog');
+    await dialog.locator('.pk-close').focus();
+    await app.page.keyboard.press('Shift+Tab');
+    assert.ok(await dialog.evaluate((el) => el.contains(document.activeElement)), 'focus stays inside the editor');
     await app.page.keyboard.press('Escape');
     await e.getByTestId('discard').waitFor();
     assert.match(await e.innerText(), /Discard your changes\?/);

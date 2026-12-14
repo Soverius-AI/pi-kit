@@ -123,6 +123,9 @@ export class WorkspacePage {
       return this.language.t('cloud.workspace.transcript.readOnly.computer');
     return '';
   });
+  protected readonly localEngineReason = computed(() =>
+    this.workspace.localEngine() ? this.language.t('cloud.workspace.transcript.localEngine.acp') : '',
+  );
   protected readonly workspaceSetup = computed(() => {
     const overview = this.workspace.overview();
     return overview?.state === 'online' ? overview.workspace : undefined;

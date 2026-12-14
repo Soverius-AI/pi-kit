@@ -1,9 +1,11 @@
+import { onTestFinished } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@pi-kit/i18n';
 import {
   appSettingsSetSetting,
   appSettingsSettings,
+  acpProvidersList,
   provideMockApi,
   sessionOpenInEditor,
   worktreeRemove,
@@ -146,6 +148,7 @@ describe('ThreadSidebar', () => {
         { provide: ChangedCountStore, useValue: changed },
         { provide: ToastStore, useValue: toasts },
         ...provideMockApi([
+          [acpProvidersList, vi.fn(async () => [{ id: 'freehand', installed: true }]), () => []],
           [worktreeState, threadsApi.worktree, (o) => [o.path?.['id']]],
           [worktreeRemove, threadsApi.removeWorktree, (o) => [o.path?.['id'], o.body?.['force']]],
           [appSettingsSettings, uiSettings.all, () => []],
@@ -478,6 +481,33 @@ describe('ThreadSidebar', () => {
       projects.set([project(workspace('/a', { worktree: settings(false) }), [thread('p1')], 'p1')]);
       fixture = render();
       expect((el(fixture).querySelector('[data-testid=new-in-worktree]') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('offers installed Freehand over ACP as a per-thread choice and keeps + on pi-kit', async () => {
+      vi.stubGlobal('piKit', {});
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      store.create.mockResolvedValue(thread('custom') as never);
+      projects.set([project(workspace('/a'), [thread('p1')], 'p1')]);
+      const fixture = render();
+      const button = (name: string) => el(fixture).querySelector<HTMLButtonElement>('[data-testid="' + name + '"]')!;
+      const trigger = button('new-thread-menu');
+      expect(trigger.textContent?.trim()).toBe('');
+      expect(trigger.querySelector('pk-icon[name="agents"]')).not.toBeNull();
+      expect(trigger.getAttribute('aria-label')).toBe('Choose an engine');
+      expect(button('new-pi').textContent).toMatch(/pi-kit\s*Default/);
+      await flush(fixture);
+      button('new-freehand').click();
+      await flush(fixture);
+      expect(store.create).toHaveBeenLastCalledWith(undefined, undefined, undefined, {
+        kind: 'acp',
+        agentId: 'freehand',
+      });
+      expect(opened).toHaveBeenLastCalledWith('custom');
+      button('new-thread').click();
+      await flush(fixture);
+      expect(store.create).toHaveBeenLastCalledWith(undefined);
     });
 
     it('the + itself opens the page with the project’s default, without choosing a mode', async () => {

@@ -24,7 +24,7 @@ import {
   worktreeState,
 } from '@pi-kit/api';
 import {
-  AcpProvidersStore,
+  ThreadEngines,
   CONTEXT_POLICY,
   ClockStore,
   DialogStore,
@@ -71,6 +71,7 @@ import {
   WorktreeStore,
 } from '@pi-kit/threads/data';
 import { FocusSelect } from '@pi-kit/threads/ui';
+import { ThreadEngineMenu } from './thread-engine-menu';
 import { ThreadInbox } from './thread-inbox';
 import { StartRoomDialog } from './start-room-dialog';
 import { NewRoomDialog } from './new-room-dialog';
@@ -148,6 +149,7 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
     PkTip,
     PkViewportMenu,
     ThreadInbox,
+    ThreadEngineMenu,
     StartRoomDialog,
     NewRoomDialog,
     TranslocoPipe,
@@ -159,7 +161,8 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
 })
 export class ThreadSidebar {
   protected readonly inbox = inject(ThreadInboxStore);
-  protected readonly acp = inject(AcpProvidersStore);
+  protected readonly engines = inject(ThreadEngines);
+  protected readonly localEngines = this.engines.local;
   protected readonly harnessName = harnessName;
   protected readonly i18n = inject(Language);
   private readonly isMac = inject(IS_MAC);
@@ -906,19 +909,6 @@ export class ThreadSidebar {
   protected worktreeBase(): string {
     const workspace = this.store.workspaces().find((w) => w.cwd === this.store.workspace());
     return workspace?.worktree?.base ?? workspace?.branch ?? this.i18n.t('threads.threadSidebar.theCurrentBranch');
-  }
-
-  protected manageAgents(event: Event): void {
-    closeMenu(event);
-    this.bus.openSettings('providers');
-  }
-
-  protected async menuAgent(event: Event, agentId: string): Promise<void> {
-    closeMenu(event);
-    const thread = await this.store
-      .create(undefined, undefined, undefined, { kind: 'acp', agentId })
-      .catch(() => undefined);
-    if (thread) this.opened.emit(thread.id);
   }
 
   protected async menuNewWorktree(event: Event, cwd: string): Promise<void> {

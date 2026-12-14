@@ -8,7 +8,7 @@ import { ThreadsRepository } from '../db/threads.repository';
 import type { PiSessionService, ToolStart } from '../pi/pi-session.service';
 import type { ThreadStatusService } from '../threads/thread-status.service';
 import { CoordinationService } from './coordination.service';
-import { LEASE_TTL_MS } from './leases';
+import { LEASE_TTL_MS } from '../db/leases';
 
 let dir: string;
 let db: DatabaseService;

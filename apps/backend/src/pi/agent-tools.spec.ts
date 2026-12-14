@@ -2,7 +2,7 @@ import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-age
   'resolution-mode': 'import',
 };
 import { describe, expect, it, vi } from 'vitest';
-import type { BgAgentRow } from './bg-agents.repository';
+import type { BgAgentRow } from '../bg-agents/bg-agents.repository';
 import { AGENTS_SECTION, type AgentsHook, createAgentTools } from './agent-tools';
 
 const row = (over: Partial<BgAgentRow> = {}): BgAgentRow => ({

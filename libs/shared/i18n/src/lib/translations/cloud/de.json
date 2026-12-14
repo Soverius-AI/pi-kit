@@ -889,6 +889,9 @@
         "viewer": "Deine Viewer-Rolle hat nur Lesezugriff.",
         "computer": "Dieser Computer ist schreibgeschützt. Remote-Befehle sind im Connector deaktiviert."
       },
+      "localEngine": {
+        "acp": "Diese Sitzung läuft mit einem ACP-Agenten auf dem Computer. Hier kannst du sie lesen, stoppen oder archivieren und Freigaben beantworten; fortsetzen kannst du sie in der Desktop-App."
+      },
       "back": "Alle Sitzungen"
     },
     "workbench": {

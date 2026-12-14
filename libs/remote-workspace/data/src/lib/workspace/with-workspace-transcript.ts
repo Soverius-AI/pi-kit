@@ -10,6 +10,10 @@ export function withWorkspaceTranscript<_>() {
     withMethods((store) => {
       const scopes = store._scopes;
       const loadBranches = async (scope: ThreadScope): Promise<void> => {
+        if (store.localEngine()) {
+          patchState(store, { branches: [] });
+          return;
+        }
         try {
           const result = await WorkspaceApi.sendCommand(
             scope.access,

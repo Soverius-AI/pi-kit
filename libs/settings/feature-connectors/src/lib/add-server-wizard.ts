@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
@@ -46,7 +47,7 @@ const exposureDescriptions = (translate: Translate): Record<ConnectorExposure, s
  */
 @Component({
   selector: 'pk-add-server-wizard',
-  imports: [ConnectorLogo, PkChoice, PkServerForm, PkTip, TranslocoPipe, PkIcon],
+  imports: [CdkTrapFocus, ConnectorLogo, PkChoice, PkServerForm, PkTip, TranslocoPipe, PkIcon],
   template: `
     <div class="pk-wf" data-testid="add-server-wizard">
       <button
@@ -61,6 +62,8 @@ const exposureDescriptions = (translate: Translate): Record<ConnectorExposure, s
         class="win wide"
         role="dialog"
         aria-modal="true"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
         [attr.aria-label]="title"
         tabindex="-1"
         (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); close()"
@@ -93,10 +96,10 @@ const exposureDescriptions = (translate: Translate): Record<ConnectorExposure, s
           @case ('gallery') {
             <div class="body">
               <div class="wstep" [class.back]="state().direction === 'back'" data-wstep="gallery">
-                <div class="flex items-center gap-3">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <input
                     type="search"
-                    class="input input-sm flex-1"
+                    class="input input-sm w-full sm:flex-1"
                     [placeholder]="'settings.addServerWizard.searchServicesEGJiraSentryPostgres' | transloco"
                     [attr.aria-label]="'settings.addServerWizard.searchServices' | transloco"
                     autocomplete="off"
@@ -106,7 +109,7 @@ const exposureDescriptions = (translate: Translate): Record<ConnectorExposure, s
                     (input)="search($any($event.target).value)"
                   />
                   <select
-                    class="select select-sm"
+                    class="select select-sm w-full sm:w-auto"
                     [attr.aria-label]="'settings.addServerWizard.whereItIsAdded' | transloco"
                     data-testid="gallery-scope"
                     (change)="setScope($any($event.target).value)"

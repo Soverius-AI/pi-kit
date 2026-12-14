@@ -1,31 +1,18 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { type BaseEvent, EventType } from '@ag-ui/client';
 import { REPLAY_CURSOR_METADATA } from '@pi-kit/protocol';
 import { Observable, Subject, firstValueFrom, toArray, tap } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DatabaseService } from '../db/database.service';
-import { EventLogRepository } from '../db/event-log.repository';
-import { ThreadsRepository } from '../db/threads.repository';
 import type { PiSessionService } from '../pi/pi-session.service';
-import { PiAgentRunner } from './pi-agent-runner';
+import { setupRunner } from './testing/pi-runner.testing';
 
-const cleanup: (() => void | Promise<void>)[] = [];
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks();
-  for (const close of cleanup.splice(0).reverse()) await close();
 });
 
 async function world() {
-  const dir = mkdtempSync(join(tmpdir(), 'pk-runner-resilience-'));
-  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
-  const database = await DatabaseService.create({ dataDir: dir });
-  cleanup.push(() => database.onApplicationShutdown());
-  const log = new EventLogRepository(database);
-  const threads = new ThreadsRepository(database);
-  for (const id of ['t1', 't2']) await threads.insertDraft({ id, cwd: dir, sessionPath: join(dir, `${id}.jsonl`) });
   const leave = vi.fn();
   let publishUi: Parameters<PiSessionService['onUnattachedUiEvent']>[0] | undefined;
   const sessions = {
@@ -45,9 +32,9 @@ async function world() {
     },
     onTurnStarted: () => leave,
   };
-  const runner = new PiAgentRunner(log, threads, sessions as unknown as PiSessionService);
-  await runner.onModuleInit();
-  cleanup.push(() => runner.onModuleDestroy());
+  const host = await setupRunner(sessions, { missingFile: true });
+  const { dir, threads, runner } = host;
+  await threads.insertDraft({ id: 't2', cwd: dir, sessionPath: join(dir, 't2.jsonl') });
   const run = (threadId: string, source: Observable<BaseEvent>) =>
     runner.run({
       threadId,
@@ -57,10 +44,7 @@ async function world() {
   const event = (threadId: string, type = EventType.RUN_STARTED): BaseEvent =>
     ({ type, threadId, runId: `r-${threadId}` }) as BaseEvent;
   return {
-    database,
-    log,
-    runner,
-    sessions,
+    ...host,
     leave,
     run,
     event,
@@ -394,14 +378,12 @@ it('attaches a run reserved during an idle replay read before allowing its first
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  let reads = 0;
   let blocked = false;
-  vi.spyOn(log, 'read').mockImplementation(async (threadId) => {
+  // The interrupt check uses last(). Hold the actual replay read while the run reserves its slot.
+  vi.spyOn(log, 'read').mockImplementationOnce(async (threadId) => {
     const rows = await read(threadId);
-    if (++reads === 2) {
-      blocked = true;
-      await gate;
-    }
+    blocked = true;
+    await gate;
     return rows;
   });
   const replay = firstValueFrom(runner.connect({ threadId: 't1' }).pipe(toArray()));
@@ -419,7 +401,7 @@ it('attaches a run reserved during an idle replay read before allowing its first
       }),
     ).pipe(toArray()),
   );
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await vi.waitFor(async () => expect(await runner.isRunning({ threadId: 't1' })).toBe(true));
   expect(began).toBe(false);
   release();
   await running;
@@ -429,8 +411,8 @@ it('attaches a run reserved during an idle replay read before allowing its first
 });
 
 it('abandons a stale filesystem reconciliation when a run reserves the thread during the read', async () => {
-  const { database, log, runner, sessions, run, event } = await world();
-  writeFileSync(join(dirname(database.path), 't1.jsonl'), '{}\n');
+  const { sessionFile, log, runner, sessions, run, event } = await world();
+  writeFileSync(sessionFile, '{}\n');
   await log.append('t1', null, { type: EventType.CUSTOM, name: 'keep', value: {} } as BaseEvent);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -457,7 +439,7 @@ it('abandons a stale filesystem reconciliation when a run reserves the thread du
       }),
     ).pipe(toArray()),
   );
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await vi.waitFor(async () => expect(await runner.isRunning({ threadId: 't1' })).toBe(true));
   expect(began).toBe(false);
   release();
   await Promise.all([running, replay]);

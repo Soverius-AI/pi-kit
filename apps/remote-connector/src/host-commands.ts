@@ -7,7 +7,7 @@ import type {
   RemoteTeamPolicy,
 } from '@pi-kit/remote-protocol';
 import { BackendClient } from './backend-client';
-import { BackendHydrationSchema, type BackendThread } from './backend-schemas';
+import { BackendHydrationSchema, localEngineOf, type BackendThread } from './backend-schemas';
 import type { ChatFollow } from './chat-follow';
 import { CommandReplay, type CommandOutcome } from './command-replay';
 import { ConnectorLog } from './connector-log';
@@ -30,6 +30,9 @@ export class HostCommands {
   static readonly maxBranches = 60;
   static readonly failure = 'The host could not perform the operation.';
   static readonly policyRequired = 'This computer runs Cloud prompts only under the team policy.';
+  /** Prompts, model changes and branch switches belong to Pi; even a stale client must not drive a local engine. */
+  static readonly localEngine =
+    'This session runs a local ACP agent. Continue it in the desktop app. In Cloud you can read, stop or archive it and answer its approvals.';
   private readonly replay = new CommandReplay();
   private readonly log = new ConnectorLog('command');
   private readonly handlers: Handlers = {
@@ -153,9 +156,11 @@ export class HostCommands {
     policy?: RemoteTeamPolicy,
   ): Promise<RemoteCommandResult> {
     return this.controlled(command.threadId, signal, (thread) =>
-      HostCommands.busy(thread)
-        ? HostCommands.rejected('Stop the run or answer the pending request first.')
-        : this.delivered(this.models(command, signal, policy)),
+      localEngineOf(thread.harness)
+        ? HostCommands.rejected(HostCommands.localEngine)
+        : HostCommands.busy(thread)
+          ? HostCommands.rejected('Stop the run or answer the pending request first.')
+          : this.delivered(this.models(command, signal, policy)),
     );
   }
 
@@ -182,6 +187,7 @@ export class HostCommands {
 
   private switchBranch(command: Commands['switchBranch'], signal: AbortSignal): Promise<RemoteCommandResult> {
     return this.controlled(command.threadId, signal, async (thread) => {
+      if (localEngineOf(thread.harness)) return HostCommands.rejected(HostCommands.localEngine);
       if (HostCommands.busy(thread)) return HostCommands.rejected('Stop the run or answer the pending request first.');
       const branches = await this.branches(command.threadId, signal);
       if (!branches.some(({ previous, next }) => previous === command.target || next === command.target))
@@ -228,6 +234,7 @@ export class HostCommands {
     meter?: true,
   ): Promise<RemoteCommandResult> {
     return this.controlled(command.threadId, signal, (thread) => {
+      if (localEngineOf(thread.harness)) return HostCommands.rejected(HostCommands.localEngine);
       if (thread.state.activity === 'running' || thread.state.dialog)
         return HostCommands.rejected('This thread is already working or waiting for an answer.');
       if (this.backend.enrolled && !policy)

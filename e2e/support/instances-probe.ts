@@ -129,7 +129,7 @@ async function main() {
     if (process.platform !== 'win32') {
       const bin = join(scratch, beta.label, 'home', '.local', 'bin');
       await mkdir(bin, { recursive: true });
-      const fixture = pathToFileURL(join(root, 'apps/backend/src/agui/fixtures/agent.mjs')).href;
+      const fixture = pathToFileURL(join(root, 'apps/backend/src/agui/testing/fixtures/agent.mjs')).href;
       await writeFile(join(bin, 'codex-acp'), `#!/usr/bin/env node\nimport(${JSON.stringify(fixture)});\n`, {
         mode: 0o700,
       });

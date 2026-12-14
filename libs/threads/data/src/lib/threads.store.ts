@@ -27,6 +27,7 @@ import {
 import {
   CONTEXT_POLICY,
   EnvironmentsStore,
+  ThreadEngines,
   withLatestRequest,
   withRequestStatus,
   withSelection,
@@ -154,6 +155,7 @@ export const ThreadsStore = signalStore(
   withFolderChanges(),
   withMethods((store) => {
     const api = inject(ApiClient);
+    const engines = inject(ThreadEngines);
     const workbench = inject(WORKBENCH);
     const trust = inject(TrustStore);
     const destroyRef = inject(DestroyRef);
@@ -389,13 +391,14 @@ export const ThreadsStore = signalStore(
         harness?: ThreadHarness,
       ): Promise<ThreadDetail | undefined> {
         if (!cwd) return undefined;
+        const engine = harness ?? (await engines.forCreation());
         const thread = await send(() =>
           unwrap(
             threadsCreate({
               client: api.client,
               body: {
                 cwd,
-                ...(harness ? { harness } : {}),
+                ...(engine.kind === 'pi' ? {} : { harness: engine }),
                 ...(worktree ? { worktree } : {}),
                 ...(local ? { local } : {}),
               },
@@ -404,6 +407,11 @@ export const ThreadsStore = signalStore(
         );
         await methods.refresh();
         return thread;
+      },
+
+      async changeEngine(id: string, harness: ThreadHarness): Promise<void> {
+        const detail = await send(() => unwrap(threadsPatch({ client: api.client, path: { id }, body: { harness } })));
+        patchState(store, (state) => ({ threads: state.threads.map((t) => (t.id === id ? detail : t)) }));
       },
 
       async rename(id: string, title: string): Promise<void> {

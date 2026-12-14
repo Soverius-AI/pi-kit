@@ -3,7 +3,7 @@ import type { ExtensionAPI, ExtensionFactory, ToolDefinition } from '@earendil-w
 };
 import type { PiDialogAnswer } from '@pi-kit/protocol';
 import { z } from 'zod';
-import type { AgentPermission, AgentStatus, BgAgentRow } from './bg-agents.repository';
+import type { AgentPermission, AgentStatus, BgAgentRow } from '../bg-agents/bg-agents.repository';
 
 /** The key of the main agent's system-prompt section; pi wraps it as `<background_agents>…</background_agents>`. */
 export const AGENTS_SECTION = 'background_agents';

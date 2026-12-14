@@ -1,5 +1,5 @@
-// End to end: the one model picker. The backend this file starts is its own, on a scratch machine that is signed in to an Anthropic subscription, an OpenRouter key and
-// a Google key from the environment besides the local llama-swap (e2e/support/picker-world.mjs), with a fake server answering the two usage endpoints; the page is the shared renderer pointed
+// End to end: the one model picker. The backend this file starts is its own, on a scratch machine that is signed in to an OpenAI subscription, an OpenRouter key and
+// a Google key from the environment besides the local llama-swap (e2e/support/picker-world.mjs), with a fake server answering the usage endpoints; the page is the shared renderer pointed
 // at it. No real account, token or keychain is involved, and the tokens in the scratch files must never reach the backend's log.
 //
 // Walk: the picker from the composer chip (Pinned, a section per provider with its state and usage), the search (glob, a section with no match hides),
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import { env, openApp } from './support/app.mjs';
 import { ALT_MODEL, MODEL, THINKING_MODEL, createWorld, isUp, root } from './support/env.mjs';
 import { FAKE_KEY, FAKE_RADIUS_TOKEN, FAKE_TOKEN, pickerWorld, startUsageServer } from './support/picker-world.mjs';
@@ -62,6 +62,13 @@ async function close() {
   await picker().waitFor({ state: 'detached' });
 }
 
+// An assertion can interrupt a case before its normal dismissal and leave a backdrop over the next test.
+afterEach(async () => {
+  if (await picker().isVisible()) await close();
+  const settings = app.page.getByRole('dialog', { name: 'Settings', exact: true });
+  if (await settings.isVisible()) await settings.getByRole('button', { name: /^Close settings/ }).click();
+});
+
 before(async () => {
   usage = await startUsageServer();
   const fixture = pickerWorld(usage.urls);
@@ -79,11 +86,12 @@ before(async () => {
   });
   logPath = join(world.base, 'picker-backend.log');
   logFd = openSync(logPath, 'w');
-  backend = spawn('node', ['dist/apps/backend/main.js'], {
+  backend = spawn('node', ['--import', './e2e/support/picker-catalog.mjs', 'dist/apps/backend/main.js'], {
     cwd: root,
     env: {
       ...process.env,
       ...world.env,
+      PI_OFFLINE: undefined, // The subscription catalog is supplied by picker-catalog.mjs.
       NODE_ENV: 'development',
       PI_KIT_PORT: String(PORT),
       PI_KIT_ORIGIN: env.base,
@@ -121,7 +129,7 @@ describe('the model picker', () => {
       .evaluateAll((els) => els.map((el) => el.getAttribute('data-section')));
     assert.equal(keys[0], 'pinned');
     for (const wanted of [
-      'provider:anthropic',
+      'provider:openai',
       'provider:openrouter',
       'provider:radius',
       'provider:google',
@@ -129,7 +137,7 @@ describe('the model picker', () => {
     ])
       assert.ok(keys.includes(wanted), `${wanted} in ${keys}`);
     // The subscription comes before the key, the key before the environment, the local server last.
-    assert.ok(keys.indexOf('provider:anthropic') < keys.indexOf('provider:openrouter'));
+    assert.ok(keys.indexOf('provider:openai') < keys.indexOf('provider:openrouter'));
     assert.ok(keys.indexOf('provider:openrouter') < keys.indexOf('provider:google'));
     assert.equal(keys.at(-1), 'provider:llama.cpp');
     // Pinned are the two models of the scratch settings, in ⌘⇧M order, with the provider in their detail line.
@@ -143,11 +151,11 @@ describe('the model picker', () => {
     assert.match(await section('pinned').innerText(), /⌘⇧M cycles these/);
     assert.match(await picker().getByTestId('picker-pinned-count').innerText(), /^2 of \d+$/);
     // The states and the usage that the fake endpoints gave.
-    const anthropic = await section('provider:anthropic').innerText();
-    assert.match(anthropic, /subscription/);
-    await section('provider:anthropic').getByTestId('picker-usage').waitFor();
+    const openai = await section('provider:openai').innerText();
+    assert.match(openai, /subscription/);
+    await section('provider:openai').getByTestId('picker-usage').waitFor();
     assert.match(
-      await section('provider:anthropic').getByTestId('picker-usage').innerText(),
+      await section('provider:openai').getByTestId('picker-usage').innerText(),
       /38 % of 5 h\s*·?\s*12 % of week/,
     );
     assert.match(await section('provider:openrouter').innerText(), /API key/);
@@ -189,7 +197,7 @@ describe('the model picker', () => {
       .getByTestId('picker-section')
       .evaluateAll((els) => els.map((el) => el.getAttribute('data-section')));
     assert.ok(keys.includes('pinned'), 'the pinned gemma matches');
-    assert.ok(!keys.includes('provider:anthropic'), 'a provider with no match hides');
+    assert.ok(!keys.includes('provider:openai'), 'a provider with no match hides');
     assert.match(await picker().getByTestId('picker-count').innerText(), /^\d+ models?$/);
     await picker().getByTestId('picker-search').fill('zzzzzz-no-such-model');
     assert.equal(await picker().getByTestId('picker-section').count(), 0);
@@ -215,7 +223,8 @@ describe('the model picker', () => {
       `llama-swap/${ALT_MODEL.id}`,
       `llama-swap/${THINKING_MODEL.id}`,
     ]);
-    await picker().waitFor();
+    // The settings file is written before the refreshed model list reaches the picker.
+    await section('pinned').waitFor();
     assert.equal(await section('pinned').count(), 1);
     assert.equal(await qwen.getByTestId('picker-pin').getAttribute('aria-pressed'), 'true');
     await picker().getByTestId('picker-search').fill('');
@@ -430,11 +439,11 @@ describe('the model picker', () => {
   });
 
   it('asks the providers for usage with the stored token, once a minute, and never logs a token', async () => {
-    const asked = usage.requests.filter((r) => r.path === '/anthropic/api/oauth/usage');
-    assert.ok(asked.length >= 1, 'the picker asked for the Anthropic usage');
-    // The subscription's OAuth token and the beta header the endpoint wants went to the fake server only.
+    const asked = usage.requests.filter((r) => r.path === '/openai/usage');
+    assert.ok(asked.length >= 1, 'the picker asked for the OpenAI usage');
+    // The subscription's OAuth token and the account header the endpoint wants went to the fake server only.
     assert.equal(asked[0].authorization, `Bearer ${FAKE_TOKEN}`);
-    assert.equal(asked[0].beta, 'oauth-2025-04-20');
+    assert.equal(asked[0].account, 'picker-account');
     assert.equal(usage.requests.find((r) => r.path === '/openrouter/credits')?.authorization, `Bearer ${FAKE_KEY}`);
     assert.equal(
       usage.requests.find((r) => r.path === '/v1/organizations/picker-org/billing')?.authorization,
@@ -443,11 +452,11 @@ describe('the model picker', () => {
     // Opened again inside the minute: answered from the cache, the provider is not asked again.
     const before = usage.requests.length;
     await openFromChip();
-    await section('provider:anthropic').getByTestId('picker-usage').waitFor();
+    await section('provider:openai').getByTestId('picker-usage').waitFor();
     await close();
     assert.equal(usage.requests.length, before, 'no new request inside the minute');
     // The endpoint of the backend answers the same, and a provider with no source answers null.
-    const answer = await call('/api/providers/anthropic/usage');
+    const answer = await call('/api/providers/openai/usage');
     assert.equal(answer.windows[0].name, '5 h');
     assert.equal(answer.windows[0].used, 38);
     assert.equal(await call('/api/providers/llama-swap/usage').catch(() => null), null);
@@ -483,6 +492,7 @@ describe('the model picker', () => {
     await app.page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await pollUntil(async () => (await radius.innerText()).includes('$69.25'), 'Settings reconciles the top-up');
     await dialog.getByRole('button', { name: /^Close settings/ }).click();
+    await dialog.waitFor({ state: 'detached' });
   });
 
   it('groups llama.cpp connections in Settings, the catalog and the picker while keeping real model routing', async () => {
@@ -518,6 +528,7 @@ describe('the model picker', () => {
       'all local connection models share one catalog filter',
     );
     await dialog.getByRole('button', { name: /^Close settings/ }).click();
+    await dialog.waitFor({ state: 'detached' });
     await openFromChip();
     await picker().getByTestId('picker-search').fill('llama.cpp');
     await section('provider:llama.cpp').waitFor();

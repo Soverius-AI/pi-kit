@@ -1,4 +1,4 @@
-import { Logger, Module, OnModuleInit } from '@nestjs/common';
+import { Module, OnModuleInit } from '@nestjs/common';
 import { AguiModule } from '../agui/agui.module';
 import { PiAgentRunner } from '../agui/pi-agent-runner';
 import { DbModule } from '../db/db.module';
@@ -17,9 +17,8 @@ import { BgAgentRunner } from './bg-agent-runner';
 import { BgAgentsController } from './bg-agents.controller';
 import { BgAgentsRepository } from './bg-agents.repository';
 import { BgAgentsService } from './bg-agents.service';
+import { deliverToParent } from './parent-delivery';
 import { THREAD_HOST, type ThreadHost } from './thread-host';
-
-const logger = new Logger('BgAgentsModule');
 
 /** The threads as the service sees them, behind a token so a process without Nest (the kill test's worker) builds the service by hand. */
 const threadHost = (
@@ -28,6 +27,8 @@ const threadHost = (
   trust: TrustService,
   worktrees: WorktreeService,
 ): ThreadHost => ({
+  withAdmission: (id, work) => threads.withAgentAdmission(id, work),
+  withDelivery: (id, work) => threads.withAgentDelivery(id, work),
   cwdOf: (id) => threads.cwdOf(id),
   requiredSkillContext: (id) => sessions.requiredSkillContext(id, () => threads.openSession(id)),
   allowed: async (id) => {
@@ -43,25 +44,16 @@ const threadHost = (
   },
   isolate: async (id, agentId, name) => {
     const projectCwd = await threads.projectOf(id);
-    const facts = await worktrees.create(projectCwd, {
+    const facts = await worktrees.createIsolated(projectCwd, {
       threadId: `${id}-${agentId}`,
       title: `agent-${name}`,
       setup: 'skip',
     });
     return { path: facts.path, branch: facts.branch, projectCwd: facts.projectCwd, base: facts.base };
   },
-  discard: (worktree) => worktrees.discard(worktree),
-  deliver: async (id, message) => {
-    await threads.openSession(id);
-    // pi's call resolves when the turn it starts ends: an agent's question must not wait for the main agent's whole answer.
-    sessions
-      .sendCustomMessage(id, message, { triggerTurn: true })
-      .catch((error: unknown) =>
-        logger.warn(
-          `Delivering ${message.customType} to ${id} failed: ${error instanceof Error ? error.message : String(error)}`,
-        ),
-      );
-  },
+  discard: (worktree) => worktrees.discardIsolated(worktree),
+  // pi's call resolves when the turn it starts ends: an agent's question must not wait for the main agent's whole answer.
+  deliver: deliverToParent((id) => threads.openSession(id), sessions),
 });
 
 /** The background agents of the threads: one durable host per backend, its index table, the HTTP surface, and the hooks into the main sessions. */
@@ -93,13 +85,15 @@ export class BgAgentsModule implements OnModuleInit {
   ) {}
 
   /**
-   * The main sessions' `agent_*` tools reach the service through a hook (like the browser's), a deleted thread takes its agents along,
-   * the runtime's runner hands `pi-bg` here, and a change to a thread's agents goes out over the status channel, with the thread's state
-   * (the user questions of its agents are part of it).
+   * The main sessions' `agent_*` tools reach the service through a hook (like the browser's), a thread being deleted stops its agents
+   * and takes them along only once its deletion committed, the runtime's runner hands `pi-bg` here, and a change to a thread's agents
+   * goes out over the status channel, with the thread's state (the user questions of its agents are part of it).
    */
   onModuleInit(): void {
     this.sessions.setAgents(this.agents);
-    this.threads.onDeleted((id) => void this.agents.deleteThread(id));
+    // A deletion that fails after this point leaves the parent usable: its children are stopped, not erased.
+    this.threads.onDeleting((id) => this.agents.stopThread(id));
+    this.threads.onDeleted((id) => this.agents.deleteThread(id));
     this.piRunner.useBackground(this.runner);
     // An agent's edit takes the lease like pi's own; its work in the thread's folder is snapshotted like a run, so what it changes is the thread's.
     this.agents.onToolStart((start) => this.coordination.record(start));

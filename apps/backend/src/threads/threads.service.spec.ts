@@ -1,17 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException } from '@nestjs/common';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DatabaseService } from '../db/database.service';
-import { MetaRepository } from '../db/meta.repository';
-import { ThreadsRepository } from '../db/threads.repository';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DatabaseService } from '../db/database.service';
+import type { MetaRepository } from '../db/meta.repository';
+import type { ThreadsRepository } from '../db/threads.repository';
 import { ThreadsService } from './threads.service';
 import { ThreadProtectionTesting } from '../pi/thread-protection.testing';
-import { ExternalImportsService } from './external-imports.service';
-import * as external from './external-sessions';
-import * as files from '../pi/session-files';
-import { SessionIndex } from '../pi/session-index';
+import { setupThreadStore } from './threads.testing';
 
 vi.mock('../pi/load-pi', () => ({ loadPi: async () => await import('@earendil-works/pi-coding-agent') }));
 
@@ -24,17 +20,12 @@ let meta: MetaRepository;
 let service: ThreadsService;
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-threads-')));
-  project = join(base, 'project');
+  ({ base, project, db, rows, meta } = await setupThreadStore());
   scratch = join(base, 'scratch');
-  mkdirSync(project);
   mkdirSync(scratch);
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
-  rows = new ThreadsRepository(db);
-  meta = new MetaRepository(db);
   const sessionPath = (name: string): string => {
     const path = join(base, `${name}.jsonl`);
-    writeFileSync(path, '{}\n');
+    writeFileSync(path, JSON.stringify({ type: 'session', id: name }) + '\n');
     return path;
   };
   await rows.insertDraft({ id: 'plain', sessionPath: sessionPath('plain'), cwd: project, baseCommit: null });
@@ -61,12 +52,6 @@ beforeEach(async () => {
     { defaultCwd: project } as never,
     ThreadProtectionTesting.bypass(),
   );
-});
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
 });
 
 describe('internal room thread workspace registration', () => {
@@ -106,185 +91,6 @@ describe('internal room thread workspace registration', () => {
     await meta.touchWorkspace(cwd);
     await service.create(cwd, 'Room consultant', undefined, undefined, { internal: true });
     expect(await meta.listWorkspaces()).toEqual([expect.objectContaining({ cwd })]);
-  });
-});
-
-describe('external imports', () => {
-  const writeHistory = vi.fn();
-  let snapshot: external.ExternalSnapshot;
-  let imports: ExternalImportsService;
-
-  beforeEach(async () => {
-    snapshot = {
-      key: external.fingerprint('source'),
-      source: 'claude-code',
-      nativeId: 'original',
-      title: 'Original chat',
-      updatedAt: 1,
-      fingerprint: external.fingerprint('first'),
-      messages: [{ role: 'user', text: 'Original context', timestamp: 1 }],
-    };
-    vi.spyOn(external, 'discoverExternalSessions').mockImplementation(async () => ({
-      sessions: [snapshot],
-      unavailable: [],
-      skipped: 0,
-    }));
-    let count = 0;
-    writeHistory.mockReset().mockImplementation(async () => {
-      const id = `copy-${++count}`;
-      const path = join(base, `${id}.jsonl`);
-      writeFileSync(path, '{}\n');
-      return { id, path, cwd: project };
-    });
-    service = new ThreadsService(
-      rows,
-      { lastRun: () => undefined } as never,
-      meta,
-      { importHistory: writeHistory, dispose: () => undefined, trashSession: () => 'trash' } as never,
-      {
-        stateOf: () => ({ activity: 'idle', lastRun: null }),
-        gone: () => undefined,
-        listChanged: () => undefined,
-      } as never,
-      { describe: () => undefined } as never,
-      { headOf: async () => null } as never,
-      { defaultCwd: project } as never,
-      ThreadProtectionTesting.bypass(),
-    );
-    vi.spyOn(service, 'reconcile').mockResolvedValue();
-    imports = new ExternalImportsService(service, meta, { importHistory: writeHistory } as never);
-  });
-
-  it('deduplicates simultaneous and repeated imports while leaving native pi parent paths empty', async () => {
-    const request = { key: snapshot.key, fingerprint: snapshot.fingerprint };
-    const [first, concurrent] = await Promise.all([
-      imports.importSession(project, request),
-      imports.importSession(project, request),
-    ]);
-    expect(concurrent.id).toBe(first.id);
-    expect((await imports.importSession(project, request)).id).toBe(first.id);
-    expect(writeHistory).toHaveBeenCalledTimes(1);
-    expect((await rows.get(first.id))?.parentSessionPath).toBeNull();
-    expect((await imports.discover(project)).sessions[0]).toMatchObject({
-      status: 'imported',
-      importedThreadId: first.id,
-    });
-  });
-
-  it('creates another snapshot for changed history, and rejects a stale review without writing anything', async () => {
-    const first = await imports.importSession(project, { key: snapshot.key, fingerprint: snapshot.fingerprint });
-    const previous = snapshot.fingerprint;
-    snapshot = {
-      ...snapshot,
-      fingerprint: external.fingerprint('second'),
-      messages: [...snapshot.messages, { role: 'assistant', text: 'More source work', timestamp: 2 }],
-    };
-    expect((await imports.discover(project)).sessions[0].status).toBe('changed');
-    await expect(
-      imports.importSession(project, { key: snapshot.key, fingerprint: external.fingerprint('stale') }),
-    ).rejects.toThrow('changed');
-    expect(writeHistory).toHaveBeenCalledTimes(1);
-    const second = await imports.importSession(project, { key: snapshot.key, fingerprint: snapshot.fingerprint });
-    expect(second.id).not.toBe(first.id);
-    expect(await rows.get(first.id)).toBeDefined();
-    expect((await imports.importSession(project, { key: snapshot.key, fingerprint: previous })).id).toBe(first.id);
-    expect(writeHistory).toHaveBeenCalledTimes(2);
-  });
-
-  it('offers a deleted copy as new and recreates it on request', async () => {
-    const request = { key: snapshot.key, fingerprint: snapshot.fingerprint };
-    const first = await imports.importSession(project, request);
-    await rows.delete(first.id);
-    expect((await imports.discover(project)).sessions[0].status).toBe('new');
-    const original = snapshot;
-    snapshot = { ...snapshot, fingerprint: external.fingerprint('continued') };
-    expect((await imports.discover(project)).sessions[0].status).toBe('new');
-    snapshot = original;
-    expect((await imports.importSession(project, request)).id).not.toBe(first.id);
-    expect(writeHistory).toHaveBeenCalledTimes(2);
-  });
-
-  it('forgets what a deleted thread imported and keeps the other copies', async () => {
-    const first = await imports.importSession(project, { key: snapshot.key, fingerprint: snapshot.fingerprint });
-    snapshot = {
-      ...snapshot,
-      fingerprint: external.fingerprint('second'),
-      messages: [...snapshot.messages, { role: 'assistant', text: 'More source work', timestamp: 2 }],
-    };
-    const second = await imports.importSession(project, { key: snapshot.key, fingerprint: snapshot.fingerprint });
-    const owners = async () =>
-      Object.values((await meta.getSetting('imports')) as Record<string, Record<string, string>>).flatMap((versions) =>
-        Object.values(versions),
-      );
-    expect(new Set(await owners())).toEqual(new Set([first.id, second.id]));
-    await service.remove(first.id);
-    expect(new Set(await owners())).toEqual(new Set([second.id]));
-    await service.remove(second.id);
-    expect(await meta.allSettings()).not.toHaveProperty('imports');
-  });
-
-  it('answers a Codex source that changed or cannot be read with a conflict', async () => {
-    snapshot = { ...snapshot, source: 'codex', messages: [] };
-    vi.spyOn(external, 'loadCodexSnapshot').mockRejectedValue(new Error('Codex session reader timed out.'));
-    await expect(
-      imports.importSession(project, { key: snapshot.key, fingerprint: snapshot.fingerprint }),
-    ).rejects.toBeInstanceOf(ConflictException);
-    expect(writeHistory).not.toHaveBeenCalled();
-  });
-
-  it('reuses identical normalized history after a metadata-only source change', async () => {
-    const first = await imports.importSession(project, { key: snapshot.key, fingerprint: snapshot.fingerprint });
-    snapshot = { ...snapshot, fingerprint: external.fingerprint('metadata-change') };
-    const second = await imports.importSession(project, { key: snapshot.key, fingerprint: snapshot.fingerprint });
-    expect(second.id).toBe(first.id);
-    expect(writeHistory).toHaveBeenCalledTimes(1);
-    expect((await imports.discover(project)).sessions[0].status).toBe('imported');
-  });
-
-  it('adopts a real pi file even when reconciliation indexes it before adoption completes', async () => {
-    await rows.delete('plain');
-    await rows.delete('replay');
-    const index = new SessionIndex(() => join(base, 'pi'));
-    const importHistory = async (
-      cwd: string,
-      title: string,
-      messages: external.ImportedMessage[],
-      origin: Record<string, unknown>,
-    ) => await files.importHistory(cwd, title, messages, origin, join(base, 'pi', 'project'));
-    service = new ThreadsService(
-      rows,
-      {} as never,
-      meta,
-      {
-        scanSessions: async () => await index.scan(),
-        has: () => false,
-        treeSource: async (_id: string, path: string) => await files.readSession(path),
-        modelWindow: async () => undefined,
-      } as never,
-      { stateOf: () => ({ activity: 'idle', lastRun: null }), listChanged: vi.fn(), touchAll: vi.fn() } as never,
-      { describe: () => undefined, sweep: async () => undefined } as never,
-      {
-        headOf: async () => {
-          await service.reconcile();
-          return null;
-        },
-        estimateBases: async () => undefined,
-      } as never,
-      { defaultCwd: project } as never,
-      ThreadProtectionTesting.bypass(),
-    );
-    imports = new ExternalImportsService(service, meta, { importHistory } as never);
-    const request = { key: snapshot.key, fingerprint: snapshot.fingerprint };
-    const imported = await imports.importSession(project, request);
-    expect(await rows.all()).toHaveLength(1);
-    expect(await rows.get(imported.id)).toMatchObject({
-      title: 'Original chat',
-      messageCount: 1,
-      parentSessionPath: null,
-      origin: 'app',
-    });
-    expect((await imports.importSession(project, request)).id).toBe(imported.id);
-    expect((await imports.discover(project)).sessions[0].status).toBe('imported');
   });
 });
 
@@ -331,8 +137,7 @@ describe('prepareRun and a verification thread', () => {
     await meta.markVerificationThread('replay', 'draft-1');
     const target = await service.prepareRun('replay', project);
     expect(target.cwd).toBe(scratch);
-    // The replay's session lives in the scratch worktree itself, so pi's cwd needs no forcing (`inWorktree` says the session is elsewhere).
-    expect(target.inWorktree).toBe(false);
+    expect(target.forceCwd).toBe(false);
   });
 
   it('refuses to run a verification thread whose worktree is gone: it would fall back to the project’s folder', async () => {
@@ -367,24 +172,72 @@ describe('session opening', () => {
   let protection: ReturnType<ThreadProtectionTesting['service']>;
   let refreshBase: ReturnType<typeof vi.fn>;
   let open: ReturnType<typeof vi.fn>;
+  let dispose: ReturnType<typeof vi.fn>;
   let release: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     protection = ThreadProtectionTesting.bypass();
     refreshBase = vi.fn(async () => undefined);
     open = vi.fn(async () => ({ threadId: 'plain' }));
+    dispose = vi.fn();
+    const createSession = (cwd: string, id: string) => ({ id, path: join(cwd, `${id}.jsonl`) });
     release = vi.spyOn(protection, 'release').mockResolvedValue();
     service = new ThreadsService(
       rows,
       { lastRun: () => undefined } as never,
       meta,
-      { open, dispose: vi.fn(), trashSession: () => 'trash', isBusy: () => false } as never,
-      { gone: vi.fn(), listChanged: vi.fn() } as never,
-      {} as never,
-      { refreshBase, track: async () => undefined } as never,
+      { open, dispose, createSession, trashSession: () => 'trash', isBusy: () => false } as never,
+      { gone: vi.fn(), listChanged: vi.fn(), touch: vi.fn(), stateOf: () => ({ activity: 'idle' }) } as never,
+      {
+        create: () => ({ path: scratch, branch: 'test', projectCwd: project, base: 'main' }),
+        describe: () => undefined,
+      } as never,
+      { refreshBase, track: async () => undefined, headOf: () => null } as never,
       { defaultCwd: project } as never,
       protection,
     );
+  });
+
+  it('allows the picker and first prompt to bind the same draft file concurrently, but not different files', async () => {
+    const threadId = 'draft';
+    const bind = (file: string) =>
+      service.sessionOpened(threadId, {
+        threadId,
+        sessionId: threadId,
+        cwd: project,
+        sessionFile: join(project, file),
+        model: undefined,
+        thinkingLevel: 'off',
+      });
+    await rows.insertDraft({ id: threadId, cwd: project, sessionPath: join(project, 'initial.jsonl') });
+    await Promise.all([bind('assigned.jsonl'), bind('assigned.jsonl')]);
+    expect(await service.sessionPathOf(threadId)).toBe(join(project, 'assigned.jsonl'));
+    const attempts = await Promise.allSettled([bind('one.jsonl'), bind('two.jsonl')]);
+    expect(attempts.filter((attempt) => attempt.status === 'rejected')).toHaveLength(1);
+  });
+
+  it('finishes the model picker open before moving a draft into its worktree', async () => {
+    await rows.insertDraft({ id: 'draft', cwd: project, sessionPath: join(project, 'draft.jsonl') });
+    const preparation = deferred();
+    const started = deferred();
+    refreshBase.mockImplementationOnce(async () => {
+      started.resolve();
+      await preparation.promise;
+    });
+    open.mockImplementationOnce(async () => ({ threadId: 'draft', sessionFile: join(project, 'assigned.jsonl') }));
+    service.useEngineGate((_id, work) => work());
+    const picker = service.openSession('draft');
+    await started.promise;
+    const placement = service.place('draft', { worktree: {} });
+    const duringMove = await service.prepareRun('draft', project).catch((error: unknown) => error);
+    preparation.resolve();
+    await Promise.all([picker, placement]);
+    expect(duringMove).toBeInstanceOf(ConflictException);
+    expect(dispose).toHaveBeenCalledAfter(open);
+    expect(await service.prepareRun('draft', project)).toMatchObject({
+      cwd: scratch,
+      sessionPath: join(scratch, 'draft.jsonl'),
+    });
   });
 
   it('shares preparation and session creation for concurrent cold opens, but caches no settled info', async () => {
@@ -501,7 +354,7 @@ describe('reconcile timing diagnostics', () => {
     let now = 0;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     const timed = new ThreadsService(
-      { all: () => [] } as never,
+      { all: () => [], pendingCleanups: async () => [], pendingCopies: async () => [] } as never,
       {} as never,
       {} as never,
       { scanSessions: async () => ({ all: [], changed: [], read: 0 }) } as never,
@@ -542,6 +395,8 @@ describe('reconcile timing diagnostics', () => {
     };
     const timed = new ThreadsService(
       {
+        pendingCleanups: async () => [],
+        pendingCopies: async () => [],
         all: () => {
           now = 30;
           return [];

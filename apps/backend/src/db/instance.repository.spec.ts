@@ -38,6 +38,98 @@ const grant = () => ({
 });
 
 describe('instance identity and additive migration', () => {
+  it('distinguishes an indexed fork with no replay events from an unwritten parked draft on upgrade', async () => {
+    const item = scratch();
+    const before = await AsyncSqlite.open(join(item.dir, DB_FILE));
+    try {
+      const dir = join(import.meta.dirname, 'migrations');
+      await before.exec(
+        'CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL, sha256 TEXT)',
+      );
+      for (const name of readdirSync(dir)
+        .filter((name) => name.endsWith('.sql') && name < '0031')
+        .sort()) {
+        const sql = readFileSync(join(dir, name), 'utf8');
+        await before.exec(sql);
+        await before.prepare('INSERT INTO schema_migrations VALUES (?, ?, ?)').run(name, 1, schemaHash(sql));
+      }
+      await before.exec(`INSERT INTO threads(id, cwd, freehand, parked_session_path, message_count, fork_count_at, created_at, updated_at)
+        VALUES ('draft','/project',1,'/draft.jsonl',2,NULL,1,2),('fork','/project',1,'/fork.jsonl',2,123,1,2);
+        UPDATE threads SET freehand_extended=1, freehand_model='example/old', context_pct=60, context_at=1, engine_revision=3 WHERE id='fork';
+        INSERT INTO thread_cleanup(thread_id, engine) VALUES('deleted','freehand')`);
+    } finally {
+      await before.close();
+    }
+    const { db } = await open(item);
+    expect(
+      await db.db.prepare('SELECT id, pi_file_written, pi_import_possible FROM threads ORDER BY id').all(),
+    ).toEqual([
+      { id: 'draft', pi_file_written: 0, pi_import_possible: 1 },
+      { id: 'fork', pi_file_written: 1, pi_import_possible: 1 },
+    ]);
+    const migrated = {
+      acp_agent_id: 'freehand',
+      acp_session_id: null,
+      freehand: 0,
+      freehand_extended: 0,
+      freehand_model: null,
+      context_pct: null,
+      context_at: null,
+    };
+    expect(
+      await db.db
+        .prepare(
+          `SELECT acp_agent_id, acp_session_id, freehand, freehand_extended, freehand_model,
+        context_pct, context_at, parked_session_path, engine_revision FROM threads ORDER BY id`,
+        )
+        .all(),
+    ).toEqual([
+      { ...migrated, parked_session_path: '/draft.jsonl', engine_revision: 1 },
+      { ...migrated, parked_session_path: '/fork.jsonl', engine_revision: 4 },
+    ]);
+    expect(await db.db.prepare('SELECT * FROM thread_cleanup').get()).toEqual({
+      thread_id: 'deleted',
+      engine: 'acp',
+      deletion_files: null,
+    });
+  });
+
+  it('preserves ACP bindings during the upgrade and keeps native session ownership exclusive', async () => {
+    const item = scratch();
+    const before = await AsyncSqlite.open(join(item.dir, DB_FILE));
+    const dir = join(import.meta.dirname, 'migrations');
+    await before.exec(
+      'CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL, sha256 TEXT)',
+    );
+    for (const name of readdirSync(dir)
+      .filter((name) => name.endsWith('.sql') && name < '0025')
+      .sort()) {
+      const sql = readFileSync(join(dir, name), 'utf8');
+      await before.exec(sql);
+      await before.prepare('INSERT INTO schema_migrations VALUES (?, ?, ?)').run(name, 1, schemaHash(sql));
+    }
+    await before.exec(
+      "INSERT INTO threads(id, cwd, acp_agent_id, acp_session_id, created_at, updated_at) VALUES ('old','/project','agent','persist',1,2)",
+    );
+    const row = await before.prepare('SELECT * FROM threads').get();
+    await before.close();
+    const { db } = await open(item);
+    expect(await db.db.prepare('SELECT * FROM threads').get()).toEqual({
+      ...row,
+      freehand: 0,
+      freehand_extended: 0,
+      deleting: null,
+      deletion_files: null,
+      freehand_model: null,
+      parked_session_path: null,
+      pi_file_written: 0,
+      pi_import_possible: 1,
+      pi_history_count: 0,
+      engine_revision: 0,
+    });
+    await expect(db.db.exec("UPDATE threads SET session_path = '/pi' WHERE id='old'")).rejects.toThrow(/CHECK/);
+  });
+
   it('upgrades an actual 0001–0003 database without changing projects, preferences or local keys', async () => {
     const item = scratch();
     const before = await AsyncSqlite.open(join(item.dir, DB_FILE));
@@ -76,6 +168,16 @@ describe('instance identity and additive migration', () => {
       ...thread,
       acp_agent_id: null,
       acp_session_id: null,
+      freehand: 0,
+      freehand_extended: 0,
+      deleting: null,
+      deletion_files: null,
+      freehand_model: null,
+      parked_session_path: null,
+      pi_file_written: 0,
+      pi_import_possible: 0,
+      pi_history_count: 0,
+      engine_revision: 0,
     });
     const indexes = await db.db.prepare('PRAGMA index_list(threads)').all();
     expect(indexes).toEqual(

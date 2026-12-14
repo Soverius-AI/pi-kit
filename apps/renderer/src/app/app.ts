@@ -15,6 +15,7 @@ import {
   RedactionStore,
   TailnetLinks,
   ThemeStore,
+  ThreadEngines,
   UiStore,
   ViewPrefs,
 } from '@pi-kit/data-access';
@@ -37,7 +38,13 @@ import { SettingsDialog } from '@pi-kit/settings/feature-settings';
 import { TerminalPanel } from '@pi-kit/terminal/feature-terminal';
 import { LearnStore, ThreadsStore, TrustStore, WorktreeStore } from '@pi-kit/threads/api';
 import { SkillReviewDialog } from '@pi-kit/threads/feature-learn';
-import { EnvironmentProjectPicker, OutcomeMenuHost, ThreadSidebar, TrustDialog } from '@pi-kit/threads/feature-sidebar';
+import {
+  EnvironmentProjectPicker,
+  OutcomeMenuHost,
+  ThreadSidebar,
+  ThreadEngineMenu,
+  TrustDialog,
+} from '@pi-kit/threads/feature-sidebar';
 import { WorktreeDialog } from '@pi-kit/threads/feature-worktree';
 import { formatCombo } from '@pi-kit/ui';
 import { ToastHost } from './core/toast-host';
@@ -78,6 +85,7 @@ import { RoomView } from '@pi-kit/rooms/feature-room';
     SkillReviewDialog,
     TerminalPanel,
     ThreadSidebar,
+    ThreadEngineMenu,
     ToastHost,
     PkLightbox,
     TrustDialog,
@@ -143,6 +151,7 @@ export class App {
       value2: formatCombo(this.prefs.combos()['toggle-sidebar'] ?? '', this.isMac),
     }),
   );
+  protected readonly engines = inject(ThreadEngines);
   protected readonly newThreadCombo = computed(() => formatCombo(this.prefs.combos()['new-thread'] ?? '', this.isMac));
   protected readonly recent = computed(() =>
     this.threads

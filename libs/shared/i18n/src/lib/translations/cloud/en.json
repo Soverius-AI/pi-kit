@@ -889,6 +889,9 @@
         "viewer": "Your viewer role has read-only access.",
         "computer": "This computer is read-only. Remote commands are disabled on the connector."
       },
+      "localEngine": {
+        "acp": "This session runs an ACP agent on the computer. Here you can read, stop or archive it and answer its approvals; continue it in the desktop app."
+      },
       "back": "All sessions"
     },
     "workbench": {

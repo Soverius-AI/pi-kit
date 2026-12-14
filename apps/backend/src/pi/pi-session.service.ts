@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import type { ReadOnlyMode } from './read-only-tools';
 import type { RoomToolsHook } from './room-tools';
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import type { PendingDialog, PiSessionEntry, PiUiEvent } from '@pi-kit/pi-adapter';
 import {
   type CompleteResponse,
@@ -21,12 +21,12 @@ import {
 } from '@pi-kit/protocol';
 // Type-only: the runtime import goes through `loadPi()`.
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
-import { LiteLlmService } from '../setup/litellm.service';
 import type { ChipResources } from '../agui/chip-expansion';
 import type { CoordinationHook } from './coordination-extension';
-import type { AgentsHook } from '../bg-agents/agent-tools';
+import type { AgentsHook } from './agent-tools';
 import type { BrowserHook } from './browser-extension';
 import { loadPi } from './load-pi';
+import { type ModelCatalog, ModelCatalogs } from './model-catalog';
 import { PiPluginService } from './pi-plugin.service';
 import { discoverSessionCommands, type PiDiscoveredCommand, sessionChipResources } from './session-resources';
 import { SessionLifecycle, type OpenTarget, type OpenThread, type PiThreadInfo } from './session-lifecycle';
@@ -154,10 +154,10 @@ export class PiSessionService implements OnModuleDestroy {
   constructor(
     trust: TrustService,
     private readonly plugins: PiPluginService,
-    liteLlm: LiteLlmService,
+    @Inject(ModelCatalogs) catalog: ModelCatalog,
     private readonly protection: ThreadProtectionService,
   ) {
-    this.sessionModels = new SessionModels(liteLlm);
+    this.sessionModels = new SessionModels(catalog);
     this.lifecycle = new SessionLifecycle(
       trust,
       plugins,
@@ -288,17 +288,26 @@ export class PiSessionService implements OnModuleDestroy {
     title: string,
     messages: readonly ImportedMessage[],
     origin: Record<string, unknown>,
-    sessionDir?: string,
+    options?: string | files.CopyOptions,
   ): Promise<NewPiSession> {
-    return files.importHistory(cwd, title, messages, origin, sessionDir);
+    return files.importHistory(cwd, title, messages, origin, options);
   }
 
-  forkSession(sourcePath: string, targetCwd: string): Promise<NewPiSession> {
-    return files.forkSession(sourcePath, targetCwd);
+  /** With `stage`, the copy is written where no scan lists it: the caller publishes it (`publishStaged`). */
+  forkSession(
+    sourcePath: string,
+    targetCwd: string,
+    options?: Pick<files.CopyOptions, 'stage'>,
+  ): Promise<NewPiSession> {
+    return files.forkSession(sourcePath, targetCwd, options);
   }
 
-  cloneSession(sourcePath: string, entryId?: string): Promise<NewPiSession> {
-    return files.cloneSession(sourcePath, entryId);
+  cloneSession(
+    sourcePath: string,
+    entryId?: string,
+    options?: Pick<files.CopyOptions, 'stage'>,
+  ): Promise<NewPiSession> {
+    return files.cloneSession(sourcePath, entryId, options);
   }
 
   trashSession(path: string): 'trash' | 'unlink' | 'missing' {

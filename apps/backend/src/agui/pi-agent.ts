@@ -29,13 +29,13 @@ import {
 import { Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { ResumeEntrySchema } from '@ag-ui/core/schemas';
-import type { PiDialogRequest } from '@pi-kit/protocol';
 import { type RunPolicy, RunPolicyScope } from '../pi/run-policy';
 import { type PiImage, PiSessionService } from '../pi/pi-session.service';
 import type { DialogAnswer } from '../pi/ui-bridge';
 import type { ThreadsService } from '../threads/threads.service';
 import { expandChips } from './chip-expansion';
 import { expandFileRefs, fileRefsOf } from './file-refs';
+import { isFollowRun, streamingBehavior, toAnswer } from './run-input';
 
 export type ThreadResolver = Pick<ThreadsService, 'prepareRun' | 'sessionOpened'>;
 
@@ -354,13 +354,7 @@ export class PiAgent extends AbstractAgent {
           if (!prompt) return emit([finishedEvent(threadId, runId)]);
 
           const target = await this.options.threads.prepareRun(threadId, resolveCwd(input, this.options.defaultCwd));
-          const info = await this.sessions.open(threadId, {
-            cwd: target.cwd,
-            sessionPath: target.sessionPath,
-            title: target.title,
-            leafId: target.leafId,
-            ...(target.inWorktree ? { forceCwd: true } : {}),
-          });
+          const info = await this.sessions.open(threadId, target);
           await this.options.threads.sessionOpened(threadId, info);
 
           let policy: RunPolicy | undefined;
@@ -515,23 +509,6 @@ export function subagentEnvelope(event: PiEvent, events: BaseEvent[]): BaseEvent
   return events;
 }
 
-/** The message a run prompts pi with: the newest one, if the user wrote it. */
-export function newestUserMessage(messages: Message[]): Extract<Message, { role: 'user' }> | undefined {
-  const last = messages.at(-1);
-  return last?.role === 'user' ? last : undefined;
-}
-
-/** `forwardedProps.followTurn`: the run attaches to a turn pi started by itself instead of prompting. */
-export function isFollowRun(props: unknown): boolean {
-  return (props as { followTurn?: unknown } | undefined)?.followTurn === true;
-}
-
-/** `forwardedProps.streamingBehavior`: how an input that arrives while pi is running is queued. */
-export function streamingBehavior(input: Pick<RunAgentInput, 'forwardedProps'>): 'steer' | 'followUp' | undefined {
-  const value = (input.forwardedProps as { streamingBehavior?: unknown } | undefined)?.streamingBehavior;
-  return value === 'steer' || value === 'followUp' ? value : undefined;
-}
-
 const nextTick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, INTERRUPT_BATCH_MS * 2));
 
 const finishedEvent = (threadId: string, runId: string, aborted = false): BaseEvent =>
@@ -542,21 +519,6 @@ const finishedEvent = (threadId: string, runId: string, aborted = false): BaseEv
     outcome: { type: aborted ? 'cancelled' : 'success' },
     ...(aborted ? { result: { aborted: true } } : {}),
   }) as BaseEvent;
-
-/** A resume payload as the renderer sends it: `{ confirmed }` for confirm, `{ value }` for the others. */
-function toAnswer(payload: unknown, request?: PiDialogRequest): DialogAnswer {
-  const p = (payload ?? {}) as { confirmed?: unknown; value?: unknown };
-  const confirmed = typeof payload === 'boolean' ? payload : p.confirmed;
-  const value = typeof payload === 'string' ? payload : p.value;
-  if ((!request || request.method === 'confirm') && typeof confirmed === 'boolean')
-    return { status: 'resolved', confirmed };
-  if ((!request || request.method !== 'confirm') && typeof value === 'string') {
-    if (request?.method === 'select' && !request.options?.includes(value))
-      throw new Error('Select an available option.');
-    return { status: 'resolved', value };
-  }
-  throw new Error('The resume payload does not answer this dialog.');
-}
 
 /** `forwardedProps.cwd` if it names an existing absolute folder, else the default. */
 function resolveCwd(input: RunAgentInput, fallback: string): string {
@@ -584,21 +546,4 @@ function newestUserPrompt(messages: Message[]): UserPrompt | undefined {
     }
   }
   return { text: text.join('\n'), images };
-}
-
-/** The stored `RUN_STARTED` carries the prompt, because a connecting client has not got the user's message otherwise. */
-export function withInput(event: BaseEvent, input: RunAgentInput): BaseEvent {
-  const prompt = input.resume?.length ? undefined : newestUserMessage(input.messages);
-  return {
-    ...event,
-    input: {
-      threadId: input.threadId,
-      runId: input.runId,
-      messages: prompt ? [prompt] : [],
-      state: {},
-      tools: [],
-      context: [],
-      forwardedProps: {},
-    },
-  } as BaseEvent;
 }

@@ -27,7 +27,7 @@ import { RoomWorkspace } from './room-workspace.service';
 import { RoomTime } from './room-time';
 import { RoomBus } from './room-bus';
 import { RoomMemory } from './room-memory';
-import { ROOM_MEMORY_INSTRUCTIONS } from './room-memory-instructions';
+import { ROOM_MEMORY_INSTRUCTIONS } from '../pi/room-memory-instructions';
 import { roomMemoryScopes } from './room-memory-scopes';
 import { RoomsAvailability } from './rooms-availability';
 

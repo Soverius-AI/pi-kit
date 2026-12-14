@@ -1,7 +1,7 @@
 import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   CONNECTOR_EXPOSURE_TEXT,
   CONNECTOR_EXPOSURES,
@@ -638,6 +638,13 @@ export class McpSection {
   });
 
   constructor() {
+    // These stores outlive Settings. Discard transient dialogs even if the whole section closes at once.
+    inject(DestroyRef).onDestroy(() => {
+      if (this.mcp.wizard()) this.mcp.closeWizard();
+      if (this.mcp.edit()) this.mcp.closeEdit();
+      if (this.mcp.fileEditor()) this.mcp.closeFileEditor();
+      if (this.composio.visible()) this.composio.close();
+    });
     // Showing the section asks for fresh states and for the catalog the backend serves.
     effect(() => {
       untracked(() => {

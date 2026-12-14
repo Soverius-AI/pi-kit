@@ -2,10 +2,12 @@ import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiteLlmConnectSchema } from '@pi-kit/protocol';
 import type { SecretsService } from '../secrets/secrets.service';
 import { loadPi } from '../pi/load-pi';
+import { ModelCatalogs } from '../pi/model-catalog';
 
 vi.mock('../pi/load-pi', async () => {
   const pi = await import('@earendil-works/pi-coding-agent');
@@ -90,6 +92,21 @@ describe('LiteLLM proxy discovery', () => {
   });
 });
 
+it('refreshes the Pi catalog through LiteLLM only after the module starts', async () => {
+  const runtime = {} as ModelRuntime;
+  const catalogs = new ModelCatalogs();
+  const liteLlm = new LiteLlmService({} as SecretsService, catalogs);
+  const refresh = vi.spyOn(liteLlm, 'refreshCatalog').mockResolvedValue(undefined);
+
+  await expect(catalogs.refreshCatalog(runtime)).resolves.toBeUndefined();
+  expect(refresh).not.toHaveBeenCalled();
+
+  liteLlm.onModuleInit();
+  await catalogs.refreshCatalog(runtime);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(refresh.mock.calls[0][0]).toBe(runtime);
+});
+
 describe('persisted LiteLLM connection', () => {
   let dir: string, server: Server, baseUrl: string, service: LiteLlmService;
   let models: string[], requests: { url: string; auth: string | undefined; model?: string }[];
@@ -127,9 +144,10 @@ describe('persisted LiteLLM connection', () => {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
-    service = new LiteLlmService({
-      keep: async (_provider: string, key: string) => ({ value: key, storage: 'auth.json' }),
-    } as SecretsService);
+    service = new LiteLlmService(
+      { keep: async (_provider: string, key: string) => ({ value: key, storage: 'auth.json' }) } as SecretsService,
+      new ModelCatalogs(),
+    );
     writeFileSync(
       join(dir, 'models.json'),
       JSON.stringify({

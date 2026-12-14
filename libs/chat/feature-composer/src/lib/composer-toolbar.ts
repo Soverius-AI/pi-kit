@@ -41,9 +41,9 @@ import { PkIcon } from '@pi-kit/design-system';
       class="hidden"
       (change)="onFiles(fileInput)"
     />
-    @if (chat.acpThread(); as thread) {
+    @if (chat.localAgentThread(); as thread) {
       <div class="pk-composer-settings" data-testid="acp-settings">
-        @if (chat.remoteAcp()) {
+        @if (chat.remoteAgent()) {
           <span class="text-xs font-medium">{{ chat.agentName() }}</span>
         } @else if (thread.historyOnly) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="chat.restartAcp()">
@@ -138,7 +138,7 @@ import { PkIcon } from '@pi-kit/design-system';
         </button>
       }
       <pk-voice-button />
-      @if (!chat.acpThread()) {
+      @if (!chat.localAgentThread()) {
         <pk-context-ring />
       }
       @if (chat.running() || chat.waitingForAnswer()) {

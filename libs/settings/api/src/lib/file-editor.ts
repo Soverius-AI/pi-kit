@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
@@ -51,7 +52,7 @@ type Phase = 'loading' | 'ready' | 'failed';
  */
 @Component({
   selector: 'pk-file-editor-dialog',
-  imports: [PkCodeEditor, PkTip, TranslocoPipe, PkIcon],
+  imports: [CdkTrapFocus, PkCodeEditor, PkTip, TranslocoPipe, PkIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pk-wf" data-testid="file-editor">
@@ -67,6 +68,8 @@ type Phase = 'loading' | 'ready' | 'failed';
         class="win wide"
         role="dialog"
         aria-modal="true"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
         [attr.aria-label]="('settings.fileEditor.edit' | transloco) + source().title"
         tabindex="-1"
         (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); requestClose()"

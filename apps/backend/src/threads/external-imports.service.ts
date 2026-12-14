@@ -94,12 +94,18 @@ export class ExternalImportsService {
       await this.remember(request.key, same.id, [request.fingerprint]);
       return same;
     }
-    const session = await this.sessions.importHistory(cwd, snapshot.title, snapshot.messages, {
-      source: snapshot.source,
-      sourceId: snapshot.nativeId,
-      fingerprint: snapshot.fingerprint,
-      importedAt: Date.now(),
-    });
+    const session = await this.sessions.importHistory(
+      cwd,
+      snapshot.title,
+      snapshot.messages,
+      {
+        source: snapshot.source,
+        sourceId: snapshot.nativeId,
+        fingerprint: snapshot.fingerprint,
+        importedAt: Date.now(),
+      },
+      { stage: true },
+    );
     const detail = await this.threads.adopt(session);
     await this.remember(request.key, detail.id, [request.fingerprint, contentKey]);
     return detail;

@@ -11,7 +11,7 @@ import { addProvider } from '@pi-kit/ui';
 import { AcpProvidersStore, ProviderUsageStore, ToastStore } from '@pi-kit/data-access';
 import { AddProviderWizard } from './add-provider-wizard';
 
-import { providerLogo, type ProviderLogo } from './provider-logo';
+import { markLogo, providerLogo, type ProviderLogo } from './provider-logo';
 
 /**
  * Settings › Providers: the page shows what is signed in, as `pk-item` rows with the state chip
@@ -143,6 +143,8 @@ export class ProvidersSection {
 
   /** Model-specific local routes may use a recognized model-family mark; custom names keep initials. */
   protected readonly providerLogo = providerLogo;
+  /** An ACP agent's logo comes from its definition's bundled `icon`. */
+  protected readonly markLogo = markLogo;
 
   protected logo(row: ProviderRow): ProviderLogo | undefined {
     let logo = providerLogo(row.id);

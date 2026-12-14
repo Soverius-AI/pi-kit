@@ -391,7 +391,9 @@ describe('the reference use case "Add `mul` and get it release-ready"', () => {
     assert.deepEqual(await noteNames(transcript(page)), mainNotes);
     await page.getByRole('button', { name: /^Agents/ }).click();
     await historyRows.nth(1).waitFor();
-    await historyRows.filter({ hasText: 'tester' }).getByTestId('agent-open').click();
+    const tester = historyRows.filter({ hasText: 'tester' });
+    await tester.hover();
+    await tester.getByTestId('agent-open').click();
     await agentTranscript.waitFor();
     await agentTranscript.getByText(/Write test\/math\.test\.ts/).waitFor();
     assert.deepEqual(await noteNames(agentTranscript.locator('pk-transcript')), agentNotes);

@@ -102,11 +102,16 @@ export class BgAgentsRepository {
     ).map(toRow);
   }
 
-  /** The agents a start has to resume or hold: everything that is not finished. */
-  async unfinished(): Promise<BgAgentRow[]> {
+  /** Only a live Pi parent can accept work and reports after restart. */
+  async unfinished(parent: 'available' | 'unavailable' = 'available'): Promise<BgAgentRow[]> {
     return (
       (await this.db
-        .prepare("SELECT * FROM bg_agents WHERE status IN ('active', 'blocked') ORDER BY created_at, rowid")
+        .prepare(
+          `SELECT * FROM bg_agents WHERE status IN ('active', 'blocked')
+          AND ${parent === 'available' ? '' : 'NOT'} EXISTS
+            (SELECT 1 FROM threads WHERE id = bg_agents.thread_id AND deleting IS NULL AND session_path IS NOT NULL)
+          ORDER BY created_at, rowid`,
+        )
         .all()) as Record<string, unknown>[]
     ).map(toRow);
   }

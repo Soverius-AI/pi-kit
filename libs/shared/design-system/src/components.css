@@ -1067,6 +1067,17 @@
   display: flex;
   gap: 16px;
 }
+.pk-hint > span:not(.ml-auto),
+.pk-hint .pk-where-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A long project path takes the remaining space after the engine hint and shortcuts. */
+.pk-hint .pk-where-hint {
+  flex: 1 1 8rem;
+}
 .pk-well textarea:disabled {
   opacity: 0.6;
 }
@@ -4823,7 +4834,6 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
 }
 .pk-voice .txt.err {
   color: var(--color-error);
-  white-space: normal;
 }
 .pk-hint > .ml-auto {
   white-space: nowrap;
@@ -6550,13 +6560,6 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
   margin-top: 4px;
   padding-top: 8px;
 }
-.pk-hint .pk-where-hint {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .pk-where-menu .typed {
   display: flex;
   gap: 6px;
@@ -7228,11 +7231,8 @@ pk-where-row .pk-where {
   .pk-toolbar.compact .effort-control .effort-value {
     display: none;
   }
-  .pk-hint .pk-where-hint {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
+  .pk-hint .pk-hide-sm {
+    display: none;
   }
 }
 @container composer (max-width: 440px) {

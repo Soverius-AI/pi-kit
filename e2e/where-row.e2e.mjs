@@ -14,7 +14,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { api, env, openApp } from './support/app.mjs';
-import { gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
+import { clickNewThreadIn, gitIn, writeWorktreeProject } from './support/worktree-world.mjs';
 
 const NAME = 'where-row';
 let app;
@@ -112,8 +112,7 @@ async function openWhere() {
 /** A new thread through the project's own "+": its page opens with the Where row, its run form open. Returns the empty thread. */
 async function newThread() {
   const before = new Set((await threads()).map((t) => t.id));
-  await head().hover();
-  await app.page.getByRole('button', { name: `New thread in ${NAME}` }).click();
+  await clickNewThreadIn(app.h, head(), NAME);
   await openWhere();
   return eventually(async () => (await threads()).find((t) => !before.has(t.id)), 'the new empty thread');
 }
@@ -271,12 +270,17 @@ describe('a worktree from the Where row', () => {
     assert.match(await app.page.getByTestId('where-sentence').innerText(), /^a fresh checkout under .*\/where-row\/$/);
     assert.match(await app.page.getByTestId('where-from').innerText(), /main\s+carry 2 changes/);
     assert.match(await app.page.locator('pk-breadcrumb-strip').innerText(), /starts in a new worktree from main/);
-    // The mode switch changes values, never the layout: the same three labels in the same order.
-    const labels = () => app.page.locator('.pk-where .grid .k').allInnerTexts();
-    assert.deepEqual(await labels(), ['Branch', 'From', 'Setup']);
+    // Local hides the base row. Only rendered labels get their first letter capitalized by CSS.
+    const labels = app.page.locator('.pk-where .grid .k');
+    const visibleLabels = labels.filter({ visible: true });
+    assert.deepEqual(await visibleLabels.allInnerTexts(), ['Branch', 'From', 'Setup']);
     await app.page.getByTestId('where-local').click();
-    assert.deepEqual(await labels(), ['Branch', 'From', 'Setup']);
+    await app.page.locator('[data-testid="where-row"][data-mode="local"]').waitFor();
+    assert.deepEqual(await labels.allTextContents(), ['branch', 'from', 'setup']);
+    assert.deepEqual(await visibleLabels.allInnerTexts(), ['Branch', 'Setup']);
     await app.page.getByTestId('where-worktree').click();
+    await app.page.locator('[data-testid="where-row"][data-mode="worktree"]').waitFor();
+    assert.deepEqual(await visibleLabels.allInnerTexts(), ['Branch', 'From', 'Setup']);
     await app.page.getByTestId('where-carry').check();
     await app.page.getByTestId('where-remember').check();
     await send('Say ok in one short sentence.');

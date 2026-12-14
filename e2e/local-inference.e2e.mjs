@@ -51,14 +51,14 @@ it('executes an offered tool, records actual model usage and preserves the sessi
 
 it('edits queued input during an actual response, stops it and can start another turn afterward', async () => {
   const { page, h } = app;
-  const previous = (await proseTexts(page)).at(-1) ?? '';
+  // Wait for this turn's prose. The previous answer's innerText and textContent can
+  // differ after Markdown rendering, which would send a steer before the model started.
+  const answers = page.locator('pk-transcript pk-prose');
+  const next = answers.nth(await answers.count());
   await h.startPrompt(
-    'Count from 1 to 10000, writing each integer on its own line. Keep going until you reach 10000. Do not use any tools.',
+    'Count from 1 to 300, writing each integer on its own line. Keep going until you reach 300. Do not use any tools.',
   );
-  await page.waitForFunction((old) => {
-    const text = [...document.querySelectorAll('pk-transcript pk-prose')].at(-1)?.textContent ?? '';
-    return text.trim() && text !== old;
-  }, previous);
+  await next.waitFor();
   const queued = 'Check this queued instruction after counting.';
   await page.getByLabel('Message to pi').fill(queued);
   await page.getByLabel('Message to pi').press('Enter');

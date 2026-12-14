@@ -1,341 +1,43 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BaseEvent, EventType, verifyEvents } from '@ag-ui/client';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { applyPatch, type Operation } from 'fast-json-patch';
+import type { Operation } from 'fast-json-patch';
 import { firstValueFrom, from, toArray } from 'rxjs';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AGENT_LIVE_SYNC_RUN } from '@pi-kit/protocol';
+import { describe, expect, it, vi } from 'vitest';
 import { isPlainDatabase } from '../db/database-file-guards';
-import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
-import { BgAgentRunner } from './bg-agent-runner';
-import { type BgAgentRow, BgAgentsRepository } from './bg-agents.repository';
+import type { BgAgentRow } from './bg-agents.repository';
 import { DocsPatch } from './docs-patch';
-import { BgAgentsService } from './bg-agents.service';
-import { LOCK_FILE } from './durable-storage';
-import type { ProtectionBinding } from '../db/thread-protection.repository';
-import { SandboxPackage, type ThreadProtectionService } from '../pi/thread-protection.service';
-import { ThreadProtectionTesting } from '../pi/thread-protection.testing';
-import { type RunPolicy, RunPolicyScope } from '../pi/run-policy';
-import { AgentRunPolicies } from './agent-run-policies';
+import { LOCK_FILE, takeOwnerLock } from './durable-storage';
+import {
+  activityAfter,
+  agents,
+  database,
+  delivered,
+  dir,
+  faux,
+  make,
+  openDatabase,
+  project,
+  runner,
+  service,
+  until,
+  useBgAgentsService,
+} from './bg-agents.service.testing';
 
-let dir: string;
-let project: string;
-let database: DatabaseService;
-let agents: BgAgentsRepository;
-let service: BgAgentsService;
-
-/** A faux pi-ai `Models` with scripted answers, and the model it serves as `provider/modelId`. */
-function faux(responses: Parameters<ReturnType<typeof fauxProvider>['setResponses']>[0]) {
-  const models = createModels();
-  const provider = fauxProvider();
-  models.setProvider(provider.provider);
-  provider.setResponses(responses);
-  return { models, model: `${provider.getModel().provider}/${provider.getModel().id}`, provider };
-}
-const until = async (check: () => boolean | Promise<boolean>, label: string, timeoutMs = 15_000): Promise<void> => {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-};
-/** The `pi.agent_live` content a client holds after `events`, as they come over the wire: a snapshot replaces it, a delta patches it. */
-const activityAfter = (events: BaseEvent[]): { docs: Record<string, Record<string, unknown>> } | undefined =>
-  (
-    JSON.parse(JSON.stringify(events)) as {
-      type: EventType;
-      activityType?: string;
-      content?: unknown;
-      patch?: Operation[];
-    }[]
-  )
-    .filter((event) => event.activityType === 'pi.agent_live')
-    .reduce<{ docs: Record<string, Record<string, unknown>> } | undefined>(
-      (content, event) =>
-        event.type === EventType.ACTIVITY_SNAPSHOT
-          ? (event.content as { docs: Record<string, Record<string, unknown>> })
-          : applyPatch(content, event.patch ?? []).newDocument,
-      undefined,
-    );
-const delivered: { threadId: string; content: string; details: unknown }[] = [];
-const deliveredUnder: (RunPolicy | undefined)[] = [];
-let runner: BgAgentRunner;
-const make = (protection = ThreadProtectionTesting.bypass()): BgAgentsService => {
-  runner = new BgAgentRunner(new EventLogRepository(database));
-  return new BgAgentsService(
-    { dataDir: dir },
-    database,
-    agents,
-    {
-      cwdOf: async () => project,
-      deliver: async (threadId, message) => {
-        deliveredUnder.push(RunPolicyScope.current());
-        delivered.push({ threadId, content: message.content, details: message.details });
-      },
-      allowed: async () => undefined,
-      isolate: async () => {
-        throw new Error('no worktrees here');
-      },
-      discard: async () => undefined,
-    },
-    runner,
-    protection,
-  );
-};
-
-beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-bg-service-'));
-  project = join(dir, 'project');
-  rmSync(project, { recursive: true, force: true });
-  writeFileSync(join(dir, 'README.md'), 'hello\n');
-  project = dir;
-  database = await DatabaseService.create({ dataDir: dir });
-  agents = new BgAgentsRepository(database);
-  delivered.length = 0;
-  deliveredUnder.length = 0;
-  service = make();
-});
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await service.close();
-  await database.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
-});
-
-describe('BgAgentsService under a run policy', () => {
-  const refusals = { credential: 'No policy credential.', local: 'Local models are off.' };
-  const watched = (responses: Parameters<typeof faux>[0]) => {
-    const made = faux(responses);
-    const requests: (RunPolicy | undefined)[] = [];
-    const models = new Proxy(made.models, {
-      get: (target, key) => {
-        const value: unknown = Reflect.get(target, key);
-        if (key !== 'streamSimple' || typeof value !== 'function') return value;
-        return (...args: unknown[]): unknown => {
-          requests.push(RunPolicyScope.current());
-          return Reflect.apply(value, target, args);
-        };
-      },
-    });
-    const provider = made.model.slice(0, made.model.indexOf('/'));
-    return { ...made, models, requests, team: { keys: { [provider]: 'team-key' }, refusals } };
-  };
-  const start = (model: string) =>
-    service.spawn({ threadId: 'governed', name: 'one', role: 'worker', brief: 'Work.', model });
-
-  it('sends the requests and the report turn of an agent started in a restricted run under that run policy', async () => {
-    const fixture = watched([fauxAssistantMessage('Done.')]);
-    await service.open(fixture.models);
-    const row = await RunPolicyScope.run({ ...fixture.team, skillContext: 'Skills.', adoptDefaultModel: true }, () =>
-      start(fixture.model),
-    );
-    await until(async () => delivered.length === 1, 'the ending told to the thread');
-    expect((await service.get(row.id))?.status).toBe('done');
-    expect(fixture.requests).toEqual([fixture.team]);
-    expect(deliveredUnder).toEqual([fixture.team]);
-  });
-
-  it('keeps an agent started outside a run policy outside one, although the store was opened inside a restricted run', async () => {
-    const fixture = watched([fauxAssistantMessage('Done.')]);
-    await RunPolicyScope.run(fixture.team, () => service.open(fixture.models));
-    await start(fixture.model);
-    await until(async () => delivered.length === 1, 'the ending told to the thread');
-    expect(fixture.requests).toEqual([undefined]);
-    expect(deliveredUnder).toEqual([undefined]);
-  });
-
-  it('refuses to start an agent on a model the run policy refuses, and to hand work to an agent from outside the policy', async () => {
-    const fixture = watched([fauxAssistantMessage('Done.')]);
-    await service.open(fixture.models);
-    const off = { keys: {}, localModelsDisabled: true, refusals };
-    await expect(RunPolicyScope.run(off, () => start(fixture.model))).rejects.toThrow('Local models are off.');
-    expect(await service.list('governed')).toEqual([]);
-    const row = await start(fixture.model);
-    await until(async () => (await service.get(row.id))?.status === 'done', 'the local agent done');
-    await expect(
-      RunPolicyScope.run(fixture.team, () => service.send(row.id, 'More.', 'followUp', 'second')),
-    ).rejects.toThrow(AgentRunPolicies.OUTSIDE);
-    expect(fixture.requests).toEqual([undefined]);
-  });
-
-  it('holds an agent of a restricted run after a restart, when its policy is gone: no request, no more work, only a stop', async () => {
-    const first = watched([
-      fauxAssistantMessage([fauxToolCall('ask', { question: 'Go on?', kind: 'user' })], { stopReason: 'toolUse' }),
-    ]);
-    await service.open(first.models);
-    const row = await RunPolicyScope.run(first.team, () => start(first.model));
-    await until(async () => (await service.userQuestions('governed')).length === 1, 'question waiting');
-    await service.close();
-    service = make();
-    const second = watched([fauxAssistantMessage('Never sent.')]);
-    await service.open(second.models);
-    expect((await service.get(row.id))?.status).toBe('blocked');
-    await expect(service.send(row.id, 'More.', 'followUp', 'second')).rejects.toThrow(AgentRunPolicies.ENDED);
-    await expect(service.resumeAgent(row.id)).rejects.toThrow(AgentRunPolicies.ENDED);
-    expect(second.requests).toEqual([]);
-    await service.stop(row.id);
-    expect((await service.get(row.id))?.status).toBe('stopped');
-  });
-
-  it('gives a finished agent of a restricted run no more work once a restart ended its policy', async () => {
-    const first = watched([fauxAssistantMessage('Done.')]);
-    await service.open(first.models);
-    const row = await RunPolicyScope.run(first.team, () => start(first.model));
-    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent done');
-    await service.close();
-    service = make();
-    const second = watched([fauxAssistantMessage('Never sent.')]);
-    await service.open(second.models);
-    await expect(service.send(row.id, 'More.', 'followUp', 'second')).rejects.toThrow(AgentRunPolicies.ENDED);
-    expect(second.requests).toEqual([]);
-  });
-});
+useBgAgentsService();
 
 describe('BgAgentsService', () => {
-  function protectionFixture(mode: 'bypass' | 'sandboxed' = 'sandboxed') {
-    let binding: ProtectionBinding = { version: 1, mode, generation: 7, experimentalWindowsAccepted: false };
-    const client = {
-      request: vi.fn(async () => ({ ok: true, value: undefined })),
-      close: vi.fn(async () => undefined),
-    };
-    const owner = vi.fn(async () => client);
-    const release = vi.fn(async () => undefined);
-    const setAgentGuard = vi.fn();
-    const protection = {
-      binding: () => ({ ...binding }),
-      owner,
-      release,
-      forget: release,
-      setAgentGuard,
-    } as unknown as ThreadProtectionService;
-    vi.spyOn(SandboxPackage, 'load').mockImplementation(async (entry) => {
-      if (entry !== 'durable') throw new Error('The agents never load the sandbox core directly.');
-      return (await import('@pi-kit/sandbox/durable')) as never;
-    });
-    return {
-      protection,
-      owner,
-      release,
-      setAgentGuard,
-      change: (mode: 'bypass' | 'sandboxed') => {
-        binding = { ...binding, mode, generation: 8 };
-      },
-    };
-  }
-
-  it('persists child protection before submission and keeps it after parent opt-out and restart', async () => {
-    const fixture = protectionFixture();
-    service = make(fixture.protection);
-    const first = faux([fauxAssistantMessage('First task done.')]);
-    await service.open(first.models);
-    const row = await service.spawn({
-      threadId: 'protected',
-      name: 'one',
-      role: 'worker',
-      brief: 'Work.',
-      model: first.model,
-    });
-    await until(async () => (await service.get(row.id))?.status === 'done', 'protected task done');
-    expect(fixture.owner).toHaveBeenCalledWith(
-      `agent:${row.id}`,
-      project,
-      expect.objectContaining({ mode: 'sandboxed', generation: 7 }),
-    );
-    fixture.change('bypass');
-    await service.close();
-    expect(fixture.release).toHaveBeenCalledWith(`agent:${row.id}`);
-    fixture.owner.mockClear();
-    service = make(fixture.protection);
-    await service.open(faux([fauxAssistantMessage('Second task done.')]).models);
-    await service.send(row.id, 'More work.', 'followUp', 'second');
-    await until(async () => fixture.owner.mock.calls.length > 0, 'saved owner binding');
-    expect(fixture.owner).toHaveBeenCalledWith(
-      `agent:${row.id}`,
-      project,
-      expect.objectContaining({ mode: 'sandboxed', generation: 7 }),
-    );
-  });
-
-  it('keeps saved Bypass children off the sandbox even when the parent opts in later', async () => {
-    const fixture = protectionFixture('bypass');
-    service = make(fixture.protection);
-    const first = faux([fauxAssistantMessage('First task done.')]);
-    await service.open(first.models);
-    const row = await service.spawn({
-      threadId: 'off',
-      name: 'legacy',
-      role: 'worker',
-      brief: 'Work.',
-      model: first.model,
-    });
-    await until(async () => (await service.get(row.id))?.status === 'done', 'bypass task done');
-    fixture.change('sandboxed');
-    await service.close();
-    service = make(fixture.protection);
-    await service.open(faux([fauxAssistantMessage('Second task done.')]).models);
-    await service.send(row.id, 'More work.', 'followUp', 'second');
-    await until(async () => (await service.get(row.id))?.status === 'done', 'saved bypass task done');
-    expect(fixture.owner).not.toHaveBeenCalled();
-  });
-
-  it('holds interrupted protected work before resume and generic resume cannot replay it', async () => {
-    const fixture = protectionFixture();
-    service = make(fixture.protection);
-    const first = faux([
-      fauxAssistantMessage([fauxToolCall('ask', { question: 'Wait for review?', kind: 'user' })], {
-        stopReason: 'toolUse',
-      }),
-    ]);
-    await service.open(first.models);
-    const row = await service.spawn({
-      threadId: 'protected',
-      name: 'held',
-      role: 'worker',
-      brief: 'Work.',
-      model: first.model,
-    });
-    await until(async () => (await service.userQuestions('protected')).length === 1, 'question waiting');
-    expect(await fixture.setAgentGuard.mock.calls[0][0]('protected')).toBe(true);
-    await service.close();
-    fixture.owner.mockClear();
-    service = make(fixture.protection);
-    await service.open(faux([]).models);
-    expect((await service.get(row.id))?.status).toBe('blocked');
-    await expect(service.resumeAgent(row.id)).rejects.toThrow(/cannot be replayed/);
-    await expect(service.discardCleanup(row.id)).rejects.toThrow(/cannot be replayed/);
-    await expect(service.send(row.id, 'retry', 'steer', 'retry')).rejects.toThrow(/cannot be replayed/);
-    expect(fixture.owner).not.toHaveBeenCalled();
-    await service.stop(row.id);
-    expect(fixture.release).toHaveBeenCalledWith(`agent:${row.id}`);
-  });
-
-  it('stops an agent whose sandbox fails to start instead of leaving it at work', async () => {
-    const fixture = protectionFixture();
-    fixture.owner.mockRejectedValueOnce(new Error('The sandbox is unavailable.'));
-    service = make(fixture.protection);
-    const first = faux([fauxAssistantMessage('Never.')]);
-    await service.open(first.models);
-    await expect(
-      service.spawn({ threadId: 'protected', name: 'one', role: 'worker', brief: 'Work.', model: first.model }),
-    ).rejects.toThrow('The sandbox is unavailable.');
-    expect(await fixture.setAgentGuard.mock.calls[0][0]('protected')).toBe(false);
-    expect(fixture.release).toHaveBeenCalled();
-  });
-
   it('keeps background agents available without a credential store', async () => {
     await service.close();
     await database.onApplicationShutdown();
-    dir = mkdtempSync(join(tmpdir(), 'pk-bg-plain-')); // a data folder with a plaintext pi-kit.sqlite: no key
-    database = await DatabaseService.create({ dataDir: dir });
-    agents = new BgAgentsRepository(database);
-    service = make();
+    await openDatabase(join(project, 'plain')); // a data folder with a plaintext pi-kit.sqlite: no key
+    make();
     const { models, model } = faux([fauxAssistantMessage('Completed without Keychain.')]);
     await service.open(models);
     expect(service.state().enabled).toBe(true);
@@ -354,9 +56,8 @@ describe('BgAgentsService', () => {
     await service.close();
     await database.onApplicationShutdown();
     rmSync(dir, { recursive: true, force: true });
-    database = await DatabaseService.create({ dataDir: dir });
-    agents = new BgAgentsRepository(database);
-    service = make();
+    await openDatabase();
+    make();
     const { models, model } = faux([fauxAssistantMessage('Retain this conversation across protection changes.')]);
     await service.open(models);
     const row = await service.spawn({ threadId: 't1', name: 'worker', role: 'worker', brief: 'Work.', model });
@@ -366,9 +67,8 @@ describe('BgAgentsService', () => {
     await database.onApplicationShutdown();
 
     for (const restart of [0, 1]) {
-      database = await DatabaseService.create({ dataDir: dir });
-      agents = new BgAgentsRepository(database);
-      service = make();
+      await openDatabase();
+      make();
       await service.open(faux([]).models);
       expect(service.state().enabled).toBe(true);
       expect((await service.get(row.id))?.status).toBe('done');
@@ -415,101 +115,6 @@ describe('BgAgentsService', () => {
     expect(results[1].content?.[0]?.text).toContain('hello');
     expect(await service.get(row.id)).toMatchObject({ status: 'done', cleanup: null });
     expect((await service.get(row.id))?.finishedAt).toBeGreaterThan(0);
-  });
-
-  it('delivers a report to the thread once, answers agent_send and agent_wait, and a deleted thread takes its agents along', async () => {
-    const { models, model } = faux([
-      fauxAssistantMessage([fauxToolCall('report', { text: 'Tests pass.' })], { stopReason: 'toolUse' }),
-      fauxAssistantMessage('Still here?'),
-      fauxAssistantMessage('Bye.'),
-    ]);
-    await service.open(models);
-    delivered.length = 0;
-    const row = await service.spawn({ threadId: 't1', name: 'tester', role: 'tester', brief: 'Test.', model });
-    expect(await service.wait(row.id)).toBe('done');
-    expect(delivered).toHaveLength(1);
-    expect(delivered[0]).toMatchObject({
-      threadId: 't1',
-      content: 'Report from agent "tester": Tests pass.',
-      details: { agentId: row.id, name: 'tester' },
-    });
-    expect((delivered[0].details as { reportId: string }).reportId).toBeTruthy();
-    expect(service.toAgent((await service.get(row.id)) as BgAgentRow)).toMatchObject({
-      id: row.id,
-      name: 'tester',
-      status: 'done',
-      report: 'Tests pass.',
-      blocked: null,
-    });
-    expect(Object.keys(service.toAgent((await service.get(row.id)) as BgAgentRow))).not.toContain('cleanup');
-    // A follow-up that ends without a report is told to the main agent all the same: the old report answered the old task.
-    await service.send(row.id, 'One more thing.', 'followUp', 'send:c9');
-    await until(
-      async () => delivered.length === 2 && (await service.get(row.id))?.status === 'done',
-      'the follow-up to finish',
-    );
-    expect(delivered[1]).toMatchObject({
-      threadId: 't1',
-      content: 'Agent "tester" ended without a report.',
-      details: { agentId: row.id, name: 'tester', ref: expect.stringMatching(/^end:/) },
-    });
-    const log = new EventLogRepository(database);
-    expect(await log.count(row.id)).toBeGreaterThan(0);
-    await service.deleteThread('t1');
-    expect(await service.list('t1')).toEqual([]);
-    expect(await log.count(row.id)).toBe(0); // the transcript goes with the agent
-  });
-
-  it('tells the main agent when a run fails, once, and not when the agent was stopped', async () => {
-    const { models, model } = faux([
-      fauxAssistantMessage([], { stopReason: 'error', errorMessage: '401 Unauthorized' }),
-    ]);
-    await service.open(models);
-    delivered.length = 0;
-    const row = await service.spawn({ threadId: 't1', name: 'broken', role: 'tester', brief: 'Test.', model });
-    expect(await service.wait(row.id)).toBe('failed');
-    await until(async () => delivered.length === 1, 'the failure to reach the thread');
-    expect(delivered[0]).toMatchObject({
-      threadId: 't1',
-      content: expect.stringMatching(/^Agent "broken" failed: /),
-      details: { agentId: row.id, name: 'broken', ref: expect.stringMatching(/^end:/) },
-    });
-    // Its transcript replays to the live state it ended in: why the run ended without an answer, nothing in flight.
-    const replayed = async () =>
-      activityAfter((await new EventLogRepository(database).read(row.id)).map((stored) => stored.event))?.docs[
-        'pi.live'
-      ];
-    await until(async () => (await replayed())?.['runFailure'] !== undefined, 'the failure in the replayed live state');
-    expect(await replayed()).toMatchObject({ runFailure: { reason: 'model_error' } });
-    expect((await replayed())?.['run']).toBeUndefined();
-    // A change while it is idle is a sync run in its log: counted on the agent, and the thread's list told, so a transcript joins.
-    const syncs = service.toAgent((await service.get(row.id))!).liveSyncs;
-    expect(syncs).toEqual(expect.any(Number));
-    const told: string[] = [];
-    const quiet = service.onChange((threadId) => void told.push(threadId));
-    await (await service.conversationOf(row.id))!.configure({ maxTurns: 3 }, BACKGROUND_CONTEXT);
-    await until(async () => service.toAgent((await service.get(row.id))!).liveSyncs === syncs + 1, 'the sync run');
-    await until(async () => told.includes('t1'), 'the change listener');
-    quiet();
-    expect(told).toContain('t1');
-    const logged = (await new EventLogRepository(database).read(row.id)).map((stored) => stored.event);
-    const sync = logged
-      .map(
-        (event) =>
-          event.type === EventType.RUN_STARTED &&
-          String((event as { runId?: string }).runId).startsWith(AGENT_LIVE_SYNC_RUN),
-      )
-      .lastIndexOf(true);
-    expect(logged.slice(sync + 1).map((event) => event.type)).toEqual([
-      EventType.ACTIVITY_DELTA,
-      EventType.RUN_FINISHED,
-    ]);
-    expect(JSON.stringify(logged[sync + 1])).toContain('/docs/pi.agent/maxTurns');
-    // A restart follows only unfinished agents: the failure is not said again.
-    await service.close();
-    await service.open(models);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(delivered).toHaveLength(1);
   });
 
   it('runs a model whose id has slashes of its own (provider/org/model)', async () => {
@@ -604,80 +209,6 @@ describe('BgAgentsService', () => {
     expect(delivered.filter((message) => (message.details as { agentId: string }).agentId === row.id)).toEqual([]); // stopped on purpose: nothing to tell
   });
 
-  it('routes a main question to the thread once, settles it with agent_reply, and shows "answered by main agent"', async () => {
-    const { models, model } = faux([
-      fauxAssistantMessage(
-        [fauxToolCall('ask', { question: 'Must mul accept bigint?', kind: 'main', choices: ['yes', 'no'] })],
-        { stopReason: 'toolUse' },
-      ),
-      fauxAssistantMessage('Numbers only, then.'),
-    ]);
-    await service.open(models);
-    delivered.length = 0;
-    const row = await service.spawn({ threadId: 't1', name: 'tester', role: 'tester', brief: 'Test.', model });
-    // A transcript opened now follows the agent live, through the same observable the runtime streams to a client.
-    const live: { type: string; content?: string }[] = [];
-    const following = runner
-      .connect({ threadId: row.id, agentId: 'pi-bg' } as never)
-      .subscribe((event) => live.push(event as { type: string; content?: string }));
-    await until(async () => delivered.length > 0, 'the question to reach the thread');
-    expect(delivered[0]).toMatchObject({
-      threadId: 't1',
-      content: expect.stringContaining('Question from agent "tester"'),
-    });
-    expect(delivered[0].content).toContain('Choices: yes | no');
-    const { questionId } = delivered[0].details as { questionId: string; ref: string };
-    expect((delivered[0].details as { ref: string }).ref).toBe(questionId);
-    await until(
-      async () => service.toAgent((await service.get(row.id)) as BgAgentRow).question?.id === questionId,
-      'the panel to show the question',
-    );
-    expect(service.toAgent((await service.get(row.id)) as BgAgentRow).question).toMatchObject({
-      kind: 'main',
-      choices: ['yes', 'no'],
-      forwarded: false,
-      expiresAt: null,
-    });
-    expect(await service.userQuestions('t1')).toEqual([]);
-    await expect(service.answerInterrupt('agent-question:nope:x', { value: 'y' })).rejects.toThrow('no question');
-    expect(await service.answerInterrupt('not-an-agent-question', { value: 'y' })).toBe(false);
-    await service.reply(row.id, questionId, 'No, numbers only.');
-    await expect(service.reply(row.id, questionId, 'Again?')).rejects.toThrow('already answered');
-    await until(
-      async () => (await service.get(row.id))?.status === 'done' && delivered.length === 2,
-      'the agent to finish',
-    );
-    expect(delivered[1].content).toBe('Agent "tester" ended without a report.'); // no receipt for the main agent's own answer
-    expect(service.toAgent((await service.get(row.id)) as BgAgentRow)).toMatchObject({
-      question: null,
-      answered: { question: 'Must mul accept bigint?', text: 'No, numbers only.', by: 'main' },
-    });
-    const view = await (await service.conversationOf(row.id))!.context(BACKGROUND_CONTEXT);
-    const result = view.entries.find((entry) => entry.kind === 'pi.tool-result')?.model?.[0] as {
-      content?: { text?: string }[];
-    };
-    expect(result.content?.[0]?.text).toBe('Answered by main agent: No, numbers only.');
-    // The agent's transcript (the `pi-bg` log the runner follows) carries the call and its result as they happened.
-    const logged = (await new EventLogRepository(database).read(row.id)).map(
-      (stored) => stored.event as { type: string; toolCallName?: string; content?: string },
-    );
-    expect(logged.some((event) => event.type === 'TOOL_CALL_START' && event.toolCallName === 'ask')).toBe(true);
-    expect(logged.find((event) => event.type === 'TOOL_CALL_RESULT')?.content).toContain('Answered by main agent');
-    // What a client replays passes the AG-UI verifier, so the transcript does not break on it.
-    await firstValueFrom(
-      from(logged.filter((event) => event.type !== 'CUSTOM') as unknown as BaseEvent[]).pipe(
-        verifyEvents(false),
-        toArray(),
-      ),
-    );
-    await until(
-      async () =>
-        live.some((event) => event.type === 'TOOL_CALL_RESULT' && !!event.content?.includes('Answered by main agent')),
-      'the live follower to get the answer',
-    );
-    following.unsubscribe();
-  });
-
   it('carries what an agent does as its pi.agent_live activity: a snapshot after every messages snapshot, deltas that add up to its documents (without the streamed answer) and its tool timing, a replay that ends in them', async () => {
     const { models, model } = faux([
       fauxAssistantMessage([fauxToolCall('bash', { command: 'cat README.md' })], { stopReason: 'toolUse' }),
@@ -721,130 +252,6 @@ describe('BgAgentsService', () => {
         from(events.filter((event) => event.type !== EventType.CUSTOM)).pipe(verifyEvents(false), toArray()),
       );
     }
-  });
-
-  it('settles a main question the main agent answers within the very turn that delivers it (the delivery waits for the turn)', async () => {
-    const { models, model } = faux([
-      fauxAssistantMessage([fauxToolCall('ask', { question: 'Which runner?', kind: 'main' })], {
-        stopReason: 'toolUse',
-      }),
-      fauxAssistantMessage('node:test it is.'),
-    ]);
-    await service.open(models);
-    await service.close();
-    // A thread host whose delivery is the main agent's whole turn, reply included, as pi's `sendCustomMessage` with a turn behaves.
-    service = new BgAgentsService(
-      { dataDir: dir },
-      database,
-      agents,
-      {
-        cwdOf: async () => project,
-        deliver: async (_threadId, message) =>
-          void (
-            message.customType === 'pikit.agent-question' &&
-            (await service.reply(message.details.agentId, message.details.questionId as string, 'node:test'))
-          ),
-        allowed: async () => undefined,
-        isolate: async () => {
-          throw new Error('no worktrees here');
-        },
-        discard: async () => undefined,
-      },
-      new BgAgentRunner(new EventLogRepository(database)),
-      ThreadProtectionTesting.bypass(),
-    );
-    await service.open(models);
-    const row = await service.spawn({ threadId: 't1', name: 'tester', role: 'tester', brief: 'Test.', model });
-    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent to finish', 20_000);
-    expect(service.toAgent((await service.get(row.id)) as BgAgentRow)).toMatchObject({
-      question: null,
-      answered: { text: 'node:test', by: 'main' },
-    });
-  });
-
-  it("a user question (and a forwarded one) is the thread's to answer: a dialog in the thread state, the answer verbatim to the agent, a receipt to the main agent", async () => {
-    const { models, model } = faux([
-      fauxAssistantMessage([fauxToolCall('ask', { question: 'Cover negative numbers too?', kind: 'main' })], {
-        stopReason: 'toolUse',
-      }),
-      fauxAssistantMessage(
-        [fauxToolCall('ask', { question: 'Change greet?', kind: 'user', choices: ['Keep as is', 'Change it'] })],
-        { stopReason: 'toolUse' },
-      ),
-      fauxAssistantMessage('Done.'),
-    ]);
-    await service.open(models);
-    delivered.length = 0;
-    const row = await service.spawn({ threadId: 't1', name: 'reviewer', role: 'reviewer', brief: 'Review.', model });
-    await until(async () => delivered.length > 0, 'the main question');
-    const first = (delivered[0].details as { questionId: string }).questionId;
-    await service.forward(row.id, first, 'Your call.');
-    await expect(service.reply(row.id, first, 'Yes')).rejects.toThrow('forwarded');
-    expect(await service.userQuestions('t1')).toEqual([
-      {
-        id: `agent-question:${row.id}:${first}`,
-        agentId: row.id,
-        request: {
-          method: 'input',
-          title: 'Cover negative numbers too?',
-          message: 'Your call.',
-          agent: 'reviewer',
-          toolCallId: expect.any(String),
-        },
-      },
-    ]);
-    expect(service.toAgent((await service.get(row.id)) as BgAgentRow).question).toMatchObject({
-      kind: 'user',
-      forwarded: true,
-      note: 'Your call.',
-    });
-    expect(await service.answerInterrupt(`agent-question:${row.id}:${first}`, { value: 'Yes' })).toBe(true);
-    await until(async () => delivered.length === 2, 'the receipt');
-    expect(delivered[1]).toMatchObject({
-      content: 'The user answered agent "reviewer"\'s question "Cover negative numbers too?": Yes',
-      details: { agentId: row.id, name: 'reviewer', ref: `${first}/answer` },
-    });
-    // The second question goes to the user directly: no message to the main agent, a select dialog in the thread.
-    await until(async () => (await service.userQuestions('t1')).length === 1, 'the user question');
-    expect(delivered).toHaveLength(2);
-    const [dialog] = await service.userQuestions('t1');
-    expect(dialog.request).toMatchObject({ method: 'select', options: ['Keep as is', 'Change it'], agent: 'reviewer' });
-    await expect(service.reply(row.id, dialog.id.split(':')[2], 'Keep as is')).rejects.toThrow('for the user');
-    await service.answer(row.id, dialog.id.split(':')[2], 'cancelled', null);
-    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent to finish');
-    expect(await service.userQuestions('t1')).toEqual([]);
-    expect(delivered[2].content).toContain('dismissed');
-    const view = await (await service.conversationOf(row.id))!.context(BACKGROUND_CONTEXT);
-    const results = view.entries
-      .filter((entry) => entry.kind === 'pi.tool-result')
-      .map((entry) => (entry.model?.[0] as { content?: { text?: string }[] }).content?.[0]?.text);
-    expect(results).toEqual([
-      'Answered by the user: Yes',
-      'The question was dismissed without an answer. Decide yourself and go on.',
-    ]);
-  });
-
-  it('keeps a question open until answered beyond a legacy deadline and across restart', async () => {
-    const { models, model } = faux([
-      fauxAssistantMessage(
-        [fauxToolCall('ask', { question: 'Which style?', kind: 'user', default: 'fallback', timeoutMs: 1000 })],
-        { stopReason: 'toolUse' },
-      ),
-      fauxAssistantMessage('Accepted.'),
-    ]);
-    await service.open(models);
-    const row = await service.spawn({ threadId: 't1', name: 'docs', role: 'docs', brief: 'Ask.', model });
-    await until(async () => (await service.userQuestions('t1')).length === 1, 'the question');
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    expect(await service.userQuestions('t1')).toHaveLength(1);
-    expect((await service.userQuestions('t1'))[0].request.expiresAt).toBeUndefined();
-    expect(service.toAgent((await service.get(row.id))!).question?.expiresAt).toBeNull();
-    await service.close();
-    await service.open(models);
-    await until(async () => (await service.userQuestions('t1')).length === 1, 'the recovered question');
-    await service.answerInterrupt((await service.userQuestions('t1'))[0].id, { value: 'My choice' });
-    expect(await service.wait(row.id)).toBe('done');
-    expect(service.toAgent((await service.get(row.id))!).answered).toMatchObject({ by: 'user', text: 'My choice' });
   });
 
   it('waits for completion without an expiry while the agent is still working', async () => {
@@ -918,68 +325,6 @@ describe('BgAgentsService', () => {
     expect(await service.wait(row.id)).toBe('done');
   });
 
-  it('accepts one concurrent answer and delivers only that answer to the agent and main thread', async () => {
-    const { models, model } = faux([
-      fauxAssistantMessage([fauxToolCall('ask', { question: 'Which implementation?', kind: 'user' })], {
-        stopReason: 'toolUse',
-      }),
-      fauxAssistantMessage('Accepted.'),
-    ]);
-    await service.open(models);
-    delivered.length = 0;
-    const row = await service.spawn({ threadId: 't1', name: 'worker', role: 'implement', brief: 'Ask first.', model });
-    await until(async () => (await service.userQuestions('t1')).length === 1, 'the user question');
-    const [dialog] = await service.userQuestions('t1');
-    const choices = ['First implementation', 'Second implementation'];
-    const replies = await Promise.allSettled(choices.map((value) => service.answerInterrupt(dialog.id, { value })));
-    expect(replies.filter((reply) => reply.status === 'fulfilled')).toHaveLength(1);
-    const rejected = replies.find((reply) => reply.status === 'rejected');
-    expect(rejected?.status === 'rejected' && String(rejected.reason)).toContain('already answered');
-    const accepted = choices[replies.findIndex((reply) => reply.status === 'fulfilled')];
-    await until(async () => (await service.get(row.id))?.status === 'done', 'the answered agent to finish');
-    expect(service.toAgent((await service.get(row.id)) as BgAgentRow).answered).toMatchObject({
-      by: 'user',
-      text: accepted,
-    });
-    await until(async () => delivered.length === 2, 'the end of the run to reach the thread');
-    expect(delivered[0].content).toContain(`: ${accepted}`);
-    expect(delivered[1].content).toBe('Agent "worker" ended without a report.');
-    const log = new EventLogRepository(database);
-    await until(
-      async () => (await log.read(row.id)).some((stored) => stored.event.type === 'TOOL_CALL_RESULT'),
-      'the durable tool result',
-    );
-    const result = (await log.read(row.id)).find((stored) => stored.event.type === 'TOOL_CALL_RESULT')?.event;
-    expect(result && 'content' in result ? result.content : undefined).toBe(`Answered by the user: ${accepted}`);
-  });
-
-  it('refuses to spawn while the project has switched agents off, with the reason', async () => {
-    const { models, model } = faux([fauxAssistantMessage('Never.')]);
-    await service.open(models);
-    await service.close();
-    service = new BgAgentsService(
-      { dataDir: dir },
-      database,
-      agents,
-      {
-        cwdOf: async () => project,
-        deliver: async () => undefined,
-        allowed: async () => 'Background agents are off for this project: switch them on in Settings › Projects.',
-        isolate: async () => {
-          throw new Error('no');
-        },
-        discard: async () => undefined,
-      },
-      new BgAgentRunner(new EventLogRepository(database)),
-      ThreadProtectionTesting.bypass(),
-    );
-    await service.open(models);
-    await expect(service.spawn({ threadId: 't1', name: 'a', role: 'r', brief: 'b', model })).rejects.toThrow(
-      'switch them on',
-    );
-    expect(await service.list('t1')).toEqual([]);
-  });
-
   it('lets more than four agents generate concurrently and records every request', async () => {
     let generating = 0;
     let release!: () => void;
@@ -1024,104 +369,6 @@ describe('BgAgentsService', () => {
     expect(service.toAgent((await service.get(row.id)) as BgAgentRow)).toMatchObject({ turns: 4 });
   });
 
-  it('turns a blocked action into a question: Deny keeps the file as it is, Allow once lets the call through, Allow all stops the asking', async () => {
-    const { models, model } = faux([
-      fauxAssistantMessage([fauxToolCall('write', { path: 'notes.md', content: 'first' })], { stopReason: 'toolUse' }),
-      fauxAssistantMessage([fauxToolCall('write', { path: 'notes.md', content: 'second' })], { stopReason: 'toolUse' }),
-      fauxAssistantMessage([fauxToolCall('write', { path: 'notes.md', content: 'third' })], { stopReason: 'toolUse' }),
-      fauxAssistantMessage([fauxToolCall('write', { path: 'notes.md', content: 'fourth' })], { stopReason: 'toolUse' }),
-      fauxAssistantMessage('Done.'),
-    ]);
-    await service.open(models);
-    const starts: string[] = [];
-    service.onToolStart((start) => {
-      starts.push(`${start.toolName} ${start.args['path']} in ${start.cwd}`);
-    });
-    const row = await service.spawn({ threadId: 't1', name: 'reviewer', role: 'reviewer', brief: 'Review.', model });
-    await until(async () => (await service.userQuestions('t1')).length === 1, 'the block question');
-    const first = (await service.userQuestions('t1'))[0];
-    expect(first.request).toMatchObject({
-      method: 'select',
-      options: ['Allow once', 'Allow all', 'Deny'],
-      agent: 'reviewer',
-    });
-    expect(first.request.title).toContain('wants to run write on notes.md');
-    await service.answerInterrupt(first.id, { value: 'Deny' });
-    await until(
-      async () =>
-        (await service.userQuestions('t1')).length === 1 && (await service.userQuestions('t1'))[0].id !== first.id,
-      'the second block question',
-    );
-    expect(existsSync(join(dir, 'notes.md'))).toBe(false);
-    await service.answerInterrupt((await service.userQuestions('t1'))[0].id, { value: 'Allow once' });
-    await until(
-      async () =>
-        (await service.userQuestions('t1')).length === 1 && readFileSync(join(dir, 'notes.md'), 'utf8') === 'second',
-      'the third block question',
-    );
-    // "Allow all": the third write goes through, the fourth is not asked about, and the agent is `edit` from here on.
-    await service.answerInterrupt((await service.userQuestions('t1'))[0].id, { value: 'Allow all' });
-    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent to finish');
-    expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toBe('fourth');
-    expect((await service.get(row.id))?.permission).toBe('edit');
-    expect(starts).toEqual([`write notes.md in ${dir}`, `write notes.md in ${dir}`, `write notes.md in ${dir}`]);
-    const view = await (await service.conversationOf(row.id))!.context(BACKGROUND_CONTEXT);
-    const results = view.entries
-      .filter((entry) => entry.kind === 'pi.tool-result')
-      .map((entry) => entry.model?.[0] as { isError?: boolean; content?: { text?: string }[] });
-    expect(results[0].isError).toBe(true);
-    expect(results[0].content?.[0]?.text).toContain('did not allow');
-    expect(results[1].isError).toBeFalsy();
-    expect(results[2].isError).toBeFalsy();
-    expect(results[3].isError).toBeFalsy();
-  });
-
-  it("lets agents of one thread message each other: a message from the sender in the recipient's transcript", async () => {
-    const { models, model } = faux([fauxAssistantMessage('Waiting.')]);
-    await service.open(models);
-    const recipient = await service.spawn({ threadId: 't1', name: 'tester', role: 'tests', brief: 'Wait.', model });
-    expect(await service.wait(recipient.id)).toBe('done');
-    const { provider } = faux([]);
-    provider.setResponses([
-      fauxAssistantMessage(
-        [fauxToolCall('agent_send', { agent: recipient.id, text: 'Cover greet too.', mode: 'followUp' })],
-        { stopReason: 'toolUse' },
-      ),
-      fauxAssistantMessage('Sent.'),
-      fauxAssistantMessage('Got it.'),
-    ]);
-    models.setProvider(provider.provider);
-    const sender = await service.spawn({
-      threadId: 't1',
-      name: 'reviewer',
-      role: 'review',
-      brief: 'Tell tester.',
-      model,
-    });
-    await until(
-      async () =>
-        (await service.get(sender.id))?.status === 'done' && (await service.get(recipient.id))?.status === 'done',
-      'both to finish',
-    );
-    const view = await (await service.conversationOf(recipient.id))!.context(BACKGROUND_CONTEXT);
-    const inputs = view.entries
-      .filter((entry) => entry.kind === 'pi.user')
-      .map((entry) => (entry.model?.[0] as { content?: unknown }).content);
-    expect(inputs).toContain(`Message from agent "reviewer" (agent ${sender.id}): Cover greet too.`);
-    const logged = (await new EventLogRepository(database).read(recipient.id)).map(
-      (stored) => stored.event as { type: string; name?: string },
-    );
-    expect(logged.find((event) => event.type === 'SUBAGENT_STARTED')).toMatchObject({ name: 'reviewer' });
-    expect(service.toAgent((await service.get(sender.id)) as BgAgentRow)).toMatchObject({ turns: 2 });
-    // Another thread's agent is refused.
-    const stranger = await service.spawn({ threadId: 't2', name: 'x', role: 'r', brief: 'b', model });
-    await expect(
-      (
-        service as unknown as { sendFrom: (a: string, b: string, t: string, m: 'steer', r: string) => Promise<void> }
-      ).sendFrom(sender.id, stranger.id, 'hi', 'steer', 'send:1'),
-    ).rejects.toThrow('no agent');
-  });
-
   it('survives a backend kill: the next backend takes the store over, holds the agent for its running command, and goes on when the user discards it', async () => {
     const marker = join(dir, 'command-started');
     const command = `printf started > '${marker.replaceAll("'", "'\\''")}'; sleep 5`;
@@ -1164,4 +411,34 @@ describe('BgAgentsService', () => {
     expect(JSON.stringify(view.entries.at(-1)?.model)).toContain('Done after the restart.');
     expect(await service.get(id)).toMatchObject({ status: 'done', cleanup: null, ownerEpoch: 2 });
   }, 60_000);
+
+  it('closes the store when recovery fails after it opened, gives up the lock, and recovers again on retry', async () => {
+    await agents.insert(
+      {
+        id: '91',
+        threadId: 'gone',
+        name: 'offline',
+        role: 'review',
+        model: null,
+        permission: 'read-only',
+        brief: 'Review.',
+        submissionId: '41',
+        status: 'active',
+        createdAt: Date.now(),
+      },
+      0,
+    );
+    const stop = vi.spyOn(service, 'stop').mockRejectedValueOnce(new Error('simulated failure to stop'));
+    const { models } = faux([]);
+    await expect(service.open(models)).rejects.toThrow('simulated failure to stop');
+    expect(service.available()).toBe(false);
+    expect(service.state()).toEqual({ enabled: false, reason: 'simulated failure to stop' });
+    // Nothing of the failed start is left behind the released lock: another owner could take it.
+    const other = await takeOwnerLock(dir);
+    await other.release();
+    await service.open(models);
+    expect(service.state()).toEqual({ enabled: true });
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect((await service.get('91'))?.status).toBe('stopped');
+  }, 20_000);
 });

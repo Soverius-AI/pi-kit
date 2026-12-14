@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import {
@@ -29,7 +30,7 @@ import { PkServerForm } from './server-form';
  */
 @Component({
   selector: 'pk-edit-server-dialog',
-  imports: [PkServerForm, PkTip, TranslocoPipe, PkIcon],
+  imports: [CdkTrapFocus, PkServerForm, PkTip, TranslocoPipe, PkIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pk-wf" data-testid="edit-server-dialog">
@@ -45,6 +46,8 @@ import { PkServerForm } from './server-form';
         class="win wide"
         role="dialog"
         aria-modal="true"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
         [attr.aria-label]="('settings.editServerDialog.edit' | transloco) + target().name"
         tabindex="-1"
         (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); close()"

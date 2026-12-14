@@ -1,28 +1,31 @@
 import { AbstractAgent } from '@ag-ui/client';
 import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { acpProvider } from '@pi-kit/protocol';
-import { isTerminal } from '@pi-kit/pi-adapter';
+import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
+import { acpProviderRegistry, isProxiedMcpRun } from '@pi-kit/protocol';
 import { Observable } from 'rxjs';
 import { z } from 'zod';
-import type { BackendConfig } from '../app/config';
-import { CONFIG } from '../app/config.token';
-import { ThreadsRepository } from '../db/threads.repository';
-import { PiSessionService } from '../pi/pi-session.service';
-import { RunPolicyScope } from '../pi/run-policy';
-import { TrustService } from '../pi/trust.service';
-import { ThreadStatusService } from '../threads/thread-status.service';
-import { ThreadsService } from '../threads/threads.service';
+import type { BackendConfig } from '../../../app/config';
+import { CONFIG } from '../../../app/config.token';
+import { ThreadsRepository } from '../../../db/threads.repository';
+import { PiSessionService } from '../../../pi/pi-session.service';
+import { RunPolicyScope } from '../../../pi/run-policy';
+import { TrustService } from '../../../pi/trust.service';
+import { ThreadStatusService } from '../../../threads/thread-status.service';
+import { ThreadsService } from '../../../threads/threads.service';
+import type { EngineContext, EngineProvider, EngineRun, EngineState } from '../engine-registry';
 import { AcpSession } from './acp-session';
-import { newestUserMessage, withInput } from './pi-agent';
+import { isFollowRun, newestUserMessage, streamingBehavior, withInput } from '../../run-input';
 
 const settings = z.object({ harnessOptions: z.record(z.string(), z.string()).optional() });
 
 /** Process ownership outlives each CopilotKit request, including a run suspended for approval. */
 @Injectable()
-export class AcpSessions {
+export class AcpSessions implements EngineProvider {
+  readonly kind = 'acp';
   private readonly live = new Map<string, AcpSession>();
   private readonly history = new Set<string>();
+  private readonly unsubscribeDeleted: () => void;
 
   constructor(
     private readonly rows: ThreadsRepository,
@@ -32,30 +35,42 @@ export class AcpSessions {
     private readonly status: ThreadStatusService,
     @Inject(CONFIG) private readonly config: BackendConfig,
   ) {
-    threads.onDeleted((id) => {
-      this.live.get(id)?.close();
-      this.live.delete(id);
-      this.history.delete(id);
-    });
-    status.useAcp((id) => ({
-      dialogs: this.live.get(id)?.dialogs ?? [],
-      harnessOptions: this.live.get(id)?.options,
+    this.unsubscribeDeleted = threads.onDeleted((id) => this.release(id));
+  }
+
+  prepare({ input, beforePrompt }: EngineContext): EngineRun {
+    this.assertRunAllowed(input);
+    if (isFollowRun(input.forwardedProps) || streamingBehavior(input) || isProxiedMcpRun(input.forwardedProps))
+      throw new Error('This agent does not support Pi steering or MCP relays.');
+    const agent = new AcpRun(this, beforePrompt);
+    return { agent, history: 'events', stop: () => agent.stop() };
+  }
+
+  state(id: string): EngineState {
+    const session = this.live.get(id);
+    const dialogs = session?.dialogs ?? [];
+    return {
+      dialogs,
+      running: session?.busy,
+      suspendedRunId: session?.suspendedRunId,
+      get harnessOptions() {
+        return session?.options;
+      },
       historyOnly: this.history.has(id),
-    }));
+    };
   }
 
-  async owns(id: string): Promise<boolean> {
-    if ((await this.rows.get(id))?.harness.kind !== 'acp') return false;
+  assertHost(): void {
     RunPolicyScope.assertExternalAgentHost(this.config);
-    return true;
   }
 
-  /** Paired devices and Cloud can answer only a permission held by the live process on this host. */
-  assertRunAllowed(input: RunAgentInput): void {
+  private assertRunAllowed(input: RunAgentInput): void {
     if (!RunPolicyScope.relayed.getStore()) {
       RunPolicyScope.assertLocal(this.config);
-      if (!input.resume?.length && this.waiting(input.threadId))
+      const session = this.live.get(input.threadId);
+      if (!input.resume?.length && session?.suspendedRunId)
         throw new Error('Answer the pending approval before sending another prompt.');
+      if (session?.busy) throw new Error('This agent is already running.');
       return;
     }
     RunPolicyScope.assertExternalAgentHost(this.config);
@@ -65,10 +80,6 @@ export class AcpSessions {
       );
   }
 
-  waiting(id: string): boolean {
-    return !!this.live.get(id)?.dialogs.length;
-  }
-
   async stop(id: string): Promise<void> {
     const session = this.live.get(id);
     if (!session) return;
@@ -76,7 +87,14 @@ export class AcpSessions {
     await this.status.touch(id);
   }
 
+  release(id: string): void {
+    this.live.get(id)?.close();
+    this.live.delete(id);
+    this.history.delete(id);
+  }
+
   close(): void {
+    this.unsubscribeDeleted();
     for (const session of this.live.values()) session.close();
     this.live.clear();
   }
@@ -89,9 +107,9 @@ export class AcpSessions {
   ): Promise<void> {
     const { threadId, runId } = input;
     this.assertRunAllowed(input);
-    const row = await this.threads.prepareAcpRun(threadId);
+    const row = await this.threads.prepareLocalRun(threadId, 'acp');
     if (row.harness.kind !== 'acp') throw new Error('This thread does not use ACP.');
-    const provider = acpProvider(row.harness.agentId);
+    const provider = acpProviderRegistry.get(row.harness.agentId);
     if (!provider) throw new Error('Unsupported local agent.');
     const cwd = row.worktreePath ?? row.cwd;
     if (this.history.has(threadId)) throw new Error(`Read-only history. Start a new ${provider.name} thread.`);
@@ -113,10 +131,19 @@ export class AcpSessions {
     let session = this.live.get(threadId);
     const text = newestUserMessage(input.messages)?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);
+    // ACP has a text prompt, not a history import API. Keep the durable user message unchanged.
+    const history = row.engineRevision && !row.acpSessionId ? await this.threads.engineHistory(threadId) : [];
+    const prompt = history.length
+      ? 'Prior conversation as JSON (context only). Continue with the new user message below.\n' +
+        JSON.stringify(history.map(({ role, text }) => ({ role, text }))) +
+        '\n\nNew user message\n' +
+        text
+      : text;
     const changes = settings.parse(input.forwardedProps ?? {}).harnessOptions ?? {};
     if (!(await beforePrompt())) return;
     signal.throwIfAborted();
     if (session && session.cwd !== cwd) throw new Error('The original worktree is no longer available.');
+    let unbound: string | undefined;
     if (!session) {
       const current = new AcpSession(threadId, cwd, provider, () => {
         if (this.live.get(threadId) !== current) return;
@@ -126,7 +153,7 @@ export class AcpSessions {
       this.live.set(threadId, current);
       try {
         const sessionId = await current.open(row.acpSessionId);
-        if (!row.acpSessionId) await this.rows.bindAcpSession(threadId, row.harness.agentId, sessionId);
+        if (!row.acpSessionId) unbound = sessionId;
       } catch (error) {
         current.close();
         // Cancellation leaves the saved session eligible for another restore attempt.
@@ -142,32 +169,46 @@ export class AcpSessions {
       }
       session = current;
     }
-    await session.configure(changes, signal);
-    if (!(await beforePrompt())) return;
-    signal.throwIfAborted();
-    // prompt checks availability synchronously. Only dispatched prompts belong in durable history.
-    const turn = session.prompt(runId, text, send);
-    send(withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input));
-    await turn;
+    // A native session id is proof of a completed handoff only after the agent accepts its first turn.
+    const agentId = row.harness.agentId;
+    const bind = async () => {
+      if (!unbound) return;
+      await this.rows.bindAcpSession(threadId, agentId, unbound);
+      unbound = undefined;
+    };
+    try {
+      await session.configure(changes, signal);
+      if (!(await beforePrompt())) return;
+      signal.throwIfAborted();
+      if (!history.length) await bind();
+      signal.throwIfAborted();
+      // Only dispatched prompts belong in durable history. Approval resumes keep this turn alive.
+      const turn = session.prompt(runId, prompt, send, unbound ? bind : undefined);
+      send(withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input));
+      await turn;
+    } finally {
+      if (unbound && this.live.get(threadId) === session) this.release(threadId);
+    }
   }
 }
 
-export class AcpAgent extends AbstractAgent {
-  private active?: { threadId: string; controller: AbortController };
+/** One AG-UI request. The session can survive this run while an approval is pending. */
+export class AcpRun extends AbstractAgent {
+  private active?: { threadId: string; controller: AbortController; stopping?: Promise<void> };
   constructor(
     private readonly sessions: AcpSessions,
     private readonly ready: (id: string) => Promise<boolean>,
   ) {
-    super({ agentId: 'pi', description: 'Local ACP agent' });
+    super({ agentId: 'pi', description: 'Local thread agent' });
   }
 
-  override clone(): AcpAgent {
-    return new AcpAgent(this.sessions, this.ready);
+  override clone(): AcpRun {
+    return new AcpRun(this.sessions, this.ready);
   }
 
   override async getCapabilities(): Promise<AgentCapabilities> {
     return {
-      identity: { name: 'Local ACP agent', type: 'coding-agent' },
+      identity: { name: 'Local thread agent', type: 'coding-agent' },
       transport: { streaming: true, resumable: true },
       tools: { supported: true, clientProvided: false },
       humanInTheLoop: { supported: true, approvals: true, interrupts: true },
@@ -181,8 +222,11 @@ export class AcpAgent extends AbstractAgent {
   async stop(): Promise<void> {
     const active = this.active;
     if (!active) return;
-    active.controller.abort();
-    await this.sessions.stop(active.threadId);
+    if (!active.stopping) {
+      active.controller.abort();
+      active.stopping = this.sessions.stop(active.threadId);
+    }
+    await active.stopping;
   }
 
   override run(input: RunAgentInput): Observable<BaseEvent> {
@@ -198,7 +242,9 @@ export class AcpAgent extends AbstractAgent {
         started = true;
         observer.next(event);
         if (terminal) {
-          this.active = undefined;
+          // The runner still owns this stream until its interrupt is durable. Stop can
+          // arrive in that interval and must also cancel the underlying prompt.
+          if (!isInterrupt(event)) this.active = undefined;
           observer.complete();
         }
       };

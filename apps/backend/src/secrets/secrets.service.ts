@@ -24,7 +24,7 @@ import type { BackendConfig } from '../app/config';
 import { CONFIG } from '../app/config.token';
 import { MetaRepository } from '../db/meta.repository';
 import { agentDirOf } from '../pi/pi-resolution';
-import { readMovableKeys } from '../setup/detect';
+import { readMovableKeys } from './movable-keys';
 import { detectDiskEncryption } from './disk-encryption';
 import { SECRET_STORE } from './tokens';
 import { plaintextCredentialFile } from './plaintext-credentials';

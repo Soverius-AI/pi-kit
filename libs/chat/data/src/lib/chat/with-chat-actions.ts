@@ -72,7 +72,7 @@ export function withChatActions<_>() {
         );
       }
 
-      const { setDraft, clearDraft, insertAt, insertText, addImages, setChips, addChip, addCommandChip } =
+      const { setDraft, clearDraft, toggleShell, insertAt, insertText, addImages, setChips, addChip, addCommandChip } =
         createChatComposerActions(translate, store, say);
       // ---- the queue
 
@@ -192,7 +192,7 @@ export function withChatActions<_>() {
         // A review batch travels beside its text: the backend records it in the session before prompting.
         // Skill and prompt-template chips travel the same way; the backend expands them and records them as a `pi-kit.skills` entry.
         const forwardedProps = {
-          ...(store.acpThread() ? { harnessOptions: store.harnessChanges() } : {}),
+          ...(store.localAgentThread() ? { harnessOptions: store.harnessChanges() } : {}),
           // A background agent takes the Deliver choice on an idle run too: its runner turns the message into a follow-up or a steer.
           ...(!store._agent.session && input.behavior ? { streamingBehavior: input.behavior } : {}),
           ...(input.fileRefs.length ? { fileRefs: input.fileRefs } : {}),
@@ -200,7 +200,7 @@ export function withChatActions<_>() {
           ...(input.skills?.length ? { skills: input.skills } : {}),
         };
         await store._copilotKit.core.runAgent({ agent, forwardedProps });
-        if (store.acpThread()?.id === threadId) patchState(store, { harnessChanges: {} });
+        if (store.localAgentThread()?.id === threadId) store._setHarnessChanges({});
       }
 
       /** The send pipeline: the composer's text goes through the ordered input transforms, then `send`. */
@@ -221,8 +221,8 @@ export function withChatActions<_>() {
           skills: chips.map((c) => ({ ...c })),
         };
         for (const step of store._extensions.pipeline()) {
-          // ACP owns its commands. Only Pi-Kit's initial workspace placement runs before sending plain text.
-          if (store.acpThread() && step.id !== 'where') continue;
+          // Local engines own their commands. Only Pi-Kit's initial workspace placement runs before sending plain text.
+          if (store.localAgentThread() && step.id !== 'where') continue;
           try {
             input = await step.transform(input);
           } catch (error) {
@@ -422,7 +422,7 @@ export function withChatActions<_>() {
 
       // The built-in parts of the composer, registered through the same registries an extension uses.
       const registerBuiltIns = (): void =>
-        registerChatBuiltIns(translate, store, { insertAt, clearDraft, addChip, setDraft, runShell, say });
+        registerChatBuiltIns(translate, store, { insertAt, clearDraft, toggleShell, addChip, setDraft, runShell, say });
 
       function applyRegistration(value: unknown): void {
         const parsed = parsePiCustomEvent({ name: 'pi.composer', value });
@@ -515,10 +515,10 @@ export function withChatActions<_>() {
         send,
         submit,
         selectHarnessOption(id: string, value: string): void {
-          patchState(store, { harnessChanges: { ...store.harnessChanges(), [id]: value } });
+          store._setHarnessChanges({ ...store.harnessChanges(), [id]: value });
         },
         async restartAcp(): Promise<void> {
-          const thread = store.acpThread();
+          const thread = store.localAgentThread();
           if (!thread) return;
           const fresh = await store._threads
             .create(thread.cwd, undefined, undefined, thread.harness)
@@ -532,7 +532,7 @@ export function withChatActions<_>() {
           await store._backend
             .fetch(`/api/copilotkit/agent/pi/stop/${encodeURIComponent(threadId)}`, { method: 'POST' })
             .catch(() => undefined);
-          if (waiting && store.acpThread()) return reconnect();
+          if (waiting && store.localAgentThread()) return reconnect();
           if (waiting) await store.interrupt.cancel().catch(() => undefined);
         },
         /**
@@ -594,13 +594,10 @@ export function withChatActions<_>() {
         },
         clearDraft,
         /** The caret moved in the textarea (typing, arrows, click). */
-        setCaret: (caret: number): void => patchState(store, { caret }),
+        setCaret: (caret: number): void => store._updateDraft({ caret }),
         insertAt,
         insertText,
-        toggleShell: (): void =>
-          patchState(store, (s) => ({
-            draft: s.draft.startsWith('!') ? s.draft.replace(/^!+\s?/, '') : `!${s.draft}`,
-          })),
+        toggleShell,
         setBehavior: (behavior: 'steer' | 'followUp'): void => patchState(store, { behavior }),
         setPlaceholder: (placeholderOverride: string | undefined): void => patchState(store, { placeholderOverride }),
         selectMenuItem: (id: string | undefined): void => patchState(store, { menuSelected: id }),
@@ -613,9 +610,9 @@ export function withChatActions<_>() {
         removeChip: (chip: Pick<ComposerChip, 'kind' | 'name'>): void => setChips(withoutChip(store.chips(), chip)),
         /** Pins a chip to the thread, or lets it go: a pinned chip stays on the messages that follow. */
         togglePin: (chip: Pick<ComposerChip, 'kind' | 'name'>): void => setChips(withPinToggled(store.chips(), chip)),
-        removeImage: (id: string): void => patchState(store, (s) => ({ images: s.images.filter((i) => i.id !== id) })),
+        removeImage: (id: string): void => store._updateDraft({ images: store.images().filter((i) => i.id !== id) }),
         /** Removes the `@path` a chip stands for from the draft. */
-        removeFileChip: (path: string): void => patchState(store, (s) => ({ draft: withoutFileRef(s.draft, path) })),
+        removeFileChip: (path: string): void => setDraft(withoutFileRef(store.draft(), path)),
         handleKey,
         acceptFollowUp,
         dismissFollowUp,

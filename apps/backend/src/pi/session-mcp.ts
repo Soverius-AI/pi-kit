@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AgentSession } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
-import type { McpTap } from '../mcp/mcp-tap';
+import type { McpTap } from './mcp-tap';
 
 /** What an extension command said through `ctx.ui.notify`. */
 export interface McpMessage {

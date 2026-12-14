@@ -1,0 +1,73 @@
+@let label =
+  (engines.local ? 'threads.threadSidebar.chooseEngine' : 'threads.threadSidebar.newThreadOptions') | transloco;
+<details pkViewportMenu class="dropdown" [class]="thread() ? '' : 'dropdown-end border-l border-primary-content/20'">
+  <summary
+    [class.min-h-11]="!compact() && !thread()"
+    class="btn btn-sm min-w-8 gap-0.5 border-0 shadow-none list-none"
+    [class]="thread() ? 'btn-ghost px-2' : 'btn-primary rounded-l-none rounded-r-lg px-1'"
+    [pkTip]="label"
+    [attr.aria-label]="thread() ? label + ' · ' + name() : label"
+    [attr.data-testid]="thread() ? 'thread-engine' : compact() ? 'new-thread-menu' : 'welcome-thread-menu'"
+    [attr.aria-disabled]="disabled()"
+  >
+    @if (thread()) {
+      <pk-icon [name]="icon()" size="16" />
+      <span class="pk-hide-sm px-1 text-xs font-medium">{{ name() }}</span>
+    } @else if (engines.local) {
+      <pk-icon name="agents" size="16" />
+    }
+    <pk-icon name="chevron-down" size="12" />
+  </summary>
+  <ul
+    class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-72 max-w-[90vw] text-left text-base-content p-1.5 z-40"
+  >
+    @if (engines.local) {
+      <li class="menu-title text-xs">{{ label }}</li>
+      @if (thread()) {
+        <li class="px-3 pb-2 text-xs text-muted whitespace-normal">
+          {{ (disabled() ? 'threads.threadSidebar.engineBusy' : 'threads.threadSidebar.engineHistory') | transloco }}
+        </li>
+      }
+      @for (option of choices(); track option.key) {
+        @let harness = option.harness;
+        <li>
+          <button
+            type="button"
+            [attr.data-testid]="prefix() + (harness.kind === 'acp' ? harness.agentId : option.key)"
+            [disabled]="disabled() || current() === option.key"
+            [attr.aria-current]="current() === option.key ? 'true' : null"
+            (click)="choose(harness)"
+          >
+            <pk-icon [name]="option.icon" size="16" />
+            <span class="flex-1 text-left">
+              <span class="font-medium">{{ option.name }}</span>
+              @if (engines.defaultEngine().key === option.key) {
+                <span class="badge badge-sm badge-ghost ml-2">{{
+                  'threads.threadSidebar.defaultEngine' | transloco
+                }}</span>
+              }
+              <span class="block text-xs" [class.text-muted]="current() !== option.key">{{
+                option.description | transloco
+              }}</span>
+            </span>
+            @if (current() === option.key) {
+              <pk-icon name="check" size="16" />
+            }
+          </button>
+        </li>
+      }
+      @if (engines.acp.local) {
+        <li>
+          <button
+            type="button"
+            [attr.data-testid]="compact() ? 'manage-acp' : prefix() + 'manage-acp'"
+            (click)="bus.openSettings('providers')"
+          >
+            <pk-icon name="settings" size="14" />{{ 'threads.threadSidebar.manageAcp' | transloco }}
+          </button>
+        </li>
+      }
+    }
+    <ng-content />
+  </ul>
+</details>

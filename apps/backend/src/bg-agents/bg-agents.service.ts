@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -29,13 +30,14 @@ import { type AgentTokens, type AgentQuestionDialog, type BgAgent, type PiDialog
 import { AgentViews } from './agent-events';
 import { AgentDoc, agentMessage, type AgentRecord, createAgentExtension } from './agent-extension';
 import { AgentRunPolicies } from './agent-run-policies';
-import type { AgentsHook } from './agent-tools';
+import type { AgentsHook } from '../pi/agent-tools';
 import { BgAgentRunner } from './bg-agent-runner';
 import { type AgentPermission, type AgentStatus, type BgAgentRow, BgAgentsRepository } from './bg-agents.repository';
 import { openDurableStore, type OwnerLock, STORE_FILE, StoreOwnedError, takeOwnerLock } from './durable-storage';
 import { crashLoop, Holds } from './process-job';
 import type { AnsweredBy } from './questions';
 import { AgentQuestions } from './agent-questions';
+import { AgentDeliveries, type PendingDelivery } from './agent-deliveries';
 import { REPORT_MESSAGE, type ReportMessage, THREAD_HOST, type ThreadHost } from './thread-host';
 
 const ctx: Context = BACKGROUND_CONTEXT;
@@ -54,6 +56,12 @@ export interface AgentWorkWatch {
 }
 /** The statuses of an agent that does no work: a stretch of its work ends with one of them. */
 const STOPPED: ReadonlySet<AgentStatus> = new Set(['done', 'failed', 'stopped']);
+/** How a run ended an agent, as its follower recorded it, and what the main agent is told when it did not report. */
+interface AgentEnd {
+  status: 'done' | 'failed';
+  finishedAt: number;
+  text: string;
+}
 /** pi-durable's ids are branded numbers; `bg_agents` keeps them as text. */
 const conversationId = (id: string): ConversationId => Number(id) as ConversationId;
 const submissionId = (id: string): SubmissionId => Number(id) as SubmissionId;
@@ -92,15 +100,16 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   private readonly changeListeners = new Set<(threadId: string) => void | Promise<void>>();
   readonly holds = new Holds();
   private readonly questions: AgentQuestions;
+  /** What the agents tell their parents, kept until Pi took it (reports, questions, receipts, the end of a run). */
+  private readonly deliveries: AgentDeliveries;
   /** Each agent's record, as last read or written (its counts, its worktree). */
   private readonly records = new Map<string, AgentRecord>();
   private readonly toolListeners = new Set<(start: AgentToolStart) => void | Promise<void>>();
   /** Told when an agent sets to work in its thread's folder and when it stops (the snapshots around its work); see `watchWork`. */
   private work: AgentWorkWatch | undefined;
-  /** `<agentId>/<ref>` of the synthetic reports already handed over by this process. */
-  private readonly endings = new Set<string>();
   /** What `follow` does once a submission settles, by submission id, until it has recorded how the run ended. */
   private readonly following = new Map<string, Promise<void>>();
+  private readonly stopping = new Map<string, Promise<void>>();
   private readonly cancelFollowers = new Set<() => void>();
   /** The sandboxed environments of agents, by agent id. */
   private readonly environments = new Map<string, Promise<ExecutionEnv>>();
@@ -120,10 +129,15 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     this.protection.setAgentGuard(async (id) =>
       (await this.agents.byThread(id)).some((agent) => agent.status === 'active' || agent.status === 'blocked'),
     );
+    this.deliveries = new AgentDeliveries(this.database, {
+      gate: (threadId, work) => this.delivering(threadId, work),
+      current: (delivery) => this.stillNews(delivery),
+      send: (threadId, message) => this.deliver(threadId, message),
+    });
     this.questions = new AgentQuestions(
       () => this.require(),
       this.agents,
-      { ...this.threads, deliver: (threadId, message) => this.deliver(threadId, message) },
+      { post: (threadId, message, guard) => this.deliveries.post(threadId, message, guard) },
       async (id) => await this.changed(id),
     );
     this.runner.useActions({
@@ -227,7 +241,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       );
       const storage = await SqliteStorage.open(await openDurableStore(join(this.config.dataDir, STORE_FILE)));
       this.models = models;
-      this.harness = await Harness.open(
+      const harness = await Harness.open(
         storage,
         {
           models: this.policies.models(models),
@@ -245,20 +259,29 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
         },
         ctx,
       );
+      this.harness = harness;
       this.lock = lock;
       this.disabled = undefined;
-      void this.harness.closed.then((end) => {
-        if (end.kind === 'failed') {
+      void harness.closed.then((end) => {
+        // A harness this service already let go of (a failed start, a reopen) does not turn off its successor.
+        if (end.kind === 'failed' && this.harness === harness) {
           this.disabled = `The agents store failed: ${end.error instanceof Error ? end.error.message : String(end.error)}`;
           this.logger.error(this.disabled);
           this.harness = undefined;
         }
       });
-      await this.recover();
-      this.harness.resume();
+      await this.recover(harness);
+      harness.resume();
+      // What the last process could not hand over goes out once its parent can take it; a parent still opening does not hold the start.
+      void this.deliveries
+        .start()
+        .catch((error: unknown) => this.logger.warn(`Pending agent deliveries could not be read: ${String(error)}`));
       this.logger.log(`Background agents ready (store owner epoch ${lock.epoch}).`);
     } catch (error) {
-      await lock.release();
+      // Ownership is given up only with nothing left open behind it, so a retry takes the lock and recovers from the start.
+      this.lock = lock;
+      await this.close();
+      this.disabled = error instanceof Error ? error.message : String(error);
       throw error;
     }
   }
@@ -267,9 +290,12 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     const harness = this.harness;
     this.harness = undefined;
     this.disabled = 'The backend is shutting down.';
+    this.deliveries.stop();
     for (const cancel of this.cancelFollowers) cancel();
     await Promise.allSettled([...this.following.values()]);
-    await this.runner.close();
+    await this.runner
+      .close()
+      .catch((error: unknown) => this.logger.warn(`Closing agent followers failed: ${String(error)}`));
     if (harness)
       await harness
         .close(ctx)
@@ -308,6 +334,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
    * `isolated`, in a worktree of its own; refused while the project is untrusted or has switched agents off.
    */
   async spawn(input: SpawnInput): Promise<BgAgentRow> {
+    const start = () => this.startAgent(input);
+    return this.threads.withAdmission?.(input.threadId, start) ?? start();
+  }
+
+  private async startAgent(input: SpawnInput): Promise<BgAgentRow> {
     const harness = this.require();
     const refused = await this.threads.allowed(input.threadId);
     if (refused) throw new Error(refused);
@@ -391,6 +422,16 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
 
   /** More instructions for a running agent, through its inbox; `requestId` keeps a retried call from sending twice. */
   async send(id: string, text: string, mode: 'steer' | 'followUp', requestId: string): Promise<void> {
+    return this.admit(id, () => this.sendInput(id, text, mode, requestId));
+  }
+
+  private async admit(id: string, work: () => Promise<void>): Promise<void> {
+    const row = await this.agents.get(id);
+    if (!row) throw new Error(`Agent ${id} does not exist.`);
+    return this.threads.withAdmission?.(row.threadId, work) ?? work();
+  }
+
+  private async sendInput(id: string, text: string, mode: 'steer' | 'followUp', requestId: string): Promise<void> {
     this.assertNotHeld(id);
     const conversation = await this.require().conversation(conversationId(id), ctx);
     const row = await this.agents.get(id);
@@ -438,12 +479,23 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     const row = await this.agents.get(id);
     if (!row) throw new Error(`Agent ${id} does not exist.`);
     await this.patch(id, { report: text });
-    await this.deliver(row.threadId, {
-      customType: REPORT_MESSAGE,
-      content: `Report from agent "${row.name}": ${text}`,
-      display: true,
-      details: { agentId: id, name: row.name, ref: reportId, reportId },
-    });
+    // Kept until the parent takes it (after a refused deletion, a reopen, a restart), unless new work cleared the report meanwhile.
+    await this.deliveries.post(
+      row.threadId,
+      {
+        customType: REPORT_MESSAGE,
+        content: `Report from agent "${row.name}": ${text}`,
+        display: true,
+        details: { agentId: id, name: row.name, ref: reportId, reportId },
+      },
+      { kind: 'report', text },
+      this.sender(id),
+    );
+  }
+
+  /** Hands over now what could not be handed over yet, instead of waiting for the next retry. */
+  async retryDeliveries(): Promise<void> {
+    await this.deliveries.flush();
   }
 
   /** `agent_reply`: the main agent's answer; refused for a user question. */
@@ -533,6 +585,17 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     return doc;
   }
 
+  /** The worktree an isolated agent leaves behind; throws while its record cannot be read (the store is off or refuses), so the row stays. */
+  private async worktreeOf(row: BgAgentRow): Promise<AgentRecord['worktree']> {
+    const cached = this.records.get(row.id);
+    if (cached || row.permission !== 'isolated') return cached?.worktree ?? null;
+    if (!this.harness)
+      throw new Error(
+        `The background agent store is unavailable: the worktree of agent ${row.id} is removed when it opens.`,
+      );
+    return (await this.recordOf(row.id)).worktree;
+  }
+
   private async writeRecord(id: string, patch: Partial<AgentRecord>): Promise<void> {
     await this.require().commit(async (tx) => {
       Object.assign(await tx.doc(AgentDoc, conversationId(id)), patch);
@@ -545,31 +608,56 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     return this.questions.userQuestions(threadId);
   }
 
-  /** A deleted thread takes its agents along: stopped, and gone from the index (their durable conversations stay in the store). */
-  async deleteThread(threadId: string): Promise<void> {
-    for (const row of await this.agents.byThread(threadId)) await this.deleteAgent(row.id);
+  /**
+   * A thread on its way out: its running and held agents stop, while their rows, transcripts and worktrees stay until the deletion
+   * commits (`deleteThread`). Refused, before anything stops, while the store that runs them is unavailable.
+   */
+  async stopThread(threadId: string): Promise<void> {
+    const running = (await this.agents.byThread(threadId)).filter(
+      (row) => row.status === 'active' || row.status === 'blocked',
+    );
+    // A row never submitted runs nowhere: without the store it has nothing to stop.
+    if (!this.harness && running.some((row) => row.submissionId))
+      throw new Error('The background agent store is unavailable. Retry deletion when it is open.');
+    if (this.harness) for (const row of running) await this.stop(row.id);
   }
 
-  /** Stops the agent if it runs and forgets it: its row, its transcript log (`pi-bg`'s rows); its durable conversation stays in the store. */
+  /**
+   * A deleted thread takes its agents along: stopped, and gone from the index (their durable conversations stay in the store). An agent
+   * that cannot go yet keeps its row and fails the call, after the others went, so the thread's cleanup is retried.
+   */
+  async deleteThread(threadId: string): Promise<void> {
+    let failure: unknown;
+    for (const row of await this.agents.byThread(threadId)) {
+      try {
+        await this.deleteAgent(row.id);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+    if (failure) throw failure;
+  }
+
+  /**
+   * Stops the agent if it runs and forgets it: its row, its transcript log (`pi-bg`'s rows); its durable conversation stays in the store.
+   * An isolated agent's worktree goes first: the row is its only reference, so it stays while the worktree cannot be read or removed.
+   */
   async deleteAgent(id: string): Promise<void> {
     const row = await this.agents.get(id);
     if (!row) return;
-    if (this.harness && (row.status === 'active' || row.status === 'blocked'))
-      await this.stop(id).catch(() => undefined);
+    if (row.status === 'active' || row.status === 'blocked') {
+      if (!this.harness && row.submissionId)
+        throw new Error('The background agent store is unavailable. Retry deletion when it is open.');
+      if (this.harness) await this.stop(id);
+    }
+    const worktree = await this.worktreeOf(row);
+    if (worktree) await this.threads.discard(worktree);
     await this.runner.forget(id);
+    await this.deliveries.forget(id);
     this.environments.delete(id);
     await this.protection.forget(`agent:${id}`);
     this.protectionRecovery.delete(id);
     this.policies.forget(id);
-    const worktree = (this.harness ? await this.recordOf(id).catch(() => undefined) : undefined)?.worktree;
-    if (worktree)
-      await this.threads
-        .discard(worktree)
-        .catch((error: unknown) =>
-          this.logger.warn(
-            `The worktree of agent ${id} stays: ${error instanceof Error ? error.message : String(error)}`,
-          ),
-        );
     await this.agents.remove(id);
     this.records.delete(id);
     await this.changed(id, row.threadId);
@@ -612,14 +700,20 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
 
   /** Aborts the agent's work, background tasks included; its row stays for History. */
   async stop(id: string): Promise<void> {
+    const pending = this.stopping.get(id);
+    if (pending) return pending;
+    const stop = this.abortAgent(id).finally(() => this.stopping.delete(id));
+    this.stopping.set(id, stop);
+    return stop;
+  }
+
+  private async abortAgent(id: string): Promise<void> {
     const conversation = await this.require().conversation(conversationId(id), ctx);
+    // Keep the child recoverable until the durable scheduler has actually stopped it.
+    await conversation?.abort(ctx, { background: true });
     await this.patch(id, { status: 'stopped', finishedAt: Date.now(), cost: await this.refreshUsage(id) });
-    try {
-      await conversation?.abort(ctx, { background: true });
-    } finally {
-      this.holds.release(id);
-      await this.releaseProtection(id);
-    }
+    this.holds.release(id);
+    await this.releaseProtection(id);
     this.protectionRecovery.delete(id);
     this.policies.forget(id);
   }
@@ -646,18 +740,20 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
 
   /** The user says the processes of the interrupted command are gone (or may be): the agent goes on. */
   async discardCleanup(id: string): Promise<void> {
-    this.assertNotHeld(id);
-    if (!(await this.agents.get(id))) throw new Error(`Agent ${id} does not exist.`);
-    await this.patch(id, { cleanup: null, status: 'active' });
-    this.holds.release(id);
+    return this.admit(id, async () => {
+      this.assertNotHeld(id);
+      await this.patch(id, { cleanup: null, status: 'active' });
+      this.holds.release(id);
+    });
   }
 
   /** The user lets an agent go on after the crash-loop limit paused it. */
   async resumeAgent(id: string): Promise<void> {
-    this.assertNotHeld(id);
-    if (!(await this.agents.get(id))) throw new Error(`Agent ${id} does not exist.`);
-    await this.patch(id, { failures: [], status: 'active' });
-    this.holds.release(id);
+    return this.admit(id, async () => {
+      this.assertNotHeld(id);
+      await this.patch(id, { failures: [], status: 'active' });
+      this.holds.release(id);
+    });
   }
 
   // ---- internals
@@ -702,8 +798,49 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     await this.protection.release(`agent:${id}`);
   }
 
-  private async deliver(threadId: string, message: ReportMessage): Promise<void> {
-    await this.policies.scope(message.details.agentId, () => this.threads.deliver(threadId, message));
+  private async deliver(threadId: string, message: ReportMessage) {
+    return this.policies.scope(message.details.agentId, () => this.threads.deliver(threadId, message));
+  }
+
+  /** `deliver` under the run policy the agent has now, kept for a delivery that runs later (after a stop forgot the policy). */
+  private sender(agentId: string): ThreadHost['deliver'] {
+    try {
+      return this.policies.scope(agentId, () =>
+        AsyncLocalStorage.bind((threadId: string, message: ReportMessage) => this.threads.deliver(threadId, message)),
+      );
+    } catch (error) {
+      return async () => {
+        throw error;
+      };
+    }
+  }
+
+  /**
+   * Work that reaches the main session, behind the thread's delivery gate: run now (a deletion waits for it), or kept while a deletion
+   * holds the thread and run in the context it was handed over in if the deletion is refused. Never waits for the deletion itself.
+   */
+  private async delivering(threadId: string, work: () => Promise<void>): Promise<void> {
+    if (this.threads.withDelivery) return await this.threads.withDelivery(threadId, work);
+    return await (this.threads.withAdmission?.(threadId, work) ?? work());
+  }
+
+  /** Whether a kept message is still news when it goes out (later: after a refused deletion, a reopen, a restart). */
+  private async stillNews({ message, guard }: PendingDelivery): Promise<boolean> {
+    const id = message.details.agentId;
+    // Recovery visits unfinished children only. A completed child can also
+    // have a pending report, but its run credentials never survive a restart.
+    if (this.policies.lost(id) || (!this.policies.of(id) && (await this.recordOf(id)).restricted)) return false;
+    if (!guard) return true;
+    if (guard.kind === 'question') return this.questions.stillAsked(id, guard.questionId);
+    const row = await this.agents.get(id);
+    if (!row) return false;
+    if (guard.kind === 'report') return row.report === guard.text;
+    // Stopped, given more work or deleted since: the end is not news any more; nor is a done run that reported after all.
+    return (
+      row.status === guard.status &&
+      row.finishedAt === guard.finishedAt &&
+      !(guard.status === 'done' && row.report != null)
+    );
   }
 
   private async providerSession(id: string): Promise<string> {
@@ -786,8 +923,13 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   }
 
   /** What a start does with the agents the last process left: hold what must wait, follow the rest. */
-  private async recover(): Promise<void> {
+  private async recover(harness: DurableHarness): Promise<void> {
     const now = Date.now();
+    // The durable scheduler can run pending tasks independently of our followers.
+    // Cancel detached conversations before starting it or waiting on any submission.
+    const detached = await this.agents.unfinished('unavailable');
+    for (const row of detached) this.holds.hold(row.id, 'cleanup');
+    for (const row of detached) await this.stop(row.id);
     for (const row of await this.agents.unfinished()) {
       const sandboxed = await this.recordOf(row.id)
         .then((record) => this.savedProtection(record).mode === 'sandboxed')
@@ -823,7 +965,7 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
           await this.patch(row.id, { failures: loop.failures, status: 'active' });
         }
       }
-      void this.attach(row.id).then(() => this.followAgain(row));
+      void this.attach(row.id).then(() => this.followAgain(row, harness));
       void this.recordOf(row.id).catch(() => undefined);
       void this.questions
         .recover(row.id)
@@ -835,10 +977,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
     }
   }
 
-  private async followAgain(row: BgAgentRow): Promise<void> {
-    if (!row.submissionId || !this.harness) return;
-    const submission = await this.harness.submission(submissionId(row.submissionId), ctx).catch(() => undefined);
-    if (submission) this.follow(row.id, submission);
+  /** Follows a recovered agent again, unless the start that recovered it failed and closed its harness meanwhile. */
+  private async followAgain(row: BgAgentRow, harness: DurableHarness): Promise<void> {
+    if (!row.submissionId || this.harness !== harness) return;
+    const submission = await harness.submission(submissionId(row.submissionId), ctx).catch(() => undefined);
+    if (submission && this.harness === harness) this.follow(row.id, submission);
   }
 
   /**
@@ -853,31 +996,11 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
       .wait(waiting.context)
       .then(async (settled) => {
         const row = await this.agents.get(id);
-        if (!row || row.status === 'stopped') return;
-        if (settled.status === 'done') {
-          if (!(await this.inboxEmpty(id))) return; // another input follows: the agent goes on
-          await this.patch(id, { status: 'done', finishedAt: Date.now(), cost: await this.refreshUsage(id) });
-          await this.runner.detach(id);
-          const now = await this.agents.get(id);
-          if (now?.status === 'done' && now.report == null)
-            await this.ended(id, row.name, String(submission.id), `Agent "${row.name}" ended without a report.`);
-        } else {
-          const reason = typeof settled.detail === 'string' ? settled.detail : (settled.reason ?? null);
-          await this.patch(id, {
-            status: 'failed',
-            finishedAt: Date.now(),
-            cost: await this.refreshUsage(id),
-            failures: [...row.failures, Date.now()],
-            report: reason,
-          });
-          if ((await this.agents.get(id))?.status === 'failed')
-            await this.ended(
-              id,
-              row.name,
-              String(submission.id),
-              `Agent "${row.name}" failed: ${reason ?? 'no reason given'}`,
-            );
-        }
+        if (!row || row.status === 'stopped' || this.stopping.has(id)) return;
+        const send = this.sender(id);
+        // Recorded before anything is told, so the child never stays active behind its parent's deletion; the outbox keeps the news.
+        const end = await this.recordEnd(id, row, settled);
+        if (end) await this.ended(id, row.threadId, String(submission.id), end, send);
       })
       .catch((error: unknown) =>
         this.logger.debug(`Following agent ${id} ended: ${error instanceof Error ? error.message : String(error)}`),
@@ -891,25 +1014,56 @@ export class BgAgentsService implements OnModuleInit, OnModuleDestroy, AgentsHoo
   }
 
   /**
-   * The synthetic report of a run that ended without one. Its ref is the submission's, and the row left `active` before it goes out,
-   * so a restart (which follows only unfinished agents) or a second follower of the same submission does not say it twice.
+   * The synthetic report of a run that ended without one (or failed). Its ref is the submission's, so a second follower of the same
+   * submission posts the same message, which the outbox sends once; it goes out only while the end it tells is still the agent's.
    */
-  private async ended(id: string, name: string, submission: string, text: string): Promise<void> {
-    const ref = `end:${submission}`;
-    if (this.endings.has(`${id}/${ref}`)) return;
-    this.endings.add(`${id}/${ref}`);
+  private async ended(
+    id: string,
+    threadId: string,
+    submission: string,
+    end: AgentEnd,
+    send: ThreadHost['deliver'],
+  ): Promise<void> {
     const row = await this.agents.get(id);
     if (!row) return;
-    await this.deliver(row.threadId, {
-      customType: REPORT_MESSAGE,
-      content: text,
-      display: true,
-      details: { agentId: id, name, ref },
-    }).catch((error: unknown) =>
-      this.logger.warn(
-        `Telling thread ${row.threadId} that agent ${id} ended failed: ${error instanceof Error ? error.message : String(error)}`,
-      ),
+    await this.deliveries.post(
+      threadId,
+      {
+        customType: REPORT_MESSAGE,
+        content: end.text,
+        display: true,
+        details: { agentId: id, name: row.name, ref: `end:${submission}` },
+      },
+      { kind: 'end', status: end.status, finishedAt: end.finishedAt },
+      send,
     );
+  }
+
+  /** How the run ended, on the row; undefined when it did not end the agent (more input follows, or a stop came first). */
+  private async recordEnd(
+    id: string,
+    row: BgAgentRow,
+    settled: Awaited<ReturnType<Submission['wait']>>,
+  ): Promise<AgentEnd | undefined> {
+    if (settled.status === 'done' && !(await this.inboxEmpty(id))) return undefined; // another input follows: the agent goes on
+    const cost = await this.refreshUsage(id);
+    const now = await this.agents.get(id);
+    if (!now || now.status === 'stopped' || this.stopping.has(id)) return undefined;
+    const finishedAt = Date.now();
+    if (settled.status === 'done') {
+      await this.patch(id, { status: 'done', finishedAt, cost });
+      await this.runner.detach(id);
+      return { status: 'done', finishedAt, text: `Agent "${row.name}" ended without a report.` };
+    }
+    const reason = typeof settled.detail === 'string' ? settled.detail : (settled.reason ?? null);
+    await this.patch(id, {
+      status: 'failed',
+      finishedAt,
+      cost,
+      failures: [...row.failures, finishedAt],
+      report: reason,
+    });
+    return { status: 'failed', finishedAt, text: `Agent "${row.name}" failed: ${reason ?? 'no reason given'}` };
   }
 
   /** Whether nothing waits in the agent's inbox: a settled input with a queued follow-up is not the end of the agent. */

@@ -9,7 +9,7 @@ import {
   type PhonePromptKind,
   type PhonePromptDraft,
   type PhoneDeliveryKind,
-} from '../rooms/room-phone.types';
+} from './room-phone.types';
 
 export interface PhoneLinkRow {
   room_id: string;

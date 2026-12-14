@@ -386,6 +386,9 @@
 .pk-well copilot-chat-input,
 .pk-well .copilotKitInput {
   display: block;
+}
+.pk-well copilot-chat-input,
+.pk-well .cpk-chat-input-wrapper {
   border-radius: inherit;
 }
 /* The well owns the frame. CopilotKit injects unlayered component styles, so

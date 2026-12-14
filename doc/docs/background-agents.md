@@ -31,7 +31,7 @@ The agent runs with the durable extension `pikit.agent` (`bg-agents/agent-extens
 
 ## Spawning
 
-Every main pi session loads `createAgentTools` (`bg-agents/agent-tools.ts`). It registers the tools below and a
+Every main pi session loads `createAgentTools` (`pi/agent-tools.ts`). It registers the tools below and a
 `background_agents` section of the system prompt, which appears only when agents are available for the thread.
 
 `agent_spawn` takes:
@@ -70,7 +70,10 @@ that call.
   overwrite a newer one's row.
 - **Working folder.** `NodeExecutionEnv({ cwd })` with the agent's worktree, or the thread's current folder; resolved
   on every call.
-- **Restart.** `recover()` runs before `harness.resume()`. For every `active` or `blocked` row it holds the agent with
+- **Thread lifetime.** An active, blocked or starting background agent keeps its parent on Pi. A refused deletion can leave a child stopped. Reports, questions, answer receipts and automatic completion share an SQLite outbox keyed by agent and message reference. A queued steer remains pending until Pi records it. Failed deliveries retry after a delay and on startup. A committed deletion drops the parent’s pending messages.
+- **Isolated worktrees.** pi-kit records the checkout identity at creation. The first removal attempt records a checkpoint that includes ignored files, even if the project is offline. A retry leaves edited and replaced worktrees on disk. Checkouts created before ownership was recorded also stay on disk.
+- **Failed startup.** If recovery fails, the backend closes the harness and its followers before releasing the store lock. The next open takes ownership and runs recovery again.
+- **Restart.** `recover()` runs before `harness.resume()`. It cancels unfinished work if the parent is missing, being deleted or no longer using Pi. For every remaining `active` or `blocked` row it holds the agent with
   reason `cleanup` when `cleanup_json` is set; holds it with reason `crash-loop` after three recorded recovery interruptions within ten
   minutes (`process-job.ts`); otherwise marks it `active`. In every case it re-attaches the event stream, follows the
   stored submission again, warms the record and reloads the question cache. Holds are in memory; the hooks wait on
@@ -180,7 +183,7 @@ sequenceDiagram
 
 | Kind | Name | Notes |
 | --- | --- | --- |
-| Main pi tool | `agent_spawn`, `agent_send`, `agent_list`, `agent_wait`, `agent_stop`, `agent_reply`, `agent_forward` | `agent-tools.ts` |
+| Main pi tool | `agent_spawn`, `agent_send`, `agent_list`, `agent_wait`, `agent_stop`, `agent_reply`, `agent_forward` | `pi/agent-tools.ts` |
 | Agent tool | `read`, `write`, `edit`, `bash`, `report`, `ask`, `agent_send`, `agent_list` | `agent-extension.ts` |
 | HTTP | `GET /api/threads/:id/agents` | List; warms the records first |
 | HTTP | `POST /api/threads/:id/agents/:agent/message` · `answer` · `resume` · `stop`, `DELETE …/agents/:agent` | `bg-agents.controller.ts` |

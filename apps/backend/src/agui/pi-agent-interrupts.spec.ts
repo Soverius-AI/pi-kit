@@ -148,16 +148,6 @@ describe('pi AG-UI interrupts', () => {
     await Promise.all([first, second]);
   });
 
-  it('fails a malformed resume when no dialog is pending any more', async () => {
-    const w = world();
-    const events = await w.run([
-      { interruptId: 'gone', status: 'resolved', payload: { value: 'x' } },
-      { interruptId: 'gone', status: 'resolved', payload: { value: 'x' } },
-    ]);
-    expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, code: 'invalid_resume' });
-    expect(events.some((event) => event.type === EventType.CUSTOM)).toBe(false);
-  });
-
   it('reports the remaining interrupts after a partial resume and accepts cancellation', async () => {
     const w = world();
     const first = w.ui.input('Name?');

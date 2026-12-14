@@ -1,7 +1,7 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { acpProvidersList, ApiClient, isLocalExecution, unwrap } from '@pi-kit/api';
-import { ACP_PROVIDERS, type AcpProvider, type AcpProviderStatus } from '@pi-kit/protocol';
+import { acpProviderRegistry, type AcpProvider, type AcpProviderStatus } from '@pi-kit/protocol';
 import { readStorage, withLatestRequest, withRequestStatus, writeStorage } from './store';
 
 const MENU_KEY = 'pi-kit.acp-hidden.v1';
@@ -18,7 +18,7 @@ export const AcpProvidersStore = signalStore(
   withLatestRequest(),
   withComputed((store) => ({
     providers: computed(() =>
-      ACP_PROVIDERS.map((provider) => ({
+      acpProviderRegistry.list().map((provider) => ({
         ...provider,
         installed: store._statuses().some((item) => item.id === provider.id && item.installed),
         shown: !store._hidden().includes(provider.id),
@@ -30,25 +30,30 @@ export const AcpProvidersStore = signalStore(
   })),
   withMethods((store) => {
     const client = inject(ApiClient).client;
+    let detection: Promise<void> | undefined;
     return {
       async refresh(): Promise<void> {
-        if (!store.local || store.loading()) return;
+        if (!store.local) return;
+        if (store.loading()) return detection;
         store.requestStarted();
-        await store._request(
-          'adapters',
-          (signal) =>
-            unwrap(acpProvidersList({ client, signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]) })),
-          {
-            next: (statuses) => {
-              patchState(store, { _statuses: statuses });
-              store.requestDone();
+        detection = store
+          ._request(
+            'adapters',
+            (signal) =>
+              unwrap(acpProvidersList({ client, signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]) })),
+            {
+              next: (statuses) => {
+                patchState(store, { _statuses: statuses });
+                store.requestDone();
+              },
+              error: (error) => {
+                patchState(store, { _statuses: [] });
+                store.requestFailed(error);
+              },
             },
-            error: (error) => {
-              patchState(store, { _statuses: [] });
-              store.requestFailed(error);
-            },
-          },
-        );
+          )
+          .then(() => undefined);
+        return detection;
       },
       show(id: AcpProvider['id'], shown: boolean): void {
         const hidden = new Set(store._hidden());

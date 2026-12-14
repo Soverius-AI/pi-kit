@@ -1,5 +1,6 @@
 import { Injectable, InjectionToken, inject, isDevMode } from '@angular/core';
 import './pi-kit-bridge';
+import { isLocalExecution } from './workbench';
 
 const URL_KEY = 'pi-kit.backendUrl';
 const TOKEN_KEY = 'pi-kit.token';
@@ -42,6 +43,16 @@ const servedAs = (): string | null | undefined =>
 /** Present only in the production index served by the private device gateway. */
 export function isDeviceConnection(): boolean {
   return servedAs() === 'device';
+}
+
+/**
+ * Local ACP agents run only for the desktop app or a dev browser on this machine. Paired devices,
+ * the owner's `pi-kit open` browser and Cloud workbenches reach the backend through a relay that refuses them, and peer
+ * workbenches execute on another computer.
+ */
+export function canRunLocalEngines(): boolean {
+  const served = servedAs();
+  return isLocalExecution() && served !== 'device' && served !== 'owner' && !cloudWorkbenchHost();
 }
 
 export function cloudWorkbenchHost(): string | undefined {

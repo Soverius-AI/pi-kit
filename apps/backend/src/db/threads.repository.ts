@@ -1,18 +1,49 @@
+import type { Message } from '@ag-ui/core';
 import { Injectable } from '@nestjs/common';
 import { redact, type ThreadHarness } from '@pi-kit/protocol';
 import { DatabaseService } from './database.service';
+import type { SessionProof } from '../pi/session-identity';
+
+export interface PendingCopy {
+  id: string;
+  staged: string;
+  path: string | null;
+  proof?: SessionProof;
+}
+
+export interface RemovalFile {
+  path: string;
+  proof: SessionProof;
+  /** Private sibling while Git can still refuse removal. */
+  held?: string;
+}
 
 export type ThreadOrigin = 'app' | 'cli';
+
+export interface PendingImport {
+  path: string;
+  revision: number;
+  digest: string;
+  previousDigest: string | null;
+}
 
 /** The first user message and the title are text the person typed: key shapes in them are masked before they are kept (the thread list shows them). */
 const mask = <T extends string | null | undefined>(text: T): T =>
   typeof text === 'string' ? (redact(text) as T) : text;
 
 export interface ThreadRow {
+  deletionFiles?: RemovalFile[];
+  publishingCopy?: boolean;
+  piFileWritten?: boolean;
+  piImportPossible?: boolean;
+  deleting?: 'delete' | 'missing';
   id: string;
   sessionPath: string | null;
   harness: ThreadHarness;
   acpSessionId: string | null;
+  parkedSessionPath?: string;
+  piHistoryCount?: number;
+  engineRevision?: number;
   /** The project's folder: the main checkout for a thread that runs in a worktree, else the folder pi runs in. */
   cwd: string;
   title: string | null;
@@ -53,10 +84,18 @@ export interface ThreadRow {
 }
 
 interface RawThread {
+  publishing_copy?: number;
+  pi_file_written: number;
+  pi_import_possible: number;
+  deleting: ThreadRow['deleting'] | null;
+  deletion_files: string | null;
   id: string;
   session_path: string | null;
   acp_agent_id: string | null;
   acp_session_id: string | null;
+  parked_session_path: string | null;
+  pi_history_count: number;
+  engine_revision: number;
   cwd: string;
   title: string | null;
   preview: string | null;
@@ -87,10 +126,18 @@ interface RawThread {
 }
 
 const toRow = (r: RawThread): ThreadRow => ({
+  ...(r.publishing_copy ? { publishingCopy: true } : {}),
+  ...(r.pi_file_written ? { piFileWritten: true } : {}),
+  ...(r.pi_import_possible ? { piImportPossible: true } : {}),
+  ...(r.deleting ? { deleting: r.deleting } : {}),
+  ...(r.deletion_files ? { deletionFiles: JSON.parse(r.deletion_files) } : {}),
   id: r.id,
   sessionPath: r.session_path,
   harness: r.acp_agent_id ? { kind: 'acp', agentId: r.acp_agent_id } : { kind: 'pi' },
   acpSessionId: r.acp_session_id,
+  ...(r.parked_session_path ? { parkedSessionPath: r.parked_session_path } : {}),
+  ...(r.pi_history_count ? { piHistoryCount: r.pi_history_count } : {}),
+  ...(r.engine_revision ? { engineRevision: r.engine_revision } : {}),
   cwd: r.project_cwd ?? r.cwd,
   title: r.title,
   preview: r.preview,
@@ -146,8 +193,8 @@ export interface SessionFacts {
 }
 
 /**
- * `threads`: one row per pi session the app knows, with what the sidebar shows (title, preview, counts, pins,
- * archive), what the reconcile pass learnt from the session file, and the thread's worktree and base commit.
+ * One row per conversation records the current engine, its Pi session if any, sidebar metadata,
+ * worktree and base commit. Reconciliation updates only Pi bindings.
  */
 const NOT_A_ROOM_LEAD =
   'id NOT IN (SELECT lead_thread_id FROM rooms WHERE lead_thread_id IS NOT NULL) AND id NOT IN (SELECT worker_thread_id FROM room_tasks WHERE worker_thread_id IS NOT NULL) AND id NOT IN (SELECT worker_thread_id FROM room_worker_tasks WHERE worker_thread_id IS NOT NULL) AND id NOT IN (SELECT thread_id FROM room_consult_threads)';
@@ -161,7 +208,11 @@ export class ThreadsRepository {
   }
 
   async get(id: string): Promise<ThreadRow | undefined> {
-    const row = (await this.db.prepare('SELECT * FROM threads WHERE id = ?').get(id)) as RawThread | undefined;
+    const row = (await this.db
+      .prepare(
+        'SELECT *, EXISTS (SELECT 1 FROM copy_publications WHERE thread_id = threads.id AND session_path IS NOT NULL) AS publishing_copy FROM threads WHERE id = ?',
+      )
+      .get(id)) as RawThread | undefined;
     return row && toRow(row);
   }
 
@@ -228,6 +279,226 @@ export class ThreadsRepository {
         // A thread the app starts has been looked at: its base is HEAD now, or there is none (not a repository).
         thread.baseCommit ? 'start' : 'none',
       );
+  }
+
+  /**
+   * The row of a session file the app just copied (fork, clone, import) and the display rows it took along, in one
+   * transaction. A scan may have indexed the file first as the command line's: the same ID at the same path is claimed
+   * for the app. A row of another file under the ID, one being deleted or one on another engine is left alone: false.
+   * A `staged` copy is not published yet, so any row under its ID is another thread's; the publication is journaled
+   * with the claim (`pendingCopies`).
+   */
+  async claimCopy(
+    {
+      staged,
+      proof,
+      ...thread
+    }: {
+      id: string;
+      sessionPath: string;
+      cwd: string;
+      parentSessionPath?: string;
+      staged?: string;
+      proof?: SessionProof;
+    },
+    display: ReadonlyMap<string, Message[]>,
+  ): Promise<boolean> {
+    return this.db
+      .transaction(async () => {
+        if (!(await this.get(thread.id))) await this.insertDraft({ ...thread, baseCommit: null });
+        else if (staged) return false;
+        else {
+          const now = Date.now();
+          const { changes } = await this.db
+            .prepare(
+              `UPDATE threads SET origin = 'app', parent_session_path = COALESCE(?, parent_session_path),
+            seen_at = COALESCE(seen_at, ?), last_opened_at = COALESCE(last_opened_at, ?)
+           WHERE id = ? AND session_path = ? AND deleting IS NULL AND acp_agent_id IS NULL`,
+            )
+            .run(thread.parentSessionPath ?? null, now, now, thread.id, thread.sessionPath);
+          if (changes !== 1) return false;
+        }
+        // A copy holds pi history from its first byte.
+        await this.db.prepare('UPDATE threads SET pi_file_written = 1 WHERE id = ?').run(thread.id);
+        if (staged)
+          await this.db
+            .prepare('INSERT INTO copy_publications (thread_id, staged_path, session_path,proof) VALUES (?, ?, ?,?)')
+            .run(thread.id, staged, thread.sessionPath, proof ? JSON.stringify(proof) : null);
+        await this.writeEngineDisplay(thread.id, display);
+        return true;
+      })
+      .immediate();
+  }
+
+  /** Remember a failed rollback separately from a claim that still needs to be published. */
+  async deferCopyDiscard(id: string, staged: string): Promise<void> {
+    await this.db
+      .prepare('INSERT OR IGNORE INTO copy_publications (thread_id, staged_path) VALUES (?,?)')
+      .run(id, staged);
+  }
+
+  /** Copies claimed but not yet published, or whose staged name was not removed yet. */
+  async pendingCopies(): Promise<PendingCopy[]> {
+    const copies = await this.db
+      .prepare('SELECT thread_id AS id, staged_path AS staged, session_path AS path,proof FROM copy_publications')
+      .all<{ id: string; staged: string; path: string | null; proof: string | null }>();
+    return copies.map(({ proof, ...copy }) => (proof ? { ...copy, proof: JSON.parse(proof) } : copy));
+  }
+
+  /** The public file is usable as soon as its identity is verified. Unlinking the private name can wait. */
+  async markPublished(id: string): Promise<void> {
+    await this.db.prepare('UPDATE copy_publications SET session_path=NULL WHERE thread_id=?').run(id);
+  }
+
+  async finishCopy(id: string): Promise<void> {
+    await this.db.prepare('DELETE FROM copy_publications WHERE thread_id = ?').run(id);
+  }
+
+  async pendingImport(id: string): Promise<PendingImport | undefined> {
+    return this.db
+      .prepare(
+        'SELECT revision, path, digest, previous_digest AS previousDigest FROM pending_pi_imports WHERE thread_id = ?',
+      )
+      .get<PendingImport>(id);
+  }
+
+  /** Commit separately so even a failed binding transaction leaves the file accounted for. */
+  async rememberImport(id: string, pending: PendingImport): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        `INSERT OR REPLACE INTO pending_pi_imports
+      (thread_id, revision, path, digest, previous_digest)
+      SELECT id, engine_revision, ?, ?, ? FROM threads WHERE id = ? AND engine_revision = ? AND deleting IS NULL`,
+      )
+      .run(pending.path, pending.digest, pending.previousDigest, id, pending.revision);
+    return result.changes === 1;
+  }
+
+  async hasActiveAgents(id: string): Promise<boolean> {
+    return !!(await this.db
+      .prepare("SELECT 1 FROM bg_agents WHERE thread_id = ? AND status IN ('active', 'blocked') LIMIT 1")
+      .get(id));
+  }
+
+  async deletingThreads(): Promise<ThreadRow[]> {
+    return (await this.db.prepare('SELECT * FROM threads WHERE deleting IS NOT NULL').all<RawThread>()).map(toRow);
+  }
+
+  async pendingCleanups(): Promise<{ id: string; kind: ThreadHarness['kind'] }[]> {
+    return this.db
+      .prepare('SELECT thread_id AS id, engine AS kind FROM thread_cleanup')
+      .all<{ id: string; kind: ThreadHarness['kind'] }>();
+  }
+
+  async finishCleanup(id: string): Promise<void> {
+    await this.db.prepare('DELETE FROM thread_cleanup WHERE thread_id = ?').run(id);
+  }
+
+  async cleanupPending(id: string, kind?: ThreadHarness['kind']): Promise<boolean> {
+    return !!(await this.db
+      .prepare('SELECT 1 FROM thread_cleanup WHERE thread_id = ? AND (? IS NULL OR engine = ?)')
+      .get(id, kind ?? null, kind ?? null));
+  }
+
+  async importProof(id: string, path: string): Promise<string | undefined> {
+    return (
+      await this.db
+        .prepare('SELECT proof FROM deferred_pi_imports WHERE thread_id = ? AND path = ?')
+        .get<{ proof: string }>(id, path)
+    )?.proof;
+  }
+
+  async forgetImportProof(id: string, path: string): Promise<void> {
+    await this.db.prepare('DELETE FROM deferred_pi_imports WHERE thread_id = ? AND path = ?').run(id, path);
+  }
+
+  async cleanupFiles(id: string): Promise<RemovalFile[]> {
+    const row = await this.db
+      .prepare('SELECT deletion_files FROM thread_cleanup WHERE thread_id=?')
+      .get<{ deletion_files: string | null }>(id);
+    return row?.deletion_files ? JSON.parse(row.deletion_files) : [];
+  }
+
+  async beginDeletion(
+    row: ThreadRow,
+    reason: NonNullable<ThreadRow['deleting']>,
+    files: RemovalFile[] = [],
+  ): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        `UPDATE threads SET deleting = ?, deletion_files = ? WHERE id = ? AND engine_revision = ? AND session_path IS ?
+      AND deleting IS ?
+      AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')`,
+      )
+      .run(reason, JSON.stringify(files), row.id, row.engineRevision ?? 0, row.sessionPath, row.deleting ?? null);
+    return result.changes === 1;
+  }
+
+  async cancelDeletion(id: string): Promise<void> {
+    await this.db.prepare('UPDATE threads SET deleting = NULL,deletion_files=NULL WHERE id = ?').run(id);
+  }
+
+  /** A concurrent run or a different engine selection must not inherit the new binding. */
+  async changeEngine(
+    row: ThreadRow,
+    harness: ThreadHarness,
+    path: string | null,
+    piCount: number,
+    staged?: { display: ReadonlyMap<string, Message[]>; publish: () => void },
+  ): Promise<boolean> {
+    return this.db
+      .transaction(async () => {
+        const result = await this.db
+          .prepare(
+            `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, engine_revision = engine_revision + 1,
+        session_path = ?, acp_agent_id = ?, acp_session_id = NULL,
+        context_pct = NULL, context_at = NULL, log_mtime = NULL, updated_at = ?
+       WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ? AND deleting IS NULL
+         AND NOT EXISTS (SELECT 1 FROM bg_agents WHERE thread_id = threads.id AND status IN ('active', 'blocked'))
+         AND session_path IS ? AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')
+         AND ${NOT_A_ROOM_LEAD}`,
+          )
+          .run(
+            path ? null : (row.sessionPath ?? row.parkedSessionPath ?? null),
+            piCount,
+            path,
+            harness.kind === 'acp' ? harness.agentId : null,
+            Date.now(),
+            row.id,
+            row.sessionCwd,
+            row.engineRevision ?? 0,
+            row.sessionPath,
+          );
+        if (result.changes !== 1) return false;
+        if (harness.kind === 'pi')
+          await this.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id = ?').run(row.id);
+        if (staged) {
+          await this.writeEngineDisplay(row.id, staged.display);
+          staged.publish();
+        }
+        return true;
+      })
+      .immediate();
+  }
+
+  async engineDisplay(threadId: string): Promise<Map<string, Message[]>> {
+    const rows = await this.db
+      .prepare('SELECT entry_id, messages_json FROM thread_engine_display WHERE thread_id = ?')
+      .all<{ entry_id: string; messages_json: string }>(threadId);
+    return new Map(rows.map((row) => [row.entry_id, JSON.parse(row.messages_json) as Message[]]));
+  }
+
+  /** Display rows a fork or clone took along from its source, under the copy's entry IDs. */
+  async addEngineDisplay(threadId: string, display: ReadonlyMap<string, Message[]>): Promise<void> {
+    await this.db.transaction(() => this.writeEngineDisplay(threadId, display)).immediate();
+  }
+
+  private async writeEngineDisplay(threadId: string, display: ReadonlyMap<string, Message[]>): Promise<void> {
+    for (const [entry, messages] of display) {
+      await this.db
+        .prepare('INSERT OR REPLACE INTO thread_engine_display (thread_id, entry_id, messages_json) VALUES (?, ?, ?)')
+        .run(threadId, entry, JSON.stringify(messages));
+    }
   }
 
   async bindAcpSession(id: string, agentId: string, sessionId: string): Promise<void> {
@@ -308,7 +579,7 @@ export class ThreadsRepository {
     return await this.database.db
       .transaction(async () => {
         const existing = await this.get(facts.id);
-        if (existing?.harness.kind === 'acp') return 'updated';
+        if (existing && (existing.deleting || existing.harness.kind !== 'pi')) return 'updated';
         if (!existing) {
           // A session the pi command line started in one of our worktree folders belongs to that worktree's project.
           const sibling = await this.worktreeAt(facts.cwd);
@@ -374,8 +645,13 @@ export class ThreadsRepository {
     await this.db.prepare(`UPDATE threads SET ${sets.join(', ')} WHERE id = ?`).run(...args, id);
   }
 
-  async setSessionPath(id: string, path: string): Promise<void> {
-    await this.db.prepare('UPDATE threads SET session_path = ? WHERE id = ?').run(path, id);
+  async bindDraft(id: string, expected: string, path: string): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        'UPDATE threads SET session_path = ? WHERE id = ? AND session_path = ? AND pi_file_written=0 AND deleting IS NULL',
+      )
+      .run(path, id, expected);
+    return result.changes === 1;
   }
 
   /** The user looked at the thread: no unread dot, no "cli" badge until something changes again. */
@@ -435,10 +711,24 @@ export class ThreadsRepository {
   /**
    * Removes the thread and everything the app keeps for it, in one transaction. What outlives a thread on purpose: an approved
    * skill draft (the skill exists as a file), the uses of skills (`skill_uses`, history of the skill) and the attendant's
-   * activity (`attendant_actions` keeps the title). Background agents go through `ThreadsService.onDeleted`: they have a process to stop.
+   * activity (`attendant_actions` keeps the title). Background agents stop in `ThreadsService.onDeleting` before their parent goes.
    */
-  async delete(id: string): Promise<void> {
+  async delete(id: string, deferred?: { path: string; proof: string }): Promise<void> {
     await this.db.transaction(async () => {
+      if (deferred)
+        await this.db
+          .prepare('INSERT OR REPLACE INTO deferred_pi_imports (thread_id,path,proof) VALUES (?,?,?)')
+          .run(id, deferred.path, deferred.proof);
+      // Only a lifecycle deletion schedules cleanup. Internal rollbacks of unpublished drafts do not.
+      await this.db
+        .prepare(
+          `INSERT INTO thread_cleanup(thread_id, engine,deletion_files)
+        SELECT id, CASE WHEN acp_agent_id IS NOT NULL THEN 'acp' ELSE 'pi' END, deletion_files
+        FROM threads WHERE id = ? AND deleting IS NOT NULL`,
+        )
+        .run(id);
+      await this.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id = ?').run(id);
+      await this.db.prepare('DELETE FROM thread_engine_display WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM thread_events WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM runs WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM agent_spans WHERE thread_id = ?').run(id);

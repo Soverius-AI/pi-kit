@@ -18,8 +18,8 @@ import {
   parseResolver,
 } from '@pi-kit/protocol';
 import { SecretsService } from '../secrets/secrets.service';
-import { readMovableKeys } from '../setup/detect';
-import { removeConfiguredProvider } from '../setup/local-models';
+import { readMovableKeys } from '../secrets/movable-keys';
+import { removeConfiguredProvider } from './configured-provider';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 import { loadPi } from './load-pi';
 import { localAddress } from './model-providers';

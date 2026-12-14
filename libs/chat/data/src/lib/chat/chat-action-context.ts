@@ -8,12 +8,14 @@ type Context<State extends keyof ChatView['state'], Props extends keyof ChatView
   Pick<ChatView['props'], Props>;
 
 export type ComposerActionContext = Context<
-  'draft' | 'caret' | 'caretRequest' | 'images' | 'dismissedFor' | 'chipsByThread' | 'commands',
-  '_policy' | 'threadId' | 'chips'
+  'caretRequest' | 'dismissedFor' | 'chipsByThread' | 'commands',
+  'draft' | 'images' | 'caret' | '_policy' | 'threadId' | 'chips'
 > & {
+  _updateDraft: ChatView['methods']['_updateDraft'];
   _internal: Pick<ChatView['props']['_internal'], 'caretN' | 'threadEpoch' | 'draftVersion'>;
 };
 export type BuiltInContext = Context<
-  'draft' | 'caret' | 'commands',
-  '_api' | '_bus' | '_injector' | '_extensions' | '_threads' | 'threadId' | 'chips'
->;
+  'commands',
+  'draft' | 'caret' | '_api' | '_bus' | '_injector' | '_extensions' | '_threads' | 'threadId' | 'chips'
+> &
+  Pick<ChatView['methods'], '_updateDraft'>;

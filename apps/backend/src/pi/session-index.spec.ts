@@ -1,14 +1,41 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { basename, dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionIndex, summarize, titleText } from './session-index';
+
+/** Paths whose `readdir` or `stat` fails with the given code, as on a folder without access or a failing disk. */
+const failing = vi.hoisted(() => new Map<string, { call: 'readdir' | 'stat'; code: string }>());
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  const fail = (call: 'readdir' | 'stat', path: unknown) => {
+    const failure = failing.get(String(path));
+    if (failure?.call === call)
+      throw Object.assign(new Error(`${failure.code}: ${call} '${String(path)}'`), { code: failure.code });
+  };
+  const readdir = actual.readdir as (...args: unknown[]) => Promise<unknown>;
+  const stat = actual.stat as (...args: unknown[]) => Promise<unknown>;
+  return {
+    ...actual,
+    readdir: async (path: unknown, ...rest: unknown[]) => {
+      fail('readdir', path);
+      return await readdir(path, ...rest);
+    },
+    stat: async (path: unknown, ...rest: unknown[]) => {
+      fail('stat', path);
+      return await stat(path, ...rest);
+    },
+  };
+});
 
 let root: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pi-kit-index-'));
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  failing.clear();
+  rmSync(root, { recursive: true, force: true });
+});
 
 function writeSession(
   project: string,
@@ -196,5 +223,84 @@ describe('SessionIndex', () => {
       files: 0,
       read: 0,
     });
+  });
+});
+
+describe('SessionIndex when the file system fails', () => {
+  const ids = (summaries: { id: string }[]) => summaries.map((s) => s.id).sort();
+
+  it.each(['EACCES', 'EIO'])(
+    'keeps the last good listing of a project folder that fails with %s, and forgets a file deleted from a readable one',
+    async (code) => {
+      const a1 = writeSession('a', 'aaaa0001', 1);
+      writeSession('a', 'aaaa0002', 1);
+      const b1 = writeSession('b', 'bbbb0001', 1);
+      const index = new SessionIndex(() => join(root, 'sessions'));
+      await index.scan();
+
+      failing.set(dirname(a1), { call: 'readdir', code });
+      rmSync(b1);
+      const blocked = await index.scan();
+      expect(ids(blocked.all)).toEqual(['aaaa0001', 'aaaa0002']);
+      expect(blocked).toMatchObject({ changed: [], read: 0 });
+
+      // Readable again: the unchanged file is not new, and only now does the one deleted meanwhile go.
+      failing.clear();
+      rmSync(a1);
+      const back = await index.scan();
+      expect(ids(back.all)).toEqual(['aaaa0002']);
+      expect(back).toMatchObject({ changed: [], read: 0 });
+    },
+  );
+
+  it('keeps everything while the sessions folder is missing or unreadable, as on a volume that is not mounted', async () => {
+    writeSession('a', 'aaaa0001', 1);
+    writeSession('b', 'bbbb0001', 1);
+    const sessions = join(root, 'sessions');
+    const index = new SessionIndex(() => sessions);
+    await index.scan();
+
+    renameSync(sessions, join(root, 'unmounted'));
+    expect(ids((await index.scan()).all)).toEqual(['aaaa0001', 'bbbb0001']);
+    renameSync(join(root, 'unmounted'), sessions);
+    failing.set(sessions, { call: 'readdir', code: 'EACCES' });
+    const blocked = await index.scan();
+    expect(ids(blocked.all)).toEqual(['aaaa0001', 'bbbb0001']);
+    expect(blocked.changed).toEqual([]);
+
+    failing.clear();
+    expect(await index.scan()).toMatchObject({ changed: [], read: 0, files: 2 });
+  });
+
+  it('keeps a file it cannot stat, and drops one that vanished between listing and stat', async () => {
+    const a1 = writeSession('a', 'aaaa0001', 1);
+    const a2 = writeSession('a', 'aaaa0002', 1);
+    const index = new SessionIndex(() => join(root, 'sessions'));
+    await index.scan();
+    failing.set(a1, { call: 'stat', code: 'EACCES' });
+    failing.set(a2, { call: 'stat', code: 'ENOENT' });
+    expect(ids((await index.scan()).all)).toEqual(['aaaa0001']);
+  });
+
+  it('lists a session once when it moved out of a folder that has become unreadable', async () => {
+    const moved = writeSession('a', 'aaaa0001', 1);
+    writeSession('a', 'aaaa0002', 1);
+    const index = new SessionIndex(() => join(root, 'sessions'));
+    await index.scan();
+    failing.set(dirname(moved), { call: 'readdir', code: 'EACCES' });
+    const target = join(root, 'sessions', '--b--', basename(moved));
+    mkdirSync(dirname(target));
+    renameSync(moved, target);
+
+    const scan = await index.scan();
+    expect(scan.all.map((s) => [s.id, s.path]).sort()).toEqual([
+      ['aaaa0001', target],
+      ['aaaa0002', join(dirname(moved), basename(moved).replace('aaaa0001', 'aaaa0002'))],
+    ]);
+    // The move is real: the new path is reported, the session ID is the same, so nothing new appears.
+    expect(scan.changed.map((s) => [s.id, s.path])).toEqual([['aaaa0001', target]]);
+
+    failing.clear();
+    expect(ids((await index.scan()).all)).toEqual(['aaaa0001', 'aaaa0002']);
   });
 });
