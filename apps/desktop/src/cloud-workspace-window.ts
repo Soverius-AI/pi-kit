@@ -1,9 +1,12 @@
-import { session, BrowserWindow, type WebContents } from 'electron';
+import { session, BrowserWindow, type WebContents, type Session } from 'electron';
 import { createHash } from 'node:crypto';
 import { CloudDirectorySchema, parseCloudOrigin, type CloudDirectory, type CloudTarget } from '@pi-kit/remote-protocol';
+import { fleetTarget } from './cloud-workbench';
 
 export class CloudWorkspaceWindow {
   private current?: { origin: string; window: BrowserWindow; ready: Promise<void> };
+
+  private readonly configured = new WeakSet<Session>();
 
   constructor(private readonly icon: string) {}
 
@@ -25,10 +28,25 @@ export class CloudWorkspaceWindow {
     return `persist:pi-kit-cloud-${createHash('sha256').update(origin).digest('hex')}`;
   }
 
+  account(origin: string): Session {
+    if (parseCloudOrigin(origin) !== origin) throw new Error('Invalid Cloud URL.');
+    const account = session.fromPartition(this.partition(origin));
+    if (this.configured.has(account)) return account;
+    this.configured.add(account);
+    const allowClipboard = (permission: string, url: string) =>
+      permission === 'clipboard-sanitized-write' && CloudWorkspaceWindow.httpsUrl(url)?.origin === origin;
+    account.setPermissionRequestHandler((_, permission, callback, details) => {
+      callback(allowClipboard(permission, details.requestingUrl));
+    });
+    account.setPermissionCheckHandler((_, permission, requestingOrigin) => {
+      return allowClipboard(permission, requestingOrigin);
+    });
+    return account;
+  }
+
   /** Reuse the Cloud window's signed-in account. The host enrollment key is never a user credential. */
   async directory(origin: string): Promise<CloudDirectory | null> {
-    if (parseCloudOrigin(origin) !== origin) throw new Error('Invalid Cloud URL.');
-    const response = await session.fromPartition(this.partition(origin)).fetch(origin + '/api/remote/cloud/directory', {
+    const response = await this.account(origin).fetch(origin + '/api/remote/cloud/directory', {
       credentials: 'include',
       redirect: 'error',
       cache: 'no-store',
@@ -39,23 +57,14 @@ export class CloudWorkspaceWindow {
     return CloudDirectorySchema.parse(await response.json());
   }
 
-  async open(value: unknown, target?: CloudTarget): Promise<void> {
+  async open(value: unknown, select: (origin: string, target: CloudTarget) => Promise<boolean>): Promise<void> {
     const origin = parseCloudOrigin(value);
     if (!origin) throw new Error('Invalid Cloud URL.');
 
-    const url = target
-      ? origin +
-        '/teams/' +
-        target.team +
-        '/computers/' +
-        target.host +
-        (target.thread ? '/sessions/' + target.thread : '')
-      : origin;
     if (this.current?.origin === origin && !this.current.window.isDestroyed()) {
       const { window, ready } = this.current;
       await ready;
       if (!window.isDestroyed()) {
-        if (target) await window.loadURL(url);
         if (window.isMinimized()) window.restore();
         window.show();
         window.focus();
@@ -73,7 +82,7 @@ export class CloudWorkspaceWindow {
       icon: this.icon,
       title: `pi-kit Cloud — ${new URL(origin).host}`,
       webPreferences: {
-        partition: this.partition(origin),
+        session: this.account(origin),
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -81,14 +90,6 @@ export class CloudWorkspaceWindow {
     });
     const contents = win.webContents;
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const allowClipboard = (permission: string, url: string) =>
-      permission === 'clipboard-sanitized-write' && CloudWorkspaceWindow.httpsUrl(url)?.origin === origin;
-    contents.session.setPermissionRequestHandler((_, permission, callback, details) => {
-      callback(allowClipboard(permission, details.requestingUrl));
-    });
-    contents.session.setPermissionCheckHandler((_, permission, requestingOrigin) => {
-      return allowClipboard(permission, requestingOrigin);
-    });
     contents.on('will-frame-navigate', (event) => {
       if (event.isMainFrame && !CloudWorkspaceWindow.httpsUrl(event.url)) event.preventDefault();
     });
@@ -99,12 +100,25 @@ export class CloudWorkspaceWindow {
       const host = CloudWorkspaceWindow.httpsUrl(url)?.host;
       if (host) win.setTitle(`pi-kit Cloud — ${host}`);
     });
+    // Fleet uses client-side routes. Leave sign-in, setup, and administration here.
+    contents.on('did-navigate-in-page', (_event, address, mainFrame) => {
+      if (!mainFrame || !win.isFocused()) return;
+      const target = fleetTarget(origin, address);
+      if (!target) return;
+      void select(origin, target)
+        .then((opened) => {
+          if (opened && !win.isDestroyed()) win.destroy();
+        })
+        .catch(() => {
+          // Keep Fleet available on older hosts or if the linked account changed.
+        });
+    });
     win.on('page-title-updated', (event) => event.preventDefault());
     win.once('closed', () => {
       if (this.current?.window === win) this.current = undefined;
     });
 
-    const ready = win.loadURL(url).then(() => {
+    const ready = win.loadURL(origin).then(() => {
       if (!win.isDestroyed()) win.show();
     });
     this.current = { origin, window: win, ready };

@@ -19,8 +19,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { delimiter, join } from 'node:path';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './app-protocol';
 import { AppUpdater, type AppUpdateAction } from './app-updater';
-import { CloudHostLinkSchema, CloudTargetSchema } from '@pi-kit/remote-protocol';
+import { CloudHostLinkSchema, CloudTargetSchema, type CloudTarget } from '@pi-kit/remote-protocol';
 import { CloudLinkIpc } from './cloud-link-ipc';
+import { CloudWorkbench } from './cloud-workbench';
 import { CloudWorkspaceWindow } from './cloud-workspace-window';
 import {
   backgroundStatus,
@@ -170,6 +171,7 @@ const PUBLISHER = 'Soverius.AI GmbH';
  * windows (Windows, Linux) get this one explicitly.
  */
 const APP_ICON = join(__dirname, 'icon.png');
+const cloudWorkbench = new CloudWorkbench();
 const cloudWorkspace = new CloudWorkspaceWindow(APP_ICON);
 
 function trayInput(value: unknown): TrayThread[] {
@@ -232,7 +234,10 @@ function showRenderer(threadId?: string): void {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
-  if (threadId) win.webContents.send('pi-kit:tray-open-thread', threadId);
+  if (threadId) {
+    cloudWorkbench.close();
+    win.webContents.send('pi-kit:tray-open-thread', threadId);
+  }
 }
 
 function updateTray(): void {
@@ -882,18 +887,45 @@ async function boot(): Promise<void> {
     async (action) => setup.open(action, await client.remote.setupUrl()),
   ).register(ipcMain);
   new CloudLinkIpc(client.remote.cloud, fromRenderer, () => shutdownStarted).register(ipcMain);
-  ipcMain.handle('pi-kit:cloud-directory', async (event) => {
-    if (!fromRenderer(event) || shutdownStarted) throw new Error('forbidden');
+  const directoryForLink = async (origin?: string) => {
     const link = CloudHostLinkSchema.nullable().parse(await client.remote.cloud.status());
-    if (!link) return null;
+    if (!link || (origin && origin !== link.origin)) return null;
     const directory = await cloudWorkspace.directory(link.origin);
     const current = await client.remote.cloud.status();
     return current?.id === link.id && current.origin === link.origin ? { ...link, directory } : null;
-  });
-  ipcMain.handle('pi-kit:cloud-target', async (event, value: unknown) => {
+  };
+  const openWorkbench = async (win: BrowserWindow, target: CloudTarget, origin?: string, language?: string) =>
+    cloudWorkbench.open(
+      win,
+      target,
+      async () => {
+        const state = await directoryForLink(origin);
+        if (!state || shutdownStarted) throw new Error('Cloud link unavailable.');
+        return {
+          link: { origin: state.origin, id: state.id },
+          directory: state.directory,
+          session: cloudWorkspace.account(state.origin),
+        };
+      },
+      language,
+    );
+  ipcMain.handle('pi-kit:cloud-directory', async (event) => {
     if (!fromRenderer(event) || shutdownStarted) throw new Error('forbidden');
-    const link = CloudHostLinkSchema.parse(await client.remote.cloud.status());
-    return cloudWorkspace.open(link.origin, CloudTargetSchema.parse(value));
+    const state = await directoryForLink();
+    cloudWorkbench.reconcile(state, state?.directory ?? null);
+    return state;
+  });
+  ipcMain.handle('pi-kit:cloud-target', async (event, value: unknown, language: unknown) => {
+    const win = rendererWindow();
+    if (!win || event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame || shutdownStarted)
+      throw new Error('forbidden');
+    if (value === null) return cloudWorkbench.close();
+    await openWorkbench(
+      win,
+      CloudTargetSchema.parse(value),
+      undefined,
+      typeof language === 'string' ? language : undefined,
+    );
   });
   ipcMain.handle('pi-kit:tray-threads', (event, input: unknown, copy: unknown) => {
     if (!fromRenderer(event)) throw new Error('forbidden');
@@ -909,7 +941,13 @@ async function boot(): Promise<void> {
       event.senderFrame !== event.sender.mainFrame
     )
       throw new Error('forbidden');
-    return cloudWorkspace.open(origin);
+    return cloudWorkspace.open(origin, async (source, target) => {
+      const win = rendererWindow();
+      if (!win || shutdownStarted) return false;
+      const opened = await openWorkbench(win, target, source);
+      if (opened) showRenderer();
+      return opened;
+    });
   });
   ipcMain.handle('pi-kit:browser-local-certificates', (event, enabled: unknown) => {
     if (!fromRenderer(event)) throw new Error('forbidden');

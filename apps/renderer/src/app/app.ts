@@ -36,7 +36,7 @@ import { ChangesPanel, ReviewToolbar, ReviewTray, ReviewView } from '@pi-kit/rev
 import { SessionPanel } from '@pi-kit/session-tree/feature-tree';
 import { SettingsDialog } from '@pi-kit/settings/feature-settings';
 import { TerminalPanel } from '@pi-kit/terminal/feature-terminal';
-import { LearnStore, ThreadsStore, TrustStore, WorktreeStore } from '@pi-kit/threads/api';
+import { LearnStore, MachineDirectory, ThreadsStore, TrustStore, WorktreeStore } from '@pi-kit/threads/api';
 import { SkillReviewDialog } from '@pi-kit/threads/feature-learn';
 import {
   EnvironmentProjectPicker,
@@ -47,6 +47,7 @@ import {
 } from '@pi-kit/threads/feature-sidebar';
 import { WorktreeDialog } from '@pi-kit/threads/feature-worktree';
 import { formatCombo } from '@pi-kit/ui';
+import { CloudWorkbenchBar } from './cloud-workbench-bar';
 import { ToastHost } from './core/toast-host';
 import { PanelSwitcher } from './panel-switcher';
 import { ShellStore } from './shell.store';
@@ -67,6 +68,7 @@ import { RoomView } from '@pi-kit/rooms/feature-room';
     ArtifactsPanel,
     ChangesPanel,
     ChatPage,
+    CloudWorkbenchBar,
     EnvironmentProjectPicker,
     DialogHost,
     FilesPanel,
@@ -108,6 +110,7 @@ export class App {
   protected readonly i18n = inject(Language);
   private readonly isMac = inject(IS_MAC);
   protected readonly shell = inject(ShellStore);
+  protected readonly machines = inject(MachineDirectory);
   protected readonly threads = inject(ThreadsStore);
   protected readonly openRoom = inject(OpenRoomStore);
   private readonly roomDirectory = inject(RoomsStore);
@@ -136,6 +139,7 @@ export class App {
   protected readonly browserSuspended = computed(
     () =>
       !!(
+        this.machines.active() ||
         this.bus.settings() ||
         this.bus.palette() ||
         this.bus.onboarding() ||

@@ -1254,7 +1254,12 @@
             <li class="menu-title">{{ 'settings.remoteAccessSection.cloud.title' | transloco }}</li>
             @for (machine of machines.machines(); track machine.host) {
               <li>
-                <button type="button" data-testid="cloud-remote" (click)="machines.open(machine)">
+                <button
+                  type="button"
+                  data-testid="cloud-remote"
+                  [disabled]="!machine.connected"
+                  (click)="openCloudMachine($event, machine)"
+                >
                   <span class="pk-env-dot" [attr.data-status]="machine.connected ? 'online' : 'offline'"></span>
                   <span class="flex-1 truncate">{{ machine.name }}</span>
                   <span class="text-xs text-muted truncate">{{

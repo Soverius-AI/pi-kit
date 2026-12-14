@@ -1146,6 +1146,11 @@ export class ThreadSidebar {
     if ((event.target as HTMLDetailsElement).open) void this.environments.refresh();
   }
 
+  protected openCloudMachine(event: Event, machine: { team: string; host: string }): void {
+    closeMenu(event);
+    void this.machines.open(machine);
+  }
+
   protected async switchEnvironment(event: Event, instanceId: string): Promise<void> {
     closeMenu(event);
     if (instanceId !== this.environments.ownerId()) await this.environments.navigate({ instanceId });

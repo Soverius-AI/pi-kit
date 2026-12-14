@@ -268,3 +268,6 @@
 }
 <pk-toasts />
 <pk-lightbox />
+@if (machines.active(); as machine) {
+  <pk-cloud-workbench-bar [machine]="machine" />
+}

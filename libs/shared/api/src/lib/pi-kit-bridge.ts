@@ -82,7 +82,8 @@ export interface PiKitBridge {
       threads: Array<{ id: string; title: string; project?: string; activity: 'idle' | 'running' | 'waiting' }>;
     }> | null;
   } | null>;
-  openCloudTarget?(target: { team: string; host: string; thread?: string }): Promise<void>;
+  openCloudTarget?(target: { team: string; host: string; thread?: string } | null, language?: string): Promise<void>;
+  onCloudWorkbench?(callback: (state: { host: string; name: string; teamName: string } | null) => void): () => void;
   cloudAcp?(host: string, ids?: string[]): Promise<Array<{ id: string; name: string; enabled: boolean }>>;
   getCloudLink?(): Promise<{ origin: string; id: string } | null>;
   connectCloudLink?(setup: { origin: string; code: string }): Promise<void>;

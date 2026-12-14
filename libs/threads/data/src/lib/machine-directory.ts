@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { EnvironmentsStore, readStorage, writeStorage } from '@pi-kit/data-access';
+import { EnvironmentsStore, readStorage, ToastStore, writeStorage } from '@pi-kit/data-access';
+import { Language } from '@pi-kit/i18n';
 import type { CloudDirectory, CloudTarget } from '@pi-kit/remote-protocol';
 
 const preference = 'pi-kit.unified-view';
@@ -7,6 +8,9 @@ type Directory = { origin: string; id: string; directory: CloudDirectory | null 
 
 @Injectable({ providedIn: 'root' })
 export class MachineDirectory {
+  private readonly toasts = inject(ToastStore);
+  private readonly language = inject(Language);
+  readonly active = signal<{ host: string; name: string; teamName: string } | null>(null);
   private readonly environments = inject(EnvironmentsStore);
   private readonly cloud = signal<Directory | null>(null);
   private readonly enabled = signal(readStorage(preference, 'controller') === 'true');
@@ -27,6 +31,7 @@ export class MachineDirectory {
   private closed = false;
   constructor() {
     if (!window.piKit?.cloudDirectory) return;
+    const unsubscribe = window.piKit.onCloudWorkbench?.((machine) => this.active.set(machine));
     const refresh = () => {
       if (!document.hidden) void this.refresh();
     };
@@ -35,6 +40,7 @@ export class MachineDirectory {
     document.addEventListener('visibilitychange', refresh);
     inject(DestroyRef).onDestroy(() => {
       this.closed = true;
+      unsubscribe?.();
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
@@ -66,22 +72,32 @@ export class MachineDirectory {
     writeStorage(preference, String(this.enabled()), 'controller');
     if (this.enabled()) void this.refresh();
   }
+  async back(): Promise<void> {
+    await window.piKit?.openCloudTarget?.(null);
+    this.active.set(null);
+  }
   async open(machine?: CloudTarget, thread?: string): Promise<void> {
     try {
       if (machine) {
         const { team, host } = machine;
-        if (
-          !this.machines().some(
-            (m) => m.team === team && m.host === host && (!thread || m.threads.some((t) => t.id === thread)),
-          )
-        )
+        const current = this.machines().find((m) => m.connected && m.team === team && m.host === host);
+        if (!current || (thread && !current.threads.some((t) => t.id === thread)) || !window.piKit?.openCloudTarget)
           return;
-        await window.piKit?.openCloudTarget?.({ team, host, thread });
+        this.active.set(current);
+        await window.piKit.openCloudTarget({ team, host, thread }, this.language.code());
       } else {
         const state = this.cloud();
         if (state) await window.piKit?.openCloudWorkspace?.(state.origin);
       }
     } catch {
+      if (machine) {
+        this.active.set(null);
+        this.toasts.show('error', this.language.t('environments.projects.unavailable'), undefined, {
+          label: this.language.t('environments.projects.retry'),
+          run: () => void this.open(machine, thread),
+        });
+        void this.refresh();
+      }
       this.unavailable.set(true);
     }
   }
