@@ -62,6 +62,7 @@ it('persists thread selection and all current renderer preferences across a rest
     'pi-kit.preview-auto-open.v1': 'ask',
     'pi-kit.preview-hint-dismissed.v1': '1',
     'pi-kit.remoteAccess.port': '4317',
+    'pi-kit.cloud.origin': 'https://cloud.example.org:8443',
   };
   await cache.load(async () => ({}));
   for (const [key, value] of Object.entries(values)) await cache.set(key, value);
@@ -125,6 +126,7 @@ it('filters credentials and malformed scoped keys during migration as well as wr
     'pi-kit.workbench-ref.v1': '{"instanceId":"local-instance"}',
     'pi-kit.theme': 'x'.repeat(512 * 1024 + 1),
     'pi-kit.remoteAccess.port': 4317,
+    'pi-kit.cloud.origin': 'https://cloud.example.org/?code=private',
     [validKey]: '1',
   }));
   for (const key of invalidKeys) await expect(cache.set(key, 'anything')).rejects.toThrow('Invalid UI preference');
@@ -132,6 +134,9 @@ it('filters credentials and malformed scoped keys during migration as well as wr
     'pi-kit.workbench-ref.v1': '{"instanceId":"local-instance"}',
     [validKey]: '1',
   });
+  await expect(cache.set('pi-kit.cloud.origin', 'https://user@cloud.example.org')).rejects.toThrow(
+    'Invalid UI preference',
+  );
   await expect(cache.set(123, 'anything')).rejects.toThrow('Invalid UI preference');
   await expect(cache.set('pi-kit.theme', null)).rejects.toThrow('Invalid UI preference');
   await expect(cache.set('pi-kit.theme', 'x'.repeat(512 * 1024 + 1))).rejects.toThrow('Invalid UI preference');

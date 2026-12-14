@@ -4487,11 +4487,11 @@
     "remoteAccessSection": {
       "cloud": {
         "title": "pi-kit Cloud",
-        "workspaceTitle": "Team-Workspace öffnen",
-        "help": "Melde dich an, um die verbundenen Remotes deines Teams in der Fleet-Übersicht zu finden.",
+        "workspaceTitle": "Team-Workspace",
+        "help": "Melde dich an, um einen Einrichtungscode zu erhalten oder einen verbundenen Computer in Fleet zu öffnen.",
         "url": "Cloud-URL",
-        "placeholder": "https://cloud.example.com",
-        "urlHelp": "Gib die HTTPS-Adresse der pi-kit Cloud deiner Organisation ein.",
+        "useDefault": "Standard verwenden",
+        "urlHelp": "Ändere die Adresse nur, wenn dein Team eine eigene Cloud betreibt.",
         "open": "pi-kit Cloud öffnen",
         "invalid": "Gib eine HTTPS-Adresse ein, die nur den Host und optional den Port enthält.",
         "unavailable": "pi-kit Cloud konnte nicht geöffnet werden. Prüfe die URL und versuche es erneut."
@@ -4505,7 +4505,7 @@
         "linkedTo": "Verbunden mit {{value1}}",
         "lifetime": "Cloud erreicht diesen Computer nur, solange pi-kit hier läuft – bei geöffneter App oder aktivem Hintergrunddienst. Die Verbindung bleibt nach Neustarts bestehen, bis du sie trennst.",
         "notLinked": "Nicht verbunden",
-        "notLinkedHelp": "Erstelle in pi-kit Cloud einen Einrichtungscode und verbinde dann diesen Computer.",
+        "notLinkedHelp": "Verwende einen Einrichtungscode oder QR-Code aus deinem Team-Workspace.",
         "checking": "Cloud-Verbindung wird geprüft…",
         "statusFailed": "Die Cloud-Verbindung konnte nicht geprüft werden",
         "retry": "Erneut versuchen",

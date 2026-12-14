@@ -1,5 +1,5 @@
 import type { CloudMessage } from '@pi-kit/remote-cloud-http';
-import type { AccountDeletionResult } from '@pi-kit/remote-protocol';
+import { CloudOrigin, type AccountDeletionResult } from '@pi-kit/remote-protocol';
 
 export interface RemoteMobileConnection {
   mode: 'mobile';
@@ -31,7 +31,7 @@ export const initialAccess = {
 };
 
 export class AccessPolicy {
-  static readonly hostedCloud = 'https://cloud.pi-kit.dev';
+  static readonly hostedCloud = CloudOrigin.hosted;
   static readonly renewalCheckMs = 5000;
   static readonly signInProblems: ReadonlyMap<string, string> = new Map([
     ['denied', 'cloud.access.signIn.denied'],

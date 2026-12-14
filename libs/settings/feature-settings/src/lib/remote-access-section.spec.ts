@@ -89,6 +89,26 @@ describe('Settings › Remote access', () => {
     expect(window.piKit).toBeUndefined();
   });
 
+  it('opens the hosted workspace in one click and can restore the default after an edit', async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    Object.assign(window.piKit!, { openCloudWorkspace: open });
+    const { el, fixture } = await render();
+    const input = el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
+    const hosted = 'https://cloud.pi-kit.dev';
+    expect(input.value).toBe(hosted);
+    expect(open).not.toHaveBeenCalled();
+    input.form!.querySelector<HTMLButtonElement>('[type="submit"]')!.click();
+    await fixture.whenStable();
+    expect(open).toHaveBeenCalledExactlyOnceWith(hosted);
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    input.form!.querySelector<HTMLButtonElement>('[type="button"]')!.click();
+    await fixture.whenStable();
+    expect(input.value).toBe(hosted);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('opens only a validated Cloud origin and restores it when settings reopen', async () => {
     const open = vi.fn().mockResolvedValue(undefined);
     Object.assign(window.piKit!, { openCloudWorkspace: open });
@@ -119,9 +139,13 @@ describe('Settings › Remote access', () => {
     expect(start).not.toHaveBeenCalled();
     fixture.destroy();
     const reopened = await render();
-    expect(reopened.el.querySelector<HTMLInputElement>('#desktop-cloud-url')?.value).toBe(
-      'https://cloud.example.com:8443',
-    );
+    const saved = reopened.el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
+    expect(saved.value).toBe('https://cloud.example.com:8443');
+    open.mockRejectedValueOnce(new Error('Unavailable'));
+    saved.value = 'https://unavailable.example.com';
+    saved.form!.requestSubmit();
+    await reopened.fixture.whenStable();
+    expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://cloud.example.com:8443');
   });
 
   it('checks on open, shows stopped and version, and never starts automatically', async () => {

@@ -5,6 +5,7 @@ import { PkIcon, PkLogo } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import {
   CloudHostSetupLink,
+  CloudOrigin,
   parseCloudOrigin,
   RemoteCapabilityTokenSchema,
   type CloudHostLink,
@@ -20,7 +21,6 @@ import { CloudHostPolicy } from '@pi-kit/settings/data';
 })
 export class CloudLinkPanel implements OnInit {
   readonly changed = output();
-  static readonly DEFAULT_ORIGIN = 'https://cloud.pi-kit.dev';
   private static message(error: unknown): string {
     const text = error instanceof Error ? error.message : String(error);
     return text.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
@@ -38,7 +38,7 @@ export class CloudLinkPanel implements OnInit {
   protected readonly loadError = signal<string | undefined>(undefined);
   protected readonly dialog = signal<'connect' | 'disconnect' | undefined>(undefined);
   protected readonly dialogError = signal<string | undefined>(undefined);
-  protected readonly origin = signal(CloudLinkPanel.DEFAULT_ORIGIN);
+  protected readonly origin = signal(CloudOrigin.hosted);
   protected readonly code = signal('');
   protected readonly scanning = signal(false);
   protected readonly acceptsSetupQr = (value: string): boolean => !!CloudHostSetupLink.parse(value);
@@ -148,7 +148,7 @@ export class CloudLinkPanel implements OnInit {
 
   private reset(): void {
     this.scanning.set(false);
-    this.origin.set(CloudLinkPanel.DEFAULT_ORIGIN);
+    this.origin.set(CloudOrigin.hosted);
     this.code.set('');
     this.checked.set(false);
     this.dialogError.set(undefined);

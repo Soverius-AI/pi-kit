@@ -7,7 +7,7 @@ import { toDataURL } from 'qrcode';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import type { RemoteAccessStatus, RemoteAccessSetupAction } from '@pi-kit/protocol';
-import { parseCloudOrigin } from '@pi-kit/remote-protocol';
+import { CloudOrigin, parseCloudOrigin } from '@pi-kit/remote-protocol';
 import { CloudLinkPanel } from './cloud-link';
 
 const PORT_STORAGE_KEY = 'pi-kit.remoteAccess.port';
@@ -31,7 +31,10 @@ export class RemoteAccessSection implements OnInit {
   protected readonly desktop = typeof this.bridge?.getRemoteAccessStatus === 'function';
   protected readonly canOpenCloud = typeof this.bridge?.openCloudWorkspace === 'function';
   protected readonly canLinkCloud = typeof this.bridge?.getCloudLink === 'function';
-  protected readonly cloudOrigin = signal(parseCloudOrigin(readStorage(CLOUD_ORIGIN_KEY, 'controller')) ?? '');
+  protected readonly hostedCloud = CloudOrigin.hosted;
+  protected readonly cloudOrigin = signal(
+    parseCloudOrigin(readStorage(CLOUD_ORIGIN_KEY, 'controller')) ?? this.hostedCloud,
+  );
   protected readonly cloudPending = signal(false);
   protected readonly cloudError = signal<'invalid' | 'unavailable' | undefined>(undefined);
   protected readonly tab = signal(this.desktop ? 'connection' : 'environments');
@@ -115,6 +118,11 @@ export class RemoteAccessSection implements OnInit {
       : Promise.resolve();
   }
 
+  protected editCloudOrigin(value: string): void {
+    this.cloudOrigin.set(value);
+    this.cloudError.set(undefined);
+  }
+
   protected async openCloud(value: string): Promise<void> {
     if (!this.bridge?.openCloudWorkspace || this.cloudPending()) return;
     const origin = parseCloudOrigin(value);
@@ -122,12 +130,11 @@ export class RemoteAccessSection implements OnInit {
       this.cloudError.set('invalid');
       return;
     }
-    this.cloudError.set(undefined);
-    this.cloudOrigin.set(origin);
-    writeStorage(CLOUD_ORIGIN_KEY, origin, 'controller');
+    this.editCloudOrigin(origin);
     this.cloudPending.set(true);
     try {
       await this.bridge.openCloudWorkspace(origin);
+      writeStorage(CLOUD_ORIGIN_KEY, origin, 'controller');
     } catch {
       this.cloudError.set('unavailable');
     } finally {

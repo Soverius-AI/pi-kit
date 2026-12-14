@@ -4487,11 +4487,11 @@
     "remoteAccessSection": {
       "cloud": {
         "title": "pi-kit Cloud",
-        "workspaceTitle": "Open your team workspace",
-        "help": "Sign in to find your team’s connected remotes in Fleet.",
+        "workspaceTitle": "Team workspace",
+        "help": "Sign in to get a setup code or open a connected computer in Fleet.",
         "url": "Cloud URL",
-        "placeholder": "https://cloud.example.com",
-        "urlHelp": "Enter the HTTPS address of your organization’s pi-kit Cloud.",
+        "useDefault": "Use default",
+        "urlHelp": "Change this only if your team hosts its own Cloud.",
         "open": "Open pi-kit Cloud",
         "invalid": "Enter an HTTPS address with just the host and optional port.",
         "unavailable": "Could not open pi-kit Cloud. Check the URL and try again."
@@ -4505,7 +4505,7 @@
         "policyCached": "Saved team policy is active. You can keep working with models configured on this computer.",
         "lifetime": "Cloud reaches this computer only while pi-kit runs here, with the app open or the background service on. The link stays after restarts until you disconnect.",
         "notLinked": "Not linked",
-        "notLinkedHelp": "Create a setup code in pi-kit Cloud, then connect this computer.",
+        "notLinkedHelp": "Use a setup code or QR code from your team workspace.",
         "checking": "Checking the Cloud link…",
         "statusFailed": "Could not check the Cloud link",
         "retry": "Retry",

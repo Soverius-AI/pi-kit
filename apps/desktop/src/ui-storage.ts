@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { parseCloudOrigin } from '@pi-kit/remote-protocol';
 
 const MAX_VALUE_LENGTH = 512 * 1024;
 const GRAPH_FOLD_PREFIX = 'pk.graph.fold.';
@@ -27,6 +28,7 @@ const allowed = (key: string): boolean => {
       'pi-kit.preview-auto-open.v1',
       'pi-kit.preview-hint-dismissed.v1',
       'pi-kit.remoteAccess.port',
+      'pi-kit.cloud.origin',
     ].includes(key)
   )
     return true;
@@ -47,7 +49,10 @@ const allowed = (key: string): boolean => {
   }
 };
 
-const validValue = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_VALUE_LENGTH;
+const validValue = (key: string, value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length <= MAX_VALUE_LENGTH &&
+  (key !== 'pi-kit.cloud.origin' || parseCloudOrigin(value) === value);
 
 /** UI copies only; backend settings remain authoritative. Disk I/O never runs in the chat renderer. */
 export class UiStorage {
@@ -64,7 +69,7 @@ export class UiStorage {
     }
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
       this.values = Object.fromEntries(
-        Object.entries(saved).filter(([key, value]) => allowed(key) && validValue(value)),
+        Object.entries(saved).filter(([key, value]) => allowed(key) && validValue(key, value)),
       );
     }
     await this.save();
@@ -75,7 +80,7 @@ export class UiStorage {
   }
 
   set(key: unknown, value: unknown): Promise<void> {
-    if (typeof key !== 'string' || !allowed(key) || !validValue(value))
+    if (typeof key !== 'string' || !allowed(key) || !validValue(key, value))
       return Promise.reject(new Error('Invalid UI preference'));
     this.values[key] = value;
     return this.save();
