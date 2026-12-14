@@ -223,6 +223,7 @@ describe('ThreadSidebar', () => {
       name: 'Server',
       connected: true,
       threads: [listing],
+      projects: ['demo', 'empty'],
     };
     const detail = signal<ThreadSummary | undefined>(undefined);
     const open = vi.fn();
@@ -233,6 +234,7 @@ describe('ThreadSidebar', () => {
     const link = { origin: 'https://cloud.example.test', id: 'local' };
     vi.spyOn(directory, 'link').mockReturnValue(link);
     const edit = vi.spyOn(directory, 'edit').mockResolvedValue();
+    const create = vi.spyOn(directory, 'create').mockResolvedValue();
     const options = vi.spyOn(shell, 'agentOptions');
     onTestFinished(() => {
       options.mockRestore();
@@ -275,10 +277,21 @@ describe('ThreadSidebar', () => {
     expect(shell.acceptSuggestion).not.toHaveBeenCalled();
     expect(opened).not.toHaveBeenCalled();
     expect(remote.querySelector('[data-testid=thread-pin]')).toBeNull();
+    expect(el(fixture).querySelector('[data-testid=new-cloud-thread]')).toBeNull();
     owner.querySelector<HTMLElement>('[data-testid=thread-pin]')!.click();
     expect(store.setPinned).toHaveBeenCalledWith('t1', true);
     access.set('manage');
     fixture.detectChanges();
+    const add = el(fixture).querySelectorAll<HTMLButtonElement>('[data-testid=new-cloud-thread]');
+    expect(add).toHaveLength(2);
+    const emptyFolder = add[1].parentElement!.querySelector<HTMLButtonElement>('.folder')!;
+    emptyFolder.click();
+    fixture.detectChanges();
+    expect(emptyFolder.getAttribute('aria-expanded')).toBe('false');
+    add[1].click();
+    fixture.detectChanges();
+    expect(emptyFolder.getAttribute('aria-expanded')).toBe('true');
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ host: host.host }), 'empty');
     remote.querySelector<HTMLElement>('[data-testid=thread-pin]')!.click();
     await flush(fixture);
     expect(edit).toHaveBeenCalledExactlyOnceWith(link, expect.objectContaining({ host: host.host }), 't1', {

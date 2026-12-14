@@ -465,7 +465,13 @@ try {
         body: { revision },
       }),
     startManaged: async ({ id, connectorKey }, destination = false) => {
+      if (destination) destinationWorld = createWorld({ offline: true });
       const enrollment = {
+        ...(verifyDesktop && {
+          PI_KIT_WORKSPACE: '1',
+          PI_KIT_WORKSPACE_ROOT: destination ? destinationWorld.base : world.base,
+          PI_KIT_WORKSPACE_PROJECTS: 'project',
+        }),
         PI_KIT_REMOTE_URL: relay,
         NODE_EXTRA_CA_CERTS: cert,
         PI_KIT_REMOTE_HOST_ID: id,
@@ -474,7 +480,6 @@ try {
       let profile = backendEnv;
       let selectedThread = thread.id;
       if (destination) {
-        destinationWorld = createWorld({ offline: true });
         writeFileSync(join(destinationWorld.agent, 'models.json'), JSON.stringify(models));
         const required = join(destinationWorld.agent, 'skills', 'platform-policy');
         mkdirSync(required, { recursive: true });
@@ -496,7 +501,10 @@ try {
         await destinationBackend.ready('the destination team backend');
         selectedThread = (await destinationBackend.createThread(destinationWorld.project, 'Platform fixture thread'))
           .id;
-        if (verifyDesktop) await destinationBackend.createThread(destinationWorld.project, 'Review Linux build');
+        if (verifyDesktop) {
+          await destinationBackend.trustOnce(destinationWorld.project);
+          await destinationBackend.createThread(destinationWorld.project, 'Review Linux build');
+        }
         const archived = await destinationBackend.createThread(destinationWorld.project, 'Archived project session');
         assert.equal(
           (await destinationBackend.send('/threads/' + archived.id, 'PATCH', { archived: true })).status,

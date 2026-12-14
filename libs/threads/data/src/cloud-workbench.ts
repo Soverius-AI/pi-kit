@@ -3,6 +3,8 @@ import {
   CloudDirectorySchema,
   CloudTargetSchema,
   RemoteThreadIdSchema,
+  RemoteWorkspaceSessionSchema,
+  RemoteWorkspaceReceiptSchema,
   type CloudDirectory,
 } from '@pi-kit/remote-protocol';
 type CloudSession = { fetch(url: string, options: RequestInit): Promise<Response> };
@@ -35,6 +37,33 @@ export async function cloudThreads(session: CloudSession, origin: string, host: 
   return ThreadSummarySchema.array()
     .parse(await result.json())
     .filter((thread) => archived || !thread.archived);
+}
+
+const createTarget = CloudTargetSchema.omit({ thread: true }).extend({
+  project: RemoteWorkspaceSessionSchema.shape.project,
+  title: RemoteWorkspaceSessionSchema.shape.title,
+});
+
+/** Only the host can resolve an approved Cloud project to a directory. */
+export async function cloudCreateThread(
+  session: CloudSession,
+  link: { origin: string; id: string | null },
+  directory: CloudDirectory,
+  destination: unknown,
+): Promise<string> {
+  const { team, host, project, title } = createTarget.parse(destination);
+  const machine = directory.find((m) => m.team === team && m.host === host);
+  if (host === link.id || !machine?.connected || !machine.threadAccess || !machine.projects?.includes(project))
+    throw new Error('Project unavailable.');
+  const response = await session.fetch(link.origin + '/api/remote/cloud/hosts/' + host + '/workspace/sessions', {
+    method: 'POST',
+    headers: { Origin: link.origin, 'Content-Type': 'application/json' },
+    credentials: 'include',
+    redirect: 'error',
+    body: JSON.stringify({ project, title, operationId: crypto.randomUUID() }),
+  });
+  if (!response.ok) throw new Error('Thread creation rejected.');
+  return RemoteWorkspaceReceiptSchema.parse(await response.json()).thread;
 }
 
 /** Desktop IPC and browser workbenches use the same validated, single-thread operation. */

@@ -20,7 +20,7 @@ import { delimiter, join } from 'node:path';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './app-protocol';
 import { AppUpdater, type AppUpdateAction } from './app-updater';
 import { CloudHostLinkSchema, CloudTargetSchema, type CloudTarget } from '@pi-kit/remote-protocol';
-import { cloudThreadAction, cloudThreads } from '@pi-kit/threads/data/cloud-workbench';
+import { cloudCreateThread, cloudThreadAction, cloudThreads } from '@pi-kit/threads/data/cloud-workbench';
 import { CloudLinkIpc } from './cloud-link-ipc';
 import { CloudWorkbench } from './cloud-workbench';
 import { CloudWorkspaceWindow } from './cloud-workspace-window';
@@ -948,7 +948,9 @@ async function boot(): Promise<void> {
     const link = CloudHostLinkSchema.strict().parse(source);
     const state = await directoryForLink(link.origin);
     if (!current() || !state?.directory || state.id !== link.id) throw new Error('Cloud link unavailable.');
-    return cloudThreadAction(cloudWorkspace.account(link.origin), link, state.directory, target, command);
+    const account = cloudWorkspace.account(link.origin);
+    if (command === 'create') return cloudCreateThread(account, link, state.directory, target);
+    return cloudThreadAction(account, link, state.directory, target, command);
   });
   ipcMain.handle('pi-kit:cloud-viewport', (event, host: unknown, bounds: unknown) => {
     if (

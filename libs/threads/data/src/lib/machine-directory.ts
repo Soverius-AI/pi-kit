@@ -9,18 +9,26 @@ import type { CloudDirectory, CloudHostLink, CloudTarget } from '@pi-kit/remote-
 const preference = 'pi-kit.unified-view';
 type Directory = { origin: string; id: string; directory: CloudDirectory | null };
 
-type DirectoryClient = Pick<PiKitBridge, 'cloudDirectory' | 'cloudThreads' | 'cloudThreadAction'>;
+type DirectoryClient = Pick<PiKitBridge, 'cloudDirectory' | 'cloudThreads' | 'cloudThreadAction' | 'cloudCreateThread'>;
 
 function accountDirectory(host: string): DirectoryClient {
   const api = import('../cloud-workbench');
+  const account = async () => {
+    const client = await api;
+    const link = await client.browserDirectory(host);
+    if (!link) throw new Error('Cloud directory unavailable.');
+    return { client, directory: link.directory, source: { origin: location.origin, id: null } };
+  };
   return {
     cloudDirectory: async () => (await api).browserDirectory(host),
     cloudThreads: async (_, target, archived) => (await api).cloudThreads(window, location.origin, target, archived),
     cloudThreadAction: async (_, target, action) => {
-      const client = await api;
-      const link = await client.browserDirectory(host);
-      if (!link) throw new Error('Cloud directory unavailable.');
-      return client.cloudThreadAction(window, { origin: location.origin, id: null }, link.directory, target, action);
+      const { client, directory, source } = await account();
+      return client.cloudThreadAction(window, source, directory, target, action);
+    },
+    cloudCreateThread: async (_, target) => {
+      const { client, directory, source } = await account();
+      return client.cloudCreateThread(window, source, directory, target);
     },
   };
 }
@@ -73,9 +81,9 @@ export class MachineDirectory {
   readonly entryName = computed(() => this.entry()?.name);
   // The write and the connector inventory travel independently. Track one selection intent,
   // never repeat the write and never take focus back from a more recent user action.
-  private pendingCopy?: { host: string; team: string; id: string; current: () => boolean };
-  private copyTimer?: ReturnType<typeof setTimeout>;
-  private copyRevision = 0;
+  private pendingSelection?: { host: string; team: string; id: string; current: () => boolean };
+  private selectionTimer?: ReturnType<typeof setTimeout>;
+  private selectionRevision = 0;
   private pending = false;
   private closed = false;
   private readonly threads = inject(ThreadsStore);
@@ -128,7 +136,7 @@ export class MachineDirectory {
     document.addEventListener('visibilitychange', refresh);
     inject(DestroyRef).onDestroy(() => {
       this.closed = true;
-      this.cancelCopySelection();
+      this.cancelPendingSelection();
       unsubscribe?.();
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
@@ -136,27 +144,27 @@ export class MachineDirectory {
     });
     refresh();
   }
-  private cancelCopySelection(): void {
-    this.copyRevision++;
-    this.pendingCopy = undefined;
-    clearTimeout(this.copyTimer);
+  private cancelPendingSelection(): void {
+    this.selectionRevision++;
+    this.pendingSelection = undefined;
+    clearTimeout(this.selectionTimer);
   }
-  private followCopy(): void {
-    const copy = this.pendingCopy;
-    if (!copy) return;
-    if (!copy.current()) return this.cancelCopySelection();
-    const machine = this.machines().find((m) => m.host === copy.host && m.team === copy.team);
-    if (!machine?.threads.some((t) => t.id === copy.id)) return;
-    this.cancelCopySelection();
-    void this.open(machine, copy.id);
+  private followSelection(): void {
+    const pending = this.pendingSelection;
+    if (!pending) return;
+    if (!pending.current()) return this.cancelPendingSelection();
+    const machine = this.machines().find((m) => m.host === pending.host && m.team === pending.team);
+    if (!machine?.threads.some((t) => t.id === pending.id)) return;
+    this.cancelPendingSelection();
+    void this.open(machine, pending.id);
   }
-  private checkCopySoon(delay = 300): void {
-    clearTimeout(this.copyTimer);
-    this.copyTimer = setTimeout(async () => {
-      if (!this.pendingCopy?.current()) return this.cancelCopySelection();
+  private checkSelectionSoon(delay = 300): void {
+    clearTimeout(this.selectionTimer);
+    this.selectionTimer = setTimeout(async () => {
+      if (!this.pendingSelection?.current()) return this.cancelPendingSelection();
       if (!document.hidden) await this.refresh();
       // Back off to the normal directory refresh rate for a slow or suspended host.
-      if (this.pendingCopy && delay < 7500) this.checkCopySoon(delay * 2);
+      if (this.pendingSelection && delay < 7500) this.checkSelectionSoon(delay * 2);
     }, delay);
   }
   async refresh(): Promise<void> {
@@ -171,13 +179,13 @@ export class MachineDirectory {
         if (this.browser && selected && !state?.directory?.some((m) => m.host === selected.host && m.connected))
           this.active.set(null);
         this.unavailable.set(false);
-        this.followCopy();
+        this.followSelection();
       }
     } catch {
       // Drop unreadable account data on sign-out, permission changes and failed refreshes.
       const link = await window.piKit?.getCloudLink?.().catch(() => null);
       if (!this.closed) {
-        this.cancelCopySelection();
+        this.cancelPendingSelection();
         if (this.browser) this.active.set(null);
         this.cloud.set(link ? { ...link, directory: [] } : null);
         this.unavailable.set(!!link);
@@ -186,6 +194,67 @@ export class MachineDirectory {
       this.pending = false;
     }
   }
+  readonly creating = signal(false);
+  async create(machine: CloudDirectory[number], project: string): Promise<void> {
+    const link = this.link();
+    const create = this.client?.cloudCreateThread;
+    if (this.creating() || !link || !create) return;
+    this.creating.set(true);
+    try {
+      await this.openCreated(link, machine, async (source) => {
+        if (!source.projects?.includes(project)) throw new Error('Project unavailable.');
+        return create(link, {
+          host: source.host,
+          team: source.team,
+          project,
+          title: this.language.t('threads.threadSidebar.newThread'),
+        });
+      });
+    } catch {
+      this.toasts.show('error', this.language.t('environments.projects.unavailable'));
+    } finally {
+      this.creating.set(false);
+    }
+  }
+
+  private writable(link: CloudHostLink, { host, team }: CloudDirectory[number]) {
+    const state = this.cloud();
+    if (this.closed || !state || state.id !== link.id || state.origin !== link.origin) return;
+    return state.directory?.find((m) => m.host === host && m.team === team && m.connected && m.threadAccess);
+  }
+
+  private async openCreated(
+    link: CloudHostLink,
+    machine: CloudDirectory[number],
+    write: (source: CloudDirectory[number]) => Promise<string>,
+  ): Promise<void> {
+    const source = this.writable(link, machine);
+    if (!source) throw new Error('Thread unavailable.');
+    const { host, team } = source;
+    const previous = this.active();
+    const selected = this.threads.selectedId();
+    this.cancelPendingSelection();
+    const revision = this.selectionRevision;
+    const stillHere = () =>
+      revision === this.selectionRevision &&
+      previous === this.active() &&
+      selected === this.threads.selectedId() &&
+      !!this.writable(link, machine);
+    const id = await write(source);
+    if (!this.writable(link, machine)) return;
+    if (this.browser && host === link.id) {
+      await this.threads.refresh();
+      if (stillHere()) {
+        if (previous) await this.back();
+        this.threads.select(id);
+      }
+    } else if (stillHere()) {
+      this.pendingSelection = { host, team, id, current: stillHere };
+      this.checkSelectionSoon();
+    }
+    await this.refresh();
+  }
+
   async edit(
     link: CloudHostLink,
     machine: CloudDirectory[number],
@@ -194,54 +263,34 @@ export class MachineDirectory {
   ): Promise<void> {
     const change = this.client?.cloudThreadAction;
     const { host, team } = machine;
-    const current = () => {
-      const state = this.cloud();
-      if (this.closed || !state || state.id !== link.id || state.origin !== link.origin) return;
-      return state.directory?.find((m) => m.host === host && m.team === team && m.connected && m.threadAccess);
-    };
-    const source = current();
+    const source = this.writable(link, machine);
     if (
       !source?.threads.some((t) => t.id === thread) ||
       !change ||
       (action === 'delete' && source.threadAccess !== 'manage')
     )
       throw new Error('Thread unavailable.');
-    const previous = this.active();
-    const selected = this.threads.selectedId();
-    const copy = action === 'fork' || action === 'clone';
-    if (copy) this.cancelCopySelection();
-    const revision = this.copyRevision;
-    const stillHere = () =>
-      revision === this.copyRevision &&
-      previous === this.active() &&
-      selected === this.threads.selectedId() &&
-      !!current();
-    const result = await change(link, { host, team, thread }, action);
-    if (!current()) return;
-    if (this.browser && host === link.id) {
-      // The entry pane has a live store. Its writes must still use the Cloud confirmation and role checks.
-      if ((!result || result.archived) && this.threads.selectedId() === thread) this.threads.select(undefined);
-      await this.threads.refresh();
-      if (result && copy && stillHere()) {
-        if (previous) await this.back();
-        this.threads.select(result.id);
-      }
-      void this.refresh();
+    if (action === 'fork' || action === 'clone') {
+      await this.openCreated(link, machine, async () => {
+        const result = await change(link, { host, team, thread }, action);
+        if (!result) throw new Error('Missing thread.');
+        return result.id;
+      });
+      if (!(this.browser && host === link.id) && this.writable(link, machine))
+        this.toasts.show(
+          'success',
+          this.language.t(
+            action === 'fork' ? 'chat.commands.forkedIntoANewThread' : 'chat.commands.clonedIntoANewThread',
+          ),
+        );
       return;
     }
-    if (copy) {
-      if (!result) throw new Error('Missing thread.');
-      this.toasts.show(
-        'success',
-        this.language.t(
-          action === 'fork' ? 'chat.commands.forkedIntoANewThread' : 'chat.commands.clonedIntoANewThread',
-        ),
-      );
-      if (stillHere()) {
-        this.pendingCopy = { host, team, id: result.id, current: stillHere };
-        this.checkCopySoon();
-      }
-      await this.refresh();
+    const result = await change(link, { host, team, thread }, action);
+    if (!this.writable(link, machine)) return;
+    if (this.browser && host === link.id) {
+      if ((!result || result.archived) && this.threads.selectedId() === thread) this.threads.select(undefined);
+      await this.threads.refresh();
+      void this.refresh();
       return;
     }
     // Reflect the confirmed result while the next inventory is in flight.
@@ -269,7 +318,7 @@ export class MachineDirectory {
       await this.back();
   }
   toggle(): void {
-    this.cancelCopySelection();
+    this.cancelPendingSelection();
     const enabled = !this.unified();
     if (this.active()) void this.back();
     this.enabled.set(String(enabled));
@@ -290,19 +339,19 @@ export class MachineDirectory {
     );
   }
   async openPeer(host: string, name: string, thread: string): Promise<void> {
-    this.cancelCopySelection();
+    this.cancelPendingSelection();
     if (!this.hasPeer(host)) return;
     if (this.active() && !this.active()?.peer) await this.back();
     if (this.hasPeer(host)) this.active.set({ host, name, thread, peer: true, teamName: '' });
   }
   async back(): Promise<void> {
-    this.cancelCopySelection();
+    this.cancelPendingSelection();
     const native = !this.active()?.peer;
     this.active.set(null);
     if (native) await window.piKit?.openCloudTarget?.(null);
   }
   async open(machine?: CloudTarget, thread?: string): Promise<void> {
-    this.cancelCopySelection();
+    this.cancelPendingSelection();
     try {
       if (machine) {
         const { team, host } = machine;

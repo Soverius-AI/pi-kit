@@ -42,6 +42,10 @@ In a signed-in browser, the Cloud workbench turns on **Unified view** when the a
 Change it from the thread filter or the computer switcher. The browser remembers the choice. Opening a thread
 keeps the machine groups, search and sidebar in place. Mobile workbench tickets remain scoped to one computer.
 
+Use **+** beside an approved Cloud project to start a thread on that computer, even if the project is empty.
+The host resolves the project and checks trust, the default model and team policy. Folders that appear only
+in older thread previews do not grant permission to create new sessions.
+
 Unified view uses the same permissions for thread actions. On computers with control enabled, owners and
 operators can pin, rename, archive, restore, fork and clone sessions. A connector that advertises session
 deletion also accepts a confirmed delete. Both the relay and connector check the target. These commands
@@ -50,8 +54,11 @@ keep the working directory and branch on the host. Viewers can open sessions wit
 Team owners can enable recording in **Team settings → Policy → Session history**. Managed hosts then send
 redacted pi-kit transcript snapshots for analysis, even without an open viewer. Saved messages are encrypted
 with the team keyring. Team members can download JSON from Session history. Stopping recording halts uploads
-and preserves saved history. An archive marks its snapshot as truncated when a conversation exceeds the
-recording limit.
+and preserves saved history. Owners can delete one saved conversation or clear the team's entire history,
+including sessions outside the most recent 100. This erases the transcript, title, computer name and time.
+Cloud keeps the team, computer and thread IDs to prevent subsequent uploads from restoring deleted content.
+The original sessions stay on their computers. New sessions still follow the team's recording setting.
+An archive marks its snapshot as truncated when a conversation exceeds the recording limit.
 
 ## Open pi-kit Cloud from desktop or mobile
 

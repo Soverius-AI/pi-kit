@@ -15,13 +15,19 @@ export class CloudSessionArchiveApi {
   }
 
   async session(team: string, entry: ArchivedSession, signal: AbortSignal): Promise<SessionArchiveSnapshot> {
-    return SessionArchiveSnapshot.parse(
-      await this.http(team).json(
-        `/${encodeURIComponent(entry.host)}/${encodeURIComponent(entry.thread)}`,
-        { signal },
-        this.problem,
-      ),
+    return SessionArchiveSnapshot.parse(await this.http(team).json(this.path(entry), { signal }, this.problem));
+  }
+
+  async erase(team: string, target: ArchivedSession | 'all', signal: AbortSignal): Promise<void> {
+    await this.http(team).json(
+      target === 'all' ? '' : this.path(target),
+      { method: 'DELETE', signal },
+      (response) => new CloudRequestError(response.status, { key: 'cloud.teams.archive.deleteFailed' }),
     );
+  }
+
+  private path(entry: ArchivedSession): string {
+    return `/${encodeURIComponent(entry.host)}/${encodeURIComponent(entry.thread)}`;
   }
 
   private http(team: string): CloudHttp {

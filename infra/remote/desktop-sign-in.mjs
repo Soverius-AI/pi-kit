@@ -132,7 +132,8 @@ export async function verifyDesktopSignIn({ relay, managed, desktop, threadId, p
         managed.id,
       ),
     );
-    await page.keyboard.press('Escape');
+    // The native details element becomes visible before its toggle event mounts the keyboard handler.
+    await page.locator('.pk-viewport-menu [data-testid="unified-view"]').press('Escape');
     await page.getByTestId('unified-view').waitFor({ state: 'hidden' });
     console.info('Verified the team thread, preview and filter menu in the original desktop sidebar.');
     await row.hover();

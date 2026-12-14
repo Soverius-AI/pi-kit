@@ -7,7 +7,8 @@ import { TeamAccess } from '../teams/team-access.service';
 import { TeamHosts } from '../teams/team-hosts.service';
 import { TeamPolicyService } from '../teams/team-policy.service';
 import { TeamVaultService, type TeamVault } from '../teams/team-vault.service';
-import { SessionArchiveRepository } from './session-archive.repository';
+import { TeamAudit } from '../teams/team-audit.service';
+import { SessionArchiveRepository, type ArchiveTarget } from './session-archive.repository';
 
 @Injectable()
 export class SessionArchiveService implements OnModuleInit {
@@ -18,6 +19,7 @@ export class SessionArchiveService implements OnModuleInit {
     @Inject(TeamAccess) private readonly access: TeamAccess,
     @Inject(TeamVaultService) private readonly vault: TeamVaultService,
     @Inject(CloudDatabase) private readonly database: CloudDatabase,
+    @Inject(TeamAudit) private readonly audit: TeamAudit,
   ) {}
 
   static scope(host: string, thread: string): string {
@@ -79,6 +81,21 @@ export class SessionArchiveService implements OnModuleInit {
     await this.access.requireMembership(team, subject);
     const enabled = await this.policies.archivesSessions(team);
     return { enabled, sessions: await this.archive.list(team) };
+  }
+
+  async erase(team: string, subject: string, target: ArchiveTarget): Promise<void> {
+    await this.database.transaction(async (tx) => {
+      await this.access.requireOwner(tx, team, subject);
+      const count = await this.archive.erase(tx, team, target);
+      if (count)
+        await this.audit.record(
+          team,
+          subject,
+          target === 'all' ? 'sessions.archive.cleared' : 'sessions.archive.deleted',
+          String(count),
+          tx,
+        );
+    });
   }
 
   async read(team: string, subject: string, host: string, thread: string): Promise<SessionArchiveSnapshot> {

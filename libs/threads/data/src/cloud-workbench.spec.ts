@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { cloudThreadAction } from './cloud-workbench';
+import { cloudCreateThread, cloudThreadAction } from './cloud-workbench';
 
 const link = { id: crypto.randomUUID(), origin: 'https://cloud.example.test' };
 const target = { team: crypto.randomUUID(), host: crypto.randomUUID(), thread: 'same' };
@@ -12,6 +12,32 @@ const machine = {
   threadAccess: 'manage' as const,
   threads: [{ id: 'same', title: 'Review', activity: 'idle' as const }],
 };
+
+it('creates only in an advertised project on the selected writable host, including an empty project', async () => {
+  const id = crypto.randomUUID();
+  const fetch = vi.fn().mockResolvedValue(Response.json({ thread: id, title: 'New thread' }));
+  const host = { ...machine, projects: ['Empty'], threads: [] };
+  const request = { host: target.host, team: target.team, project: 'Empty', title: 'New thread' };
+  for (const stale of [
+    machine,
+    { ...host, connected: false },
+    { ...host, threadAccess: undefined },
+    { ...host, team: crypto.randomUUID() },
+  ])
+    await expect(cloudCreateThread({ fetch }, link, [stale], request)).rejects.toThrow();
+  await expect(cloudCreateThread({ fetch }, link, [host], { ...request, cwd: '/tmp' })).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await cloudCreateThread({ fetch }, link, [host], request)).toBe(id);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    link.origin + '/api/remote/cloud/hosts/' + host.host + '/workspace/sessions',
+    expect.objectContaining({ method: 'POST' }),
+  );
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    project: 'Empty',
+    title: 'New thread',
+    operationId: expect.any(String),
+  });
+});
 
 it('rejects stale or unauthorized destinations and unsupported edits before sending anything', async () => {
   const fetch = vi.fn();

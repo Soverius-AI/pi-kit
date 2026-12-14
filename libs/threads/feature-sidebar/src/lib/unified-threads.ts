@@ -19,7 +19,15 @@ import { matches as matchesThread, summaryLine, threadLabel } from '@pi-kit/thre
 import type { CloudDirectory } from '@pi-kit/remote-protocol';
 
 type Machine = { key: string; name: string; team?: string; offline: boolean; projects: Project[] };
-type Project = { ownerCwd?: string; key: string; name: string; local?: Workspace; branch?: string | null; rows: Row[] };
+type Project = {
+  ownerCwd?: string;
+  key: string;
+  name: string;
+  local?: Workspace;
+  cloud?: CloudDirectory[number];
+  branch?: string | null;
+  rows: Row[];
+};
 type Listing = CloudDirectory[number]['threads'][number];
 export type RemoteItem = {
   key: string;
@@ -67,6 +75,11 @@ export class UnifiedThreads {
       if (!next.delete(key)) next.add(key);
       return next;
     });
+  }
+
+  protected createCloudThread(machine: CloudDirectory[number], project: Project): void {
+    if (!this.expanded(project.key)) this.toggle(project.key);
+    void this.directory.create(machine, project.name);
   }
 
   revealProject(cwd: string): void {
@@ -157,6 +170,16 @@ export class UnifiedThreads {
             : undefined,
       });
     }
+    // The host resolves these names against its approved Cloud projects. A thread's
+    // display label alone never grants access to create in an arbitrary folder.
+    if (entry?.connected && entry.threadAccess && !current.offline) {
+      for (const name of entry.projects ?? []) {
+        const matches = current.projects.filter((p) => p.name === name);
+        if (matches.length > 1) continue;
+        const folder = matches[0] ?? project(current, 'cloud:' + name, name);
+        folder.cloud = entry;
+      }
+    }
     for (const remote of this.directory.machines()) {
       const key = 'cloud:' + remote.host;
       const group: Machine = {
@@ -168,6 +191,9 @@ export class UnifiedThreads {
       };
       groups.set(key, group);
       if (group.offline) continue;
+      if (remote.threadAccess) {
+        for (const name of remote.projects ?? []) project(group, name, name).cloud = remote;
+      }
       for (const listing of remote.threads) {
         if (listing.archived && !this.store.showArchived()) continue;
         const { id } = listing;

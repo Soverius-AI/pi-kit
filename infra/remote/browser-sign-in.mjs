@@ -29,7 +29,7 @@ export class BrowserSignIn {
     return jsQR(new Uint8ClampedArray(code.data), code.width, code.height)?.data;
   }
 
-  static async verifyUnifiedView(page, request, builder, threadId, other) {
+  static async verifyUnifiedView(page, request, managed, builder, threadId, other) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
     await page.getByRole('button', { name: 'Fleet', exact: true }).click();
@@ -68,8 +68,27 @@ export class BrowserSignIn {
     await remoteRow.click();
     await pane.getByRole('heading', { name: 'Platform fixture thread', exact: true }).waitFor();
     await BrowserSignIn.capture(page, 'unified-cloud-browser');
-    await localRow.click();
+    const createInProject = async (name, host) => {
+      const group = workbench.getByTestId('machine-group').filter({ hasText: name });
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().endsWith('/cloud/hosts/' + host + '/workspace/sessions') && res.request().method() === 'POST',
+        ),
+        group.getByTestId('new-cloud-thread').click(),
+      ]);
+      assert.equal(response.status(), 200, await response.text());
+      const { thread } = await response.json();
+      await group.locator('.machine-thread[data-thread="' + thread + '"]').waitFor();
+      assert.equal(await sidebar.evaluate((el) => el.isConnected), true);
+    };
+    await createInProject('Build server', builder.id);
+    await pane.getByRole('heading', { name: 'New thread', exact: true }).waitFor();
+    await BrowserSignIn.capture(page, 'unified-cloud-new-thread');
+    await createInProject('Team workstation', managed.id);
     await workbench.getByTestId('cloud-active').waitFor({ state: 'hidden' });
+    await workbench.getByRole('heading', { name: 'New thread', exact: true }).waitFor();
+    await localRow.click();
     assert.equal(await sidebar.evaluate((el) => el.isConnected), true);
     await workbench.getByTestId('filter-menu').click();
     await workbench.getByTestId('unified-view').click();
@@ -81,13 +100,25 @@ export class BrowserSignIn {
     assert.equal(await workbench.getByTestId('unified-view').getAttribute('aria-checked'), 'false');
     await workbench.getByTestId('unified-view').click();
     await remoteRow.waitFor();
+    await page.locator('summary[aria-label="Computer actions"]').click();
+    await page.getByRole('button', { name: 'Add skills', exact: true }).click();
+    const skills = page.getByRole('dialog', { name: 'Add skills' });
+    await skills.waitFor();
+    await skills.getByText('Reading computer settings…').waitFor({ state: 'hidden' });
+    const bounds = await skills.boundingBox();
+    const viewport = page.viewportSize();
+    assert.ok(bounds && bounds.width < viewport.width && bounds.height < viewport.height * 0.85);
+    assert.ok(Math.abs(2 * bounds.y + bounds.height - viewport.height) < 2);
+    await BrowserSignIn.capture(page, 'cloud-add-skills-dialog');
+    await skills.getByRole('button', { name: 'Close', exact: true }).click();
+    await skills.waitFor({ state: 'hidden' });
     assert.ok(
       (await request(page.context(), '/workbench/' + builder.id + '/api/threads')).some(
         (t) => t.id === other && t.pinned,
       ),
     );
     console.info(
-      'Verified Cloud Unified view on two live hosts, pins on both, in-place switching, search, return and saved preference.',
+      'Verified Cloud Unified view on two live hosts, creation and pins on both, in-place switching, search, return and saved preference.',
     );
   }
 
@@ -217,7 +248,7 @@ export class BrowserSignIn {
             (m) => m.host === builder.id && m.threads.some((t) => t.id === other),
           ),
         );
-        await BrowserSignIn.verifyUnifiedView(owner.page, request, builder, threadId, other);
+        await BrowserSignIn.verifyUnifiedView(owner.page, request, managed, builder, threadId, other);
         return await verifyDesktopSignIn({ relay, managed, desktop, threadId, password, cert: desktopCert });
       }
       if (acpInbox) {
@@ -596,7 +627,14 @@ export class BrowserSignIn {
         await request(owner.context, prefix + '/api/pi-settings/providers', 'GET', undefined, 404);
         await request(owner.context, archive, 'PUT', { enabled: false }, 204);
         assert.deepEqual(await request(owner.context, a + '/keys/rewrap', 'POST'), { rewrapped: 0 });
-        assert.equal((await request(owner.context, archive + '/' + managed.id + '/' + threadId)).thread, threadId);
+        const saved = archive + '/' + managed.id + '/' + threadId;
+        assert.equal((await request(owner.context, saved)).thread, threadId);
+        await request(member.context, archive, 'DELETE', undefined, 403);
+        await request(owner.context, saved, 'DELETE', undefined, 204);
+        await request(owner.context, saved, 'GET', undefined, 404);
+        await request(owner.context, archive, 'DELETE', undefined, 204);
+        assert.deepEqual((await request(owner.context, archive)).sessions, []);
+        assert.equal((await request(owner.context, threadPath)).id, threadId);
         await child.close();
         await MobileSignIn.verify({
           browser,

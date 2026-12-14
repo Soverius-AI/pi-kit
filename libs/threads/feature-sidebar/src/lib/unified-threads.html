@@ -46,6 +46,18 @@
             >
               <pk-icon name="plus" size="15" />
             </button>
+          } @else if (project.cloud; as machine) {
+            <button
+              type="button"
+              class="action"
+              data-testid="new-cloud-thread"
+              [disabled]="directory.creating()"
+              [attr.aria-label]="('threads.threadSidebar.newThreadIn' | transloco) + project.name"
+              [title]="('threads.threadSidebar.newThreadIn' | transloco) + project.name"
+              (click)="createCloudThread(machine, project)"
+            >
+              <pk-icon name="plus" size="15" />
+            </button>
           }
         </div>
         @if (expanded(project.key)) {

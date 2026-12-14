@@ -43,6 +43,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Session archive repository', () => {
       kit.access,
       kit.vault,
       relay,
+      kit.audit,
     );
   });
 
@@ -129,6 +130,22 @@ describe.skipIf(!SchemaTestDatabase.url)('Session archive repository', () => {
     expect(await archive.read(team, 'owner-a', host.id, 'thread-1')).toMatchObject({ title: 'New' });
   });
 
+  it('lets only an owner erase a saved copy and prevents the connector from restoring it', async () => {
+    await archive.enable(team, 'owner-a', true);
+    const other = await fixture.host(team, 'Laptop');
+    const target = { host: host.id, thread: 'thread-1' };
+    await submit(host, snapshot(target.thread, 10));
+    await submit(other, snapshot(target.thread, 10));
+    await expect(archive.erase(team, 'viewer-c', target)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(archive.erase(team, 'stranger', 'all')).rejects.toBeInstanceOf(NotFoundException);
+    await archive.erase(team, 'owner-a', target);
+    await submit(host, snapshot(target.thread, 20));
+    await expect(archive.read(team, 'owner-a', host.id, target.thread)).rejects.toBeInstanceOf(NotFoundException);
+    expect((await archive.list(team, 'viewer-c')).sessions).toMatchObject([{ host: other.id }]);
+    expect(await stored()).toContainEqual({ thread: target.thread, title: '', hostName: '', updatedAt: 0, sealed: '' });
+    expect((await audit()).at(-1)).toMatchObject({ action: 'sessions.archive.deleted', actor: 'owner-a', target: '1' });
+  });
+
   it('lists the archive for members, newest first, at most 100 sessions', async () => {
     await archive.enable(team, 'owner-a', true);
     const second = await fixture.host(team, 'Laptop');
@@ -163,6 +180,14 @@ describe.skipIf(!SchemaTestDatabase.url)('Session archive repository', () => {
     expect(listed.sessions[0]).toMatchObject({ thread: 'bulk-99', updatedAt: 199 });
     await archive.enable(team, 'owner-a', false);
     expect((await archive.list(team, 'owner-a')).enabled).toBe(false);
+    const other = await fixture.team('Other', { 'owner-a': 'owner' });
+    await archive.enable(other, 'owner-a', true);
+    await submit(await fixture.host(other, 'Other machine'), snapshot('other', 100));
+    await expect(archive.erase(team, 'viewer-c', 'all')).rejects.toBeInstanceOf(ForbiddenException);
+    await archive.erase(team, 'owner-a', 'all');
+    expect(await archive.list(team, 'owner-a')).toEqual({ enabled: false, sessions: [] });
+    expect((await archive.list(other, 'owner-a')).sessions).toHaveLength(1);
+    expect((await audit()).at(-1)).toMatchObject({ action: 'sessions.archive.cleared', actor: 'owner-a' });
   });
 
   it('hides the archive from people outside the team', async () => {

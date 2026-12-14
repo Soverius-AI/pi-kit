@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('piKit', {
     ipcRenderer.invoke('pi-kit:cloud-threads', origin, host, archived),
   cloudThreadAction: (link: unknown, target: unknown, action: unknown) =>
     ipcRenderer.invoke('pi-kit:cloud-thread-action', link, target, action),
+  cloudCreateThread: (link: unknown, target: unknown) =>
+    ipcRenderer.invoke('pi-kit:cloud-thread-action', link, target, 'create'),
   cloudDirectory: () => ipcRenderer.invoke('pi-kit:cloud-directory'),
   openCloudTarget: (target: unknown, language?: string): Promise<void> =>
     ipcRenderer.invoke('pi-kit:cloud-target', target, language),

@@ -75,6 +75,16 @@ describe('AddComputerWizard', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('opens Add skills as a standalone dialog for the chosen computer', async () => {
+    const { element, heading, button, fixture } = await mount({ team, host, only: 'skills' }, [remote()]);
+    expect(heading()).toBe('Add skills');
+    expect(element.querySelector('dialog.skills-dialog[open] pk-computer-skills')).not.toBeNull();
+    const close = vi.fn();
+    fixture.componentInstance.closed.subscribe(close);
+    button('Done')!.click();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('returns to Where with a notice when the address names a computer it has no setup code for', async () => {
     const { element, places, heading } = await mount({ team, host }, [], 'connect');
     expect(heading()).toBe('Where does pi-kit run?');

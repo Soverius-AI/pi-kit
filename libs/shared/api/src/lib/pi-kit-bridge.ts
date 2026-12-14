@@ -80,6 +80,10 @@ export interface PiKitBridge {
   /** Opens the hosted team workspace in a separate session without the local app bridge. */
   openCloudWorkspace?(origin: string): Promise<void>;
   cloudThreads?(origin: string, host: string, archived?: boolean): Promise<ThreadSummary[]>;
+  cloudCreateThread?(
+    link: { origin: string; id: string },
+    target: { team: string; host: string; project: string; title: string },
+  ): Promise<string>;
   cloudThreadAction?(
     link: { origin: string; id: string },
     target: { team: string; host: string; thread: string },
@@ -95,6 +99,7 @@ export interface PiKitBridge {
       name: string;
       connected: boolean;
       threadAccess?: 'edit' | 'manage';
+      projects?: string[];
       threads: Array<{
         id: string;
         title: string;

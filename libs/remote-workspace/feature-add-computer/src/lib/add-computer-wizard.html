@@ -1,4 +1,10 @@
-<dialog #dialog class="add-computer" [attr.aria-label]="title()" (cancel)="cancel($event)">
+<dialog
+  #dialog
+  class="add-computer"
+  [class.skills-dialog]="step() === 'skills'"
+  [attr.aria-label]="title()"
+  (cancel)="cancel($event)"
+>
   <pk-wizard
     [steps]="rail()"
     [stepsLabel]="'cloud.workspace.setup.stepsLabel' | transloco"

@@ -69,6 +69,7 @@ export class FleetService {
             name,
             connected: online,
             threadAccess: edit ? (overview.canDeleteThreads ? 'manage' : 'edit') : undefined,
+            projects: edit ? overview.workspace?.projects : undefined,
             threads: online
               ? [
                   ...overview.threads,

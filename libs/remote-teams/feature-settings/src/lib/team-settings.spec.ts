@@ -87,7 +87,20 @@ describe('TeamSettings', () => {
       if (pathname === '/api/remote/cloud') return Promise.resolve(Response.json(TeamSettingsFixture.cloud));
       if (pathname === base) return Promise.resolve(Response.json(detail(role)));
       if (pathname === base + '/session-archive')
-        return Promise.resolve(Response.json({ enabled: true, sessions: [] }));
+        return Promise.resolve(
+          Response.json({
+            enabled: true,
+            sessions: [
+              {
+                host: TeamSettingsFixture.computer,
+                thread: 'thread-1',
+                title: 'Release notes',
+                hostName: 'Mac Studio',
+                updatedAt: 12,
+              },
+            ],
+          }),
+        );
       if (pathname === base + '/invitations')
         return Promise.resolve(Response.json({ available: true, invitations: [] }));
       return Promise.resolve(new Response(null, { status: 404 }));
@@ -147,9 +160,33 @@ describe('TeamSettings', () => {
       expect(tab('Policy')?.getAttribute('aria-selected')).toBe('true');
       await vi.waitFor(() => expect(sent(`GET ${base}/session-archive`)).toBe(1));
       await vi.waitFor(() => expect(element.querySelector('pk-team-session-archive')).not.toBeNull());
+      await vi.waitFor(() => expect(button('Download JSON')).toBeDefined());
+      expect(button('Delete')).toBeUndefined();
+      expect(button('Delete all')).toBeUndefined();
       expect(fixture.componentInstance.tab()).toBe('');
     },
   );
+
+  it.each([
+    ['Delete', '/' + TeamSettingsFixture.computer + '/thread-1'],
+    ['Delete all', ''],
+  ])('confirms %s before deleting saved history and refreshes the archive', async (label, path) => {
+    await open('owner', 'policy');
+    await vi.waitFor(() => expect(button(label)).toBeDefined());
+    button(label)!.click();
+    await fixture.whenStable();
+    const dialog = () => element.querySelector('pk-team-session-archive dialog[open]')!;
+    const request = 'DELETE ' + base + '/session-archive' + path;
+    expect(sent(request)).toBe(0);
+    button('Cancel', dialog())!.click();
+    await fixture.whenStable();
+    expect(sent(request)).toBe(0);
+    button(label)!.click();
+    await fixture.whenStable();
+    button(label, dialog())!.click();
+    await vi.waitFor(() => expect(sent(request)).toBe(1));
+    await vi.waitFor(() => expect(sent('GET ' + base + '/session-archive')).toBe(2));
+  });
 
   it('starts an owner on the computers and loads what a tab needs when it is shown', async () => {
     await open('owner');

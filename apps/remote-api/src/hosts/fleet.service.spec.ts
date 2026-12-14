@@ -10,6 +10,7 @@ it('lists only account machines, keeps offline groups and omits private thread m
     host = randomUUID(),
     other = randomUUID(),
     thread = randomUUID();
+  let canControl = false;
   const service = new FleetService(
     {
       inventory: async (subject: string) => {
@@ -31,6 +32,8 @@ it('lists only account machines, keeps offline groups and omits private thread m
           ? {
               state: 'online',
               canOpenWorkbench: true,
+              canControl,
+              workspace: { projects: ['Empty'], cloneOrigin: 'https://private.example' },
               threads: [{ id: thread, title: 'Review', project: 'Source', activity: 'idle', attentionId: 'private' }],
             }
           : { state: 'offline' },
@@ -50,4 +53,9 @@ it('lists only account machines, keeps offline groups and omits private thread m
   const fleet = await service.inventory({ subject: 'user', personal: false, canCreateTeam: false });
   expect(fleet.remotes[0].hasWorkbenchProjects).toBe(true);
   expect(fleet.remotes[1].hasWorkbenchProjects).toBeUndefined();
+  canControl = true;
+  const [connected, disconnected] = await service.directory('user');
+  expect(connected).toMatchObject({ projects: ['Empty'], threadAccess: 'edit' });
+  expect(connected).not.toHaveProperty('workspace');
+  expect(disconnected.projects).toBeUndefined();
 });

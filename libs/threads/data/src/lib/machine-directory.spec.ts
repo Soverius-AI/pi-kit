@@ -15,15 +15,18 @@ function setup() {
     teamName: 'Engineering',
     connected: true,
     threadAccess: 'edit' as const,
+    projects: ['Empty'],
     threads: [{ id: 'first', title: 'First', activity: 'idle' as const }],
   };
   const open = vi.fn();
+  const create = vi.fn(async () => 'new');
   const write = vi.fn(async () => thread('copy'));
   const preview = vi.fn(async () => [thread('first', { pinned: true })]);
   vi.stubGlobal('piKit', {
     cloudDirectory: async () => ({ ...link, directory: [{ ...host, threads: [...host.threads] }] }),
     cloudThreads: preview,
     cloudThreadAction: write,
+    cloudCreateThread: create,
     openCloudTarget: open,
   });
   TestBed.configureTestingModule({
@@ -33,7 +36,7 @@ function setup() {
       { provide: ThreadsStore, useValue: { selectedId, showArchived: () => false } },
     ],
   });
-  return { directory: TestBed.inject(MachineDirectory), link, host, open, write, preview, selectedId };
+  return { directory: TestBed.inject(MachineDirectory), link, host, open, write, create, preview, selectedId };
 }
 
 describe('Unified machine directory', () => {
@@ -43,6 +46,23 @@ describe('Unified machine directory', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     localStorage.removeItem('pi-kit.unified-view');
+  });
+
+  it('creates once and waits for the selected computer to advertise the new thread', async () => {
+    const { directory, host, link, create, open } = setup();
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.all([directory.create(host, 'Empty'), directory.create(host, 'Empty')]);
+    expect(create).toHaveBeenCalledExactlyOnceWith(
+      link,
+      expect.objectContaining({ host: host.host, team: host.team, project: 'Empty' }),
+    );
+    expect(open).not.toHaveBeenCalled();
+    host.threads.push({ id: 'new', title: 'New thread', activity: 'idle' });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      { host: host.host, team: host.team, thread: 'new' },
+      expect.any(String),
+    );
   });
 
   it.each(['fork', 'clone'] as const)('opens a slow %s once, unless the user has moved on', async (action) => {

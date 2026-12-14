@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { CloudDatabase, type CloudTransaction } from '../database/cloud-database';
 import { sessionArchive } from './session-archive.schema';
 
@@ -7,6 +7,13 @@ type ArchivedSession = Pick<
   typeof sessionArchive.$inferInsert,
   'teamId' | 'hostId' | 'hostName' | 'threadId' | 'title' | 'updatedMs' | 'sealed'
 >;
+
+export type ArchiveTarget = 'all' | { host: string; thread: string };
+
+// Connectors resend complete transcripts after a restart. Keep only the primary key
+// of an erased session so a later upload cannot bring its history back.
+const erased = { sealed: '', title: '', hostName: '', updatedMs: 0 };
+const savedSession = ne(sessionArchive.sealed, erased.sealed);
 
 @Injectable()
 export class SessionArchiveRepository {
@@ -27,7 +34,7 @@ export class SessionArchiveRepository {
           updatedMs: sql`excluded.updated_ms`,
           sealed: sql`excluded.sealed`,
         },
-        setWhere: sql`${sessionArchive.updatedMs} <= excluded.updated_ms`,
+        setWhere: and(savedSession, sql`${sessionArchive.updatedMs} <= excluded.updated_ms`),
       })
       .returning({ thread: sessionArchive.threadId });
     return !!saved;
@@ -44,7 +51,7 @@ export class SessionArchiveRepository {
           updatedAt: sessionArchive.updatedMs,
         })
         .from(sessionArchive)
-        .where(eq(sessionArchive.teamId, team))
+        .where(and(eq(sessionArchive.teamId, team), savedSession))
         .orderBy(desc(sessionArchive.updatedMs), sessionArchive.hostId, sessionArchive.threadId)
         .limit(SessionArchiveRepository.LIST_LIMIT),
     );
@@ -59,7 +66,23 @@ export class SessionArchiveRepository {
           and(eq(sessionArchive.teamId, team), eq(sessionArchive.hostId, host), eq(sessionArchive.threadId, thread)),
         ),
     );
-    return row?.sealed;
+    return row?.sealed || undefined;
+  }
+
+  async erase(tx: CloudTransaction, team: string, target: ArchiveTarget): Promise<number> {
+    const result = await tx
+      .update(sessionArchive)
+      .set(erased)
+      .where(
+        and(
+          eq(sessionArchive.teamId, team),
+          savedSession,
+          target === 'all'
+            ? undefined
+            : and(eq(sessionArchive.hostId, target.host), eq(sessionArchive.threadId, target.thread)),
+        ),
+      );
+    return result.count;
   }
 
   async rewrap(
@@ -76,6 +99,7 @@ export class SessionArchiveRepository {
         .where(
           and(
             eq(sessionArchive.teamId, team),
+            savedSession,
             cursor
               ? sql`(${sessionArchive.hostId},${sessionArchive.threadId}) > (${cursor.host},${cursor.thread})`
               : undefined,

@@ -45,6 +45,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
       kit.access,
       kit.vault,
       relay,
+      kit.audit,
     );
     credentials.onModuleInit();
     archive.onModuleInit();

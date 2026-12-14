@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import { ArchivePolicy, ArchiveThreadId, RemoteTeamIdSchema } from '@pi-kit/remote-protocol';
 import type { z } from 'zod';
 import { BearerToken } from '../app/bearer-token';
@@ -65,6 +65,26 @@ export class SessionArchiveController {
       this.id(ArchiveThreadId, thread),
     ] as const;
     return this.archive.read(address[0], this.principal.account(auth).subject, address[1], address[2]);
+  }
+
+  @Delete('teams/:team/session-archive/:host/:thread')
+  @HttpCode(204)
+  remove(
+    @Param('team') team: string,
+    @Param('host') host: string,
+    @Param('thread') thread: string,
+    @CloudAuthorization() auth: CloudCredentials,
+  ) {
+    return this.archive.erase(this.id(RemoteTeamIdSchema, team), this.principal.account(auth, true).subject, {
+      host: this.id(RemoteTeamIdSchema, host),
+      thread: this.id(ArchiveThreadId, thread),
+    });
+  }
+
+  @Delete('teams/:team/session-archive')
+  @HttpCode(204)
+  clear(@Param('team') team: string, @CloudAuthorization() auth: CloudCredentials) {
+    return this.archive.erase(this.id(RemoteTeamIdSchema, team), this.principal.account(auth, true).subject, 'all');
   }
 
   private key(authorization: string | undefined): string {
