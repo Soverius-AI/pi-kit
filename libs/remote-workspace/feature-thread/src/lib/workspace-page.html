@@ -23,6 +23,7 @@
   @let canClone = !cloning && canCloneRepository() && !!workspaceSetup()?.cloneProjects?.length;
   @let removable = removableRemote();
   @let several = !!detail && detail.remotes.length > 1;
+  @let startInHeader = workbench() && canStartSession();
   @let hasActions = several || !!removable || canClone || (workbench() && canAddProject()) || canConfigureWorkspace();
   <ng-template #state>
     <p
@@ -55,12 +56,12 @@
           <ng-container *ngTemplateOutlet="state" />
         </div>
       </div>
-      @if (workbench() && canStartSession()) {
+      @if (startInHeader) {
         <button
           type="button"
           class="btn btn-sm"
           [attr.aria-label]="'cloud.workspace.sessions.new' | transloco"
-          (click)="newSession.set(true)"
+          (click)="openNewSession()"
         >
           <pk-icon name="plus" />
         </button>
@@ -152,8 +153,8 @@
       }
     </ng-template>
     <ng-template pkCloudHeader="actions">
-      @if (workbench() && canStartSession()) {
-        <button type="button" class="btn btn-sm" (click)="newSession.set(true)">
+      @if (startInHeader) {
+        <button type="button" class="btn btn-sm" (click)="openNewSession()">
           <pk-icon name="plus" /> {{ 'cloud.workspace.sessions.new' | transloco }}
         </button>
       }
@@ -259,7 +260,7 @@
           [preview]="sessionsOnly"
           [activityHost]="sessionsOnly && team() ? host() : ''"
           [selected]="thread()"
-          [canStart]="canStartSession()"
+          [canStart]="canStartSession() && !startInHeader"
           [canArchive]="canArchiveSessions()"
           [canAddProject]="canAddProject()"
           [(showArchived)]="showArchived"
