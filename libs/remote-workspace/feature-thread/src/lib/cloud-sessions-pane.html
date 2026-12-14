@@ -56,25 +56,51 @@
               [label]="group.project"
               [hue]="group.hue"
               [letter]="group.letter"
-            ></h3>
+            >
+              @if (preview()) {
+                <span class="project-count">{{ group.threads.length }}</span>
+              }
+            </h3>
           }
           <div class="pk-rows" role="list" [attr.aria-label]="group.project || ('cloud.common.sessions' | transloco)">
             @for (item of group.threads; track item.id) {
+              @let info = previews().get(item.id);
               <div role="listitem">
                 <div
                   pkSessionRow
                   [sessionId]="item.id"
                   [label]="item.title"
-                  [accessibleName]="item.title"
+                  [class.pk-thread-preview]="!!info"
+                  [accessibleName]="info ? null : item.title"
                   [activity]="item.activity"
                   [selected]="selected() === item.id"
                   [archived]="showArchived()"
-                  [status]="threadStatus()[item.activity]"
+                  [status]="info?.status ?? threadStatus()[item.activity]"
                   [stateLabel]="stateLabel()[item.activity]"
                   [stateTitle]="item.activity === 'running' ? stateLabel().running : ''"
                   [nativeButtonKeys]="true"
                   (activated)="opened.emit($event)"
                 >
+                  @if (info?.summary; as summary) {
+                    <span class="sum" sessionSummary
+                      ><span class="txt">{{ summary }}</span></span
+                    >
+                  }
+                  <ng-container sessionMeta>
+                    @if (info) {
+                      @if (item.localEngine === 'acp') {
+                        <span class="pk-schip">ACP</span>
+                      }
+                      @if (info.outcome; as outcome) {
+                        <span class="outcome">{{ outcomeLabel[outcome] | transloco }}</span>
+                      }
+                      @if (info.updated; as updated) {
+                        <time class="updated" [attr.datetime]="updated | date: 'yyyy-MM-ddTHH:mm:ssZZZZZ'">{{
+                          updated | date: ('cloud.workspace.activity.dateFormat' | transloco) : undefined : locale()
+                        }}</time>
+                      }
+                    }
+                  </ng-container>
                   @if (canArchive() && item.activity === 'idle') {
                     <div class="acts" sessionActions data-actions-visible>
                       @let archiveLabel =

@@ -256,6 +256,8 @@
         <pk-cloud-sessions-pane
           class="thread-pane"
           [overview]="overview"
+          [preview]="sessionsOnly"
+          [activityHost]="sessionsOnly && team() ? host() : ''"
           [selected]="thread()"
           [canStart]="canStartSession()"
           [canArchive]="canArchiveSessions()"

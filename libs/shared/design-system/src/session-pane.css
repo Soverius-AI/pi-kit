@@ -538,7 +538,37 @@ html:not([data-density='compact']) .pk-thread > .acts {
   height: 18px;
   line-height: 16px;
 }
-html:not([data-density='compact']) .pk-thread .f[data-kind='idle'] > .st,
+/* Workspace on phones and tablets uses the full row for a searchable preview. */
+.pk-thread.pk-thread-preview {
+  min-height: 58px;
+  padding-block: 10px;
+  row-gap: 4px;
+}
+.pk-thread.pk-thread-preview .title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+.pk-thread.pk-thread-preview .sum {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+html:not([data-density='compact']) .pk-thread.pk-thread-preview .f {
+  display: flex;
+  order: 4;
+  flex: 0 0 100%;
+  gap: 4px 8px;
+  font-size: 0.75rem;
+}
+.pk-thread.pk-thread-preview .st .lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html:not([data-density='compact']) .pk-thread:not(.pk-thread-preview) .f[data-kind='idle'] > .st,
 html[data-density='compact'] .pk-thread .f[data-kind='idle'] .st .lbl {
   position: absolute;
   width: 1px;

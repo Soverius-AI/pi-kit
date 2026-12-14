@@ -82,11 +82,15 @@
   border-right: 1px solid var(--pk-hair);
 }
 .workspace-grid.sessions-only {
-  display: block;
-  height: auto;
+  display: flex;
+  flex: 1 0 10rem;
+  min-width: 0;
   min-height: 0;
+  height: auto;
 }
 .sessions-only .thread-pane {
+  flex: 1;
+  min-height: 0;
   border-right: 0;
   border-radius: inherit;
 }
