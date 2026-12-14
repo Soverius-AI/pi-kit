@@ -383,6 +383,19 @@ platform :ios do
     upload_to_testflight(**upload)
   end
 
+  desc 'Check the latest iOS version and build without changing the submission'
+  lane :review_status do
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: app_store_api_key)
+    app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+    platform = Spaceship::ConnectAPI::Platform::IOS
+    latest = app.get_latest_app_store_version(platform: platform, includes: 'build')
+    UI.message("App Store status: #{latest.version_string} (#{latest.build&.version}) #{latest.app_version_state}")
+    submission = app.get_in_progress_review_submission(platform: platform, includes: 'appStoreVersionForReview,items')
+    if submission
+      UI.message("Review status: #{submission.state}, #{submission.items&.length} items, version #{submission.app_store_version_for_review&.version_string}")
+    end
+  end
+
   desc 'Upload the App Store texts and screenshots for a version without submitting it'
   lane :listing do |options|
     version = required_store_version(options[:app_version])

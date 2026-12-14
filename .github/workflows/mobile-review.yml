@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: Upload the store listing, or submit a build for review
+        description: Check the iOS review status, upload the listing, or submit a build for review
         type: choice
-        options: [listing, review]
+        options: [listing, review, status]
         default: listing
       platform:
         description: Store to update
@@ -85,6 +85,7 @@ jobs:
           android=false
           if [ "$PLATFORM" != android ]; then ios=true; fi
           if [ "$PLATFORM" != ios ]; then android=true; fi
+          if [ "$STEP" = status ] && [ "$PLATFORM" != ios ]; then fail "Choose iOS to check review status"; fi
           required=()
           if [ "$ios" = true ]; then
             required+=(PI_KIT_ASC_API_KEY_BASE64 PI_KIT_ASC_API_KEY_ID)
@@ -136,6 +137,13 @@ jobs:
           key="$RUNNER_TEMP/app-store-connect.p8"
           printf '%s' "$PI_KIT_ASC_API_KEY_BASE64" | base64 --decode > "$key"
           echo "PI_KIT_ASC_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+      - name: Read the current iOS review status
+        if: inputs.step == 'status'
+        working-directory: apps/remote-client
+        env:
+          PI_KIT_ASC_API_KEY_ID: ${{ secrets.PI_KIT_ASC_API_KEY_ID }}
+          PI_KIT_ASC_ISSUER_ID: ${{ secrets.PI_KIT_ASC_ISSUER_ID }}
+        run: bundle exec fastlane ios review_status
       - name: Upload the App Store texts and screenshots
         if: inputs.step == 'listing'
         working-directory: apps/remote-client
