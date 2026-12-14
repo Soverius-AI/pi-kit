@@ -27,6 +27,7 @@ import { idleState, thread } from '@pi-kit/testing';
 import {
   ChangedCountStore,
   LearnStore,
+  MachineDirectory,
   NewThreadStore,
   OutcomeMenuStore,
   ThreadShell,
@@ -209,6 +210,88 @@ describe('ThreadSidebar', () => {
     expect(rows[1].querySelector('[data-testid=waiting-badge]')?.textContent?.trim()).toBe('Proceed with the test?');
     expect(rows[1].querySelector('[data-testid=suggestion-chip]')?.textContent?.trim()).toBe('Allow, suggested');
     expect(el(fixture).querySelector('[data-testid=count-waiting]')?.textContent?.trim()).toBe('1');
+  });
+
+  it('uses the full item across machines and scopes selection, agent settings and actions to the owner', async () => {
+    const local = thread('t1', { title: 'Local', state: idleState({ context: 91 }) });
+    projects.set([project(workspace('/a'), [local], 't1')]);
+    const listing = { id: 't1', title: 'Remote', activity: 'waiting' as const, project: 'demo' };
+    const host = {
+      host: 'server',
+      team: 'team',
+      teamName: 'Demo',
+      name: 'Server',
+      connected: true,
+      threads: [listing],
+    };
+    const detail = signal<ThreadSummary | undefined>(undefined);
+    const open = vi.fn();
+    const directory = TestBed.inject(MachineDirectory);
+    vi.spyOn(directory, 'unified').mockReturnValue(true);
+    const access = signal<'manage' | undefined>(undefined);
+    vi.spyOn(directory, 'machines').mockImplementation(() => [{ ...host, threadAccess: access() }]);
+    const link = { origin: 'https://cloud.example.test', id: 'local' };
+    vi.spyOn(directory, 'link').mockReturnValue(link);
+    const edit = vi.spyOn(directory, 'edit').mockResolvedValue();
+    const options = vi.spyOn(shell, 'agentOptions');
+    onTestFinished(() => {
+      options.mockRestore();
+    });
+    vi.spyOn(directory, 'preview').mockImplementation(() => detail());
+    vi.spyOn(directory, 'open').mockImplementation(open);
+    const fixture = render();
+    await fixture.whenStable();
+    await flush(fixture);
+    const rows = () => el(fixture).querySelectorAll<HTMLElement>('.machine-thread[data-thread="t1"]');
+    expect(rows()).toHaveLength(2);
+    expect(rows()[1].querySelector('.when')).toBeNull();
+    detail.set(
+      thread('t1', {
+        title: 'Remote',
+        harness: { kind: 'acp', agentId: 'claude-code' },
+        harnessOptions: [{ id: 'model', name: 'Model', current: 'one', choices: [{ id: 'one', name: 'Opus' }] }],
+        worktree: { path: '/wt', branch: 'release', base: 'main', exists: true },
+        state: idleState({
+          activity: 'waiting',
+          question: 'Run tests?',
+          context: 81,
+          cli: true,
+          suggestions: [{ id: 5, kind: 'answer', target: 'd1', text: 'Allow' }],
+        }),
+      }),
+    );
+    fixture.detectChanges();
+    const [owner, remote] = rows();
+    expect(owner.getAttribute('aria-current')).toBe('true');
+    expect(remote.hasAttribute('aria-current')).toBe(false);
+    expect(options).not.toHaveBeenCalled();
+    expect(remote.querySelector('[data-testid=harness-badge]')?.getAttribute('aria-label')).toBe('Claude Code · Opus');
+    expect(remote.querySelector('[data-testid=thread-gauge]')?.textContent).toContain('81%');
+    expect(remote.querySelector('[data-testid=worktree-badge]')?.getAttribute('aria-label')).toContain('release');
+    expect(remote.querySelector('[data-kind=cli]')).not.toBeNull();
+    expect(remote.querySelector('[data-testid=waiting-badge]')?.textContent).toContain('Run tests?');
+    remote.querySelector<HTMLElement>('[data-testid=suggestion-chip]')!.click();
+    expect(open).toHaveBeenCalledExactlyOnceWith(host, 't1');
+    expect(shell.acceptSuggestion).not.toHaveBeenCalled();
+    expect(opened).not.toHaveBeenCalled();
+    expect(remote.querySelector('[data-testid=thread-pin]')).toBeNull();
+    owner.querySelector<HTMLElement>('[data-testid=thread-pin]')!.click();
+    expect(store.setPinned).toHaveBeenCalledWith('t1', true);
+    access.set('manage');
+    fixture.detectChanges();
+    remote.querySelector<HTMLElement>('[data-testid=thread-pin]')!.click();
+    await flush(fixture);
+    expect(edit).toHaveBeenCalledExactlyOnceWith(link, expect.objectContaining({ host: host.host }), 't1', {
+      pinned: true,
+    });
+    expect(store.setPinned).toHaveBeenCalledTimes(1);
+    remote.querySelector<HTMLElement>('[data-testid=thread-archive]')!.click();
+    fixture.detectChanges();
+    expect(el(fixture).querySelector('[data-testid=remove-worktree]')).toBeNull();
+    el(fixture).querySelector<HTMLElement>('[data-testid=confirm-archive]')!.click();
+    expect(edit).toHaveBeenLastCalledWith(link, expect.objectContaining({ host: host.host }), 't1', { archived: true });
+    expect(store.setArchived).not.toHaveBeenCalled();
+    expect(threadsApi.worktree).not.toHaveBeenCalled();
   });
 
   it('clicking a waiting pill or count opens the approval; clicking a chip accepts; clicking a row opens the thread', () => {
@@ -1130,6 +1213,32 @@ describe('ThreadSidebar', () => {
       expect(el(fixture).querySelector('[data-testid=rail-expand]')).not.toBeNull();
     });
 
+    it('reveals a folded owner project in Unified view when its rail tile is selected', async () => {
+      two();
+      vi.spyOn(TestBed.inject(MachineDirectory), 'unified').mockReturnValue(true);
+      const fixture = render();
+      const prefs = TestBed.inject(ViewPrefs);
+      await fixture.whenStable();
+      await flush(fixture);
+      const root = el(fixture);
+      const folder = () =>
+        root.querySelector<HTMLButtonElement>('[data-testid=machine-project][data-cwd="/b"] .folder');
+      const machine = root.querySelector<HTMLButtonElement>('[data-testid=machine-group] .machine');
+      expect(folder()?.getAttribute('aria-expanded')).toBe('true');
+      folder()?.click();
+      machine?.click();
+      await prefs.set('sidebarCollapsed', true);
+      await flush(fixture);
+      expect(folder()).toBeNull();
+      root.querySelector<HTMLButtonElement>('[data-testid=rail-project][data-project="b"]')?.click();
+      await flush(fixture);
+      expect(folder()?.getAttribute('aria-expanded')).toBe('true');
+      const row = folder()?.parentElement;
+      const scroll = vi.fn();
+      Object.defineProperty(row, 'scrollIntoView', { configurable: true, value: scroll });
+      await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: 'start' }));
+    });
+
     it('the needs-you tile is absent when nothing waits; a project tile opens the sidebar on that project (unfolded), the expand button just opens it', async () => {
       two();
       document.documentElement.dataset['sidebar'] = 'collapsed';
@@ -1149,6 +1258,14 @@ describe('ThreadSidebar', () => {
   });
 
   describe('rooms', () => {
+    // Trigger the deferred dialog, wait for the import, then let its initial data load.
+    const openRoomDialog = async (fixture: ReturnType<typeof render>, button: HTMLButtonElement): Promise<void> => {
+      button.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await flush(fixture);
+    };
+
     const room = (id: string, title: string): Room => ({
       id,
       title,
@@ -1201,8 +1318,7 @@ describe('ThreadSidebar', () => {
       expect(el(fixture).querySelector('[data-testid=start-room]')).toBeNull();
       await TestBed.inject(ViewPrefs).set('roomsPreview', true);
       fixture.detectChanges();
-      (el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement).click();
-      await flush(fixture);
+      await openRoomDialog(fixture, el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement);
       const dialog = () => el(fixture).querySelector('[data-testid=start-room-dialog]');
       expect(start.mock.calls.at(-1)?.[0]).toBe('t1');
       expect(dialog()?.querySelector('[data-testid=start-room-facts]')?.textContent).toContain(
@@ -1241,8 +1357,7 @@ describe('ThreadSidebar', () => {
       const fixture = render();
       await TestBed.inject(ViewPrefs).set('roomsPreview', true);
       fixture.detectChanges();
-      (el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement).click();
-      await flush(fixture);
+      await openRoomDialog(fixture, el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement);
       expect(el(fixture).querySelector('[data-testid=start-room-error]')?.textContent).toContain('git repository');
       expect((el(fixture).querySelector('[data-testid=start-room-create]') as HTMLButtonElement).disabled).toBe(true);
     });
@@ -1269,8 +1384,7 @@ describe('ThreadSidebar', () => {
         'From “First thread”',
       );
       expect(el(fixture).querySelector('[data-testid=start-room-plus]')).not.toBeNull();
-      (welcome.querySelector('[data-testid=rooms-welcome-start]') as HTMLButtonElement).click();
-      await flush(fixture);
+      await openRoomDialog(fixture, welcome.querySelector('[data-testid=rooms-welcome-start]') as HTMLButtonElement);
       expect(start).not.toHaveBeenCalled();
       expect(el(fixture).querySelector('[data-testid=new-room-dialog]')).not.toBeNull();
     });
@@ -1298,8 +1412,7 @@ describe('ThreadSidebar', () => {
       const fixture = render();
       await TestBed.inject(ViewPrefs).set('roomsPreview', true);
       fixture.detectChanges();
-      (el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement).click();
-      await flush(fixture);
+      await openRoomDialog(fixture, el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement);
       const select = el(fixture).querySelector('[data-testid=start-room-host]') as HTMLSelectElement;
       expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
         'This computer',

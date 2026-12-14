@@ -58,6 +58,23 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     return { fixture, el, q, type, settle };
   };
 
+  it('signs the linked desktop in and refreshes the directory without opening Fleet', async () => {
+    getCloudLink.mockResolvedValue(link);
+    const openCloudWorkspace = vi.fn();
+    const signInCloud = vi.fn().mockResolvedValue(true);
+    const cloudDirectory = vi
+      .fn()
+      .mockResolvedValueOnce({ ...link, directory: null })
+      .mockResolvedValue({ ...link, directory: [] });
+    Object.assign(window.piKit!, { openCloudWorkspace, signInCloud, cloudDirectory });
+    const { q, settle } = await render();
+    q('sign-in')!.click();
+    await settle();
+    expect(signInCloud).toHaveBeenCalledOnce();
+    expect(openCloudWorkspace).not.toHaveBeenCalled();
+    expect(q('sign-in')).toBeNull();
+  });
+
   it('says it is not linked and offers Connect without calling the host', async () => {
     const { q } = await render();
     expect(getCloudLink).toHaveBeenCalledOnce();

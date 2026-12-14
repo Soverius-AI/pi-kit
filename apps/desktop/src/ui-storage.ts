@@ -7,7 +7,7 @@ const GRAPH_FOLD_PREFIX = 'pk.graph.fold.';
 
 /** These preferences follow the project owner; the renderer wraps their keys for a remote owner. */
 const ownerAllowed = (key: string): boolean =>
-  ['pi-kit.pinned-chips', 'pk.files.showIgnored'].includes(key) ||
+  ['pi-kit.transcript-positions.v1', 'pi-kit.pinned-chips', 'pk.files.showIgnored'].includes(key) ||
   (key.startsWith(GRAPH_FOLD_PREFIX) && key.length > GRAPH_FOLD_PREFIX.length);
 
 const allowed = (key: string): boolean => {
@@ -23,6 +23,7 @@ const allowed = (key: string): boolean => {
       'pi-kit.acp-added.v1',
       'pi-kit.default-engine.v1',
       'pi-kit.inbox.v1',
+      'pi-kit.unified-view',
       'pi-kit.workbench-ref.v1',
       'pi-kit.preview-dismissals.v1',
       'pi-kit.preview-auto-open.v1',

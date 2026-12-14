@@ -18,22 +18,25 @@ export function registerAppScheme(): void {
  * CSP that only lets the page talk to its own origin, the backend and OpenFreeMap's map tiles, and load https images and media.
  */
 export function serveRenderer(root: string, backendUrl: string): void {
-  const csp = [
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "font-src 'self'",
-    "img-src 'self' data: blob: https:",
-    "media-src 'self' https:",
-    "worker-src 'self' blob:",
-    `connect-src 'self' ${backendUrl} https://tiles.openfreemap.org`,
-    // MCP Apps: only the backend's sandbox proxy may be framed, never a page the app does not serve.
-    `frame-src ${backendUrl}`,
-    "object-src 'none'",
-    "base-uri 'self'",
-    "frame-ancestors 'none'",
-  ].join('; ');
+  const policy = (pane: boolean) =>
+    [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self'",
+      "img-src 'self' data: blob: https:",
+      "media-src 'self' https:",
+      "worker-src 'self' blob:",
+      `connect-src 'self' ${backendUrl} https://tiles.openfreemap.org`,
+      // The peer renderer can host the sandbox proxy but cannot nest another workbench.
+      `frame-src ${backendUrl}${pane ? '' : ' ' + APP_ORIGIN + '/peer-pane'}`,
+      "object-src 'none'",
+      "base-uri 'self'",
+      pane ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    ].join('; ');
 
+  const csp = policy(false);
+  const paneCsp = policy(true);
   protocol.handle(APP_SCHEME, async (request) => {
     const { pathname } = new URL(request.url);
     // A one-time legacy preference migration runs in a separate hidden renderer, before the chat window exists.
@@ -48,7 +51,7 @@ export function serveRenderer(root: string, backendUrl: string): void {
     if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
     const res = await net.fetch(pathToFileURL(file).toString());
     const headers = new Headers(res.headers);
-    headers.set('Content-Security-Policy', csp);
+    headers.set('Content-Security-Policy', pathname === '/peer-pane' ? paneCsp : csp);
     return new Response(res.body, { status: res.status, headers });
   });
 }

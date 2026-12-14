@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Kenar çubuğunu gizle (",
       "resizeSidebar": "Yan çubuğu yeniden boyutlandır",
       "dragToResizeDoubleClickToReset": "Yeniden boyutlandırmak için sürükleyin, sıfırlamak için çift tıklayın",
+      "remoteChangeFailed": "{{name}} üzerindeki değişiklik doğrulanamadı. Yeniden denemeden önce konuşmayı kontrol edin.",
       "deleteThisThread": "Bu ipi silmek mi?",
       "andItsPiSessionFileAreMoved": "\" {{value1}}\" ve pi oturum dosyası çöpe taşınır (veya çöp yoksa kaldırılır). Bu da onu kaldırır",
       "cancel": "İptal",

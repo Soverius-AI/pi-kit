@@ -1,10 +1,11 @@
-import { UnifiedThreads } from './unified-threads';
+import { UnifiedThreads, type ThreadItemContext, type RemoteItem } from './unified-threads';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  Directive,
   ElementRef,
   computed,
   effect,
@@ -56,7 +57,14 @@ import {
   type PkSegmentOption,
   type PkSessionStatus,
 } from '@pi-kit/design-system';
-import type { ProjectRef, Room, RoomDirectoryEntry, ThreadSuggestion, ThreadSummary } from '@pi-kit/protocol';
+import type {
+  ProjectRef,
+  Room,
+  RoomDirectoryEntry,
+  ThreadAction,
+  ThreadSuggestion,
+  ThreadSummary,
+} from '@pi-kit/protocol';
 import { OpenRoomStore, RoomsStore } from '@pi-kit/rooms/api';
 import { ConnectorsStore } from '@pi-kit/settings/api';
 import {
@@ -127,7 +135,16 @@ interface RailTile {
 }
 
 /** What the rail or a native notification asks the full sidebar to reveal. */
+type ThreadTarget = { thread: ThreadSummary; remote?: RemoteItem };
 type ScrollTarget = { needs: true } | { project: string } | { thread: string };
+
+/** Keep the shared thread item type checked when the two lists supply its context. */
+@Directive({ selector: 'ng-template[pkThreadItem]' })
+class ThreadItemTemplate {
+  static ngTemplateContextGuard(_template: ThreadItemTemplate, _context: unknown): _context is ThreadItemContext {
+    return true;
+  }
+}
 
 /**
  * The single left column: the search and the "+" on top, a strip of quick actions for the
@@ -152,6 +169,7 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
     PkTip,
     PkViewportMenu,
     UnifiedThreads,
+    ThreadItemTemplate,
     ThreadInbox,
     ThreadEngineMenu,
     StartRoomDialog,
@@ -171,8 +189,9 @@ export class ThreadSidebar {
   protected readonly localEngines = this.engines.local;
   protected readonly harnessName = this.engines.name;
 
-  protected agentTip(thread: ThreadSummary): string {
-    const options = this.shell.agentOptions(thread);
+  protected agentTip(thread: ThreadSummary, remote: boolean): string {
+    // Live engine options belong to the current owner. Other machines can have the same thread id.
+    const options = remote ? (thread.harnessOptions ?? []) : this.shell.agentOptions(thread);
     const selection = (category: 'model' | 'thought_level') => {
       const option = options.find((o) => (o.category ?? o.id) === category);
       return option?.choices.find((c) => c.id === option.current)?.name;
@@ -223,11 +242,13 @@ export class ThreadSidebar {
   /** Emits the id of the thread the user chose or created. */
   readonly opened = output<string>();
 
+  private readonly unifiedList = viewChild<UnifiedThreads>('unifiedList');
   protected readonly query = signal('');
   protected readonly renaming = signal<string | undefined>(undefined);
-  protected readonly deleting = signal<ThreadSummary | undefined>(undefined);
+  protected readonly deleting = signal<ThreadTarget | undefined>(undefined);
+  protected readonly pendingEdits = signal(new Set<string>());
   /** A thread being archived that has a worktree: the dialog asks what happens to it. */
-  protected readonly archiving = signal<ThreadSummary | undefined>(undefined);
+  protected readonly archiving = signal<ThreadTarget | undefined>(undefined);
   /** What the archive or delete dialog knows about the thread's worktree: how many uncommitted changes it holds (unknown while it is read) and the choice. */
   protected readonly leaving = signal<{ dirty: number | undefined; choice: 'keep' | 'remove' }>({
     dirty: 0,
@@ -535,8 +556,8 @@ export class ThreadSidebar {
   }
 
   /** A row's state in words and colour (the status line). */
-  protected statusOf(thread: ThreadSummary): PkSessionStatus {
-    return statusLine(this.i18n.t, thread, { looking: thread.id === this.store.selectedId() }, this.contextPolicy);
+  protected statusOf(thread: ThreadSummary, looking: boolean): PkSessionStatus {
+    return statusLine(this.i18n.t, thread, { looking }, this.contextPolicy);
   }
 
   /** A context ring beside a state that is not the context itself, from 70 %. */
@@ -547,8 +568,8 @@ export class ThreadSidebar {
   }
 
   /** The thread changed in the pi command line since it was looked at. */
-  protected cliMark(thread: ThreadSummary): boolean {
-    return hasCliMark(thread, { looking: thread.id === this.store.selectedId() });
+  protected cliMark(thread: ThreadSummary, looking: boolean): boolean {
+    return hasCliMark(thread, { looking });
   }
 
   /** The outcome badge's tooltip: "Merged into main as a1b2c3d, 2 h ago". */
@@ -752,7 +773,11 @@ export class ThreadSidebar {
   /** A tile or the count of the rail: the sidebar opens, scrolled to the project or to the strip. */
   protected expandTo(target: ScrollTarget): void {
     this.pendingScroll = target;
-    if ('project' in target) void this.store.setCollapsed(target.project, false).catch(() => undefined);
+    if ('project' in target) {
+      this.query.set('');
+      if (this.unified()) this.unifiedList()?.revealProject(target.project);
+      else void this.store.setCollapsed(target.project, false).catch(() => undefined);
+    }
     void this.prefs.toggleSidebar();
   }
 
@@ -762,7 +787,9 @@ export class ThreadSidebar {
       'needs' in target
         ? root.querySelector<HTMLElement>('[data-testid=needs-you]')
         : 'project' in target
-          ? [...root.querySelectorAll<HTMLElement>('.pk-project')].find((p) => p.dataset['cwd'] === target.project)
+          ? [...root.querySelectorAll<HTMLElement>('.pk-project, [data-testid=machine-project][data-cwd]')].find(
+              (p) => p.dataset['cwd'] === target.project,
+            )
           : [...root.querySelectorAll<HTMLElement>('.pk-thread')].find(
               (row) => row.dataset['thread'] === target.thread,
             );
@@ -857,7 +884,10 @@ export class ThreadSidebar {
   /** On a phone the list is a drawer over the page: what an action opens is what the person looks at next. */
   protected closeDrawer(): void {
     const drawer = document.getElementById('t-threads') as HTMLInputElement | null;
-    if (drawer) drawer.checked = false;
+    if (drawer?.checked) {
+      drawer.checked = false;
+      drawer.dispatchEvent(new Event('change'));
+    }
   }
 
   protected readonly startingRoom = signal<ThreadSummary | undefined>(undefined);
@@ -884,6 +914,7 @@ export class ThreadSidebar {
 
   protected setMode(mode: 'threads' | 'rooms'): void {
     if (this.prefs.sidebarMode() === mode) return;
+    if (mode === 'rooms' && this.machines.active()) void this.machines.back();
     this.query.set('');
     void this.prefs.set('sidebarMode', mode);
   }
@@ -1153,6 +1184,7 @@ export class ThreadSidebar {
 
   protected async switchEnvironment(event: Event, instanceId: string): Promise<void> {
     closeMenu(event);
+    if (this.machines.active()) await this.machines.back();
     if (instanceId !== this.environments.ownerId()) await this.environments.navigate({ instanceId });
   }
 
@@ -1163,19 +1195,38 @@ export class ThreadSidebar {
 
   // ---- threads
 
-  protected async togglePinned(event: Event, thread: ThreadSummary): Promise<void> {
+  private async editRemote(remote: RemoteItem, action: ThreadAction): Promise<void> {
+    if (!remote.edit || this.pendingEdits().has(remote.key)) return;
+    this.pendingEdits.update((pending) => new Set(pending).add(remote.key));
+    try {
+      await remote.edit(action);
+    } catch {
+      this.toasts.show('error', this.i18n.t('threads.threadSidebar.remoteChangeFailed', { name: remote.name }));
+      void this.machines.refresh();
+    } finally {
+      this.pendingEdits.update((pending) => {
+        const next = new Set(pending);
+        next.delete(remote.key);
+        return next;
+      });
+    }
+  }
+
+  protected async togglePinned(event: Event, thread: ThreadSummary, remote?: RemoteItem): Promise<void> {
     closeMenu(event);
+    if (remote) return this.editRemote(remote, { pinned: !thread.pinned });
     await this.store.setPinned(thread.id, !thread.pinned).catch(() => undefined); // the store shows the error in the footer
   }
 
-  protected async toggleThreadArchived(event: Event, thread: ThreadSummary): Promise<void> {
+  protected async toggleThreadArchived(event: Event, thread: ThreadSummary, remote?: RemoteItem): Promise<void> {
     closeMenu(event);
     // Archiving a thread that has a worktree asks what happens to it.
     if (!thread.archived && thread.worktree?.exists) {
-      this.archiving.set(thread);
-      await this.readWorktree(thread);
+      this.archiving.set({ thread, remote });
+      if (!remote) await this.readWorktree(thread);
       return;
     }
+    if (remote) return this.editRemote(remote, { archived: !thread.archived });
     await this.store.setArchived(thread.id, !thread.archived).catch(() => undefined);
   }
 
@@ -1194,10 +1245,12 @@ export class ThreadSidebar {
   }
 
   protected async confirmArchive(): Promise<void> {
-    const thread = this.archiving();
+    const target = this.archiving();
     const { dirty, choice } = this.leaving();
     this.archiving.set(undefined);
-    if (!thread) return;
+    if (!target) return;
+    const { thread, remote } = target;
+    if (remote) return this.editRemote(remote, { archived: true });
     try {
       // A worktree with changes the person said to drop goes with force; a clean one the plain way.
       if (choice === 'remove' && (dirty ?? 0) > 0)
@@ -1208,42 +1261,46 @@ export class ThreadSidebar {
     }
   }
 
-  protected async fork(event: Event, thread: ThreadSummary): Promise<void> {
+  protected async copyThread(
+    event: Event,
+    thread: ThreadSummary,
+    action: 'fork' | 'clone',
+    remote?: RemoteItem,
+  ): Promise<void> {
     closeMenu(event);
-    const forked = await this.store.fork(thread.id).catch(() => undefined);
-    if (forked) this.opened.emit(forked.id);
+    if (remote) return this.editRemote(remote, action);
+    const created = await this.store[action](thread.id).catch(() => undefined);
+    if (created) this.opened.emit(created.id);
   }
 
-  protected async clone(event: Event, thread: ThreadSummary): Promise<void> {
+  protected startRename(event: Event, thread: ThreadSummary, remote?: RemoteItem): void {
     closeMenu(event);
-    const cloned = await this.store.clone(thread.id).catch(() => undefined);
-    if (cloned) this.opened.emit(cloned.id);
+    this.renaming.set(remote?.key ?? thread.id);
   }
 
-  protected startRename(event: Event, thread: ThreadSummary): void {
-    closeMenu(event);
-    this.renaming.set(thread.id);
-  }
-
-  protected async commitRename(thread: ThreadSummary, input: HTMLInputElement): Promise<void> {
-    if (this.renaming() !== thread.id) return;
+  protected async commitRename(thread: ThreadSummary, input: HTMLInputElement, remote?: RemoteItem): Promise<void> {
+    if (this.renaming() !== (remote?.key ?? thread.id)) return;
     this.renaming.set(undefined);
     const title = input.value.trim();
-    if (title && title !== thread.title) await this.store.rename(thread.id, title).catch(() => undefined);
+    if (!title || title === thread.title) return;
+    if (remote) return this.editRemote(remote, { title });
+    await this.store.rename(thread.id, title).catch(() => undefined);
   }
 
-  protected askDelete(event: Event, thread: ThreadSummary): void {
+  protected askDelete(event: Event, thread: ThreadSummary, remote?: RemoteItem): void {
     closeMenu(event);
-    this.deleting.set(thread);
+    this.deleting.set({ thread, remote });
     this.leaving.set({ dirty: 0, choice: 'keep' });
-    if (thread.worktree?.exists) void this.readWorktree(thread);
+    if (!remote && thread.worktree?.exists) void this.readWorktree(thread);
   }
 
   protected async confirmDelete(): Promise<void> {
-    const thread = this.deleting();
+    const target = this.deleting();
     const { dirty, choice } = this.leaving();
     this.deleting.set(undefined);
-    if (!thread) return;
+    if (!target) return;
+    const { thread, remote } = target;
+    if (remote) return this.editRemote(remote, 'delete');
     const worktree =
       thread.worktree?.exists && choice === 'remove' ? ((dirty ?? 0) > 0 ? 'force' : 'remove') : undefined;
     await this.store.remove(thread.id, worktree).catch(() => undefined);

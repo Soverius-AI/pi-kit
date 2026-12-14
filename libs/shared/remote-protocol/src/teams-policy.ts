@@ -115,9 +115,11 @@ export const CloudDirectorySchema = z.array(
     host: RemoteTeamIdSchema,
     name: RemoteNameSchema,
     connected: z.boolean(),
+    threadAccess: z.enum(['edit', 'manage']).optional(),
     threads: z.array(
       RemoteThreadSchema.pick({ id: true, title: true, project: true, activity: true }).extend({
         id: RemoteThreadIdSchema,
+        archived: z.literal(true).optional(),
       }),
     ),
   }),

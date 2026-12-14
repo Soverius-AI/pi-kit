@@ -1,5 +1,7 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import {
+  cloudWorkbenchHost,
+  workbenchStorageKey,
   EntryApiClient,
   WORKBENCH,
   isDeviceConnection,
@@ -28,9 +30,11 @@ export interface EnvironmentProjects {
 export class EnvironmentsStore {
   /** The selection a reload resumes from: stored for the next start and mirrored into the URL fragment. */
   static remember(target: WorkbenchSelection): void {
-    writeStorage('pi-kit.workbench-ref.v1', JSON.stringify(target), 'controller');
+    writeStorage(workbenchStorageKey('pi-kit.workbench-ref.v1'), JSON.stringify(target), 'controller');
     const url = new URL(window.location.href);
     url.hash = workbenchFragment(target);
+    if (target.threadId && cloudWorkbenchHost() && url.searchParams.get('pane') === 'thread')
+      url.hash += '&paneThread=' + encodeURIComponent(target.threadId);
     window.history.replaceState(null, '', url.href);
   }
 

@@ -60,9 +60,9 @@ export class PkViewportMenu {
     const viewport = window.visualViewport;
     const shell = document.querySelector('.pk-shell');
     const safe = shell ? getComputedStyle(shell) : undefined;
-    const left = (viewport?.offsetLeft ?? 0) + Math.max(MARGIN, parseFloat(safe?.paddingLeft ?? '') || 0);
+    let left = (viewport?.offsetLeft ?? 0) + Math.max(MARGIN, parseFloat(safe?.paddingLeft ?? '') || 0);
     const topEdge = (viewport?.offsetTop ?? 0) + Math.max(MARGIN, parseFloat(safe?.paddingTop ?? '') || 0);
-    const right =
+    let right =
       (viewport?.offsetLeft ?? 0) +
       (viewport?.width ?? window.innerWidth) -
       Math.max(MARGIN, parseFloat(safe?.paddingRight ?? '') || 0);
@@ -70,9 +70,17 @@ export class PkViewportMenu {
       (viewport?.offsetTop ?? 0) +
       (viewport?.height ?? window.innerHeight) -
       Math.max(MARGIN, parseFloat(safe?.paddingBottom ?? '') || 0);
+    const anchor = trigger.getBoundingClientRect();
+    // A native conversation draws above HTML. Keep the sidebar's menus on its own side of that boundary.
+    const pane =
+      this.details.closest('pk-thread-sidebar') &&
+      shell?.querySelector('pk-cloud-workbench-bar')?.getBoundingClientRect();
+    if (pane && pane.width > 0) {
+      if (anchor.right <= pane.left) right = Math.min(right, pane.left - MARGIN);
+      if (anchor.left >= pane.right) left = Math.max(left, pane.right + MARGIN);
+    }
     menu.style.maxWidth = `${Math.max(0, right - left)}px`;
     menu.style.maxHeight = `${Math.max(0, bottom - topEdge)}px`;
-    const anchor = trigger.getBoundingClientRect();
     const box = menu.getBoundingClientRect();
     const preferredLeft = this.details.classList.contains('dropdown-end') ? anchor.right - box.width : anchor.left;
     const below = anchor.bottom + 4;

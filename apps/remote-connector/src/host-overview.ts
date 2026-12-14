@@ -74,6 +74,7 @@ export class HostOverview {
         canStreamChat: true,
         canUseDesktopChat: desktopChat ? true : undefined,
         canOpenWorkbench: this.managed && desktopChat ? true : undefined,
+        canDeleteThreads: this.managed && desktopChat && this.canControl ? true : undefined,
         workspace,
       });
       this.log.recovered();

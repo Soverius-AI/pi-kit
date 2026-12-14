@@ -18,7 +18,7 @@ import type { PiDialogRequest, ThreadSuggestion, ThreadSummary } from '@pi-kit/p
 import { ChangesStore } from '@pi-kit/review/api';
 import { OpenRoomStore } from '@pi-kit/rooms/api';
 import { GraphStore } from '@pi-kit/session-tree/api';
-import { AttendantStore, threadLabel, ThreadsStore } from '@pi-kit/threads/api';
+import { AttendantStore, threadLabel, ThreadsStore, MachineDirectory } from '@pi-kit/threads/api';
 import { eventMatches } from '@pi-kit/ui';
 import { fromEvent, tap } from 'rxjs';
 
@@ -92,6 +92,7 @@ export const ShellStore = signalStore(
     };
   }),
   withMethods(() => {
+    const machines = inject(MachineDirectory);
     const translate = inject(Language).t;
     const threads = inject(ThreadsStore);
     const chat = inject(ChatStore);
@@ -140,6 +141,7 @@ export const ShellStore = signalStore(
       if ((event.target as HTMLElement | null)?.closest?.('.xterm')) return;
       const combos = prefs.combos();
       const is = (id: string): boolean => eventMatches(combos[id] ?? '', event);
+      if (machines.active() && !is('toggle-sidebar')) return;
       if (is('cycle-model') || is('cycle-effort')) {
         // The next pinned model, the next effort level (pi's Ctrl+P and Shift+Tab); a toast says which.
         event.preventDefault();

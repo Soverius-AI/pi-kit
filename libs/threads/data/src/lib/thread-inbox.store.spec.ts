@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ApiClient, provideMockApi, threadsList } from '@pi-kit/api';
+import { ApiClient, provideMockApi, threadsList, threadsPatch } from '@pi-kit/api';
 import { ClockStore, EnvironmentsStore, HealthStore, ToastStore, writeStorage } from '@pi-kit/data-access';
 import { idleState, thread } from '@pi-kit/testing';
 import { ThreadShell } from './ports';
@@ -17,6 +17,7 @@ describe('ThreadInboxStore', () => {
   const manager = signal({ self, peers: [peer] });
   const now = signal(0);
   const state = signal('ok');
+  const patch = vi.fn(async () => waiting('beta'));
   const list = vi.fn(async () => [waiting('beta')]);
   const answerWaiting = vi.fn(async () => undefined);
   const show = vi.fn();
@@ -25,7 +26,10 @@ describe('ThreadInboxStore', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        ...provideMockApi([[threadsList, list, () => []]]),
+        ...provideMockApi([
+          [threadsList, list, () => []],
+          [threadsPatch, patch, (o) => [o.path?.['id'], o.body]],
+        ]),
         {
           provide: EnvironmentsStore,
           useValue: {
@@ -40,7 +44,10 @@ describe('ThreadInboxStore', () => {
         },
         {
           provide: ThreadsStore,
-          useValue: { visibleProjects: () => [{ workspace: { name: 'Project' }, threads: local() }] },
+          useValue: {
+            showArchived: () => false,
+            visibleProjects: () => [{ workspace: { name: 'Project' }, threads: local() }],
+          },
         },
         { provide: ClockStore, useValue: { now } },
         { provide: HealthStore, useValue: { state } },
@@ -68,6 +75,20 @@ describe('ThreadInboxStore', () => {
   afterEach(() => {
     vi.useRealTimers();
     localStorage.clear();
+  });
+
+  it('edits the paired owner only, refreshes that snapshot and rejects stale rows after unpairing', async () => {
+    const inbox = await load();
+    const [owner, remote] = inbox.unifiedRows();
+    forOwner.mockClear();
+    list.mockResolvedValue([{ ...waiting('beta'), pinned: true }]);
+    await inbox.editPeer(remote, { pinned: true });
+    expect(forOwner.mock.calls).toEqual([['beta'], ['beta']]);
+    expect(inbox.unifiedRows().map((row) => row.thread.pinned)).toEqual([false, true]);
+    await expect(inbox.editPeer(owner, 'delete')).rejects.toThrow();
+    manager.set({ self, peers: [] });
+    await expect(inbox.editPeer(remote, { title: 'stale' })).rejects.toThrow();
+    expect(patch).toHaveBeenCalledExactlyOnceWith('same', { pinned: true });
   });
 
   it('answers only the requested owner once even with identical thread and dialog ids', async () => {

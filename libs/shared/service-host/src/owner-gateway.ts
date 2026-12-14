@@ -196,7 +196,7 @@ export class OwnerGateway implements OwnerAccess {
     if (path === '/owner') return signInPage(res, method === 'HEAD');
     if (path.startsWith('/owner/') || path.startsWith('/phone') || path.startsWith('/peer/'))
       return Http.json(res, 404, { error: 'Not found' });
-    return this.files.serve(path, req, res, true, 'owner', previews);
+    return this.files.serve(path, req, res, true, 'owner', previews, `http://${host}`);
   }
 
   private async signIn(req: IncomingMessage, res: ServerResponse): Promise<void> {

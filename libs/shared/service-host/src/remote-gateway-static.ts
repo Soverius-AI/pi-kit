@@ -44,6 +44,7 @@ export class RendererFiles {
     authenticated: boolean,
     connection: 'device' | 'owner' = 'device',
     previewOrigins: readonly string[] = [],
+    origin?: string,
   ): Promise<void> {
     const root = await realpath(this.rendererRoot);
     let file: string;
@@ -67,6 +68,8 @@ export class RendererFiles {
       return Http.json(res, 404, { error: 'Not found' });
     res.setHeader('Content-Type', type);
     if (index) {
+      // Only an authenticated renderer can host a peer. Preview and API responses keep their own CSP.
+      if (origin) Http.secure(res, previewOrigins, path === '/peer-pane' ? 'pane' : { origin });
       const html = (await readFile(file, 'utf8')).replace(
         /<head(?:\s[^>]*)?>/i,
         `$&<meta name="pi-kit-connection" content="${connection}">${PreviewOrigins.meta(previewOrigins)}`,

@@ -60,6 +60,18 @@ export function cloudWorkbenchHost(): string | undefined {
   return host && /^[a-f0-9-]{36}$/.test(host) ? host : undefined;
 }
 
+export function peerThreadPane(): boolean {
+  return location.pathname === '/peer-pane' && window.parent !== window && !cloudWorkbenchHost();
+}
+
+// The sidebar and its second workbench share an origin, never a selection.
+
+export function workbenchStorageKey(key: string): string {
+  if (peerThreadPane()) return key + '.peer.' + new URLSearchParams(location.search).get('peer');
+  const host = cloudWorkbenchHost();
+  return host ? key + '.' + host : key;
+}
+
 /** A browser the owner signed in with `pi-kit open`: a one-time code in the fragment buys a token kept in this origin's storage. */
 function ownerConnection(): BackendConnection {
   let token: Promise<string> | undefined;
@@ -98,6 +110,13 @@ export function createBackendConnection(devWebUrl = 'http://127.0.0.1:4300'): Ba
       token: async () => '',
       resume: async () => undefined,
     };
+  }
+  // A desktop child frame has no preload. Obtain only the app's endpoint from
+  // its same-origin parent. The network layer still owns the desktop credential.
+  if (peerThreadPane() && location.protocol === 'app:') {
+    const bridge = window.parent.piKit;
+    if (!bridge) throw new Error('Missing workbench connection.');
+    return { url: () => bridge.getBackendUrl(), token: async () => '' };
   }
   if (servedAs() === 'owner') return ownerConnection();
   if (isDeviceConnection()) {

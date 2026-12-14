@@ -49,6 +49,17 @@
     </div>
     <div class="ctl ctl-w wrap">
       @if (link()) {
+        @if (directory?.signIn()) {
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            data-testid="cloud-link-sign-in"
+            [disabled]="busy()"
+            (click)="directory?.open()"
+          >
+            {{ 'environments.switch.cloudSignIn' | transloco }}
+          </button>
+        }
         <button
           type="button"
           class="btn btn-sm"

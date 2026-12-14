@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "シュート(",
       "resizeSidebar": "シドバリ",
       "dragToResizeDoubleClickToReset": "リセット ダブルクリック リセット",
+      "remoteChangeFailed": "{{name}} での変更を確認できませんでした。再試行する前にスレッドを確認してください。",
       "deleteThisThread": "このスレッドを削除する?",
       "andItsPiSessionFileAreMoved": "「{{value1}}」とそのpiセッションファイルはゴミ箱に移動する(またはゴミがない場合に削除されます)。",
       "cancel": "キャンセル",

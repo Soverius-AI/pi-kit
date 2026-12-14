@@ -44,7 +44,8 @@ const verifyCheckout = process.argv.includes('--workspaces');
 const verifyPolicyOutage = process.argv.includes('--policy-outage');
 const verifyPhoneWeb = process.argv.includes('--phone-web');
 const verifyAcpInbox = process.argv.includes('--acp-inbox');
-const verifyWorkbench = verifyPhoneWeb || verifyAcpInbox || process.argv.includes('--workbench');
+const verifyDesktop = process.argv.includes('--desktop');
+const verifyWorkbench = verifyDesktop || verifyPhoneWeb || verifyAcpInbox || process.argv.includes('--workbench');
 const verifyRunners = process.argv.includes('--runners');
 const backendToken = randomBytes(32).toString('base64url');
 const image = new CloudImage(root, project);
@@ -144,6 +145,14 @@ try {
     }),
     PI_KIT_REMOTE_TEST_VAULT_KEY: randomBytes(32).toString('base64url'),
   });
+  const themes = join(tls, 'themes');
+  mkdirSync(themes);
+  if (verifyDesktop) {
+    await import('./build-keycloak-theme.mjs');
+    cpSync(join(root, 'dist/apps/remote-identity/themes/pi-kit-cloud'), join(themes, 'pi-kit-cloud'), {
+      recursive: true,
+    });
+  }
   const user = (username, id, groups) => ({
     id,
     username,
@@ -159,6 +168,23 @@ try {
     join(tls, 'realm.json'),
     JSON.stringify({
       realm: 'pi-kit-remote',
+      ...(verifyDesktop
+        ? {
+            displayName: 'pi-kit Cloud',
+            loginTheme: 'pi-kit-cloud',
+            accountTheme: 'pi-kit-cloud',
+            // Exercise Keycloak's real broker UI. The test stops at the outgoing redirect.
+            identityProviders: [
+              {
+                alias: 'google',
+                providerId: 'google',
+                enabled: true,
+                trustEmail: false,
+                config: { clientId: 'desktop-fixture', clientSecret: randomBytes(32).toString('hex') },
+              },
+            ],
+          }
+        : {}),
       duplicateEmailsAllowed: false,
       enabled: true,
       registrationAllowed: true,
@@ -381,7 +407,7 @@ try {
   const rename = await direct('/threads/' + thread.id, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'Renamed from direct client' }),
+    body: JSON.stringify({ title: 'Renamed from direct client', pinned: verifyDesktop || undefined }),
   });
   assert.equal(rename.status, 200);
   await expectFrame((frame) => frame.threads?.some((candidate) => candidate.title === 'Renamed from direct client'));
@@ -404,6 +430,7 @@ try {
   const signedIn = await BrowserSignIn.verify({
     acpInbox: verifyAcpInbox ? new AcpInbox(backend, world.base, process.argv.includes('--manual')) : undefined,
     mailboxUrl,
+    desktopCert: verifyDesktop ? cert : undefined,
     verifyRunners: runnerFixture?.verify,
     verifyWorkbench,
     verifyPhoneWeb,
@@ -469,6 +496,7 @@ try {
         await destinationBackend.ready('the destination team backend');
         selectedThread = (await destinationBackend.createThread(destinationWorld.project, 'Platform fixture thread'))
           .id;
+        if (verifyDesktop) await destinationBackend.createThread(destinationWorld.project, 'Review Linux build');
         const archived = await destinationBackend.createThread(destinationWorld.project, 'Archived project session');
         assert.equal(
           (await destinationBackend.send('/threads/' + archived.id, 'PATCH', { archived: true })).status,

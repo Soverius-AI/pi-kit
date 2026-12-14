@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Nascondi barra laterale (",
       "resizeSidebar": "Ridimensiona la barra laterale",
       "dragToResizeDoubleClickToReset": "Trascina per ridimensionare, fai doppio clic per resettare",
+      "remoteChangeFailed": "Impossibile confermare la modifica su {{name}}. Controlla la conversazione prima di riprovare.",
       "deleteThisThread": "Eliminare questo thread?",
       "andItsPiSessionFileAreMoved": "“ {{value1}}” e il suo file di sessione pi vengono spostati nel cestino (o rimossi se non c'è cestino). Questo rimuove anche da",
       "cancel": "Annulla",

@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Skjul sidestolpe (",
       "resizeSidebar": "Endre størrelse på sidestolpen",
       "dragToResizeDoubleClickToReset": "Dra for å endre størrelse, dobbeltklikk for å tilbakestille",
+      "remoteChangeFailed": "Kunne ikke bekrefte endringen på {{name}}. Sjekk tråden før du prøver igjen.",
       "deleteThisThread": "Slett denne tråden?",
       "andItsPiSessionFileAreMoved": "\" {{value1}} \" og dens pi øktfil flyttes til papirkurven (eller fjernes hvis det ikke er søppel). Dette fjerner også den fra",
       "cancel": "Avbryt",

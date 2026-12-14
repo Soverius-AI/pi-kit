@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Seitenleiste ausblenden (",
       "resizeSidebar": "Seitenleiste skalieren",
       "dragToResizeDoubleClickToReset": "Zum Skalieren ziehen, Doppelklick zum Zurücksetzen",
+      "remoteChangeFailed": "Die Änderung auf {{name}} ließ sich nicht bestätigen. Prüfe den Chat vor einem erneuten Versuch.",
       "deleteThisThread": "Diesen Chat löschen?",
       "andItsPiSessionFileAreMoved": "„{{value1}}“ und seine pi-Session-Datei werden in den Papierkorb verschoben (oder gelöscht, falls kein Papierkorb vorhanden ist). Dadurch wird es auch aus",
       "cancel": "Abbrechen",

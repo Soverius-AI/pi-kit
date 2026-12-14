@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "הסתר סרגל צד ()",
       "resizeSidebar": "שנה גודל סרגל צד",
       "dragToResizeDoubleClickToReset": "גרור כדי לשנות גודל, לחיצה כפולה לאפס",
+      "remoteChangeFailed": "לא ניתן לאשר את השינוי במחשב {{name}}. יש לבדוק את השיחה לפני ניסיון נוסף.",
       "deleteThisThread": "מחק את החוט הזה?",
       "andItsPiSessionFileAreMoved": "□ {{value1}} □ וקובץ ההפעלה pi שלה מועברים לפח (או הוסרו אם אין אשפה).",
       "cancel": "ביטול",

@@ -1,5 +1,12 @@
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Type-only Electron IPC contract; protocol validators never enter the transport runtime.
-import type { CustomAcpAgent, CustomAcpConfig, RemoteAccessSetupAction, RemoteAccessStatus } from '@pi-kit/protocol';
+import type {
+  ThreadSummary,
+  ThreadAction,
+  CustomAcpAgent,
+  CustomAcpConfig,
+  RemoteAccessSetupAction,
+  RemoteAccessStatus,
+} from '@pi-kit/protocol';
 
 /** The backend watchdog's state (libs/shared/service-host/src/watchdog.ts, run by the service host). */
 export interface BackendStatus {
@@ -68,8 +75,16 @@ export interface PiKitBridge {
   setBrowserLocalCertificates?(enabled: boolean): Promise<void>;
   /** Read-only Tailscale discovery. Does not connect the VPN or publish anything. */
   getRemoteAccessStatus?(): Promise<RemoteAccessStatus>;
+  /** Authenticate the linked Cloud account and return to the desktop on success. */
+  signInCloud?(): Promise<boolean>;
   /** Opens the hosted team workspace in a separate session without the local app bridge. */
   openCloudWorkspace?(origin: string): Promise<void>;
+  cloudThreads?(origin: string, host: string, archived?: boolean): Promise<ThreadSummary[]>;
+  cloudThreadAction?(
+    link: { origin: string; id: string },
+    target: { team: string; host: string; thread: string },
+    action: ThreadAction,
+  ): Promise<ThreadSummary | null>;
   cloudDirectory?(): Promise<{
     origin: string;
     id: string;
@@ -79,11 +94,24 @@ export interface PiKitBridge {
       host: string;
       name: string;
       connected: boolean;
-      threads: Array<{ id: string; title: string; project?: string; activity: 'idle' | 'running' | 'waiting' }>;
+      threadAccess?: 'edit' | 'manage';
+      threads: Array<{
+        id: string;
+        title: string;
+        project?: string;
+        activity: 'idle' | 'running' | 'waiting';
+        archived?: true;
+      }>;
     }> | null;
   } | null>;
   openCloudTarget?(target: { team: string; host: string; thread?: string } | null, language?: string): Promise<void>;
-  onCloudWorkbench?(callback: (state: { host: string; name: string; teamName: string } | null) => void): () => void;
+  setCloudViewport?(
+    host: string,
+    bounds: { x: number; y: number; width: number; height: number } | null,
+  ): Promise<void>;
+  onCloudWorkbench?(
+    callback: (state: { host: string; name: string; teamName: string; thread?: string } | null) => void,
+  ): () => void;
   cloudAcp?(host: string, ids?: string[]): Promise<Array<{ id: string; name: string; enabled: boolean }>>;
   getCloudLink?(): Promise<{ origin: string; id: string } | null>;
   connectCloudLink?(setup: { origin: string; code: string }): Promise<void>;

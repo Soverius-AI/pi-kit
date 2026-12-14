@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "张明(",
       "resizeSidebar": "重建 西部",
       "dragToResizeDoubleClickToReset": "重量 重量,双击重量",
+      "remoteChangeFailed": "无法确认 {{name}} 上的更改。请先检查会话，再重试。",
       "deleteThisThread": "删除这个对话?",
       "andItsPiSessionFileAreMoved": "“{{value1}}”和其pi会话文件被移动到垃圾(或如果没有垃圾)中。",
       "cancel": "取消",

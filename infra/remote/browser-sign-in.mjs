@@ -29,6 +29,68 @@ export class BrowserSignIn {
     return jsQR(new Uint8ClampedArray(code.data), code.width, code.height)?.data;
   }
 
+  static async verifyUnifiedView(page, request, builder, threadId, other) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    await page.getByRole('button', { name: 'Fleet', exact: true }).click();
+    await page.getByRole('button', { name: /^Team workstation/ }).click();
+    const workbench = page.frameLocator('iframe[title="pi-kit workbench"]');
+    const localRow = workbench.locator('.machine-thread[data-thread="' + threadId + '"]');
+    const remoteRow = workbench.locator('.machine-thread[data-thread="' + other + '"]');
+    await localRow.waitFor();
+    await remoteRow.getByTestId('thread-pin').waitFor({ state: 'attached' });
+    // Browser actions for the entry machine must also go through Cloud policy.
+    await localRow.hover();
+    await localRow.getByTestId('thread-pin').click();
+    await localRow.locator('[data-testid=thread-pin][aria-pressed=false]').waitFor({ state: 'attached' });
+    await localRow.hover();
+    await localRow.getByTestId('thread-pin').click();
+    await localRow.locator('[data-testid=thread-pin][aria-pressed=true]').waitFor({ state: 'attached' });
+    const sidebar = await workbench.getByTestId('projects').elementHandle();
+    const search = workbench.locator('#thread-search');
+    await search.fill('Platform fixture');
+    await remoteRow.hover();
+    await remoteRow.getByTestId('thread-pin').click();
+    await remoteRow.locator('[data-testid=thread-pin][aria-pressed=true]').waitFor({ state: 'attached' });
+    await remoteRow.click();
+    const pane = workbench.getByTestId('cloud-thread-pane').contentFrame();
+    await pane.locator('pk-chat copilot-chat-view').waitFor();
+    assert.equal(await pane.locator('pk-thread-sidebar').count(), 0);
+    assert.equal(await pane.locator('meta[name="pi-kit-cloud-host"]').getAttribute('content'), builder.id);
+    assert.equal(await search.inputValue(), 'Platform fixture');
+    assert.equal(await sidebar.evaluate((el) => el.isConnected), true);
+    await search.fill('');
+    await pane.getByRole('heading', { name: 'Platform fixture thread', exact: true }).waitFor();
+    const conversation = await pane.locator('pk-root').elementHandle();
+    await workbench.getByText('Review Linux build', { exact: true }).first().click();
+    await pane.getByRole('heading', { name: 'Review Linux build', exact: true }).waitFor();
+    assert.equal(await conversation.evaluate((el) => el.isConnected), true);
+    await remoteRow.click();
+    await pane.getByRole('heading', { name: 'Platform fixture thread', exact: true }).waitFor();
+    await BrowserSignIn.capture(page, 'unified-cloud-browser');
+    await localRow.click();
+    await workbench.getByTestId('cloud-active').waitFor({ state: 'hidden' });
+    assert.equal(await sidebar.evaluate((el) => el.isConnected), true);
+    await workbench.getByTestId('filter-menu').click();
+    await workbench.getByTestId('unified-view').click();
+    await workbench.locator('pk-unified-threads').waitFor({ state: 'detached' });
+    await page.reload();
+    await workbench.locator('pk-thread-sidebar').waitFor();
+    await workbench.getByTestId('filter-menu').click();
+    await workbench.getByTestId('unified-view').waitFor();
+    assert.equal(await workbench.getByTestId('unified-view').getAttribute('aria-checked'), 'false');
+    await workbench.getByTestId('unified-view').click();
+    await remoteRow.waitFor();
+    assert.ok(
+      (await request(page.context(), '/workbench/' + builder.id + '/api/threads')).some(
+        (t) => t.id === other && t.pinned,
+      ),
+    );
+    console.info(
+      'Verified Cloud Unified view on two live hosts, pins on both, in-place switching, search, return and saved preference.',
+    );
+  }
+
   static async capture(page, name, focus) {
     const directory = process.env.PI_KIT_REMOTE_CAPTURE_DIR;
     if (!directory) return;
@@ -57,6 +119,7 @@ export class BrowserSignIn {
 
   static async verify({
     acpInbox,
+    desktopCert,
     verifyRunners,
     verifyWorkspaces,
     verifyWorkbench,
@@ -133,6 +196,29 @@ export class BrowserSignIn {
         const text = await response.text();
         assert.equal(response.status(), status, `${method} ${path}: ${text}`);
         return text && JSON.parse(text);
+      }
+      if (desktopCert) {
+        const { verifyDesktopSignIn } = await import('./desktop-sign-in.mjs');
+        const owner = await signIn('viewer');
+        const team = await request(owner.context, '/cloud/teams', 'POST', { name: 'Build team' }, 201);
+        const remote = (name) => request(owner.context, '/cloud/teams/' + team.id + '/remotes', 'POST', { name }, 201);
+        const managed = await remote('Team workstation');
+        const desktop = await remote('Local desktop');
+        await startManaged(managed);
+        await Poll.until('team connector', async () =>
+          (await request(owner.context, '/cloud/directory')).some(
+            (m) => m.host === managed.id && m.threads.some((t) => t.id === threadId),
+          ),
+        );
+        const builder = await remote('Build server');
+        const other = await startManaged(builder, true);
+        await Poll.until('second browser workstation', async () =>
+          (await request(owner.context, '/cloud/directory')).some(
+            (m) => m.host === builder.id && m.threads.some((t) => t.id === other),
+          ),
+        );
+        await BrowserSignIn.verifyUnifiedView(owner.page, request, builder, threadId, other);
+        return await verifyDesktopSignIn({ relay, managed, desktop, threadId, password, cert: desktopCert });
       }
       if (acpInbox) {
         const owner = await signIn('viewer');

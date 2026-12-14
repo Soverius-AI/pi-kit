@@ -41,14 +41,15 @@ export class Http {
   }
 
   /** The headers every gateway response carries. */
-  static secure(res: ServerResponse, previewOrigins: readonly string[] = []): void {
+  static secure(res: ServerResponse, previewOrigins: readonly string[] = [], peer?: 'pane' | { origin: string }): void {
+    const frames = peer && peer !== 'pane' ? [...previewOrigins, peer.origin + '/peer-pane'] : previewOrigins;
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader(
       'Content-Security-Policy',
-      `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' https:; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; frame-src ${previewOrigins.length ? previewOrigins.join(' ') : "'none'"}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`,
+      `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' https:; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; frame-src ${frames.length ? frames.join(' ') : "'none'"}; object-src 'none'; base-uri 'self'; frame-ancestors ${peer === 'pane' ? "'self'" : "'none'"}; form-action 'self'`,
     );
   }
 

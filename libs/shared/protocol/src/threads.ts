@@ -245,6 +245,15 @@ export const PatchThreadSchema = z
   .meta({ id: 'PatchThread' });
 export type PatchThread = z.infer<typeof PatchThreadSchema>;
 
+/** One sidebar action. A remote thread edit cannot switch engines, supply a folder or remove a worktree. */
+export const ThreadActionSchema = z.union([
+  PatchThreadSchema.pick({ pinned: true }).required(),
+  PatchThreadSchema.pick({ title: true }).required(),
+  PatchThreadSchema.pick({ archived: true }).required(),
+  z.enum(['fork', 'clone', 'delete']),
+]);
+export type ThreadAction = z.infer<typeof ThreadActionSchema>;
+
 export const ForkThreadSchema = z
   .object({
     cwd: z.string().min(1).optional(),

@@ -22,6 +22,16 @@
 .pk-shell[data-panel='open'] {
   grid-template-columns: var(--pk-threads-col) minmax(0, 1fr) var(--pk-panel);
 }
+/* A docked workbench shares the desktop sidebar. Keep the local chat mounted
+   at its original size so drafts, panels and measured message rows survive. */
+html[data-sidebar] .pk-shell[data-thread-pane],
+.pk-shell[data-thread-pane] {
+  --pk-threads-col: 0px;
+}
+.pk-shell[data-remote-open] > :is(.pk-main, .pk-panel, .pk-panel-resize, .pk-status, .pk-theme-backdrop) {
+  visibility: hidden;
+  pointer-events: none;
+}
 .pk-threads,
 .pk-main {
   --color-base-100: var(--pk-desk);
