@@ -1,1 +1,1 @@
-pi-kit Remote now supports 13 more languages. Set up a computer in fewer steps, browse existing projects and review file changes on supported computers. We also improved the layout of controls on small screens.
+pi-kit Remote now supports 13 more languages. Set up a computer in fewer steps, browse existing projects and review file changes on supported computers. Find sessions faster with a full-width list and a more compact team menu on mobile.
