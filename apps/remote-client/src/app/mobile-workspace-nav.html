@@ -19,13 +19,16 @@
       type="button"
       class="account-switch"
       [attr.aria-label]="'cloud.access.account.heading' | transloco"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="menu() === 'account'"
       [attr.aria-describedby]="current ? 'mobile-current-team' : null"
       (click)="menu.set('account')"
     >
+      <ng-container *ngTemplateOutlet="avatar" />
       @if (current) {
         <span class="team-name" id="mobile-current-team">{{ current.name }}</span>
       }
-      <ng-container *ngTemplateOutlet="avatar" />
+      <pk-icon name="chevron-down" [size]="14" />
     </button>
   } @else {
     <div class="mobile-account">

@@ -245,7 +245,13 @@
       />
     }
   } @else {
-    <div class="panel workspace-grid" [class.has-thread]="thread()" [class.fill]="!compact()">
+    @let sessionsOnly = compact() && !thread();
+    <div
+      class="panel workspace-grid"
+      [class.sessions-only]="sessionsOnly"
+      [class.has-thread]="thread()"
+      [class.fill]="!compact()"
+    >
       @defer (on immediate) {
         <pk-cloud-sessions-pane
           class="thread-pane"
@@ -267,103 +273,105 @@
         <div class="thread-pane"></div>
       }
 
-      <section class="transcript-pane" aria-labelledby="transcript-heading">
-        <header class="pane-heading transcript-heading">
-          <div>
-            @if (thread()) {
-              <button type="button" class="btn btn-sm btn-ghost back-to-threads" (click)="pickThread('')">
-                <pk-icon name="back" /> {{ 'cloud.workspace.transcript.back' | transloco }}
-              </button>
+      @if (!sessionsOnly) {
+        <section class="transcript-pane" aria-labelledby="transcript-heading">
+          <header class="pane-heading transcript-heading">
+            <div>
+              @if (thread()) {
+                <button type="button" class="btn btn-sm btn-ghost back-to-threads" (click)="pickThread('')">
+                  <pk-icon name="back" /> {{ 'cloud.workspace.transcript.back' | transloco }}
+                </button>
+              }
+              <h2 id="transcript-heading">
+                {{ threadTitle() || ('cloud.workspace.transcript.heading' | transloco) }}
+              </h2>
+            </div>
+            @if (transcript(); as view) {
+              @if (view.interrupt) {
+                <span class="badge badge-sm badge-soft badge-warning">{{
+                  'cloud.workspace.transcript.awaiting' | transloco
+                }}</span>
+              } @else if (view.running) {
+                <span class="badge badge-sm badge-soft badge-success">{{
+                  'cloud.workspace.transcript.running' | transloco
+                }}</span>
+              }
             }
-            <h2 id="transcript-heading">
-              {{ threadTitle() || ('cloud.workspace.transcript.heading' | transloco) }}
-            </h2>
-          </div>
-          @if (transcript(); as view) {
-            @if (view.interrupt) {
-              <span class="badge badge-sm badge-soft badge-warning">{{
-                'cloud.workspace.transcript.awaiting' | transloco
-              }}</span>
-            } @else if (view.running) {
-              <span class="badge badge-sm badge-soft badge-success">{{
-                'cloud.workspace.transcript.running' | transloco
-              }}</span>
-            }
+          </header>
+          @if (threadError(); as problem) {
+            <pk-notice tone="error" [text]="problem | cloudText" />
           }
-        </header>
-        @if (threadError(); as problem) {
-          <pk-notice tone="error" [text]="problem | cloudText" />
-        }
-        @if (thread()) {
-          @if (transcript(); as view) {
-            @if (original(); as source) {
-              <button type="button" class="btn btn-sm btn-ghost" (click)="open(source)">
-                <pk-icon name="back" /> {{ 'cloud.workspace.transcript.openOriginal' | transloco }}
-              </button>
-            }
-            @if (view.runProblem) {
-              <pk-notice tone="error" [text]="view.runProblem" />
-            }
-            @defer (on immediate) {
-              <pk-workspace-transcript
-                class="messages"
-                [thread]="thread()"
-                [transcript]="view"
-                [readOnly]="!!readOnlyReason() || !!localEngineReason()"
-                (composingBranch)="workspaceComposerReady()"
-              />
-            }
-            @if (!readOnlyReason() && localEngineReason() && !view.running && !view.interrupt) {
-              <div class="composer read-only"><pk-icon name="lock" /> {{ localEngineReason() }}</div>
-            } @else if (!readOnlyReason()) {
-              <div class="composer">
-                @if (view.interrupt; as interrupt) {
-                  @defer {
-                    <pk-workspace-approval
-                      [request]="interrupt"
-                      [busy]="commandPending()"
-                      (answered)="answer($event)"
-                    />
+          @if (thread()) {
+            @if (transcript(); as view) {
+              @if (original(); as source) {
+                <button type="button" class="btn btn-sm btn-ghost" (click)="open(source)">
+                  <pk-icon name="back" /> {{ 'cloud.workspace.transcript.openOriginal' | transloco }}
+                </button>
+              }
+              @if (view.runProblem) {
+                <pk-notice tone="error" [text]="view.runProblem" />
+              }
+              @defer (on immediate) {
+                <pk-workspace-transcript
+                  class="messages"
+                  [thread]="thread()"
+                  [transcript]="view"
+                  [readOnly]="!!readOnlyReason() || !!localEngineReason()"
+                  (composingBranch)="workspaceComposerReady()"
+                />
+              }
+              @if (!readOnlyReason() && localEngineReason() && !view.running && !view.interrupt) {
+                <div class="composer read-only"><pk-icon name="lock" /> {{ localEngineReason() }}</div>
+              } @else if (!readOnlyReason()) {
+                <div class="composer">
+                  @if (view.interrupt; as interrupt) {
+                    @defer {
+                      <pk-workspace-approval
+                        [request]="interrupt"
+                        [busy]="commandPending()"
+                        (answered)="answer($event)"
+                      />
+                    }
                   }
-                }
-                @if (view.running || view.interrupt) {
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline btn-error"
-                    [disabled]="commandPending()"
-                    (click)="stop()"
-                  >
-                    <pk-icon name="stop" /> {{ 'cloud.workspace.transcript.stop' | transloco }}
-                  </button>
-                } @else {
-                  @defer (on immediate) {
-                    <pk-workspace-composer
-                      #workspaceComposer
-                      [extended]="overview?.state === 'online' && !!overview?.canUseDesktopChat"
-                    />
+                  @if (view.running || view.interrupt) {
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline btn-error"
+                      [disabled]="commandPending()"
+                      (click)="stop()"
+                    >
+                      <pk-icon name="stop" /> {{ 'cloud.workspace.transcript.stop' | transloco }}
+                    </button>
+                  } @else {
+                    @defer (on immediate) {
+                      <pk-workspace-composer
+                        #workspaceComposer
+                        [extended]="overview?.state === 'online' && !!overview?.canUseDesktopChat"
+                      />
+                    }
                   }
-                }
-              </div>
+                </div>
+              } @else {
+                <div class="composer read-only"><pk-icon name="lock" /> {{ readOnlyReason() }}</div>
+              }
             } @else {
-              <div class="composer read-only"><pk-icon name="lock" /> {{ readOnlyReason() }}</div>
+              <div class="empty-transcript">
+                <p role="status">{{ 'cloud.workspace.transcript.loading' | transloco }}</p>
+              </div>
             }
           } @else {
             <div class="empty-transcript">
-              <p role="status">{{ 'cloud.workspace.transcript.loading' | transloco }}</p>
+              <span class="feature-icon"><pk-icon name="comment" [size]="24" /></span>
+              <h3>{{ 'cloud.workspace.transcript.choose' | transloco }}</h3>
+              @if (overview?.state === 'offline') {
+                <p>{{ 'cloud.workspace.transcript.offline' | transloco }}</p>
+              } @else {
+                <p>{{ 'cloud.workspace.transcript.chooseHelp' | transloco }}</p>
+              }
             </div>
           }
-        } @else {
-          <div class="empty-transcript">
-            <span class="feature-icon"><pk-icon name="comment" [size]="24" /></span>
-            <h3>{{ 'cloud.workspace.transcript.choose' | transloco }}</h3>
-            @if (overview?.state === 'offline') {
-              <p>{{ 'cloud.workspace.transcript.offline' | transloco }}</p>
-            } @else {
-              <p>{{ 'cloud.workspace.transcript.chooseHelp' | transloco }}</p>
-            }
-          </div>
-        }
-      </section>
+        </section>
+      }
     </div>
   }
   @if (archiveTarget(); as target) {

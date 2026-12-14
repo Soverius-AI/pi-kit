@@ -22,6 +22,9 @@ const priority = { waiting: 0, running: 1, idle: 2 };
     :host {
       display: flex;
     }
+    .pk-side-full {
+      min-width: 0;
+    }
     .pk-project-head {
       background: var(--pk-desk);
       cursor: default;
@@ -33,10 +36,24 @@ const priority = { waiting: 0, running: 1, idle: 2 };
       padding: 0.8rem;
       color: var(--pk-muted);
     }
-    @media (max-width: 680px) {
-      .pk-projects {
-        max-height: min(280px, 42dvh);
-      }
+    :host-context(.sessions-only) .pk-projects {
+      max-height: none;
+    }
+    :host-context(.sessions-only) .pk-rows {
+      gap: 0;
+    }
+    :host-context(.sessions-only) .pk-thread {
+      min-height: 44px;
+    }
+    :host-context(.sessions-only) .pk-search {
+      height: 38px;
+    }
+    :host-context(.sessions-only) .pk-side-top {
+      position: sticky;
+      top: calc(var(--pk-mobile-header-height) + var(--pk-safe-top));
+      z-index: 3;
+      background: var(--pk-desk);
+      border-radius: var(--pk-radius-sheet) var(--pk-radius-sheet) 0 0;
     }
   `,
 })
