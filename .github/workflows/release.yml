@@ -310,6 +310,15 @@ jobs:
           done
           sha256sum pi-kit-server-* > SHA256SUMS
           cat SHA256SUMS
+      - name: Verify the desktop artifacts and refresh SHA256SUMS-desktop
+        shell: bash
+        run: |
+          cd release
+          base="pi-kit-${GITHUB_REF_NAME#v}"
+          sha256sum \
+            "$base"-linux-{arm64,x86_64}.AppImage \
+            "$base"-mac-arm64.{dmg,zip} \
+            "$base"-win-{arm64,x64}{-portable,}.exe > SHA256SUMS-desktop
       - name: Publish the GitHub release (or replace assets on rerun)
         run: |
           ls -l release
