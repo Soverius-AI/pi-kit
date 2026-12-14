@@ -117,7 +117,8 @@ jobs:
   ios:
     needs: preflight
     if: needs.preflight.outputs.ios == 'true'
-    runs-on: macos-26
+    # These API-only lanes use an already uploaded iOS build. Xcode is only needed in mobile-release.
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: store-review
     steps:
