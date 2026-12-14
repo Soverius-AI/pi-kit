@@ -12,6 +12,7 @@ export default defineConfig({
         new URL('../../libs/shared/protocol/src/packages.ts', import.meta.url),
       ),
       '@pi-kit/protocol': fileURLToPath(new URL('../../libs/shared/protocol/src/index.ts', import.meta.url)),
+      '@pi-kit/i18n/locales': fileURLToPath(new URL('../../libs/shared/i18n/src/locales.ts', import.meta.url)),
       '@pi-kit/remote-protocol': fileURLToPath(
         new URL('../../libs/shared/remote-protocol/src/index.ts', import.meta.url),
       ),

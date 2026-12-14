@@ -35,6 +35,7 @@ import { RoomTools, type RoomToolsHook } from './room-tools';
 import { ThreadProtectionExtension } from './thread-protection-extension';
 
 export interface OpenTarget {
+  compactionPercent?: number;
   cwd: string;
   sessionPath?: string;
   /** Existing threads must never fall back to a newly allocated draft. */
@@ -57,6 +58,7 @@ export interface PiThreadInfo {
 }
 
 export interface OpenThread {
+  compactionPercent?: number;
   session: AgentSession;
   /** What pi's MCP connections of this session told us. */
   tap: McpTap;
@@ -364,6 +366,7 @@ export class SessionLifecycle {
       throw error;
     }
     const thread: OpenThread = {
+      compactionPercent: target.compactionPercent,
       ui,
       bus,
       queue: new SessionQueue(session),

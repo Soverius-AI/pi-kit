@@ -748,6 +748,17 @@ describe('HostCommands local engines', () => {
     },
   );
 
+  it('requires both the current team grant and an enrolled ACP thread for a text prompt', async () => {
+    const connector = await Connector.start({ managed: true });
+    const team = { keys: {}, requiredSkills: [], acpAllowed: true as const };
+    connector.thread({}, { harness });
+    expect((await connector.run(connector.prompt(), team)).status).toBe('rejected');
+    connector.thread({}, { harness, cloudAcp: true }).backend.reply(Connector.runRoute, Connector.started());
+    expect((await connector.run(connector.prompt(), { keys: {}, requiredSkills: [] })).status).toBe('rejected');
+    expect((await connector.run(connector.prompt(), team)).status).toBe('accepted');
+    expect((await connector.run(Catalog.setModel(), team)).status).toBe('rejected');
+  });
+
   it('still stops, answers and archives a local engine thread', async () => {
     const connector = await Connector.start();
     connector

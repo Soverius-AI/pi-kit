@@ -50,7 +50,7 @@ export class HostPolicySync {
 
   private async policy(signal: AbortSignal): Promise<CloudHostPolicyPush> {
     const response = await fetch(
-      `${this.endpoint}/policy?version=2&skillInstalls=1&localSkills=1&directAccess=1&localModels=1`,
+      `${this.endpoint}/policy?version=2&skillInstalls=1&localSkills=1&directAccess=1&localModels=1&acp=1`,
       {
         headers: { Authorization: `Bearer ${this.key}` },
         redirect: 'error',

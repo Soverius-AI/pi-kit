@@ -234,7 +234,17 @@ export class HostCommands {
     meter?: true,
   ): Promise<RemoteCommandResult> {
     return this.controlled(command.threadId, signal, (thread) => {
-      if (localEngineOf(thread.harness)) return HostCommands.rejected(HostCommands.localEngine);
+      if (
+        localEngineOf(thread.harness) &&
+        !(
+          this.backend.enrolled &&
+          policy?.acpAllowed &&
+          thread.cloudAcp &&
+          !command.branchFrom &&
+          !command.images?.length
+        )
+      )
+        return HostCommands.rejected(HostCommands.localEngine);
       if (thread.state.activity === 'running' || thread.state.dialog)
         return HostCommands.rejected('This thread is already working or waiting for an answer.');
       if (this.backend.enrolled && !policy)

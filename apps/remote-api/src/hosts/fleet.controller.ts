@@ -21,6 +21,12 @@ export class FleetController {
     return this.fleet.inventory(this.principal.account(auth));
   }
 
+  @Get('directory')
+  @Header('Cache-Control', 'no-store')
+  directory(@CloudAuthorization() auth: CloudCredentials) {
+    return this.fleet.directory(this.principal.account(auth).subject);
+  }
+
   @Delete('teams/:id')
   @HttpCode(204)
   deleteTeam(@Param('id') id: string, @CloudAuthorization() auth: CloudCredentials, @Body() body: unknown) {

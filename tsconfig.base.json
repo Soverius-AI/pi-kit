@@ -94,6 +94,7 @@
       "@pi-kit/api/generated": ["./libs/shared/api/src/generated/index.ts"],
       "@pi-kit/artifacts/data": ["./libs/artifacts/data/src/index.ts"],
       "@pi-kit/artifacts/feature-artifacts": ["./libs/artifacts/feature-artifacts/src/index.ts"],
+      "@pi-kit/i18n/locales": ["./libs/shared/i18n/src/locales.ts"],
       "@pi-kit/i18n": ["./libs/shared/i18n/src/index.ts"],
       "@pi-kit/i18n/testing": ["./libs/shared/i18n/src/testing.ts"],
       "@pi-kit/chat/feature-composer/dialogs": ["./libs/chat/feature-composer/src/lib/dialog-host.ts"],

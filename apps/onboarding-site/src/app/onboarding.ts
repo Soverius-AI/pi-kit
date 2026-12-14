@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { Language, TranslocoPipe, type LanguageCode } from '@pi-kit/i18n';
+import { Language, TranslocoPipe, isLanguage } from '@pi-kit/i18n';
 import jsQR from 'jsqr';
 import { RemoteAddress } from './addresses';
 import { SiteStorage } from './storage';
@@ -31,9 +31,8 @@ export class Onboarding {
     this.destroyRef.onDestroy(() => this.stopCamera());
   }
 
-  protected setLanguage(code: LanguageCode): void {
-    SiteStorage.write(SiteStorage.LANGUAGE, code);
-    void this.language.activate(code);
+  protected async setLanguage(code: string): Promise<void> {
+    if (isLanguage(code) && (await this.language.activate(code))) SiteStorage.write(SiteStorage.LANGUAGE, code);
   }
 
   protected open(): void {

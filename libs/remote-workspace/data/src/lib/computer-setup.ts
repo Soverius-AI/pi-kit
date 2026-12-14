@@ -29,7 +29,11 @@ export class ComputerSetup {
   }
 
   static state(remote: RemoteFleetHost | undefined, hasModel: boolean | undefined): ComputerState {
-    return { connected: !!remote?.connected, hasModel, hasProject: !!remote?.workspace?.projects.length };
+    return {
+      connected: !!remote?.connected,
+      hasModel,
+      hasProject: !!remote?.hasWorkbenchProjects || !!remote?.workspace?.projects.length,
+    };
   }
 
   static firstMissing(state: ComputerState): ComputerSetupStep {
@@ -48,7 +52,9 @@ export class ComputerSetup {
 
   static needsFinish(remote: RemoteFleetHost, hasModel: boolean | undefined): boolean {
     if (!remote.connected || remote.canControl === false || !remote.workspace?.canConfigure) return false;
-    return hasModel === false || !remote.workspace.projects.length;
+    return (
+      (hasModel === false && !remote.workspace.acpAgents?.length) || !ComputerSetup.state(remote, hasModel).hasProject
+    );
   }
 
   static progress(state: ComputerState, current: ComputerSetupStep, enrolled: boolean): ComputerStepState[] {

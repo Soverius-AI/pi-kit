@@ -15,11 +15,13 @@ export class HostThreadsService {
     @Inject(TeamPolicyService) private readonly policies: TeamPolicyService,
   ) {}
 
-  async check(host: string, auth: CloudCredentials, project: string) {
+  async check(host: string, auth: CloudCredentials, project: string, agentId?: string) {
     const access = await this.dispatch.openTeamHost(host, auth, this.need(project));
     const policy = await this.policies.get(access.teamId, undefined, host);
+    if (agentId) this.requireAgent(host, agentId, policy.acpAllowed);
     const result = await this.dispatch.run(access, {
-      send: () => this.connections.dispatch(host, { type: 'workspaceCheck', project }, policy),
+      send: () =>
+        this.connections.dispatch(host, { type: 'workspaceCheck', project, ...(agentId ? { agentId } : {}) }, policy),
     });
     if (result.status !== 'workspaceCheck') throw this.failure(result);
     return result.check;
@@ -27,8 +29,17 @@ export class HostThreadsService {
 
   async create(host: string, auth: CloudCredentials, input: RemoteWorkspaceSession) {
     const access = await this.dispatch.openTeamHost(host, auth, this.need(input.project));
-    const id = Digest.uuid([access.teamId, host, access.actor, input.project, input.title, input.operationId]);
+    const id = Digest.uuid([
+      access.teamId,
+      host,
+      access.actor,
+      input.project,
+      input.title,
+      ...(input.agentId ? [input.agentId] : []),
+      input.operationId,
+    ]);
     const policy = await this.policies.get(access.teamId, undefined, host);
+    if (input.agentId) this.requireAgent(host, input.agentId, policy.acpAllowed);
     return this.dispatch.run(access, {
       audit: {
         action: 'workspace.session.requested',
@@ -45,6 +56,12 @@ export class HostThreadsService {
         return result.receipt;
       },
     });
+  }
+
+  private requireAgent(host: string, agentId: string, allowed?: boolean): void {
+    const snapshot = this.connections.snapshot(host);
+    if (!allowed || snapshot.state !== 'online' || !snapshot.workspace?.acpAgents?.some((a) => a.id === agentId))
+      throw CloudProblem.forbidden('host.run-policy-refused', 'The team and this computer must both allow this agent.');
   }
 
   async addProject(host: string, auth: CloudCredentials, input: RemoteWorkspaceAddProject) {

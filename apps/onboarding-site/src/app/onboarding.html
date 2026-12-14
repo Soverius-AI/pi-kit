@@ -2,10 +2,18 @@
   <a class="brand" href="https://pi-kit.dev"
     ><img src="/icons/icon-192.png" alt="" width="36" height="36" /><span>pi-kit</span></a
   >
-  <nav class="lang" [attr.aria-label]="'remoteSite.language' | transloco">
-    <button type="button" [attr.aria-pressed]="language.code() === 'en'" (click)="setLanguage('en')">EN</button>
-    <button type="button" [attr.aria-pressed]="language.code() === 'de'" (click)="setLanguage('de')">DE</button>
-  </nav>
+  <select
+    #choice
+    class="lang"
+    [attr.aria-label]="'remoteSite.language' | transloco"
+    (change)="setLanguage(choice.value)"
+  >
+    @for (option of language.options; track option.code) {
+      <option [value]="option.code" [selected]="language.code() === option.code" [attr.lang]="option.code" dir="auto">
+        {{ option.name }}
+      </option>
+    }
+  </select>
 </header>
 
 <main>

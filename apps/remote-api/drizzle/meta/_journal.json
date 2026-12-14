@@ -43,6 +43,13 @@
       "when": 1796803106312,
       "tag": "0005_delete_account_function",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797255112702,
+      "tag": "0006_interface_languages",
+      "breakpoints": true
     }
   ]
 }

@@ -36,6 +36,7 @@ export class HostOverview {
   async read(desktopChat: boolean): Promise<RemoteOverview> {
     try {
       const listed = await this.backend.threads(OverviewThreadsSchema, AbortSignal.timeout(HostOverview.timeoutMs));
+      const workspace = await this.workspace?.setup();
       const threads = listed.map((thread) => {
         const attention = thread.state?.dialog?.id ?? thread.updatedAt;
         return {
@@ -52,6 +53,15 @@ export class HostOverview {
               ? createHash('sha256').update(String(attention)).digest('hex')
               : undefined,
           localEngine: localEngineOf(thread.harness),
+          cloudAcp:
+            this.managed &&
+            thread.cloudAcp &&
+            thread.harness?.kind === 'acp' &&
+            workspace?.acpAgents?.some(
+              (a) => a.id === (thread.harness?.kind === 'acp' ? thread.harness.agentId : undefined),
+            )
+              ? true
+              : undefined,
         };
       });
       const overview = RemoteOverviewSchema.parse({
@@ -64,7 +74,7 @@ export class HostOverview {
         canStreamChat: true,
         canUseDesktopChat: desktopChat ? true : undefined,
         canOpenWorkbench: this.managed && desktopChat ? true : undefined,
-        workspace: await this.workspace?.setup(),
+        workspace,
       });
       this.log.recovered();
       return overview;

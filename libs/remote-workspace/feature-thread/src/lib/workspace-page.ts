@@ -124,7 +124,9 @@ export class WorkspacePage {
     return '';
   });
   protected readonly localEngineReason = computed(() =>
-    this.workspace.localEngine() ? this.language.t('cloud.workspace.transcript.localEngine.acp') : '',
+    this.workspace.localEngine() && !this.workspace.cloudAcp()
+      ? this.language.t('cloud.workspace.transcript.localEngine.acp')
+      : '',
   );
   protected readonly workspaceSetup = computed(() => {
     const overview = this.workspace.overview();

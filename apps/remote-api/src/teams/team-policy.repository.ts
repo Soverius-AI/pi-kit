@@ -12,7 +12,7 @@ import type { SkillPolicyState } from './skill-policy';
 import { teamHosts, teamKeys, teams } from './teams.schema';
 
 export type SealedKey = { provider: string; encrypted: string };
-type RunPolicy = SkillPolicyState & { keys: SealedKey[]; workspaceReady: boolean };
+type RunPolicy = SkillPolicyState & { keys: SealedKey[]; workspaceReady: boolean; acpAllowed?: boolean };
 
 @Injectable()
 export class TeamPolicyRepository {
@@ -92,6 +92,7 @@ export class TeamPolicyRepository {
             keys: sql<SealedKey[]>`coalesce((
               select jsonb_agg(jsonb_build_object('provider', k.provider, 'encrypted', k.encrypted))
               from remote_team_key k where k.team_id=${teams.id}), '[]'::jsonb)`,
+            acpAllowed: sql<boolean>`coalesce((${teams.hostPolicy}->>'acpAllowed')::boolean,false)`,
             workspaceReady: host ? sql<boolean>`${this.confirmedHost(db, host)}` : sql<boolean>`false`,
           })
           .from(teams)

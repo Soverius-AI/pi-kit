@@ -44,7 +44,7 @@ import { ThreadProtectionDialog, type ThreadProtectionDialogInputs } from './thr
           cdkOverlayOrigin
           #origin="cdkOverlayOrigin"
           type="button"
-          class="btn btn-ghost btn-sm"
+          class="btn btn-ghost btn-sm btn-square"
           data-testid="protection-chip"
           [disabled]="!store.canOpen()"
           aria-haspopup="dialog"

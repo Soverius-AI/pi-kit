@@ -1,0 +1,1910 @@
+{
+  "common": {
+    "product": "pi-kit Cloud",
+    "shortcutHint": "{{action}} ({{keys}})",
+    "close": "Cerrar",
+    "cancel": "Cancelar",
+    "back": "Atrás",
+    "refresh": "Actualizar",
+    "retry": "Reintentar",
+    "sending": "Enviando",
+    "unknown": "Desconocido",
+    "cost": {
+      "estimated": "Estimaciones",
+      "partial": "Estimación parcial",
+      "incomplete": "Datos de costes incompletos",
+      "noRequests": "No hay solicitudes de modelo",
+      "unmeasured": "Sin costo medido",
+      "lessThan": "Menos de {{amount}}"
+    },
+    "duration": {
+      "seconds": "{{value}} s",
+      "minutes": "{{value}} min",
+      "hours": "{{value}} h"
+    },
+    "stop": {
+      "succeeded": "Éxito",
+      "agentFailed": "El agente falló",
+      "diffCheckFailed": "Fallo en la validación de difusión",
+      "leaseLost": "Arrendamiento expiró",
+      "timedOut": "Tiempo de espera",
+      "cancelled": "Cancelado",
+      "running": "Correr"
+    },
+    "qr": {
+      "creating": "Creando el código QR"
+    },
+    "camera": {
+      "preview": "Vista previa de la cámara",
+      "chooseImage": "Elegir la imagen QR",
+      "opening": "Cámara de apertura",
+      "scanning": "Apunta la cámara al código QR.",
+      "unreadable": "No se pudo leer la imagen QR. Pruebe con otra imagen.",
+      "unavailable": "La cámara no está disponible. Utilice la otra opción de configuración.",
+      "blocked": "No se pudo abrir la cámara. Utilice la otra opción de configuración."
+    },
+    "fleet": "Flota",
+    "sessions": "Sesiones",
+    "personalComputers": "Ordenadores personales",
+    "settings": "Configuración",
+    "workspace": "Espacio de trabajo",
+    "computers": "Ordenadores",
+    "connecting": "Conectando",
+    "removing": "Eliminar",
+    "revoking": "Revocar",
+    "deleting": "Borrando",
+    "archiving": "Archivado",
+    "restoring": "Restaurando",
+    "creating": "Creando",
+    "filters": "Filtros",
+    "allTeams": "Todos los equipos",
+    "clearFilters": "Borrar filtros",
+    "computer": "Ordenador",
+    "online": "En línea",
+    "offline": "Sin conexión",
+    "readOnly": "De solo lectura",
+    "idle": "Inactivo",
+    "personalComputer": "Ordenador personal",
+    "openComputer": "Abrir el ordenador",
+    "edit": "Editar",
+    "repositoryPlaceholder": "propietario/repositorio",
+    "commitSha": "Commit SHA",
+    "apiKey": "API clave",
+    "saving": "Salvando",
+    "remoteApp": "pi-kit Remoto",
+    "signIn": "Iniciar sesión",
+    "done": "Listo",
+    "next": "Siguiente",
+    "cloudUrl": "Nube URL",
+    "signingIn": "En la",
+    "signingOut": "Me gusta Cargando",
+    "team": "Equipo",
+    "project": "Proyecto",
+    "githubRepository": "GitHub repositorio",
+    "model": "Modelo",
+    "signOut": "Cerrar sesión",
+    "continue": "Continuar",
+    "search": "Buscar",
+    "assistant": "pi-kit",
+    "copy": "Copiar",
+    "all": "Todos",
+    "save": "Guardar",
+    "lastDays": "últimos {{count}} días",
+    "saveFailed": "El cambio no se pudo salvar."
+  },
+  "access": {
+    "signIn": {
+      "denied": "Ha fallado el inicio de sesión o su cuenta no tiene acceso a esta nube.",
+      "emailRequired": "Verifica tu correo electrónico en la cuenta de tu organización y luego inicia sesión de nuevo.",
+      "emailInUse": "Este correo electrónico ya está vinculado a una cuenta de Cloud diferente. Inicia sesión con esa cuenta o ponte en contacto con tu administrador.",
+      "accountDeleted": "Esta cuenta se ha eliminado y su cuenta de inicio de sesión aún se está eliminando. No puede iniciar sesión con ella.",
+      "unavailable": "El inicio de sesión de Keycloak no está disponible. Inténtalo de nuevo o emparejalo con tu ordenador.",
+      "failed": "No pude entrar. Inténtalo de nuevo.",
+      "unverified": "No se pudo verificar el resultado del inicio de sesión. Inténtalo de nuevo.",
+      "expired": "Su intento de inicio de sesión ha expirado.",
+      "temporarilyUnavailable": "El inicio de sesión en el trabajo no está disponible temporalmente.",
+      "unfinished": "No pude terminar el inicio de sesión.",
+      "notSaved": "No se pudo guardar la sesión en este dispositivo. Inténtalo de nuevo."
+    },
+    "pairing": {
+      "address": "Enter la dirección HTTPS de su relé.",
+      "invalidCode": "Este código de emparejamiento no es válido o ha caducado.",
+      "missingCode": "Enter el código de emparejamiento de su computadora.",
+      "failed": "El relé no pudo completar el emparejamiento.",
+      "unreachable": "No se pudo acceder al relé. Compruebe su dirección y certificado.",
+      "heading": "Emparejar con un ordenador",
+      "entryHelp": "Utilice un código de pi-kit en su computadora.",
+      "throughRelay": "Pares a través de un relé",
+      "help": "Enter el código de emparejamiento que aparece en su computadora pi-kit.",
+      "relay": "Dirección de retransmisión",
+      "relayPlaceholder": "https://remote.example.com",
+      "code": "Código de emparejamiento",
+      "pairing": "Maridaje",
+      "submit": "Par de dispositivos"
+    },
+    "signOut": {
+      "failed": "No pude cerrar la sesión.",
+      "unconfirmed": "Se ha desconectado en este dispositivo. La nube no pudo confirmar la desconexión."
+    },
+    "expired": {
+      "native": "Su sesión ha caducado. Inicie sesión de nuevo o aparee con su ordenador.",
+      "browser": "Tu sesión ha expirado. Inicia sesión de nuevo o introduce un nuevo código de emparejamiento para volver a conectarte."
+    },
+    "entry": {
+      "joinHeading": "únete a tu equipo",
+      "signInHeading": "Abre tus sesiones.",
+      "pairHeading": "Conectarse a un ordenador",
+      "joinHelp": "Usa el correo electrónico de trabajo que recibió tu invitación.",
+      "signInHelp": "Recoge tu trabajo en otro dispositivo.",
+      "pairHelp": "Abra una sesión en un equipo que ejecute pi-kit.",
+      "team": "Espacio de trabajo del equipo",
+      "teamHelp": "Inicie sesión para ver las sesiones y los equipos compartidos con su equipo.",
+      "unreachable": "No se pudo llegar al pi-kit Cloud. Compruebe su conexión, luego vuelva a intentarlo.",
+      "signIn": "Inicie sesión con su cuenta de trabajo",
+      "register": "Crear una cuenta",
+      "invitationHint": "¿Te unes a un equipo? Abre el enlace de invitación del propietario de tu equipo.",
+      "restartHint": "Elige Reiniciar inicio de sesión si aparece tu cuenta anterior."
+    },
+    "native": {
+      "joinHeading": "únete con una invitación",
+      "otherServer": "Usar otro servidor en la nube",
+      "signIn": "Iniciar sesión en pi-kit Cloud",
+      "pasteInvitation": "Pega tu enlace de invitación",
+      "otherAccount": "Usar una cuenta de trabajo diferente",
+      "restoring": "Abrir tu espacio de trabajo",
+      "openingSignIn": "Actualizando la lista",
+      "hostedAddress": "cloud.pi-kit.dev",
+      "joinHelp": "Pegar un enlace o escanear un código QR",
+      "canonical": "Esta nube está configurada para {{origin}}. Utilice esa dirección para iniciar sesión.",
+      "askAdministrator": "Pregunte a su administrador por el Cloud URL configurado.",
+      "addressInvalid": "Enter una dirección HTTPS con solo el host y el puerto opcional.",
+      "unreachable": "No se pudo llegar al pi-kit Cloud. Compruebe el URL, la conexión y el certificado.",
+      "notCloud": "Esta dirección no sirve para el pi-kit Cloud.",
+      "signInDisabled": "El inicio de sesión en la nube está deshabilitado en esta dirección. Todavía puede emparejarse con un ordenador.",
+      "invitationRequired": "Pega o escanea la invitación de tu equipo.",
+      "urlRequired": "Enter El HTTPS de Cloud URL de su organización.",
+      "urlPlaceholder": "https://cloud.example.com"
+    },
+    "account": {
+      "security": "Seguridad de la cuenta",
+      "unpair": "Desparejar dispositivo",
+      "heading": "Cuenta y espacio de trabajo",
+      "cloud": "Cuenta en la nube",
+      "settings": "Cuenta",
+      "settingsHelp": "Su privacidad, su seguridad de inicio de sesión y la eliminación de su cuenta.",
+      "links": "Privacidad y seguridad",
+      "securityHelp": "Contraseña, claves de acceso e inicios de sesión activos en su proveedor de inicio de sesión.",
+      "privacy": "Política de privacidad",
+      "privacyHelp": "Cómo maneja este pi-kit Cloud sus datos.",
+      "delete": {
+        "heading": "Eliminar cuenta",
+        "help": "Elimina permanentemente tu cuenta, tus pertenencias a equipos y los equipos que posees.",
+        "body": "Su cuenta, sus membresías de equipo, sus inicios de sesión en todos los dispositivos y sus invitaciones se eliminan para siempre. Esto no se puede deshacer.",
+        "teams": "Usted es el propietario de estos equipos. Se eliminan con su cuenta; transfiera primero el rol de propietario para conservar uno.",
+        "teamLoss": "Otros miembros: {{members}}  + Computadoras: {{computers}}",
+        "left": {
+          "one": "También deja {{count}} otro equipo. Continúa sin ti.",
+          "other": "También deja {{count}} equipos más, que continúan sin ti."
+        },
+        "anonymised": "Los registros de auditoría y uso de sus equipos permanecen, pero ya no lo nombran.",
+        "identityDeleted": "Su cuenta de inicio de sesión también se elimina.",
+        "identityKept": "Solo se eliminan los datos de su pi-kit Cloud. Su cuenta de inicio de sesión se queda con su proveedor de inicio de sesiones; elimínela allí si ya no la necesita.",
+        "identityWhere": "Abra su cuenta de inicio de sesión",
+        "typeEmail": "Tipo {{email}} para confirmar",
+        "emailMismatch": "Enter su dirección de correo electrónico exactamente como se muestra.",
+        "signInFirst": "Para su protección, inicie sesión de nuevo antes de eliminar su cuenta. Luego, vuelva a esta confirmación.",
+        "signInAgain": "Iniciar sesión de nuevo",
+        "previewFailed": "No se pudo comprobar qué elimina la eliminación de su cuenta. Inténtelo de nuevo.",
+        "failed": "No se pudo eliminar su cuenta. Inténtelo de nuevo.",
+        "done": {
+          "deleted": "Su cuenta y su cuenta de inicio de sesión fueron eliminadas.",
+          "pending": "Su cuenta ha sido borrada. Su cuenta de inicio de sesión se está eliminando.",
+          "kept": "Se ha eliminado su cuenta pi-kit Cloud. Su cuenta de inicio de sesión todavía existe en su proveedor de inicio de inicio de sesion."
+        }
+      },
+      "deletePage": {
+        "heading": "Eliminar su cuenta pi-kit Cloud",
+        "intro": "Puedes eliminar tu cuenta tú mismo en cualquier momento, en el navegador o en la aplicación pi-kit Remote.",
+        "removed": {
+          "heading": "Qué se elimina",
+          "account": "Tu cuenta con tu nombre y dirección de correo electrónico.",
+          "memberships": "Sus membresías de equipo y sus invitaciones.",
+          "signIns": "Sus inicios de sesión en todos los navegadores y dispositivos, con sus registros de notificación.",
+          "teams": "Los equipos de los que eres propietario. La confirmación los enumera por nombre; transfiere el rol de propietario primero para mantener un equipo.",
+          "identity": "Tu cuenta de inicio de sesión, cuando esta nube la gestiona. De lo contrario, la confirmación dice que se queda con tu proveedor de inicio de inicio de sesiones."
+        },
+        "kept": {
+          "heading": "Lo que queda",
+          "records": "Registros de auditoría y uso de equipos que continúan. Ya no te nombran.",
+          "computers": "Archivos y sesiones en sus computadoras. Se quedan en esas computadoras."
+        },
+        "steps": {
+          "heading": "Cómo borrar tu cuenta",
+          "signIn": "Inicie sesión en pi-kit Cloud.",
+          "open": "Abra una cuenta y elija Eliminar cuenta.",
+          "confirm": "Compruebe lo que se elimina, escriba su dirección de correo electrónico y confirme."
+        },
+        "signIn": "Inicia sesión para eliminar tu cuenta",
+        "continue": "Continuar para eliminar su cuenta",
+        "paired": "Este navegador está emparejado con un ordenador y no tiene ninguna cuenta que borrar."
+      }
+    },
+    "appLock": {
+      "heading": "Bloqueo de la aplicación",
+      "help": "Protege tu nube y sesiones emparejadas en este dispositivo.",
+      "toggle": "Bloquear cuando te vas",
+      "toggleHelp": "Desbloquear cuando vuelvas al pi-kit",
+      "confirm": "Confirme el cambio utilizando el indicador de su dispositivo.",
+      "setUp": "Configurar la biometría en la configuración del dispositivo para activar el bloqueo de la aplicación.",
+      "checking": "Comprobación de biometría de dispositivos",
+      "checkFailed": "No se pudo comprobar la biometría del dispositivo.",
+      "changeFailed": "No se pudo cambiar el bloqueo de la aplicación.",
+      "method": "Usa el {{method}} o el código de acceso de tu dispositivo.",
+      "biometrics": "biometría de dispositivos"
+    },
+    "nativeShell": {
+      "appLockTitle": "pi-kit El control remoto está bloqueado",
+      "appLockUnlock": "Desbloquear",
+      "appLockPrompt": "Desbloquear el mando a distancia pi-kit",
+      "appLockEnable": "Activar el bloqueo de la aplicación",
+      "appLockDisable": "Apagar el bloqueo de la aplicación",
+      "appLockTryAgain": "Usa la biometría de tu dispositivo o el código para desbloquearlo.",
+      "workbenchClose": "Cerrar pi-kit banco de trabajo",
+      "workbenchLoading": "Banco de trabajo de apertura",
+      "workbenchErrorTitle": "No se pudo abrir el banco de trabajo",
+      "workbenchErrorMessage": "Compruebe su conexión y vuelva a abrir la sesión.",
+      "workbenchErrorCertificate": "pi-kit no pudo verificar el certificado del servidor.",
+      "workbenchBack": "Volver a las sesiones"
+    },
+    "nativeErrors": {
+      "appLock": {
+        "settingMissing": "Elige una configuración de bloqueo de la aplicación.",
+        "unavailable": "El bloqueo de la aplicación no está disponible.",
+        "locked": "Desbloquear pi-kit antes de cambiar el bloqueo de la aplicación.",
+        "biometricsMissing": "Configure la biometría en Configuración primero.",
+        "notSaved": "No se pudo guardar la configuración de bloqueo de la aplicación.",
+        "notVerified": "No se pudo verificar el desbloqueo del dispositivo. Inténtalo de nuevo."
+      },
+      "signIn": {
+        "addressInvalid": "Dirección de inicio de sesión de trabajo no válida.",
+        "alreadyOpen": "El inicio de sesión de trabajo ya está abierto.",
+        "notOpened": "No se pudo abrir el inicio de sesión de trabajo.",
+        "notFinished": "No pude terminar el inicio de sesión."
+      },
+      "session": {
+        "unavailable": "No se pudo abrir la sesión guardada de Cloud.",
+        "notRead": "No se pudo leer la sesión guardada en la nube.",
+        "corrupt": "La sesión guardada de Cloud está dañada. Inicie sesión de nuevo.",
+        "invalid": "Sesión de Cloud no válida.",
+        "notSaved": "No se pudo guardar la sesión en la nube.",
+        "notRemoved": "No se pudo eliminar la sesión guardada de Cloud."
+      },
+      "workbench": {
+        "addressInvalid": "Dirección de banco de trabajo de Cloud no válida.",
+        "unavailable": "No se pudo abrir el banco de trabajo.",
+        "alreadyOpen": "Cierre el banco de trabajo actual antes de abrir otro."
+      },
+      "direct": {
+        "addressInvalid": "Enter el enlace de emparejamiento HTTPS de su computadora pi-kit."
+      },
+      "file": {
+        "invalid": "Este archivo no se puede guardar.",
+        "notSaved": "No se pudo guardar el archivo."
+      },
+      "unknown": "La aplicación no pudo completar esta acción. Inténtalo de nuevo."
+    },
+    "tour": {
+      "heading": "Tour rápido",
+      "sample": {
+        "general": "General",
+        "models": "Modelos",
+        "remoteAccess": "Acceso remoto",
+        "pairingLink": "Enlace de emparejamiento",
+        "address": "https://studio.tailnet.ts.net",
+        "copyLink": "Copiar enlace",
+        "initials": "AT",
+        "team": "Equipo Acme",
+        "computers": "3 computadoras",
+        "computerA": "studio-mac",
+        "computerB": "construir-linux",
+        "computerC": "travel-laptop",
+        "sessionA": "Fijar prueba de comprobación escamosa",
+        "sessionAMeta": "studio-mac: ahora",
+        "sessionB": "Notas de la versión",
+        "sessionBMeta": "build-linux + 2 horas",
+        "sessionC": "Migrar tokens de autenticación",
+        "sessionCMeta": "studio-mac + 1d",
+        "question": "¿Esto se ve bien?"
+      },
+      "pages": "Páginas de tour",
+      "skip": "Saltar recorrido",
+      "show": "Mostrar recorrido rápido",
+      "steps": {
+        "pair": {
+          "title": "El pi-kit en cualquier lugar",
+          "body": "Copia el vínculo de emparejamiento desde Configuración.. + Acceso remoto en tu computadora. Pegalo en Abrir una computadora pi-kit."
+        },
+        "team": {
+          "body": "Inicia sesión en el pi-kit Cloud o escanea una invitación de equipo. El emparejamiento directo funciona sin una cuenta."
+        },
+        "session": {
+          "title": "Recoger una sesión",
+          "body": "Abre una conversación, adjunta una imagen o envía un mensaje desde tu teléfono."
+        }
+      }
+    },
+    "direct": {
+      "address": "Dirección de la computadora o enlace de emparejamiento",
+      "openWorkbench": "Banco de trabajo abierto",
+      "heading": "Abrir un ordenador pi-kit",
+      "help": "Pegar el enlace de emparejamiento desde su computadora",
+      "other": "Usar una computadora diferente",
+      "dialogHelp": "Copie el enlace de emparejamiento desde Configuración..? Acceso remoto en su computadora pi-kit.",
+      "addressPlaceholder": "https://computer.tailnet.ts.net",
+      "invalid": "Pegue el enlace de dirección o emparejamiento HTTPS de su computadora pi-kit.",
+      "failed": "No se pudo abrir el ordenador pi-kit."
+    },
+    "restoreFailed": "No se pudo restaurar la sesión guardada. Inicie sesión de nuevo.",
+    "desktopSetup": {
+      "heading": "Conectar este ordenador en la aplicación pi-kit",
+      "help": "Este enlace configura un equipo. Abra pi-kit en ese equipo, vaya a Configuración, luego a la nube, y pegue el enlace o escanee su código QR allí.",
+      "open": "Abrir pi-kit Cloud"
+    },
+    "language": {
+      "label": "Idioma",
+      "english": "English",
+      "german": "Deutsch",
+      "failed": "No se pudo cargar este idioma. Inténtalo de nuevo."
+    }
+  },
+  "teams": {
+    "roles": {
+      "viewer": "Lector",
+      "operator": "Operador"
+    },
+    "problems": {
+      "sessionExpired": "Tu sesión en la nube ha caducado.",
+      "forbidden": "No tienes permiso para este cambio.",
+      "unavailable": "Este artículo no está disponible o su acceso ha cambiado.",
+      "conflict": "El equipo cambió. Revise a sus miembros e inténtelo de nuevo.",
+      "rejected": "El relé no pudo aplicar la solicitud.",
+      "open": "No se pudo abrir este equipo.",
+      "refreshMembers": "No se pudo actualizar a los miembros del equipo.",
+      "create": "No pudo crear el equipo.",
+      "savedNotRefreshed": "El cambio se guardó. Vuelva a abrir este equipo para actualizar su configuración.",
+      "change": "El cambio fracasó."
+    },
+    "join": {
+      "title": "Invitación de equipo",
+      "heading": "Unirse {{team}}",
+      "asViewer": "Te unirás como espectador y podrás leer las sesiones del equipo.",
+      "asOperator": "Te unirás como operador y podrás trabajar en sesiones de equipo.",
+      "alreadyMember": "Ya eres miembro de este equipo.",
+      "openTeam": "Equipo abierto",
+      "joining": "Uniendo",
+      "joinTeam": "únete al equipo",
+      "toWorkspace": "Ir al espacio de trabajo",
+      "switchAccount": "Cambiar cuenta",
+      "checking": "Revisando su invitación",
+      "invalidQr": "Usa el código QR de una invitación de equipo pi-kit Cloud.",
+      "opening": "Abrir la invitación",
+      "joinATeam": "únete a un equipo",
+      "pasteHelp": "Pega el enlace de invitación del propietario de tu equipo.",
+      "link": "Enlace de invitación",
+      "review": "Invitación de revisión",
+      "scan": "Escanear código de invitación QR",
+      "scanHelp": "Apunta la cámara al código QR en la página de invitación.",
+      "showQr": "Mostrar código de invitación QR",
+      "qr": "Código de invitación al equipo QR",
+      "qrHelp": "Escanee este código en el pi-kit Remote en su teléfono.",
+      "qrFailed": "No se pudo generar el código QR. Puede pegar el enlace de invitación original en la aplicación.",
+      "joinedRetry": "Se unió al equipo. Seleccione el selector de espacio de trabajo para volver a intentarlo.",
+      "wrongLink": "Pegue el enlace de invitación para este espacio de trabajo pi-kit Cloud."
+    },
+    "invitations": {
+      "heading": "Invitaciones",
+      "help": "Los compañeros de equipo se unen usando la dirección de correo electrónico que invitas.",
+      "invite": "Invitar por correo electrónico",
+      "inviteHelp": "Enviaremos un enlace para unirnos a este equipo.",
+      "unavailable": "Las invitaciones no están disponibles. Prueba a refrescarte.",
+      "emailNotConfigured": "Pídale a su administrador de la nube que configure el correo electrónico antes de enviar invitaciones.",
+      "expires": "Caduca {{date}}",
+      "resend": "Reenviar correo electrónico",
+      "revokeHeading": "Revocar invitación",
+      "revokeNamed": "Revocar la invitación para el {{email}}",
+      "revokeHelp": "El enlace enviado al {{email}} deja de funcionar a la vez. Puede invitar a esta dirección de nuevo.",
+      "email": "Dirección de correo electrónico",
+      "role": "Función",
+      "viewerOption": "Visor: Puede leer sesiones",
+      "operatorOption": "Operador: Puede trabajar en sesiones",
+      "send": "Enviar invitación",
+      "sent": "Invitación enviada por correo electrónico al {{email}}.",
+      "resent": "Invitación a {{email}}.",
+      "revoked": "Invitación revocada.",
+      "status": {
+        "expired": "Vencido",
+        "emailFailed": "El correo electrónico falló",
+        "sending": "Envío de correo electrónico",
+        "awaiting": "Esperando aceptación"
+      },
+      "problems": {
+        "invalid": "Enter una dirección de correo electrónico válida y elija un rol.",
+        "open": "No se pudo abrir la invitación. Inténtalo de nuevo.",
+        "update": "La invitación no pudo ser actualizada."
+      }
+    },
+    "settings": {
+      "heading": "Configuración del equipo",
+      "loading": "Cargando ajustes del equipo",
+      "loadFailed": "No se pudo cargar la configuración del equipo. Vuelva a cargar la página para volver a intentarlo.",
+      "label": "Administración de equipos",
+      "sections": "Secciones de configuración del equipo",
+      "manage": "Gestionar el equipo",
+      "deleteHelp": "Elimina permanentemente este equipo y desconecta sus ordenadores.",
+      "delete": "Borrar equipo",
+      "deleted": "{{name}} fue eliminado.",
+      "help": "Administrar equipos, acceso de miembros y directiva para {{team}}.",
+      "nameMismatch": "Enter el nombre del equipo exactamente como se muestra.",
+      "typeToConfirm": "Tipo {{name}} para confirmar",
+      "deleteBody": "El equipo, sus miembros, invitaciones, llaves, trabajos de corredor e historial de uso se eliminan para siempre. La nube desconecta las computadoras del equipo; los archivos y las sesiones en esas computadoras permanecen allí. Esto no se puede deshacer."
+    },
+    "onboarding": {
+      "heading": "Configura tu espacio de trabajo",
+      "createOrJoin": "Crea un equipo o usa una invitación para unirte a uno.",
+      "joinOnly": "Usa una invitación para unirte a un equipo.",
+      "label": "Onboarding de equipo",
+      "firstTeam": "Crea tu primer equipo",
+      "firstTeamHelp": "Conecta un ordenador y comparte sus pi-kit sesiones con tu equipo.",
+      "joinHelp": "Pide al dueño de un equipo que te envíe una invitación. Abre el enlace que utiliza esta cuenta para unirte.",
+      "useLink": "Usar enlace de invitación",
+      "memberHelp": "Las sesiones aparecerán aquí cuando el propietario de un equipo conecte una computadora.",
+      "member": "Estás en {{team}}"
+    },
+    "create": {
+      "heading": "Crear equipo",
+      "help": "Cree un espacio de trabajo para sus equipos, miembros y directivas de equipo.",
+      "name": "Nombre del equipo"
+    },
+    "computers": {
+      "connectFirst": "Conecta tu primer ordenador",
+      "setUp": "Configurar un ordenador",
+      "remove": "Eliminar computadora",
+      "removeNamed": "Eliminar {{name}}",
+      "enrolled": "Computadoras inscritas",
+      "help": "Gestionar los pi-kit ordenadores disponibles para este equipo.",
+      "none": "No hay computadoras inscritas.",
+      "connect": "Conectar un ordenador",
+      "connectFirstHelp": "Conecte un equipo que ejecute pi-kit para abrir sus sesiones en {{team}}.",
+      "removeBody": "“ {{name}}” está desconectado y sale de la flota de este equipo. Sus archivos y sesiones permanecen en el equipo. Para traerlo de vuelta, inscríbase de nuevo.",
+      "removed": "{{name}} fue eliminado de la Nube.",
+      "removeFailed": "La nube no podía eliminar este equipo."
+    },
+    "loading": "Cargando equipo",
+    "picker": {
+      "label": "Equipo de espacio de trabajo",
+      "select": "Seleccione un equipo"
+    },
+    "archive": {
+      "heading": "Historial de sesiones",
+      "help": "Save managed pi-kit conversaciones para el análisis del equipo.",
+      "recording": "Grabación",
+      "recordingOff": "Grabación apagada",
+      "stop": "Detener la grabación",
+      "enable": "Habilitar grabación",
+      "loadFailed": "No se pudo cargar el historial de sesiones.",
+      "download": "Descargar JSON",
+      "empty": "Las sesiones guardadas aparecen aquí.",
+      "enableHeading": "Habilitar la grabación de sesión",
+      "stopHeading": "Detener la grabación de sesión",
+      "enableBody": "Los equipos administrados actuales cargarán sus pi-kit conversaciones. Los miembros del equipo pueden descargar las sesiones guardadas.",
+      "stopBody": "Los equipos administrados dejarán de cargar conversaciones. Las sesiones guardadas están disponibles para el equipo."
+    },
+    "members": {
+      "tab": "Miembros",
+      "heading": "Miembros del equipo",
+      "help": "Los espectadores pueden leer sesiones. Los operadores pueden enviar comandos cuando el ordenador los permite.",
+      "transfer": "Propiedad de transferencia",
+      "editRole": "Editar rol",
+      "move": "Mover miembro",
+      "addFirst": "Agrega a la persona a este equipo primero. Luego puedes hacerla su dueña.",
+      "destination": "Equipo de destino",
+      "destinationRole": "Papel en el destino",
+      "newOwner": "Nuevo propietario",
+      "select": "Seleccione un miembro",
+      "transferWarning": "Permanecerás en el equipo como operador. Solo el nuevo propietario puede administrar miembros, computadoras, corredores, llaves y políticas, o devolver la propiedad.",
+      "transferHelp": "Elige a un miembro actual de {{team}} para convertirte en su único propietario.",
+      "removeTitle": "Eliminar miembro del equipo",
+      "removeBody": "{{name}} pierde el acceso a este equipo y sus computadoras. Puede invitarlos nuevamente en cualquier momento.",
+      "remove": "Eliminar miembro",
+      "removeNamed": "Eliminar {{name}}",
+      "removed": "{{name}} fueron retirados del equipo.",
+      "transferConfirm": "Ya no tengo {{team}}",
+      "editRoleTitle": "Editar rol de miembro",
+      "moveTitle": "Mueve a tu miembro a otro equipo",
+      "transferTitle": "Propiedad del equipo de transferencia",
+      "editRoleHelp": "Elige el acceso que este miembro debería tener en este equipo.",
+      "moveHelp": "Mover a este miembro elimina su acceso al equipo actual.",
+      "transferNone": "Solo un miembro actual de este equipo puede convertirse en su propietario.",
+      "save": "Guardar miembro",
+      "existing": "Miembro existente"
+    },
+    "policy": {
+      "tab": "Política",
+      "heading": "Configuración de equipo administrada",
+      "help": "Estos controles se aplican a las pi-kit instalaciones administradas por el equipo.",
+      "edit": "Editar la configuración del ordenador",
+      "rooms": "Habitaciones",
+      "disabledByTeam": "Discapacitados por equipo",
+      "managedLocally": "Administrado por ordenador",
+      "attendant": "Asistente",
+      "directAccess": "Acceso directo",
+      "cloudSignInRequired": "Se requiere inicio de sesión en la nube",
+      "disableRooms": "Desactivar habitaciones",
+      "disableAttendant": "Desactivar asistente",
+      "requireCloudSignIn": "Requiere inicio de sesión en la nube para acceso remoto",
+      "state": {
+        "applied": "Política aplicada",
+        "stale": "Política fuera de fecha",
+        "unconfirmed": "Política no confirmada"
+      },
+      "editTitle": "Editar la configuración del equipo administrado",
+      "editHelp": "Estos ajustes se aplican a las pi-kit instalaciones administradas por el equipo, incluido el uso local.",
+      "save": "Guardar la configuración del ordenador",
+      "localModels": "Modelos locales",
+      "allowed": "Permitido",
+      "allowLocalModels": "Permitir modelos locales",
+      "allowLocalModelsHelp": "Cuando está apagado, los equipos de equipo no ofrecen un modelo local y Cloud no puede agregar un servidor de modelo o configurar el motor local."
+    },
+    "skills": {
+      "heading": "Habilidades requeridas",
+      "help": "Establezca una fuente de instalación una vez para cada equipo administrado.",
+      "editLocal": "Editar requisitos locales",
+      "add": "Añadir la habilidad requerida",
+      "autoInstall": "Instalación automática",
+      "local": "Gestionado localmente",
+      "setSource": "Establecer fuente de instalación",
+      "none": "No requiere habilidades.",
+      "name": "Nombre de la habilidad",
+      "repository": "Repositorio público GitHub",
+      "names": "Nombres de habilidad, uno por línea",
+      "removeTitle": "Eliminar la habilidad requerida",
+      "removeBody": "Los equipos administrados dejan de requerir “ {{name}} ” en su próxima sincronización de políticas. Puede agregarlo nuevamente en cualquier momento.",
+      "remove": "Eliminar habilidad",
+      "invalid": "Enter un nombre de habilidad en minúsculas, un repositorio público GitHub y un commit completo SHA.",
+      "editInstallFor": "Editar la instalación para el {{name}}",
+      "removeNamed": "Eliminar la habilidad requerida {{name}}",
+      "removed": "{{name}} ya no es necesario.",
+      "editLocalTitle": "Editar requisitos de habilidades locales",
+      "editInstall": "Editar instalación de habilidades",
+      "editLocalHelp": "úsalo para las habilidades que ya manejas en cada computadora.",
+      "installHelp": "Los equipos administrados instalan esta revisión exacta en su próxima sincronización de directivas.",
+      "save": "Guardar las habilidades requeridas",
+      "saveInstall": "Guardar instalación del equipo"
+    },
+    "keys": {
+      "heading": "Llaves de proveedor",
+      "add": "Añadir clave",
+      "replace": "Reemplazar clave",
+      "delete": "Eliminar clave",
+      "deleteNamed": "Eliminar la tecla {{provider}}",
+      "deleted": "Se eliminó la clave {{provider}}.",
+      "none": "No hay llaves de equipo guardadas.",
+      "provider": "Proveedor ID",
+      "deleteTitle": "Eliminar clave de proveedor",
+      "deleteBody": "La tecla {{provider}} del equipo se elimina y los equipos administrados y los corredores ya no pueden usarla. Para deshacer esto, agregue la clave nuevamente.",
+      "replaceTitle": "Reemplazar la clave del proveedor",
+      "addTitle": "Añadir clave de proveedor",
+      "help": "pi-kit utiliza esta clave para el proveedor seleccionado en este equipo.",
+      "save": "Guardar clave"
+    },
+    "setup": {
+      "heading": "Configuración de la computadora",
+      "help": "Conecte un proveedor, elija el modelo predeterminado e instale habilidades en un equipo conectado.",
+      "none": "Conecte un ordenador con control remoto habilitado para configurarlo aquí."
+    },
+    "roleBadges": {
+      "owner": "propietario",
+      "operator": "operador",
+      "viewer": "visor"
+    }
+  },
+  "workspace": {
+    "transfer": {
+      "failed": "La transferencia no pudo completarse.",
+      "heading": "Continuar en otro ordenador",
+      "help": "Elija un destino para esta sesión.",
+      "done": "Sesión copiada. El original está disponible en su computadora de origen.",
+      "openDestination": "Destino abierto",
+      "openOriginal": "Abrir original",
+      "intro": "Copia la conversación y el resumen de la transferencia a una caja limpia en el mismo equipo.",
+      "destination": "Ordenador de destino",
+      "choose": "Elegir un ordenador",
+      "none": "Conecte otro equipo en este equipo con el control remoto habilitado.",
+      "project": "Proyecto de destino",
+      "commit": "Git Comprometer",
+      "messages": "Mensajes de texto",
+      "shortened": "Parte de la historia se acortó. La historia completa está disponible en la sesión original.",
+      "policy": "El destino utiliza sus propias credenciales y la política de equipo.",
+      "copying": "Copiando",
+      "copy": "Copiar sesión",
+      "check": "Transferencia de cheques",
+      "waiting": "Esperando las computadoras",
+      "continueNamed": "Continúe {{title}} en otro equipo"
+    },
+    "checkout": {
+      "unconfirmed": "El ordenador no confirmó el checkout.",
+      "progress": "No se pudo comprobar el checkout en el ordenador.",
+      "clone": "Repositorio de clon",
+      "addProject": "Añadir proyecto",
+      "projectName": "Nombre del proyecto",
+      "projectPlaceholder": "my-proyecto",
+      "startWith": "Comience con",
+      "empty": "Un proyecto vacío",
+      "fromGithub": "Un repositorio GitHub",
+      "token": "GitHub token para repositorios privados",
+      "tokenHelp": "Utilice un token de grano fino para este repositorio con acceso de lectura a los contenidos.",
+      "useSaved": "Usar el token de repositorio guardado",
+      "cloningInto": "La clonación en {{project}}",
+      "projectUnconfirmed": "El ordenador no confirmó el nuevo proyecto.",
+      "invalidName": "Utilice hasta 80 letras, números, puntos, guiones bajos o guiones, comenzando con una letra o número.",
+      "invalid": "Enter un proyecto aprobado, un repositorio GitHub y un token GitHub de grano fino si es necesario.",
+      "statusUnavailable": "El estado de pago no está disponible. Vuelva a abrir este equipo para ver si el proyecto está listo.",
+      "nameOn": "Nombra un nuevo proyecto en {{computer}}.",
+      "prepareOn": "Preparar un proyecto en {{computer}}.",
+      "cloned": "Repositorio clonado en {{project}}.",
+      "ready": "El {{project}} está listo.",
+      "cloning": "Clonar el repositorio en {{computer}}. Puede cerrar este diálogo mientras se ejecuta."
+    },
+    "repositoryTokens": {
+      "load": "No se pudo cargar tokens de repositorio.",
+      "save": "No se pudo guardar el token del repositorio.",
+      "remove": "No se pudo eliminar el token del repositorio.",
+      "heading": "Tokens de repositorio",
+      "add": "Agregar token de repositorio",
+      "replace": "Reemplazar token",
+      "deleteAction": "Borrar token",
+      "deleteNamed": "Eliminar el token para {{repository}}",
+      "deleted": "El token para {{repository}} fue eliminado.",
+      "none": "No hay tokens de repositorio guardados.",
+      "loading": "Cargando tokens de repositorio",
+      "deleteHeading": "Eliminar token de repositorio",
+      "replaceHeading": "Reemplazar token de repositorio",
+      "help": "Use un token GitHub de grano fino con Contenido: Leer para este repositorio.",
+      "token": "GitHub ficha",
+      "saveAction": "Guardar ficha",
+      "invalid": "Enter un repositorio GitHub y un token de grano fino.",
+      "deleteBody": "Se elimina el token guardado para {{repository}}. Cloud no puede revisar este repositorio hasta que se guarde de nuevo un token."
+    },
+    "models": {
+      "none": "No hay modelos disponibles en este ordenador.",
+      "unavailable": "El catálogo de modelos no está disponible. Intente abrir el selector de nuevo."
+    },
+    "attachments": {
+      "limit": "Adjunte hasta 8 imágenes con un tamaño combinado de 1 MB.",
+      "unsupported": "Elija PNG, JPEG, GIF, o imágenes WebP.",
+      "unreadable": "No se podía abrir una imagen.",
+      "image": "Imagen {{index}}"
+    },
+    "problems": {
+      "unconfirmed": "El equipo no confirmó la solicitud. Inténtalo de nuevo.",
+      "sessionExpired": "Tu sesión ha expirado.",
+      "accessChanged": "El acceso a este ordenador ha cambiado.",
+      "hostUnreachable": "El relé no pudo llegar al ordenador.",
+      "hostUnavailable": "El ordenador no está disponible.",
+      "hostUnconfirmed": "El ordenador no confirmó el cambio.",
+      "reconnecting": "Conexión interrumpida. Reconexión",
+      "unreadable": "Esta computadora envió datos que esta página no puede leer. Vuelva a cargar la página o actualice pi-kit en la computadora.",
+      "transcript": "La transcripción no está disponible.",
+      "command": "El comando falló."
+    },
+    "shell": {
+      "cloudUnavailable": "La nube no está disponible temporalmente. Reconexión...",
+      "accessChanged": "El acceso a tu equipo ha cambiado. Elige un equipo de tus equipos actuales.",
+      "computerGone": "Este ordenador ya no está disponible."
+    },
+    "fleet": {
+      "help": "Monitoree las computadoras y las sesiones abiertas en todos sus equipos.",
+      "stale": "El estado de Live no está disponible. Mostrando la última actualización.",
+      "loading": "Cargando flota",
+      "loadFailed": "No se pudo cargar Fleet. Vuelva a cargar la página para volver a intentarlo.",
+      "heading": "Computadoras de equipo",
+      "search": "Buscar un ordenador",
+      "searchPlaceholder": "Encuentra una computadora o equipo",
+      "filtersActive": "activo",
+      "filterTeam": "Filtrar por equipo",
+      "filterConnection": "Filtrar por conexión",
+      "connection": "Conexión",
+      "activity": "Actividad",
+      "needsProject": "Necesita un proyecto",
+      "noMatch": "Ninguna computadora coincide con estos filtros.",
+      "activityLabel": "Actividad de flota",
+      "needsReview": "Necesita revisión",
+      "waitingHelp": "Sesiones esperando a tu equipo",
+      "noneWaiting": "Ninguna sesión espera una respuesta.",
+      "waitingSessions": "Sesiones de espera",
+      "openPersonal": "Abrir el ordenador personal",
+      "summary": "{{online}} en línea  + {{offline}} sin conexión",
+      "waiting": "{{count}} esperando",
+      "running": "{{count}} en ejecución",
+      "removeFromCloud": "Quitar {{name}} de la nube",
+      "actionsFor": "Acciones para {{name}}",
+      "searchRegion": "Buscar ordenadores"
+    },
+    "activity": {
+      "loading": "Cargando actividad de sesión",
+      "help": "Encuentra y abre el trabajo desde tus ordenadores conectados.",
+      "refresh": "Actualizar sesiones",
+      "find": "Encontrar trabajo",
+      "search": "Buscar sesiones",
+      "searchPlaceholder": "Sesión, proyecto o computadora",
+      "report": "Informe de actividad de la sesión",
+      "filters": "Filtros de sesión",
+      "window": "Ventana de actividad",
+      "showLabel": "Mostrar",
+      "reading": "Leer la actividad de sesión desde los ordenadores...",
+      "loadFailed": "No se pudo cargar la actividad de la sesión.",
+      "totals": "Totales notificados",
+      "status": {
+        "needsInput": "Necesita entrada",
+        "failed": "Alguna vez falló",
+        "inProgress": "En curso",
+        "stopped": "última carrera detenida",
+        "finished": "última carrera terminada"
+      },
+      "withGit": "Con Git resultados",
+      "noMatch": "Ninguna sesión coincide con estos filtros.",
+      "empty": "No hay actividad de sesión en esta ventana.",
+      "git": {
+        "committed": "Comprometidos",
+        "pr": "PR abierto",
+        "merged": "Fusionado"
+      },
+      "filter": {
+        "all": "Toda la actividad",
+        "git": "Git resultados"
+      },
+      "reported": "{{reported}} de {{total}} computadoras reportaron.",
+      "offlineCount": "{{count}} fuera de línea.",
+      "unsupported": "{{count}} necesita una actualización del conector.",
+      "unavailable": "{{count}} no disponible.",
+      "limit": "Algunos ordenadores alcanzaron el límite de {{limit}} -session.",
+      "dateFormat": "MMM d, HH:mm"
+    },
+    "computer": {
+      "active": "Computadora activa",
+      "connected": "Ordenador conectado",
+      "offline": "Ordenador offline",
+      "actions": "Acciones informáticas",
+      "switch": "Cambiar de ordenador"
+    },
+    "focus": {
+      "enter": "Rellene la pestaña del navegador",
+      "leave": "Deja la pestaña completa"
+    },
+    "sessions": {
+      "new": "Nuevo período de sesiones",
+      "archive": "Sesión de archivo",
+      "restore": "Restaurar sesión",
+      "find": "Buscar una sesión",
+      "showActive": "Mostrar sesiones activas",
+      "showArchived": "Mostrar sesiones archivadas",
+      "noMatch": "No hay sesiones que coincidan con su búsqueda.",
+      "noArchived": "No hay sesiones archivadas.",
+      "waitingReconnect": "Esperando a que la computadora se vuelva a conectar.",
+      "loading": "Cargando sesiones",
+      "archiveBody": "“ {{title}}” se mueve a las sesiones archivadas. Sus archivos y conversación permanecen en el ordenador, y usted puede restaurarlo en cualquier momento.",
+      "restoreBody": "“ {{title}} ” vuelve a las sesiones activas.",
+      "archived": "{{title}} fue archivado.",
+      "restored": "{{title}} fue restaurado.",
+      "empty": {
+        "start": "Iniciar una sesión en un proyecto aprobado.",
+        "local": "Inicie una sesión pi-kit en este equipo y aparecerá aquí.",
+        "remoteControl": "Un propietario u operador del equipo puede iniciar una sesión cuando el control remoto está habilitado.",
+        "clone": "Clonar un repositorio en un proyecto aprobado para iniciar una sesión.",
+        "addProject": "Añadir un proyecto para iniciar una sesión.",
+        "askOwner": "Pídale al propietario del equipo que prepare un proyecto aprobado."
+      },
+      "status": {
+        "waiting": "Esperando por ti",
+        "running": "Correr"
+      }
+    },
+    "configuration": {
+      "defaultModel": "Modelo predeterminado",
+      "chooseDefault": "Elegir el modelo predeterminado",
+      "skills": {
+        "heading": "Habilidades instaladas",
+        "find": "Encontrar e instalar habilidades",
+        "required": "Requerido",
+        "requiredDisabled": "Obligatorio: discapacitados",
+        "enabled": "Habilitado",
+        "disabled": "Discapacitados",
+        "none": "No hay habilidades instaladas en el perfil de agente de esta computadora.",
+        "back": "Volver a los resultados",
+        "installing": "Instalando",
+        "install": "Instalar en este equipo",
+        "requireTeam": "Requerido en todo el equipo",
+        "search": "Habilidades de búsqueda",
+        "review": "Revisión",
+        "noResults": "El ordenador no devuelve los resultados de búsqueda.",
+        "noMatch": "Ninguna habilidad coincide con esa búsqueda.",
+        "noPreview": "El ordenador no devuelve una vista previa de habilidades.",
+        "unconfirmed": "El ordenador no confirmó la instalación.",
+        "installed": "Instalado {{name}} en {{computer}}."
+      },
+      "readFailed": "No se pudo leer la configuración de este equipo.",
+      "reading": "Lectura de la configuración del ordenador",
+      "login": {
+        "browser": "Continúe en su navegador y vuelva aquí para terminar.",
+        "open": "Iniciar sesión con proveedor abierto",
+        "enter": "Enter",
+        "onThe": "en el",
+        "activationPage": "Página de activación del proveedor",
+        "waiting": "Esperando al proveedor",
+        "cancel": "Cancelar inicio de sesión",
+        "failed": "El inicio de sesión falló.",
+        "notStarted": "El ordenador no ha iniciado sesión.",
+        "noUpdates": "El equipo no devolvió las actualizaciones de inicio de sesión.",
+        "expired": "El inicio de sesión del proveedor ha caducado."
+      },
+      "connectedBadge": "Conectado",
+      "regions": {
+        "china": "China",
+        "international": "Internacional"
+      },
+      "loadingModels": "Cargando modelos",
+      "selectModel": "Seleccione un modelo",
+      "saveDefault": "Guardar por defecto",
+      "connectFirst": "Primero conecte un proveedor de modelos en este equipo.",
+      "waiting": "Esperando el ordenador",
+      "noSettings": "El ordenador no devuelve su configuración.",
+      "signedOut": "Proveedor cerrado.",
+      "defaultSaved": "Modelo predeterminado guardado.",
+      "signOutBody": "Los salvados {{provider}} Las credenciales se eliminan de este equipo. Las sesiones aquí no pueden usar {{provider}} Hasta que alguien vuelva a firmar.",
+      "signOutOf": "Cerrar sesión en {{provider}}"
+    },
+    "transcript": {
+      "heading": "Transcripción",
+      "awaiting": "Esperando respuesta",
+      "running": "En curso",
+      "openOriginal": "Sesión original abierta",
+      "stop": "Stop run",
+      "loading": "Cargando transcripción",
+      "choose": "Elige una sesión",
+      "offline": "Las sesiones estarán disponibles cuando este equipo se vuelva a conectar.",
+      "chooseHelp": "Abre una sesión para ver la conversación.",
+      "messages": "Mensajes de sesión",
+      "conversation": "Conversación",
+      "you": "Tú",
+      "viewImage": "Ver imagen adjunta",
+      "image": "Imagen adjunta",
+      "branch": "Editar y ramificar",
+      "branches": "Ramas de conversación",
+      "previousBranch": "Rama anterior",
+      "nextBranch": "Siguiente rama",
+      "copyResponse": "Copiar respuesta",
+      "empty": "Envía un mensaje para iniciar la conversación.",
+      "working": "pi-kit está trabajando",
+      "readOnly": {
+        "viewer": "Su rol de espectador tiene acceso de solo lectura.",
+        "computer": "Este equipo es de solo lectura. Los comandos remotos están desactivados en el conector."
+      },
+      "localEngine": {
+        "acp": "Esta sesión ejecuta un agente ACP en el equipo. Aquí puede leerlo, detenerlo o archivarlo y responder a sus aprobaciones; continuarlo en la aplicación de escritorio."
+      },
+      "back": "Todas las sesiones"
+    },
+    "workbench": {
+      "opening": "Apertura pi-kit",
+      "open": "Abierto pi-kit",
+      "title": "pi-kit banco de trabajo",
+      "failed": "No se pudo abrir el banco de trabajo pi-kit."
+    },
+    "nav": {
+      "label": "Navegación de espacio de trabajo",
+      "sections": "Secciones de espacio de trabajo",
+      "hideSidebar": "Ocultar barra lateral",
+      "showSidebar": "Mostrar barra lateral",
+      "teamAndLanguage": "Equipo e idioma",
+      "noComputers": "No hay computadoras conectadas",
+      "computers": {
+        "one": "{{count}} ordenador  + {{online}} en línea",
+        "other": "{{count}} ordenadores + {{online}} online"
+      }
+    },
+    "composer": {
+      "label": "Mensaje",
+      "placeholder": "Enviar un mensaje a esta sesión",
+      "attach": "Adjuntar imágenes",
+      "chooseModel": "Elige un modelo",
+      "send": "Enviar mensaje"
+    },
+    "newSession": {
+      "setupProblem": "La configuración de la computadora necesita atención",
+      "configure": "Configurar proveedores y modelo",
+      "checking": "Revisar el modelo de la computadora y las habilidades requeridas...",
+      "title": "Título de la sesión",
+      "recheck": "Compruebe de nuevo",
+      "start": "Iniciar sesión",
+      "noResponse": "La computadora no respondió.",
+      "help": "Comience en un proyecto aprobado en {{computer}}.",
+      "ready": "Listo para empezar con {{model}}. Habilidades requeridas comprobadas."
+    },
+    "approval": {
+      "approve": "Aprobar",
+      "deny": "Denegar",
+      "answer": "Respuesta",
+      "send": "Enviar respuesta"
+    },
+    "setup": {
+      "connect": {
+        "desktop": {
+          "open": "En el ordenador, abrir",
+          "path": "Configuración + acceso remoto + pi-kit Cloud",
+          "choose": "en el escritorio pi-kit. Elija",
+          "connect": "Conectar",
+          "then": ", entonces",
+          "scan": "Configuración de escaneo QR"
+        },
+        "qr": "Configuración de la computadora QR código",
+        "qrFailed": "No se pudo generar el código QR. Utilice el código de configuración a continuación.",
+        "download": "Descargar pi-kit Desktop",
+        "command": "Comando de instalación",
+        "installerHelp": "El instalador inicia pi-kit como un servicio en segundo plano. Una instalación existente puede usar su comando local pi-kit.",
+        "code": "Código de instalación",
+        "manualBefore": "Para la configuración manual, utilice",
+        "manualAfter": "y este código.",
+        "pasteCode": "Pega este código cuando el instalador lo solicite.",
+        "copyCode": "Copiar código de configuración",
+        "copyCommand": "Comando de instalación de copia",
+        "codeCopied": "Se copia el código de instalación.",
+        "commandCopied": "Comando de instalación copiado.",
+        "copyFailed": "Abra los valores de configuración y cópielos manualmente.",
+        "docker": {
+          "image": "Desde la salida del pi-kit utilice la imagen del contenedor proporcionada por su administrador o cree la imagen local.",
+          "build": "Construir la imagen del contenedor localmente",
+          "saveFiles": "En la máquina Docker, guarde el entorno y los archivos clave bajo",
+          "start": "Inicie el contenedor y espere a que se conecte a la nube.",
+          "files": "Configurar archivos y comandos",
+          "copyEnv": "Copiar entorno Docker",
+          "envCopied": "Docker entorno copiado."
+        },
+        "connector": {
+          "help": "Utilice esta opción para un equipo con un backend pi-kit que ya opera.",
+          "copyValues": "Copie la dirección de retransmisión, el ordenador ID y la llave del conector en el entorno del conector.",
+          "backend": "Agregue el puerto y el token del backend local en el equipo.",
+          "run": "Desde el pi-kit checkout, ejecuta",
+          "set": "Establecer",
+          "setAfter": "en el backend para aplicar la política de equipo.",
+          "copy": "Configuración del conector de copia",
+          "copied": "Configuración del conector copiada.",
+          "copyKey": "Copiar la llave del conector",
+          "keyCopied": "Tecla de conector copiada."
+        },
+        "heading": "Conectar {{name}}",
+        "lead": "Ejecute la configuración en el equipo al que desea conectarse {{team}}. Esta página continúa por sí misma una vez que se conecta.",
+        "waiting": "Esperando a que la computadora se conecte.",
+        "connected": "Computadora conectada.",
+        "connectedWithProject": "Ordenador conectado. Hay un proyecto aprobado disponible.",
+        "offline": "{{name}} está desconectado. Arranque pi-kit en ese equipo; este paso continúa tan pronto como se conecta.",
+        "failed": "La nube no pudo preparar la configuración. Inténtalo de nuevo.",
+        "tooManyCodes": "Demasiados códigos de instalación recientes. Inténtalo de nuevo después de que expire un código.",
+        "expires": "El código expira en {{time}}.",
+        "expired": "El código de instalación ha caducado. Obtenga un nuevo código para continuar.",
+        "newCode": "Obtener un nuevo código",
+        "finishLater": "Cerrar y terminar más tarde",
+        "manualNote": "Cloud no puede saber cuándo está listo un conector configurado manualmente. Cierre esta configuración cuando se ejecute; el equipo aparece en Fleet tan pronto como se conecta, con la configuración de Finish en su fila.",
+        "keyOnce": "Copia y almacena la llave del conector ahora. Cloud lo muestra una vez.",
+        "dockerRun": "Ejecute el comando en un equipo con Docker en ejecución.",
+        "headlessRun": "Ejecute el comando en un terminal del servidor."
+      },
+      "title": "Añadir un equipo",
+      "finish": "Finalizar configuración",
+      "finishFor": "Finalizar la configuración de {{name}}",
+      "finishHelp": "Este ordenador necesita un modelo o un proyecto.",
+      "stepsLabel": "Pasos de configuración",
+      "skip": "Saltar por ahora",
+      "notConfigurable": "Este equipo no se puede configurar desde la nube: está sin conexión o el control remoto está apagado.",
+      "empty": {
+        "heading": "Conecta tu primer ordenador",
+        "owner": "Agregue un equipo que ejecute pi-kit para abrir sus sesiones aquí. La configuración le permite conectarlo a la primera sesión.",
+        "member": "Aún no hay ninguna computadora conectada. Pide al dueño de un equipo que añada una."
+      },
+      "extend": {
+        "addProvider": "Añadir proveedor",
+        "addProject": "Añadir proyecto",
+        "addSkills": "Añadir habilidades",
+        "addProviderTo": "Añadir proveedor a {{computer}}",
+        "addProjectTo": "Añadir proyecto a {{computer}}",
+        "addSkillsTo": "Añadir habilidades a {{computer}}"
+      },
+      "steps": {
+        "where": {
+          "title": "Donde pi-kit corre",
+          "sub": "Escritorio, servidor o Docker"
+        },
+        "connect": {
+          "title": "Conectar",
+          "sub": "Código de configuración o comando"
+        },
+        "models": {
+          "title": "Obtener un modelo",
+          "sub": "Iniciar sesión, añadir una clave o ejecutar una localmente"
+        },
+        "project": {
+          "title": "Añadir proyecto",
+          "sub": "Donde pi puede trabajar"
+        },
+        "start": {
+          "title": "Primer período de sesiones",
+          "sub": "Ver respuesta"
+        }
+      },
+      "where": {
+        "heading": "¿Dónde se ejecuta el pi-kit?",
+        "lead": "Elija cómo se ejecuta este equipo pi-kit. Cada paso después de la conexión se puede omitir y terminar más tarde.",
+        "choices": "Maneras de correr pi-kit",
+        "advanced": "Avanzado: configuración manual del conector",
+        "name": "Nombre del ordenador",
+        "nameHelp": "Usa un nombre que tu equipo reconozca, como tu MacBook o la estación de trabajo de oficina.",
+        "codeGone": "El código de instalación de ese equipo ya no se encuentra en esta página. Agregue el equipo nuevamente para obtener un nuevo código."
+      },
+      "modes": {
+        "desktop": {
+          "title": "Una computadora con la aplicación de escritorio",
+          "help": "Abra pi-kit Desktop en él y escanee un código QR o pegue un código de configuración.",
+          "name": "Ordenador de escritorio"
+        },
+        "headless": {
+          "title": "Un servidor sin pantalla",
+          "help": "Ejecuta un comando en su terminal; el instalador inicia pi-kit como un servicio en segundo plano.",
+          "name": "Servidor"
+        },
+        "docker": {
+          "title": "Un contenedor Docker",
+          "help": "Ejecuta un comando en un equipo con Docker en ejecución; pi-kit se inicia en su propio contenedor.",
+          "name": "Docker contenedor"
+        },
+        "connector": {
+          "title": "Ordenador pi-kit existente",
+          "help": "Para un backend pi-kit ya está operando: usted mismo configura el entorno del conector.",
+          "name": "pi-kit ordenador"
+        },
+        "dockerManual": {
+          "title": "Docker contenedor, configuración manual",
+          "help": "Guarda el entorno y los archivos clave e inicia el contenedor con Docker Compose.",
+          "name": "Docker contenedor"
+        }
+      },
+      "models": {
+        "heading": "¿Cómo debería llegar el pi a un modelo?",
+        "lead": "Lo que {{computer}} puede usar. Elija uno para comenzar; puede agregar más más tarde.",
+        "available": "Lo que este ordenador puede utilizar",
+        "teamKeys": "Llaves de proveedor de equipo",
+        "teamKeysHelp": "{{providers}}: enviado a cada equipo de computación por la nube.",
+        "nothingToDo": "Nada que hacer",
+        "hasDefault": "Proporciona el modelo predeterminado",
+        "noDefault": "Aún no se ha elegido. Las sesiones necesitan un modelo predeterminado.",
+        "how": "¿Cómo quieres iniciar sesión?",
+        "howHelp": "Las credenciales permanecen en el ordenador. La nube nunca las ve.",
+        "ways": "Formas de iniciar sesión",
+        "subscription": "Una suscripción que tienes",
+        "subscriptionHelp": "ChatGPT, GitHub Copilot y otros, a través del propio inicio de sesión del proveedor en su navegador. Anthropic requiere una clave API facturada por separado.",
+        "apiKey": "Una llave API",
+        "apiKeyHelp": "OpenRouter, OpenAI, Anthropic, Google, Azure, Bedrock y más. La clave se almacena en pi en el ordenador y nunca se muestra de nuevo.",
+        "local": "Un modelo local",
+        "localHelp": "Ollama, llama-swap, LM Studio o cualquier servidor compatible con OpenAI en ese equipo o su red.",
+        "whichSubscription": "¿Qué suscripción?",
+        "whichSubscriptionHelp": "El inicio de sesión se abre en el navegador. Donde el proveedor lo necesite, pi le pide que pegue el código que muestra la página.",
+        "whichKey": "¿Para qué proveedor es la clave?",
+        "whichKeyHelp": "Las suscripciones no son claves API. Utilice “Una suscripción que tiene” para proveedores compatibles como ChatGPT.",
+        "whichLocal": "¿Dónde se ejecuta el servidor?",
+        "searchProviders": "Proveedores de búsqueda",
+        "providers": "Proveedores",
+        "noProvider": "Ningún proveedor coincide con “{{query}}”.",
+        "enterKey": "Enter La clave",
+        "signInTo": "Iniciar sesión en {{provider}}",
+        "signedIn": "Inicia sesión. Los modelos del proveedor ya están disponibles.",
+        "connectedTo": "{{provider}} está conectado a {{computer}}",
+        "connectedHelp": "Sus modelos están en el selector ahora. Elija el modelo predeterminado para nuevas sesiones.",
+        "another": "Añadir otro proveedor"
+      },
+      "project": {
+        "heading": "¿Dónde puede trabajar el pi?",
+        "lead": "pi lee y cambia archivos en una carpeta de proyecto en {{computer}}. Clonar un repositorio o empezar vacío.",
+        "choices": "Formas de agregar un proyecto",
+        "clone": "Clonar un repositorio",
+        "cloneHelp": "Un repositorio GitHub con un token cuando es privado.",
+        "empty": "Iniciar un proyecto vacío",
+        "emptyHelp": "Una nueva carpeta sin nada en ella.",
+        "ready": "En este caso, el ordenador: {{projects}}.",
+        "unavailable": "Este equipo no acepta nuevos proyectos de Cloud. Agregue uno en el equipo en sí.",
+        "existing": "Usar una carpeta existente",
+        "existingHelp": "Elija un proyecto ya aprobado para Cloud en este equipo."
+      },
+      "start": {
+        "heading": "Inicia la primera sesión",
+        "lead": "{{computer}} está conectado. Inicie una sesión para ver la respuesta o agregue el siguiente equipo.",
+        "first": "Primer período de sesiones",
+        "noProject": "Una sesión necesita un proyecto en este equipo.",
+        "another": "Añadir otro ordenador",
+        "anotherHelp": "La misma configuración de nuevo para el {{team}}, con el siguiente nombre. Comienza en Conectar."
+      },
+      "skills": {
+        "lead": "Habilidades en el perfil de agente de {{computer}}."
+      },
+      "acp": {
+        "title": "Agente ACP",
+        "description": "Usa un agente autorizado en este ordenador con sus propias credenciales y permisos.",
+        "blocked": "El equipo y este ordenador deben permitir ACP.",
+        "engine": "Motor",
+        "policy": "Permitir agentes ACP",
+        "policyHelp": "Solo los agentes aprobados en el equipo pueden ejecutarse. Utilizan sus propias credenciales y permisos."
+      }
+    },
+    "localModels": {
+      "badge": "local",
+      "policyOff": "El equipo ha apagado los modelos locales.",
+      "help": "Se ejecuta en {{computer}}, nada lo deja. Utilice un servidor modelo que ya se ejecuta, o deje que pi-kit configure uno.",
+      "size": "{{size}} GiB",
+      "flows": {
+        "label": "Formas de utilizar un modelo local",
+        "server": "Servidor existente",
+        "manager": "Configuración guiada"
+      },
+      "problems": {
+        "unsupported": "La actualización pi-kit en este equipo para configurar modelos locales.",
+        "noStatus": "El ordenador no informó de sus modelos locales."
+      },
+      "server": {
+        "help": "Cualquier servidor que hable el OpenAI API funciona con su dirección, ya que el ordenador llega a él.",
+        "presets": "Servidores comunes",
+        "address": "Dirección del servidor",
+        "test": "Conexión de prueba",
+        "asking": "Preguntando al servidor",
+        "reachable": "alcanzable",
+        "found": "{{count}} modelos encontrados. Elija los que pi puede usar.",
+        "pick": "Modelos de este servidor",
+        "pickOne": "Escoge al menos un modelo.",
+        "save": "Utilice estos modelos",
+        "saved": "El servidor se agrega con {{count}} modelos",
+        "savedHelp": "pi escribió {{address}} en su models.json como “ {{provider}} ”. Sus modelos están en el selector ahora.",
+        "noAnswer": "No respondió.",
+        "noModels": "El servidor no muestra ningún modelo. Carga uno en él, luego inténtalo de nuevo.",
+        "unconfirmed": "El ordenador no confirmó el servidor."
+      },
+      "manager": {
+        "label": "Gestión de modelos locales"
+      },
+      "installed": {
+        "tab": "Tus modelos",
+        "summary": "{{files}} archivos. {{free}} GiB gratis",
+        "reading": "Leer la biblioteca modelo local",
+        "none": "No se han encontrado modelos todavía. Descargar uno.",
+        "registered": "En llama-swap",
+        "removeNamed": "Eliminar el archivo de modelo {{file}}",
+        "removeBody": "{{file}} se elimina de este equipo y de los llama-swap configs que se agregó a, que libera {{size}} GiB. Para usarlo de nuevo, descargarlo de nuevo.",
+        "delete": "Eliminar archivo",
+        "deleteHeading": "Eliminar archivo de modelo",
+        "removed": "Archivo eliminado: {{size}} GiB reclamado, {{free}} GiB libre."
+      },
+      "download": {
+        "tab": "Descargar",
+        "hardware": "{{cpu}} + {{ram}} GiB RAM + {{disk}} GiB disco disponible + {{acceleration}}",
+        "help": "Search comprueba los archivos públicos GGUF. Nada se descarga hasta que usted revisa y confirma un archivo.",
+        "query": "Encuentre un modelo para este ordenador",
+        "queryPlaceholder": "Modelo o familia, e.g. Qwen",
+        "find": "Encuentra modelos que se ajusten",
+        "searching": "Buscando Cara Abrasadora",
+        "results": "Descargas de modelos disponibles",
+        "none": "No se han encontrado modelos verificados de un solo archivo. Pruebe con otra familia. Los modelos cerrados, divididos y de visión pueden necesitar configuración manual.",
+        "reviewFile": "Revisar este archivo",
+        "reviewNamed": "Revisión {{file}}",
+        "review": "Revisar descarga seleccionada",
+        "back": "« Volver a El blog de Juan",
+        "source": "Fuente del modelo",
+        "sizeLabel": "Tamaño de descarga",
+        "memory": "Memoria estimada",
+        "license": "Licencia",
+        "noDisk": "Libere espacio en disco o elija un archivo más pequeño.",
+        "memoryAdvisory": "El uso estimado de memoria es alto. Todavía puede descargar este archivo; ejecutándolo depende del hardware y la configuración del modelo de la computadora.",
+        "modelCard": "Abrir tarjeta modelo y licencia",
+        "accept": "He revisado la tarjeta modelo y la licencia para este archivo.",
+        "start": "Descargar {{size}} GiB",
+        "openEngines": "Motores abiertos"
+      },
+      "fit": {
+        "ok": "Se adapta al presupuesto estimado",
+        "memory": "Supera el presupuesto RAM",
+        "disk": "No hay suficiente disco"
+      },
+      "engines": {
+        "tab": "Motores",
+        "reading": "Revisando los motores de este ordenador...",
+        "installed": "Instalado",
+        "notInstalled": "No instalado",
+        "installHelp": "llama-swap carga modelos a pedido a través de llama.cpp. pi-kit instala ambos en el equipo.",
+        "install": "Instalación {{tools}}",
+        "service": "llama-swap servicio",
+        "serviceHelp": "pi-kit inicia el llama-swap instalado en ese equipo y lo termina cuando pi-kit se cierra. Un llama-swap que usted mismo inició nunca se toca.",
+        "running": "en ejecución",
+        "starting": "Inicio",
+        "stopped": "parado",
+        "failed": "Fracasó",
+        "start": "Inicio llama-swap",
+        "startingAction": "A partir de llama-swap",
+        "stop": "Parada llama-swap",
+        "use": "Utilice los modelos de este servidor",
+        "checkAgain": "Compruebe de nuevo"
+      },
+      "unsupported": {
+        "installContainer": "Este equipo ejecuta pi-kit en un contenedor, que no puede instalar motores. Utilice un servidor modelo que ya se ejecuta en su lugar.",
+        "installPlatform": "pi-kit no puede instalar los motores en este sistema operativo. Instale llama.cpp y llama-swap en el equipo usted mismo, luego vuelva a verificar.",
+        "installHomebrew": "La instalación necesita Homebrew en este equipo. Instale Homebrew allí, luego vuelva a verificar.",
+        "downloadConfig": "Las descargas se añaden a una configuración del llama-swap y este equipo aún no tiene ninguna. Configure los motores primero.",
+        "startEngine": "llama-swap no está instalado en este equipo, por lo que no hay nada que iniciar.",
+        "startConfig": "llama-swap aún no tiene config. Descargue un modelo."
+      },
+      "job": {
+        "label": "Estado de descarga y configuración",
+        "install": "Configuración del motor",
+        "download": "Modelo descargar",
+        "start": "llama-swap Inicio",
+        "benchmark": "Medición local",
+        "reload": "Modelo de recarga",
+        "running": "en progreso",
+        "cancelling": "se detiene",
+        "complete": "completa",
+        "failed": "Fracasó",
+        "cancelled": "Cancelado",
+        "progress": "Progreso de descarga del modelo",
+        "transferred": "{{received}} de {{total}} GiB",
+        "log": "Registro de configuración",
+        "cancelDownload": "Cancelar la descarga y eliminar archivos parciales",
+        "cancelSetup": "Cancelar configuración",
+        "retryDownload": "Vuelva a intentar esta descarga",
+        "retrySetup": "Reintentar la configuración",
+        "dismiss": "Desestimar"
+      }
+    }
+  },
+  "runners": {
+    "label": "Corredores de equipo",
+    "heading": "Corredores",
+    "help": "Envíe trabajos a máquinas o clústeres de Kubernetes inscritos en este equipo.",
+    "loading": "Cargando corredores",
+    "loadFailed": "No se pudo cargar a los corredores del equipo.",
+    "problems": {
+      "request": "Cloud no pudo completar esta solicitud de corredor."
+    },
+    "credentials": {
+      "clipboardFailed": "Se ha fallado el acceso al portapapeles. Revelar la credencial para seleccionarla manualmente."
+    },
+    "group": {
+      "label": "Grupo de corredores",
+      "create": "Crear un grupo de corredores",
+      "createHelp": "Definir el entorno de ejecución, los repositorios permitidos y la concurrencia para este grupo.",
+      "name": "Nombre del grupo",
+      "type": "Tipo de corredor",
+      "machine": "Máquina",
+      "kubernetes": "Kubernetes",
+      "concurrency": "Máximos trabajos concurrentes",
+      "repositories": "Permitido HTTPS repositorios",
+      "submit": "Crear grupo",
+      "created": "Grupo de corredores creado.",
+      "invalid": "Enter un nombre de grupo, HTTPS repositorios y una concurrencia del 1 al 20.",
+      "none": "Ningún grupo de runners todavía",
+      "noneOwner": "Cree un grupo para conectar una máquina o un grupo de Kubernetes.",
+      "noneMember": "El propietario de un equipo puede agregar un grupo de corredores."
+    },
+    "machines": {
+      "label": "Máquinas de corredor matriculadas",
+      "heading": "Corredores inscritos",
+      "empty": "Esperando que un corredor se conecte."
+    },
+    "machine": {
+      "version": "v {{version}}",
+      "awaiting": "Esperando el primer check-in",
+      "resume": "Reanudar",
+      "drain": "Drenar",
+      "revokeNamed": "Revocar {{name}}",
+      "updated": "Corredor actualizado.",
+      "revoked": "Corredor revocado.",
+      "status": {
+        "waiting": "esperando",
+        "online": "en línea",
+        "busy": "ocupado",
+        "offline": "fuera de línea",
+        "draining": "escurrido",
+        "revoked": "revocado"
+      }
+    },
+    "enroll": {
+      "open": "Nuevo corredor",
+      "machine": "Inscribir una máquina",
+      "yourRunner": "Inscribir a tu corredor",
+      "group": "Grupo de corredores + {{group}}",
+      "name": "Nombre del corredor",
+      "platform": "Sistema operativo",
+      "platforms": {
+        "linux": "Linux",
+        "darwin": "macOS",
+        "win32": "Windows"
+      },
+      "arch": "Arquitectura",
+      "archs": {
+        "x64": "x64",
+        "arm64": "ARM64"
+      },
+      "labels": "Etiquetas de corredor",
+      "labelsPlaceholder": "gpu, rápido",
+      "generating": "Generando",
+      "generate": "Generar token de inscripción",
+      "invalid": "Enter un nombre de corredor y etiquetas en minúscula separadas por espacios.",
+      "tokenCreated": "Token de inscripción creado.",
+      "instructions": "Utilice una máquina de corredor con Docker y la imagen de corredor pi-kit de su organización. Ejecute el comando de configuración e ingrese este token de un solo uso antes de {{time}}.",
+      "token": "Token de inscripción",
+      "copyToken": "Copiar ficha",
+      "tokenCopied": "Token de inscripción copiado.",
+      "revealToken": "Revelar token",
+      "maskToken": "Máscara",
+      "dismissToken": "Descartar ficha",
+      "serviceManager": "Utilice un administrador de servicios para mantener al corredor en línea después de cerrar sesión."
+    },
+    "pool": {
+      "title": "Configurar Kubernetes",
+      "instructions": "Instale KEDA en el clúster e implemente el gráfico de pi-kit corredores. Utilice un secreto de Kubernetes para las dos credenciales de grupo.",
+      "groupId": "Grupo de corredores ID",
+      "bootstrap": "Credencial de Bootstrap",
+      "metrics": "Credencial de métricas",
+      "copyBootstrap": "Copiar credenciales de bootstrap",
+      "copyMetrics": "Copiar credenciales de métricas",
+      "bootstrapCopied": "Bootstrap credencial copiado.",
+      "metricsCopied": "Credencial de métricas copiada.",
+      "reveal": "Revelar credenciales",
+      "mask": "Máscara de credenciales",
+      "dismiss": "Desestimar credenciales",
+      "issuing": "Emisión",
+      "issue": "Emitir nuevas credenciales de grupo",
+      "issued": "Las credenciales de grupo emitidas. Guárdalas en un secreto de Kubernetes.",
+      "replaceWarning": "La emisión de nuevas credenciales reemplaza las credenciales anteriores de arranque y métricas del grupo."
+    },
+    "jobs": {
+      "label": "Trabajos de corredor",
+      "heading": "Empleos",
+      "list": "Lista de trabajos",
+      "empty": "No se han presentado puestos de trabajo."
+    },
+    "job": {
+      "open": "Nuevo trabajo",
+      "queueTitle": "Hacer cola para un trabajo de corredor",
+      "queueHelp": "Ejecutar esta tarea en {{group}} contra un compromiso específico.",
+      "repository": "Repositorio",
+      "branch": "Rama base",
+      "labels": "Etiquetas necesarias",
+      "title": "Título del trabajo",
+      "instruction": "Instrucciones de tarea",
+      "queuing": "En cola",
+      "submit": "Cola de trabajo",
+      "queued": "Trabajo en cola.",
+      "cancelled": "Trabajo cancelado.",
+      "published": "Solicitud de tirón abierta.",
+      "invalid": "Elija un repositorio e ingrese una rama, un commit completo SHA, un título y una instrucción.",
+      "attempt": "Intento {{number}}",
+      "loading": "Cargando trabajo",
+      "loadFailed": "No pude cargar este trabajo.",
+      "select": "Seleccione un trabajo para ver sus resultados.",
+      "viewPullRequest": "Ver solicitud de extracción",
+      "state": {
+        "queued": "en cola",
+        "running": "en ejecución",
+        "succeeded": "sucedido",
+        "failed": "Fracasó",
+        "cancelled": "Cancelado"
+      },
+      "timing": {
+        "queued": "En cola {{date}}",
+        "claimed": "Primero reclamado {{date}}",
+        "finished": "Terminado {{date}}",
+        "approved": "aprobado {{date}}"
+      }
+    },
+    "attempt": {
+      "ran": "rand {{duration}}",
+      "state": {
+        "running": "en ejecución",
+        "lost": "perdido",
+        "released": "Liberado",
+        "succeeded": "sucedido",
+        "failed": "Fracasó",
+        "cancelled": "Cancelado",
+        "unknown": "Desconocido"
+      },
+      "usage": {
+        "measuredOnly": "Uso medido",
+        "measured": "{{requests}} solicitudes + {{tokens}} tokens + {{cost}}",
+        "pending": "Uso pendiente",
+        "missing": "Uso no disponible del corredor",
+        "notReported": "uso no reportado (corredor mayor, perdido o cancelado)",
+        "legacy": "seguimiento de uso: tiempo y uso desconocidos"
+      }
+    },
+    "outcomes": {
+      "label": "Resultados de empleo",
+      "diffValidation": "Validación de difusión",
+      "validation": {
+        "passed": "pasado",
+        "failed": "Fracasó",
+        "notRun": "No correr"
+      },
+      "tests": "Pruebas",
+      "testsUnreported": "No reportado por los corredores",
+      "approval": "Aprobación de la revisión",
+      "approvedBy": "Aprobado por {{date}}",
+      "approvedUnrecorded": "Aprobado antes de que se registraran las aprobaciones",
+      "notApproved": "No aprobado",
+      "pullRequest": "Solicitud de tirón",
+      "opened": "Abierto",
+      "notOpened": "No abierto",
+      "merge": "Combinar",
+      "notTracked": "No rastreado"
+    },
+    "report": {
+      "heading": "Informe del agente",
+      "log": "Registro de ejecución",
+      "check": "Git diff check: {{result}} (marcadores de espacios en blanco y de conflicto, no pruebas)",
+      "checkResult": {
+        "passed": "pasado",
+        "failed": "Fracasó",
+        "skipped": "omitido"
+      },
+      "diff": "Revisión diff"
+    },
+    "publish": {
+      "summary": "Publicar cambios",
+      "help": "Aprobar empuja la diferencia revisada a una nueva rama y abre una solicitud de extracción.",
+      "approve": "Aprobar y abrir solicitud de extracción"
+    },
+    "confirm": {
+      "revoke": {
+        "title": "Revocar corredor",
+        "body": "{{name}} pierde acceso a la vez y no acepta más trabajos. Para usar esta máquina de nuevo, inscríbase como un nuevo corredor."
+      },
+      "cancel": {
+        "title": "Cancelar trabajo",
+        "body": "“ {{name}} ” se detiene y no se puede reanudar. Para ejecutarlo de nuevo, haga cola para un nuevo trabajo.",
+        "busy": "Cancelando",
+        "keep": "Mantenga el trabajo"
+      },
+      "publish": {
+        "title": "Solicitud de tirón abierto",
+        "body": "Publicar los cambios revisados de {{name}} como una solicitud de extracción.",
+        "busy": "Apertura"
+      }
+    }
+  },
+  "usage": {
+    "label": "Uso del equipo",
+    "deletedAccount": "Cuenta eliminada",
+    "heading": "Uso",
+    "mineHelp": "Su uso en este equipo",
+    "export": "Equipo de exportación CSV",
+    "loading": "Cargando uso",
+    "modelFilterNote": "Los filtros de modelo y proveedor se aplican a los tokens y los costos. La cobertura y los resultados de los corredores abarcan todos los modelos.",
+    "scope": {
+      "label": "Ámbito de uso",
+      "team": "Todo el equipo",
+      "mine": "Mi uso",
+      "yours": "Su uso"
+    },
+    "range": {
+      "label": "Rango de fechas ( UTC )",
+      "days": "{{count}} días",
+      "lastDays": "últimos {{count}} días",
+      "month": "Este mes",
+      "lastMonth": "El mes pasado",
+      "period": "{{from}} a {{to}} ( UTC )"
+    },
+    "source": {
+      "runner": "Trabajos de corredor",
+      "interactive": "Mensajes interactivos"
+    },
+    "sections": {
+      "label": "Secciones de uso",
+      "overview": "Sinopsis",
+      "breakdown": "Desglose",
+      "runners": "Corredores"
+    },
+    "filters": {
+      "heading": "Filtros de uso",
+      "help": "Reduzca el informe por período, proyecto, fuente o modelo.",
+      "active": "Filtros activos",
+      "clear": "Borrar",
+      "clearSource": "Borrar filtro de fuente",
+      "clearProject": "Limpiar filtro de proyecto",
+      "clearModel": "Borrar filtro de modelo",
+      "from": "Desde",
+      "to": "A",
+      "source": "Fuente",
+      "sourceLabel": "Fuente de ejecución",
+      "allSources": "Todas las fuentes",
+      "allProjects": "Todos los proyectos",
+      "provider": "Proveedor",
+      "allProviders": "Todos los proveedores",
+      "allModels": "Todos los modelos",
+      "apply": "Aplicar filtros",
+      "problems": {
+        "invalid": "Elige filtros de uso válidos.",
+        "year": "Elige un año de 1 o más tarde.",
+        "order": "La fecha de inicio no debe ser posterior a la fecha de finalización.",
+        "range": "Elija una gama de como máximo un año."
+      }
+    },
+    "problems": {
+      "forbidden": "No tiene acceso a este informe de uso.",
+      "load": "La nube no podía cargar el uso.",
+      "export": "La nube no podía exportar los datos de uso.",
+      "email": "La nube no podía enviar el correo electrónico de uso.",
+      "timeout": "El informe se agotó. Acorta el intervalo de fechas o vuelve a intentarlo.",
+      "unreachable": "No se pudo llegar a la nube. Compruebe la conexión, luego vuelva a intentarlo."
+    },
+    "email": {
+      "send": "Enviar este informe por correo electrónico",
+      "sent": "Informe de uso enviado a su dirección de correo electrónico verificada."
+    },
+    "metrics": {
+      "tokens": "Tokens",
+      "cost": "Coste",
+      "requests": "Solicitudes",
+      "operations": "Operaciones"
+    },
+    "values": {
+      "tokens": "{{count}} fichas",
+      "requests": "{{count}} solicitudes",
+      "operations": "{{count}} operaciones",
+      "unmeasured": "{{count}} sin medir",
+      "inProgress": "{{count}} en curso",
+      "noActivity": "sin actividad"
+    },
+    "coverage": {
+      "measured": "{{measured}} de {{operations}} medidas",
+      "pending": "{{count}} pendientes",
+      "missing": "{{count}} desaparecidos"
+    },
+    "columns": {
+      "requests": "Solicitudes",
+      "input": "Tokens de entrada",
+      "output": "Tokens de salida",
+      "cacheRead": "Caché lee",
+      "cacheWrite": "Caché escribe",
+      "cost": "Coste",
+      "coverage": "Cobertura"
+    },
+    "dimensions": {
+      "models": "Modelos",
+      "projects": "Proyectos",
+      "sources": "Fuentes",
+      "people": "Personas",
+      "hosts": "Computadoras y corredores"
+    },
+    "breakdown": {
+      "label": "Desglose del uso",
+      "groupBy": "Grupo por",
+      "caption": "Uso por {{dimension}}",
+      "truncated": "El desglose alcanzó su límite de fila. Reduzca el rango de fechas o los filtros para ver más detalles.",
+      "filterTo": "Filtrar por {{name}}",
+      "total": "Total del informe",
+      "emptyHeading": "No hay filas para este grupo",
+      "emptyText": "Pruebe con otro grupo o cambie los filtros de informe."
+    },
+    "overview": {
+      "totals": "Totales de uso",
+      "estimatedCost": "Coste estimado",
+      "modelRequests": "Solicitudes de modelo",
+      "measured": "Medidos",
+      "measuredAllModels": "Medido (todos los modelos)",
+      "emptyHeading": "No hay uso en este rango",
+      "emptyText": "Prueba con un intervalo de fechas más largo o borra un filtro."
+    },
+    "daily": {
+      "heading": "Uso diario (UTC)",
+      "metric": "Métrica de gráfico",
+      "activeDays": "Días activos",
+      "activeOf": "{{active}} de {{total}}",
+      "peak": "Día pico",
+      "average": "Promedio por día activo",
+      "gaps": "Días con trabajo no medido",
+      "values": "Valores diarios",
+      "caption": "Uso diario, UTC días. Seleccione un día para reducir el rango.",
+      "day": "Día ( UTC )",
+      "unmeasured": "No medido",
+      "inProgress": "(+ {{count}} en curso)",
+      "legend": {
+        "label": "Leyenda de la carta",
+        "operations": "Operaciones registradas",
+        "measured": "Medidos",
+        "lowerBound": "Límite inferior (trabajo no medido)",
+        "lowerBoundCost": "Límite inferior (trabajo no medido o precios faltantes)",
+        "unavailable": "Valor no disponible",
+        "idle": "No hay actividad"
+      }
+    },
+    "delta": {
+      "noActivity": "No hay actividad en el periodo anterior",
+      "awaitsMeasurements": "La comparación espera mediciones completas",
+      "awaitsPrices": "La comparación espera precios conocidos",
+      "previous": "{{value}} en el período anterior",
+      "change": "{{change}} vs {{value}} en el período anterior"
+    },
+    "rankings": {
+      "models": "Top modelos por sweets",
+      "projects": "Top proyectos por slack",
+      "viewAll": "Ver todo"
+    },
+    "runners": {
+      "truncated": "Mostrando los últimos 5.000 trabajos de corredor. Reduzca el rango de fechas para obtener un informe completo.",
+      "reliability": "Fiabilidad de corredor",
+      "successRate": "Tasa de éxito laboral",
+      "successNote": "{{succeeded}} sucedió? {{failed}} fracasado de {{jobs}} empleos",
+      "approved": "Aprobado por un propietario",
+      "pullRequestsNote": "{{count}} pull solicitudes abiertas",
+      "costPerApproved": "Costo por trabajo aprobado",
+      "noApproved": "No hay trabajos aprobados en este rango",
+      "approvedComplete": "{{jobs}} puestos de trabajo, {{attempts}} intentos, incluidos los reintentos, todos medidos y valorados",
+      "approvedIncomplete": "{{missing}} de {{attempts}} intentos sin medir + {{lines}} líneas sin precio",
+      "timeToApproval": "Tiempo de aprobación",
+      "approvalTiming": "mediana? p90 {{p90}}? {{samples}} aprobaciones",
+      "throughput": {
+        "label": "Rendimiento del corredor",
+        "heading": "Rendimiento y tiempo"
+      },
+      "jobs": "Empleos",
+      "attempts": "Intentos",
+      "retried": "Trabajos retried",
+      "queueWait": "Queue wait (mediana / p90)",
+      "runTime": "Tiempo de ejecución del intento (mediana / p90)",
+      "legacy": "Se han reivindicado {{count}} intentos antes de que comenzara el seguimiento de su uso.",
+      "stops": "Cómo se detuvieron los intentos",
+      "noAttempts": "No hay intentos en este rango.",
+      "outcomes": {
+        "heading": "Resultados",
+        "diffPassed": "Pasada la validación de diff",
+        "diffFailed": "Fallo en la validación de difusión",
+        "pullRequests": "Solicitudes de tirón abiertas",
+        "tests": "Pruebas",
+        "notReported": "No se ha notificado",
+        "merged": "Fusionado",
+        "notTracked": "No rastreado",
+        "noteBefore": "Validación Diff comprueba los marcadores de espacio en blanco y conflicto con",
+        "noteAfter": ". No se reportan resultados de prueba o fusiones a Cloud."
+      },
+      "unapproved": {
+        "heading": "Gasto sin un resultado aprobado",
+        "count": "Contar",
+        "spend": "Gasto medido",
+        "unmeasured": "Intentos no medidos",
+        "unpriced": "Líneas sin precio",
+        "failed": "Fallido o cancelado",
+        "awaiting": "Sucedido, no aprobado"
+      },
+      "emptyHeading": "No hay datos de corredor para esta vista",
+      "emptyText": "Los trabajos de corredor están excluidos por el filtro de fuente.",
+      "include": "Incluir trabajos de corredor"
+    }
+  },
+  "notifications": {
+    "heading": "Notificaciones",
+    "help": "Recibe una alerta cuando una sesión necesite una respuesta o aprobación. Toca la alerta para abrir la sesión.",
+    "denied": "Permitir notificaciones para pi-kit Remote en la configuración de su dispositivo.",
+    "onConnected": "Las alertas están activadas mientras la aplicación está conectada.",
+    "onAlways": "Las alertas están activadas, incluso cuando la aplicación está cerrada.",
+    "checking": "Comprobar si esta nube admite alertas push...",
+    "disable": "Desactivar alertas",
+    "enable": "Activar alertas",
+    "unavailable": "Ya no tiene permiso para responder a esta sesión.",
+    "channel": {
+      "name": "Solicitudes de sesión",
+      "description": "Sesiones en espera de respuesta o aprobación"
+    },
+    "local": {
+      "title": "La sesión espera una respuesta",
+      "body": "Abre pi-kit para responder."
+    }
+  },
+  "errors": {
+    "credential": {
+      "input-invalid": "Enter un repositorio GitHub y un token de grano fino.",
+      "origin-invalid": "El origen de la salida de la nube GitHub no es válido.",
+      "origin-mismatch": "Este espacio de trabajo utiliza un origen GitHub diferente.",
+      "repository-required": "Elija un repositorio GitHub.",
+      "team-invalid": "Elige un equipo.",
+      "token-missing": "Guarde un token de pago para este repositorio exacto en la configuración de equipo.",
+      "token-unavailable": "El token de repositorio guardado no está disponible.",
+      "vault-keys-missing": "Conservar las claves de cifrado anteriores antes de rotar las credenciales.",
+      "vault-unconfigured": "El almacén de claves del equipo de Cloud no está configurado."
+    },
+    "host": {
+      "busy": "El host está offline o ocupado.",
+      "checkout-origin-mismatch": "Este espacio de trabajo debe usar el origen GitHub configurado para la comprobación en la nube.",
+      "checkout-unsupported": "Este espacio de trabajo no es compatible con Cloud checkout.",
+      "configuration-invalid": "Compruebe la configuración del espacio de trabajo e inténtelo de nuevo.",
+      "configuration-owner-required": "Solo el propietario del equipo puede configurar este espacio de trabajo.",
+      "configuration-unconfirmed": "El espacio de trabajo no confirmó el cambio.",
+      "configuration-unsupported": "Conecte un espacio de trabajo compatible con el control remoto habilitado.",
+      "empty-project-unsupported": "Actualizar pi-kit en este espacio de trabajo para crear un proyecto vacío.",
+      "enrollment-invalid": "Compruebe el nombre del equipo e inténtelo de nuevo.",
+      "key-invalid": "La llave del conector no está disponible o no es válida.",
+      "local-models-off": "El equipo ha apagado los modelos locales.",
+      "local-models-unsupported": "La actualización pi-kit en este equipo para configurar modelos locales.",
+      "local-server-credentials": "Deje el nombre de usuario y la contraseña fuera de la dirección.",
+      "local-server-invalid": "Enter una dirección de servidor, tal como http://127.0.0.1:8080.",
+      "local-server-not-local": "El equipo solo utiliza servidores modelo en sí mismo o en su red local: 127.0.0.1 o localhost, direcciones privadas y de enlace local,.local nombres y nombres de host de una sola palabra.",
+      "not-found": "Esta computadora no está disponible para usted.",
+      "offline": "Este espacio de trabajo está desconectado.",
+      "policy-changed": "La política de host ha cambiado. Llévela de nuevo antes de confirmar.",
+      "project-not-approved": "Este proyecto no está aprobado en el espacio de trabajo.",
+      "project-unavailable": "Este proyecto no está disponible en el espacio de trabajo.",
+      "projects-unsupported": "Este espacio de trabajo no admite la adición de proyectos desde la nube.",
+      "read-only": "Este espacio de trabajo es de solo lectura.",
+      "receipt-invalid": "Compruebe los valores e inténtelo de nuevo.",
+      "run-policy-refused": "El conector de Cloud inscrito debe autorizar la directiva de ejecución.",
+      "setup-code-expired": "El código de configuración expiró.",
+      "setup-code-missing": "Enter el código de configuración.",
+      "setup-code-unknown": "Este código de configuración ya no se puede renovar.",
+      "setup-code-used": "El código de configuración ya se utilizó.",
+      "setup-codes-exhausted": "Demasiados códigos de instalación recientes. Inténtalo de nuevo después de que expire un código.",
+      "skills-unconfirmed": "Este espacio de trabajo no ha confirmado las instalaciones de habilidades del equipo actual.",
+      "unconfirmed": "El espacio de trabajo no confirmó la solicitud.",
+      "workbench-failed": "El anfitrión no pudo abrir esta solicitud.",
+      "workbench-unsupported": "Conecte un espacio de trabajo con el banco de trabajo pi-kit actual."
+    },
+    "identity": {
+      "account-required": "Inicia sesión con una cuenta para continuar.",
+      "deletion-changed": "Tus equipos han cambiado desde que se abrió esta confirmación. Vuelve a comprobar la lista y confirma.",
+      "deletion-confirmation-invalid": "La dirección de correo electrónico no coincide con su cuenta.",
+      "locale-invalid": "Elige un idioma compatible.",
+      "mobile-request-invalid": "Solicitud de inicio de sesión móvil no válida.",
+      "mobile-result-invalid": "Resultado de inicio de sesión móvil no válido.",
+      "mobile-session-expired": "La sesión móvil expiró. Inicie sesión de nuevo.",
+      "mobile-sign-in-expired": "El inicio de sesión móvil ha caducado. Inicie sesión de nuevo.",
+      "origin-mismatch": "Esta solicitud no vino de esta dirección pi-kit Cloud. Abra pi-kit Cloud en su propia dirección e inténtelo de nuevo.",
+      "pairing-code-invalid": "El código de emparejamiento no es válido o ha caducado.",
+      "pairing-code-required": "Enter el código de emparejamiento mostrado en el anfitrión.",
+      "recent-sign-in-required": "Inicie sesión de nuevo para confirmar que es usted, luego elimine su cuenta.",
+      "registration-disabled": "El registro no está disponible en este servidor.",
+      "session-required": "Su sesión ha caducado. Inicie sesión de nuevo.",
+      "sign-in-disabled": "El inicio de sesión no está configurado en este servidor.",
+      "sign-out-incomplete": "El cierre de sesión no terminó. Inténtalo de nuevo.",
+      "teams-unavailable": "Los equipos no están disponibles para esta cuenta."
+    },
+    "invitation": {
+      "account-required": "Inicie sesión con la cuenta de la organización que recibió esta invitación.",
+      "already-member": "Esta persona ya es miembro del equipo.",
+      "already-pending": "Ya está pendiente una invitación para esta dirección. Reenvíela de la lista.",
+      "delivery-failed": "No se pudo enviar el correo electrónico. Reenviar esta invitación de los Miembros.",
+      "email-unavailable": "Las invitaciones de equipo requieren correo electrónico en la nube. Pídale a su administrador que lo configure.",
+      "expired": "Esta invitación expiró. Pídale al dueño del equipo que la reenvíe.",
+      "input-invalid": "Revisa los detalles de la invitación e inténtalo de nuevo.",
+      "invalid": "Esta invitación no es válida o ha sido reemplazada.",
+      "membership-limit": "Has alcanzado el límite de membresía del equipo.",
+      "not-pending": "Esta invitación ya no está pendiente.",
+      "rate-limited": "Espera un minuto antes de enviar más invitaciones.",
+      "revoked": "El dueño del equipo revocó esta invitación.",
+      "team-unavailable": "Este equipo no está disponible.",
+      "used": "Esta invitación ya ha sido utilizada.",
+      "wrong-address": "Inicie sesión con la dirección de correo electrónico verificada que recibió esta invitación."
+    },
+    "notification": {
+      "mobile-session-required": "Inicia sesión en la aplicación móvil para administrar las notificaciones.",
+      "platform-unavailable": "Las notificaciones push no están disponibles para esta plataforma.",
+      "token-invalid": "Token de notificación móvil no válido."
+    },
+    "runner": {
+      "attempt-superseded": "Este intento ya no es dueño del trabajo.",
+      "credential-invalid": "La credencial de corredor no está disponible o no es válida.",
+      "enrollment-invalid": "La credencial de inscripción no es válida o ha caducado.",
+      "enrollment-used": "El token de inscripción ya se ha utilizado.",
+      "group-name-taken": "Este equipo ya tiene un grupo de corredores con ese nombre.",
+      "group-not-found": "No se encontró la página.",
+      "group-not-kubernetes": "Este grupo es para máquinas.",
+      "group-not-machine": "Utilice la configuración del grupo de Kubernetes para este grupo.",
+      "installation-already-joined": "Esta instalación ya se ha unido al grupo.",
+      "job-ended": "Este trabajo ya ha terminado.",
+      "job-labels-unsupported": "Seleccione un grupo de Kubernetes sin etiquetas adicionales.",
+      "job-not-found": "No se encontró la página.",
+      "job-not-publishable": "Este trabajo no tiene cambios exitosos para publicar.",
+      "job-publishing": "Este trabajo ya se está publicando.",
+      "job-unreadable": "Ningún corredor en este grupo podría leer este trabajo. Actualice los corredores y vuelva a ponerlo en cola.",
+      "not-found": "No se encontró la página.",
+      "provider-not-approved": "Configure un proveedor de modelos aprobado en este corredor.",
+      "publish-bindings-invalid": "Las fijaciones de publicación de corredor no son válidas.",
+      "publish-bindings-missing": "Las fijaciones de publicación de Runner no están configuradas.",
+      "publish-bindings-unavailable": "Las fijaciones de publicación de corredor no son válidas o no están disponibles.",
+      "publish-claim-expired": "La propiedad de la publicación expiró.",
+      "publish-commit-stale": "El commit anclado está fuera de la rama base actual. Haga una nueva revisión.",
+      "publish-failed": "GitHub publicación no se completó. Compruebe los permisos del repositorio y reintente.",
+      "publish-not-allowed": "Este equipo no puede publicar en el repositorio seleccionado.",
+      "publish-repository-unsupported": "La publicación requiere un repositorio en el servicio configurado GitHub.",
+      "repository-outside-group": "Este repositorio está fuera del grupo runner.",
+      "request-invalid": "Solicitud de corredor no válido.",
+      "request-reused": "Esta solicitud ya ha sido utilizada.",
+      "role-insufficient": "El rol actual de su equipo no lo permite.",
+      "skills-unsupported": "Actualizar este corredor para apoyar las instalaciones de habilidades de equipo requeridas."
+    },
+    "team": {
+      "changed": "El equipo cambió. Ábrelo de nuevo antes de eliminarlo.",
+      "create-not-allowed": "Su cuenta no tiene permiso para crear un equipo.",
+      "database-unavailable": "La base de datos del equipo no está disponible.",
+      "input-invalid": "Compruebe los valores e inténtelo de nuevo.",
+      "keys-unavailable": "Las credenciales del proveedor del equipo no están disponibles.",
+      "member-not-found": "Esta persona no es miembro del equipo.",
+      "member-not-movable": "Este miembro no puede ser movido entre estos equipos.",
+      "member-role-fixed": "Solo un visor u operador existente puede cambiar de rol aquí.",
+      "membership-limit": "Demasiadas membresías de equipo.",
+      "move-same-team": "Elige un equipo de destino diferente.",
+      "not-found": "Este equipo no está disponible para usted.",
+      "owner-changed": "La propiedad del equipo cambió. Recarga el equipo e inténtalo de nuevo.",
+      "owner-not-member": "Agrega a esta persona al equipo antes de hacerla su dueña.",
+      "owner-required": "Solo el dueño del equipo puede hacerlo.",
+      "owner-same-person": "Elige a otro miembro como nuevo propietario.",
+      "skill-limit": "Un equipo puede requerir hasta 12 habilidades.",
+      "vault-keys-missing": "Conservar las claves de cifrado anteriores antes de girar la bóveda del equipo.",
+      "vault-unconfigured": "El almacén de claves del equipo de retransmisión no está configurado."
+    },
+    "thread": {
+      "activity-window-invalid": "Elija una ventana de actividad de 7 días o 30 días.",
+      "archive-address-invalid": "Dirección no válida.",
+      "archive-policy-invalid": "Política de grabación no válida.",
+      "archive-session-not-found": "No se encontró la sesión guardada.",
+      "archive-session-unavailable": "La sesión guardada no está disponible.",
+      "archive-snapshot-invalid": "Instantánea de sesión no válida.",
+      "archive-vault-unavailable": "La bóveda de archivo de sesión no está disponible.",
+      "chat-stream-unsupported": "Este host utiliza la transcripción de la encuesta.",
+      "checkout-id-invalid": "Pago de espacio de trabajo no válido.",
+      "checkout-input-invalid": "Enter un repositorio GitHub y un token de grano fino si necesita uno.",
+      "checkout-owner-required": "Solo el propietario del equipo del espacio de trabajo puede clonar un repositorio.",
+      "checkout-unconfirmed": "El espacio de trabajo no confirmó la comprobación.",
+      "command-invalid": "Comando remoto no válido.",
+      "grant-changed": "Su acceso a este ordenador ha cambiado.",
+      "host-rejected": "{{detail}}",
+      "id-invalid": "Hilo no válido.",
+      "not-permitted": "No se le permite hacer esto en este equipo.",
+      "project-name-invalid": "Enter un nombre de proyecto usando letras, números, puntos, guiones bajos o guiones.",
+      "project-owner-required": "Solo el propietario del equipo puede agregar proyectos.",
+      "project-required": "Seleccione un proyecto de espacio de trabajo.",
+      "session-input-invalid": "Seleccione un proyecto e introduzca un título de sesión.",
+      "session-role": "El rol actual de tu equipo no permite sesiones iniciales.",
+      "stream-unavailable": "El host está fuera de línea o en su límite de visualización en vivo.",
+      "transfer-address-invalid": "Seleccione una fuente y un destino válidos.",
+      "transfer-confirmation-invalid": "Verifique la transferencia antes de confirmar.",
+      "transfer-offline": "Ambos controles remotos deben estar en línea.",
+      "transfer-other-team": "Elige un control remoto en el mismo equipo.",
+      "transfer-role": "El rol actual de su equipo no permite transferencias.",
+      "transfer-same-host": "Elige un destino diferente.",
+      "transfer-unconfirmed": "El mando a distancia no confirmó la transferencia.",
+      "transfer-unsupported": "Ambos mandos a distancia necesitan un conector actualizado con control remoto habilitado.",
+      "workbench-access-changed": "El acceso a tu banco de trabajo ha cambiado.",
+      "workbench-limit": "Demasiados bancos de trabajo activos.",
+      "workbench-missing": "El banco de trabajo pi-kit no se ha instalado en este relé.",
+      "workbench-mobile-only": "Abre el banco de trabajo desde la aplicación móvil.",
+      "workbench-request-invalid": "Solicitud de banco de trabajo no válida.",
+      "workbench-route-unknown": "El banco de trabajo no ofrece esta solicitud.",
+      "workbench-run-invalid": "Ejecutar el pi-kit no válido.",
+      "workbench-thread-invalid": "Sesión no válida.",
+      "workbench-ticket-invalid": "Abre pi-kit de nuevo desde la aplicación móvil."
+    },
+    "usage": {
+      "access-denied": "No tiene acceso a este informe de uso.",
+      "email-access-changed": "Acceso de correo electrónico de uso cambiado. Inicie sesión de nuevo.",
+      "email-failed": "La nube no podía enviar el correo electrónico de uso.",
+      "email-rate-limited": "Espera un minuto antes de solicitar otro correo electrónico de uso.",
+      "email-unavailable": "El correo electrónico en la nube no está disponible.",
+      "export-owner-required": "Solo los propietarios de equipos pueden exportar el uso del equipo.",
+      "filter-invalid": "Filtro de uso no válido.",
+      "operation-reused": "Esta operación ID ya se utilizó.",
+      "owner-required": "Solo los propietarios de equipos pueden acceder al uso del equipo.",
+      "team-invalid": "Equipo no válido.",
+      "verified-email-required": "Inicia sesión con una dirección de correo electrónico verificada."
+    }
+  }
+}

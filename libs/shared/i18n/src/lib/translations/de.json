@@ -53,7 +53,14 @@
       "thisComputer": "Dieser Computer",
       "paired": "Gekoppelter Computer",
       "remote": "Entfernt",
-      "offline": "Nicht erreichbar"
+      "offline": "Nicht erreichbar",
+      "unified": "Einheitliche Ansicht",
+      "cloudSignIn": "Bei pi-kit Cloud anmelden",
+      "cloudUnavailable": "Verbindung zu pi-kit Cloud wiederherstellen",
+      "cloudOpen": "pi-kit Cloud öffnen",
+      "noThreads": "Noch keine Threads",
+      "cloudAcp": "ACP-Agenten für Cloud freigeben",
+      "cloudAcpHelp": "Dein Team muss ACP erlauben. Agenten verwenden ihre eigenen Zugangsdaten und Berechtigungen. Aktiviere nur Agenten, die dein Team auf diesem Computer starten darf."
     }
   },
   "shell": {
@@ -340,7 +347,9 @@
       "minAgo": "vor {{value1}} Min.",
       "piInATerminal": "pi in einem Terminal",
       "running": ", läuft",
-      "waiting": ", wartet"
+      "waiting": ", wartet",
+      "preview": "Vorschau",
+      "unavailable": "Vorschau für Textdateien im Projekt bis 512 KiB. Versteckte und ignorierte Dateien sind ausgeschlossen."
     },
     "filesStore": {
       "couldNotRead": "Konnte {{value1}}: {{value2}} nicht lesen",
@@ -592,11 +601,13 @@
       "free": "frei",
       "cacheHit": "Cache-Treffer",
       "noneYet": "noch keine",
-      "usageByTurn": "Nutzung pro Durchgang",
+      "usageByTurn": "Verbrauch pro Runde",
       "piCanCompactBetweenTurnsNotDuring": "pi kann zwischen den Durchgängen komprimieren, nicht während eines Laufs",
       "summariseTheOlderPartOfTheConversation": "Den älteren Teil der Konversation jetzt zusammenfassen",
       "compactNow": "Jetzt komprimieren",
-      "inspectContext": "Kontext untersuchen"
+      "inspectContext": "Kontext prüfen",
+      "threadThreshold": "Diesen Thread komprimieren bei",
+      "useDefault": "Standard verwenden"
     },
     "palette": {
       "commandPalette": "Befehlspalette",

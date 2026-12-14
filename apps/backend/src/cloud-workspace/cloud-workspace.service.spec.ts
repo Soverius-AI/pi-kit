@@ -44,6 +44,8 @@ class Workspace {
   readonly agent = join(this.root, 'agent');
   defaultModel: { provider?: string; model?: string } = { provider: 'llama-swap', model: 'qwen' };
   localModelsDisabled = false;
+  agents: { id: string; name: string }[] = [];
+  externalTrust = true;
   readonly service: CloudWorkspaceService;
 
   constructor() {
@@ -59,7 +61,10 @@ class Workspace {
       { current: { workspace: { projects: ['app'] } } },
       {} as ThreadsService,
       {} as ThreadsRepository,
-      { state: async () => ({ status: 'trusted' }) } as unknown as TrustService,
+      {
+        state: async () => ({ status: 'trusted' }),
+        allowsExternalAgent: async () => this.externalTrust,
+      } as unknown as TrustService,
       {
         settings: async () => ({
           defaultProvider: this.defaultModel.provider,
@@ -75,6 +80,7 @@ class Workspace {
       {} as CloudSkills,
       Object.defineProperty(
         {
+          agents: () => this.agents,
           credentials: ({ keys }: { keys: Record<string, string> }) => ({
             keys,
             ...(this.localModelsDisabled ? { localModelsDisabled: true } : {}),
@@ -103,6 +109,19 @@ describe('CloudWorkspaceService', () => {
     workspace = new Workspace();
   });
 
+  it('requires both ACP grants and folder trust, and never uses Pi credentials for ACP', async () => {
+    const policy = { ...Workspace.team, acpAllowed: true as const };
+    workspace.defaultModel = {};
+    const check = (team: RemoteTeamPolicy) => workspace.service.check('app', team, 'claude');
+    await expect(check(policy)).rejects.toThrow('unavailable');
+    workspace.agents = [{ id: 'claude', name: 'Claude Code' }];
+    await expect(check(Workspace.team)).rejects.toThrow('unavailable');
+    await expect(check({ ...policy, requiredSkills: ['required'] })).rejects.toThrow('unavailable');
+    await expect(check(policy)).resolves.toEqual({ model: 'Claude Code', issues: [] });
+    workspace.externalTrust = false;
+    await expect(check(policy)).rejects.toThrow('unavailable');
+    expect(pi.asked).toEqual([]);
+  });
   afterEach(() => {
     rmSync(workspace.root, { recursive: true, force: true });
   });

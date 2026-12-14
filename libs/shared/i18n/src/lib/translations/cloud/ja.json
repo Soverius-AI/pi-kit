@@ -1,0 +1,1910 @@
+{
+  "common": {
+    "product": "pi-kit Cloud",
+    "shortcutHint": "{{action}} ({{keys}})",
+    "close": "閉じる",
+    "cancel": "キャンセル",
+    "back": "戻る",
+    "refresh": "更新",
+    "retry": "再試行",
+    "sending": "送信...",
+    "unknown": "未知",
+    "cost": {
+      "estimated": "推定",
+      "partial": "部分的な評価",
+      "incomplete": "コストデータ不完全",
+      "noRequests": "モデル要求なし",
+      "unmeasured": "計測費用なし",
+      "lessThan": "{{amount}}より小さい"
+    },
+    "duration": {
+      "seconds": "{{value}} 秒",
+      "minutes": "{{value}} 分",
+      "hours": "{{value}} 時間"
+    },
+    "stop": {
+      "succeeded": "成功",
+      "agentFailed": "エージェント失敗",
+      "diffCheckFailed": "Diff Validation 失敗",
+      "leaseLost": "Runner Lease 終了",
+      "timedOut": "タイムアウト",
+      "cancelled": "キャンセル",
+      "running": "実行中"
+    },
+    "qr": {
+      "creating": "QRコードを作成するには、"
+    },
+    "camera": {
+      "preview": "カメラプレビュー",
+      "chooseImage": "QR画像の選択",
+      "opening": "カメラ開...",
+      "scanning": "カメラをQRコードに指す。",
+      "unreadable": "QR 画像を読み取れなかったので、別の画像を試してみてください。",
+      "unavailable": "カメラのスキャンは利用できません。 他の設定オプションを使用します。",
+      "blocked": "カメラを開けられなかったので、別の設定オプションを使用してください。"
+    },
+    "fleet": "艦隊",
+    "sessions": "セッション",
+    "personalComputers": "個人コンピュータ",
+    "settings": "設定",
+    "workspace": "ワークスペース",
+    "computers": "コンピュータ",
+    "connecting": "つながり...",
+    "removing": "削除...",
+    "revoking": "リコール...",
+    "deleting": "削除...",
+    "archiving": "ファイル...",
+    "restoring": "復元...",
+    "creating": "創る...",
+    "filters": "フィルター",
+    "allTeams": "全チーム",
+    "clearFilters": "クリアフィルター",
+    "computer": "コンピュータ",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "readOnly": "読書のみ",
+    "idle": "待機中",
+    "personalComputer": "個人コンピュータ",
+    "openComputer": "オープンコンピュータ",
+    "edit": "編集",
+    "repositoryPlaceholder": "オーナー / レポジトリ",
+    "commitSha": "コミット SHA",
+    "apiKey": "APIキー",
+    "saving": "節約...",
+    "remoteApp": "pi-kit リモート",
+    "signIn": "ログイン",
+    "done": "完了",
+    "next": "次へ",
+    "cloudUrl": "クラウドURL",
+    "signingIn": "サインする...",
+    "signingOut": "サイン出し...",
+    "team": "チーム",
+    "project": "プロジェクト",
+    "githubRepository": "GitHub レポーター",
+    "model": "モデル",
+    "signOut": "ログアウト",
+    "continue": "続ける",
+    "search": "検索",
+    "assistant": "pi-kit",
+    "copy": "コピー",
+    "all": "すべて",
+    "save": "保存",
+    "lastDays": "最後の{{count}}日間",
+    "saveFailed": "変化は救われない。"
+  },
+  "access": {
+    "signIn": {
+      "denied": "ログインが失敗したか、アカウントがこのクラウドにアクセスできないか",
+      "emailRequired": "組織のアカウントでメールを確認し、再度サインインします。",
+      "emailInUse": "このメールは既に別の Cloud アカウントにリンクされています。そのアカウントでログインするか、管理者に連絡します。",
+      "accountDeleted": "このアカウントは削除され、そのログインアカウトはまだ削除されています。",
+      "unavailable": "Keycloak ログインは利用できません. 再度試してみるか、コンピュータと並んでみてください。",
+      "failed": "登録できませんでした! もう一度試してみてください。",
+      "unverified": "チェックイン結果が確認できませんでした. もう一度試してみてください。",
+      "expired": "再度登録しました!再度登録します。",
+      "temporarilyUnavailable": "入力は一時的に利用できません. 再度お試しください.",
+      "unfinished": "作業終了ができませんでした! 再度お試しください。",
+      "notSaved": "このデバイスでセッションを保存できませんでした. 再度お試しください."
+    },
+    "pairing": {
+      "address": "Enter は、あなたのレレレイの HTTPS アドレスです。",
+      "invalidCode": "このパイリングコードは無効または有効です。",
+      "missingCode": "Enter は、あなたのコンピュータからパイリングコードです。",
+      "failed": "レイヤーはパレードを完了することができませんでした。",
+      "unreachable": "メールが届かないので、住所と証明書を確認してください。",
+      "heading": "パソコンとカップル",
+      "entryHelp": "pi-kit からコンピュータにコードをインストールします。",
+      "throughRelay": "パール トップ > A PARER THROUGH A RELAY",
+      "help": "Enter は、pi-kit コンピュータに表示されるパイリングコードです。",
+      "relay": "リレーアドレス",
+      "relayPlaceholder": "https://remote.example.com",
+      "code": "パレードコード",
+      "pairing": "パレード...",
+      "submit": "デバイス パイ"
+    },
+    "signOut": {
+      "failed": "サインアップできませんでした! もう一度試してみてください。",
+      "unconfirmed": "このデバイスでログインしました. Cloud はログインを確認できませんでした。"
+    },
+    "expired": {
+      "native": "セッションが終了しました. またログインするか、コンピュータとペアする",
+      "browser": "セッションが終了しました. 再度サインインするか、再接続するために新しいパアリングコードを入力します。"
+    },
+    "entry": {
+      "joinHeading": "チームに加わる",
+      "signInHeading": "セッションを開く",
+      "pairHeading": "コンピュータに接続する",
+      "joinHelp": "招待状を受け取った仕事メールを使用してください。",
+      "signInHelp": "あなたの仕事を別のデバイスにアップロードしてください。",
+      "pairHelp": "pi-kit を実行しているコンピュータでセッションを開く。",
+      "team": "チームワークスペース",
+      "teamHelp": "サインインして、チームと共有されたセッションとコンピュータを表示します。",
+      "unreachable": "アクセスできない pi-kit Cloud をチェックして、再度接続します。",
+      "signIn": "あなたの仕事アカウントでログイン",
+      "register": "口座作成",
+      "invitationHint": "チームに参加する? チームオーナーからの招待リンクを開きます。",
+      "restartHint": "前のアカウントが表示された場合に再起動をクリックします。"
+    },
+    "native": {
+      "joinHeading": "招待状で参加",
+      "otherServer": "別のCloudサーバーを使用する",
+      "signIn": "pi-kit Cloud にログイン",
+      "pasteInvitation": "あなたの招待リンクを貼ってください。",
+      "otherAccount": "別の仕事口座を使う",
+      "restoring": "あなたのワークスペースを開く...",
+      "openingSignIn": "開封のサイン...",
+      "hostedAddress": "cloud.pi-kit.dev",
+      "joinHelp": "リンクを貼り付けるか、QRコードをスキャンする",
+      "canonical": "このクラウドは {{origin}} に設定されています。そのアドレスを使ってログインします。",
+      "askAdministrator": "管理者に Cloud URL を設定するようにしてください。",
+      "addressInvalid": "Enter はホストとオプションポートのみを含む HTTPS アドレスです。",
+      "unreachable": "アクセスできない pi-kit Cloud をチェックする URL 、接続、および証明書。",
+      "notCloud": "このアドレスは pi-kit Cloud をサービスするものではありません。",
+      "signInDisabled": "このアドレスでクラウドログインが無効となっています. コンピュータとカップルできるようになります。",
+      "invitationRequired": "チームの招待状を貼り付けるかスキャンする",
+      "urlRequired": "Enter は、あなたの組織の HTTPS Cloud URL です。",
+      "urlPlaceholder": "https://cloud.example.com"
+    },
+    "account": {
+      "security": "口座セキュリティ",
+      "unpair": "デバイス不具合",
+      "heading": "アカウントとワークスペース",
+      "cloud": "クラウドアカウント",
+      "settings": "口座",
+      "settingsHelp": "あなたのプライバシー、あなたのログインのセキュリティ、あなたのアカウントの削除",
+      "links": "プライバシーとセキュリティ",
+      "securityHelp": "パスワード、パスキー、およびあなたのログインプロバイダーのアクティブなログイン。",
+      "privacy": "プライバシーポリシー",
+      "privacyHelp": "この pi-kit Cloud があなたのデータをどのように処理するか。",
+      "delete": {
+        "heading": "口座削除",
+        "help": "あなたのアカウント、チームメンバーシップ、および所有しているチームを永久に削除します。",
+        "body": "あなたのアカウント、チームメンバーシップ、すべてのデバイスでのログイン、および招待状は永久に削除されます。",
+        "teams": "あなたはこれらのチームの所有者です. 彼らはあなたのアカウントと共に削除されます. まず、そのチームを保持するためにオーナーの役割を転送します.",
+        "teamLoss": "他のメンバー: {{members}} · コンピュータ: {{computers}}",
+        "left": {
+          "one": "あなたも{{count}}の他のチームを離れ、あなたなしで続きます。",
+          "other": "あなたも{{count}}の他のチームを離れ、彼らはあなたなしで続きます。"
+        },
+        "anonymised": "チームの監査および使用記録は残りますが、あなたをもう名前で呼ばないでください。",
+        "identityDeleted": "あなたのアカウントも削除されます。",
+        "identityKept": "あなたのpi-kit Cloudデータのみが削除されます。あなたのログインアカウントはログインプロバイダーと一緒に残ります; あなたがそれを必要としない場合は、それを削除してください。",
+        "identityWhere": "あなたのアカウントの登録をオープン",
+        "typeEmail": "{{email}} 型 確認",
+        "emailMismatch": "Enter あなたのメールアドレスは、正確に示されているように。",
+        "signInFirst": "保護のため、アカウントを削除する前に再度サインインしてください. あなたはその後、この確認に戻ります。",
+        "signInAgain": "再びサイン",
+        "previewFailed": "あなたのアカウントを削除したものに何が影響するかを確認できませんでした。",
+        "failed": "口座を削除できませんでした! もう一度試してみてください。",
+        "done": {
+          "deleted": "あなたのアカウントとログインアカウトは削除されました。",
+          "pending": "あなたのアカウントは削除されました あなたのアフィリエイトは削除されています。",
+          "kept": "あなたのpi-kit Cloudアカウントは削除されました. あなたのログインアカウトはまだあなたのログインプロバイダーで存在しています。"
+        }
+      },
+      "deletePage": {
+        "heading": "pi-kit Cloudアカウントを削除する",
+        "intro": "あなたは、ブラウザまたはpi-kit Remoteアプリで、いつでも自分のアカウントを削除することができます。",
+        "removed": {
+          "heading": "何が削除されたか",
+          "account": "あなたの名前とメールアドレスを含むアカウント",
+          "memberships": "あなたのチームメンバーシップと招待状",
+          "signIns": "すべてのブラウザやデバイスで、その通知登録とともに、あなたのログイン。",
+          "teams": "確認は、名前でリストします; チームを保持するために、まずオーナーの役割を転送します。",
+          "identity": "あなたのログインアカウントは、このクラウドが管理している場合、その場合は、確認書があなたのログインプロバイダーと一緒に残っていることを示します。"
+        },
+        "kept": {
+          "heading": "何が残る",
+          "records": "継続するチームの監査および使用記録 彼らはもはやあなたを名前付けていません。",
+          "computers": "ファイルやセッションは、あなたのコンピュータに残ります。"
+        },
+        "steps": {
+          "heading": "あなたのアカウントを削除する方法",
+          "signIn": "pi-kit Cloudにサインインする",
+          "open": "口座を開いて、アカウントの削除を選択します。",
+          "confirm": "削除されたものを確認し、メールアドレスを入力して確認します。"
+        },
+        "signIn": "ログインしてアカウントを削除",
+        "continue": "引き続きアカウントを削除",
+        "paired": "このブラウザはコンピュータと並んでおり、削除するアカウントはありません。"
+      }
+    },
+    "appLock": {
+      "heading": "App Lock",
+      "help": "このデバイスで Cloud とパイアされたセッションを保護します。",
+      "toggle": "出かけるときのロック",
+      "toggleHelp": "再びpi-kitに戻ったときに解除する",
+      "confirm": "変更をデバイスプロンプトで確認します。",
+      "setUp": "デバイスの設定でバイオメトリックを設定して、App Lockを有効にします。",
+      "checking": "バイオメトリック検査の仕組み",
+      "checkFailed": "バイオメトリックの検出ができません。",
+      "changeFailed": "App Lockを変更できません。",
+      "method": "{{method}} またはデバイスのパスコードを使用します。",
+      "biometrics": "バイオメトリックデバイス"
+    },
+    "nativeShell": {
+      "appLockTitle": "pi-kit Remote がロックされている",
+      "appLockUnlock": "オフロック",
+      "appLockPrompt": "pi-kit Remote リモート",
+      "appLockEnable": "App Lock を起動",
+      "appLockDisable": "App Lock をオフに",
+      "appLockTryAgain": "デバイスのバイオメトリックまたはパスコードを使用してロックを解除します。",
+      "workbenchClose": "ホーム > pi-kit Workbench",
+      "workbenchLoading": "オープンベンチの...",
+      "workbenchErrorTitle": "ワークベンチを開けられなかった。",
+      "workbenchErrorMessage": "接続を確認して、再度セッションを開きます。",
+      "workbenchErrorCertificate": "pi-kitはサーバーの証明書を確認できませんでした。",
+      "workbenchBack": "セッションに戻る"
+    },
+    "nativeErrors": {
+      "appLock": {
+        "settingMissing": "App Lock を選択します。",
+        "unavailable": "App Lock は利用できません。",
+        "locked": "アプリロックを変更する前にpi-kitをロックする",
+        "biometricsMissing": "まずは、設定のバイオメトリックを設定します。",
+        "notSaved": "アプリのロック設定を保存できませんでした。",
+        "notVerified": "デバイスが解除されないと確認できませんでした。"
+      },
+      "signIn": {
+        "addressInvalid": "無効な住所の登録",
+        "alreadyOpen": "仕事の登録は既に開いています。",
+        "notOpened": "仕事の登録ができない",
+        "notFinished": "作業終了ができませんでした! 再度お試しください。"
+      },
+      "session": {
+        "unavailable": "保存された Cloud セッションを開くことができませんでした。",
+        "notRead": "保存された Cloud セッションを読み取ることができませんでした。",
+        "corrupt": "保存された Cloud セッションが破損しました. 再度サインインします。",
+        "invalid": "クラウドセッションの無効化",
+        "notSaved": "クラウドセッションを保存できませんでした。",
+        "notRemoved": "保存された Cloud セッションを削除できませんでした。"
+      },
+      "workbench": {
+        "addressInvalid": "Invalid Cloud Workbench アドレス",
+        "unavailable": "仕事のベンチを開けられなかった。",
+        "alreadyOpen": "別のワークボックスを開く前に現在のワークボックスを閉じる。"
+      },
+      "direct": {
+        "addressInvalid": "Enter は、あなたの pi-kit コンピュータから HTTPS パイリング リンクです。"
+      },
+      "file": {
+        "invalid": "このファイルは保存できません。",
+        "notSaved": "ファイルを保存できませんでした。"
+      },
+      "unknown": "アプリはこの操作を完了できませんでした. もう一度試してみてください."
+    },
+    "tour": {
+      "heading": "スピードツアー",
+      "sample": {
+        "general": "一般",
+        "models": "モデル",
+        "remoteAccess": "リモートアクセス",
+        "pairingLink": "パレードリンク",
+        "address": "https://studio.tailnet.ts.net",
+        "copyLink": "コピーリンク",
+        "initials": "AT",
+        "team": "ACMEチーム",
+        "computers": "3 コンピュータ",
+        "computerA": "スタジオMac",
+        "computerB": "ビルドLinux",
+        "computerC": "トラベル ラップトップ",
+        "sessionA": "フラッキーチェックアウトテスト",
+        "sessionAMeta": "スタジオMac",
+        "sessionB": "解放ノートプロジェクト",
+        "sessionBMeta": "ビルド・リノックス 2時間",
+        "sessionC": "トークンMigrate Tokens",
+        "sessionCMeta": "スタジオマック 1D",
+        "question": "これ見た目は正しいのか?"
+      },
+      "pages": "ツアーページ",
+      "skip": "スキーツアー",
+      "show": "ショー スピードツアー",
+      "steps": {
+        "pair": {
+          "title": "あなたのpi-kit、どこでも",
+          "body": "コピーするリンクを設定からコピーする → コンピュータ上のリモートアクセス. それをOpen a pi-kit computer に貼り付けます。"
+        },
+        "team": {
+          "body": "pi-kit Cloud にログインするか、チーム招待状をスキャンする。"
+        },
+        "session": {
+          "title": "セッションをピックアップ",
+          "body": "会話を開く、画像を添付する、または携帯電話からメッセージを送信します。"
+        }
+      }
+    },
+    "direct": {
+      "address": "コンピュータアドレスまたはパアリングリンク",
+      "openWorkbench": "オープンワークベンチ",
+      "heading": "pi-kitコンピュータの開設",
+      "help": "あなたのコンピュータからパイリングリンクを挿入する",
+      "other": "別のパソコンを使う",
+      "dialogHelp": "コピーするリンクを設定からコピーする → pi-kit コンピュータのリモート アクセス。",
+      "addressPlaceholder": "https://computer.tailnet.ts.net",
+      "invalid": "HTTPS アドレスまたはパイリング リンクを pi-kit コンピュータから貼り付けます。",
+      "failed": "pi-kitコンピュータを開くことができませんでした。"
+    },
+    "restoreFailed": "保存されたセッションを復元できませんでした。",
+    "desktopSetup": {
+      "heading": "このコンピュータを pi-kit アプリに接続する",
+      "help": "このリンクはコンピュータを設定します。そのコンピューターで pi-kit を開いて、設定、そして Cloud にアクセスし、リンクを挿入したり、その QR コードをスキャンしたりします。",
+      "open": "pi-kit Cloud を開く"
+    },
+    "language": {
+      "label": "言語",
+      "english": "英語",
+      "german": "ドイツ語",
+      "failed": "言語が使えなかったので、もう一度試してみてください。"
+    }
+  },
+  "teams": {
+    "roles": {
+      "viewer": "閲覧者",
+      "operator": "オペレーター"
+    },
+    "problems": {
+      "sessionExpired": "クラウドセッションが終了しました。",
+      "forbidden": "この変更の許可はございません。",
+      "unavailable": "この項目は利用できませんか、またはアクセスが変更されました。",
+      "conflict": "チームが変わったので、メンバーをレビューして、もう一度試してみてください。",
+      "rejected": "リレーは、その要求を適用できませんでした。",
+      "open": "このチームは開けられなかった。",
+      "refreshMembers": "チームメンバーをリフレッシュすることはできませんでした。",
+      "create": "チームを作れなかった。",
+      "savedNotRefreshed": "この変更は保存されました. このチームを再開して、設定を更新します。",
+      "change": "変化は失敗した。"
+    },
+    "join": {
+      "title": "チーム招待",
+      "heading": "{{team}} に参加する",
+      "asViewer": "視聴者として参加し、チームセッションを読み取ることができます。",
+      "asOperator": "あなたはオペレーターとして参加し、チームセッションで作業することができます。",
+      "alreadyMember": "あなたはすでにこのチームの一員です。",
+      "openTeam": "オープンチーム",
+      "joining": "参加...",
+      "joinTeam": "チーム参加",
+      "toWorkspace": "Workspaceへ行こう",
+      "switchAccount": "口座変更",
+      "checking": "招待状をチェックする...",
+      "invalidQr": "pi-kit Cloudチーム招待のQRコードを使用します。",
+      "opening": "招待状を開く...",
+      "joinATeam": "チームに加わる",
+      "pasteHelp": "チームオーナーからの招待リンクを貼り付けます。",
+      "link": "招待リンク",
+      "review": "招待のレビュー",
+      "scan": "スキャン 招待 QR コード",
+      "scanHelp": "招待ページのQRコードにカメラを指します。",
+      "showQr": "招待状 QR コード",
+      "qr": "チーム招待 QR コード",
+      "qrHelp": "このコードを pi-kit Remote でスキャンします。",
+      "qrFailed": "QRコードを生成できませんでした. あなたは、アプリにオリジナル招待リンクを挿入することができます。",
+      "joinedRetry": "チームに加わりました. ワークスペース ピクラーから選択して、もう一度試してみてください。",
+      "wrongLink": "この pi-kit Cloud ワークスペースの招待リンクを貼り付けます。"
+    },
+    "invitations": {
+      "heading": "招待状",
+      "help": "チームメイトは、あなたが招待したメールアドレスを使用して参加します。",
+      "invite": "メールで招待",
+      "inviteHelp": "このチームに加わるためのリンクを送ります。",
+      "unavailable": "入場は無理です!お試しください。",
+      "emailNotConfigured": "招待状を送信する前に、クラウド管理者にメールを設定するようにしてください。",
+      "expires": "出典{{date}}",
+      "resend": "メール送信",
+      "revokeHeading": "招待状の撤回",
+      "revokeNamed": "{{email}}への招待状をキャンセル",
+      "revokeHelp": "{{email}} に送信されたリンクはすぐに動作を停止します. このアドレスを再度招待できます。",
+      "email": "メールアドレス",
+      "role": "役割",
+      "viewerOption": "セッションを読むことができる",
+      "operatorOption": "セッションで作業できるオペレーター",
+      "send": "招待状送信",
+      "sent": "{{email}}に送信されたお誘い。",
+      "resent": "招待状は{{email}}にあります。",
+      "revoked": "招待状がキャンセル",
+      "status": {
+        "expired": "終了",
+        "emailFailed": "メール失敗",
+        "sending": "メール送信",
+        "awaiting": "受付待ち"
+      },
+      "problems": {
+        "invalid": "Enter 正当なメールアドレスを指定し、役割を選択します。",
+        "open": "招待状は開けられませんでした. もう一度お試しください.",
+        "update": "招待状は更新できませんでした。"
+      }
+    },
+    "settings": {
+      "heading": "チーム設定",
+      "loading": "チームセットアップ...",
+      "loadFailed": "チーム設定をロードできませんでした. ページを再ロードして再度試してみてください。",
+      "label": "管理チーム",
+      "sections": "チームセットセクション",
+      "manage": "チーム管理",
+      "deleteHelp": "このチームを永久に削除し、コンピュータを切断します。",
+      "delete": "チーム デリケート",
+      "deleted": "{{name}}が削除されました。",
+      "help": "コンピュータ、メンバーアクセスを管理し、{{team}}のポリシーを管理します。",
+      "nameMismatch": "Enter チーム名は、示された通りです。",
+      "typeToConfirm": "{{name}} 型 確認",
+      "deleteBody": "チーム、メンバーシップ、招待状、キー、ランナーの仕事、使用履歴は永久に削除されます。"
+    },
+    "onboarding": {
+      "heading": "あなたのワークスペースを設定",
+      "createOrJoin": "チームを作成するか、招待状を使用して、その一つに加わる。",
+      "joinOnly": "チームに加わるための招待状を用意します。",
+      "label": "チーム Onboarding",
+      "firstTeam": "初のチームを構築",
+      "firstTeamHelp": "コンピュータを接続して、pi-kitセッションをチームと共有してください。",
+      "joinHelp": "チームオーナーに招待状をメールで送信してください. このアカウントを使用してリンクを開いて参加してください.",
+      "useLink": "招待リンク 利用",
+      "memberHelp": "セッションは、チームオーナーがコンピュータに接続したときに表示されます。",
+      "member": "あなたは{{team}}にいる"
+    },
+    "create": {
+      "heading": "チームを作る",
+      "help": "コンピュータ、メンバー、チーム ポリシー用のワークスペースを作成します。",
+      "name": "チーム名"
+    },
+    "computers": {
+      "connectFirst": "初のコンピュータを接続",
+      "setUp": "パソコンを設置",
+      "remove": "パソコンを削除",
+      "removeNamed": "{{name}} を削除する",
+      "enrolled": "コンピュータ 登録",
+      "help": "このチームに利用できる pi-kit コンピュータを管理します。",
+      "none": "パソコンがついていない",
+      "connect": "コンピュータを接続",
+      "connectFirstHelp": "pi-kit を実行しているコンピュータを接続して、そのセッションを {{team}} で開く。",
+      "removeBody": "「{{name}}」は、接続を切断し、チームの艦隊を離れ、そのファイルとセッションはコンピュータに残ります。",
+      "removed": "{{name}}は、Cloudから削除されました。",
+      "removeFailed": "雲はこのコンピュータを削除できませんでした。"
+    },
+    "loading": "ロードチーム...",
+    "picker": {
+      "label": "ワークスペースチーム",
+      "select": "チームを選択"
+    },
+    "archive": {
+      "heading": "セッション歴史",
+      "help": "チーム分析のための管理された pi-kit 会話を保存します。",
+      "recording": "レコード",
+      "recordingOff": "レコーディング off",
+      "stop": "録音停止",
+      "enable": "録音可能",
+      "loadFailed": "セッション履歴を記録できません。",
+      "download": "ダウンロードJSON",
+      "empty": "保存されたセッションはこちらに表示されます。",
+      "enableHeading": "セッション録音を可能にする",
+      "stopHeading": "セッション録音停止",
+      "enableBody": "現在の管理されているコンピュータは、pi-kit 会話をアップロードします。",
+      "stopBody": "管理されたコンピュータは会話のアップロードを停止します。"
+    },
+    "members": {
+      "tab": "メンバー",
+      "heading": "チームメンバー",
+      "help": "視聴者はセッションを読み取ることができます。オペレーターは、コンピュータが許可するときにコマンドを送信することができます。",
+      "transfer": "所有権移転",
+      "editRole": "Edit 役割",
+      "move": "メンバー移動",
+      "addFirst": "まずはこのチームにその人を追加して、その後、その所有者にすることができます。",
+      "destination": "目的地チーム",
+      "destinationRole": "目的地での役割",
+      "newOwner": "新オーナー",
+      "select": "メンバーを選択",
+      "transferWarning": "オペレーターとしてチームに残ります. 新しい所有者だけがメンバー、コンピュータ、ランナー、キー、ポリシーを管理したり、所有権を返すことができます。",
+      "transferHelp": "{{team}}の現在のメンバーを選択して、その唯一の所有者になる。",
+      "removeTitle": "チームメンバーの削除",
+      "removeBody": "{{name}} はこのチームとそのコンピュータへのアクセスを失います. あなたはいつでも彼らを再び招待することができます。",
+      "remove": "メンバー削除",
+      "removeNamed": "{{name}} を削除する",
+      "removed": "{{name}}はチームから除外された。",
+      "transferConfirm": "もう{{team}}は持ってない",
+      "editRoleTitle": "Edit メンバー役",
+      "moveTitle": "メンバーを別のチームに移す",
+      "transferTitle": "転送チーム所有権",
+      "editRoleHelp": "このメンバーがこのチームに持つべきアクセスを選択します。",
+      "moveHelp": "このメンバーを移動すると、現在のチームへのアクセスを削除します。",
+      "transferNone": "このチームの現在のメンバーだけがその所有者になることができます。",
+      "save": "メンバー Save",
+      "existing": "既存メンバー"
+    },
+    "policy": {
+      "tab": "政策",
+      "heading": "管理コンピュータ設定",
+      "help": "これらのコントロールは、チームの管理されたpi-kitインストールに適用されます。",
+      "edit": "パソコン設定 Edit",
+      "rooms": "ルーム",
+      "disabledByTeam": "障害者チーム",
+      "managedLocally": "コンピュータによる管理",
+      "attendant": "待つ",
+      "directAccess": "直接アクセス",
+      "cloudSignInRequired": "クラウド登録が必要",
+      "disableRooms": "障害者部屋",
+      "disableAttendant": "障害者待機",
+      "requireCloudSignIn": "リモートアクセスのためのCloudログインが必要",
+      "state": {
+        "applied": "政策適用",
+        "stale": "政治 オフ・デート",
+        "unconfirmed": "未確認の政策"
+      },
+      "editTitle": "管理されたコンピュータ設定の編集",
+      "editHelp": "これらの設定は、ローカル使用を含むチームの管理された pi-kit インストール全体に適用されます。",
+      "save": "コンピュータ設定を保存",
+      "localModels": "ローカルモデル",
+      "allowed": "許可",
+      "allowLocalModels": "現地モデルを許可",
+      "allowLocalModelsHelp": "この機能がオフになった場合、チームコンピュータはローカルモデルを提供しず、Cloud ではモデルサーバーを追加したり、ローカルエンジンを設定したりできません。"
+    },
+    "skills": {
+      "heading": "必要なスキル",
+      "help": "管理される各コンピュータに一度のインストールソースを設定します。",
+      "editLocal": "地域要件編集",
+      "add": "必要なスキルを追加",
+      "autoInstall": "自動インストール",
+      "local": "現地管理",
+      "setSource": "インストールソース",
+      "none": "必要なスキルがない",
+      "name": "スキル名",
+      "repository": "GitHub Public Repository を参照",
+      "names": "Skill names, one per line",
+      "removeTitle": "必要なスキルを削除",
+      "removeBody": "管理されたコンピュータは、次回のポリシー同期時に「{{name}}」を必要としないようにします。",
+      "remove": "スキル削除",
+      "invalid": "Enterは、下位スキル名、公開GitHubリポジトリ、および完全なコミットSHAです。",
+      "editInstallFor": "{{name}} へのインストールを編集する",
+      "removeNamed": "必要なスキル{{name}}を削除する",
+      "removed": "「{{name}}」はもはや必要ありません。",
+      "editLocalTitle": "地域技能要件の編集",
+      "editInstall": "Edit スキルインストール",
+      "editLocalHelp": "これを、すでに各コンピュータで管理しているスキルに使用してください。",
+      "installHelp": "管理されたコンピュータは、次のポリシー同期にこの正確な修正をインストールします。",
+      "save": "必要なスキルを保存",
+      "saveInstall": "Save Team Install をダウンロード"
+    },
+    "keys": {
+      "heading": "提供キー",
+      "add": "キーを追加",
+      "replace": "キーの交換",
+      "delete": "キー 削除",
+      "deleteNamed": "{{provider}}キーの削除",
+      "deleted": "{{provider}}キーが削除されました。",
+      "none": "チームキーが保存されていない。",
+      "provider": "プロバイダーID",
+      "deleteTitle": "提供者キーの削除",
+      "deleteBody": "チームの {{provider}} キーが削除され、管理されたコンピュータやランナーはこれ以上使用できません。",
+      "replaceTitle": "プロバイダーキーの交換",
+      "addTitle": "プロバイダーキーを追加",
+      "help": "pi-kit は、このチームの選択したプロバイダーのためにこのキーを使用します。",
+      "save": "キーを保存"
+    },
+    "setup": {
+      "heading": "コンピュータセット",
+      "help": "プロバイダーに接続し、デフォルトモデルを選択し、接続されたコンピュータにスキルをインストールします。",
+      "none": "ここで設定するためにリモートコントロールを有効にしたコンピュータを接続します。"
+    },
+    "roleBadges": {
+      "owner": "オーナー",
+      "operator": "オペレーター",
+      "viewer": "視聴者"
+    }
+  },
+  "workspace": {
+    "transfer": {
+      "failed": "移転は完了できませんでした。",
+      "heading": "別のコンピュータで続ける",
+      "help": "このセッションの目的地を選択します。",
+      "done": "セッションコピー. オリジナルはソースコンピュータで利用できます。",
+      "openDestination": "オープン 目的地",
+      "openOriginal": "オリジナルオープン",
+      "intro": "会話とハンドオフの概要を同じチームのクリーンなチェックアウトにコピーします。",
+      "destination": "コンピュータの目的地",
+      "choose": "パソコンを選択",
+      "none": "リモートコントロールが有効なこのチームの別のコンピューターに接続します。",
+      "project": "目的地プロジェクト",
+      "commit": "Git コミット",
+      "messages": "テキストメッセージ",
+      "shortened": "いくつかの歴史が短縮されました. 完全な歴史は、オリジナルセッションで利用できます。",
+      "policy": "目的地は独自の資格とチームポリシーを使用しています。",
+      "copying": "コピー...",
+      "copy": "コピーセッション",
+      "check": "チェック 送信",
+      "waiting": "パソコンを待つと...",
+      "continueNamed": "{{title}}を別のコンピュータで再起動する"
+    },
+    "checkout": {
+      "unconfirmed": "パソコンはチェックアウトを確認しなかった。",
+      "progress": "パソコンでチェックインできない",
+      "clone": "クローンレポーター",
+      "addProject": "プロジェクトを追加",
+      "projectName": "プロジェクト名",
+      "projectPlaceholder": "ミープロジェクト",
+      "startWith": "始まり ～",
+      "empty": "空っぽのプロジェクト",
+      "fromGithub": "GitHub レポジトリ",
+      "token": "GitHub Token for Private Repositories(プライベート・レポジトリ)",
+      "tokenHelp": "コンテンツへの読み取りアクセスを持つこのリポジトリのための細かい穀物のトークンを使用します。",
+      "useSaved": "Save Repository Token を使用する",
+      "cloningInto": "{{project}}にクローン化する",
+      "projectUnconfirmed": "コンピュータは新しいプロジェクトを確認しませんでした。",
+      "invalidName": "文字または数字から始める最大80の文字、数字、点、サブスコアまたはヒフンを使用します。",
+      "invalid": "Enter は、承認されたプロジェクト、GitHub レポジトリ、必要に応じて、細い粒子の GitHub トークンです。",
+      "statusUnavailable": "チェックアウトの状態が表示されていないので、このコンピュータを再開して、プロジェクトが完了しているかどうかを確認します。",
+      "nameOn": "{{computer}} で新しいプロジェクトを名乗る。",
+      "prepareOn": "{{computer}}でプロジェクトを準備する",
+      "cloned": "クローン化して{{project}}に移行した。",
+      "ready": "{{project}} 準備中です。",
+      "cloning": "{{computer}} でリポジトリをクローン化します. あなたは、このダイアログを終了することができます。"
+    },
+    "repositoryTokens": {
+      "load": "リポジトリトリトークンをロードできませんでした。",
+      "save": "リポジトリのトークンを保存できませんでした。",
+      "remove": "リポジトリのトークンを削除できませんでした。",
+      "heading": "レポジトリ トークン",
+      "add": "リポジトリトークン追加",
+      "replace": "トークン代替",
+      "deleteAction": "トークン 削除",
+      "deleteNamed": "トークンを削除する {{repository}}",
+      "deleted": "{{repository}}のトークンは削除されました。",
+      "none": "保存されたトークンはなし。",
+      "loading": "レポジトリトークンを発行する...",
+      "deleteHeading": "リポジトリ Token",
+      "replaceHeading": "レポジトリトークンの置き換え",
+      "help": "コンテンツで細い粒のGitHubトークンを使用する:このリポジトリのための読書。",
+      "token": "GitHubトークン",
+      "saveAction": "トークン 保存",
+      "invalid": "EnterはGitHubリポジトリと、細い穀物のトークンです。",
+      "deleteBody": "{{repository}} 用の保存されたトークンは削除されます. Cloud はトークンが再び保存されるまでこのレポジトリをチェックできません。"
+    },
+    "models": {
+      "none": "このコンピュータではモデルが利用できません。",
+      "unavailable": "モデルカタログが利用できません. 選択器を再度開いてみてください。"
+    },
+    "attachments": {
+      "limit": "最大8枚の画像を1の合計サイズで追加 MB.",
+      "unsupported": "PNG、JPEG、GIF、またはWebP画像を選択します。",
+      "unreadable": "画像は開けられなかった。",
+      "image": "画像{{index}}"
+    },
+    "problems": {
+      "unconfirmed": "コンピュータが確認しなかったので、再度お試しください。",
+      "sessionExpired": "あなたのセッションが終了しました。",
+      "accessChanged": "このコンピュータへのアクセスが変わりました。",
+      "hostUnreachable": "レイヤーはコンピュータに届かない。",
+      "hostUnavailable": "パソコンが利用できません。",
+      "hostUnconfirmed": "パソコンは変更を確認しなかった。",
+      "reconnecting": "再接続中断・・・",
+      "unreadable": "このコンピュータがこのページに送信したデータは読み取れません。ページを再ロードするか、コンピューターでpi-kitを更新します。",
+      "transcript": "トランスクリプトが利用できません。",
+      "command": "コマンド失敗。"
+    },
+    "shell": {
+      "cloudUnavailable": "雲は一時的に利用できません 再接続...",
+      "accessChanged": "チームアクセスが変更されました. 現在のチームからコンピュータを選択します。",
+      "computerGone": "このパソコンはもう利用できません。"
+    },
+    "fleet": {
+      "help": "コンピュータをモニタリングし、チーム全体でセッションを開く。",
+      "stale": "ライブ状態が利用できません. 最新の更新を表示します。",
+      "loading": "艦隊の積み重ね...",
+      "loadFailed": "ページを再び読み込む ページをリロードして再度試してみてください。",
+      "heading": "チームコンピュータ",
+      "search": "パソコン探し",
+      "searchPlaceholder": "パソコンやチームを探す",
+      "filtersActive": "アクティブ",
+      "filterTeam": "フィルターチーム",
+      "filterConnection": "フィルター リンク",
+      "connection": "接続",
+      "activity": "活動",
+      "needsProject": "プロジェクトが必要",
+      "noMatch": "コンピュータはこれらのフィルターに匹敵しない。",
+      "activityLabel": "艦隊活動",
+      "needsReview": "必要 レビュー",
+      "waitingHelp": "チームを待つセッション",
+      "noneWaiting": "答えを待っているセッションはありません。",
+      "waitingSessions": "待合会",
+      "openPersonal": "オープンPC",
+      "summary": "オンライン{{online}} {{offline}}オフライン",
+      "waiting": "{{count}} 待機",
+      "running": "{{count}} Running ランニング",
+      "removeFromCloud": "クラウドから{{name}}を削除する",
+      "actionsFor": "{{name}}の取り組み",
+      "searchRegion": "パソコン検索"
+    },
+    "activity": {
+      "loading": "セッションのアクティビティ...",
+      "help": "接続されたコンピュータから仕事を見つけて開く。",
+      "refresh": "リフレッシュセッション",
+      "find": "仕事探し",
+      "search": "検索セッション",
+      "searchPlaceholder": "セッション、プロジェクト、またはコンピュータ",
+      "report": "会議活動報告",
+      "filters": "セッションフィルター",
+      "window": "アクティビティウィンドウ",
+      "showLabel": "ショー",
+      "reading": "パソコンのセッションの読み方...",
+      "loadFailed": "セッションのアクティビティをロードできません. リフレッシュしてみてください。",
+      "totals": "報告総数",
+      "status": {
+        "needsInput": "入力が必要",
+        "failed": "最後のラン失敗",
+        "inProgress": "進展",
+        "stopped": "最後の走り止まりました♪",
+        "finished": "最後のレース終了"
+      },
+      "withGit": "Git の結果",
+      "noMatch": "セッションはこれらのフィルターに匹敵しない。",
+      "empty": "このウィンドウにセッション活動はありません。",
+      "git": {
+        "committed": "コミット",
+        "pr": "PR オープン",
+        "merged": "合流"
+      },
+      "filter": {
+        "all": "すべての活動",
+        "git": "Git 結果"
+      },
+      "reported": "{{total}}コンピュータの{{reported}}が",
+      "offlineCount": "{{count}} オフライン",
+      "unsupported": "{{count}} はコネクタの更新が必要です。",
+      "unavailable": "{{count}} 未使用",
+      "limit": "いくつかのコンピュータは{{limit}} -sessionの限界に達しました。",
+      "dateFormat": "トップ > トップページ > MMM d, HH :mm"
+    },
+    "computer": {
+      "active": "アクティブコンピュータ",
+      "connected": "コンピュータ接続",
+      "offline": "パソコンオフライン",
+      "actions": "コンピュータアクション",
+      "switch": "コンピュータの切り替え"
+    },
+    "focus": {
+      "enter": "ブラウザタブを埋める",
+      "leave": "タブを完全に残す"
+    },
+    "sessions": {
+      "new": "新セッション",
+      "archive": "会議アーカイブ",
+      "restore": "再開セッション",
+      "find": "セッション検索",
+      "showActive": "アクティブセッションを表示",
+      "showArchived": "展示アーカイブセッション",
+      "noMatch": "あなたの検索に合致するセッションはありません。",
+      "noArchived": "ファイルなしのセッション",
+      "waitingReconnect": "パソコンが再接続されるのを待つ。",
+      "loading": "セッションの読み込み中…",
+      "archiveBody": "「{{title}}」はアーカイブセッションに移行します. ファイルと会話はコンピュータに残り、いつでも復元できます。",
+      "restoreBody": "「{{title}}」がアクティブなセッションに戻ります。",
+      "archived": "「{{title}}」がアーカイブされました。",
+      "restored": "「{{title}}」が復元されました。",
+      "empty": {
+        "start": "承認されたプロジェクトでセッションを開始します。",
+        "local": "このコンピュータで pi-kit セッションを開始し、ここに表示されます。",
+        "remoteControl": "チームオーナーまたはオペレーターは、リモートコントロールが有効になったときにセッションを開始できます。",
+        "clone": "レポジトリを承認されたプロジェクトにクローン化してセッションを開始します。",
+        "addProject": "セッションを開始するためにプロジェクトを追加します。",
+        "askOwner": "チームオーナーに承認されたプロジェクトの準備を依頼してください。"
+      },
+      "status": {
+        "waiting": "あなたを待つ",
+        "running": "実行中"
+      }
+    },
+    "configuration": {
+      "defaultModel": "デフォルトモデル",
+      "chooseDefault": "デフォルトモデルを選択",
+      "skills": {
+        "heading": "設置スキル",
+        "find": "スキルを検索・インストール",
+        "required": "必要",
+        "requiredDisabled": "障害者・必要者",
+        "enabled": "可能",
+        "disabled": "障害者",
+        "none": "このコンピュータのエージェントプロフィールにインストールされたスキルはありません。",
+        "back": "結果に戻る",
+        "installing": "設置...",
+        "install": "このコンピュータにインストール",
+        "requireTeam": "チームを越えて要求",
+        "search": "検索スキル",
+        "review": "レビュー",
+        "noResults": "パソコンが検索結果を返しません。",
+        "noMatch": "検索能力が合わない",
+        "noPreview": "コンピュータはスキルプレビューを返しませんでした。",
+        "unconfirmed": "パソコンがインストールを確認していない。",
+        "installed": "{{name}}を{{computer}}にインストールする"
+      },
+      "readFailed": "このパソコンの設定を読み取れなかった。",
+      "reading": "パソコンの設定を読み...",
+      "login": {
+        "browser": "あなたのブラウザで続けて、ここに戻って終了します。",
+        "open": "オープンサプライヤー サインイン",
+        "enter": "Enter",
+        "onThe": "オブ THE",
+        "activationPage": "プロバイダーのアクティベーションページ",
+        "waiting": "プロバイダーを待つと...",
+        "cancel": "キャンセルサイン",
+        "failed": "サイン失敗",
+        "notStarted": "パソコンがログインを開始しなかった。",
+        "noUpdates": "パソコンが更新プログラムを返しませんでした。",
+        "expired": "プロバイダーのログインが終了しました. 再度開始します。"
+      },
+      "connectedBadge": "つながり",
+      "regions": {
+        "china": "中国",
+        "international": "国際"
+      },
+      "loadingModels": "モデルロード...",
+      "selectModel": "モデルを選択",
+      "saveDefault": "デフォルトを守る",
+      "connectFirst": "このコンピュータにモデルプロバイダーを最初に接続します。",
+      "waiting": "パソコンを待つと...",
+      "noSettings": "パソコンが設定を返さなかった。",
+      "signedOut": "サインアップした業者",
+      "defaultSaved": "保存されたモデル",
+      "signOutBody": "保存された {{provider}} 認証番号はこのコンピュータから削除されます. 誰かが再度ログインするまで、ここで使用できるセッションは {{provider}} ではありません。",
+      "signOutOf": "{{provider}} からサインアップ"
+    },
+    "transcript": {
+      "heading": "トランスクリプト",
+      "awaiting": "応答待ち",
+      "running": "進展",
+      "openOriginal": "オリジナルセッション Open Session",
+      "stop": "走るのを止めろ",
+      "loading": "トランスクリプトの読み込み...",
+      "choose": "セッションを選択",
+      "offline": "セッションは、このコンピュータが再接続したときに利用可能になります。",
+      "chooseHelp": "会議を開いて会話を見る。",
+      "messages": "セッションメッセージ",
+      "conversation": "会話",
+      "you": "あなた",
+      "viewImage": "画像 添付画像",
+      "image": "添付画像",
+      "branch": "Edit and Branch について",
+      "branches": "会話 枝",
+      "previousBranch": "前の枝",
+      "nextBranch": "次 枝",
+      "copyResponse": "コピー回答",
+      "empty": "会話を始めるためのメッセージを送信します。",
+      "working": "pi-kit が働く",
+      "readOnly": {
+        "viewer": "視聴者の役割は、読むのみのアクセスです。",
+        "computer": "このコンピュータは読み込みのみです. リモートコマンドはコネクタ上で無効です。"
+      },
+      "localEngine": {
+        "acp": "このセッションでは、ACP エージェントをコンピュータ上で実行します. ここでは、それを読み、停止、またはアーカイブし、その承認に答え、デスクトップアプリでそれを続けることができます。"
+      },
+      "back": "すべてのセッション"
+    },
+    "workbench": {
+      "opening": "pi-kitのオープン...",
+      "open": "オープンpi-kit",
+      "title": "pi-kit Workbenchの検索結果",
+      "failed": "pi-kitワークベンチを開くことができませんでした。"
+    },
+    "nav": {
+      "label": "ワークスペース ナビゲーション",
+      "sections": "ワークスペースセクション",
+      "hideSidebar": "隠しサイド",
+      "showSidebar": "ショーサイドバー",
+      "teamAndLanguage": "チームと言語",
+      "noComputers": "コンピュータが接続されていない",
+      "computers": {
+        "one": "{{count}}コンピュータ · {{online}} Online",
+        "other": "{{count}}コンピュータ · {{online}} Online"
+      }
+    },
+    "composer": {
+      "label": "メッセージ",
+      "placeholder": "このセッションにメッセージを送信",
+      "attach": "画像添付",
+      "chooseModel": "モデルを選択",
+      "send": "メッセージ送信"
+    },
+    "newSession": {
+      "setupProblem": "パソコンの設置には注意が必要",
+      "configure": "プロバイダーとモデルを構成する",
+      "checking": "パソコンの機能や必要なスキルを調べるには、",
+      "title": "セッションタイトル",
+      "recheck": "再確認",
+      "start": "セッション開始",
+      "noResponse": "パソコンは反応しなかった。",
+      "help": "{{computer}} で承認されたプロジェクトを開始します。",
+      "ready": "初心者で{{model}}を試す準備が整いました。"
+    },
+    "approval": {
+      "approve": "承認",
+      "deny": "拒否",
+      "answer": "答え",
+      "send": "返信"
+    },
+    "setup": {
+      "connect": {
+        "desktop": {
+          "open": "パソコンで、オープン",
+          "path": "リモートアクセス リモットアクセス pi-kit Cloud",
+          "choose": "pi-kit Desktop で、選択してください。",
+          "connect": "コネクタ",
+          "then": "次に",
+          "scan": "スキャンセットアップ QR"
+        },
+        "qr": "コンピュータのQRコード",
+        "qrFailed": "コードをQRに変換できないで、下のコードを用いて設定します。",
+        "download": "pi-kit Desktopのダウンロード",
+        "command": "設置コマンド",
+        "installerHelp": "インストーラは、pi-kitをバックグラウンドサービスとして開始します。既存のインストールは、そのローカルpi-kitコマンドを使用することができます。",
+        "code": "コード設定",
+        "manualBefore": "マニュアル設定、使用",
+        "manualAfter": "そして、このコード。",
+        "pasteCode": "インストーラーが要求するときにこのコードを貼り付けます。",
+        "copyCode": "コピーコードの設定",
+        "copyCommand": "コピーインストールコマンド",
+        "codeCopied": "コードコピーをコピーする",
+        "commandCopied": "コピーコマンドの設定",
+        "copyFailed": "設定値を開いて、手動でコピーします。",
+        "docker": {
+          "image": "pi-kit チェックアウトから、管理者から提供されたコンテナイメージを使用するか、ローカルイメージを作成します。",
+          "build": "コンテナイメージを現地で構築する",
+          "saveFiles": "Docker マシンでは、環境とキーファイルを保存します。",
+          "start": "コンテナを起動し、クラウドに接続するのを待つ。",
+          "files": "ファイルとコマンドの設定",
+          "copyEnv": "Docker環境のコピー",
+          "envCopied": "Docker環境をコピーする"
+        },
+        "connector": {
+          "help": "このオプションを使用して、すでに使用している pi-kit バックエンドのコンピュータを使用します。",
+          "copyValues": "レレレイアドレス、コンピュータ ID、およびコネクターキーをコネクタ環境にコピーします。",
+          "backend": "コンピュータにローカルバックエンドのポートとトークンを追加します。",
+          "run": "pi-kitチェックアウトから、Run",
+          "set": "セット",
+          "setAfter": "チームポリシーを適用するためのバックエンド",
+          "copy": "コピーコネクタ設定",
+          "copied": "コネクタコネクターコネクテッド",
+          "copyKey": "コピーコネクタキー",
+          "keyCopied": "コネクタキーコピー"
+        },
+        "heading": "接続{{name}}",
+        "lead": "{{team}} に接続したいコンピュータで設定を実行します. このページは接続した後、独自に実行されます。",
+        "waiting": "パソコンが接続するのを待つ。",
+        "connected": "コンピュータ接続",
+        "connectedWithProject": "コンピュータが接続されている. 承認されたプロジェクトが利用可能です。",
+        "offline": "{{name}} がオフラインです。そのコンピュータで pi-kit を起動します; このステップは接続した後で実行されます。",
+        "failed": "クラウドは設定を準備できなかったので、もう一度試してみてください。",
+        "tooManyCodes": "複数のコードが更新され、コードが終了した後も再度試行してください。",
+        "expires": "コードは{{time}}で終了します。",
+        "expired": "コードが更新されました 続けるための新しいコードを取得します。",
+        "newCode": "新しいコードを取得",
+        "finishLater": "閉じ、後で終了",
+        "manualNote": "Cloud では、手動で構成されたコネクタがいつ準備ができているかを表示できません。このセットアップを起動するときに閉じます。コンピュータは、接続した直後に「Flot」に表示され、セットアップの順に「Finish」が表示されます。",
+        "keyOnce": "コピーしてコネクタキーを今保存します. Cloud は一度表示します。",
+        "dockerRun": "Docker を実行しているコンピュータでコマンドを実行します。",
+        "headlessRun": "サーバー上の端末でコマンドを実行します。"
+      },
+      "title": "コンピューターを追加",
+      "finish": "完成セット",
+      "finishFor": "{{name}}の設定を終了",
+      "finishHelp": "このコンピュータにはまだモデルやプロジェクトが必要です。",
+      "stepsLabel": "ステップ設定",
+      "skip": "船 現時点",
+      "notConfigurable": "このコンピュータは、クラウドから設定できません: オフラインまたはリモートコントロールがオフになっています。",
+      "empty": {
+        "heading": "初のコンピュータを接続",
+        "owner": "pi-kit を実行しているコンピュータを追加して、セッションを開くためにここに設定します。",
+        "member": "まだコンピューターが接続されていません。チームの所有者に追加を依頼してください。"
+      },
+      "extend": {
+        "addProvider": "提供者追加",
+        "addProject": "プロジェクトを追加",
+        "addSkills": "スキル追加",
+        "addProviderTo": "プロバイダーを{{computer}}に追加する",
+        "addProjectTo": "プロジェクトを{{computer}}に追加する",
+        "addSkillsTo": "スキルを{{computer}}に追加"
+      },
+      "steps": {
+        "where": {
+          "title": "pi-kit が走る場所",
+          "sub": "デスクトップ、サーバー、Docker"
+        },
+        "connect": {
+          "title": "コネクタ",
+          "sub": "コードまたはコマンド"
+        },
+        "models": {
+          "title": "モデルを取得",
+          "sub": "ログインするか、キーを追加するか、ローカルで実行します"
+        },
+        "project": {
+          "title": "プロジェクトを追加",
+          "sub": "piが働く場所"
+        },
+        "start": {
+          "title": "初セッション",
+          "sub": "見て答え"
+        }
+      },
+      "where": {
+        "heading": "pi-kitはどこで走るの?",
+        "lead": "このコンピュータが pi-kit をどのように動かしているかを選択します。接続後の各ステップは後で省略して完了することができます。",
+        "choices": "pi-kit を実行する方法",
+        "advanced": "タグ: マニュアルコネクタ コネクター",
+        "name": "パソコン名",
+        "nameHelp": "チームが認識できる名前を使用する、例えば MacBook やオフィスワークステーション。",
+        "codeGone": "このページには、そのコンピュータの設定コードが表示されていません。"
+      },
+      "modes": {
+        "desktop": {
+          "title": "デスクトップアプリのコンピュータ",
+          "help": "pi-kit Desktop を開いて QR コードをスキャンしたり、セットアップコードを挿入したりします。",
+          "name": "デスクトップコンピュータ"
+        },
+        "headless": {
+          "title": "スクリーンなしのサーバー",
+          "help": "You run one command in its terminal; the installer starts pi-kit 背景サービスとして.",
+          "name": "サーバー"
+        },
+        "docker": {
+          "title": "Dockerコンテナ",
+          "help": "You run one command on a computer with Docker 走る; pi-kit コンテナで始まる.",
+          "name": "Dockerコンテナ"
+        },
+        "connector": {
+          "title": "pi-kitコンピュータ",
+          "help": "pi-kitバックエンドでは、すでに稼働している:あなたはコネクタ環境を自分で設定します。",
+          "name": "pi-kitコンピュータ"
+        },
+        "dockerManual": {
+          "title": "Dockerコンテナ、マニュアル設定",
+          "help": "環境とキーファイルを保存し、Docker Compose でコンテナを起動します。",
+          "name": "Dockerコンテナ"
+        }
+      },
+      "models": {
+        "heading": "piはモデルにどのように接するべきですか?",
+        "lead": "まずは、{{computer}}を選択し、後で追加できます。",
+        "available": "このコンピュータが使えるもの",
+        "teamKeys": "チームプロバイダーキー",
+        "teamKeysHelp": "{{providers}}:クラウドでチームのすべてのコンピュータに送信される。",
+        "nothingToDo": "何もしないこと",
+        "hasDefault": "デフォルトモデルを提供",
+        "noDefault": "まだ選択されていません. Sessions には、デフォルトのモデルが必要です。",
+        "how": "どうやってサインしたいの?",
+        "howHelp": "データはコンピュータに残りますが、クラウドはそれらを見ることはありません。",
+        "ways": "サインする方法",
+        "subscription": "あなたが持っているサブスクリプション",
+        "subscriptionHelp": "ChatGPT、GitHub Copilot、その他、プロバイダーのブラウザ内の自己ログインを通じて、Anthropicは別々に請求されたAPIキーを必要とします。",
+        "apiKey": "APIキー",
+        "apiKeyHelp": "OpenRouter、OpenAI、Anthropic、Google、Azure、Bedrockなど、キーはpiによってコンピュータに保存され、二度と表示されません。",
+        "local": "地元モデル",
+        "localHelp": "Ollama、llama-swap、LM Studio、またはそのコンピュータまたはそのネットワーク上の OpenAI 対応サーバー。",
+        "whichSubscription": "どんなサブスクリプション?",
+        "whichSubscriptionHelp": "サプライヤーがそれを必要とする場合、piはページが表示するコードを挿入するように要求します。",
+        "whichKey": "どのプロバイダーが鍵なのか?",
+        "whichKeyHelp": "サブスクリプションはAPIキーではありません。ChatGPTなどのサポートされているプロバイダーの「あなたが持っているサブスライプション」を使用します。",
+        "whichLocal": "サーバーはどこで動くのか。",
+        "searchProviders": "検索プロバイダー",
+        "providers": "プロバイダー",
+        "noProvider": "プロバイダーが「{{query}}」と一致しない",
+        "enterKey": "Enter キー",
+        "signInTo": "サイン入り{{provider}}",
+        "signedIn": "登録済み!プロバイダーのモデルは現在利用可能。",
+        "connectedTo": "{{provider}}は{{computer}}に接続されている。",
+        "connectedHelp": "モデルは現在ピクラーにあります. 新しいセッションのためのデフォルトモデルを選択します。",
+        "another": "別のプロバイダーを追加"
+      },
+      "project": {
+        "heading": "piはどこで働くのか?",
+        "lead": "pi reads and changes files in one project folder on {{computer}}. レポジトリをクローンまたは空のスタート.",
+        "choices": "プロジェクトを追加する方法",
+        "clone": "クローン レポーター",
+        "cloneHelp": "GitHub リポジトリ、プライベートな場合のトークン。",
+        "empty": "空のプロジェクトを開始",
+        "emptyHelp": "新しい箱が、何も入っていない。",
+        "ready": "コンピュータで準備中:{{projects}}",
+        "unavailable": "このコンピュータは、Cloud から新しいプロジェクトを受け入れません。",
+        "existing": "既存のフォルダーを使用",
+        "existingHelp": "このコンピュータで既に Cloud で承認されているプロジェクトを選択します。"
+      },
+      "start": {
+        "heading": "初セッション開始",
+        "lead": "{{computer}} が接続されている場合、セッションを開始してその回答を確認するか、次のコンピュータを追加します。",
+        "first": "初セッション",
+        "noProject": "セッションには、このコンピュータ上のプロジェクトが必要です。",
+        "another": "別のパソコンを追加",
+        "anotherHelp": "{{team}} と同じ設定で、次の名前で、再び Connect から始まります。"
+      },
+      "skills": {
+        "lead": "エージェントプロフィールの{{computer}}のスキル"
+      },
+      "acp": {
+        "title": "ACP エージェント",
+        "description": "このコンピューターで承認されたエージェントを、そのエージェントの認証情報と権限で使用します。",
+        "blocked": "チームとこのコンピューターの両方で ACP を許可してください。",
+        "engine": "エンジン",
+        "policy": "ACP エージェントを許可",
+        "policyHelp": "コンピュータ上で承認されたエージェントのみが実行できます. They use their own credentials and permissions."
+      }
+    },
+    "localModels": {
+      "badge": "ローカル",
+      "policyOff": "チームは地元のモデルを切り捨てた。",
+      "help": "{{computer}} で実行する場合、何も残らない。すでに実行しているモデルサーバーを使用するか、pi-kit を設定するようにしてください。",
+      "size": "{{size}} ギブ",
+      "flows": {
+        "label": "地元モデルを使う方法",
+        "server": "既存サーバー",
+        "manager": "ガイドセット"
+      },
+      "problems": {
+        "unsupported": "このコンピュータで pi-kit を更新して、ローカル モデルを設定します。",
+        "noStatus": "コンピュータは、その地元のモデルを報告しませんでした。"
+      },
+      "server": {
+        "help": "OpenAI API を話すサーバーは、コンピュータがそれにアクセスするように、そのアドレスと共に動作します。",
+        "presets": "共通サーバー",
+        "address": "サーバーアドレス",
+        "test": "テスト接続",
+        "asking": "サーバーに聞くと、",
+        "reachable": "達成可能",
+        "found": "見つかった{{count}}モデル. piが使えるものを選択してください。",
+        "pick": "このサーバーのモデル",
+        "pickOne": "Pick at least one model.",
+        "save": "こうしたモデルを使うこと",
+        "saved": "サーバーは{{count}}モデルで追加されています。",
+        "savedHelp": "piは{{address}}を「{{provider}}」とmodels.jsonに書き込んだ。",
+        "noAnswer": "答えなかった。",
+        "noModels": "サーバーにモデルがありません。モデルを読み込んでからもう一度お試しください。",
+        "unconfirmed": "サーバーが確認されていない。"
+      },
+      "manager": {
+        "label": "地方モデル管理"
+      },
+      "installed": {
+        "tab": "あなたのモデル",
+        "summary": "{{files}}ファイル · {{free}} GiB フリー",
+        "reading": "地元図書館のモデルをみると、",
+        "none": "まだ見つかりませんでした. Download one.",
+        "registered": "で llama-swap",
+        "removeNamed": "モデルファイル {{file}} を削除する",
+        "removeBody": "{{file}} はこのコンピュータから削除され、llama-swap から追加されたコンフィギュレーションから、{{size}} GiB を解放します。",
+        "delete": "ファイル削除",
+        "deleteHeading": "ファイルモデル削除",
+        "removed": "ファイル削除: {{size}} GiB 回収、{{free}} GiB 無料"
+      },
+      "download": {
+        "tab": "ダウンロード",
+        "hardware": "{{cpu}} · {{ram}} GiB RAM · {{disk}} GiB ディスク 利用可能 · {{acceleration}}",
+        "help": "検索は、公開GGUFファイルをチェックします. ファイルをレビューして確認するまでダウンロードはできません。",
+        "query": "このコンピュータのモデルを探す",
+        "queryPlaceholder": "モデルまたは家族、e.g. Qwen",
+        "find": "合うモデルを見つける",
+        "searching": "顔を抱きしめていると・・・",
+        "results": "ダウンロードモデル ダウンロード",
+        "none": "検証された単一ファイルモデルが見つかりませんでした。別のファミリーを試してみてください。ゲート、スプリット、ビジョンモデルは手動で設定する必要があります。",
+        "reviewFile": "このファイルをレビュー",
+        "reviewNamed": "{{file}}のレビュー",
+        "review": "レビュー selected download",
+        "back": "← 結果に戻る",
+        "source": "モデル ソース",
+        "sizeLabel": "ダウンロードサイズ",
+        "memory": "評価メモリ",
+        "license": "ライセンス",
+        "noDisk": "ディスクスペースを解放するか、より小さいファイルを選択します。",
+        "memoryAdvisory": "メモリ使用率は高く、このファイルをダウンロードできますが、実行はコンピュータのハードウェアおよびモデル設定によって異なります。",
+        "modelCard": "オープンモデルカードとライセンス",
+        "accept": "このファイルのモデルカードとライセンスをチェックしました。",
+        "start": "ダウンロード {{size}} GiB",
+        "openEngines": "オープンエンジン"
+      },
+      "fit": {
+        "ok": "予算予算 予算",
+        "memory": "RAM予算を超える",
+        "disk": "ディスクが足りない"
+      },
+      "engines": {
+        "tab": "エンジン",
+        "reading": "このパソコンのエンジンをチェックするには、",
+        "installed": "設置",
+        "notInstalled": "未設置",
+        "installHelp": "llama-swapはllama.cppを通じてモデルをリクエストに応じてロードします. pi-kitは両方をコンピュータにインストールします.",
+        "install": "{{tools}} を設定する",
+        "service": "llama-swapサービス",
+        "serviceHelp": "pi-kit インストール開始 インストーラ llama-swap パソコンで終わり、その時点で pi-kit やめろ A llama-swap You Started Yourself Is Never Touched あなたは始めた自分は決して触れられません.",
+        "running": "実行中",
+        "starting": "スタート",
+        "stopped": "止まって",
+        "failed": "失敗",
+        "start": "llama-swap スタート",
+        "startingAction": "llama-swapのスタート",
+        "stop": "止む llama-swap",
+        "use": "このサーバーのモデルを使用する",
+        "checkAgain": "再確認"
+      },
+      "unsupported": {
+        "installContainer": "このコンピュータは、エンジンをインストールできないコンテナで pi-kit を実行しています。代わりに既に実行されているモデルサーバーを使用します。",
+        "installPlatform": "pi-kit はこのオペレーティングシステムにエンジンをインストールできません. コンピュータにllama.cpp と llama-swap をインストールし、再度確認します。",
+        "installHomebrew": "このコンピュータに Homebrew をインストールする必要があります。そこに Homebrew をインスタルアップし、再度チェックします。",
+        "downloadConfig": "ダウンロードは llama-swap コンフィギングに追加され、このコンピュータにはまだありません。",
+        "startEngine": "llama-swapはこのコンピュータにインストールされていないので、始めることはありません。",
+        "startConfig": "llama-swap はまだこのコンピュータに設定されていません。 まずモデルをダウンロードしてください。"
+      },
+      "job": {
+        "label": "Download and Setup Status について",
+        "install": "エンジン設定",
+        "download": "ダウンロードモデル",
+        "start": "llama-swapスタート",
+        "benchmark": "地元測定",
+        "reload": "モデルリロード",
+        "running": "進展",
+        "cancelling": "止まる",
+        "complete": "完全",
+        "failed": "失敗",
+        "cancelled": "キャンセル",
+        "progress": "ダウンロードモデル Progress",
+        "transferred": "{{received}} / {{total}} GiB",
+        "log": "ログ設定",
+        "cancelDownload": "ダウンロードをキャンセルし、一部ファイルを削除する",
+        "cancelSetup": "キャンセルセット",
+        "retryDownload": "リリースダウンロード",
+        "retrySetup": "リトルセット",
+        "dismiss": "閉じる"
+      }
+    }
+  },
+  "runners": {
+    "label": "チームランナー",
+    "heading": "ランナー",
+    "help": "このチームに登録されているマシンまたは Kubernetes クラスターに作業を送信します。",
+    "loading": "ランナーのランニング...",
+    "loadFailed": "チームランナーを乗せられない。",
+    "problems": {
+      "request": "Cloud はこのランナーリクエストを完了できませんでした。"
+    },
+    "credentials": {
+      "clipboardFailed": "Clipboard アクセスが失敗しました. 認証情報を明らかにして、手動で選択してください。"
+    },
+    "group": {
+      "label": "ランナーグループ",
+      "create": "Runner Groupを作成する",
+      "createHelp": "実行環境、許可レポリトリオ、およびこのグループの同期を定義します。",
+      "name": "グループ名",
+      "type": "ランナータイプ",
+      "machine": "マシン",
+      "kubernetes": "キューブネス",
+      "concurrency": "最大競合の雇用",
+      "repositories": "HTTPS リポジトリの許可",
+      "submit": "グループ作成",
+      "created": "ラウンドグループが創設。",
+      "invalid": "Enter グループ名、HTTPS レポジトリ、および 1 から 20 までの同期。",
+      "none": "まだランナーグループなし",
+      "noneOwner": "グループを作成して、マシンまたは Kubernetes プールを接続します。",
+      "noneMember": "チームオーナーはランナーグループを追加できます。"
+    },
+    "machines": {
+      "label": "ランナーマシン Enrolled Runner Machines",
+      "heading": "ランナー ランナー",
+      "empty": "ランナーが接続するのを待つ。"
+    },
+    "machine": {
+      "version": "で {{version}}",
+      "awaiting": "初チェックインの待ち時間",
+      "resume": "概要",
+      "drain": "ドレイン",
+      "revokeNamed": "リリース{{name}}",
+      "updated": "ランナー更新",
+      "revoked": "ランナーキャンセル",
+      "status": {
+        "waiting": "待つ",
+        "online": "オンライン",
+        "busy": "忙しい",
+        "offline": "オフライン",
+        "draining": "ドレイン",
+        "revoked": "キャンセル"
+      }
+    },
+    "enroll": {
+      "open": "新ランナー",
+      "machine": "マシンを組み込む",
+      "yourRunner": "あなたのランナーを登録する",
+      "group": "ランナー・グループ {{group}}",
+      "name": "ランナー名",
+      "platform": "オペレーティングシステム",
+      "platforms": {
+        "linux": "Linux",
+        "darwin": "macOS",
+        "win32": "Windows"
+      },
+      "arch": "建築",
+      "archs": {
+        "x64": "x64",
+        "arm64": "ARM64"
+      },
+      "labels": "ラベル Runner",
+      "labelsPlaceholder": "GPU 早い",
+      "generating": "生成...",
+      "generate": "トークン トークンの作成",
+      "invalid": "Enter は、スペースで分離したランナー名と下のラベルです。",
+      "tokenCreated": "創作のトークン",
+      "instructions": "Docker とあなたの組織の pi-kit ランナーイメージを搭載したランナー マシンを使用します。 設定コマンドを実行して、{{time}} 前にこの一回使用トークンを入力します。",
+      "token": "トークン トークンの",
+      "copyToken": "コピートークン",
+      "tokenCopied": "コピーされたトークン",
+      "revealToken": "トークン 明らかに",
+      "maskToken": "マスクトークン",
+      "dismissToken": "トークン 拒否",
+      "serviceManager": "サインインした後、ランナーをオンラインに保つためにサービスマネージャーを使用します。"
+    },
+    "pool": {
+      "title": "Kubernetesを設定する",
+      "instructions": "クラスターに KEDA をインストールし、pi-kit ランナー チャートを展開します。",
+      "groupId": "ランナー・グループ ID",
+      "bootstrap": "Bootstrap クリエイティブ",
+      "metrics": "メトリック クレデント",
+      "copyBootstrap": "Bootstrap Credential をコピーする",
+      "copyMetrics": "コピーメトリック Credential",
+      "bootstrapCopied": "Bootstrap クリエイティブコピー",
+      "metricsCopied": "メトリックコピーのコピー",
+      "reveal": "クリエイティブを公開",
+      "mask": "マスク クレジット",
+      "dismiss": "認定拒否",
+      "issuing": "発行...",
+      "issue": "ポールの新規認証",
+      "issued": "プールの認証書が発行され、クーバーネッツの秘密に保存されます。",
+      "replaceWarning": "新しい認証書を発行すると、プールの以前のブートストラップおよびメトリック認証書が置き換えられます。"
+    },
+    "jobs": {
+      "label": "ランナー 仕事",
+      "heading": "仕事",
+      "list": "仕事リスト",
+      "empty": "就職は提出されていません。"
+    },
+    "job": {
+      "open": "新しい仕事",
+      "queueTitle": "ランナーの仕事を",
+      "queueHelp": "{{group}} でこのタスクを特定のコミットに対して実行します。",
+      "repository": "レポジトリ",
+      "branch": "ベース branch",
+      "labels": "必要なラベル",
+      "title": "タイトル Job",
+      "instruction": "タスク指示",
+      "queuing": "クイズ...",
+      "submit": "仕事のケータイ",
+      "queued": "仕事がつぶやく",
+      "cancelled": "仕事キャンセル",
+      "published": "リクエストが開いた。",
+      "invalid": "リポジトリを選択し、分支、完全なコミット SHA、タイトル、および指示を入力します。",
+      "attempt": "試し{{number}}",
+      "loading": "仕事の読み込み中…",
+      "loadFailed": "この仕事を積み重ねることができませんでした。",
+      "select": "仕事を選択して結果を見る",
+      "viewPullRequest": "Pull Request を表示",
+      "state": {
+        "queued": "尾行",
+        "running": "実行中",
+        "succeeded": "成功",
+        "failed": "失敗",
+        "cancelled": "キャンセル"
+      },
+      "timing": {
+        "queued": "キッズ {{date}}",
+        "claimed": "最初に{{date}}を発表した。",
+        "finished": "完成した{{date}}",
+        "approved": "認定{{date}}"
+      }
+    },
+    "attempt": {
+      "ran": "ラウンド{{duration}}",
+      "state": {
+        "running": "実行中",
+        "lost": "失われた",
+        "released": "解放",
+        "succeeded": "成功",
+        "failed": "失敗",
+        "cancelled": "キャンセル",
+        "unknown": "未知"
+      },
+      "usage": {
+        "measuredOnly": "使用量 測定",
+        "measured": "{{requests}} リクエスト · {{tokens}} トークン · {{cost}}",
+        "pending": "使用期限",
+        "missing": "ランナーから利用できない",
+        "notReported": "使用報告されていない(古いランナー、失われた、またはキャンセル)",
+        "legacy": "使用追跡の前に主張された:タイミングと使用不明"
+      }
+    },
+    "outcomes": {
+      "label": "仕事の成果",
+      "diffValidation": "Diff 認証",
+      "validation": {
+        "passed": "過去",
+        "failed": "失敗",
+        "notRun": "走らない"
+      },
+      "tests": "テスト",
+      "testsUnreported": "ランナーから報告されていない",
+      "approval": "再検討承認",
+      "approvedBy": "認定{{date}} by",
+      "approvedUnrecorded": "承認が記録される前に承認されたもの",
+      "notApproved": "未承認",
+      "pullRequest": "リクエスト Pull",
+      "opened": "オープン",
+      "notOpened": "開かない",
+      "merge": "出る",
+      "notTracked": "追跡なし"
+    },
+    "report": {
+      "heading": "エージェントレポート",
+      "log": "執行記録",
+      "check": "Git diff check: {{result}}(ホワイトスペースと紛争マーカー、テストではない)",
+      "checkResult": {
+        "passed": "過去",
+        "failed": "失敗",
+        "skipped": "スキー"
+      },
+      "diff": "diff レビュー"
+    },
+    "publish": {
+      "summary": "変更発表",
+      "help": "承認は、レビューされた diff を新しい支店に押し付け、リクエストの引っ張りを開きます。",
+      "approve": "開放・抽出要請"
+    },
+    "confirm": {
+      "revoke": {
+        "title": "リコール・ランナー",
+        "body": "{{name}} はアクセスをすぐに失い、もう仕事を奪わない。このマシンを再び使用するには、新しいランナーとして登録してください。"
+      },
+      "cancel": {
+        "title": "キャンセル 仕事",
+        "body": "「{{name}}」が停止し、再起動することはできません。再起動するには、新しい仕事を待つ。",
+        "busy": "キャンセル...",
+        "keep": "仕事を続ける"
+      },
+      "publish": {
+        "title": "オープンPull Request",
+        "body": "{{name}} からレビューされた変更をリクエストとして公開します。",
+        "busy": "オープン..."
+      }
+    }
+  },
+  "usage": {
+    "label": "チーム利用",
+    "deletedAccount": "削除口座",
+    "heading": "使用量",
+    "mineHelp": "このチームでのあなたの使用",
+    "export": "輸出チーム CSV",
+    "loading": "使用量の読み込み中…",
+    "modelFilterNote": "モデルとプロバイダーのフィルターはトークンとコストに適用されます。",
+    "scope": {
+      "label": "利用範囲",
+      "team": "チーム全体",
+      "mine": "私の使用",
+      "yours": "あなたの使用"
+    },
+    "range": {
+      "label": "データ範囲(UTC)",
+      "days": "{{count}} デイ",
+      "lastDays": "最後の{{count}}日間",
+      "month": "今月",
+      "lastMonth": "先月",
+      "period": "{{from}} から {{to}} ( UTC )"
+    },
+    "source": {
+      "runner": "ランナー 仕事",
+      "interactive": "インタラクティブスピード"
+    },
+    "sections": {
+      "label": "利用セクション",
+      "overview": "概要",
+      "breakdown": "破壊",
+      "runners": "ランナー"
+    },
+    "filters": {
+      "heading": "フィルターの使用",
+      "help": "期間、プロジェクト、ソース、またはモデルでレポートを狭めます。",
+      "active": "アクティブフィルター",
+      "clear": "明確",
+      "clearSource": "クリアソースフィルター",
+      "clearProject": "プロジェクト フィルター Clear Project Filter",
+      "clearModel": "シンプルなフィルター",
+      "from": "から",
+      "to": "二",
+      "source": "源泉",
+      "sourceLabel": "執行源",
+      "allSources": "すべての源",
+      "allProjects": "すべてのプロジェクト",
+      "provider": "プロバイダー",
+      "allProviders": "すべての提供者",
+      "allModels": "すべてのモデル",
+      "apply": "フィルターの適用",
+      "problems": {
+        "invalid": "適切な使用フィルターを選択します。",
+        "year": "1年目かそれ以降を選択します。",
+        "order": "開始日が終了日以降にはならない。",
+        "range": "1 年以内の期間を選択してください。"
+      }
+    },
+    "problems": {
+      "forbidden": "この使用レポートにはアクセスできません。",
+      "load": "雲は使いこなせない。",
+      "export": "クラウドは使用データをエクスポートできませんでした。",
+      "email": "クラウドは使用メールを送信できませんでした。",
+      "timeout": "レポートはタイムアップしました. 日付範囲を短縮またはリトリします。",
+      "unreachable": "クラウドにアクセスできない 接続を確認して、再起動します。"
+    },
+    "email": {
+      "send": "Email this report レポート",
+      "sent": "使用レポートは、確認されたメールアドレスに送信されました。"
+    },
+    "metrics": {
+      "tokens": "トークン",
+      "cost": "コスト",
+      "requests": "要請",
+      "operations": "手術"
+    },
+    "values": {
+      "tokens": "{{count}}トークン",
+      "requests": "{{count}} リクエスト",
+      "operations": "{{count}} オペレーション",
+      "unmeasured": "{{count}} 未測定",
+      "inProgress": "{{count}} 進化",
+      "noActivity": "活動なし"
+    },
+    "coverage": {
+      "measured": "{{measured}} of {{operations}} 測定",
+      "pending": "{{count}} 待ち合わせ",
+      "missing": "{{count}} 失踪"
+    },
+    "columns": {
+      "requests": "要請",
+      "input": "トークン入力",
+      "output": "トークン出力",
+      "cacheRead": "キャッシュ 読書",
+      "cacheWrite": "隠し書き",
+      "cost": "コスト",
+      "coverage": "カバー"
+    },
+    "dimensions": {
+      "models": "モデル",
+      "projects": "プロジェクト",
+      "sources": "源泉",
+      "people": "人々",
+      "hosts": "コンピュータとランナー"
+    },
+    "breakdown": {
+      "label": "使用破損",
+      "groupBy": "グループ by",
+      "caption": "{{dimension}}の使用",
+      "truncated": "割り当ては行限に達しました. 詳細を見るには、日付範囲またはフィルターを狭めます。",
+      "filterTo": "フィルター {{name}}",
+      "total": "総合報告",
+      "emptyHeading": "No rows for this group は",
+      "emptyText": "別のグループを試すか、レポートのフィルターを変更してください。"
+    },
+    "overview": {
+      "totals": "使用総数",
+      "estimatedCost": "推定コスト",
+      "modelRequests": "モデル要求",
+      "measured": "測定",
+      "measuredAllModels": "すべてのモデル(すべてのモデルの)",
+      "emptyHeading": "この範囲では使用しない",
+      "emptyText": "より長い日付範囲を試すか、フィルターをクリアしてください。"
+    },
+    "daily": {
+      "heading": "日常の使用(UTC)",
+      "metric": "メトリック Chart",
+      "activeDays": "アクティブ日",
+      "activeOf": "{{active}} オブ {{total}}",
+      "peak": "ピーク・デイ",
+      "average": "アクティブな日平均",
+      "gaps": "無量労働の日々",
+      "values": "日常価値観",
+      "caption": "日常使用、UTC日. 範囲を狭めるために日を選択します。",
+      "day": "デイ(UTC)",
+      "unmeasured": "無量",
+      "inProgress": "({{count}} in progress)",
+      "legend": {
+        "label": "チャート伝説",
+        "operations": "記録された作戦",
+        "measured": "測定",
+        "lowerBound": "Lower bound (非測定労働)",
+        "lowerBoundCost": "低い限界(未測定の仕事または欠落する価格)",
+        "unavailable": "価値不明",
+        "idle": "活動なし"
+      }
+    },
+    "delta": {
+      "noActivity": "前期の活動なし",
+      "awaitsMeasurements": "比較は完全な測定を待つ",
+      "awaitsPrices": "価格比較 既知価格",
+      "previous": "{{value}} 過去の期間",
+      "change": "{{change}} vs {{value}} 前の期間"
+    },
+    "rankings": {
+      "models": "TOPモデル by tokens",
+      "projects": "TOP PROJECT BY TOKEN",
+      "viewAll": "すべてを見る"
+    },
+    "runners": {
+      "truncated": "最新のランナージョブ 5,000 件を表示しています。完全なレポートを表示するには期間を絞り込んでください。",
+      "reliability": "ランナー信頼性",
+      "successRate": "仕事成功率",
+      "successNote": "{{succeeded}} 成功 · {{failed}} 失敗 {{jobs}} 雇用",
+      "approved": "オーナーによる承認",
+      "pullRequestsNote": "{{count}} pull requests opened",
+      "costPerApproved": "承認された仕事の費用",
+      "noApproved": "未承認の職種 この範囲内",
+      "approvedComplete": "{{jobs}} 雇用、{{attempts}} 試み、リトリを含む、すべて測定および価格",
+      "approvedIncomplete": "{{missing}} of {{attempts}} attempts unmeasured. 価格なしの{{lines}}ライン",
+      "timeToApproval": "承認の時間",
+      "approvalTiming": "メディア · p90 {{p90}} · {{samples}} 承認",
+      "throughput": {
+        "label": "ランナー パスポート",
+        "heading": "トップ > トップページ > Throughput and Timing"
+      },
+      "jobs": "仕事",
+      "attempts": "試み",
+      "retried": "職場 引退",
+      "queueWait": "クエイ 待機(P90)",
+      "runTime": "試行時間(P90/Median)",
+      "legacy": "{{count}}の試みは、使用追跡が始まる前に主張され、そのタイミングと使用は不明である。",
+      "stops": "試みが止まった方法",
+      "noAttempts": "この範囲で試みることはありません。",
+      "outcomes": {
+        "heading": "結果",
+        "diffPassed": "Diff Validation 通過",
+        "diffFailed": "Diff Validation 失敗",
+        "pullRequests": "Pull Request オープン",
+        "tests": "テスト",
+        "notReported": "特にない",
+        "merged": "合流",
+        "notTracked": "追跡なし",
+        "noteBefore": "Diff Validation checks whitespace and conflict markers with ホワイトスペースと紛争マーカー",
+        "noteAfter": "テスト結果や合併は、Cloudに報告されていません。"
+      },
+      "unapproved": {
+        "heading": "承認された結果なしで支出",
+        "count": "伯爵",
+        "spend": "計測費",
+        "unmeasured": "未測定の試み",
+        "unpriced": "価格なしのライン",
+        "failed": "失敗またはキャンセル",
+        "awaiting": "成功、未承認"
+      },
+      "emptyHeading": "No runner data for this view. この視点のためのランナーデータはありません。",
+      "emptyText": "Runner ワークはソース フィルターによって排除されます。",
+      "include": "ランナーの仕事も含めて"
+    }
+  },
+  "notifications": {
+    "heading": "通知",
+    "help": "セッションに回答または承認が必要なときに通知を取得します。",
+    "denied": "pi-kit Remote への通知をデバイスの設定で許可します。",
+    "onConnected": "アプリが接続されている間の警告が表示されます。",
+    "onAlways": "アプリが閉じた時などに警告が表示されます。",
+    "checking": "このクラウドが push 警告をサポートしているかどうかをチェックする",
+    "disable": "オフアラート",
+    "enable": "警報を許可",
+    "unavailable": "あなたは、このセッションに返信する権限がもはやありません。",
+    "channel": {
+      "name": "会議要請",
+      "description": "回答または承認を待つセッション"
+    },
+    "local": {
+      "title": "セッションが入力を待っています",
+      "body": "pi-kit を開いて返信してください。"
+    }
+  },
+  "errors": {
+    "credential": {
+      "input-invalid": "EnterはGitHubリポジトリと、細い穀物のトークンです。",
+      "origin-invalid": "Cloud Checkout GitHub origin は無効です。",
+      "origin-mismatch": "このワークスペースは、異なる GitHub 起源を使用します。",
+      "repository-required": "GitHub レポジトリを選択します。",
+      "team-invalid": "チームを選択",
+      "token-missing": "この正確なリポジトリのためのチェックアウトトトークンをTeam Settings に保存します。",
+      "token-unavailable": "保存されたレポジトリトークンは利用できません。",
+      "vault-keys-missing": "クレデンティアを回転する前に、以前の暗号化キーを保持します。",
+      "vault-unconfigured": "Cloud チーム キー ボールは設定されていません。"
+    },
+    "host": {
+      "busy": "ホストはオフラインまたは忙しい。",
+      "checkout-origin-mismatch": "このワークスペースは、Cloud Checkout に設定された GitHub 起源を使用する必要があります。",
+      "checkout-unsupported": "このワークスペースは、Cloud Checkout をサポートしていません。",
+      "configuration-invalid": "ワークスペースの設定を確認して、再度試してみてください。",
+      "configuration-owner-required": "このワークスペースを設定できるのは、チームオーナーのみです。",
+      "configuration-unconfirmed": "作業スペースは変更を確認しませんでした。",
+      "configuration-unsupported": "リモートコントロールが有効な互換性のあるワークスペースを接続します。",
+      "empty-project-unsupported": "このワークスペースで pi-kit を更新して、空のプロジェクトを作成します。",
+      "enrollment-invalid": "パソコンの名前を確認して、もう一度試してみてください。",
+      "key-invalid": "コネクタキーが欠けたり、無効になっている場合",
+      "local-models-off": "チームは地元のモデルを切り捨てた。",
+      "local-models-unsupported": "このコンピュータで pi-kit を更新して、ローカル モデルを設定します。",
+      "local-server-credentials": "ユーザー名とパスワードをアドレスから外します。",
+      "local-server-invalid": "Enter サーバーアドレス、例えば http://127.0.0.1:8080.",
+      "local-server-not-local": "コンピュータは、127.0.0.1またはlocalhost、プライベートおよびリンクローカルアドレス、.local名、単語ホスト名などのモデルサーバーのみを使用します。",
+      "not-found": "このコンピュータはあなたに利用できません。",
+      "offline": "このワークスペースはオフラインです。",
+      "policy-changed": "ホストポリシーが変更されました. 確認する前に再度リセットします。",
+      "project-not-approved": "このプロジェクトはワークスペースでは承認されていません。",
+      "project-unavailable": "このプロジェクトはワークスペースでは利用できません。",
+      "projects-unsupported": "このワークスペースでは、クラウドからプロジェクトを追加することはサポートされていません。",
+      "read-only": "この作業スペースは、読書のみです。",
+      "receipt-invalid": "値をチェックして、もう一度試してみてください。",
+      "run-policy-refused": "登録された Cloud コネクタは、Run ポリシーを承認する必要があります。",
+      "setup-code-expired": "設定コードが終了しました。",
+      "setup-code-missing": "Enter 設定コード",
+      "setup-code-unknown": "この設定コードは、もはや更新できません。",
+      "setup-code-used": "すでに設定コードが使われていた。",
+      "setup-codes-exhausted": "複数のコードが更新され、コードが終了した後も再度試行してください。",
+      "skills-unconfirmed": "このワークスペースは、現在のチームスキルインストールを確認していません。",
+      "unconfirmed": "作業スペースは、この要請を確認しませんでした。",
+      "workbench-failed": "ホストはこのリクエストを開くことができませんでした。",
+      "workbench-unsupported": "ワークスペースを現在の pi-kit ワークベンチに接続します。"
+    },
+    "identity": {
+      "account-required": "続けるためにアカウントでサインインする",
+      "deletion-changed": "この確認が開いた後、チームが変更されました。リストを再度確認して確認してください。",
+      "deletion-confirmation-invalid": "メールアドレスはあなたのアカウントに一致しません。",
+      "locale-invalid": "サポートされている言語を選択します。",
+      "mobile-request-invalid": "無効なモバイル登録要請",
+      "mobile-result-invalid": "無効なモバイルサインの結果",
+      "mobile-session-expired": "モバイル セッションが終了しました. 再度ログインします。",
+      "mobile-sign-in-expired": "携帯電話のログインが終了しました. 再度ログインします。",
+      "origin-mismatch": "このリクエストはこの pi-kit Cloud アドレスから来なかった。自らのアドレスで pi-kit Cloud を開いて、もう一度試してみてください。",
+      "pairing-code-invalid": "パイリングコードは無効または有効です。",
+      "pairing-code-required": "Enter は、ホストに表示されるパイリングコードです。",
+      "recent-sign-in-required": "再度ログインして、それがあなたであることを確認し、アカウントを削除します。",
+      "registration-disabled": "このサーバーでは登録ができません。",
+      "session-required": "会期終了しました!再度ご登録ください。",
+      "sign-in-disabled": "このサーバーにログインは設定されていません。",
+      "sign-out-incomplete": "登録が終わってない! もう一度試してみてください。",
+      "teams-unavailable": "チームはこのアカウントでは利用できません。"
+    },
+    "invitation": {
+      "account-required": "この招待状を受け取った組織のアカウントにサインインします。",
+      "already-member": "この人はすでにチームメンバーです。",
+      "already-pending": "既にこのアドレスへの招待状が待機しています. リストからリセットしてください.",
+      "delivery-failed": "メールは送信できませんでした 会員からの招待状を送信します。",
+      "email-unavailable": "チーム招待には、クラウドメールが必要です。管理者に設定するようにしてください。",
+      "expired": "この招待状は終了しました. チームオーナーに再送信するようにしてください。",
+      "input-invalid": "招待状の詳細を確認して、再度お試しください。",
+      "invalid": "この招待状は無効または変更されました。",
+      "membership-limit": "チームメンバーシップの限界に達した。",
+      "not-pending": "この招待状はもう待たない。",
+      "rate-limited": "次の招待を送信するまで 1 分お待ちください。",
+      "revoked": "オーナーはこの招待状を撤回した。",
+      "team-unavailable": "このチームは利用できません。",
+      "used": "この招待状はすでに利用されています。",
+      "wrong-address": "この招待状を受け取った確認されたメールアドレスでログインします。"
+    },
+    "notification": {
+      "mobile-session-required": "モバイルアプリにログインして通知を管理します。",
+      "platform-unavailable": "プッシュ通知はこのプラットフォームではご利用いただけません。",
+      "token-invalid": "無効なモバイル通知トークン"
+    },
+    "runner": {
+      "attempt-superseded": "この試みはもはや仕事を所有していない。",
+      "credential-invalid": "ランナーのクレジットカードが欠けているか、無効です。",
+      "enrollment-invalid": "登録資格は無効または有効です。",
+      "enrollment-used": "すでに、トークンが使われている。",
+      "group-name-taken": "このチームにはすでにその名の通りランナーグループがあります。",
+      "group-not-found": "ランナーグループが見つかりませんでした。",
+      "group-not-kubernetes": "このグループは機械のためのものです。",
+      "group-not-machine": "Kubernetes pool setup を使用して、このグループに設定します。",
+      "installation-already-joined": "この施設はすでにグループに加わっています。",
+      "job-ended": "この仕事はすでに終わった。",
+      "job-labels-unsupported": "追加タグなしの Kubernetes グループを選択します。",
+      "job-not-found": "ランナーの仕事が見つかりませんでした。",
+      "job-not-publishable": "この作品は、公開するための成功した変更はありません。",
+      "job-publishing": "この作品はすでに出版されている。",
+      "job-unreadable": "このグループのランナーはこの仕事を読めなかったので、ランナーを更新して再度列に並べます。",
+      "not-found": "ランナーが見つかりませんでした。",
+      "provider-not-approved": "このランナーで承認されたモデルプロバイダーを設定します。",
+      "publish-bindings-invalid": "Runner 出版のバンドリングは無効です。",
+      "publish-bindings-missing": "Runner リリースバンドリングは設定されていません。",
+      "publish-bindings-unavailable": "Runner リリースバンドリングは無効または利用できません。",
+      "publish-claim-expired": "出版物の所有権が終了しました。",
+      "publish-commit-stale": "リリースされたコマンドは現在のベース支店の外にあります。",
+      "publish-failed": "GitHub 出版は完了しなかった。リポジトリの許可を確認し、リトリを再度行います。",
+      "publish-not-allowed": "このチームは、選択したリポジトリに公開することはできません。",
+      "publish-repository-unsupported": "公開には、構成された GitHub サービス上のリポジトリが必要です。",
+      "repository-outside-group": "このレポジトリは、ランナーグループの外にあります。",
+      "request-invalid": "無効なランナーの要望",
+      "request-reused": "この要請はすでに使用されています。",
+      "role-insufficient": "現在のチームの役割は、それを許さない。",
+      "skills-unsupported": "このランナーを更新して、必要なチームスキルインストールをサポートします。"
+    },
+    "team": {
+      "changed": "チームが変更されました. 削除する前に再度開きます。",
+      "create-not-allowed": "あなたのアカウントには、チームを作成する権限がありません。",
+      "database-unavailable": "チームデータベースが利用できません。",
+      "input-invalid": "値をチェックして、もう一度試してみてください。",
+      "keys-unavailable": "チームプロバイダーの認証は利用できません。",
+      "member-not-found": "この人はチームのメンバーではありません。",
+      "member-not-movable": "このメンバーは、これらのチーム間で移動することはできません。",
+      "member-role-fixed": "既存の視聴者またはオペレーターのみが、ここで役割を変更できます。",
+      "membership-limit": "チームメンバーが多い。",
+      "move-same-team": "別の目的地チームを選択します。",
+      "not-found": "このチームはあなたに利用できません。",
+      "owner-changed": "チームの所有権が変更されました。チームを再ロードして再度試してみてください。",
+      "owner-not-member": "チームにその所有者になる前に、この人物を追加します。",
+      "owner-required": "チームのオーナーだけがやることができる。",
+      "owner-same-person": "新しいオーナーとして別のメンバーを選択します。",
+      "skill-limit": "チームは最大12スキルを必要とする。",
+      "vault-keys-missing": "チームクォールを回転する前に、以前の暗号化キーを保持します。",
+      "vault-unconfigured": "レレレイチームキーボールは設定されていません。"
+    },
+    "thread": {
+      "activity-window-invalid": "7日間または30日間のアクティビティウィンドウを選択します。",
+      "archive-address-invalid": "無効な住所",
+      "archive-policy-invalid": "無効な録音ポリシー",
+      "archive-session-not-found": "保存されたセッションは見つかりませんでした。",
+      "archive-session-unavailable": "保存されたセッションは利用できません。",
+      "archive-snapshot-invalid": "セッションのスナップショットが無効",
+      "archive-vault-unavailable": "セッションアーカイブボウルは利用できません。",
+      "chat-stream-unsupported": "このホストは、トランスクリプトの投票を使用しています。",
+      "checkout-id-invalid": "無効なワークスペースチェックアウト",
+      "checkout-input-invalid": "EnterはGitHubリポジトリと、必要であれば、細い穀物のトークンです。",
+      "checkout-owner-required": "ワークスペースのチーム所有者だけがレポジトリをクローンできます。",
+      "checkout-unconfirmed": "作業スペースはチェックアウトを確認しませんでした。",
+      "command-invalid": "遠隔コマンドの不正",
+      "grant-changed": "このコンピュータへのアクセスが変更になりました。",
+      "host-rejected": "{{detail}}",
+      "id-invalid": "無効なスレッド",
+      "not-permitted": "このコンピュータでこれを行うことは許されていません。",
+      "project-name-invalid": "Enter は、文字、数字、点、サブスコア、またはヒフンを用いたプロジェクト名です。",
+      "project-owner-required": "プロジェクトを追加できるのはチームオーナーのみです。",
+      "project-required": "ワークスペースプロジェクトを選択します。",
+      "session-input-invalid": "プロジェクトを選択し、セッションタイトルを入力します。",
+      "session-role": "現在のチームの役割では、セッションの開始を許可しません。",
+      "stream-unavailable": "ホストはオフラインまたはライブ・ビューアー・リミットにあります。",
+      "transfer-address-invalid": "適切な源と目的地を選択します。",
+      "transfer-confirmation-invalid": "確認する前に送金をチェック。",
+      "transfer-offline": "両方の遠隔はオンラインでなければなりません。",
+      "transfer-other-team": "同じチームの遠隔チームを選択します。",
+      "transfer-role": "現在のチームの役割は、転送を許可しません。",
+      "transfer-same-host": "別の目的地を選ぶ",
+      "transfer-unconfirmed": "遠隔は移転を確認しなかった。",
+      "transfer-unsupported": "両方のリモートには、リモートコントロールが有効な更新されたコネクタが必要です。",
+      "workbench-access-changed": "ワークベンチのアクセスが変わりました。",
+      "workbench-limit": "アクティブな仕事の数が多すぎる。",
+      "workbench-missing": "pi-kit ワークベンチはこのリレーにインストールされていません。",
+      "workbench-mobile-only": "Workbench をモバイルアプリから開きます。",
+      "workbench-request-invalid": "無効なワークベンチの要求",
+      "workbench-route-unknown": "Workbenchはこの要求を提供しません。",
+      "workbench-run-invalid": "無効なpi-kitの走行",
+      "workbench-thread-invalid": "無効なセッション",
+      "workbench-ticket-invalid": "モバイルアプリからpi-kitを再度開きます。"
+    },
+    "usage": {
+      "access-denied": "この使用レポートにはアクセスできません。",
+      "email-access-changed": "メールのアクセスが変更されました. 再度ログインします。",
+      "email-failed": "クラウドは使用メールを送信できませんでした。",
+      "email-rate-limited": "次の使用状況メールをリクエストするまで 1 分お待ちください。",
+      "email-unavailable": "クラウドメールが利用できません。",
+      "export-owner-required": "チームオーナーのみがチームの使用をエクスポートできます。",
+      "filter-invalid": "無効なフィルターの使用",
+      "operation-reused": "この操作IDはすでに使用されていました。",
+      "owner-required": "チームオーナーのみがチームの使用にアクセスできます。",
+      "team-invalid": "無能チーム",
+      "verified-email-required": "確認されたメールアドレスでログインします。"
+    }
+  }
+}

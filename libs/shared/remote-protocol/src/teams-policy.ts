@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { RemoteThreadSchema } from './hosts-overview';
-import { RemoteCapabilityTokenSchema, RemoteTeamIdSchema } from './primitives';
+import { RemoteCapabilityTokenSchema, RemoteTeamIdSchema, RemoteThreadIdSchema } from './primitives';
 import { RemoteSkillInstallsSchema } from './team-skill-policy';
 import { RemoteWorkspaceSetupSchema } from './workspace-session';
 
@@ -17,6 +17,7 @@ export const RemoteHostPolicySchema = z
     attendantDisabled: z.boolean(),
     directAccessLocked: z.boolean().optional(),
     localModelsDisabled: z.boolean().optional(),
+    acpAllowed: z.boolean().optional(),
   })
   .strict();
 export const DEFAULT_REMOTE_HOST_POLICY = { roomsDisabled: false, attendantDisabled: false } as const;
@@ -94,9 +95,35 @@ export const RemoteTeamDetailSchema = RemoteTeamSchema.extend({
 });
 const RemoteFleetHostSchema = RemoteTeamRemoteSchema.extend({
   teamId: RemoteTeamIdSchema,
+  hasWorkbenchProjects: z.literal(true).optional(),
   running: z.number().int().nonnegative(),
   waiting: z.array(RemoteThreadSchema),
 });
+
+// The desktop picker only needs display metadata. Never expose connector capabilities or credentials.
+export const CloudTargetSchema = z
+  .object({
+    team: RemoteTeamIdSchema,
+    host: RemoteTeamIdSchema,
+    thread: RemoteThreadIdSchema.optional(),
+  })
+  .strict();
+export const CloudDirectorySchema = z.array(
+  z.object({
+    team: RemoteTeamIdSchema,
+    teamName: RemoteNameSchema,
+    host: RemoteTeamIdSchema,
+    name: RemoteNameSchema,
+    connected: z.boolean(),
+    threads: z.array(
+      RemoteThreadSchema.pick({ id: true, title: true, project: true, activity: true }).extend({
+        id: RemoteThreadIdSchema,
+      }),
+    ),
+  }),
+);
+export type CloudTarget = z.infer<typeof CloudTargetSchema>;
+export type CloudDirectory = z.infer<typeof CloudDirectorySchema>;
 
 export const RemoteCloudSchema = z.object({
   teams: z.array(RemoteTeamSchema),
@@ -115,6 +142,7 @@ export const RemoteWorkspaceGrantSchema = z.object({
 export type RemoteWorkspaceGrant = z.infer<typeof RemoteWorkspaceGrantSchema>;
 
 export const RemoteTeamPolicySchema = RemoteRequiredSkillsSchema.extend({
+  acpAllowed: z.literal(true).optional(),
   keys: z.record(RemoteProviderSchema, z.string().min(1).max(4000)),
 });
 export type RemoteEnrollment = z.infer<typeof RemoteEnrollmentSchema>;

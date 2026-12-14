@@ -19,8 +19,10 @@ export class WorkspaceSessionApi {
     return RemoteWorkspaceSelectionSchema.parse(await this.post('/projects', input, signal));
   }
 
-  async check(project: string, signal: AbortSignal) {
-    return RemoteWorkspaceCheckSchema.parse(await this.post('/check', { project }, signal));
+  async check(project: string, signal: AbortSignal, agentId?: string) {
+    return RemoteWorkspaceCheckSchema.parse(
+      await this.post('/check', { project, ...(agentId ? { agentId } : {}) }, signal),
+    );
   }
 
   async create(input: RemoteWorkspaceSession, signal: AbortSignal) {

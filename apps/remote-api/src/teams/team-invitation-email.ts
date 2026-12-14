@@ -9,7 +9,7 @@ export class TeamInvitationEmail implements Mailable<InvitationEmailData> {
     const texts = TeamInvitationTexts.in(locale);
     const subject = texts.subject(team);
     const description = texts.description(team, role);
-    return {
+    const message = {
       subject,
       text: `${description}\n\n${texts.review}: ${url}\n\n${texts.expires}`,
       html: html`
@@ -21,5 +21,7 @@ export class TeamInvitationEmail implements Mailable<InvitationEmailData> {
         </main>
       `,
     };
+    if (locale === 'he') message.html = html`<div dir="rtl">${message.html}</div>`;
+    return message;
   }
 }

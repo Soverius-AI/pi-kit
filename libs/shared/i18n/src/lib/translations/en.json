@@ -53,7 +53,14 @@
       "thisComputer": "This computer",
       "paired": "Paired computer",
       "remote": "Remote",
-      "offline": "Unreachable"
+      "offline": "Unreachable",
+      "unified": "Unified view",
+      "cloudSignIn": "Sign in to pi-kit Cloud",
+      "cloudUnavailable": "Reconnect to pi-kit Cloud",
+      "cloudOpen": "Open pi-kit Cloud",
+      "noThreads": "No threads yet",
+      "cloudAcp": "Allow ACP agents",
+      "cloudAcpHelp": "The team and this computer must both allow ACP. Use an agent approved on this computer with its own credentials and permissions."
     }
   },
   "shell": {
@@ -340,7 +347,9 @@
       "minAgo": "{{value1}} min ago",
       "piInATerminal": "pi in a terminal",
       "running": ", running",
-      "waiting": ", waiting"
+      "waiting": ", waiting",
+      "preview": "Preview",
+      "unavailable": "Preview is available for project text files up to 512 KiB. Hidden and ignored files are excluded."
     },
     "filesStore": {
       "couldNotRead": "Could not read {{value1}}: {{value2}}",
@@ -596,7 +605,9 @@
       "piCanCompactBetweenTurnsNotDuring": "pi can compact between turns, not during a run",
       "summariseTheOlderPartOfTheConversation": "Summarise the older part of the conversation now",
       "compactNow": "Compact now",
-      "inspectContext": "Inspect the context"
+      "inspectContext": "Inspect the context",
+      "threadThreshold": "Auto-compact this thread",
+      "useDefault": "Use default"
     },
     "palette": {
       "commandPalette": "Command palette",

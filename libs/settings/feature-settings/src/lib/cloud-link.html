@@ -77,6 +77,28 @@
   </div>
 </section>
 
+@if (link() && agents().length) {
+  <details class="py-2">
+    <summary class="cursor-pointer font-medium">{{ 'environments.switch.cloudAcp' | transloco }}</summary>
+    <p class="hint">{{ 'environments.switch.cloudAcpHelp' | transloco }}</p>
+    @if (loadError(); as error) {
+      <div class="sub err" role="alert">{{ error }}</div>
+    }
+    @for (agent of agents(); track agent.id) {
+      <label class="flex items-center justify-between gap-2 py-2"
+        >{{ agent.name }}
+        <input
+          type="checkbox"
+          class="toggle toggle-sm"
+          role="switch"
+          [checked]="agent.enabled"
+          [disabled]="busy()"
+          (change)="toggleAgent(agent.id)"
+        />
+      </label>
+    }
+  </details>
+}
 @if (dialog() === 'connect') {
   <div class="pk-wf" data-testid="cloud-link-dialog">
     <button

@@ -1,3 +1,4 @@
+import { LANGUAGES, preferredLanguage } from '../locales';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -101,7 +102,7 @@ describe('Language', () => {
     expect(() => TestBed.inject(LanguageLoader).getTranslation('cloud/en')).toThrow('Unsupported language: cloud/en');
   });
 
-  it.each([null, '{broken', '{}', '{"language":"fr"}', '{"language":null}'])(
+  it.each([null, '{broken', '{}', '{"language":"xx"}', '{"language":null}'])(
     'falls back to English for an absent or invalid cached preference: %s',
     (value) => {
       if (value !== null) localStorage.setItem('pi-kit.look', value);
@@ -166,4 +167,27 @@ describe('Language with the Cloud scope', () => {
     expect(german('cloud.common.close')).toBe('Schließen');
     expect(english('settings.language.name')).toBe('Interface language');
   });
+});
+
+it('resolves regional and legacy browser tags to the supported catalog codes', () => {
+  expect(LANGUAGES).toHaveLength(15);
+  for (const lang of LANGUAGES) expect(preferredLanguage([lang])).toBe(lang);
+  expect(
+    [
+      'tr-TR',
+      'zh-CN',
+      'ja-JP',
+      'fr-FR',
+      'it-IT',
+      'es-MX',
+      'sv-SE',
+      'no-NO',
+      'el-GR',
+      'iw-IL',
+      'ru-RU',
+      'uk-UA',
+      'pl-PL',
+    ].map((tag) => preferredLanguage([tag])),
+  ).toEqual(['tr', 'zh-Hans', 'ja', 'fr', 'it', 'es', 'sv', 'nb', 'el', 'he', 'ru', 'uk', 'pl']);
+  expect(preferredLanguage(['invalid_locale', 'ar', 'de-AT'])).toBe('de');
 });

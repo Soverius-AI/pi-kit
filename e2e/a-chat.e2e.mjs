@@ -229,18 +229,25 @@ describe('what a pi extension adds to the composer, without touching the rendere
     const box = page.getByLabel('Message to pi');
     await box.fill('/pk-colour-status test');
     await box.press('Enter');
-    const assertStatus = async () => {
-      for (const selector of ['[data-status="speed"]', '.pk-status [title="speed"]']) {
-        const status = page.locator(selector);
-        await status.waitFor();
-        assert.equal(await status.innerText(), '87.2 tok/s');
-        assert.equal(
-          await status.locator('pk-ansi-text span').evaluate((e) => getComputedStyle(e).color),
-          'rgb(135, 135, 135)',
-        );
-      }
+    const assertStatus = async (mobile = false) => {
+      const expected = mobile ? '[data-status="speed"]' : '.pk-status [title="speed"]';
+      const status = page.locator(expected);
+      await status.waitFor();
+      assert.equal(await page.locator('[data-status="speed"]:visible, .pk-status [title="speed"]:visible').count(), 1);
+      assert.equal(await status.innerText(), '87.2 tok/s');
+      assert.equal(
+        await status.locator('pk-ansi-text span').evaluate((e) => getComputedStyle(e).color),
+        'rgb(135, 135, 135)',
+      );
     };
     await assertStatus();
+    const viewport = page.viewportSize();
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await assertStatus(true);
+    } finally {
+      await page.setViewportSize(viewport);
+    }
     await page.reload();
     await page.getByLabel('Message to pi').waitFor();
     await assertStatus();

@@ -83,7 +83,10 @@ export class CloudWorkspaceController {
     }
     if (!policy) throw new NotFoundException();
     if (command.type === 'workspaceCheck')
-      return { status: 'workspaceCheck' as const, check: await this.workspace.check(command.project, policy) };
+      return {
+        status: 'workspaceCheck' as const,
+        check: await this.workspace.check(command.project, policy, command.agentId),
+      };
     return { status: 'workspaceCreated' as const, receipt: await this.workspace.create(command.input, policy) };
   }
 

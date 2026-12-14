@@ -39,6 +39,15 @@ class Delivery {
 describe('HostPolicyService.deliver', () => {
   const off = { ...Delivery.locks, localModelsDisabled: true };
 
+  it('sends an explicit ACP grant only to connectors that understand it', async () => {
+    const delivery = new Delivery({ ...Delivery.locks, acpAllowed: true });
+    await expect(delivery.read({ version: '2' })).resolves.toEqual({ policy: Delivery.locks, revision: 7 });
+    await expect(delivery.read({ version: '2', acp: '1' })).resolves.toEqual({
+      policy: { ...Delivery.locks, acpAllowed: true },
+      revision: 7,
+    });
+  });
+
   it('serves the local-model switch only to a computer that asks for it', async () => {
     const delivery = new Delivery(off);
     await expect(delivery.read({ version: '2', localModels: '1' })).resolves.toEqual({ policy: off, revision: 7 });

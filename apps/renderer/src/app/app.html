@@ -94,7 +94,10 @@
       }
     } @else if (threads.selectedId() && review.mode() === 'review') {
       @defer (on immediate) {
-        <pk-review-view /> <pk-review-tray />
+        <pk-review-view />
+        @if (!review.cloudReadOnly) {
+          <pk-review-tray />
+        }
       }
     } @else if (threads.selectedId()) {
       @defer (on immediate) {

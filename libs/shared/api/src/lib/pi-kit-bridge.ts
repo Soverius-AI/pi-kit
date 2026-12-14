@@ -70,6 +70,20 @@ export interface PiKitBridge {
   getRemoteAccessStatus?(): Promise<RemoteAccessStatus>;
   /** Opens the hosted team workspace in a separate session without the local app bridge. */
   openCloudWorkspace?(origin: string): Promise<void>;
+  cloudDirectory?(): Promise<{
+    origin: string;
+    id: string;
+    directory: Array<{
+      team: string;
+      teamName: string;
+      host: string;
+      name: string;
+      connected: boolean;
+      threads: Array<{ id: string; title: string; project?: string; activity: 'idle' | 'running' | 'waiting' }>;
+    }> | null;
+  } | null>;
+  openCloudTarget?(target: { team: string; host: string; thread?: string }): Promise<void>;
+  cloudAcp?(host: string, ids?: string[]): Promise<Array<{ id: string; name: string; enabled: boolean }>>;
   getCloudLink?(): Promise<{ origin: string; id: string } | null>;
   connectCloudLink?(setup: { origin: string; code: string }): Promise<void>;
   disconnectCloudLink?(): Promise<void>;

@@ -1,9 +1,18 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, untracked, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { CdkConnectedOverlay, CdkOverlayOrigin, type ConnectedPosition } from '@angular/cdk/overlay';
 import { formatCost } from '@pi-kit/ui';
 import { ChatStore, ChatTree, UsageStore } from '@pi-kit/chat/data';
-import { PkSafeOverlay } from '@pi-kit/design-system';
+import { PkIcon, PkSafeOverlay } from '@pi-kit/design-system';
 
 /**
  * The context ring of the composer toolbar (doc/docs/design-system.md, "Composer"): a 32px disc with a 20px gauge that is muted below 70 %, warning
@@ -12,7 +21,8 @@ import { PkSafeOverlay } from '@pi-kit/design-system';
  * bar's test id (`context-meter`) and its `data-level`, which the e2e tests read.
  */
 @Component({
-  imports: [TranslocoPipe, PkSafeOverlay, CdkConnectedOverlay, CdkOverlayOrigin],
+  styleUrl: './context-ring.css',
+  imports: [TranslocoPipe, PkIcon, PkSafeOverlay, CdkConnectedOverlay, CdkOverlayOrigin],
   selector: 'pk-context-ring',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -111,16 +121,72 @@ import { PkSafeOverlay } from '@pi-kit/design-system';
             <dt>{{ 'chat.contextRing.cacheHit' | transloco }}</dt>
             <dd>{{ usage.cacheHit() ?? (usage.loading() ? '…' : ('chat.contextRing.noneYet' | transloco)) }}</dd>
           </dl>
-          <div class="flex items-center justify-between t-sm">
-            <button type="button" class="link link-hover" data-testid="usage-by-turn" (click)="usage.openDialog()">
+          @if (m.tick !== undefined) {
+            @let custom = chat.stats()?.compactionPercent;
+            @let threshold = draft() ?? custom ?? rounded(m.tick);
+            <div class="threshold">
+              <div class="threshold-heading">
+                <label for="thread-compaction">{{ 'chat.contextRing.threadThreshold' | transloco }}</label>
+                @if (custom !== undefined) {
+                  <button
+                    type="button"
+                    class="reset"
+                    data-testid="compaction-default"
+                    [disabled]="usage.saving()"
+                    (click)="save(null)"
+                  >
+                    {{ 'chat.contextRing.useDefault' | transloco }}
+                  </button>
+                }
+              </div>
+              <div class="threshold-controls">
+                <input
+                  #slider
+                  type="range"
+                  min="1"
+                  max="99"
+                  step="1"
+                  [value]="threshold"
+                  [attr.aria-label]="'chat.contextRing.threadThreshold' | transloco"
+                  [attr.aria-valuetext]="threshold + '%'"
+                  [disabled]="usage.saving()"
+                  (input)="draft.set(slider.valueAsNumber)"
+                  (change)="save(slider.valueAsNumber)"
+                />
+                <div class="percentage" dir="ltr">
+                  <input
+                    #field
+                    id="thread-compaction"
+                    data-testid="compaction-percent"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="99"
+                    required
+                    [value]="threshold"
+                    [readOnly]="usage.saving()"
+                    (keydown.enter)="$event.preventDefault(); field.blur()"
+                    (change)="edit(field, threshold)"
+                  />
+                  <span>%</span>
+                </div>
+              </div>
+            </div>
+          }
+          <div class="usage-actions">
+            <button type="button" data-testid="usage-by-turn" (click)="usage.openDialog()">
+              <pk-icon name="clock" size="16" />
               {{ 'chat.contextRing.usageByTurn' | transloco }}
+              <pk-icon class="next" name="chevron-right" size="14" />
             </button>
-            <button type="button" class="link link-hover" data-testid="inspect-context" (click)="inspect()">
+            <button type="button" data-testid="inspect-context" (click)="inspect()">
+              <pk-icon name="inspect" size="16" />
               {{ 'chat.contextRing.inspectContext' | transloco }}
+              <pk-icon class="next" name="chevron-right" size="14" />
             </button>
             <button
               type="button"
-              class="link link-hover"
+              class="compact"
               data-testid="compact-now"
               [disabled]="chat.running()"
               [title]="
@@ -130,6 +196,7 @@ import { PkSafeOverlay } from '@pi-kit/design-system';
               "
               (click)="usage.compactNow()"
             >
+              <pk-icon name="minimize" size="16" />
               {{ 'chat.contextRing.compactNow' | transloco }}
             </button>
           </div>
@@ -156,11 +223,25 @@ export class ContextRing {
     this.tree.showContext();
   }
   protected readonly cost = formatCost;
+  protected readonly draft = signal<number | undefined>(undefined);
+  protected readonly rounded = (percent: number): number => Math.max(1, Math.min(99, Math.round(percent)));
+
+  protected edit(field: HTMLInputElement, threshold: number): void {
+    if (field.validity.valid) void this.save(field.valueAsNumber);
+    else field.valueAsNumber = threshold;
+  }
+
+  protected async save(percent: number | null): Promise<void> {
+    this.draft.set(percent ?? undefined);
+    await this.usage.setCompaction(percent);
+    this.draft.set(undefined);
+  }
 
   constructor() {
     // Another thread: an open popover closes (it would otherwise open again on coming back to the thread it was opened for).
     effect(() => {
       this.chat.threadId();
+      this.draft.set(undefined);
       untracked(() => this.usage.close());
     });
   }

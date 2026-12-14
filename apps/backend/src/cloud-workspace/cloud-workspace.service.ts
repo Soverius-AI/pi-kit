@@ -1,3 +1,4 @@
+import { CloudAcpSession } from '../cloud-host/cloud-acp-session';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
@@ -117,6 +118,7 @@ export class CloudWorkspaceService {
       cloningProject: this.checkouts.pendingProject(),
       canSetUpLocalModels: true as const,
       localProviders: await this.localProviders(),
+      acpAgents: this.policies.agents(this.config.dataDir),
     };
   }
 
@@ -140,8 +142,8 @@ export class CloudWorkspaceService {
     return this.checkouts.start(await this.root(), input, origin);
   }
 
-  async check(project: string, policy: RemoteTeamPolicy): Promise<RemoteWorkspaceCheck> {
-    return this.checkProject(await this.requireProject(project), policy);
+  async check(project: string, policy: RemoteTeamPolicy, agentId?: string): Promise<RemoteWorkspaceCheck> {
+    return this.checkProject(await this.requireProject(project), policy, agentId);
   }
 
   async trustProject(project: string): Promise<void> {
@@ -160,12 +162,20 @@ export class CloudWorkspaceService {
     const cwd = await this.requireProject(input.project);
     const existing = await this.rows.get(input.operationId);
     if (existing) {
+      if ((existing.harness?.kind === 'acp' ? existing.harness.agentId : undefined) !== input.agentId)
+        throw new ConflictException('This session uses another engine.');
       if (existing.cwd !== cwd) throw new ConflictException('This session belongs to another project.');
       return { thread: existing.id, title: input.title };
     }
-    const check = await this.checkProject(cwd, policy);
+    const check = await this.checkProject(cwd, policy, input.agentId);
     if (check.issues.length) throw new ConflictException(check.issues[0]);
-    const thread = await this.threads.create(cwd, input.title, undefined, undefined, { id: input.operationId });
+    const { agentId, operationId: id } = input;
+    const thread = agentId
+      ? await this.policies.run(policy, async () => {
+          CloudAcpSession.bind(this.config.dataDir, id, cwd, agentId);
+          return this.threads.create(cwd, input.title, undefined, undefined, { id, harness: { kind: 'acp', agentId } });
+        })
+      : await this.threads.create(cwd, input.title, undefined, undefined, { id });
     return { thread: thread.id, title: input.title };
   }
 
@@ -181,10 +191,20 @@ export class CloudWorkspaceService {
     return path;
   }
 
-  private async checkProject(cwd: string, policy: RemoteTeamPolicy): Promise<RemoteWorkspaceCheck> {
+  private async checkProject(cwd: string, policy: RemoteTeamPolicy, agentId?: string): Promise<RemoteWorkspaceCheck> {
     if ((await this.trust.state(cwd)).status !== 'trusted')
       return { model: null, issues: ['Ask the workspace administrator to review and trust this project.'] };
 
+    if (agentId) {
+      const agent =
+        policy.acpAllowed &&
+        !policy.requiredSkills.length &&
+        !policy.skillInstalls?.length &&
+        this.policies.agents(this.config.dataDir).find((agent) => agent.id === agentId);
+      if (!agent || !(await this.trust.allowsExternalAgent(cwd)))
+        throw new ConflictException('This agent is unavailable on the selected project.');
+      return { model: agent.name, issues: [] };
+    }
     const issues: string[] = [];
     const { defaultProvider: provider, defaultModel: model } = await this.pi.settings(cwd);
     if (!provider || !model) {

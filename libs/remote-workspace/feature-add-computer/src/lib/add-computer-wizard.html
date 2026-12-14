@@ -103,6 +103,8 @@
             <pk-computer-models
               [host]="hostId()"
               [hostName]="hostName()"
+              [agents]="remote()?.workspace?.acpAgents ?? []"
+              [(agentId)]="agentId"
               [teamProviders]="teamProviders()"
               [localModelsOff]="localModelsOff()"
               [canSetUpLocalModels]="!!remote()?.workspace?.canSetUpLocalModels"
@@ -146,7 +148,7 @@
               [host]="hostId()"
               [hostName]="hostName()"
               [workspace]="remote()?.workspace"
-              (completed)="refresh.emit()"
+              (completed)="selectedProject.set($event); refresh.emit()"
             />
           } @else {
             <pk-notice tone="info" [text]="'cloud.workspace.setup.notConfigurable' | transloco" />
@@ -191,12 +193,19 @@
                   [host]="hostId()"
                   [hostName]="hostName()"
                   [projects]="remote()?.workspace?.projects ?? []"
+                  [agents]="remote()?.workspace?.acpAgents ?? []"
+                  [initialAgent]="agentId()"
+                  [initialProject]="selectedProject()"
                   [canConfigure]="configurable()"
                   [embedded]="true"
                   (configure)="go('models')"
                   (created)="started($event)"
                 />
               </section>
+            } @else if (remote()?.hasWorkbenchProjects) {
+              <button type="button" class="btn btn-primary" (click)="openComputer()">
+                {{ 'cloud.common.openComputer' | transloco }}
+              </button>
             } @else {
               <section class="pk-wizard-box">
                 <p>{{ 'cloud.workspace.setup.start.noProject' | transloco }}</p>

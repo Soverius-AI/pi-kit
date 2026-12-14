@@ -1,0 +1,39 @@
+@for (group of groups(); track group.key) {
+  <details open data-testid="machine-group">
+    <summary>
+      <pk-icon name="chevron-right" size="14" />
+      <span class="pk-env-dot" [attr.data-status]="group.offline ? 'offline' : 'online'"></span>
+      <strong class="truncate">{{ group.name }}</strong>
+      @if (group.team) {
+        <span class="truncate text-xs text-muted">{{ group.team }}</span>
+      }
+      <span class="count">{{ group.offline ? ('environments.switch.offline' | transloco) : group.rows.length }}</span>
+    </summary>
+    @for (row of group.rows; track row.id) {
+      <button
+        type="button"
+        class="machine-thread"
+        [attr.aria-current]="row.active ? 'page' : null"
+        [disabled]="group.offline"
+        (click)="open(row)"
+      >
+        <span class="truncate">{{ row.title }}</span>
+        @if (row.status !== 'idle') {
+          <span class="indicator" [attr.data-state]="row.status"></span>
+        }
+        <span class="truncate text-xs text-muted">{{ row.project }}</span>
+      </button>
+    } @empty {
+      @if (!group.offline) {
+        <p class="px-5 py-1 text-xs text-muted">{{ 'environments.switch.noThreads' | transloco }}</p>
+      }
+    }
+  </details>
+} @empty {
+  <p class="p-3 text-sm text-muted">{{ 'threads.threadSidebar.noThreadMatches' | transloco: { value1: query() } }}</p>
+}
+@if (directory.signIn() || directory.unavailable()) {
+  <button type="button" class="btn btn-ghost btn-sm" (click)="directory.open()">
+    {{ (directory.signIn() ? 'environments.switch.cloudSignIn' : 'environments.switch.cloudUnavailable') | transloco }}
+  </button>
+}

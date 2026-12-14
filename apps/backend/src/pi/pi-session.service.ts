@@ -37,6 +37,7 @@ import type { McpCommandOptions, McpCommandResult } from './session-mcp';
 import { type ScanResult, SessionIndex } from './session-index';
 import * as files from './session-files';
 import type { ImportedMessage, NewPiSession, PiSessionContents, PiTreeSource } from './session-files';
+import { applyThreadCompaction } from './session-compaction';
 import { contextShare, proseQuestion, sessionContext, sessionStats } from './session-stats';
 import { type SkillUse, skillsUsedBy } from './skill-use';
 import { TrustService } from './trust.service';
@@ -241,7 +242,8 @@ export class PiSessionService implements OnModuleDestroy {
    * file; otherwise a new persisted session with that id is created in `cwd`, named `title` if given.
    */
   async open(threadId: string, target: OpenTarget): Promise<PiThreadInfo> {
-    const { info, session } = await this.lifecycle.ensure(threadId, target);
+    const thread = await this.lifecycle.ensure(threadId, target);
+    const { info, session } = thread;
     const active = RunPolicyScope.current();
     const policy = active?.adoptDefaultModel && RunPolicyScope.restricts(active) ? active : undefined;
     if (policy && !(session.model && RunPolicyScope.permits(policy, session.modelRuntime, session.model))) {
@@ -254,6 +256,7 @@ export class PiSessionService implements OnModuleDestroy {
         info.thinkingLevel = session.thinkingLevel;
       }
     }
+    applyThreadCompaction(thread);
     return info;
   }
 
@@ -472,7 +475,10 @@ export class PiSessionService implements OnModuleDestroy {
 
   /** The settings dialog's auto-compaction switch reaches the sessions that are open (new ones read pi's settings). */
   setAutoCompaction(enabled: boolean): void {
-    for (const { session } of this.lifecycle.threads.values()) session.setAutoCompactionEnabled(enabled);
+    for (const thread of this.lifecycle.threads.values()) {
+      thread.session.setAutoCompactionEnabled(enabled);
+      applyThreadCompaction(thread);
+    }
   }
 
   /** The settings dialog's retry and queue-mode switches reach the sessions that are open (new ones read pi's settings). */
@@ -506,6 +512,7 @@ export class PiSessionService implements OnModuleDestroy {
     const thread = this.lifecycle.get(threadId);
     const { session } = thread;
     await this.noteSkills(threadId, text, thread);
+    applyThreadCompaction(thread);
     return this.track(
       thread,
       session.prompt(text, {
@@ -753,17 +760,35 @@ export class PiSessionService implements OnModuleDestroy {
 
   /** The available models, current selection, effort levels, pins and defaults. */
   async models(threadId: string): Promise<ModelList> {
-    return this.sessionModels.list(this.lifecycle.get(threadId).session);
+    const thread = this.lifecycle.get(threadId);
+    try {
+      return await this.sessionModels.list(thread.session);
+    } finally {
+      // Refreshing model pins also reloads the SDK settings.
+      applyThreadCompaction(thread);
+    }
   }
 
   /** Switch the model and/or effort level, recording the change in the session. */
   async setModel(threadId: string, change: SessionModelChange): Promise<void> {
-    return this.sessionModels.set(this.lifecycle.get(threadId).session, change);
+    const thread = this.lifecycle.get(threadId);
+    await this.sessionModels.set(thread.session, change);
+    applyThreadCompaction(thread);
   }
 
   /** Cycle pinned models or thinking levels through the SDK's session operations. */
   async cycle(threadId: string, cycle: Cycle): Promise<void> {
-    return this.sessionModels.cycle(this.lifecycle.get(threadId).session, cycle);
+    const thread = this.lifecycle.get(threadId);
+    await this.sessionModels.cycle(thread.session, cycle);
+    applyThreadCompaction(thread);
+  }
+
+  async setCompactionPercent(threadId: string, percent: number | null): Promise<void> {
+    const thread = this.lifecycle.get(threadId);
+    thread.compactionPercent = percent ?? undefined;
+    // The SDK merges overrides. Reloading restores the original reserve for every model used in this thread.
+    if (percent === null) await thread.session.settingsManager.reload();
+    applyThreadCompaction(thread);
   }
 
   async compact(threadId: string, instructions?: string): Promise<{ tokensBefore: number; summary: string }> {
@@ -775,6 +800,7 @@ export class PiSessionService implements OnModuleDestroy {
     const thread = this.lifecycle.get(threadId);
     thread.tap.clear();
     await thread.ui.reloading(() => thread.session.reload());
+    applyThreadCompaction(thread);
   }
 
   /** Reloads every open session that is not running a prompt, so a package that was installed, updated or removed is seen. Returns how many reloaded; a session that fails to reload is logged and skipped. */

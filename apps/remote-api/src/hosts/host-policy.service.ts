@@ -10,6 +10,7 @@ export type HostPolicyRequest = {
   localSkills: unknown;
   directAccess: unknown;
   localModels: unknown;
+  acp?: unknown;
 };
 
 @Injectable()
@@ -18,9 +19,10 @@ export class HostPolicyService {
 
   async deliver(id: string, authorization: string | undefined, request: HostPolicyRequest) {
     const current = await this.hosts.policyFor(id, this.key(id, authorization));
-    const { directAccessLocked, localModelsDisabled, ...legacy } = current.policy;
+    const { directAccessLocked, localModelsDisabled, acpAllowed, ...legacy } = current.policy;
     const policy = {
       ...legacy,
+      ...(request.acp === '1' && acpAllowed ? { acpAllowed } : {}),
       ...(request.directAccess === '1' && directAccessLocked ? { directAccessLocked } : {}),
       ...(request.localModels === '1' && localModelsDisabled ? { localModelsDisabled } : {}),
     };

@@ -1,0 +1,1910 @@
+{
+  "common": {
+    "product": "pi-kit Cloud",
+    "shortcutHint": "{{action}} ({{keys}})",
+    "close": "关闭",
+    "cancel": "取消",
+    "back": "返回",
+    "refresh": "刷新",
+    "retry": "重试",
+    "sending": "发送...",
+    "unknown": "未知",
+    "cost": {
+      "estimated": "估计",
+      "partial": "部分估计",
+      "incomplete": "成本数据不完整",
+      "noRequests": "没有模型请求",
+      "unmeasured": "无计价",
+      "lessThan": "比{{amount}}小"
+    },
+    "duration": {
+      "seconds": "{{value}} 秒",
+      "minutes": "{{value}} 分钟",
+      "hours": "{{value}} 小时"
+    },
+    "stop": {
+      "succeeded": "成功",
+      "agentFailed": "代理人失败",
+      "diffCheckFailed": "二级验证失败",
+      "leaseLost": "跑步者租金过期",
+      "timedOut": "时机出",
+      "cancelled": "取消",
+      "running": "运行中"
+    },
+    "qr": {
+      "creating": "创建QR代码..."
+    },
+    "camera": {
+      "preview": "摄像头预览",
+      "chooseImage": "选择QR图像",
+      "opening": "开启相机...",
+      "scanning": "将相机指向QR代码。",
+      "unreadable": "无法读取 QR 图像. 尝试另一个图像。",
+      "unavailable": "摄像头扫描无法使用,请使用其他设置选项。",
+      "blocked": "无法打开相机,使用其他设置选项。"
+    },
+    "fleet": "舰队",
+    "sessions": "会议",
+    "personalComputers": "个人电脑",
+    "settings": "设置",
+    "workspace": "工作空间",
+    "computers": "计算机",
+    "connecting": "连接...",
+    "removing": "删除...",
+    "revoking": "撤销...",
+    "deleting": "删除...",
+    "archiving": "档案...",
+    "restoring": "重建...",
+    "creating": "创建...",
+    "filters": "过滤器",
+    "allTeams": "所有团队",
+    "clearFilters": "清晰的过滤器",
+    "computer": "计算机",
+    "online": "在线",
+    "offline": "离线",
+    "readOnly": "只读",
+    "idle": "空闲",
+    "personalComputer": "个人电脑",
+    "openComputer": "开放式计算机",
+    "edit": "编辑",
+    "repositoryPlaceholder": "主持人/储藏",
+    "commitSha": "承诺SHA",
+    "apiKey": "API 关键",
+    "saving": "拯救...",
+    "remoteApp": "pi-kit 远程",
+    "signIn": "登录",
+    "done": "完成",
+    "next": "下一步",
+    "cloudUrl": "云URL",
+    "signingIn": "签署在...",
+    "signingOut": "签名...",
+    "team": "团队",
+    "project": "项目",
+    "githubRepository": "GitHub 存储器",
+    "model": "模特",
+    "signOut": "退出登录",
+    "continue": "继续",
+    "search": "搜索",
+    "assistant": "pi-kit",
+    "copy": "复制",
+    "all": "全部",
+    "save": "保存",
+    "lastDays": "最后的{{count}}天",
+    "saveFailed": "改变是不能挽救的。"
+  },
+  "access": {
+    "signIn": {
+      "denied": "登录失败了,或者您的帐户无法访问此云。",
+      "emailRequired": "在您的组织帐户中验证您的电子邮件,然后再次登录。",
+      "emailInUse": "此电子邮件已链接到另一个云帐户. 使用该帐户登录或联系您的管理员。",
+      "accountDeleted": "此帐户已被删除,其登录帐户仍在删除,您无法使用它登录。",
+      "unavailable": "Keycloak 登录无法使用. 尝试再次或与您的计算机对并。",
+      "failed": "无法登入!再试一次",
+      "unverified": "无法验证登录结果. 试试再试",
+      "expired": "你的登录尝试已过期. 再次登录。",
+      "temporarilyUnavailable": "工作登录暂时不可用. 试一次。",
+      "unfinished": "无法完成工作登录? 试一次。",
+      "notSaved": "无法在该设备上保存您的会话. 试一次。"
+    },
+    "pairing": {
+      "address": "Enter 是您的转发的 HTTPS 地址。",
+      "invalidCode": "此对接代码无效或已过期。",
+      "missingCode": "Enter 是从您的计算机上对配代码。",
+      "failed": "接线无法完成对接。",
+      "unreachable": "无法到达传输器,检查其地址和证书。",
+      "heading": "与一台电脑对",
+      "entryHelp": "使用pi-kit的代码在您的计算机上。",
+      "throughRelay": "通过一个连接器的对",
+      "help": "Enter 是您在 pi-kit 计算机上显示的对接代码。",
+      "relay": "地址 转发",
+      "relayPlaceholder": "https://remote.example.com",
+      "code": "配套代码",
+      "pairing": "配对...",
+      "submit": "配件 配件"
+    },
+    "signOut": {
+      "failed": "无法退出! 再试一次",
+      "unconfirmed": "已登录此设备. 云无法确认登录。"
+    },
+    "expired": {
+      "native": "您的会话已过期. 再次登录或与您的计算机对并。",
+      "browser": "您的会话已过期. 再次登录或输入新的对接代码以重新连接。"
+    },
+    "entry": {
+      "joinHeading": "加入你的团队",
+      "signInHeading": "打开你的会议。",
+      "pairHeading": "连接到一台计算机",
+      "joinHelp": "使用收到您的邀请的工作电子邮件。",
+      "signInHelp": "把你的工作放在另一个设备上。",
+      "pairHelp": "在运行 pi-kit 的计算机上打开会话。",
+      "team": "团队工作空间",
+      "teamHelp": "登录以查看与您的团队共享的会话和计算机。",
+      "unreachable": "无法接入 pi-kit Cloud 查看您的连接,然后重启。",
+      "signIn": "使用你的工作帐户登录",
+      "register": "创建一个帐户",
+      "invitationHint": "加入团队? 打开团队所有者的邀请链接。",
+      "restartHint": "选择重启登录,如果您的以前帐户出现。"
+    },
+    "native": {
+      "joinHeading": "加入一个邀请",
+      "otherServer": "使用另一个云服务器",
+      "signIn": "登录 pi-kit Cloud",
+      "pasteInvitation": "请输入您的邀请链接",
+      "otherAccount": "使用不同的工作帐户",
+      "restoring": "打开你的工作空间",
+      "openingSignIn": "开启签名...",
+      "hostedAddress": "cloud.pi-kit.dev",
+      "joinHelp": "插入链接或扫描QR代码",
+      "canonical": "此云为 {{origin}} 配置,使用此地址登录。",
+      "askAdministrator": "请问您的管理员配置了 Cloud URL。",
+      "addressInvalid": "Enter 是一个 HTTPS 地址,只有主机和可选端口。",
+      "unreachable": "无法达到pi-kit Cloud 查看URL、连接和证书。",
+      "notCloud": "这个地址不为pi-kit Cloud服务。",
+      "signInDisabled": "云登录在此地址中被禁用,您仍然可以与计算机对配。",
+      "invitationRequired": "粘贴或扫描您的团队邀请。",
+      "urlRequired": "Enter 是您组织的 HTTPS Cloud URL。",
+      "urlPlaceholder": "https://cloud.example.com"
+    },
+    "account": {
+      "security": "账户安全",
+      "unpair": "无人机设备",
+      "heading": "帐户和工作空间",
+      "cloud": "云账户",
+      "settings": "账户",
+      "settingsHelp": "您的隐私,您的登录安全和删除您的帐户。",
+      "links": "隐私与安全",
+      "securityHelp": "密码,密钥和在您的登录提供商的活跃登录。",
+      "privacy": "隐私政策",
+      "privacyHelp": "如何处理您的数据 pi-kit Cloud",
+      "delete": {
+        "heading": "清算账户",
+        "help": "永久删除您的帐户、团队会员和您所拥有的团队。",
+        "body": "您的帐户、团队会员资格、所有设备上的登录和邀请将永久删除,无法取消。",
+        "teams": "这些团队的所有者是您,它们与您的帐户一起删除;先转移所有者角色以保持一个。",
+        "teamLoss": "其他成员: {{members}} · 计算机:{{computers}}",
+        "left": {
+          "one": "你也离开{{count}}的其他团队,它继续没有你。",
+          "other": "你也离开了{{count}}的其他团队,他们继续没有你。"
+        },
+        "anonymised": "您的团队的审计和使用记录仍然存在,但不再命名您。",
+        "identityDeleted": "你的登录帐户也被删除。",
+        "identityKept": "只删除你的 pi-kit Cloud 数据,你的登录帐户仍在你的登录提供商那里,如果你不再需要它,请在那里删除它。",
+        "identityWhere": "打开您的登录帐户",
+        "typeEmail": "类型 {{email}} 可确认",
+        "emailMismatch": "Enter 您的电子邮件地址正如所示。",
+        "signInFirst": "为了保护您的安全,在删除帐户之前,请再次登录,然后返回此确认。",
+        "signInAgain": "再次签名",
+        "previewFailed": "无法检查删除您的帐户会删除什么。",
+        "failed": "无法删除您的帐户. 试试一次。",
+        "done": {
+          "deleted": "你的帐户和登录帐户已被删除。",
+          "pending": "你的帐户已被删除,你的登录帐户正在删除。",
+          "kept": "您的 pi-kit Cloud 帐户已被删除,您的登录帐户仍然存在于您的登录提供商。"
+        }
+      },
+      "deletePage": {
+        "heading": "删除您的 pi-kit Cloud 帐户",
+        "intro": "您可以随时自行删除您的帐户,无论是在浏览器中还是在pi-kit远程应用中。",
+        "removed": {
+          "heading": "什么被删除",
+          "account": "您的帐户与您的名字和电子邮件地址。",
+          "memberships": "你的团队成员和您的邀请。",
+          "signIns": "您的登录在所有浏览器和设备上,以及他们的通知登记。",
+          "teams": "确认列出他们以名称;先转移所有者角色来保持一个团队。",
+          "identity": "您的登录帐户,当此云管理它时,否则确认表示它将与您的登录提供商保持联系。"
+        },
+        "kept": {
+          "heading": "什么留",
+          "records": "对持续的团队进行审计和使用记录,它们不再命名您。",
+          "computers": "您的计算机上的文件和会话. 它们留在这些计算机上。"
+        },
+        "steps": {
+          "heading": "如何删除您的帐户",
+          "signIn": "请点击pi-kit Cloud。",
+          "open": "打开帐户,选择删除帐户。",
+          "confirm": "检查删除了什么,输入您的电子邮件地址并确认。"
+        },
+        "signIn": "登录以删除您的帐户",
+        "continue": "继续删除您的帐户",
+        "paired": "这个浏览器与计算机并行,没有帐户可删除。"
+      }
+    },
+    "appLock": {
+      "heading": "应用程序锁",
+      "help": "在此设备上保护您的云和配对会话。",
+      "toggle": "锁定当你离开",
+      "toggleHelp": "打开锁定时,你返回pi-kit",
+      "confirm": "使用您的设备提示确认更改。",
+      "setUp": "在设备设置中设置生物识别,以启用 App Lock。",
+      "checking": "检查生物识别设备",
+      "checkFailed": "无法检查设备的生物识别。",
+      "changeFailed": "无法更改 App Lock。",
+      "method": "使用 {{method}} 或您的设备密码。",
+      "biometrics": "生物识别设备"
+    },
+    "nativeShell": {
+      "appLockTitle": "pi-kit 远程锁定",
+      "appLockUnlock": "解锁",
+      "appLockPrompt": "解锁pi-kit远程",
+      "appLockEnable": "打开 App Lock",
+      "appLockDisable": "关闭 App Lock",
+      "appLockTryAgain": "使用您的设备生物识别或密码来解锁。",
+      "workbenchClose": "密切的pi-kit工作台",
+      "workbenchLoading": "开工台...",
+      "workbenchErrorTitle": "无法打开工作台",
+      "workbenchErrorMessage": "检查您的连接,然后重新打开会话。",
+      "workbenchErrorCertificate": "pi-kit 无法验证服务器的证书。",
+      "workbenchBack": "回到会议"
+    },
+    "nativeErrors": {
+      "appLock": {
+        "settingMissing": "选择一个 App Lock 设置。",
+        "unavailable": "App Lock 无法使用。",
+        "locked": "更改 App Lock 之前解锁 pi-kit。",
+        "biometricsMissing": "首先在设置中设置生物识别。",
+        "notSaved": "无法保存您的 App 锁定设置。",
+        "notVerified": "无法验证您的设备解锁。"
+      },
+      "signIn": {
+        "addressInvalid": "无效工作登记地址。",
+        "alreadyOpen": "工作登记已经开放。",
+        "notOpened": "无法打开工作登录。",
+        "notFinished": "无法完成工作登录? 试一次。"
+      },
+      "session": {
+        "unavailable": "无法打开已保存的云会话。",
+        "notRead": "无法读取已保存的云会话。",
+        "corrupt": "已保存的云会话已损坏. 再次登录。",
+        "invalid": "无效的云会话",
+        "notSaved": "无法保存云会话。",
+        "notRemoved": "无法删除已保存的云会话。"
+      },
+      "workbench": {
+        "addressInvalid": "无效的云工作台地址。",
+        "unavailable": "不能打开工作台。",
+        "alreadyOpen": "在打开另一个工作台之前关闭当前的工作台。"
+      },
+      "direct": {
+        "addressInvalid": "Enter 是您 pi-kit 计算机的 HTTPS 对接链接。"
+      },
+      "file": {
+        "invalid": "此文件无法保存。",
+        "notSaved": "无法保存文件。"
+      },
+      "unknown": "该应用程序无法完成此操作. 尝试再次。"
+    },
+    "tour": {
+      "heading": "快速巡回",
+      "sample": {
+        "general": "通用",
+        "models": "模特",
+        "remoteAccess": "远程访问",
+        "pairingLink": "双向链接",
+        "address": "https://studio.tailnet.ts.net",
+        "copyLink": "副本链接",
+        "initials": "AT",
+        "team": "阿克梅团队",
+        "computers": "3 计算机",
+        "computerA": "工作室 Mac",
+        "computerB": "建立Linux",
+        "computerC": "旅行 笔记本",
+        "sessionA": "检查检查 检查 检查",
+        "sessionAMeta": "工作室 Mac 现在",
+        "sessionB": "发布笔记草案",
+        "sessionBMeta": "安卓 Linux 2小时前",
+        "sessionC": "转移托克",
+        "sessionCMeta": "工作室 Mac 1D",
+        "question": "看起来这对吗?"
+      },
+      "pages": "旅游页面",
+      "skip": "船旅",
+      "show": "快速巡演",
+      "steps": {
+        "pair": {
+          "title": "你的pi-kit,任何地方",
+          "body": "复制对接链接从设置 → 远程访问在您的计算机上. 粘贴它在打开 pi-kit 计算机。"
+        },
+        "team": {
+          "body": "登录到 pi-kit Cloud 或扫描团队邀请. 直接对接工作没有帐户。"
+        },
+        "session": {
+          "title": "选择一个会议",
+          "body": "打开对话,附上图片或从手机发送消息。"
+        }
+      }
+    },
+    "direct": {
+      "address": "计算机地址或对接链接",
+      "openWorkbench": "开放式工作台",
+      "heading": "打开pi-kit计算机",
+      "help": "将对接链接从您的计算机上插入",
+      "other": "使用不同的计算机",
+      "dialogHelp": "复制对接链接从设置→远程访问您的pi-kit计算机。",
+      "addressPlaceholder": "https://computer.tailnet.ts.net",
+      "invalid": "从你的pi-kit计算机上插入HTTPS地址或对接链接。",
+      "failed": "无法打开pi-kit电脑。"
+    },
+    "restoreFailed": "无法恢复已保存的会话. 再次登录。",
+    "desktopSetup": {
+      "heading": "在 pi-kit 应用程序中连接此计算机",
+      "help": "打开 pi-kit 在该计算机上,进入设置,然后到云,然后粘贴链接或扫描其QR代码。",
+      "open": "打开 pi-kit Cloud"
+    },
+    "language": {
+      "label": "语言",
+      "english": "英文",
+      "german": "德语",
+      "failed": "无法加载此语言. 试试一次。"
+    }
+  },
+  "teams": {
+    "roles": {
+      "viewer": "查看者",
+      "operator": "操作员"
+    },
+    "problems": {
+      "sessionExpired": "您的云会话已过期。",
+      "forbidden": "你没有这个改变的权限。",
+      "unavailable": "此项目不可用或您的访问已更改。",
+      "conflict": "团队改变了,审查其成员并再次尝试。",
+      "rejected": "接送器无法执行请求。",
+      "open": "不能开启这个团队。",
+      "refreshMembers": "无法让团队成员们感到兴奋。",
+      "create": "无法组建团队。",
+      "savedNotRefreshed": "已保存该更改. 重新打开此团队以更新其设置。",
+      "change": "改变失败了。"
+    },
+    "join": {
+      "title": "团队邀请",
+      "heading": "加入{{team}}",
+      "asViewer": "你将作为观众加入,并可以阅读团队会议。",
+      "asOperator": "你将作为操作员加入,并可以在团队会议中工作。",
+      "alreadyMember": "你已经是这个团队的一员了。",
+      "openTeam": "开放团队",
+      "joining": "加入...",
+      "joinTeam": "加入团队",
+      "toWorkspace": "去工作区",
+      "switchAccount": "换账户",
+      "checking": "查看您的邀请...",
+      "invalidQr": "使用pi-kit Cloud团队邀请的QR代码。",
+      "opening": "打开您的邀请...",
+      "joinATeam": "加入一个团队",
+      "pasteHelp": "插入您的团队所有者的邀请链接。",
+      "link": "邀请链接",
+      "review": "审查邀请",
+      "scan": "调用QR代码",
+      "scanHelp": "指向邀请页面的QR代码。",
+      "showQr": "显示邀请 QR 代码",
+      "qr": "团队邀请 QR 代码",
+      "qrHelp": "扫描这个代码在您的手机上的pi-kit远程。",
+      "qrFailed": "无法生成 QR 代码. 您可以将原始邀请链接插入应用程序中。",
+      "joinedRetry": "您加入了团队,从工作区选择器中选择它,然后再试一次。",
+      "wrongLink": "插入此 pi-kit Cloud 工作区的邀请链接。"
+    },
+    "invitations": {
+      "heading": "邀请",
+      "help": "团队成员使用您邀请的电子邮件地址加入。",
+      "invite": "邀请电子邮件",
+      "inviteHelp": "我们会发送一个链接加入这个团队。",
+      "unavailable": "请求不提供,请尝试刷新。",
+      "emailNotConfigured": "请您的云管理员在发送邀请之前配置电子邮件。",
+      "expires": "终止{{date}}",
+      "resend": "发送电子邮件",
+      "revokeHeading": "取消邀请",
+      "revokeNamed": "取消对{{email}}的邀请",
+      "revokeHelp": "发送到 {{email}} 的链接立即停止工作. 您可以再次邀请此地址。",
+      "email": "电子邮件地址",
+      "role": "角色",
+      "viewerOption": "可读 可读的会话",
+      "operatorOption": "操作员 · 可以在会议中工作",
+      "send": "发送邀请",
+      "sent": "邀请发送给{{email}}。",
+      "resent": "请求对{{email}}的反响。",
+      "revoked": "邀请被取消。",
+      "status": {
+        "expired": "过期",
+        "emailFailed": "电子邮件失败",
+        "sending": "发送电子邮件",
+        "awaiting": "等待接受"
+      },
+      "problems": {
+        "invalid": "Enter 一个有效的电子邮件地址,并选择一个角色。",
+        "open": "未能打开邀请,请再次尝试。",
+        "update": "邀请不能更新。"
+      }
+    },
+    "settings": {
+      "heading": "团队设置",
+      "loading": "团队设置...",
+      "loadFailed": "无法加载团队设置. 重新加载页面以再次尝试。",
+      "label": "团队管理",
+      "sections": "团队设置部分",
+      "manage": "管理团队",
+      "deleteHelp": "永久删除此团队并切断其计算机。",
+      "delete": "删除团队",
+      "deleted": "{{name}} 被删除。",
+      "help": "管理计算机、会员访问和 {{team}} 策略。",
+      "nameMismatch": "Enter 团队的名字正如所示。",
+      "typeToConfirm": "类型 {{name}} 可确认",
+      "deleteBody": "团队、会员、邀请、密钥、跑者工作和使用历史记录将永久删除,云将断开团队的计算机连接;这些计算机上的文件和会话将留在那里。"
+    },
+    "onboarding": {
+      "heading": "设置您的工作空间",
+      "createOrJoin": "创建一个团队或使用邀请加入一个。",
+      "joinOnly": "使用邀请加入一个团队。",
+      "label": "团队登机",
+      "firstTeam": "建立你的第一支团队",
+      "firstTeamHelp": "连接一台计算机,并与您的团队共享其pi-kit会话。",
+      "joinHelp": "请团队所有者发送邀请电子邮件给您。 使用此帐户打开链接加入。",
+      "useLink": "使用邀请链接",
+      "memberHelp": "会话将在团队所有者连接计算机时显示。",
+      "member": "你在{{team}}"
+    },
+    "create": {
+      "heading": "组建团队",
+      "help": "创建您的计算机、会员和团队策略的工作区。",
+      "name": "团队名称"
+    },
+    "computers": {
+      "connectFirst": "连接你的第一台电脑",
+      "setUp": "设置一个计算机",
+      "remove": "电脑删除",
+      "removeNamed": "删除{{name}}",
+      "enrolled": "计算机 注册",
+      "help": "管理这个团队可用的pi-kit计算机。",
+      "none": "没有电脑被录制",
+      "connect": "连接一个计算机",
+      "connectFirstHelp": "连接运行 pi-kit 的计算机以在 {{team}} 中打开其会话。",
+      "removeBody": "“{{name}}” 被切断连接,离开这个团队的舰队. 它的文件和会话留在计算机上. 要将其带回来,请重新注册。",
+      "removed": "{{name}} 已从云中删除。",
+      "removeFailed": "云无法删除这个计算机。"
+    },
+    "loading": "装载团队...",
+    "picker": {
+      "label": "工作空间团队",
+      "select": "选择一个团队"
+    },
+    "archive": {
+      "heading": "会议历史",
+      "help": "保存管理的 pi-kit 对话以进行团队分析。",
+      "recording": "录音",
+      "recordingOff": "录制 离",
+      "stop": "停止录制",
+      "enable": "允许录制",
+      "loadFailed": "无法加载会话历史记录。",
+      "download": "下载JSON",
+      "empty": "保存的会话显示在这里。",
+      "enableHeading": "允许会话录制",
+      "stopHeading": "停止录制会话",
+      "enableBody": "目前的管理计算机将上传他们的 pi-kit 对话. 团队成员可以下载保存的会话。",
+      "stopBody": "管理计算机将停止上传对话. 保存的会话可供团队使用。"
+    },
+    "members": {
+      "tab": "会员",
+      "heading": "团队成员",
+      "help": "观众可以读取会话,操作员可以发送命令,当计算机允许它们。",
+      "transfer": "转让所有权",
+      "editRole": "编辑角色",
+      "move": "移动成员",
+      "addFirst": "首先将该人添加到该团队,然后您可以让他们成为其所有者。",
+      "destination": "目的地团队",
+      "destinationRole": "目的地的角色",
+      "newOwner": "新主人",
+      "select": "选择一个成员",
+      "transferWarning": "只有新所有者才能管理会员、计算机、运行者、密钥和策略,或者还原所有权。",
+      "transferHelp": "选择一个现有 {{team}} 成员成为其唯一的所有者。",
+      "removeTitle": "删除团队成员",
+      "removeBody": "{{name}} 失去了访问该团队及其计算机,您可以随时再次邀请他们。",
+      "remove": "删除会员",
+      "removeNamed": "删除{{name}}",
+      "removed": "{{name}}被排除在团队中。",
+      "transferConfirm": "我不再拥有{{team}}",
+      "editRoleTitle": "编辑 成员 角色",
+      "moveTitle": "将成员转移到另一个团队",
+      "transferTitle": "转移团队所有权",
+      "editRoleHelp": "选择该成员应该在该团队中访问的。",
+      "moveHelp": "移动该成员会删除他们进入当前团队的访问权限。",
+      "transferNone": "只有现任团队成员才能成为其所有者。",
+      "save": "救助会员",
+      "existing": "现任会员"
+    },
+    "policy": {
+      "tab": "政策",
+      "heading": "计算机管理设置",
+      "help": "这些控制在团队管理的 pi-kit 安装中都适用。",
+      "edit": "编辑计算机设置",
+      "rooms": "房间",
+      "disabledByTeam": "残疾人团队",
+      "managedLocally": "由计算机管理",
+      "attendant": "等待",
+      "directAccess": "直接访问",
+      "cloudSignInRequired": "云登录需要",
+      "disableRooms": "残疾人房间",
+      "disableAttendant": "残疾人等待",
+      "requireCloudSignIn": "需要云登录才能远程访问",
+      "state": {
+        "applied": "政策应用",
+        "stale": "政策 出日期",
+        "unconfirmed": "未确认的政策"
+      },
+      "editTitle": "编辑管理计算机设置",
+      "editHelp": "这些设置适用于团队管理的 pi-kit 安装,包括本地使用。",
+      "save": "保存计算机设置",
+      "localModels": "本地模型",
+      "allowed": "允许",
+      "allowLocalModels": "允许本地模型",
+      "allowLocalModelsHelp": "当此功能关闭时,团队计算机无法提供本地模型,云端无法添加模型服务器或设置本地引擎。"
+    },
+    "skills": {
+      "heading": "所需技能",
+      "help": "设置每个管理计算机一次的安装源。",
+      "editLocal": "编辑本地要求",
+      "add": "添加所需技能",
+      "autoInstall": "自动安装",
+      "local": "地方管理",
+      "setSource": "安装源",
+      "none": "没有必要的技能。",
+      "name": "名称 技能",
+      "repository": "GitHub公共存储库",
+      "names": "技能名称,每行一",
+      "removeTitle": "消除所需技能",
+      "removeBody": "管理计算机在下一个策略同步时不再需要“{{name}}”。",
+      "remove": "消除技能",
+      "invalid": "Enter 是一个低级技能名称,一个公共的 GitHub 存储库,以及一个完整的 commit SHA。",
+      "editInstallFor": "安装 {{name}} 中的安装",
+      "removeNamed": "删除所需的技能 {{name}}",
+      "removed": "“{{name}}”不再需要。",
+      "editLocalTitle": "编辑本地技能要求",
+      "editInstall": "编辑技能安装",
+      "editLocalHelp": "使用此项技能,您已经在每个计算机上管理。",
+      "installHelp": "管理计算机在下一个策略同步时安装了此确切的修订。",
+      "save": "保存所需技能",
+      "saveInstall": "保存团队安装"
+    },
+    "keys": {
+      "heading": "供应商钥匙",
+      "add": "添加密钥",
+      "replace": "替换钥匙",
+      "delete": "开关 钥匙",
+      "deleteNamed": "删除{{provider}}密钥",
+      "deleted": "{{provider}} 密钥已被删除。",
+      "none": "没有团队钥匙被拯救。",
+      "provider": "供应商 ID",
+      "deleteTitle": "提供商密钥",
+      "deleteBody": "团队的 {{provider}} 密钥被删除,管理计算机和运行者不再可以使用它。",
+      "replaceTitle": "替换供应商密钥",
+      "addTitle": "提供商密钥",
+      "help": "pi-kit 将此密钥用于该团队中所选提供商。",
+      "save": "保密钥匙"
+    },
+    "setup": {
+      "heading": "计算机设置",
+      "help": "连接提供商,选择默认模型,并在连接的计算机上安装技能。",
+      "none": "连接具有启用远程控制的计算机,在这里配置它。"
+    },
+    "roleBadges": {
+      "owner": "业主",
+      "operator": "操作员",
+      "viewer": "观众"
+    }
+  },
+  "workspace": {
+    "transfer": {
+      "failed": "转移无法完成。",
+      "heading": "在另一台计算机上继续",
+      "help": "选择此会议的目的地。",
+      "done": "会话复制. 原始文件可在其源计算机上。",
+      "openDestination": "开放目的地",
+      "openOriginal": "原创开放",
+      "intro": "将对话和handoff摘要复制到同一组中的清洁支票。",
+      "destination": "目的地计算机",
+      "choose": "选择计算机",
+      "none": "连接该团队中的另一个计算机,已启用远程控制。",
+      "project": "目的地项目",
+      "commit": "Git 承诺",
+      "messages": "文本信息",
+      "shortened": "部分历史被缩短了,完整的历史可以在原始会话中找到。",
+      "policy": "目的地使用自己的凭证和团队策略。",
+      "copying": "复制...",
+      "copy": "副本 会议",
+      "check": "检查转移",
+      "waiting": "等待电脑...",
+      "continueNamed": "在另一台计算机上继续 {{title}}"
+    },
+    "checkout": {
+      "unconfirmed": "电脑没有确认检查。",
+      "progress": "无法在电脑上检查支票。",
+      "clone": "克隆存储",
+      "addProject": "添加项目",
+      "projectName": "项目名称",
+      "projectPlaceholder": "我的项目",
+      "startWith": "开始与",
+      "empty": "空的项目",
+      "fromGithub": "一个GitHub存储器",
+      "token": "GitHub 代币用于私人存储库",
+      "tokenHelp": "使用一个精细的代币为此存储库,读取访问内容。",
+      "useSaved": "使用保存的存储代币",
+      "cloningInto": "克隆到{{project}}的",
+      "projectUnconfirmed": "计算机没有证实新项目。",
+      "invalidName": "使用最多80个字母、数字、点、标签或字母,从一个字母或数字开始。",
+      "invalid": "Enter 一个批准的项目,一个 GitHub 存储库,如果需要的话,还有一种精细的 GitHub 代币。",
+      "statusUnavailable": "查询状态不可用. 重新打开此计算机,查看项目是否准备好。",
+      "nameOn": "以 {{computer}} 为名,为新项目。",
+      "prepareOn": "准备一个项目在{{computer}}。",
+      "cloned": "存储器被克隆成{{project}}。",
+      "ready": "{{project}} 已准备好",
+      "cloning": "克隆{{computer}}上的存储库. 您可以在运行时关闭此对话框。"
+    },
+    "repositoryTokens": {
+      "load": "不能加载存储代币。",
+      "save": "无法保存存储代码。",
+      "remove": "无法删除存储代码。",
+      "heading": "库存 代币",
+      "add": "添加存储代码",
+      "replace": "代替代码",
+      "deleteAction": "打破代币",
+      "deleteNamed": "删除对{{repository}}的代币",
+      "deleted": "{{repository}}的代币被删除。",
+      "none": "没有存储库代币。",
+      "loading": "托管代币的加载...",
+      "deleteHeading": "删除托管代币",
+      "replaceHeading": "替换库存代码",
+      "help": "使用精细粒 GitHub 代币与内容:阅读此存储库。",
+      "token": "GitHub 个标签",
+      "saveAction": "保留代码",
+      "invalid": "Enter 是一个 GitHub 存储库和一个细粒代币。",
+      "deleteBody": "将为 {{repository}} 保存的代币删除,直到代币再次保存为止,云无法检查此存储库。"
+    },
+    "models": {
+      "none": "此计算机上没有可用的模型。",
+      "unavailable": "模型目录不可用. 尝试再次打开选项器。"
+    },
+    "attachments": {
+      "limit": "添加最多8张图像,共计大小为1 MB。",
+      "unsupported": "选择PNG、JPEG、GIF或WebP图像。",
+      "unreadable": "图像无法打开。",
+      "image": "图片{{index}}"
+    },
+    "problems": {
+      "unconfirmed": "电脑未确认要求,请再试一次。",
+      "sessionExpired": "你的会议结束了。",
+      "accessChanged": "访问此计算机已经改变。",
+      "hostUnreachable": "传输器无法到达电脑。",
+      "hostUnavailable": "电脑不可用。",
+      "hostUnconfirmed": "计算机没有证实这种变化。",
+      "reconnecting": "连接中断,连接回来",
+      "unreadable": "此计算机发送的数据无法读取此页面,请重新加载页面,或更新 pi-kit 到计算机上。",
+      "transcript": "转录不适用。",
+      "command": "命令失败了。"
+    },
+    "shell": {
+      "cloudUnavailable": "云暂时不可用. 重新连接...",
+      "accessChanged": "您的团队访问发生了变化. 选择当前团队中的计算机。",
+      "computerGone": "这个电脑已经不存在了。"
+    },
+    "fleet": {
+      "help": "监控您的计算机和在您的团队中开启会话。",
+      "stale": "目前未提供. 显示最新更新。",
+      "loading": "装载舰队",
+      "loadFailed": "无法加载 网页 重新加载页面 再试一次",
+      "heading": "团队计算机",
+      "search": "找个电脑",
+      "searchPlaceholder": "找一台电脑或团队",
+      "filtersActive": "活跃",
+      "filterTeam": "过滤器 团队",
+      "filterConnection": "过滤器 根据连接",
+      "connection": "连接",
+      "activity": "活动",
+      "needsProject": "需要一个项目",
+      "noMatch": "没有计算机匹配这些过滤器。",
+      "activityLabel": "舰队活动",
+      "needsReview": "需要审查",
+      "waitingHelp": "会议等待您的团队",
+      "noneWaiting": "没有会议等待回应。",
+      "waitingSessions": "等待会议",
+      "openPersonal": "个人电脑开放",
+      "summary": "网络在线{{online}} {{offline}}",
+      "waiting": "{{count}} 等待",
+      "running": "{{count}} 跑步",
+      "removeFromCloud": "将 {{name}} 移除云端",
+      "actionsFor": "对{{name}}的行动",
+      "searchRegion": "找计算机"
+    },
+    "activity": {
+      "loading": "活动活动 活动 活动 ...",
+      "help": "从连接的电脑中找到和开启工作。",
+      "refresh": "更新会议",
+      "find": "找工作",
+      "search": "搜索 会议",
+      "searchPlaceholder": "会议,项目或计算机",
+      "report": "会议活动报告",
+      "filters": "会议过滤器",
+      "window": "活动窗口",
+      "showLabel": "展览",
+      "reading": "阅读会话从计算机的活动...",
+      "loadFailed": "无法加载会话活动. 尝试刷新。",
+      "totals": "报告总数",
+      "status": {
+        "needsInput": "需要入口",
+        "failed": "最后一场失败",
+        "inProgress": "进展",
+        "stopped": "最后一站停",
+        "finished": "最后一场比赛结束"
+      },
+      "withGit": "与Git结果",
+      "noMatch": "没有会话匹配这些过滤器。",
+      "empty": "此窗口中没有会话活动。",
+      "git": {
+        "committed": "承诺",
+        "pr": "PR 开启",
+        "merged": "合并"
+      },
+      "filter": {
+        "all": "所有活动",
+        "git": "Git 结果"
+      },
+      "reported": "{{reported}} 或 {{total}} 计算机企业.",
+      "offlineCount": "外线{{count}}",
+      "unsupported": "{{count}}需要更新连接器。",
+      "unavailable": "{{count}} 未提供",
+      "limit": "有些计算机已经达到{{limit}} -session限制。",
+      "dateFormat": "二、MMM d、HH :mm"
+    },
+    "computer": {
+      "active": "活跃的计算机",
+      "connected": "计算机连接",
+      "offline": "电脑离线",
+      "actions": "计算机行动",
+      "switch": "计算机切换"
+    },
+    "focus": {
+      "enter": "填写浏览器的标签",
+      "leave": "留下完整的TAB"
+    },
+    "sessions": {
+      "new": "新会议",
+      "archive": "档案会议",
+      "restore": "重置会议",
+      "find": "找到一个会议",
+      "showActive": "显示积极的会议",
+      "showArchived": "显示档案会议",
+      "noMatch": "没有会议匹配您的搜索。",
+      "noArchived": "没有档案会议。",
+      "waitingReconnect": "等待电脑重新连接。",
+      "loading": "加载会议...",
+      "archiveBody": "“{{title}}”移动到存档的会话,其文件和对话仍然存在计算机上,您可以随时恢复它。",
+      "restoreBody": "“{{title}}”返回活动会话。",
+      "archived": "“{{title}}”已被档案。",
+      "restored": "“{{title}}”已恢复。",
+      "empty": {
+        "start": "在已批准的项目中启动会话。",
+        "local": "在此计算机上启动一个pi-kit会话,它将出现在这里。",
+        "remoteControl": "团队所有者或操作员可以在启用远程控制时启动会话。",
+        "clone": "将存储库克隆成一个已批准的项目,以启动会话。",
+        "addProject": "添加一个项目来启动一个会话。",
+        "askOwner": "请团队主人准备一个已批准的项目。"
+      },
+      "status": {
+        "waiting": "等待你",
+        "running": "运行中"
+      }
+    },
+    "configuration": {
+      "defaultModel": "缺陷模型",
+      "chooseDefault": "选择默认模型",
+      "skills": {
+        "heading": "安装技能",
+        "find": "找到和安装技能",
+        "required": "需要",
+        "requiredDisabled": "需要的 残疾人",
+        "enabled": "允许",
+        "disabled": "残疾人",
+        "none": "没有安装在本计算机代理配置文件中的技能。",
+        "back": "返回结果",
+        "installing": "安装...",
+        "install": "安装在此计算机上",
+        "requireTeam": "需要团队",
+        "search": "搜索技能",
+        "review": "评论",
+        "noResults": "计算机没有返回搜索结果。",
+        "noMatch": "没有技能匹配这个搜索。",
+        "noPreview": "计算机没有返回技能预览。",
+        "unconfirmed": "计算机未确认安装。",
+        "installed": "安装{{name}}在{{computer}}上。"
+      },
+      "readFailed": "无法读取此计算机的设置。",
+      "reading": "阅读计算机设置...",
+      "login": {
+        "browser": "继续在您的浏览器,并返回这里完成。",
+        "open": "开放服务提供商签名",
+        "enter": "Enter",
+        "onThe": "关于The",
+        "activationPage": "提供商的激活页面",
+        "waiting": "等待供应商...",
+        "cancel": "取消签名",
+        "failed": "签名失败了",
+        "notStarted": "电脑没有启动登录。",
+        "noUpdates": "计算机没有返回登录更新。",
+        "expired": "服务器已登录,重新开始。"
+      },
+      "connectedBadge": "连接",
+      "regions": {
+        "china": "中国",
+        "international": "国际"
+      },
+      "loadingModels": "模型装载...",
+      "selectModel": "选择一个模型",
+      "saveDefault": "保留缺陷",
+      "connectFirst": "首先在该计算机上连接模型提供商。",
+      "waiting": "等待电脑......",
+      "noSettings": "计算机没有返回其设置。",
+      "signedOut": "供应商签名。",
+      "defaultSaved": "默认模式保存",
+      "signOutBody": "已保存的 {{provider}} 凭证将从此计算机中删除,此处的会话不能使用 {{provider}},直到有人再次登录。",
+      "signOutOf": "退出{{provider}}的签名"
+    },
+    "transcript": {
+      "heading": "转录",
+      "awaiting": "等待回应",
+      "running": "进展",
+      "openOriginal": "开幕式初始会议",
+      "stop": "停止跑步",
+      "loading": "转载器...",
+      "choose": "选择一个会议",
+      "offline": "会话将在此计算机重新连接时可用。",
+      "chooseHelp": "打开会话以查看对话。",
+      "messages": "会议信息",
+      "conversation": "对话",
+      "you": "你",
+      "viewImage": "查看附件图片",
+      "image": "附加图像",
+      "branch": "编辑和 branch",
+      "branches": "谈话分支",
+      "previousBranch": "以前的枝",
+      "nextBranch": "下一支支",
+      "copyResponse": "复制回复",
+      "empty": "发送一个消息开始对话。",
+      "working": "pi-kit 正在工作",
+      "readOnly": {
+        "viewer": "您的观众角色只有阅读访问权限。",
+        "computer": "此计算机仅可读,连接器上已禁用远程命令。"
+      },
+      "localEngine": {
+        "acp": "此会话在计算机上运行一个ACP代理程序. 在这里,您可以阅读,停止或存档它并回答其批准;继续在桌面应用程序中。"
+      },
+      "back": "所有会议"
+    },
+    "workbench": {
+      "opening": "开启pi-kit",
+      "open": "开放pi-kit",
+      "title": "pi-kit工作台",
+      "failed": "无法打开pi-kit工作台。"
+    },
+    "nav": {
+      "label": "工作空间导航",
+      "sections": "工作区",
+      "hideSidebar": "隐藏 西部",
+      "showSidebar": "展览 西部",
+      "teamAndLanguage": "团队与语言",
+      "noComputers": "没有连接的电脑",
+      "computers": {
+        "one": "{{count}} 计算机 · {{online}} 网上",
+        "other": "{{count}} 计算机 · {{online}} 在线"
+      }
+    },
+    "composer": {
+      "label": "信息",
+      "placeholder": "向本会面发送消息",
+      "attach": "附加图像",
+      "chooseModel": "选择一个模型",
+      "send": "发送消息"
+    },
+    "newSession": {
+      "setupProblem": "计算机需要注意",
+      "configure": "配置提供商和模型",
+      "checking": "检查计算机的模型和所需的技能",
+      "title": "会议标题",
+      "recheck": "重新检查",
+      "start": "开始会议",
+      "noResponse": "电脑没有回应。",
+      "help": "开始在{{computer}}上批准的项目。",
+      "ready": "准备好开始使用{{model}}! 必要的技能检查。"
+    },
+    "approval": {
+      "approve": "批准",
+      "deny": "拒绝",
+      "answer": "答案",
+      "send": "发送回复"
+    },
+    "setup": {
+      "connect": {
+        "desktop": {
+          "open": "在电脑上,打开",
+          "path": "设置 → 远程访问 → pi-kit Cloud",
+          "choose": "桌面pi-kit 选择",
+          "connect": "连接",
+          "then": "然后",
+          "scan": "扫描设置 QR"
+        },
+        "qr": "计算机设置 QR 代码",
+        "qrFailed": "无法生成QR代码,请使用下面的设置代码。",
+        "download": "点击下载pi-kit Desktop",
+        "command": "安装指令",
+        "installerHelp": "安装程序将 pi-kit 启动为背景服务,现有安装可以使用其本地 pi-kit 命令。",
+        "code": "编码 编码",
+        "manualBefore": "手动设置,使用",
+        "manualAfter": "这个代码。",
+        "pasteCode": "将此代码插入安装程序要求时。",
+        "copyCode": "复制代码",
+        "copyCommand": "安装命令 复制",
+        "codeCopied": "代码被复制。",
+        "commandCopied": "安装指令复制。",
+        "copyFailed": "打开设置值并手动复制它们。",
+        "docker": {
+          "image": "从 pi-kit 支票中,使用管理员提供的容器图像或构建本地图像。",
+          "build": "构建集装箱图像本地",
+          "saveFiles": "在 Docker 机器上,将环境和关键文件保存到下方",
+          "start": "启动容器,等待它连接到云。",
+          "files": "设置文件和命令",
+          "copyEnv": "复制Docker环境",
+          "envCopied": "环境Docker 复制。"
+        },
+        "connector": {
+          "help": "使用此选项在您已经使用的 pi-kit 备份端的计算机上。",
+          "copyValues": "将传递地址、计算机ID和连接器键复制到连接器环境中。",
+          "backend": "将本地后端的端口和代币添加到计算机上。",
+          "run": "从pi-kit检查,跑",
+          "set": "设",
+          "setAfter": "后面是要执行团队政策。",
+          "copy": "连接器 复制",
+          "copied": "连接器设置复制。",
+          "copyKey": "连接器密钥",
+          "keyCopied": "连接器密钥复制。"
+        },
+        "heading": "连接{{name}}",
+        "lead": "在您要连接到 {{team}} 的计算机上运行设置,此页面一旦连接,就会自动运行。",
+        "waiting": "等待电脑连接。",
+        "connected": "电脑连接",
+        "connectedWithProject": "计算机连接. 已批准的项目可用。",
+        "offline": "{{name}} 已离线. 在该计算机上启动 pi-kit;此步骤在连接后立即执行。",
+        "failed": "云无法准备设置,请再次尝试。",
+        "tooManyCodes": "太多的最近的设置代码. 代码过期后再试一次。",
+        "expires": "代码在{{time}}中到期。",
+        "expired": "安装代码过期. 获取新代码以继续。",
+        "newCode": "获得新代码",
+        "finishLater": "关闭和结束后",
+        "manualNote": "云无法告诉你手动配置的连接器什么时候准备好。在运行时关闭此设置;计算机在连接后,即将显示在“舰队”,并在行列上显示“完成设置”。",
+        "keyOnce": "现在复制并存储连接器密钥,云显示一次。",
+        "dockerRun": "在运行 Docker 的计算机上运行该命令。",
+        "headlessRun": "在服务器上的终端中运行命令。"
+      },
+      "title": "添加计算机",
+      "finish": "完成设置",
+      "finishFor": "完成{{name}}的设置",
+      "finishHelp": "这个计算机仍然需要一个模型或项目。",
+      "stepsLabel": "步骤设置",
+      "skip": "船只 目前",
+      "notConfigurable": "此计算机无法从云中设置:它离线,或者远程控制在它上关闭。",
+      "empty": {
+        "heading": "连接你的第一台电脑",
+        "owner": "添加运行 pi-kit 的计算机来打开其会话,设置将您从连接到第一个会话。",
+        "member": "没有计算机连接到,请团队所有者添加一个。"
+      },
+      "extend": {
+        "addProvider": "添加供应商",
+        "addProject": "添加项目",
+        "addSkills": "增添技能",
+        "addProviderTo": "添加供应商到 {{computer}}",
+        "addProjectTo": "添加项目到 {{computer}}",
+        "addSkillsTo": "给{{computer}}添加技能"
+      },
+      "steps": {
+        "where": {
+          "title": "pi-kit 运行的地方",
+          "sub": "桌面、服务器或Docker"
+        },
+        "connect": {
+          "title": "连接",
+          "sub": "设置代码或命令"
+        },
+        "models": {
+          "title": "找个模特",
+          "sub": "登录,添加一个密钥或本地运行一个"
+        },
+        "project": {
+          "title": "添加项目",
+          "sub": "pi 可以工作的地方"
+        },
+        "start": {
+          "title": "第一次会议",
+          "sub": "看答案"
+        }
+      },
+      "where": {
+        "heading": "pi-kit在哪里运行?",
+        "lead": "选择这个计算机如何运行pi-kit,连接后每一步都可以跳过,然后完成。",
+        "choices": "如何运行pi-kit",
+        "advanced": "标签: 手动连接器",
+        "name": "计算机名称",
+        "nameHelp": "使用团队识别的名称,例如您的 MacBook 或办公工作站。",
+        "codeGone": "该计算机的设置代码不再在本页面上。"
+      },
+      "modes": {
+        "desktop": {
+          "title": "一个电脑与桌面应用程序",
+          "help": "您可以打开 pi-kit 桌面,扫描一个 QR 代码或粘贴一个设置代码。",
+          "name": "台式计算机"
+        },
+        "headless": {
+          "title": "没有屏幕的服务器",
+          "help": "您在终端中运行一个命令;安装程序将启动 pi-kit 作为背景服务。",
+          "name": "服务器"
+        },
+        "docker": {
+          "title": "一个Docker容器",
+          "help": "你在Docker运行的计算机上运行一个命令;pi-kit在其自己的容器中开始。",
+          "name": "集装箱Docker"
+        },
+        "connector": {
+          "title": "现有pi-kit计算机",
+          "help": "对于pi-kit后端,你已经在操作:你自己设置连接器环境。",
+          "name": "pi-kit 计算机"
+        },
+        "dockerManual": {
+          "title": "Docker容器,手动设置",
+          "help": "您保存环境和关键文件,并使用 Docker Compose 启动容器。",
+          "name": "集装箱Docker"
+        }
+      },
+      "models": {
+        "heading": "pi应该如何达到一个模型?",
+        "lead": "什么 {{computer}} can use. Pick one to start; you can add more later.",
+        "available": "这个电脑可以用什么",
+        "teamKeys": "团队提供商钥匙",
+        "teamKeysHelp": "{{providers}}:通过云发送到每个团队的计算机。",
+        "nothingToDo": "没有什么可做",
+        "hasDefault": "提供默认模型",
+        "noDefault": "尚未选择. 会话需要默认模型。",
+        "how": "您想如何签名?",
+        "howHelp": "身份证在计算机上,云永远不会看到它们。",
+        "ways": "签名方式",
+        "subscription": "您拥有的订阅",
+        "subscriptionHelp": "ChatGPT, GitHub Copilot 其他人,通过提供商在您的浏览器中的自己的登录. Anthropic 需要单独发票 API 关键.",
+        "apiKey": "一个API钥匙",
+        "apiKeyHelp": "OpenRouter,OpenAI,Anthropic,Google,Azure,Bedrock等,密钥由pi存储在计算机上,再也不会显示。",
+        "local": "一个地方模式",
+        "localHelp": "Ollama、llama-swap、LM Studio 或该计算机或其网络上的任何 OpenAI 兼容服务器。",
+        "whichSubscription": "什么签名?",
+        "whichSubscriptionHelp": "登录在您的浏览器中打开,在提供商需要的位置,pi 要求您插入页面显示的代码。",
+        "whichKey": "哪个供应商是关键?",
+        "whichKeyHelp": "订阅不是API密钥,使用“你拥有的订阅”用于支持的提供商,如ChatGPT。",
+        "whichLocal": "服务器在哪里运行?",
+        "searchProviders": "提供商搜索",
+        "providers": "提供商",
+        "noProvider": "没有提供商匹配“{{query}}”。",
+        "enterKey": "Enter the key",
+        "signInTo": "加入到 {{provider}}",
+        "signedIn": "注册了,供应商的模型现在可用。",
+        "connectedTo": "{{provider}} 连接到 {{computer}}",
+        "connectedHelp": "它的模型现在在选项器中。 选择新的会话的默认模型。",
+        "another": "添加另一个供应商"
+      },
+      "project": {
+        "heading": "pi在哪里可以工作?",
+        "lead": "pi 读取并更改在 {{computer}} 上一个项目文件夹中的文件,克隆一个存储库或开始空。",
+        "choices": "添加项目的方法",
+        "clone": "克隆一个存储库",
+        "cloneHelp": "GitHub 存储库,当它是私有时,具有代币。",
+        "empty": "开始一个空的项目",
+        "emptyHelp": "一个新的文件夹,里面没有什么。",
+        "ready": "已准备在这个计算机上: {{projects}}。",
+        "unavailable": "此计算机不接受来自云的新项目. 将其添加到计算机本身。",
+        "existing": "使用现有文件夹",
+        "existingHelp": "在此计算机上选择已批准的云项目。"
+      },
+      "start": {
+        "heading": "开始第一届会议",
+        "lead": "{{computer}} 已连接,开始一个会话以查看其响应,或添加下一个计算机。",
+        "first": "第一次会议",
+        "noProject": "会话需要在这个计算机上创建一个项目。",
+        "another": "添加另一台电脑",
+        "anotherHelp": "同样的设置再次为 {{team}} , 与下一个名字. 它开始在连接。"
+      },
+      "skills": {
+        "lead": "技能在代理的{{computer}}的配置文件。"
+      },
+      "acp": {
+        "title": "ACP 智能体",
+        "description": "使用此计算机已批准的智能体。它使用自己的凭据和权限。",
+        "blocked": "团队和此计算机均须允许使用 ACP。",
+        "engine": "引擎",
+        "policy": "允许使用 ACP 智能体",
+        "policyHelp": "只有在计算机上经过批准的代理人才能运行,他们使用自己的身份证和权限。"
+      }
+    },
+    "localModels": {
+      "badge": "本地",
+      "policyOff": "团队已经取消了本地模型。",
+      "help": "运行在{{computer}}上,没有什么留下它。使用已经运行的模型服务器,或者让pi-kit设置一个。",
+      "size": "{{size}} 个 吉卜",
+      "flows": {
+        "label": "如何使用本地模式",
+        "server": "现有服务器",
+        "manager": "导游 设置"
+      },
+      "problems": {
+        "unsupported": "在此计算机上更新 pi-kit 以设置本地模型。",
+        "noStatus": "计算机没有报告其本地模型。"
+      },
+      "server": {
+        "help": "任何讲到 OpenAI API 的服务器都与其地址合作,因为计算机到达它。",
+        "presets": "共用服务器",
+        "address": "服务器地址",
+        "test": "测试连接",
+        "asking": "问服务器...",
+        "reachable": "可达",
+        "found": "{{count}} 模型找到. 选择 pi 可能使用的模型。",
+        "pick": "此服务器的模型",
+        "pickOne": "至少选择一个模型。",
+        "save": "使用这些模型",
+        "saved": "服务器添加到 {{count}} 模型",
+        "savedHelp": "pi 写了 {{address}} 到其 models.json 作为“ {{provider}} ”。 它的模型现在在选手中。",
+        "noAnswer": "它没有回答。",
+        "noModels": "服务器没有列出模型,加载其中一个,然后再试一次。",
+        "unconfirmed": "计算机没有确认服务器。"
+      },
+      "manager": {
+        "label": "地方管理模式"
+      },
+      "installed": {
+        "tab": "你的模型",
+        "summary": "{{files}} 文件 · {{free}} GiB 免费",
+        "reading": "读本地图书馆模型...",
+        "none": "暂未找到模型。请先下载一个。",
+        "registered": "对llama-swap",
+        "removeNamed": "删除模型文件 {{file}}",
+        "removeBody": "{{file}} 被从这个计算机中删除,从它添加的 llama-swap 配置中删除它,从而释放了 {{size}} GiB. 要再次使用它,请重新下载它。",
+        "delete": "删除文件",
+        "deleteHeading": "模型文件的删除",
+        "removed": "已删除的文件: {{size}} GiB 回收,{{free}} GiB 免费。"
+      },
+      "download": {
+        "tab": "下载",
+        "hardware": "{{cpu}} · {{ram}} GiB RAM · {{disk}} GiB 磁盘可用 · {{acceleration}}",
+        "help": "搜索检查公共 GGUF 文件. 没有下载,直到你查看并确认一个文件。",
+        "query": "找到此计算机的模型",
+        "queryPlaceholder": "模型或家庭,e.g。",
+        "find": "找到适合的模型",
+        "searching": "寻找面孔的...",
+        "results": "可用的下载模式",
+        "none": "没有找到经过验证的单个文件模型,请尝试另一个家庭,门,分割和视觉模型可能需要手动设置。",
+        "reviewFile": "查看此档案",
+        "reviewNamed": "评论 {{file}}",
+        "review": "评论 选择下载",
+        "back": "← 返回结果",
+        "source": "来源模型",
+        "sizeLabel": "下载尺寸",
+        "memory": "估计记忆",
+        "license": "许可证",
+        "noDisk": "释放磁盘空间或选择更小的文件。",
+        "memoryAdvisory": "估计内存使用量很高,您仍然可以下载此文件;运行取决于计算机的硬件和模型设置。",
+        "modelCard": "开放型号卡和许可证",
+        "accept": "我检查了这个文件的模型卡和许可证。",
+        "start": "免费下载{{size}} GiB",
+        "openEngines": "开放式发动机"
+      },
+      "fit": {
+        "ok": "预算预算预估",
+        "memory": "超出RAM预算",
+        "disk": "没有足够的磁盘"
+      },
+      "engines": {
+        "tab": "发动机",
+        "reading": "检查这台电脑上的引擎",
+        "installed": "安装",
+        "notInstalled": "未安装",
+        "installHelp": "llama-swap通过llama.cpp按需加载模型,pi-kit将它们都安装在计算机上。",
+        "install": "设置{{tools}}",
+        "service": "llama-swap 服务",
+        "serviceHelp": "pi-kit 开始安装的 llama-swap 计算机上,当它结束时 pi-kit 出发A llama-swap 你开始了你自己从未被触及.",
+        "running": "运行中",
+        "starting": "开始",
+        "stopped": "停止",
+        "failed": "失败",
+        "start": "开始llama-swap",
+        "startingAction": "开始llama-swap",
+        "stop": "停止llama-swap",
+        "use": "使用此服务器的模型",
+        "checkAgain": "重新检查"
+      },
+      "unsupported": {
+        "installContainer": "此计算机在容器中运行 pi-kit,无法安装引擎。",
+        "installPlatform": "pi-kit 无法在此操作系统上安装引擎. 自行在计算机上安装 llama.cpp 和 llama-swap,然后再次检查。",
+        "installHomebrew": "安装需要 Homebrew 在这个计算机上。 安装Homebrew在那里,然后再次检查。",
+        "downloadConfig": "下载被添加到 llama-swap 配置,而这个计算机还没有任何下载。",
+        "startEngine": "llama-swap 未安装在这个计算机上,所以没有什么可以开始的。",
+        "startConfig": "llama-swap 尚未在本电脑上配置。"
+      },
+      "job": {
+        "label": "下载和设置状态",
+        "install": "发动机设置",
+        "download": "模式下载",
+        "start": "llama-swap 开始",
+        "benchmark": "地方测量",
+        "reload": "模型 重置",
+        "running": "进展",
+        "cancelling": "已停止",
+        "complete": "完整",
+        "failed": "失败",
+        "cancelled": "取消",
+        "progress": "模式下载进度",
+        "transferred": "{{received}} 或 {{total}} GiB",
+        "log": "设置日志",
+        "cancelDownload": "取消下载和删除部分文件",
+        "cancelSetup": "取消设置",
+        "retryDownload": "重现此下载",
+        "retrySetup": "重建 重建",
+        "dismiss": "关闭"
+      }
+    }
+  },
+  "runners": {
+    "label": "跑步队员",
+    "heading": "跑步者",
+    "help": "将工作发送到该团队中所列的机器或Kubernetes集群。",
+    "loading": "跑步者...",
+    "loadFailed": "不能打破队员的跑步。",
+    "problems": {
+      "request": "云无法完成此 Runner 请求。"
+    },
+    "credentials": {
+      "clipboardFailed": "剪辑板访问失败. 显示身份证来手动选择。"
+    },
+    "group": {
+      "label": "跑步者组",
+      "create": "创建一个 Runner 组",
+      "createHelp": "定义执行环境、允许存储库和该组的兼并。",
+      "name": "组名称",
+      "type": "跑步类型",
+      "machine": "机器",
+      "kubernetes": "库伯尼",
+      "concurrency": "最大竞争力",
+      "repositories": "允许HTTPS存储库",
+      "submit": "组建组",
+      "created": "创建的跑步者组",
+      "invalid": "Enter 是组名称、HTTPS 存储库和 1 到 20 的同行。",
+      "none": "没有跑步者组",
+      "noneOwner": "创建一个组连接机器或 Kubernetes 池。",
+      "noneMember": "团队所有者可以添加一个跑者组。"
+    },
+    "machines": {
+      "label": "跑步机械 跑步机器",
+      "heading": "跑步者 登记",
+      "empty": "等待一个跑者连接。"
+    },
+    "machine": {
+      "version": "对{{version}}",
+      "awaiting": "等待第一批查询",
+      "resume": "总结",
+      "drain": "流浪",
+      "revokeNamed": "回收{{name}}",
+      "updated": "跑步更新",
+      "revoked": "跑步者取消",
+      "status": {
+        "waiting": "等待",
+        "online": "网上",
+        "busy": "忙碌",
+        "offline": "离线",
+        "draining": "排水",
+        "revoked": "取消"
+      }
+    },
+    "enroll": {
+      "open": "新跑者",
+      "machine": "引进一台机器",
+      "yourRunner": "登录你的跑步者",
+      "group": "跑步者组 {{group}}",
+      "name": "跑步者名称",
+      "platform": "操作系统",
+      "platforms": {
+        "linux": "Linux",
+        "darwin": "macOS",
+        "win32": "Windows"
+      },
+      "arch": "建筑",
+      "archs": {
+        "x64": "x64 个",
+        "arm64": "ARM64"
+      },
+      "labels": "跑步标签",
+      "labelsPlaceholder": "加油,快",
+      "generating": "生成...",
+      "generate": "创建代码代码",
+      "invalid": "Enter 是由空格分开的跑者名称和下方标签。",
+      "tokenCreated": "创建的托克。",
+      "instructions": "使用Docker和组织的pi-kit跑者图像的跑者机器。运行设置命令,然后在{{time}}之前输入此一次性代币。",
+      "token": "标签 标签",
+      "copyToken": "代码代码",
+      "tokenCopied": "代码 代码复制",
+      "revealToken": "揭示 托克",
+      "maskToken": "马克思 标签",
+      "dismissToken": "拒绝 托克",
+      "serviceManager": "使用服务经理在您退出后保持跑者在线。"
+    },
+    "pool": {
+      "title": "设置库伯尼",
+      "instructions": "安装KEDA在群集上,并部署pi-kit跑者图表. 使用Kubernetes秘密为两个池的凭证。",
+      "groupId": "跑步者组 ID",
+      "bootstrap": "博特斯拉普信任",
+      "metrics": "信任度数",
+      "copyBootstrap": "复制 Bootstrap 信号",
+      "copyMetrics": "复制 计量 信任",
+      "bootstrapCopied": "可复制 Bootstrap 信号",
+      "metricsCopied": "数码复制的信号。",
+      "reveal": "揭示信任",
+      "mask": "面具信号",
+      "dismiss": "拒绝信任",
+      "issuing": "发行...",
+      "issue": "发行新的池信号",
+      "issued": "已发行的池信号,存储在 Kubernetes 秘密中。",
+      "replaceWarning": "发行新的凭证取代了池的以前的 bootstrap 和指标凭证。"
+    },
+    "jobs": {
+      "label": "跑步工作",
+      "heading": "工作",
+      "list": "工作名单",
+      "empty": "没有提交工作。"
+    },
+    "job": {
+      "open": "新工作",
+      "queueTitle": "一个跑步者工作",
+      "queueHelp": "在 {{group}} 中,对特定 commit 执行此任务。",
+      "repository": "存储",
+      "branch": "基地 支部",
+      "labels": "必需标签",
+      "title": "工作标题",
+      "instruction": "任务指示",
+      "queuing": "尾巴...",
+      "submit": "工作后续",
+      "queued": "工作排队",
+      "cancelled": "工作取消了。",
+      "published": "请求打开。",
+      "invalid": "选择一个存储库,输入一个分支,一个完整的 commit SHA ,一个标题和一个指令。",
+      "attempt": "试用{{number}}",
+      "loading": "工作加载中…",
+      "loadFailed": "不能填写这个工作。",
+      "select": "选择一个工作,查看其结果。",
+      "viewPullRequest": "查看 Pull 请求",
+      "state": {
+        "queued": "尾巴",
+        "running": "运行中",
+        "succeeded": "成功",
+        "failed": "失败",
+        "cancelled": "取消"
+      },
+      "timing": {
+        "queued": "长尾{{date}}",
+        "claimed": "第一批{{date}}",
+        "finished": "完结{{date}}",
+        "approved": "批准{{date}}"
+      }
+    },
+    "attempt": {
+      "ran": "马克思{{duration}}",
+      "state": {
+        "running": "运行中",
+        "lost": "失落",
+        "released": "解放",
+        "succeeded": "成功",
+        "failed": "失败",
+        "cancelled": "取消",
+        "unknown": "未知"
+      },
+      "usage": {
+        "measuredOnly": "使用量",
+        "measured": "{{requests}} 请求 · {{tokens}} 代币 · {{cost}}",
+        "pending": "使用期望",
+        "missing": "使用不可用从跑步器",
+        "notReported": "未报告的使用情况(老跑者、丢失或取消)",
+        "legacy": "使用追踪前声称:时间和使用未知"
+      }
+    },
+    "outcomes": {
+      "label": "工作成果",
+      "diffValidation": "二级验证",
+      "validation": {
+        "passed": "过",
+        "failed": "失败",
+        "notRun": "不要跑"
+      },
+      "tests": "测试",
+      "testsUnreported": "没有报导的跑步者",
+      "approval": "审查批准",
+      "approvedBy": "通过{{date}}批准",
+      "approvedUnrecorded": "批准之前记录的批准",
+      "notApproved": "未经批准",
+      "pullRequest": "提取请求",
+      "opened": "开启",
+      "notOpened": "未开启",
+      "merge": "走",
+      "notTracked": "未追踪"
+    },
+    "report": {
+      "heading": "代理人报告",
+      "log": "执行记录",
+      "check": "Git 差异检查:{{result}}(白空间和冲突标记,而不是测试)",
+      "checkResult": {
+        "passed": "过",
+        "failed": "失败",
+        "skipped": "飞行员"
+      },
+      "diff": "diff 评论"
+    },
+    "publish": {
+      "summary": "发布变更",
+      "help": "批准将审查的 diff 推向一个新的分支机构,并打开一个拖放请求。",
+      "approve": "批准和开放拉动请求"
+    },
+    "confirm": {
+      "revoke": {
+        "title": "回归跑步者",
+        "body": "{{name}} 立即失去访问,不再使用此机器,请注册为新跑者。"
+      },
+      "cancel": {
+        "title": "取消工作",
+        "body": "“{{name}}”停止,无法恢复,要重新运行,请排队新工作。",
+        "busy": "取消...",
+        "keep": "继续工作"
+      },
+      "publish": {
+        "title": "开放式推送请求",
+        "body": "发布从 {{name}} 进行审查的更改作为拉动请求。",
+        "busy": "开门..."
+      }
+    }
+  },
+  "usage": {
+    "label": "团队使用",
+    "deletedAccount": "已删除账户",
+    "heading": "用量",
+    "mineHelp": "您在这个团队中的使用",
+    "export": "出口团队CSV",
+    "loading": "使用加载中…",
+    "modelFilterNote": "模型和供应商过滤器适用于代币和成本. 覆盖和跑者结果涵盖所有模型。",
+    "scope": {
+      "label": "使用范围",
+      "team": "全队",
+      "mine": "我的使用",
+      "yours": "你的使用"
+    },
+    "range": {
+      "label": "日期范围(UTC)",
+      "days": "{{count}} 天",
+      "lastDays": "最后的{{count}}天",
+      "month": "本月",
+      "lastMonth": "上个月",
+      "period": "{{from}} 到 {{to}} ( UTC )"
+    },
+    "source": {
+      "runner": "跑步工作",
+      "interactive": "互动快递"
+    },
+    "sections": {
+      "label": "使用部分",
+      "overview": "概览",
+      "breakdown": "破解",
+      "runners": "跑步者"
+    },
+    "filters": {
+      "heading": "使用过滤器",
+      "help": "缩小报告以期限、项目、来源或模型为准。",
+      "active": "活跃过滤器",
+      "clear": "清晰",
+      "clearSource": "清晰源头过滤器",
+      "clearProject": "清晰的项目过滤器",
+      "clearModel": "清晰模型过滤器",
+      "from": "从",
+      "to": "二",
+      "source": "来源",
+      "sourceLabel": "执行来源",
+      "allSources": "所有来源",
+      "allProjects": "所有项目",
+      "provider": "提供者",
+      "allProviders": "所有提供者",
+      "allModels": "所有模型",
+      "apply": "使用过滤器",
+      "problems": {
+        "invalid": "选择有效的使用过滤器。",
+        "year": "选择1年或更晚。",
+        "order": "开始日期不应是结束日期之后。",
+        "range": "选择最多一年的范围。"
+      }
+    },
+    "problems": {
+      "forbidden": "您没有访问此使用报告。",
+      "load": "云无法加载使用。",
+      "export": "云无法导出使用数据。",
+      "email": "云无法发送使用电子邮件。",
+      "timeout": "报告时间缩短.缩短日期范围或重复。",
+      "unreachable": "无法到达云端. 检查连接,然后重新启动。"
+    },
+    "email": {
+      "send": "发送此报告",
+      "sent": "使用报告发送到您的验证电子邮件地址。"
+    },
+    "metrics": {
+      "tokens": "代码",
+      "cost": "成本",
+      "requests": "请求",
+      "operations": "手术"
+    },
+    "values": {
+      "tokens": "{{count}} 代币",
+      "requests": "{{count}} 要求",
+      "operations": "{{count}} 操作",
+      "unmeasured": "{{count}} 无量级",
+      "inProgress": "{{count}} 正在进行中",
+      "noActivity": "没有活动"
+    },
+    "coverage": {
+      "measured": "{{measured}} 或 {{operations}} 测量",
+      "pending": "{{count}} 等待",
+      "missing": "失踪的{{count}}"
+    },
+    "columns": {
+      "requests": "请求",
+      "input": "入口 代币",
+      "output": "出售代币",
+      "cacheRead": "藏书阅读",
+      "cacheWrite": "藏书写",
+      "cost": "成本",
+      "coverage": "覆盖"
+    },
+    "dimensions": {
+      "models": "模特",
+      "projects": "项目",
+      "sources": "来源",
+      "people": "人",
+      "hosts": "计算机和跑步者"
+    },
+    "breakdown": {
+      "label": "使用破解",
+      "groupBy": "组 由",
+      "caption": "使用{{dimension}}",
+      "truncated": "分布达到行限值,缩小日期范围或过滤器以查看更多细节。",
+      "filterTo": "过滤器为{{name}}",
+      "total": "报告总",
+      "emptyHeading": "没有线条为这个组",
+      "emptyText": "尝试另一个组或更改报告过滤器。"
+    },
+    "overview": {
+      "totals": "使用总量",
+      "estimatedCost": "估计成本",
+      "modelRequests": "模型请求",
+      "measured": "测量",
+      "measuredAllModels": "尺寸(所有模型)",
+      "emptyHeading": "没有在这个范围内使用",
+      "emptyText": "尝试更长的日期范围或清除过滤器。"
+    },
+    "daily": {
+      "heading": "日常使用(UTC)",
+      "metric": "图表 米特里克",
+      "activeDays": "活跃日",
+      "activeOf": "{{active}} 或 {{total}}",
+      "peak": "峰会日",
+      "average": "平均每日活跃",
+      "gaps": "无量劳动的日子",
+      "values": "日常价值观",
+      "caption": "日常使用,UTC天. 选择一天以缩小范围。",
+      "day": "天(UTC)",
+      "unmeasured": "无量级",
+      "inProgress": "({{count}}在进展)",
+      "legend": {
+        "label": "图标传奇",
+        "operations": "记录的操作",
+        "measured": "测量",
+        "lowerBound": "低限(不计量工作)",
+        "lowerBoundCost": "低限(不计量工作或缺失价格)",
+        "unavailable": "价值不可用",
+        "idle": "没有活动"
+      }
+    },
+    "delta": {
+      "noActivity": "未在前期活动",
+      "awaitsMeasurements": "比较等待完整测量",
+      "awaitsPrices": "价格比较等待已知价格",
+      "previous": "{{value}} 在前期",
+      "change": "{{change}} 对比 {{value}} 在前一个时期"
+    },
+    "rankings": {
+      "models": "按代币的顶级模型",
+      "projects": "按代币的顶级项目",
+      "viewAll": "查看全部"
+    },
+    "runners": {
+      "truncated": "仅显示最近的 5,000 个运行器任务。请缩小日期范围以查看完整报告。",
+      "reliability": "跑步可靠性",
+      "successRate": "工作成功率",
+      "successNote": "{{succeeded}}成功 · {{failed}}失败了{{jobs}}工作岗位",
+      "approved": "由业主批准",
+      "pullRequestsNote": "{{count}} 拉动请求打开",
+      "costPerApproved": "每份批准的工作费用",
+      "noApproved": "没有在这个范围内获得批准的职位",
+      "approvedComplete": "{{jobs}}工作,{{attempts}}尝试包括回报,所有都被测量和定价",
+      "approvedIncomplete": "{{missing}} of {{attempts}} 试图未测量 · {{lines}} 线没有价格",
+      "timeToApproval": "时间批准",
+      "approvalTiming": "平均 · p90 {{p90}} · {{samples}} 批准",
+      "throughput": {
+        "label": "跑步者通行",
+        "heading": "通过和时机"
+      },
+      "jobs": "工作",
+      "attempts": "尝试",
+      "retried": "工作退休",
+      "queueWait": "等待队列(中等 / p90)",
+      "runTime": "试用时间(中间 / p90)",
+      "legacy": "{{count}} 试图在使用追踪开始之前被声称,他们的时间和使用情况尚未知晓。",
+      "stops": "如何停止尝试",
+      "noAttempts": "没有在这个范围内进行任何尝试。",
+      "outcomes": {
+        "heading": "结果",
+        "diffPassed": "二级验证通过",
+        "diffFailed": "二级验证失败",
+        "pullRequests": "提交请求已开启",
+        "tests": "测试",
+        "notReported": "未 报道",
+        "merged": "合并",
+        "notTracked": "未追踪",
+        "noteBefore": "Diff 验证检查与白空间和冲突标记",
+        "noteAfter": "没有测试结果或合并被报告到云。"
+      },
+      "unapproved": {
+        "heading": "花费没有批准的结果",
+        "count": "伯爵",
+        "spend": "测量支出",
+        "unmeasured": "无限的尝试",
+        "unpriced": "线路没有价格",
+        "failed": "失败或取消",
+        "awaiting": "成功,未经批准"
+      },
+      "emptyHeading": "没有此视图的运行数据",
+      "emptyText": "运行任务被源滤清器排除在外。",
+      "include": "包括跑步者工作"
+    }
+  },
+  "notifications": {
+    "heading": "通知",
+    "help": "收到通知,当会话需要响应或批准时. 点击通知以打开会话。",
+    "denied": "在设备设置中允许 pi-kit Remote 的通知。",
+    "onConnected": "警报在应用程序连接时启动。",
+    "onAlways": "警告启动,包括当应用程序关闭时。",
+    "checking": "检查这个云是否支持推送警报",
+    "disable": "关闭警报",
+    "enable": "允许警报",
+    "unavailable": "您不再有权回复本会话。",
+    "channel": {
+      "name": "会议请求",
+      "description": "等待答复或批准的会议"
+    },
+    "local": {
+      "title": "会话等待回复",
+      "body": "打开 pi-kit 回复。"
+    }
+  },
+  "errors": {
+    "credential": {
+      "input-invalid": "Enter 是一个 GitHub 存储库和一个细粒代币。",
+      "origin-invalid": "云支票GitHub 来源无效。",
+      "origin-mismatch": "此工作区使用不同的 GitHub 来源。",
+      "repository-required": "选择一个GitHub存储器。",
+      "team-invalid": "选择一个团队",
+      "token-missing": "将这个确切的存储库存储在团队设置中。",
+      "token-unavailable": "保存的存储代币不可用。",
+      "vault-keys-missing": "在旋转凭证之前,保留以前的加密密钥。",
+      "vault-unconfigured": "云团队密钥柜未配置。"
+    },
+    "host": {
+      "busy": "主机在线或忙碌。",
+      "checkout-origin-mismatch": "此工作区必须使用为云支票配置的 GitHub 源。",
+      "checkout-unsupported": "此工作区不支持云支票。",
+      "configuration-invalid": "检查工作区设置,然后再试。",
+      "configuration-owner-required": "只有团队所有者可以配置此工作区。",
+      "configuration-unconfirmed": "工厂未确认变更。",
+      "configuration-unsupported": "连接具有启用远程控制的兼容工作区。",
+      "empty-project-unsupported": "在此工作区上更新 pi-kit 以创建空白项目。",
+      "enrollment-invalid": "检查计算机名称,然后再试一次。",
+      "key-invalid": "连接器密钥缺失或无效。",
+      "local-models-off": "团队已经取消了本地模型。",
+      "local-models-unsupported": "在此计算机上更新 pi-kit 以设置本地模型。",
+      "local-server-credentials": "将用户名和密码从地址中删除。",
+      "local-server-invalid": "Enter 服务器地址,如 http://127.0.0.1:8080.",
+      "local-server-not-local": "计算机只在其本地网络上使用模型服务器:127.0.0.1或localhost、私人和链接本地地址、.local名称和单词主机名。",
+      "not-found": "这个电脑不为您提供。",
+      "offline": "这个工作区是离线的。",
+      "policy-changed": "主机策略已更改. 确认前请重新检索。",
+      "project-not-approved": "该项目在工作区未获得批准。",
+      "project-unavailable": "此项目在工作区中不可用。",
+      "projects-unsupported": "此工作区不支持从云中添加项目。",
+      "read-only": "此工作空间仅为读者。",
+      "receipt-invalid": "检查值,然后再试一次。",
+      "run-policy-refused": "注册的云连接器必须授权运行策略。",
+      "setup-code-expired": "代码已过期。",
+      "setup-code-missing": "Enter 设置代码。",
+      "setup-code-unknown": "此设置代码不再可更新。",
+      "setup-code-used": "安装代码已经被使用。",
+      "setup-codes-exhausted": "太多的最近的设置代码. 代码过期后再试一次。",
+      "skills-unconfirmed": "此工作区未确认当前团队技能安装。",
+      "unconfirmed": "工作区未确认请求。",
+      "workbench-failed": "主持人无法打开此请求。",
+      "workbench-unsupported": "将工作区与当前的 pi-kit 工作台连接。"
+    },
+    "identity": {
+      "account-required": "使用一个帐户进行注册以继续。",
+      "deletion-changed": "您的团队自此打开此确认后发生了变化. 再次检查列表并确认。",
+      "deletion-confirmation-invalid": "电子邮件地址不匹配您的帐户。",
+      "locale-invalid": "选择支持的语言。",
+      "mobile-request-invalid": "无效的移动登录请求。",
+      "mobile-result-invalid": "无效的移动登录结果。",
+      "mobile-session-expired": "移动会话已结束. 再次登录。",
+      "mobile-sign-in-expired": "手机登录已过期. 再次登录。",
+      "origin-mismatch": "此请求不是来自这个 pi-kit Cloud 地址,打开 pi-kit Cloud 到自己的地址,然后再试一次。",
+      "pairing-code-invalid": "对接代码无效或已过期。",
+      "pairing-code-required": "Enter 是主机上显示的对接代码。",
+      "recent-sign-in-required": "再次登录以确认是您,然后删除您的帐户。",
+      "registration-disabled": "注册在本服务器上不可用。",
+      "session-required": "您的会话已结束! 再次登录",
+      "sign-in-disabled": "登录在这个服务器上没有设置。",
+      "sign-out-incomplete": "未完成登录? 试试再试",
+      "teams-unavailable": "团队不适用于此帐户。"
+    },
+    "invitation": {
+      "account-required": "登录收到此邀请的组织帐户。",
+      "already-member": "这个人已经是团队成员了。",
+      "already-pending": "此地址已收到邀请,请从列表中重置。",
+      "delivery-failed": "电子邮件无法发送! 请再发送该邀请",
+      "email-unavailable": "团队邀请需要云电子邮件,请管理员配置。",
+      "expired": "此邀请已过期,请团队所有者重发。",
+      "input-invalid": "查看邀请细节,然后再试一次。",
+      "invalid": "此邀请已无效或已更换。",
+      "membership-limit": "您已经达到团队成员限额。",
+      "not-pending": "这个邀请不再等待。",
+      "rate-limited": "请等待一分钟,然后再发送邀请。",
+      "revoked": "球队主人取消了这个邀请。",
+      "team-unavailable": "这个团队不存在。",
+      "used": "这个邀请已经被使用了。",
+      "wrong-address": "使用已验证的电子邮件地址登录,收到此邀请。"
+    },
+    "notification": {
+      "mobile-session-required": "在移动应用程序中登录以管理通知。",
+      "platform-unavailable": "推送通知不适用于该平台。",
+      "token-invalid": "无效的移动通知代码。"
+    },
+    "runner": {
+      "attempt-superseded": "这个尝试不再拥有这个工作。",
+      "credential-invalid": "跑步者身份证缺失或无效。",
+      "enrollment-invalid": "注册证件无效或已过期。",
+      "enrollment-used": "现已使用了包装代码。",
+      "group-name-taken": "这个团队已经有一个跑步者组,这个名字。",
+      "group-not-found": "跑步者组未找到",
+      "group-not-kubernetes": "这个组是为机器。",
+      "group-not-machine": "使用 Kubernetes 池设置为此组。",
+      "installation-already-joined": "这个设施已经加入了该组。",
+      "job-ended": "这个工作已经结束了。",
+      "job-labels-unsupported": "选择一个没有额外标签的 Kubernetes 组。",
+      "job-not-found": "跑步者工作未找到",
+      "job-not-publishable": "此工作没有成功的更改要发布。",
+      "job-publishing": "这个工作已经在出版。",
+      "job-unreadable": "这个组中的任何跑者都读不到这个工作,更新跑者并再排队。",
+      "not-found": "跑步者未找到",
+      "provider-not-approved": "在此跑步器上配置一个经过批准的模型提供商。",
+      "publish-bindings-invalid": "流浪者出版的约束无效。",
+      "publish-bindings-missing": "Runner 发布绑定不配置。",
+      "publish-bindings-unavailable": "运行者发布的绑定内容无效或不可用。",
+      "publish-claim-expired": "出版物的所有权已过期。",
+      "publish-commit-stale": "附加的委托是目前的基支部之外的。",
+      "publish-failed": "GitHub 出版未完成. 检查存储权限和重复。",
+      "publish-not-allowed": "此团队无法发布到所选存储库。",
+      "publish-repository-unsupported": "发布需要在配置的 GitHub 服务上存储。",
+      "repository-outside-group": "此存储库位于跑者组之外。",
+      "request-invalid": "无效跑步者请求",
+      "request-reused": "此请求已被使用。",
+      "role-insufficient": "现在的团队角色不允许这样做。",
+      "skills-unsupported": "更新此运行程序以支持所需的团队技能安装。"
+    },
+    "team": {
+      "changed": "团队已更改,在删除之前重新打开。",
+      "create-not-allowed": "您的帐户没有创建团队的权限。",
+      "database-unavailable": "团队数据库不可用。",
+      "input-invalid": "检查值,然后再试一次。",
+      "keys-unavailable": "团队提供商的凭证不可用。",
+      "member-not-found": "这个人不是团队的一员。",
+      "member-not-movable": "此成员不能在这些团队之间移动。",
+      "member-role-fixed": "只有现有观众或操作员可以在这里更改角色。",
+      "membership-limit": "团队成员太多。",
+      "move-same-team": "选择不同的目标团队。",
+      "not-found": "这个团队不为您提供。",
+      "owner-changed": "团队所有权发生变化. 重新加载团队并再次尝试。",
+      "owner-not-member": "将这个人添加到团队中,然后让他们成为其所有者。",
+      "owner-required": "只有团队主人才能做到这一点。",
+      "owner-same-person": "选择另一个成员作为新所有者。",
+      "skill-limit": "一个团队可以要求多达12个技能。",
+      "vault-keys-missing": "在旋转团队柜之前,保留以前的加密密钥。",
+      "vault-unconfigured": "连接团队密钥库未配置。"
+    },
+    "thread": {
+      "activity-window-invalid": "选择 7 天或 30 天活动窗口。",
+      "archive-address-invalid": "无效地址",
+      "archive-policy-invalid": "无效记录政策。",
+      "archive-session-not-found": "未找到已保存的会话。",
+      "archive-session-unavailable": "已保存的会话不可用。",
+      "archive-snapshot-invalid": "无效的会议快照。",
+      "archive-vault-unavailable": "会话档案库不可用。",
+      "chat-stream-unsupported": "此主机使用转录投票。",
+      "checkout-id-invalid": "无效工作区检查。",
+      "checkout-input-invalid": "Enter 是一个 GitHub 存储库和一个细粒的代币,如果需要一个。",
+      "checkout-owner-required": "只有工作区团队所有者才能克隆一个存储库。",
+      "checkout-unconfirmed": "工作区未确认支票。",
+      "command-invalid": "无效远程指挥。",
+      "grant-changed": "您的访问到此计算机的变化。",
+      "host-rejected": "{{detail}}",
+      "id-invalid": "无效的对话",
+      "not-permitted": "您不允许在本电脑上这样做。",
+      "project-name-invalid": "Enter 使用字母、数字、点、底点或字母的项目名称。",
+      "project-owner-required": "只有团队所有者可以添加项目。",
+      "project-required": "选择一个工作空间项目。",
+      "session-input-invalid": "选择一个项目,然后输入一个会话标题。",
+      "session-role": "您目前的团队角色不允许开始会议。",
+      "stream-unavailable": "主机在离线或在其直播观众限制。",
+      "transfer-address-invalid": "选择有效的来源和目的地。",
+      "transfer-confirmation-invalid": "确认前检查转移。",
+      "transfer-offline": "两者都必须在网上。",
+      "transfer-other-team": "选择在同一团队中的远程。",
+      "transfer-role": "您的当前团队角色不允许转会。",
+      "transfer-same-host": "选择不同的目的地。",
+      "transfer-unconfirmed": "远程队未确认转会。",
+      "transfer-unsupported": "两种远程设备都需要一个具有启用远程控制的更新连接器。",
+      "workbench-access-changed": "你的工作台访问量改变了。",
+      "workbench-limit": "工作岗位过多。",
+      "workbench-missing": "pi-kit工作台尚未安装在此传感器上。",
+      "workbench-mobile-only": "从移动应用程序打开工作台。",
+      "workbench-request-invalid": "无效工作台请求。",
+      "workbench-route-unknown": "工作台不提供此请求。",
+      "workbench-run-invalid": "无效pi-kit跑步",
+      "workbench-thread-invalid": "无效的会议",
+      "workbench-ticket-invalid": "从移动应用程序中再次打开 pi-kit。"
+    },
+    "usage": {
+      "access-denied": "您没有访问此使用报告。",
+      "email-access-changed": "使用电子邮件访问方式更改. 再次登录。",
+      "email-failed": "云无法发送使用电子邮件。",
+      "email-rate-limited": "请等待一分钟,然后再请求电子邮件。",
+      "email-unavailable": "云电子邮件无法使用。",
+      "export-owner-required": "只有团队所有者可以导出团队使用。",
+      "filter-invalid": "无效使用过滤器",
+      "operation-reused": "这个操作ID已经被使用。",
+      "owner-required": "只有团队所有者可以访问团队使用。",
+      "team-invalid": "无效队伍",
+      "verified-email-required": "使用验证的电子邮件地址登录。"
+    }
+  }
+}

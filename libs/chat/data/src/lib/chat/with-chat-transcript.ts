@@ -51,7 +51,7 @@ export function withChatTranscript<_>() {
       const compactionAtPercent = computed(() => {
         const limit = stats()?.compactionThreshold;
         const window = contextWindow();
-        return limit && window ? (limit / window) * 100 : undefined;
+        return limit != null && window ? (limit / window) * 100 : undefined;
       });
       const diagnosticsKey = computed(() => {
         const current = stats();

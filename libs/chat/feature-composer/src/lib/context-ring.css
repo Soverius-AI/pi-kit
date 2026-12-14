@@ -1,0 +1,109 @@
+.threshold,
+.usage-actions {
+  border-top: 1px solid var(--pk-outline);
+  padding-top: 10px;
+}
+.threshold-heading,
+.threshold-controls,
+.percentage,
+.usage-actions button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.threshold-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+.threshold-heading label {
+  font-weight: 500;
+}
+.reset {
+  padding: 2px 0;
+  color: var(--color-primary);
+  font-size: 12px;
+}
+.reset:hover {
+  text-decoration: underline;
+}
+.threshold-controls input[type='range'] {
+  accent-color: var(--color-primary);
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  cursor: pointer;
+}
+.percentage {
+  gap: 3px;
+  border: 1px solid var(--pk-outline);
+  border-radius: 6px;
+  padding-inline: 8px;
+  color: var(--pk-muted);
+  font-variant-numeric: tabular-nums;
+}
+.percentage input {
+  width: 3ch;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: end;
+  color: var(--color-base-content);
+  appearance: textfield;
+}
+.percentage input::-webkit-inner-spin-button,
+.percentage input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.percentage:focus-within {
+  outline: 2px solid var(--color-primary);
+}
+.percentage input:focus {
+  outline: none;
+}
+.usage-actions {
+  display: grid;
+  gap: 3px;
+  padding-top: 6px;
+  margin-bottom: -6px;
+}
+.usage-actions button {
+  text-align: start;
+  border-radius: 6px;
+  min-height: 34px;
+  padding: 6px 8px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.usage-actions pk-icon {
+  flex: none;
+}
+.usage-actions .next {
+  margin-inline-start: auto;
+  color: var(--pk-muted);
+}
+.usage-actions .next:dir(rtl) {
+  transform: scaleX(-1);
+}
+.usage-actions .compact {
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.usage-actions button:hover:enabled {
+  background: color-mix(in srgb, var(--color-base-content) 9%, transparent);
+}
+.usage-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (pointer: coarse) {
+  .usage-actions button {
+    min-height: 44px;
+  }
+  .percentage input {
+    height: 38px;
+    font-size: 16px;
+  }
+}

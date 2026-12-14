@@ -2454,6 +2454,58 @@ paths:
       tags:
         - session
       x-remote: true
+  /api/threads/{id}/compaction:
+    patch:
+      description: Set a percentage of the current model window, or send null to follow the configured token reserve.
+      operationId: Session_setCompaction
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The thread id (the pi session id).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchCompaction'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionStats'
+        '400':
+          description: Expected a whole percentage from 1 to 99 or null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: There is no such thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: The thread does not use pi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Set the auto-compaction threshold for this thread
+      tags:
+        - session
+      x-remote: true
   /api/threads/{id}/compact:
     post:
       description: Summarizes the thread so far to free context, optionally with instructions for the summary.
@@ -2721,6 +2773,53 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
       summary: Find files
+      tags:
+        - files
+      x-remote: true
+  /api/workspaces/{id}/preview:
+    get:
+      description: Read an indexed UTF-8 project file of at most 512 KiB without launching an editor.
+      operationId: Session_workspacePreview
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The project's folder, URL-encoded (a project has no other id).
+          schema:
+            type: string
+        - name: path
+          required: true
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilePreview'
+        '400':
+          description: Invalid path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: The project or file is unavailable for preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Preview a project file
       tags:
         - files
       x-remote: true
@@ -13836,6 +13935,10 @@ paths:
                           - source
                           - commit
                         additionalProperties: false
+                    acpAllowed:
+                      type: boolean
+                      enum:
+                        - true
                     keys:
                       type: object
                       propertyNames:
@@ -13953,6 +14056,8 @@ paths:
                     directAccessLocked:
                       type: boolean
                     localModelsDisabled:
+                      type: boolean
+                    acpAllowed:
                       type: boolean
                   required:
                     - roomsDisabled
@@ -14081,6 +14186,23 @@ paths:
                   cloneOrigin:
                     type: string
                     format: uri
+                  acpAgents:
+                    maxItems: 128
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$
+                        name:
+                          type: string
+                          minLength: 1
+                          maxLength: 100
+                      required:
+                        - id
+                        - name
+                      additionalProperties: false
                   canConfigure:
                     type: boolean
                     enum:
@@ -14160,16 +14282,19 @@ paths:
                           additionalProperties: false
                         - type: object
                           properties:
+                            project:
+                              type: string
+                              pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$
+                            agentId:
+                              type: string
+                              pattern: ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$
                             type:
                               type: string
                               enum:
                                 - workspaceCheck
-                            project:
-                              type: string
-                              pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$
                           required:
-                            - type
                             - project
+                            - type
                           additionalProperties: false
                         - type: object
                           properties:
@@ -14183,6 +14308,9 @@ paths:
                                 project:
                                   type: string
                                   pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$
+                                agentId:
+                                  type: string
+                                  pattern: ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$
                                 title:
                                   type: string
                                   minLength: 1
@@ -14290,6 +14418,10 @@ paths:
                           - source
                           - commit
                         additionalProperties: false
+                    acpAllowed:
+                      type: boolean
+                      enum:
+                        - true
                     keys:
                       type: object
                       propertyNames:
@@ -14933,6 +15065,10 @@ paths:
                           - source
                           - commit
                         additionalProperties: false
+                    acpAllowed:
+                      type: boolean
+                      enum:
+                        - true
                     keys:
                       type: object
                       propertyNames:
@@ -18848,6 +18984,14 @@ components:
         - path
         - dir
       additionalProperties: false
+    FilePreview:
+      type: object
+      properties:
+        text:
+          type: string
+      required:
+        - text
+      additionalProperties: false
     ForkThread:
       type: object
       properties:
@@ -22622,6 +22766,18 @@ components:
             - type: number
               minimum: 0
             - type: 'null'
+      additionalProperties: false
+    PatchCompaction:
+      type: object
+      properties:
+        percent:
+          anyOf:
+            - type: integer
+              minimum: 1
+              maximum: 99
+            - type: 'null'
+      required:
+        - percent
       additionalProperties: false
     PatchModel:
       type: object
@@ -26398,6 +26554,10 @@ components:
           type:
             - number
             - 'null'
+        compactionPercent:
+          type: integer
+          minimum: 1
+          maximum: 99
         streaming:
           type: boolean
         waitingForAnswer:
@@ -27310,6 +27470,10 @@ components:
             $ref: '#/components/schemas/HarnessOption'
         historyOnly:
           type: boolean
+        cloudAcp:
+          type: boolean
+          enum:
+            - true
         id:
           type: string
         cwd:
@@ -27892,6 +28056,10 @@ components:
             $ref: '#/components/schemas/HarnessOption'
         historyOnly:
           type: boolean
+        cloudAcp:
+          type: boolean
+          enum:
+            - true
         id:
           type: string
         cwd:

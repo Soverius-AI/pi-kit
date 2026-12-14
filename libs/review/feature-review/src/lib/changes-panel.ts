@@ -145,14 +145,16 @@ const changeKindLabels = (translate: Translate): Record<FileStatus, { label: str
           <p class="p-3 text-sm text-muted">
             @if (review.notGit()) {
               {{ 'review.changesPanel.thisFolderIsNotAGitRepository' | transloco }}
-              <button
-                type="button"
-                class="btn btn-sm btn-primary mt-2"
-                [disabled]="!!review.busy()"
-                (click)="review.initGit()"
-              >
-                {{ 'review.changesPanel.initialiseGit' | transloco }}
-              </button>
+              @if (!review.cloudReadOnly) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary mt-2"
+                  [disabled]="!!review.busy()"
+                  (click)="review.initGit()"
+                >
+                  {{ 'review.changesPanel.initialiseGit' | transloco }}
+                </button>
+              }
             } @else if (review.source() === 'thread') {
               {{ 'review.changesPanel.piHasNotChangedAnyFileIn' | transloco }}
             } @else if (review.source() === 'outcome') {
@@ -171,32 +173,34 @@ const changeKindLabels = (translate: Translate): Record<FileStatus, { label: str
           {{ 'review.changesPanel.reviewChanges' | transloco }}
         </button>
       }
-      <div class="flex gap-2">
-        <button
-          type="button"
-          class="btn btn-sm flex-1"
-          [disabled]="!review.selectedId() || !!review.busy() || !review.editable()"
-          [title]="review.editable() ? '' : ('review.changesPanel.theOutcomeIsCommittedHistoryThereIs' | transloco)"
-          (click)="confirming.set(review.selectedId())"
-        >
-          {{ 'review.changesPanel.revertFile' | transloco }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-sm flex-1"
-          [disabled]="review.files().length === 0 || !!review.busy() || review.notGit() || !review.editable()"
-          [title]="
-            review.notGit()
-              ? ('review.changesPanel.thisFolderIsNotAGitRepositoryb5942' | transloco)
-              : review.editable()
-                ? ''
-                : ('review.changesPanel.theOutcomeIsAlreadyCommitted' | transloco)
-          "
-          (click)="review.stageAll()"
-        >
-          {{ 'review.changesPanel.stageAll' | transloco }}
-        </button>
-      </div>
+      @if (!review.cloudReadOnly) {
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="btn btn-sm flex-1"
+            [disabled]="!review.selectedId() || !!review.busy() || !review.editable()"
+            [title]="review.editable() ? '' : ('review.changesPanel.theOutcomeIsCommittedHistoryThereIs' | transloco)"
+            (click)="confirming.set(review.selectedId())"
+          >
+            {{ 'review.changesPanel.revertFile' | transloco }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm flex-1"
+            [disabled]="review.files().length === 0 || !!review.busy() || review.notGit() || !review.editable()"
+            [title]="
+              review.notGit()
+                ? ('review.changesPanel.thisFolderIsNotAGitRepositoryb5942' | transloco)
+                : review.editable()
+                  ? ''
+                  : ('review.changesPanel.theOutcomeIsAlreadyCommitted' | transloco)
+            "
+            (click)="review.stageAll()"
+          >
+            {{ 'review.changesPanel.stageAll' | transloco }}
+          </button>
+        </div>
+      }
     </div>
 
     @if (confirming(); as path) {

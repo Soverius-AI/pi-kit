@@ -126,6 +126,7 @@ describe('instance identity and additive migration', () => {
       pi_import_possible: 1,
       pi_history_count: 0,
       engine_revision: 0,
+      compaction_percent: null,
     });
     await expect(db.db.exec("UPDATE threads SET session_path = '/pi' WHERE id='old'")).rejects.toThrow(/CHECK/);
   });
@@ -178,6 +179,7 @@ describe('instance identity and additive migration', () => {
       pi_import_possible: 0,
       pi_history_count: 0,
       engine_revision: 0,
+      compaction_percent: null,
     });
     const indexes = await db.db.prepare('PRAGMA index_list(threads)').all();
     expect(indexes).toEqual(

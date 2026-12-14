@@ -409,6 +409,7 @@
         [host]="host()"
         [hostName]="activeRemoteName()"
         [projects]="workspaceProjects() ?? []"
+        [agents]="workspaceSetup()?.acpAgents ?? []"
         [initialProject]="newSessionProject()"
         [canAddProject]="canAddProject()"
         [canConfigure]="canConfigureWorkspace()"

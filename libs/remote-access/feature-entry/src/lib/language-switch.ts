@@ -9,12 +9,16 @@ import { CloudLanguage } from '@pi-kit/remote-access/data';
     <label class="language-switch">
       <span>{{ 'cloud.access.language.label' | transloco }}</span>
       <select #choice class="select select-sm" (change)="language.choose(choice.value)">
-        <option value="en" [selected]="language.code() === 'en'">
-          {{ 'cloud.access.language.english' | transloco }}
-        </option>
-        <option value="de" [selected]="language.code() === 'de'">
-          {{ 'cloud.access.language.german' | transloco }}
-        </option>
+        @for (option of language.options; track option.code) {
+          <option
+            [value]="option.code"
+            [selected]="language.code() === option.code"
+            [attr.lang]="option.code"
+            dir="auto"
+          >
+            {{ option.name }}
+          </option>
+        }
       </select>
     </label>
     @if (language.failed()) {

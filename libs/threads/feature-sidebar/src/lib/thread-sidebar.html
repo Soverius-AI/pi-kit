@@ -170,7 +170,7 @@
         <details pkViewportMenu class="dropdown dropdown-end">
           <summary
             class="btn btn-ghost btn-xs btn-square list-none"
-            [attr.data-on]="store.showArchived() || store.hiddenProjects().length > 0"
+            [attr.data-on]="unified() || store.showArchived() || store.hiddenProjects().length > 0"
             [pkTip]="'threads.threadSidebar.filter' | transloco"
             [attr.aria-label]="'threads.threadSidebar.filter' | transloco"
             data-testid="filter-menu"
@@ -180,6 +180,22 @@
           <ul
             class="dropdown-content menu menu-sm bg-base-100 rounded-box border border-base-300 shadow-lg w-64 p-1 z-40"
           >
+            @if (machines.available()) {
+              <li>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  data-testid="unified-view"
+                  [attr.aria-checked]="unified()"
+                  (click)="machines.toggle()"
+                >
+                  <pk-icon name="monitor" size="16" />{{ 'environments.switch.unified' | transloco }}
+                  @if (unified()) {
+                    <pk-icon name="check" size="16" />
+                  }
+                </button>
+              </li>
+            }
             <li>
               <button
                 type="button"
@@ -345,31 +361,33 @@
         >
           <pk-icon name="worktree" />
         </button>
-        <button
-          class="pk-ic pk-hide-sm"
-          type="button"
-          data-testid="quick-terminal"
-          [pkTip]="'threads.threadSidebar.terminalInThisProject' | transloco"
-          [attr.aria-label]="'threads.threadSidebar.terminalInThisProject' | transloco"
-          (click)="quickTerminal()"
-        >
-          <pk-icon name="prompt" />
-        </button>
-        <button
-          class="pk-ic"
-          type="button"
-          data-testid="quick-editor"
-          [pkTip]="
-            desktop
-              ? ('threads.threadSidebar.openInEditor' | transloco)
-              : ('threads.threadSidebar.desktopOnly' | transloco)
-          "
-          [attr.aria-label]="'threads.threadSidebar.openInEditor' | transloco"
-          [attr.aria-disabled]="!desktop"
-          (click)="quickEditor()"
-        >
-          <pk-icon name="brackets" />
-        </button>
+        @if (!cloud) {
+          <button
+            class="pk-ic pk-hide-sm"
+            type="button"
+            data-testid="quick-terminal"
+            [pkTip]="'threads.threadSidebar.terminalInThisProject' | transloco"
+            [attr.aria-label]="'threads.threadSidebar.terminalInThisProject' | transloco"
+            (click)="quickTerminal()"
+          >
+            <pk-icon name="prompt" />
+          </button>
+          <button
+            class="pk-ic"
+            type="button"
+            data-testid="quick-editor"
+            [pkTip]="
+              desktop
+                ? ('threads.threadSidebar.openInEditor' | transloco)
+                : ('threads.threadSidebar.desktopOnly' | transloco)
+            "
+            [attr.aria-label]="'threads.threadSidebar.openInEditor' | transloco"
+            [attr.aria-disabled]="!desktop"
+            (click)="quickEditor()"
+          >
+            <pk-icon name="brackets" />
+          </button>
+        }
         <button
           class="pk-ic"
           type="button"
@@ -427,7 +445,11 @@
   }
   <div class="pk-projects" data-testid="projects">
     <!-- Needs you: every thread waiting on the person, across the projects, with the answer as a chip. Absent when nothing waits. -->
-    @if (needs().total > 0) {
+    @if (unified()) {
+      @defer (on immediate) {
+        <pk-unified-threads [query]="query()" (selected)="opened.emit($event)" />
+      }
+    } @else if (needs().total > 0) {
       <section
         class="pk-needs"
         data-testid="needs-you"
@@ -490,7 +512,7 @@
         }
       </section>
     }
-    @for (view of listViews(); track view.project.workspace.cwd) {
+    @for (view of unified() ? [] : listViews(); track view.project.workspace.cwd) {
       @let project = view.project; @let cwd = project.workspace.cwd;
       <div
         class="pk-project"
@@ -1064,7 +1086,7 @@
         }
       </div>
     } @empty {
-      @if (!roomsMode()) {
+      @if (!roomsMode() && !unified()) {
         <p class="text-sm text-muted pt-3 px-2">
           @if (store.workspaces().length === 0) {
             {{ 'threads.threadSidebar.noProjectYetStartTheBackendIn' | transloco }}
@@ -1177,7 +1199,7 @@
       <pk-icon name="globe" size="16" />
       <span>{{ 'threads.threadSidebar.roomsSpanAllPairedEnvironments' | transloco }}</span>
     </div>
-  } @else if (environments.hasPeers() || environments.context.remote) {
+  } @else if (machines.available() || environments.context.remote) {
     <div class="pk-quick pk-env-switch" data-testid="environment-switch">
       <details pkViewportMenu class="dropdown" (toggle)="onEnvironmentMenu($event)">
         <summary
@@ -1187,7 +1209,10 @@
           [attr.aria-label]="'environments.switch.label' | transloco"
         >
           <span class="pk-env-dot" [attr.data-status]="environments.status()" aria-hidden="true"></span>
-          <span class="nm">{{ environments.ownerName() ?? ('environments.projects.unknown' | transloco) }}</span>
+          <span class="nm">{{
+            (unified() ? ('environments.switch.unified' | transloco) : environments.ownerName()) ??
+              ('environments.projects.unknown' | transloco)
+          }}</span>
           <span class="br">{{ environments.ownerKind() | transloco }}</span>
           <pk-icon name="chevron-down" class="chev" />
         </summary>
@@ -1196,6 +1221,16 @@
           data-testid="environment-menu"
         >
           <li class="menu-title">{{ 'environments.switch.title' | transloco }}</li>
+          @if (machines.available()) {
+            <li>
+              <button type="button" (click)="machines.toggle()" [attr.aria-pressed]="unified()">
+                <pk-icon name="monitor" size="16" />{{ 'environments.switch.unified' | transloco }}
+                @if (unified()) {
+                  <pk-icon name="check" size="16" />
+                }
+              </button>
+            </li>
+          }
           @for (group of environments.groups(); track group.instanceId) {
             <li>
               <button
@@ -1212,6 +1247,32 @@
                 @if (group.instanceId === environments.ownerId()) {
                   <pk-icon name="check" size="16" />
                 }
+              </button>
+            </li>
+          }
+          @if (machines.linked()) {
+            <li class="menu-title">{{ 'settings.remoteAccessSection.cloud.title' | transloco }}</li>
+            @for (machine of machines.machines(); track machine.host) {
+              <li>
+                <button type="button" data-testid="cloud-remote" (click)="machines.open(machine)">
+                  <span class="pk-env-dot" [attr.data-status]="machine.connected ? 'online' : 'offline'"></span>
+                  <span class="flex-1 truncate">{{ machine.name }}</span>
+                  <span class="text-xs text-muted truncate">{{
+                    machine.connected ? machine.teamName : ('environments.switch.offline' | transloco)
+                  }}</span>
+                </button>
+              </li>
+            }
+            <li>
+              <button type="button" (click)="machines.open()">
+                {{
+                  (machines.signIn()
+                    ? 'environments.switch.cloudSignIn'
+                    : machines.unavailable()
+                      ? 'environments.switch.cloudUnavailable'
+                      : 'environments.switch.cloudOpen'
+                  ) | transloco
+                }}
               </button>
             </li>
           }
@@ -1448,5 +1509,7 @@
 }
 
 @if (inbox.opened()) {
-  <pk-thread-inbox (selected)="opened.emit($event)" />
+  @defer (on immediate) {
+    <pk-thread-inbox (selected)="opened.emit($event)" />
+  }
 }

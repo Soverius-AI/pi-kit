@@ -45,7 +45,10 @@ export class UsageSummaryEmail implements Mailable<UsageEmailData> {
         cloudUrl,
       ].join('\n'),
       html: html`
-        <main style="font-family:system-ui,sans-serif;color:#20242a;max-width:38rem;margin:2rem auto">
+        <main
+          dir="${locale === 'he' ? 'rtl' : 'ltr'}"
+          style="font-family:system-ui,sans-serif;color:#20242a;max-width:38rem;margin:2rem auto"
+        >
           <h1>${subject}</h1>
           <p>${period}</p>
           ${appliedFilters.length ? html`<p>${appliedFilters.join(' · ')}</p>` : ''}

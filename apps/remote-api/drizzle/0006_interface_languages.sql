@@ -1,0 +1,2 @@
+ALTER TABLE "remote_cloud_account" DROP CONSTRAINT "remote_cloud_account_locale_check";--> statement-breakpoint
+ALTER TABLE "remote_cloud_account" ADD CONSTRAINT "remote_cloud_account_locale_check" CHECK ("remote_cloud_account"."locale" in ('en', 'de', 'tr', 'zh-Hans', 'ja', 'fr', 'it', 'es', 'sv', 'nb', 'el', 'he', 'ru', 'uk', 'pl'));

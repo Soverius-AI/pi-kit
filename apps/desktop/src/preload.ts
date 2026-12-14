@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld('piKit', {
   setBrowserViewport: (viewport: unknown): Promise<void> => ipcRenderer.invoke('pi-kit:browser-viewport', viewport),
   getRemoteAccessStatus: () => ipcRenderer.invoke('pi-kit:remote-access-status'),
   openCloudWorkspace: (origin: string): Promise<void> => ipcRenderer.invoke('pi-kit:cloud-workspace-open', origin),
+  cloudDirectory: () => ipcRenderer.invoke('pi-kit:cloud-directory'),
+  openCloudTarget: (target: unknown): Promise<void> => ipcRenderer.invoke('pi-kit:cloud-target', target),
+  cloudAcp: (host: string, ids?: string[]) => ipcRenderer.invoke('pi-kit:cloud-acp', host, ids),
   getCloudLink: () => ipcRenderer.invoke('pi-kit:cloud-link-status'),
   connectCloudLink: (setup: CloudHostLinkSetup): Promise<void> =>
     ipcRenderer.invoke('pi-kit:cloud-link-connect', { origin: setup.origin, code: setup.code }),

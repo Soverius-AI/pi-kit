@@ -1118,7 +1118,9 @@
         "empty": "Start an empty project",
         "emptyHelp": "A new folder with nothing in it.",
         "ready": "Ready on this computer: {{projects}}.",
-        "unavailable": "This computer does not accept new projects from Cloud. Add one on the computer itself."
+        "unavailable": "This computer does not accept new projects from Cloud. Add one on the computer itself.",
+        "existing": "Use an existing folder",
+        "existingHelp": "Choose a project already approved for Cloud on this computer."
       },
       "start": {
         "heading": "Start the first session",
@@ -1130,6 +1132,14 @@
       },
       "skills": {
         "lead": "Skills in the agent profile of {{computer}}."
+      },
+      "acp": {
+        "title": "ACP agent",
+        "description": "Use an agent approved on this computer with its own credentials and permissions.",
+        "blocked": "The team and this computer must both allow ACP.",
+        "engine": "Engine",
+        "policy": "Allow ACP agents",
+        "policyHelp": "Only agents approved on the computer can run. They use their own credentials and permissions."
       }
     },
     "localModels": {

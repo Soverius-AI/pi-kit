@@ -1,0 +1,1910 @@
+{
+  "common": {
+    "product": "pi-kit Cloud",
+    "shortcutHint": "{{action}} ({{keys}})",
+    "close": "Kapat",
+    "cancel": "İptal",
+    "back": "Geri",
+    "refresh": "Yenile",
+    "retry": "Yeniden dene",
+    "sending": "Gönderiliyor",
+    "unknown": "Bilinmeyen",
+    "cost": {
+      "estimated": "Tahmini",
+      "partial": "Kısmi tahmin",
+      "incomplete": "Eksik maliyet verileri",
+      "noRequests": "Model istekleri yok",
+      "unmeasured": "Ölçülen maliyet yok",
+      "lessThan": "{{amount}}'ten az"
+    },
+    "duration": {
+      "seconds": "{{value}} sn",
+      "minutes": "{{value}} dk",
+      "hours": "{{value}} sa"
+    },
+    "stop": {
+      "succeeded": "Başarıldı",
+      "agentFailed": "Ajan başarısız oldu",
+      "diffCheckFailed": "Diff doğrulaması başarısız oldu",
+      "leaseLost": "Koşucu kira süresi doldu",
+      "timedOut": "Süre doldu",
+      "cancelled": "İptal edildi",
+      "running": "Koşuyor"
+    },
+    "qr": {
+      "creating": "QR kod oluşturuluyor"
+    },
+    "camera": {
+      "preview": "Kamera önizlemesi",
+      "chooseImage": "QR resmi seçin",
+      "opening": "Kamera açılıyor",
+      "scanning": "Kamerayı QR koduna doğrult.",
+      "unreadable": "QR resmi okunamadı. Başka bir resim deneyin.",
+      "unavailable": "Kamera taraması kullanılamıyor. Diğer kurulum seçeneğini kullanın.",
+      "blocked": "Kamera açılamadı. Diğer kurulum seçeneğini kullanın."
+    },
+    "fleet": "Filo",
+    "sessions": "Oturumlar",
+    "personalComputers": "Kişisel bilgisayarlar",
+    "settings": "Ayarlar",
+    "workspace": "Çalışma Alanı",
+    "computers": "Bilgisayarlar",
+    "connecting": "Bağlanıyor",
+    "removing": "Kaldırılıyor",
+    "revoking": "İptal",
+    "deleting": "Siliniyor",
+    "archiving": "Arşivleniyor",
+    "restoring": "Yeniden yükleme",
+    "creating": "Oluşturuluyor",
+    "filters": "Filtreler",
+    "allTeams": "Tüm takımlar",
+    "clearFilters": "Filtreleri temizle",
+    "computer": "Bilgisayar",
+    "online": "Çevrimiçi",
+    "offline": "Çevrimdışı",
+    "readOnly": "Sadece oku",
+    "idle": "Boşta",
+    "personalComputer": "Kişisel bilgisayar",
+    "openComputer": "Bilgisayarı aç",
+    "edit": "Düzenle",
+    "repositoryPlaceholder": "sahibi/repository",
+    "commitSha": "Bağlılık SHA",
+    "apiKey": "API anahtar",
+    "saving": "Kaydediliyor",
+    "remoteApp": "pi-kit Uzaktan",
+    "signIn": "Oturum aç",
+    "done": "Bitti",
+    "next": "İleri",
+    "cloudUrl": "Bulut URL",
+    "signingIn": "İmza atılıyor",
+    "signingOut": "İmza atılıyor",
+    "team": "Takım",
+    "project": "Proje",
+    "githubRepository": "GitHub depo",
+    "model": "Model",
+    "signOut": "Oturumu kapat",
+    "continue": "Devam et",
+    "search": "Ara",
+    "assistant": "pi-kit",
+    "copy": "Kopyala",
+    "all": "Tümü",
+    "save": "Kaydet",
+    "lastDays": "Son {{count}} gün",
+    "saveFailed": "Değişim kurtarılamadı."
+  },
+  "access": {
+    "signIn": {
+      "denied": "Giriş başarısız oldu veya hesabınız bu Bulut'a erişemiyor.",
+      "emailRequired": "Kuruluş hesabınızdaki e-postanızı doğrulayın, ardından tekrar oturum açın.",
+      "emailInUse": "Bu e-posta zaten farklı bir Bulut hesabına bağlıdır. Bu hesapla giriş yapın veya yöneticinizle iletişime geçin.",
+      "accountDeleted": "Bu hesap silindi ve giriş hesabı hala kaldırılıyor. Onunla giriş yapamazsınız.",
+      "unavailable": "Keycloak giriş işlemi yapılamıyor. Tekrar deneyin veya bilgisayarınızla eşleştirin.",
+      "failed": "Giriş yapılamadı. Tekrar deneyin.",
+      "unverified": "Giriş sonucu doğrulanamadı. Tekrar deneyin.",
+      "expired": "Giriş denemeniz sona erdi. Tekrar giriş yapın.",
+      "temporarilyUnavailable": "İş giriş geçici olarak kullanılamıyor. Tekrar deneyin.",
+      "unfinished": "İş girişini bitiremedi. Tekrar deneyin.",
+      "notSaved": "Bu cihazda oturumunuz kaydedilemedi. Tekrar deneyin."
+    },
+    "pairing": {
+      "address": "Enter, rölenin HTTPS adresi.",
+      "invalidCode": "Bu eşleştirme kodu geçersiz veya süresi dolmuştur.",
+      "missingCode": "Enter: Bilgisayarınızdan eşleştirme kodu.",
+      "failed": "Röle eşlemeyi tamamlayamadı.",
+      "unreachable": "Röleye ulaşılamadı. Adresini ve sertifikasını kontrol edin.",
+      "heading": "Bilgisayarla eşleşin",
+      "entryHelp": "Bilgisayarınızda pi-kit'ten bir kod kullanın.",
+      "throughRelay": "Bir röle üzerinden çift",
+      "help": "Enter, pi-kit bilgisayarınızda görüntülenen eşleştirme kodu.",
+      "relay": "Röle adresi",
+      "relayPlaceholder": "https://remote.example.com",
+      "code": "Eşleştirme kodu",
+      "pairing": "Eşleştirme",
+      "submit": "Eşleme cihazı"
+    },
+    "signOut": {
+      "failed": "Çıkış yapılamadı. Tekrar deneyin.",
+      "unconfirmed": "Bu cihazda oturum açıldı. Bulut oturum açma işlemini doğrulayamadı."
+    },
+    "expired": {
+      "native": "Oturumunuz sona erdi. Tekrar oturum açın veya bilgisayarınızla eşleştirin.",
+      "browser": "Oturumunuz sona erdi. Yeniden oturum açın veya yeniden bağlanmak için yeni bir eşleştirme kodu girin."
+    },
+    "entry": {
+      "joinHeading": "Ekibinize katılın",
+      "signInHeading": "Seanslarınızı açın.",
+      "pairHeading": "Bir bilgisayara bağlan",
+      "joinHelp": "Davetinizi alan iş e-postasını kullanın.",
+      "signInHelp": "Başka bir cihazda çalışmanızı alın.",
+      "pairHelp": "pi-kit çalıştıran bir bilgisayarda oturum açın.",
+      "team": "Takım çalışma alanı",
+      "teamHelp": "Ekibinizle paylaşılan oturumları ve bilgisayarları görmek için oturum açın.",
+      "unreachable": "pi-kit Cloud'e ulaşılamadı. Bağlantınızı kontrol edin, sonra yeniden deneyin.",
+      "signIn": "İş hesabınızla giriş yapın",
+      "register": "Hesap oluştur",
+      "invitationHint": "Bir takıma katılmak mı? Ekip sahibinizin davet bağlantısını açın.",
+      "restartHint": "Önceki hesabınız görünüyorsa yeniden giriş yapın."
+    },
+    "native": {
+      "joinHeading": "Davetiye ile katılın",
+      "otherServer": "Başka bir Bulut sunucusu kullan",
+      "signIn": "pi-kit Cloud’da oturum aç",
+      "pasteInvitation": "Davet bağlantınızı yapıştırın",
+      "otherAccount": "Farklı bir iş hesabı kullan",
+      "restoring": "Çalışma alanınızı açmak",
+      "openingSignIn": "Giriş açılıyor",
+      "hostedAddress": "cloud.pi-kit.dev",
+      "joinHelp": "Bir bağlantı yapıştırın veya QR kodunu tarayın",
+      "canonical": "Bu Bulut {{origin}} için yapılandırılmıştır. Oturum açmak için bu adresi kullanın.",
+      "askAdministrator": "Yöneticinize yapılandırılmış Bulut URL için sorun.",
+      "addressInvalid": "Enter sadece ana bilgisayar ve isteğe bağlı bağlantı noktası ile HTTPS adres.",
+      "unreachable": "pi-kit Cloud'e ulaşılamadı. URL, bağlantı ve sertifikayı kontrol edin.",
+      "notCloud": "Bu adres pi-kit Cloud dür.",
+      "signInDisabled": "Bu adreste bulut girişi devre dışı. Yine de bir bilgisayarla eşleşebilirsiniz.",
+      "invitationRequired": "Takım davetiyenizi yapıştırın veya tarayın.",
+      "urlRequired": "Enter kuruluşunuzun HTTPS Bulut URL.",
+      "urlPlaceholder": "https://cloud.example.com"
+    },
+    "account": {
+      "security": "Hesap güvenliği",
+      "unpair": "Eşleşmemiş cihaz",
+      "heading": "Hesap ve çalışma alanı",
+      "cloud": "Bulut hesabı",
+      "settings": "Hesap",
+      "settingsHelp": "Gizliliğiniz, oturum açma güvenliğiniz ve hesabınızı silmeniz.",
+      "links": "Gizlilik ve güvenlik",
+      "securityHelp": "Parola, şifre ve aktif girişler, oturum açma sağlayıcınızda.",
+      "privacy": "Gizlilik politikası",
+      "privacyHelp": "pi-kit Cloud Bu veriyi nasıl ele alıyor?",
+      "delete": {
+        "heading": "Hesabı sil",
+        "help": "Hesabınızı, takım üyeliklerinizi ve sahip olduğunuz takımları kalıcı olarak silin.",
+        "body": "Hesabın, takım üyeliklerin, tüm cihazlarda girişlerin ve davetiyelerin silinir. Bu geri alınamaz.",
+        "teams": "Bu takımların Sahibi sizsiniz. Bunlar hesabınızla silinir; İlk önce bir tane tutmak için Sahip rolünü aktarın.",
+        "teamLoss": "Diğer üyeler: {{members}}.Bilgisayarlar: {{computers}}",
+        "left": {
+          "one": "Ayrıca {{count}} diğer takımdan da ayrılıyorsun. Sensiz devam ediyor.",
+          "other": "Ayrıca {{count}} takımdan da ayrılıyorsunuz. Siz olmadan da devam ediyorlar."
+        },
+        "anonymised": "Ekiplerinizin denetim ve kullanım kayıtları kalır, ancak artık size isim vermez.",
+        "identityDeleted": "Giriş hesabınız da silinmiştir.",
+        "identityKept": "Yalnızca pi-kit Cloud verileriniz silinir. Oturum açma hesabınız oturum açma sağlayıcınızla kalır; artık ihtiyacınız yoksa orada silin.",
+        "identityWhere": "Giriş hesabınızı açın",
+        "typeEmail": "Onaylamak için {{email}} tipi",
+        "emailMismatch": "Enter e-posta adresiniz tam olarak gösterildiği gibi.",
+        "signInFirst": "Korumanız için hesabınızı silmeden önce tekrar oturum açın. Daha sonra bu onaya geri dönersiniz.",
+        "signInAgain": "Tekrar giriş yap",
+        "previewFailed": "Hesabın silinen kısmı kontrol edilemedi. Tekrar dene.",
+        "failed": "Hesabınızı silemediniz. Tekrar deneyin.",
+        "done": {
+          "deleted": "Hesabın ve giriş hesabın silindi.",
+          "pending": "Hesabın silindi. Oturum açma hesabın siliniyor.",
+          "kept": "pi-kit Cloud hesabınız silindi. Giriş hesabınız hala giriş sağlayıcınızda mevcut."
+        }
+      },
+      "deletePage": {
+        "heading": "pi-kit Cloud hesabınızı silin",
+        "intro": "Hesabınızı istediğiniz zaman, tarayıcıda veya pi-kit Remote uygulamasında kendiniz silebilirsiniz.",
+        "removed": {
+          "heading": "Ne silinir",
+          "account": "Adınız ve e-posta adresiniz ile hesabınız.",
+          "memberships": "Takım üyelikleriniz ve davetleriniz.",
+          "signIns": "Tüm tarayıcı ve cihazlarda, bildirim kayıtlarında oturum açmanız.",
+          "teams": "Sahip olduğunuz takımlar. Onay, bunları isimle listeler; Bir takımı tutmak için önce Sahip rolünü aktarın.",
+          "identity": "Bu Bulut yönettiğinde oturum açma hesabınız. Aksi takdirde onay, oturum açma sağlayıcınızla birlikte kalacağını söyler."
+        },
+        "kept": {
+          "heading": "Ne kaldı",
+          "records": "Devam eden takımların denetim ve kullanım kayıtları. Artık size isim vermiyorlar.",
+          "computers": "Bilgisayarlarınızda dosyalar ve oturumlar. Bu bilgisayarlarda kalırlar."
+        },
+        "steps": {
+          "heading": "Hesabı nasıl silebilirim",
+          "signIn": "pi-kit Cloud'e giriş yapın.",
+          "open": "Hesabı aç ve Hesabı Sil'i seç.",
+          "confirm": "Silinenleri kontrol edin, e-posta adresinizi yazın ve onaylayın."
+        },
+        "signIn": "Hesabını silmek için giriş yap",
+        "continue": "Hesabı silmeye devam et",
+        "paired": "Bu tarayıcı bir bilgisayarla eşleştirilir ve silinecek bir hesabı yoktur."
+      }
+    },
+    "appLock": {
+      "heading": "Uygulama kilidi",
+      "help": "Bu cihazda Bulutunuzu ve eşleştirilmiş oturumlarınızı koruyun.",
+      "toggle": "Ayrılırken kilitle",
+      "toggleHelp": "pi-kit'e geri döndüğünüzde kilidini açın",
+      "confirm": "Cihazınızı istemi kullanarak değişikliği onaylayın.",
+      "setUp": "App kilidini açmak için cihaz ayarlarınıza biyometrikleri kurun.",
+      "checking": "Cihaz biyometrikleri kontrol ediliyor",
+      "checkFailed": "Cihaz biyometrisi kontrol edilemedi.",
+      "changeFailed": "Uygulama kilidi değiştirilemedi.",
+      "method": "{{method}} veya cihaz şifrenizi kullanın.",
+      "biometrics": "cihaz biyometrisi"
+    },
+    "nativeShell": {
+      "appLockTitle": "pi-kit Uzaktan kumanda kilitli",
+      "appLockUnlock": "Kilit aç",
+      "appLockPrompt": "pi-kit Uzaktan Kilidini Aç",
+      "appLockEnable": "App kilidini aç",
+      "appLockDisable": "App kilidini kapat",
+      "appLockTryAgain": "Cihazınızın biyometrik veya şifresini kullanarak kilidini açın.",
+      "workbenchClose": "Kapat pi-kit iş tezgahı",
+      "workbenchLoading": "Açılış iş tezgahı",
+      "workbenchErrorTitle": "Workbench açılamaz",
+      "workbenchErrorMessage": "Bağlantınızı kontrol edin, ardından oturumu tekrar açın.",
+      "workbenchErrorCertificate": "pi-kit sunucunun sertifikasını doğrulayamadı.",
+      "workbenchBack": "Oturumlara geri dön"
+    },
+    "nativeErrors": {
+      "appLock": {
+        "settingMissing": "Bir App kilit ayarı seçin.",
+        "unavailable": "App lock kullanılamıyor.",
+        "locked": "Uygulama kilidini değiştirmeden önce pi-kit'ün kilidini açın.",
+        "biometricsMissing": "Önce Ayarlar'da biyometriyi ayarlayın.",
+        "notSaved": "Uygulama kilit ayarınız kaydedilemedi.",
+        "notVerified": "Cihazınızın kilidini doğrulayamadı. Tekrar deneyin."
+      },
+      "signIn": {
+        "addressInvalid": "Geçersiz iş giriş adresi.",
+        "alreadyOpen": "İş ilanı zaten açık.",
+        "notOpened": "İş girişini açamadı.",
+        "notFinished": "İş girişini bitiremedi. Tekrar deneyin."
+      },
+      "session": {
+        "unavailable": "Kaydedilen Bulut oturumu açılamadı.",
+        "notRead": "Kaydedilen Bulut oturumu okunamadı.",
+        "corrupt": "Kaydedilen Bulut oturumu hasar gördü. Tekrar oturum açın.",
+        "invalid": "Geçersiz Bulut oturumu.",
+        "notSaved": "Bulut oturumu kaydedilemedi.",
+        "notRemoved": "Kaydedilen Bulut oturumu kaldırılamadı."
+      },
+      "workbench": {
+        "addressInvalid": "Geçersiz Bulut çalışma tezgahı adresi.",
+        "unavailable": "Tezgah açılamadı.",
+        "alreadyOpen": "Başka bir tane açmadan önce mevcut çalışma tezgahını kapatın."
+      },
+      "direct": {
+        "addressInvalid": "Enter pi-kit bilgisayarınızdan HTTPS eşleştirme bağlantısı."
+      },
+      "file": {
+        "invalid": "Bu dosya kaydedilemez.",
+        "notSaved": "Dosya kaydedilemedi."
+      },
+      "unknown": "Uygulama bu eylemi tamamlayamadı. Tekrar deneyin."
+    },
+    "tour": {
+      "heading": "Hızlı tur",
+      "sample": {
+        "general": "Genel",
+        "models": "Modeller",
+        "remoteAccess": "Uzaktan erişim",
+        "pairingLink": "Eşleştirme bağlantısı",
+        "address": "https://studio.tailnet.ts.net",
+        "copyLink": "Bağlantıyı kopyala",
+        "initials": "AT",
+        "team": "Akme takımı",
+        "computers": "3 bilgisayar",
+        "computerA": "stüdyo-mac",
+        "computerB": "build-linux",
+        "computerC": "seyahat-laptop",
+        "sessionA": "Flaky checkout testini düzeltin",
+        "sessionAMeta": "stüdyo-mac. şimdi",
+        "sessionB": "Sürüm notları taslağı",
+        "sessionBMeta": "build-linux. 2h",
+        "sessionC": "Auth tokenleri",
+        "sessionCMeta": "stüdyo-mac. 1d",
+        "question": "Bu doğru görünüyor mu?"
+      },
+      "pages": "Tur sayfaları",
+      "skip": "Tur atla",
+      "show": "Hızlı tur göster",
+      "steps": {
+        "pair": {
+          "title": "pi-kit, her yerde",
+          "body": "Eşleştirme bağlantısını bilgisayarınızdaki Ayarlar. Uzaktan erişimden kopyalayın. pi-kit bilgisayarı aç'ın altına yapıştırın."
+        },
+        "team": {
+          "body": "pi-kit Cloud'e giriş yapın veya bir takım davetini tarayın. Doğrudan eşleştirme, hesap olmadan çalışır."
+        },
+        "session": {
+          "title": "Bir oturum aç",
+          "body": "Bir konuşma açın, bir resim ekleyin veya telefonunuzdan bir mesaj gönderin."
+        }
+      }
+    },
+    "direct": {
+      "address": "Bilgisayar adresi veya eşleştirme bağlantısı",
+      "openWorkbench": "Açık çalışma tezgahı",
+      "heading": "pi-kit Bilgisayarı Aç",
+      "help": "Eşleştirme bağlantısını bilgisayarınızdan yapıştırın",
+      "other": "Farklı bir bilgisayar kullanın",
+      "dialogHelp": "Eşleştirme bağlantısını pi-kit bilgisayarınızdaki Ayarlar. Uzaktan erişimden kopyalayın.",
+      "addressPlaceholder": "https://computer.tailnet.ts.net",
+      "invalid": "HTTPS adresini veya eşleştirme bağlantısını pi-kit bilgisayarınızdan yapıştırın.",
+      "failed": "pi-kit bilgisayarı açamadı."
+    },
+    "restoreFailed": "Kaydedilen oturum yeniden yüklenemedi. Tekrar oturum açın.",
+    "desktopSetup": {
+      "heading": "pi-kit uygulamasında bu bilgisayarı bağlayın",
+      "help": "Bu bağlantı bir bilgisayar kurar. Bu bilgisayarda pi-kit'ü açın, Ayarlar'a gidin, ardından Bulut'a gidin ve bağlantıyı yapıştırın veya QR kodunu orada tarayın.",
+      "open": "pi-kit Cloud’u aç"
+    },
+    "language": {
+      "label": "Dil",
+      "english": "İngilizce",
+      "german": "Türkçe",
+      "failed": "Bu dil yüklenemedi. Tekrar deneyin."
+    }
+  },
+  "teams": {
+    "roles": {
+      "viewer": "Görüntüleyici",
+      "operator": "Operatör"
+    },
+    "problems": {
+      "sessionExpired": "Bulut oturumunuzun süresi doldu.",
+      "forbidden": "Bu değişiklik için izniniz yok.",
+      "unavailable": "Bu öğe kullanılamıyor veya erişiminiz değişti.",
+      "conflict": "Ekip değişti. Üyeleri gözden geçirin ve tekrar deneyin.",
+      "rejected": "Röle isteği uygulayamadı.",
+      "open": "Bu takım açılamaz.",
+      "refreshMembers": "Ekip üyeleri yenilenemedi.",
+      "create": "Takım oluşturulamadı.",
+      "savedNotRefreshed": "Değişiklik kaydedildi. Ayarlarını yenilemek için bu takımı yeniden açın.",
+      "change": "Değişim başarısız oldu."
+    },
+    "join": {
+      "title": "Takım daveti",
+      "heading": "Katıl {{team}}",
+      "asViewer": "İzleyici olarak katılacak ve takım oturumlarını okuyabilirsiniz.",
+      "asOperator": "Operatör olarak katılacak ve takım oturumlarında çalışabilirsiniz.",
+      "alreadyMember": "Zaten bu takımın bir üyesisiniz.",
+      "openTeam": "Açık takım",
+      "joining": "Katılıyorum",
+      "joinTeam": "Takıma katıl",
+      "toWorkspace": "Çalışma alanına git",
+      "switchAccount": "Hesabı değiştir",
+      "checking": "Davetiyenizi kontrol ediyorum",
+      "invalidQr": "pi-kit Cloud takım davetinden QR kodunu kullanın.",
+      "opening": "Davetiyenizi açıyorum",
+      "joinATeam": "Bir takıma katıl",
+      "pasteHelp": "Ekip sahibinden gelen davet bağlantısını yapıştırın.",
+      "link": "Davet linki",
+      "review": "Davetiyeyi gözden geçirin",
+      "scan": "QR kodu tarama daveti",
+      "scanHelp": "Kamerayı davet sayfasındaki QR koduna doğrult.",
+      "showQr": "Davetiyeyi göster QR kod",
+      "qr": "Takım daveti QR kod",
+      "qrHelp": "Bu kodu pi-kit Remote'da telefonunuza tarayın.",
+      "qrFailed": "QR kodu oluşturulamadı. Uygulamaya orijinal davet bağlantısını yapıştırabilirsiniz.",
+      "joinedRetry": "Takıma katıldınız. Tekrar denemek için çalışma alanı seçiciden seçin.",
+      "wrongLink": "Bu pi-kit Cloud çalışma alanı için davet bağlantısını yapıştırın."
+    },
+    "invitations": {
+      "heading": "Davetiyeler",
+      "help": "Ekip arkadaşları davet ettiğiniz e-posta adresini kullanarak katılırlar.",
+      "invite": "E-posta ile davet et",
+      "inviteHelp": "Bu takıma katılmak için bir link göndereceğiz.",
+      "unavailable": "Davetiyeler kullanılamaz. Yenilenmeyi deneyin.",
+      "emailNotConfigured": "Davetiye göndermeden önce bulut yöneticinizden e-posta yapılandırmasını isteyin.",
+      "expires": "Sona Erme {{date}}",
+      "resend": "E-postayı yeniden gönder",
+      "revokeHeading": "Daveti iptal et",
+      "revokeNamed": "{{email}} için davetiyeyi iptal et",
+      "revokeHelp": "{{email}} adresine gönderilen bağlantı aynı anda çalışmayı durdurur. Bu adresi tekrar davet edebilirsiniz.",
+      "email": "E-posta adresi",
+      "role": "Rolü",
+      "viewerOption": "Görüntüleyici. Oturumları okuyabilir",
+      "operatorOption": "Operatör. Oturumlarda çalışabilir",
+      "send": "Davetiye gönder",
+      "sent": "Davetiye {{email}}'e gönderildi.",
+      "resent": "Davet {{email}}'e içerler.",
+      "revoked": "Davetiye iptal edildi.",
+      "status": {
+        "expired": "Süresi dolmuş",
+        "emailFailed": "E-posta başarısız oldu",
+        "sending": "E-posta gönderiliyor",
+        "awaiting": "Kabul edilmeyi beklemek"
+      },
+      "problems": {
+        "invalid": "Enter geçerli bir e-posta adresi ve bir rol seçin.",
+        "open": "Davetiye açılamadı. Tekrar deneyin.",
+        "update": "Davetiye güncellenemedi."
+      }
+    },
+    "settings": {
+      "heading": "Takım ayarları",
+      "loading": "Takım ayarları yükleniyor",
+      "loadFailed": "Takım ayarları yüklenemedi. Yeniden denemek için sayfayı yeniden yükleyin.",
+      "label": "Takım yönetimi",
+      "sections": "Takım ayarları bölümleri",
+      "manage": "Takımı yönet",
+      "deleteHelp": "Bu takımı kalıcı olarak silin ve bilgisayarlarını ayırın.",
+      "delete": "Takımı sil",
+      "deleted": "{{name}} silindi.",
+      "help": "{{team}} için bilgisayarları, üye erişimini ve politikasını yönetin.",
+      "nameMismatch": "Enter Takım adı tam olarak gösterildiği gibi.",
+      "typeToConfirm": "Onaylamak için {{name}} tipi",
+      "deleteBody": "Takım, üyelikleri, davetiyeleri, anahtarları, koşucu işleri ve kullanım geçmişi temelli silinir. Bulut, takımın bilgisayarlarını keser; o bilgisayarlardaki dosyalar ve oturumlar orada kalır. Bu geri alınamaz."
+    },
+    "onboarding": {
+      "heading": "Çalışma alanınızı kurun",
+      "createOrJoin": "Bir takım oluşturun veya bir gruba katılmak için bir davet kullanın.",
+      "joinOnly": "Bir takıma katılmak için davetiye kullanın.",
+      "label": "Takım onboarding",
+      "firstTeam": "İlk takımınızı kurun",
+      "firstTeamHelp": "Bir bilgisayarı bağlayın ve pi-kit oturumlarını takımınızla paylaşın.",
+      "joinHelp": "Bir takım sahibinden size bir davetiye e-postası göndermesini isteyin. Katılmak için bu hesabı kullanarak bağlantıyı açın.",
+      "useLink": "Davet linkini kullan",
+      "memberHelp": "Bir takım sahibi bir bilgisayarı bağladığında oturumlar burada görünecektir.",
+      "member": "{{team}} yılındasın"
+    },
+    "create": {
+      "heading": "Takım oluştur",
+      "help": "Bilgisayarlarınız, üyeleriniz ve takım politikalarınız için bir çalışma alanı oluşturun.",
+      "name": "Takım adı"
+    },
+    "computers": {
+      "connectFirst": "İlk bilgisayarınızı bağlayın",
+      "setUp": "Bir bilgisayar kurun",
+      "remove": "Bilgisayarı kaldır",
+      "removeNamed": "Kaldır {{name}}",
+      "enrolled": "Kaydedilen bilgisayarlar",
+      "help": "Bu takıma sunulan pi-kit bilgisayarı yönetin.",
+      "none": "Bilgisayar kaydı yok.",
+      "connect": "Bir bilgisayarı bağlayın",
+      "connectFirstHelp": "pi-kit çalıştıran bir bilgisayarı {{team}}'de oturumlarını açmak için bağlayın.",
+      "removeBody": "\"{{name}}\" bağlantısı kesildi ve bu takımın Filosu'nu terk etti. Dosyaları ve oturumları bilgisayarda kalıyor. Geri getirmek için tekrar kaydedin.",
+      "removed": "{{name}} Bulut'tan kaldırıldı.",
+      "removeFailed": "Bulut bu bilgisayarı kaldıramadı."
+    },
+    "loading": "Ekip yükleniyor",
+    "picker": {
+      "label": "Çalışma Alanı Ekibi",
+      "select": "Bir takım seçin"
+    },
+    "archive": {
+      "heading": "Oturum geçmişi",
+      "help": "Save, takım analizi için pi-kit konuşmayı yönetmiştir.",
+      "recording": "Kayıt",
+      "recordingOff": "Kayıt kapalı",
+      "stop": "Kaydı durdur",
+      "enable": "Kaydı etkinleştir",
+      "loadFailed": "Oturum geçmişi yüklenemedi.",
+      "download": "İndir JSON",
+      "empty": "Kaydedilen oturumlar burada görünür.",
+      "enableHeading": "Oturum kaydını etkinleştir",
+      "stopHeading": "Oturum kaydını durdur",
+      "enableBody": "Mevcut yönetilen bilgisayarlar pi-kit konuşmalarını yükleyecek. Ekip üyeleri kaydedilmiş oturumları indirebilir.",
+      "stopBody": "Yönetilen bilgisayarlar konuşma yüklemeyi durdurur. Kaydedilen oturumlar takıma sunulur."
+    },
+    "members": {
+      "tab": "Üyeler",
+      "heading": "Takım üyeleri",
+      "help": "Görüntüleyiciler oturumları okuyabilir. Operatörler bilgisayar izin verdiğinde komut gönderebilir.",
+      "transfer": "Transfer sahipliği",
+      "editRole": "Rolü düzenle",
+      "move": "Üyeyi taşı",
+      "addFirst": "Önce bu takıma kişiyi ekleyin. Daha sonra onları sahibi yapabilirsiniz.",
+      "destination": "Hedef takım",
+      "destinationRole": "Hedefteki rol",
+      "newOwner": "Yeni sahibi",
+      "select": "Bir üye seçin",
+      "transferWarning": "Bir operatör olarak takımda kalacaksınız. Sadece yeni sahibi daha sonra üyeleri, bilgisayarları, koşucuları, anahtarları ve politikayı yönetebilir veya mülkiyeti geri verebilir.",
+      "transferHelp": "Tek sahibi olmak için {{team}}'ün mevcut bir üyesini seçin.",
+      "removeTitle": "Ekip üyesini kaldır",
+      "removeBody": "{{name}} bu takıma ve bilgisayarlarına erişimi kaybeder. İstediğiniz zaman tekrar davet edebilirsiniz.",
+      "remove": "Üyeyi kaldır",
+      "removeNamed": "Kaldır {{name}}",
+      "removed": "{{name}} kişi takımdan çıkarıldı.",
+      "transferConfirm": "Artık {{team}}'e sahip olmayacağım",
+      "editRoleTitle": "Üye rolünü düzenle",
+      "moveTitle": "Üyeyi başka bir takıma taşı",
+      "transferTitle": "Transfer ekibi sahipliği",
+      "editRoleHelp": "Bu üyenin bu takımda sahip olması gereken erişimi seçin.",
+      "moveHelp": "Bu üyenin taşınması, mevcut takıma erişimini kaldırır.",
+      "transferNone": "Bu takımın sadece mevcut bir üyesi sahibi olabilir.",
+      "save": "Üye kaydet",
+      "existing": "Mevcut üye"
+    },
+    "policy": {
+      "tab": "Politika",
+      "heading": "Yönetilen bilgisayar ayarları",
+      "help": "Bu kontroller takımın yönetilen pi-kit kurulumunda geçerlidir.",
+      "edit": "Bilgisayar ayarlarını düzenle",
+      "rooms": "Odalar",
+      "disabledByTeam": "Takım tarafından devre dışı",
+      "managedLocally": "Bilgisayar tarafından yönetilen",
+      "attendant": "Uzman",
+      "directAccess": "Doğrudan erişim",
+      "cloudSignInRequired": "Bulut giriş gerekli",
+      "disableRooms": "Odaları Devre Dışı Bırak",
+      "disableAttendant": "Katılımcıyı devre dışı bırak",
+      "requireCloudSignIn": "Uzaktan erişim için Bulut oturum açması Gerektirir",
+      "state": {
+        "applied": "Uygulanan politika",
+        "stale": "Politikanın tarihi",
+        "unconfirmed": "Politika doğrulanmadı"
+      },
+      "editTitle": "Yönetilen bilgisayar ayarlarını düzenle",
+      "editHelp": "Bu ayarlar, yerel kullanım dahil olmak üzere takımın yönetilen pi-kit kurulumunda geçerlidir.",
+      "save": "Bilgisayar ayarlarını kaydet",
+      "localModels": "Yerel modeller",
+      "allowed": "İzin verilen",
+      "allowLocalModels": "Yerel modellere izin ver",
+      "allowLocalModelsHelp": "Bu kapalı olduğunda, ekip bilgisayarları yerel bir model sunmaz ve Cloud bir model sunucusu ekleyemez veya yerel motoru kuramaz."
+    },
+    "skills": {
+      "heading": "Gerekli beceriler",
+      "help": "Yönetilen her bilgisayar için bir kez kurulum kaynağı ayarlayın.",
+      "editLocal": "Yerel gereksinimleri düzenle",
+      "add": "Gerekli beceriyi ekle",
+      "autoInstall": "Otomatik yükleme",
+      "local": "Yerel olarak yönetilen",
+      "setSource": "Kurulum kaynağını ayarla",
+      "none": "Gerekli yetenek yok.",
+      "name": "Beceri adı",
+      "repository": "Halka açık GitHub depo",
+      "names": "Yetenek isimleri, her satırda bir",
+      "removeTitle": "Gerekli beceriyi kaldır",
+      "removeBody": "Yönetilen bilgisayarlar bir sonraki politika senkronizasyonunda \"{{name}}\" gerektirir. İstediğiniz zaman tekrar ekleyebilirsiniz.",
+      "remove": "Beceriyi kaldır",
+      "invalid": "Enter küçük bir beceri adı, halka açık GitHub depo ve tam bir taahhüt SHA.",
+      "editInstallFor": "{{name}} için kurulumu düzenle",
+      "removeNamed": "Gerekli beceriyi kaldır {{name}}",
+      "removed": "{{name}} artık gerekli değil.",
+      "editLocalTitle": "Yerel beceri gereksinimlerini düzenle",
+      "editInstall": "Beceri kurulumunu düzenle",
+      "editLocalHelp": "Bunu her bilgisayarda zaten yönettiğiniz beceriler için kullanın.",
+      "installHelp": "Yönetilen bilgisayarlar bu tam revizyonu bir sonraki politika senkronizasyonuna yükler.",
+      "save": "Gerekli becerileri kaydet",
+      "saveInstall": "Takım kurulumunu kaydet"
+    },
+    "keys": {
+      "heading": "Sağlayıcı anahtarları",
+      "add": "Anahtar ekle",
+      "replace": "Anahtarı değiştir",
+      "delete": "Anahtarı sil",
+      "deleteNamed": "{{provider}} anahtarını sil",
+      "deleted": "{{provider}} anahtarı silindi.",
+      "none": "Takım anahtarı kaydedilmedi.",
+      "provider": "Sağlayıcı ID",
+      "deleteTitle": "Sağlayıcı anahtarını sil",
+      "deleteBody": "Takımın {{provider}} anahtarı silinir ve yönetilen bilgisayarlar ve koşucular artık kullanamaz. Bunu geri almak için anahtarı tekrar ekleyin.",
+      "replaceTitle": "Sağlayıcı anahtarını değiştir",
+      "addTitle": "Sağlayıcı anahtarı ekle",
+      "help": "pi-kit bu anahtarı bu takımda seçilen sağlayıcı için kullanır.",
+      "save": "Anahtar kaydet"
+    },
+    "setup": {
+      "heading": "Bilgisayar kurulumu",
+      "help": "Bir sağlayıcıyı bağlayın, varsayılan modeli seçin ve becerileri bağlı bir bilgisayara yükleyin.",
+      "none": "Uzaktan kumandaya sahip bir bilgisayarı buraya yapılandırmak için etkinleştirin."
+    },
+    "roleBadges": {
+      "owner": "sahibi",
+      "operator": "operatör",
+      "viewer": "görüntüleyici"
+    }
+  },
+  "workspace": {
+    "transfer": {
+      "failed": "Transfer işlemi tamamlanamadı.",
+      "heading": "Başka bir bilgisayarda devam et",
+      "help": "Bu oturum için bir hedef seçin.",
+      "done": "Oturum kopyalandı. Orijinali kaynak bilgisayarında mevcuttur.",
+      "openDestination": "Hedefi aç",
+      "openOriginal": "Orijinali aç",
+      "intro": "Konuşma ve teslim özetini aynı ekipteki temiz bir checkout'a kopyalayın.",
+      "destination": "Hedef bilgisayar",
+      "choose": "Bilgisayar seçin",
+      "none": "Uzaktan kumanda etkin olan bu takımdaki başka bir bilgisayarı bağlayın.",
+      "project": "Hedef proje",
+      "commit": "Git taahhüt",
+      "messages": "Metin mesajları",
+      "shortened": "Bazı tarihler kısaltıldı. Orijinal oturumda tam tarih mevcuttur.",
+      "policy": "Hedef, kendi kimlik bilgilerini ve takım politikasını kullanır.",
+      "copying": "Kopyalanıyor",
+      "copy": "Oturumu kopyala",
+      "check": "Aktarımı kontrol et",
+      "waiting": "Bilgisayarları bekliyoruz",
+      "continueNamed": "{{title}} Başka bir bilgisayarda devam et"
+    },
+    "checkout": {
+      "unconfirmed": "Bilgisayar checkout'u doğrulamadı.",
+      "progress": "Bilgisayardaki check-out işlemi yapılamadı.",
+      "clone": "Klon deposu",
+      "addProject": "Proje ekle",
+      "projectName": "Proje adı",
+      "projectPlaceholder": "my-project",
+      "startWith": "ile başla",
+      "empty": "Boş bir proje",
+      "fromGithub": "GitHub depo",
+      "token": "Özel depolar için GitHub jeton",
+      "tokenHelp": "Bu depo için ince taneli bir jeton kullanın ve İçeriklere okuma erişimi sağlayın.",
+      "useSaved": "Kaydedilen depo jetonunu kullan",
+      "cloningInto": "{{project}}'e kadar klonlama",
+      "projectUnconfirmed": "Bilgisayar yeni projeyi doğrulamadı.",
+      "invalidName": "Bir harf veya sayı ile başlayarak 80 harf, sayı, nokta, alt çizgi veya tire kadar kullanın.",
+      "invalid": "Enter onaylanmış bir proje, GitHub depo ve gerekirse ince taneli GitHub jeton.",
+      "statusUnavailable": "Çıkış durumu kullanılamıyor. Bu bilgisayarı yeniden açarak projenin hazır olup olmadığını kontrol edin.",
+      "nameOn": "{{computer}}'te yeni bir proje söyleyin.",
+      "prepareOn": "{{computer}}'te bir proje hazırlayın.",
+      "cloned": "Depo {{project}}'e klonlandı.",
+      "ready": "{{project}} hazır.",
+      "cloning": "{{computer}}'teki depoyu kopyala. Çalışırken bu iletişim kutusunu kapatabilirsiniz."
+    },
+    "repositoryTokens": {
+      "load": "Depo jetonları yüklenemedi.",
+      "save": "Depo jetonu kaydedilemedi.",
+      "remove": "Depo jetonu silinemedi.",
+      "heading": "Depo jetonları",
+      "add": "Depo jetonu ekle",
+      "replace": "Simgeyi değiştir",
+      "deleteAction": "Simgeyi sil",
+      "deleteNamed": "{{repository}} için jetonu sil",
+      "deleted": "{{repository}} için token silindi.",
+      "none": "Depo jetonu kaydedilmedi.",
+      "loading": "Depo tokenleri yükleniyor",
+      "deleteHeading": "Depo jetonunu sil",
+      "replaceHeading": "Depo jetonunu değiştir",
+      "help": "İçerikli ince taneli GitHub jetonunu kullanın: Bu depo için okuyun.",
+      "token": "GitHub jeton",
+      "saveAction": "Simgeyi kaydet",
+      "invalid": "Enter a GitHub depo ve ince taneli bir jeton.",
+      "deleteBody": "{{repository}} için kaydedilen jeton silinir. Bulut, bir jeton tekrar kaydedilinceye kadar bu depoyu kontrol edemez."
+    },
+    "models": {
+      "none": "Bu bilgisayarda hiçbir model bulunmamaktadır.",
+      "unavailable": "Model kataloğu kullanılamıyor. Seçiciyi tekrar açmayı deneyin."
+    },
+    "attachments": {
+      "limit": "1 MB lük bir birleşik boyuta sahip 8 resim ekleyin.",
+      "unsupported": "PNG, JPEG, GIF veya WebP resimlerini seçin.",
+      "unreadable": "Bir görüntü açılamadı.",
+      "image": "Resim {{index}}"
+    },
+    "problems": {
+      "unconfirmed": "Bilgisayar isteği doğrulamadı. Tekrar deneyin.",
+      "sessionExpired": "Seansın sona erdi.",
+      "accessChanged": "Bu bilgisayara erişim değişti.",
+      "hostUnreachable": "Röle bilgisayara ulaşamadı.",
+      "hostUnavailable": "Bilgisayar kullanılamıyor.",
+      "hostUnconfirmed": "Bilgisayar bu değişikliği doğrulamadı.",
+      "reconnecting": "Bağlantı kesildi. Yeniden bağlanılıyor",
+      "unreadable": "Bu bilgisayar bu sayfanın okuyamadığı verileri gönderdi. Sayfayı yeniden yükleyin veya bilgisayarda pi-kit güncelleyin.",
+      "transcript": "Transkript kullanılamaz.",
+      "command": "Komut başarısız oldu."
+    },
+    "shell": {
+      "cloudUnavailable": "Bulut geçici olarak kullanılamıyor. Yeniden bağlanılıyor...",
+      "accessChanged": "Takım erişiminiz değişti. Mevcut takımlarınızdan bir bilgisayar seçin.",
+      "computerGone": "Bu bilgisayar artık mevcut değil."
+    },
+    "fleet": {
+      "help": "Bilgisayarları izleyin ve ekipleriniz arasında oturumları açın.",
+      "stale": "Canlı durum kullanılamıyor. Son güncelleme gösteriliyor.",
+      "loading": "Filo Yükleniyor",
+      "loadFailed": "Filo yüklenemedi. Yeniden denemek için sayfayı yeniden yükleyin.",
+      "heading": "Takım bilgisayarları",
+      "search": "Bilgisayarı bul",
+      "searchPlaceholder": "Bir bilgisayar veya ekip bulun",
+      "filtersActive": "aktif",
+      "filterTeam": "Takıma göre filtrele",
+      "filterConnection": "Bağlantıya göre filtrele",
+      "connection": "Bağlantı",
+      "activity": "Etkinlik",
+      "needsProject": "Bir projeye ihtiyaç var",
+      "noMatch": "Hiçbir bilgisayar bu filtrelerle eşleşmez.",
+      "activityLabel": "Filo faaliyeti",
+      "needsReview": "İncelemeye ihtiyaç var",
+      "waitingHelp": "Takımınızı bekleyen oturumlar",
+      "noneWaiting": "Hiçbir seans bir cevap beklemiyor.",
+      "waitingSessions": "Bekleme oturumları",
+      "openPersonal": "Kişisel bilgisayarı aç",
+      "summary": "{{online}} çevrimiçi. {{offline}} çevrimdışı",
+      "waiting": "{{count}} bekleme",
+      "running": "{{count}} çalışan",
+      "removeFromCloud": "Buluttan {{name}} kaldır",
+      "actionsFor": "{{name}} için yapılan işlemler",
+      "searchRegion": "Bilgisayarları bul"
+    },
+    "activity": {
+      "loading": "Oturum etkinliği yükleniyor",
+      "help": "Bağlı bilgisayarlarınızdan iş bulun ve açın.",
+      "refresh": "Oturumları yenile",
+      "find": "İş bul",
+      "search": "Arama oturumları",
+      "searchPlaceholder": "Oturum, proje veya bilgisayar",
+      "report": "Oturum etkinliği raporu",
+      "filters": "Oturum filtreleri",
+      "window": "Etkinlik penceresi",
+      "showLabel": "Göster",
+      "reading": "Bilgisayarlardan oturum etkinliği okuma...",
+      "loadFailed": "Oturum etkinliği yüklenemedi. Yenilemeyi deneyin.",
+      "totals": "Bildirilen toplamlar",
+      "status": {
+        "needsInput": "Girdiye ihtiyaç var",
+        "failed": "Son çalıştırma başarısız oldu",
+        "inProgress": "Devam ediyor",
+        "stopped": "Son çalıştırma durduruldu",
+        "finished": "Son çalıştırma tamamlandı"
+      },
+      "withGit": "Git sonuçla",
+      "noMatch": "Hiçbir oturum bu filtrelerle eşleşmez.",
+      "empty": "Bu pencerede oturum etkinliği yok.",
+      "git": {
+        "committed": "Bağlı",
+        "pr": "PR açıldı",
+        "merged": "Birleştirilmiş"
+      },
+      "filter": {
+        "all": "Tüm aktiviteler",
+        "git": "Git sonuç"
+      },
+      "reported": "{{total}} bilgisayardan {{reported}}'ü rapor edildi.",
+      "offlineCount": "{{count}} çevrimdışı.",
+      "unsupported": "{{count}}'ün bir konektör güncellemesine ihtiyacı var.",
+      "unavailable": "{{count}} müsait değil.",
+      "limit": "Bazı bilgisayarlar {{limit}} -session sınırına ulaştı.",
+      "dateFormat": "MMM d, HH:mm"
+    },
+    "computer": {
+      "active": "Aktif bilgisayar",
+      "connected": "Bilgisayar bağlı",
+      "offline": "Bilgisayar çevrimdışı",
+      "actions": "Bilgisayar eylemleri",
+      "switch": "Bilgisayarı değiştir"
+    },
+    "focus": {
+      "enter": "Tarayıcı sekmesini doldurun",
+      "leave": "Tam sekmeyi bırak"
+    },
+    "sessions": {
+      "new": "Yeni oturum",
+      "archive": "Arşiv oturumu",
+      "restore": "Oturumu geri yükle",
+      "find": "Oturumu bul",
+      "showActive": "Etkin oturumları göster",
+      "showArchived": "Arşivlenmiş oturumları göster",
+      "noMatch": "Hiçbir oturum aramanıza uymaz.",
+      "noArchived": "Arşivlenmiş oturum yok.",
+      "waitingReconnect": "Bilgisayarın yeniden bağlanmasını bekliyorum.",
+      "loading": "Oturumlar yükleniyor",
+      "archiveBody": "\"{{title}}\" arşivlenen oturumlara taşınır. Dosyaları ve konuşmaları bilgisayarda kalır ve istediğiniz zaman geri yükleyebilirsiniz.",
+      "restoreBody": "{{title}}\" aktif oturumlara geri dönüyor.",
+      "archived": "\" {{title}}\" arşivlendi.",
+      "restored": "{{title}}\" restore edildi.",
+      "empty": {
+        "start": "Onaylanmış bir projede oturum başlat.",
+        "local": "Bu bilgisayarda pi-kit oturumunu başlatın ve burada görünecektir.",
+        "remoteControl": "Bir takım sahibi veya operatör uzaktan kumanda etkinleştirildiğinde oturum başlatabilir.",
+        "clone": "Oturum başlatmak için onaylanmış bir projeye bir depoyu klonlayın.",
+        "addProject": "Oturum başlatmak için bir proje ekleyin.",
+        "askOwner": "Ekip sahibinden onaylanmış bir proje hazırlamasını isteyin."
+      },
+      "status": {
+        "waiting": "Seni bekliyorum",
+        "running": "Koşuyor"
+      }
+    },
+    "configuration": {
+      "defaultModel": "Öntanımlı model",
+      "chooseDefault": "Varsayılan modeli seç",
+      "skills": {
+        "heading": "Kurulu beceriler",
+        "find": "Becerileri bulun ve kurun",
+        "required": "Gerekli",
+        "requiredDisabled": "Gerekli. devre dışı",
+        "enabled": "Etkin",
+        "disabled": "Devre dışı",
+        "none": "Bu bilgisayarın ajan profiline hiçbir beceri yüklenmedi.",
+        "back": "Sonuçlara dön",
+        "installing": "Yükleniyor",
+        "install": "Bu bilgisayara yükle",
+        "requireTeam": "Takım genelinde talep",
+        "search": "Arama becerileri",
+        "review": "İnceleme",
+        "noResults": "Bilgisayar arama sonuçlarını geri vermedi.",
+        "noMatch": "Hiçbir yetenek bu aramayla uyuşmuyor.",
+        "noPreview": "Bilgisayar bir yetenek önizlemesi döndürmedi.",
+        "unconfirmed": "Bilgisayar kurulumunu doğrulamadı.",
+        "installed": "{{computer}}'de {{name}} kuruldu."
+      },
+      "readFailed": "Bu bilgisayardan ayarlar okunamadı.",
+      "reading": "Bilgisayar ayarları okunuyor",
+      "login": {
+        "browser": "Tarayıcınıza devam edin ve bitirmek için buraya dönün.",
+        "open": "Açık sağlayıcı oturum açma",
+        "enter": "Enter",
+        "onThe": "üzerinde",
+        "activationPage": "sağlayıcının etkinleştirme sayfası",
+        "waiting": "Tedarikçiyi bekliyoruz",
+        "cancel": "Oturumu iptal et",
+        "failed": "Giriş başarısız oldu.",
+        "notStarted": "Bilgisayar oturum açma işlemini başlatmadı.",
+        "noUpdates": "Bilgisayar oturum açma güncellemelerini geri getirmedi.",
+        "expired": "Sağlayıcının giriş tarihi doldu. Yeniden başlayın."
+      },
+      "connectedBadge": "Bağlı",
+      "regions": {
+        "china": "Çin",
+        "international": "Uluslararası"
+      },
+      "loadingModels": "Modeller yükleniyor",
+      "selectModel": "Bir model seçin",
+      "saveDefault": "Varsayılan kaydet",
+      "connectFirst": "Önce bu bilgisayarda bir model sağlayıcı bağlayın.",
+      "waiting": "Bilgisayarı bekliyorum",
+      "noSettings": "Bilgisayar ayarları geri getirmedi.",
+      "signedOut": "Sağlayıcı imza attı.",
+      "defaultSaved": "Öntanımlı model kaydedildi.",
+      "signOutBody": "Kaydedilen {{provider}} kimlik bilgileri bu bilgisayardan kaldırılır. Burada oturumlar, birisi tekrar oturum açana kadar {{provider}} kullanamaz.",
+      "signOutOf": "Çıkış {{provider}}"
+    },
+    "transcript": {
+      "heading": "Transkript",
+      "awaiting": "Cevap bekleniyor",
+      "running": "Devam ediyor",
+      "openOriginal": "Orijinal oturumu aç",
+      "stop": "Koşmayı bırak",
+      "loading": "Transkript yükleniyor",
+      "choose": "Bir oturum seçin",
+      "offline": "Bu bilgisayar yeniden bağlandığında oturumlar kullanılabilir olacaktır.",
+      "chooseHelp": "Sohbeti görmek için bir oturum açın.",
+      "messages": "Oturum mesajları",
+      "conversation": "Sohbet",
+      "you": "Siz",
+      "viewImage": "Ekli resmi görüntüle",
+      "image": "Ekli resim",
+      "branch": "Düzenleme ve şube",
+      "branches": "Konuşma dalları",
+      "previousBranch": "Önceki şube",
+      "nextBranch": "Sonraki şube",
+      "copyResponse": "Yanıtı kopyala",
+      "empty": "Sohbete başlamak için mesaj gönderin.",
+      "working": "pi-kit çalışıyor",
+      "readOnly": {
+        "viewer": "İzleyici rolünüz salt okunur erişime sahiptir.",
+        "computer": "Bu bilgisayar salt okunur. Uzaktan kumanda komutları konektörde devre dışı bırakılır."
+      },
+      "localEngine": {
+        "acp": "Bu oturum bilgisayarda ACP ajan çalıştırır. Burada okuyabilir, durdurabilir veya arşivleyebilir ve onaylarını yanıtlayabilirsiniz; masaüstü uygulamasında devam edin."
+      },
+      "back": "Tüm oturumlar"
+    },
+    "workbench": {
+      "opening": "Açılış pi-kit",
+      "open": "Açık pi-kit",
+      "title": "pi-kit iş tezgahı",
+      "failed": "pi-kit iş bankı açılamadı."
+    },
+    "nav": {
+      "label": "Çalışma alanı navigasyonu",
+      "sections": "Çalışma alanı bölümleri",
+      "hideSidebar": "Kenar çubuğu gizle",
+      "showSidebar": "Kenar çubuğunu göster",
+      "teamAndLanguage": "Takım ve dil",
+      "noComputers": "Bağlı bilgisayar yok",
+      "computers": {
+        "one": "{{count}} bilgisayar.{{online}} çevrimiçi",
+        "other": "{{count}} bilgisayar.{{online}} çevrimiçi"
+      }
+    },
+    "composer": {
+      "label": "Mesaj",
+      "placeholder": "Bu oturuma mesaj gönder",
+      "attach": "Resimleri ekle",
+      "chooseModel": "Bir model seçin",
+      "send": "Mesaj gönder"
+    },
+    "newSession": {
+      "setupProblem": "Bilgisayar kurulumunun dikkat edilmesi gerekiyor",
+      "configure": "Sağlayıcıları ve modeli yapılandır",
+      "checking": "Bilgisayarın modelini ve gerekli becerileri kontrol etmek...",
+      "title": "Oturum başlığı",
+      "recheck": "Tekrar kontrol et",
+      "start": "Oturumu başlat",
+      "noResponse": "Bilgisayar cevap vermedi.",
+      "help": "{{computer}}'te onaylanmış bir projeyle başlayın.",
+      "ready": "{{model}} ile başlamaya hazır. Gerekli beceriler kontrol edildi."
+    },
+    "approval": {
+      "approve": "Onayla",
+      "deny": "Reddet",
+      "answer": "Cevap",
+      "send": "Cevap gönder"
+    },
+    "setup": {
+      "connect": {
+        "desktop": {
+          "open": "Bilgisayarda, aç",
+          "path": "Ayarlar. Uzaktan erişim. pi-kit Cloud",
+          "choose": "pi-kit Masaüstünde. Seçin",
+          "connect": "Bağlan",
+          "then": ", sonra",
+          "scan": "Tarama kurulumu QR"
+        },
+        "qr": "Bilgisayar kurulumu QR kod",
+        "qrFailed": "QR kodu oluşturulamadı. Aşağıdaki kurulum kodunu kullanın.",
+        "download": "pi-kit Masaüstünü İndir",
+        "command": "Kurulum komutu",
+        "installerHelp": "Yükleyici pi-kit'ü arka plan hizmeti olarak başlatır. Mevcut bir kurulum yerel pi-kit komutunu kullanabilir.",
+        "code": "Kodu ayarla",
+        "manualBefore": "Manuel kurulum için, kullanın",
+        "manualAfter": "ve bu kod.",
+        "pasteCode": "Yükleyici istediğinde bu kodu yapıştırın.",
+        "copyCode": "Kurulum kodunu kopyala",
+        "copyCommand": "Yükleme komutunu kopyala",
+        "codeCopied": "Kod kopyalandı.",
+        "commandCopied": "Kurulum komutu kopyalandı.",
+        "copyFailed": "Kurulum değerlerini açın ve manuel olarak kopyalayın.",
+        "docker": {
+          "image": "pi-kit çıkıştan itibaren yöneticiniz tarafından sağlanan konteyner görüntüsünü kullanın veya yerel görüntüyü oluşturun.",
+          "build": "Konteyner görüntüsünü yerel olarak oluşturun",
+          "saveFiles": "Docker makinede, ortamı ve anahtar dosyalarını aşağıdaki şekilde kaydedin",
+          "start": "Konteyneri başlatın ve Bulut'a bağlanmasını bekleyin.",
+          "files": "Dosyaları ve komutları ayarla",
+          "copyEnv": "Docker ortamını kopyala",
+          "envCopied": "Docker ortam kopyalandı."
+        },
+        "connector": {
+          "help": "Bu seçeneği, zaten çalıştırdığınız pi-kit arka ucu olan bir bilgisayar için kullanın.",
+          "copyValues": "Röle adresini, bilgisayar ID'ü ve konektör anahtarını konektör ortamına kopyalayın.",
+          "backend": "Yerel arka uç portunu ve jetonunu bilgisayara ekleyin.",
+          "run": "pi-kit çıkıştan itibaren, koş",
+          "set": "Ayarla",
+          "setAfter": "Takım politikasını uygulamak için arka uçta.",
+          "copy": "Bağlayıcı kurulumunu kopyala",
+          "copied": "Bağlayıcı ayarları kopyalandı.",
+          "copyKey": "Bağlayıcı anahtarını kopyala",
+          "keyCopied": "Bağlayıcı anahtarı kopyalandı."
+        },
+        "heading": "Bağlan {{name}}",
+        "lead": "{{team}}'e bağlanmak istediğiniz bilgisayarda kurulumu çalıştırın. Bu sayfa bağlandıktan sonra kendi başına devam eder.",
+        "waiting": "Bilgisayarın bağlanmasını bekliyorum.",
+        "connected": "Bilgisayar bağlı.",
+        "connectedWithProject": "Bilgisayar bağlı. Onaylanmış bir proje mevcuttur.",
+        "offline": "{{name}} çevrimdışı. pi-kit'i o bilgisayarda başlatın; bu adım bağlanır bağlanmaz devam eder.",
+        "failed": "Bulut kurulumu hazırlayamadı. Tekrar deneyin.",
+        "tooManyCodes": "Çok fazla yeni kurulum kodu. Bir kod sona erdikten sonra tekrar deneyin.",
+        "expires": "Kod {{time}}'te sona eriyor.",
+        "expired": "Kurulum kodu sona erdi. Devam etmek için yeni bir kod edinin.",
+        "newCode": "Yeni bir kod al",
+        "finishLater": "Daha sonra kapat ve bitir",
+        "manualNote": "Bulut, elle yapılandırılmış bir konektörün ne zaman hazır olduğunu söyleyemez. Bu kurulumu çalıştığında kapatın; bilgisayar, Fleet'e bağlanır bağlanmaz, satırındaki Finish kurulumuyla birlikte görünür.",
+        "keyOnce": "Bağlayıcı anahtarını kopyalayıp saklayın. Bulut bir kez gösterir.",
+        "dockerRun": "Komutu Docker çalışan bir bilgisayarda çalıştırın.",
+        "headlessRun": "Komutu sunucudaki bir terminalde çalıştır."
+      },
+      "title": "Bilgisayar ekle",
+      "finish": "Bitirme kurulumu",
+      "finishFor": "{{name}}'ün bitiş kurulumu",
+      "finishHelp": "Bu bilgisayarın hala bir modele veya projeye ihtiyacı var.",
+      "stepsLabel": "Adımları ayarla",
+      "skip": "Şimdilik atla",
+      "notConfigurable": "Bu bilgisayar Cloud'dan kurulamaz: çevrimdışıdır veya uzaktan kumanda kapalıdır.",
+      "empty": {
+        "heading": "İlk bilgisayarınızı bağlayın",
+        "owner": "Burada oturumlarını açmak için pi-kit çalıştıran bir bilgisayar ekleyin. Kurulum, ilk oturuma bağlamanızı sağlar.",
+        "member": "Henüz bir bilgisayar bağlı değil. Bir ekip sahibine bir tane eklemesini isteyin."
+      },
+      "extend": {
+        "addProvider": "Sağlayıcı ekle",
+        "addProject": "Proje ekle",
+        "addSkills": "Beceri ekle",
+        "addProviderTo": "{{computer}}'e sağlayıcı ekle",
+        "addProjectTo": "Projeyi {{computer}}'e ekle",
+        "addSkillsTo": "{{computer}}'e yetenek ekleme"
+      },
+      "steps": {
+        "where": {
+          "title": "pi-kit Koştuğu Yer",
+          "sub": "Masaüstü, sunucu veya Docker"
+        },
+        "connect": {
+          "title": "Bağlan",
+          "sub": "Kod veya komut ayarlama"
+        },
+        "models": {
+          "title": "Model al",
+          "sub": "Giriş yapın, anahtar ekleyin veya yerel olarak çalıştırın"
+        },
+        "project": {
+          "title": "Proje ekle",
+          "sub": "pi Çalışabilir"
+        },
+        "start": {
+          "title": "İlk oturum",
+          "sub": "Bak bakalım cevap"
+        }
+      },
+      "where": {
+        "heading": "pi-kit Nereye Koşuyor?",
+        "lead": "Bu bilgisayarın pi-kit. nasıl çalıştığını seçin. Bağlandıktan sonra her adım atlanabilir ve daha sonra bitirilebilir.",
+        "choices": "pi-kit Çalıştırma Yolları",
+        "advanced": "Gelişmiş: manuel konektör kurulumu",
+        "name": "Bilgisayar adı",
+        "nameHelp": "Ekibinizin tanıyacağı bir isim kullanın, örneğin MacBook'unuz veya ofis iş istasyonunuz.",
+        "codeGone": "O bilgisayarın kurulum kodu artık bu sayfada yok. Yeni bir kod almak için bilgisayarı tekrar ekleyin."
+      },
+      "modes": {
+        "desktop": {
+          "title": "Masaüstü uygulaması olan bir bilgisayar",
+          "help": "Üzerinde pi-kit Masaüstünü açar ve QR kodunu tarar veya bir kurulum kodunu yapıştırırsınız.",
+          "name": "Masaüstü bilgisayar"
+        },
+        "headless": {
+          "title": "Ekransız bir sunucu",
+          "help": "Terminalinde bir komut çalıştırıyorsunuz; yükleyici pi-kit'ü arka plan hizmeti olarak başlatıyor.",
+          "name": "Sunucu"
+        },
+        "docker": {
+          "title": "Docker konteyner",
+          "help": "Docker çalışan bir bilgisayarda bir komut çalıştırıyorsunuz; pi-kit kendi konteynerinde başlıyor.",
+          "name": "Docker konteyner"
+        },
+        "connector": {
+          "title": "Mevcut pi-kit bilgisayar",
+          "help": "pi-kit arka uç için zaten çalışırsınız: konektör ortamını kendiniz ayarlarsınız.",
+          "name": "pi-kit bilgisayar"
+        },
+        "dockerManual": {
+          "title": "Docker konteyner, manuel kurulum",
+          "help": "Çevreyi ve anahtar dosyaları kaydeder ve Docker Compose ile konteyneri başlatırsınız.",
+          "name": "Docker konteyner"
+        }
+      },
+      "models": {
+        "heading": "pi Bir Modele Nasıl Ulaşılır?",
+        "lead": "{{computer}}'ün kullanabileceği şey. Başlamak için birini seçin; daha sonra ekleyebilirsiniz.",
+        "available": "Bu bilgisayarın kullanabileceği",
+        "teamKeys": "Takım sağlayıcı anahtarları",
+        "teamKeysHelp": "{{providers}}: Cloud tarafından her takım bilgisayarına gönderildi.",
+        "nothingToDo": "Yapacak bir şey yok",
+        "hasDefault": "Varsayılan modeli sağlar",
+        "noDefault": "Henüz seçilmedi. Oturumlar varsayılan modele ihtiyaç duyar.",
+        "how": "Nasıl imzalamak istersin?",
+        "howHelp": "Kimlik bilgileri bilgisayarda kalıyor. Bulut onları hiç görmüyor.",
+        "ways": "İmzalamanın yolları",
+        "subscription": "Sahip olduğunuz bir abonelik",
+        "subscriptionHelp": "ChatGPT, GitHub Copilot ve diğerleri, sağlayıcının kendi girişini tarayıcınızda kullanarak. Anthropic ayrı faturalı bir API anahtarı gerektirir.",
+        "apiKey": "API anahtar",
+        "apiKeyHelp": "OpenRouter, OpenAI, Anthropic, Google, Azure, Bedrock ve daha fazlası. Anahtar bilgisayarda pi tarafından saklanır ve bir daha gösterilmez.",
+        "local": "Yerel bir model",
+        "localHelp": "Ollama, llama-swap, LM Studio veya o bilgisayardaki veya ağındaki herhangi bir OpenAI uyumlu sunucu.",
+        "whichSubscription": "Hangi abonelik?",
+        "whichSubscriptionHelp": "Tarayıcınızda oturum açma açılır. Sağlayıcının ihtiyaç duyduğu yerde, pi sayfanın gösterdiği kodu yapıştırmanızı ister.",
+        "whichKey": "Hangi tedarikçinin anahtarı?",
+        "whichKeyHelp": "Abonelikler API anahtar değildir. ChatGPT gibi desteklenen sağlayıcılar için \"Sahip olduğunuz bir abonelik\" kullanın.",
+        "whichLocal": "Server nerede çalışır?",
+        "searchProviders": "Arama sağlayıcıları",
+        "providers": "Sağlayıcılar",
+        "noProvider": "Hiçbir sağlayıcı \"{{query}}\" ile eşleşmez.",
+        "enterKey": "Enter anahtar",
+        "signInTo": "{{provider}} için giriş yapın",
+        "signedIn": "Giriş yapıldı. Sağlayıcının modelleri şu anda mevcuttur.",
+        "connectedTo": "{{provider}} {{computer}} bağlı",
+        "connectedHelp": "Modelleri şimdi seçicide. Yeni oturumlar için varsayılan modeli seçin.",
+        "another": "Başka bir sağlayıcı ekle"
+      },
+      "project": {
+        "heading": "pi Nerede Çalışabilir?",
+        "lead": "pi, {{computer}}.'de bir proje klasöründe dosyaları okur ve değiştirir. Bir depoyu klonlayın veya boş başlayın.",
+        "choices": "Proje eklemenin yolları",
+        "clone": "Bir depoyu klonla",
+        "cloneHelp": "GitHub depo, özel olduğunda bir jeton ile.",
+        "empty": "Boş bir proje başlat",
+        "emptyHelp": "İçinde hiçbir şey olmayan yeni bir klasör.",
+        "ready": "Bu bilgisayarda hazır: {{projects}}.",
+        "unavailable": "Bu bilgisayar Cloud'dan yeni projeleri kabul etmez. Bilgisayarın kendisine bir tane ekleyin.",
+        "existing": "Mevcut klasörü kullan",
+        "existingHelp": "Bu bilgisayarda Cloud için zaten onaylanmış bir proje seçin."
+      },
+      "start": {
+        "heading": "İlk oturumu başlat",
+        "lead": "{{computer}} bağlı. Yanıtını görmek için bir oturum başlatın veya bir sonraki bilgisayarı ekleyin.",
+        "first": "İlk oturum",
+        "noProject": "Bir oturum bu bilgisayarda bir projeye ihtiyaç duyar.",
+        "another": "Başka bir bilgisayar ekle",
+        "anotherHelp": "{{team}} için aynı kurulum, bir sonraki isimle. Connect'ten başlıyor."
+      },
+      "skills": {
+        "lead": "{{computer}} ajan profilindeki yetenekler."
+      },
+      "acp": {
+        "title": "ACP aracısı",
+        "description": "Bu bilgisayarda onaylanan bir aracı kendi kimlik bilgileri ve izinleriyle kullanın.",
+        "blocked": "Hem ekip hem de bu bilgisayar ACP’ye izin vermelidir.",
+        "engine": "Motor",
+        "policy": "ACP aracılarına izin ver",
+        "policyHelp": "Sadece bilgisayarda onaylanmış ajanlar çalıştırabilir. Kendi kimlik bilgilerini ve izinlerini kullanırlar."
+      }
+    },
+    "localModels": {
+      "badge": "yerel",
+      "policyOff": "Ekip yerel modelleri kapattı.",
+      "help": "{{computer}}'te çalışır, hiçbir şey bırakmaz. Halihazırda çalışan bir model sunucusu kullanın veya pi-kit'in bir tane kurmasına izin verin.",
+      "size": "{{size}} GiB",
+      "flows": {
+        "label": "Yerel bir model kullanmanın yolları",
+        "server": "Mevcut sunucu",
+        "manager": "Kılavuzlu kurulum"
+      },
+      "problems": {
+        "unsupported": "Yerel modeller kurmak için bu bilgisayarda pi-kit güncelleme.",
+        "noStatus": "Bilgisayar yerel modellerini bildirmedi."
+      },
+      "server": {
+        "help": "OpenAI API'i konuşan herhangi bir sunucu, bilgisayar ona ulaştığında adresiyle çalışır.",
+        "presets": "Ortak sunucular",
+        "address": "Sunucu adresi",
+        "test": "Test bağlantısı",
+        "asking": "Sunucuya sormak",
+        "reachable": "ulaşılabilir",
+        "found": "{{count}} model bulundu. pi'in kullanabileceği modelleri seçin.",
+        "pick": "Bu sunucunun modelleri",
+        "pickOne": "En az bir model seçin.",
+        "save": "Bu modelleri kullanın",
+        "saved": "Sunucu {{count}} model ile eklenmiştir",
+        "savedHelp": "pi models.json'ine {{address}}'i \"{{provider}}\" olarak yazdı. Modelleri şimdi seçicide.",
+        "noAnswer": "Cevap vermedi.",
+        "noModels": "Sunucu hiçbir model listelemiyor. İçine bir tane yükle, sonra tekrar dene.",
+        "unconfirmed": "Bilgisayar sunucuyu doğrulamadı."
+      },
+      "manager": {
+        "label": "Yerel model yönetimi"
+      },
+      "installed": {
+        "tab": "Modelleriniz",
+        "summary": "{{files}} dosya.{{free}} GiB ücretsiz",
+        "reading": "Yerel model kütüphanesini okumak",
+        "none": "Henüz bir model bulunamadı. Bir tane indirin.",
+        "registered": "llama-swap yılında",
+        "removeNamed": "Model dosyasını sil {{file}}",
+        "removeBody": "{{file}} bu bilgisayardan ve llama-swap yapılandırmasından silinir, {{size}} GiB'yi serbest bırakır. Tekrar kullanmak için tekrar indirin.",
+        "delete": "Dosyayı sil",
+        "deleteHeading": "Model dosyasını sil",
+        "removed": "Dosya silindi: {{size}} GiB geri alındı, {{free}} GiB ücretsiz."
+      },
+      "download": {
+        "tab": "İndir",
+        "hardware": "{{cpu}}.{{ram}} GiB RAM.{{disk}} GiB disk kullanılabilir.{{acceleration}}",
+        "help": "Arama, halka açık GGUF dosyayı kontrol eder. Bir dosyayı incelemeden ve onaylamadan hiçbir şey indirilmez.",
+        "query": "Bu bilgisayar için bir model bulun",
+        "queryPlaceholder": "Model veya aile, e.g. Qwen",
+        "find": "Uygun modelleri bul",
+        "searching": "Kucaklayan Yüz aranıyor",
+        "results": "Mevcut model indirmeleri",
+        "none": "Doğrulanmış tek dosyalı modeller bulunamadı. Başka bir aile deneyin. Kapılı, bölünmüş ve görüş modelleri manuel kurulum gerektirebilir.",
+        "reviewFile": "Bu dosyayı gözden geçirin",
+        "reviewNamed": "İnceleme {{file}}",
+        "review": "Seçili indirmeyi gözden geçirin",
+        "back": ".. n",
+        "source": "Model kaynağı",
+        "sizeLabel": "İndirme boyutu",
+        "memory": "Tahmini hafıza",
+        "license": "Lisans",
+        "noDisk": "Disk alanını boşaltın veya daha küçük bir dosya seçin.",
+        "memoryAdvisory": "Tahmini bellek kullanımı yüksektir. Bu dosyayı hala indirebilirsiniz; çalıştırma, bilgisayarın donanımına ve model ayarlarına bağlıdır.",
+        "modelCard": "Model kartı ve lisansı aç",
+        "accept": "Bu dosyanın model kartını ve lisansını inceledim.",
+        "start": "İndir {{size}} GiB",
+        "openEngines": "Açık Motorlar"
+      },
+      "fit": {
+        "ok": "Tahmini bütçeye uyuyor",
+        "memory": "RAM Bütçeyi aştı",
+        "disk": "Yeterli disk yok"
+      },
+      "engines": {
+        "tab": "Motorlar",
+        "reading": "Bu bilgisayardaki motorları kontrol ediyorum...",
+        "installed": "Kuruldu",
+        "notInstalled": "Yüklü değil",
+        "installHelp": "llama-swap llama.cpp üzerinden talep üzerine modelleri yükler. pi-kit hem bilgisayara yükler.",
+        "install": "Kurulum {{tools}}",
+        "service": "llama-swap hizmet",
+        "serviceHelp": "pi-kit o bilgisayarda yüklü llama-swap başlatır ve pi-kit bıraktığında biter. Kendi başlattığınız bir llama-swap asla dokunulmaz.",
+        "running": "çalıştırıyor",
+        "starting": "başlangıç",
+        "stopped": "durdu",
+        "failed": "başarısız",
+        "start": "Başlat llama-swap",
+        "startingAction": "llama-swap'ten başlayarak",
+        "stop": "Dur llama-swap",
+        "use": "Bu sunucunun modellerini kullan",
+        "checkAgain": "Tekrar kontrol et"
+      },
+      "unsupported": {
+        "installContainer": "Bu bilgisayar pi-kit'ü motorları yükleyemeyen bir konteynerde çalıştırıyor. Bunun yerine zaten çalışan bir model sunucusu kullanın.",
+        "installPlatform": "pi-kit, motorları bu işletim sistemine yükleyemiyor. llama.cpp ve llama-swap'i bilgisayara kendiniz kurun, sonra tekrar kontrol edin.",
+        "installHomebrew": "Bu bilgisayarda Homebrew yüklemesi gerekiyor. Homebrew'i oraya yükleyin, sonra tekrar kontrol edin.",
+        "downloadConfig": "İndirmeler llama-swap yapılandırmasına eklenir ve bu bilgisayarın henüz bir yapılandırması yoktur. Önce motorları kurun.",
+        "startEngine": "llama-swap bu bilgisayarda yüklü değil, bu yüzden başlayacak bir şey yok.",
+        "startConfig": "llama-swap'ün bu bilgisayarda henüz bir yapılandırması yok. Önce bir model indirin."
+      },
+      "job": {
+        "label": "İndirme ve kurulum durumu",
+        "install": "Motor kurulumu",
+        "download": "Model indirme",
+        "start": "llama-swap başlat",
+        "benchmark": "Yerel ölçüm",
+        "reload": "Model yeniden yükleme",
+        "running": "devam ediyor",
+        "cancelling": "Duruyor",
+        "complete": "tamamla",
+        "failed": "başarısız",
+        "cancelled": "iptal edildi",
+        "progress": "Model indirme ilerlemesi",
+        "transferred": "{{received}} in {{total}} GiB",
+        "log": "Günlük kaydını ayarla",
+        "cancelDownload": "İndirmeyi iptal et ve kısmi dosyayı kaldır",
+        "cancelSetup": "Kurulumu iptal et",
+        "retryDownload": "Bu indirmeyi yeniden dene",
+        "retrySetup": "Yeniden dene kurulumu",
+        "dismiss": "Dağılın"
+      }
+    }
+  },
+  "runners": {
+    "label": "Takım koşucuları",
+    "heading": "Koşucular",
+    "help": "Bu takıma kayıtlı makinelere veya Kubernetes kümelerine iş gönderin.",
+    "loading": "Koşucular yükleniyor",
+    "loadFailed": "Takım koşucuları yüklenemedi.",
+    "problems": {
+      "request": "Bulut bu koşucu isteğini tamamlayamadı."
+    },
+    "credentials": {
+      "clipboardFailed": "Pano erişimi başarısız oldu. Elle seçmek için kimlik belgesini ortaya çıkarın."
+    },
+    "group": {
+      "label": "Runner grubu",
+      "create": "Bir koşucu grubu oluştur",
+      "createHelp": "Uygulama ortamını, izin verilen depoları ve bu grup için eş zamanlılığı tanımlayın.",
+      "name": "Grup adı",
+      "type": "Runner tipi",
+      "machine": "Makine",
+      "kubernetes": "Kubernetes",
+      "concurrency": "Maksimum eşzamanlı işler",
+      "repositories": "İzin verilen HTTPS depo",
+      "submit": "Grup oluştur",
+      "created": "Runner grubu oluşturuldu.",
+      "invalid": "Enter bir grup adı, HTTPS depo ve 1 ile 20 arasında bir eş değer.",
+      "none": "Henüz koşucu grupları yok",
+      "noneOwner": "Bir makine veya Kubernetes havuzunu bağlamak için bir grup oluşturun.",
+      "noneMember": "Bir takım sahibi bir koşucu grubu ekleyebilir."
+    },
+    "machines": {
+      "label": "Kaydedilen koşucu makineleri",
+      "heading": "Kaydolmuş koşucular",
+      "empty": "Bir koşucunun bağlanmasını bekliyorum."
+    },
+    "machine": {
+      "version": "v {{version}}",
+      "awaiting": "İlk check-in bekleniyor",
+      "resume": "Devam Et",
+      "drain": "Drenaj",
+      "revokeNamed": "Revoke {{name}}",
+      "updated": "Runner güncellendi.",
+      "revoked": "Koşucu iptal edildi.",
+      "status": {
+        "waiting": "bekliyor",
+        "online": "çevrimiçi",
+        "busy": "meşgul",
+        "offline": "çevrimdışı",
+        "draining": "boşaltma",
+        "revoked": "iptal edildi"
+      }
+    },
+    "enroll": {
+      "open": "Yeni koşucu",
+      "machine": "Bir makine girin",
+      "yourRunner": "Koşucunuzu kayıt edin",
+      "group": "Koşucu grubu.. {{group}}",
+      "name": "Runner adı",
+      "platform": "İşletim sistemi",
+      "platforms": {
+        "linux": "Linux",
+        "darwin": "macOS",
+        "win32": "Windows"
+      },
+      "arch": "Mimarlık",
+      "archs": {
+        "x64": "x64",
+        "arm64": "ARM64"
+      },
+      "labels": "Koşu etiketleri",
+      "labelsPlaceholder": "gpu, hızlı",
+      "generating": "Üretiliyor",
+      "generate": "Kayıt jetonu oluştur",
+      "invalid": "Enter, boşluklarla ayrılmış bir koşucu adı ve küçük harf etiketleri.",
+      "tokenCreated": "Kayıt jetonu oluşturuldu.",
+      "instructions": "Docker ve kuruluşunuzun pi-kit koşucu görüntüsüne sahip bir koşucu makinesi kullanın. Kurulum komutunu çalıştırın ve {{time}}'den önce bu tek kullanımlık jetonu girin.",
+      "token": "Kayıt jetonu",
+      "copyToken": "Kopyala jetonu",
+      "tokenCopied": "Kayıt jetonu kopyalandı.",
+      "revealToken": "Simgeyi ortaya çıkar",
+      "maskToken": "Maske jetonu",
+      "dismissToken": "Token'ı devre dışı bırak",
+      "serviceManager": "Çıkış yaptıktan sonra koşucuyu çevrimiçi tutmak için bir servis yöneticisi kullanın."
+    },
+    "pool": {
+      "title": "Kubernetes'i kurun",
+      "instructions": "Kümeye KEDA'ü yükleyin ve pi-kit koşucu grafiğini dağıtın. İki havuz kimliği için bir Kubernetes Sırrı kullanın.",
+      "groupId": "Koşucu grubu ID",
+      "bootstrap": "Bootstrap credential",
+      "metrics": "Ölçümler credential",
+      "copyBootstrap": "Botstrap kimlik belgesini kopyala",
+      "copyMetrics": "Metricleri kopyala credential",
+      "bootstrapCopied": "Bootstrap credential kopyalandı.",
+      "metricsCopied": "Ölçümler kopyalandı.",
+      "reveal": "Kimlik bilgilerini göster",
+      "mask": "Maske kimlik bilgileri",
+      "dismiss": "Kimlik bilgilerini devre dışı bırak",
+      "issuing": "Issuing",
+      "issue": "Yeni havuz kimlik bilgileri yayınla",
+      "issued": "Havuz kimlik bilgileri verildi. Onları Kubernetes Sırrı'na sakla.",
+      "replaceWarning": "Yeni kimlik bilgilerinin verilmesi, havuzun önceki botstrap ve metrik kimlik bilgilerinin yerini alır."
+    },
+    "jobs": {
+      "label": "Runner işleri",
+      "heading": "İşler",
+      "list": "İş listesi",
+      "empty": "Hiçbir iş verilmedi."
+    },
+    "job": {
+      "open": "Yeni iş",
+      "queueTitle": "Bir koşucu işini sırala",
+      "queueHelp": "Bu görevi {{group}} yılında belirli bir işleme karşı çalıştırın.",
+      "repository": "Depo",
+      "branch": "Temel şube",
+      "labels": "Gerekli etiketler",
+      "title": "İş unvanı",
+      "instruction": "Görev talimatları",
+      "queuing": "Sıraya giriyor",
+      "submit": "Kuyruk işi",
+      "queued": "İş sıraya girdi.",
+      "cancelled": "İş iptal edildi.",
+      "published": "Çekme isteği açıldı.",
+      "invalid": "Bir depo seçin ve bir şube, tam bir taahhüt SHA, bir başlık ve bir talimat girin.",
+      "attempt": "Girişim {{number}}",
+      "loading": "İş yükleniyor",
+      "loadFailed": "Bu işi yükleyemedi.",
+      "select": "Sonuçlarını görüntülemek için bir iş seçin.",
+      "viewPullRequest": "Çekme isteğini görüntüle",
+      "state": {
+        "queued": "sıraya",
+        "running": "çalıştırıyor",
+        "succeeded": "başarılı",
+        "failed": "başarısız",
+        "cancelled": "iptal edildi"
+      },
+      "timing": {
+        "queued": "Sıra {{date}}",
+        "claimed": "İlk iddia {{date}}",
+        "finished": "bitmiş {{date}}",
+        "approved": "Onaylı {{date}}"
+      }
+    },
+    "attempt": {
+      "ran": "koştu {{duration}}",
+      "state": {
+        "running": "çalıştırıyor",
+        "lost": "kayıp",
+        "released": "serbest",
+        "succeeded": "başarılı",
+        "failed": "başarısız",
+        "cancelled": "iptal edildi",
+        "unknown": "bilinmeyen"
+      },
+      "usage": {
+        "measuredOnly": "kullanım ölçüldü",
+        "measured": "{{requests}} istek. {{tokens}} jeton. {{cost}}",
+        "pending": "kullanım beklemede",
+        "missing": "Runner'dan kullanılamaz",
+        "notReported": "kullanım bildirilmedi (yaşlı koşucu, kayıp veya iptal)",
+        "legacy": "kullanım takibinden önce iddia edilen: zamanlama ve kullanım bilinmiyor"
+      }
+    },
+    "outcomes": {
+      "label": "İş sonuçları",
+      "diffValidation": "Diff doğrulaması",
+      "validation": {
+        "passed": "geçti",
+        "failed": "başarısız",
+        "notRun": "Koşma"
+      },
+      "tests": "Testler",
+      "testsUnreported": "Koşucular tarafından rapor edilmedi",
+      "approval": "Onayı gözden geçirin",
+      "approvedBy": "{{date}} tarafından onaylanmıştır",
+      "approvedUnrecorded": "Onaylar kaydedilmeden önce onaylandı",
+      "notApproved": "Onaylanmadı",
+      "pullRequest": "İstekleri çek",
+      "opened": "Açıldı",
+      "notOpened": "Açılmamış",
+      "merge": "Birleştir",
+      "notTracked": "Takip edilmedi"
+    },
+    "report": {
+      "heading": "Ajan raporu",
+      "log": "Yürütme günlüğü",
+      "check": "Git diff check: {{result}} (beyaz alan ve çatışma işaretleri, testler değil)",
+      "checkResult": {
+        "passed": "geçti",
+        "failed": "başarısız",
+        "skipped": "atlandı"
+      },
+      "diff": "Diff'i gözden geçirin"
+    },
+    "publish": {
+      "summary": "Değişiklikleri yayınla",
+      "help": "Onaylama gözden geçirilmiş diff'i yeni bir şubeye iter ve çekme isteği açar.",
+      "approve": "Onaylama ve açma çekme isteği"
+    },
+    "confirm": {
+      "revoke": {
+        "title": "Revoke koşucusu",
+        "body": "{{name}} bir kerede erişimi kaybeder ve daha fazla iş almaz. Bu makineyi tekrar kullanmak için, yeni bir koşucu olarak kaydedin."
+      },
+      "cancel": {
+        "title": "İşi iptal et",
+        "body": "\"{{name}}\" durur ve tekrar başlatılamaz. Tekrar çalıştırmak için yeni bir iş sıralayın.",
+        "busy": "İptal ediliyor",
+        "keep": "İşini koru"
+      },
+      "publish": {
+        "title": "Çekme isteğini aç",
+        "body": "{{name}}'ten gözden geçirilmiş değişiklikleri çekme isteği olarak yayınlayın.",
+        "busy": "Açılıyor"
+      }
+    }
+  },
+  "usage": {
+    "label": "Takım kullanımı",
+    "deletedAccount": "Silinmiş hesap",
+    "heading": "Kullanım",
+    "mineHelp": "Bu takımda kullanımınız",
+    "export": "İhracat ekibi CSV",
+    "loading": "Kullanım yükleniyor",
+    "modelFilterNote": "Model ve sağlayıcı filtreleri jeton ve maliyetlere uygulanır. Kapsam ve koşucu sonuçları tüm modelleri kapsar.",
+    "scope": {
+      "label": "Kullanım kapsamı",
+      "team": "Tüm takım",
+      "mine": "Kullanım alanım",
+      "yours": "Kullanımınız"
+    },
+    "range": {
+      "label": "Tarih aralığı ( UTC )",
+      "days": "{{count}} gün",
+      "lastDays": "Son {{count}} gün",
+      "month": "Bu ay",
+      "lastMonth": "Geçen ay",
+      "period": "{{from}} - {{to}} arası ( UTC)"
+    },
+    "source": {
+      "runner": "Runner işleri",
+      "interactive": "Etkileşimli istemler"
+    },
+    "sections": {
+      "label": "Kullanım bölümleri",
+      "overview": "Genel bakış",
+      "breakdown": "Breakdown",
+      "runners": "Koşucular"
+    },
+    "filters": {
+      "heading": "Kullanım filtreleri",
+      "help": "Raporu dönem, proje, kaynak veya modele göre daraltın.",
+      "active": "Aktif filtreler",
+      "clear": "Temizle",
+      "clearSource": "Kaynak filtresini temizle",
+      "clearProject": "Proje filtresini temizle",
+      "clearModel": "Model filtresini temizle",
+      "from": "Kimden",
+      "to": "Kime",
+      "source": "Kaynak",
+      "sourceLabel": "Yürütme kaynağı",
+      "allSources": "Tüm kaynaklar",
+      "allProjects": "Tüm projeler",
+      "provider": "Sağlayıcı",
+      "allProviders": "Tüm sağlayıcılar",
+      "allModels": "Tüm modeller",
+      "apply": "Filtreleri uygula",
+      "problems": {
+        "invalid": "Geçerli kullanım filtreleri seçin.",
+        "year": "1 veya daha sonra bir yıl seçin.",
+        "order": "Başlangıç tarihi bitiş tarihinden sonra olmamalıdır.",
+        "range": "En fazla bir yıl aralığı seçin."
+      }
+    },
+    "problems": {
+      "forbidden": "Bu kullanım raporuna erişemezsiniz.",
+      "load": "Bulut kullanımı yükleyemedi.",
+      "export": "Bulut kullanım verilerini dışa aktaramadı.",
+      "email": "Bulut kullanım e-postası gönderemedi.",
+      "timeout": "Rapor zaman aşımına uğradı. Tarih aralığını kısaltın veya yeniden deneyin.",
+      "unreachable": "Bulut'a ulaşılamadı. Bağlantıyı kontrol edin, sonra yeniden deneyin."
+    },
+    "email": {
+      "send": "Bu raporu e-postayla gönder",
+      "sent": "Doğrulanmış e-posta adresinize gönderilen kullanım raporu."
+    },
+    "metrics": {
+      "tokens": "Token",
+      "cost": "Maliyet",
+      "requests": "İstekler",
+      "operations": "Operasyonlar"
+    },
+    "values": {
+      "tokens": "{{count}} jeton",
+      "requests": "{{count}} istek",
+      "operations": "{{count}} operasyon",
+      "unmeasured": "{{count}} Ölçülemez",
+      "inProgress": "{{count}} devam ediyor",
+      "noActivity": "hiçbir etkinlik"
+    },
+    "coverage": {
+      "measured": "{{operations}}'in {{measured}}'ü ölçüldü",
+      "pending": "{{count}} beklemede",
+      "missing": "{{count}} kayıp"
+    },
+    "columns": {
+      "requests": "İstekler",
+      "input": "Giriş jetonları",
+      "output": "Çıkış jetonları",
+      "cacheRead": "Önbellek okuma",
+      "cacheWrite": "Önbellek yazıyor",
+      "cost": "Maliyet",
+      "coverage": "Kapsam"
+    },
+    "dimensions": {
+      "models": "Modeller",
+      "projects": "Projeler",
+      "sources": "Kaynakça",
+      "people": "Kişiler",
+      "hosts": "Bilgisayarlar ve koşucular"
+    },
+    "breakdown": {
+      "label": "Kullanım arızası",
+      "groupBy": "Grup tarafından",
+      "caption": "{{dimension}} tarafından kullanımı",
+      "truncated": "Çöküş satır sınırına ulaştı. Daha fazla ayrıntı görmek için tarih aralığını veya filtreleri daraltın.",
+      "filterTo": "Filtrele {{name}}",
+      "total": "Toplam rapor",
+      "emptyHeading": "Bu grup için satır yok",
+      "emptyText": "Başka bir grup deneyin veya rapor filtrelerini değiştirin."
+    },
+    "overview": {
+      "totals": "Kullanım toplamları",
+      "estimatedCost": "Tahmini maliyet",
+      "modelRequests": "Model istekleri",
+      "measured": "Ölçülme",
+      "measuredAllModels": "Ölçülü (tüm modeller)",
+      "emptyHeading": "Bu aralıkta kullanım yok",
+      "emptyText": "Daha uzun bir tarih aralığı deneyin veya bir filtreyi temizleyin."
+    },
+    "daily": {
+      "heading": "Günlük kullanım ( UTC )",
+      "metric": "Grafik metrik",
+      "activeDays": "Aktif günler",
+      "activeOf": "{{active}} / {{total}} kez",
+      "peak": "Peak günü",
+      "average": "Aktif gün başına ortalama",
+      "gaps": "Ölçülememiş çalışmalarla geçen günler",
+      "values": "Günlük değerler",
+      "caption": "Günlük kullanım, UTC gün. Menzili daraltmak için bir gün seçin.",
+      "day": "Gün ( UTC )",
+      "unmeasured": "Ölçülemez",
+      "inProgress": "(+ {{count}} devam ediyor)",
+      "legend": {
+        "label": "Liste efsanesi",
+        "operations": "Operasyonlar kaydedildi",
+        "measured": "Ölçülme",
+        "lowerBound": "Alt sınır (ölçülememiş çalışma)",
+        "lowerBoundCost": "Düşük limitli (ölçülemeyen iş veya eksik fiyatlar)",
+        "unavailable": "Değer kullanılamaz",
+        "idle": "Etkinlik yok"
+      }
+    },
+    "delta": {
+      "noActivity": "Önceki dönemde hiçbir etkinlik",
+      "awaitsMeasurements": "Karşılaştırma tam ölçümleri bekliyor",
+      "awaitsPrices": "Karşılaştırma bilinen fiyatları bekliyor",
+      "previous": "Önceki dönemde {{value}}",
+      "change": "{{change}} vs {{value}} önceki dönemde"
+    },
+    "rankings": {
+      "models": "Jetonlara göre en iyi modeller",
+      "projects": "Jetonlara göre en iyi projeler",
+      "viewAll": "Tümünü göster"
+    },
+    "runners": {
+      "truncated": "En son 5.000 koşucu işini gösteriyor. Tam bir rapor için tarih aralığını daraltın.",
+      "reliability": "Runner güvenilirliği",
+      "successRate": "İş başarısı oranı",
+      "successNote": "{{succeeded}} başarılı {{failed}}.{{jobs}} iş başarısız oldu",
+      "approved": "Bir sahibi tarafından onaylandı",
+      "pullRequestsNote": "{{count}} çekme isteği açıldı",
+      "costPerApproved": "Onaylanan iş başına maliyet",
+      "noApproved": "Bu aralıkta onaylanmış iş yok",
+      "approvedComplete": "{{jobs}} iş, {{attempts}} girişim dahil. tüm ölçülen ve fiyatlı",
+      "approvedIncomplete": "{{missing}} / {{attempts}} denemesi ölçülmemiş.{{lines}} satırları bir fiyat olmadan",
+      "timeToApproval": "Onay zamanı",
+      "approvalTiming": "medyan.p90 {{p90}}. {{samples}} onaylar",
+      "throughput": {
+        "label": "Runner çıktısı",
+        "heading": "Verim ve zamanlama"
+      },
+      "jobs": "İşler",
+      "attempts": "Denemeler",
+      "retried": "İşler yeniden denendi",
+      "queueWait": "Kuyruk bekleyişi (medyan / p90)",
+      "runTime": "Çalışma zamanı (ortam / p90)",
+      "legacy": "Kullanım takibi başlamadan önce {{count}} deneme iddia edildi. Zamanlamaları ve kullanımları bilinmemektedir.",
+      "stops": "Denemeler nasıl durdu",
+      "noAttempts": "Bu alanda deneme yok.",
+      "outcomes": {
+        "heading": "Sonuçlar",
+        "diffPassed": "Diff doğrulaması geçti",
+        "diffFailed": "Diff doğrulaması başarısız oldu",
+        "pullRequests": "Çekme istekleri açıldı",
+        "tests": "Testler",
+        "notReported": "Rapor edilmedi",
+        "merged": "Birleştirilmiş",
+        "notTracked": "Takip edilmedi",
+        "noteBefore": "Diff doğrulaması, beyaz alanı ve çatışma işaretlerini aşağıdakilerle kontrol eder:",
+        "noteAfter": ". Bulut'a hiçbir test sonucu veya birleştirme bildirilmez."
+      },
+      "unapproved": {
+        "heading": "Onaylanmış bir sonuç olmadan harcama",
+        "count": "Sayım",
+        "spend": "Ölçülen harcama",
+        "unmeasured": "Ölçülemeyen girişimler",
+        "unpriced": "Fiyatsız çizgiler",
+        "failed": "Başarısız veya iptal",
+        "awaiting": "Başarıldı, onaylanmadı"
+      },
+      "emptyHeading": "Bu görünüm için koşucu verisi yok",
+      "emptyText": "Runner işleri kaynak filtre tarafından dışlanır.",
+      "include": "Runner işlerini dahil et"
+    }
+  },
+  "notifications": {
+    "heading": "Bildirimler",
+    "help": "Bir oturumun yanıt veya onay alması gerektiğinde uyarı alın. Oturumu açmak için uyarıya dokunun.",
+    "denied": "Cihaz ayarlarınızda pi-kit Remote için bildirimlere izin verin.",
+    "onConnected": "Uygulama bağlıyken uyarılar açık.",
+    "onAlways": "Uygulamanın ne zaman kapatıldığı da dahil olmak üzere uyarılar açık.",
+    "checking": "Bu bulutun push uyarılarını destekleyip desteklemediğini kontrol etmek...",
+    "disable": "Uyarıları kapat",
+    "enable": "Uyarıları etkinleştir",
+    "unavailable": "Artık bu oturuma cevap vermek için izniniz yok.",
+    "channel": {
+      "name": "Oturum istekleri",
+      "description": "Bir yanıt veya onay bekleyen oturumlar"
+    },
+    "local": {
+      "title": "Oturum yanıt bekliyor",
+      "body": "Yanıtlamak için pi-kit’i açın."
+    }
+  },
+  "errors": {
+    "credential": {
+      "input-invalid": "Enter a GitHub depo ve ince taneli bir jeton.",
+      "origin-invalid": "Bulut ödeme GitHub kaynağı geçersizdir.",
+      "origin-mismatch": "Bu çalışma alanı farklı bir GitHub kökeni kullanır.",
+      "repository-required": "GitHub depo seçin.",
+      "team-invalid": "Bir takım seçin.",
+      "token-missing": "Takım ayarlarında bu tam depo için bir ödeme jetonu kaydedin.",
+      "token-unavailable": "Kaydedilen depo jetonu kullanılamaz.",
+      "vault-keys-missing": "Kimlik bilgilerini döndürmeden önce önceki şifreleme anahtarlarını saklayın.",
+      "vault-unconfigured": "Bulut takımı anahtar kasası yapılandırılmamıştır."
+    },
+    "host": {
+      "busy": "Ev sahibi çevrimdışı veya meşgul.",
+      "checkout-origin-mismatch": "Bu çalışma alanı, Bulut ödeme için yapılandırılmış GitHub kökenini kullanmalıdır.",
+      "checkout-unsupported": "Bu çalışma alanı Cloud checkout'u desteklemez.",
+      "configuration-invalid": "Çalışma alanı ayarlarını kontrol edin ve tekrar deneyin.",
+      "configuration-owner-required": "Bu çalışma alanını yalnızca takım sahibi yapılandırabilir.",
+      "configuration-unconfirmed": "Çalışma alanı değişikliği doğrulamadı.",
+      "configuration-unsupported": "Uzaktan kumanda ile uyumlu bir çalışma alanı bağlayın.",
+      "empty-project-unsupported": "Boş bir proje oluşturmak için bu çalışma alanında pi-kit güncellemesi.",
+      "enrollment-invalid": "Bilgisayarın adını kontrol edin ve tekrar deneyin.",
+      "key-invalid": "Bağlayıcı anahtarı eksik veya geçersiz.",
+      "local-models-off": "Ekip yerel modelleri kapattı.",
+      "local-models-unsupported": "Yerel modeller kurmak için bu bilgisayarda pi-kit güncelleme.",
+      "local-server-credentials": "Kullanıcı adını ve şifresini adresten uzak tutun.",
+      "local-server-invalid": "Enter bir sunucu adresi, örneğin http://127.0.0.1:8080.",
+      "local-server-not-local": "Bilgisayar sadece kendi veya yerel ağındaki model sunucularını kullanır: 127.0.0.1 veya localhost, özel ve bağlantı-yerel adresleri,.local adları ve tek kelimeli ana bilgisayar adları.",
+      "not-found": "Bu bilgisayar sizin için mevcut değildir.",
+      "offline": "Bu çalışma alanı çevrimdışıdır.",
+      "policy-changed": "Ev sahibi politikası değişti. Onaylamadan önce tekrar alın.",
+      "project-not-approved": "Bu proje çalışma alanında onaylanmamıştır.",
+      "project-unavailable": "Bu proje çalışma alanında mevcut değildir.",
+      "projects-unsupported": "Bu çalışma alanı Cloud'dan proje eklemeyi desteklemez.",
+      "read-only": "Bu çalışma alanı salt okunur.",
+      "receipt-invalid": "Değerleri kontrol edin ve tekrar deneyin.",
+      "run-policy-refused": "Kayıtlı Bulut konektörü, çalıştırma politikasına yetki vermelidir.",
+      "setup-code-expired": "Kurulum kodu süresi doldu.",
+      "setup-code-missing": "Enter Kurulum Kodu.",
+      "setup-code-unknown": "Bu kurulum kodu artık yenilenemez.",
+      "setup-code-used": "Kurulum kodu zaten kullanılıyordu.",
+      "setup-codes-exhausted": "Çok fazla yeni kurulum kodu. Bir kod sona erdikten sonra tekrar deneyin.",
+      "skills-unconfirmed": "Bu çalışma alanı mevcut takım beceri kurulumlarını doğrulamadı.",
+      "unconfirmed": "Çalışma alanı talebi doğrulamadı.",
+      "workbench-failed": "Ev sahibi bu isteği açamadı.",
+      "workbench-unsupported": "Mevcut pi-kit çalışma tezgahı ile bir çalışma alanı bağlayın."
+    },
+    "identity": {
+      "account-required": "Devam etmek için bir hesapla giriş yapın.",
+      "deletion-changed": "Bu onay açıldığından beri ekipleriniz değişti. Listeyi tekrar kontrol edin ve onaylayın.",
+      "deletion-confirmation-invalid": "E-posta adresi hesabınızla uyuşmuyor.",
+      "locale-invalid": "Desteklenen bir dil seçin.",
+      "mobile-request-invalid": "Geçersiz mobil giriş isteği.",
+      "mobile-result-invalid": "Geçersiz mobil giriş sonucu.",
+      "mobile-session-expired": "Mobil oturum süresi doldu. Tekrar giriş yapın.",
+      "mobile-sign-in-expired": "Mobil girişin süresi doldu. Tekrar giriş yapın.",
+      "origin-mismatch": "Bu istek bu pi-kit Cloud adresinden gelmedi. pi-kit Cloud'i kendi adresinden açın ve tekrar deneyin.",
+      "pairing-code-invalid": "Eşleştirme kodu geçersiz veya süresi dolmuştur.",
+      "pairing-code-required": "Enter, sunucuda gösterilen eşleştirme kodu.",
+      "recent-sign-in-required": "Tekrar giriş yaparak siz olduğunuzu onaylayın, ardından hesabınızı silin.",
+      "registration-disabled": "Bu sunucuda kayıt mevcut değildir.",
+      "session-required": "Oturumun süresi doldu. Tekrar giriş yap.",
+      "sign-in-disabled": "Bu sunucuda oturum açma ayarlı değildir.",
+      "sign-out-incomplete": "Oturum açma işlemi bitmedi. Tekrar deneyin.",
+      "teams-unavailable": "Bu hesap için takımlar mevcut değildir."
+    },
+    "invitation": {
+      "account-required": "Bu daveti alan kuruluş hesabıyla giriş yapın.",
+      "already-member": "Bu kişi zaten bir takım üyesi.",
+      "already-pending": "Bu adres için davetiye bekliyor. Listeden yeniden gönderin.",
+      "delivery-failed": "E-posta gönderilemedi. Bu daveti Üyelerden yeniden gönderin.",
+      "email-unavailable": "Ekip davetleri Bulut e-postası gerektirir. Yöneticinizden yapılandırmasını isteyin.",
+      "expired": "Bu davetin süresi doldu. Ekip sahibine tekrar göndermesini isteyin.",
+      "input-invalid": "Davetiye ayrıntılarını kontrol edin ve tekrar deneyin.",
+      "invalid": "Bu davet geçersizdir veya değiştirilmiştir.",
+      "membership-limit": "Takım üyeliği limitine ulaştınız.",
+      "not-pending": "Bu davet artık beklemede değil.",
+      "rate-limited": "Daha fazla davetiye göndermeden önce bir dakika bekleyin.",
+      "revoked": "Takım sahibi bu daveti iptal etti.",
+      "team-unavailable": "Bu takım müsait değil.",
+      "used": "Bu davet zaten kullanılmıştır.",
+      "wrong-address": "Bu daveti alan doğrulanmış e-posta adresi ile giriş yapın."
+    },
+    "notification": {
+      "mobile-session-required": "Bildirimleri yönetmek için mobil uygulamada oturum açın.",
+      "platform-unavailable": "Push bildirimleri bu platform için kullanılamaz.",
+      "token-invalid": "Geçersiz mobil bildirim belirteci."
+    },
+    "runner": {
+      "attempt-superseded": "Bu girişim artık bu işe sahip değil.",
+      "credential-invalid": "Koşucu kimlik belgesi eksik veya geçersiz.",
+      "enrollment-invalid": "Kayıt kimlik belgesi geçersiz veya süresi dolmuştur.",
+      "enrollment-used": "Kayıt jetonu zaten kullanılmıştır.",
+      "group-name-taken": "Bu takımın zaten bu isimde bir koşucu grubu var.",
+      "group-not-found": "Runner grubu bulunamadı.",
+      "group-not-kubernetes": "Bu grup makineler içindir.",
+      "group-not-machine": "Bu grup için Kubernetes havuz kurulumunu kullanın.",
+      "installation-already-joined": "Bu kurulum zaten gruba katıldı.",
+      "job-ended": "Bu iş çoktan bitti.",
+      "job-labels-unsupported": "Ekstra etiketsiz bir Kubernetes grubu seçin.",
+      "job-not-found": "Koşucu işi bulunamadı.",
+      "job-not-publishable": "Bu işin yayınlanması için başarılı bir değişiklik yoktur.",
+      "job-publishing": "Bu iş zaten yayınlanıyor.",
+      "job-unreadable": "Bu gruptaki hiçbir koşucu bu işi okuyamadı. Koşucuları güncelleyin ve tekrar sıraya alın.",
+      "not-found": "Runner bulunamadı.",
+      "provider-not-approved": "Bu koşucuda onaylanmış bir model sağlayıcı yapılandırın.",
+      "publish-bindings-invalid": "Runner yayıncılık bağlayıcıları geçersizdir.",
+      "publish-bindings-missing": "Runner yayıncılık bağlayıcıları yapılandırılmamıştır.",
+      "publish-bindings-unavailable": "Runner yayıncılık bağlayıcıları geçersiz veya kullanılamaz.",
+      "publish-claim-expired": "Yayın mülkiyeti sona erdi.",
+      "publish-commit-stale": "Sabitlenmiş taahhüt, mevcut temel şubenin dışındadır. Yeni bir gözden geçirmeyi sıralayın.",
+      "publish-failed": "GitHub yayın tamamlanmadı. Depo izinlerini kontrol edin ve yeniden deneyin.",
+      "publish-not-allowed": "Bu ekip seçilen depoya yayınlayamaz.",
+      "publish-repository-unsupported": "Yayın, yapılandırılmış GitHub hizmeti hakkında bir depo gerektirir.",
+      "repository-outside-group": "Bu depo koşucu grubunun dışındadır.",
+      "request-invalid": "Geçersiz koşucu isteği.",
+      "request-reused": "Bu istek zaten kullanılmıştır.",
+      "role-insufficient": "Mevcut takım rolünüz buna izin vermiyor.",
+      "skills-unsupported": "Gerekli takım beceri kurulumlarını desteklemek için bu koşucuyu güncelleyin."
+    },
+    "team": {
+      "changed": "Ekip değişti. Silmeden önce tekrar açın.",
+      "create-not-allowed": "Hesabın bir takım oluşturma izni yok.",
+      "database-unavailable": "Takım veritabanı kullanılamaz.",
+      "input-invalid": "Değerleri kontrol edin ve tekrar deneyin.",
+      "keys-unavailable": "Takım sağlayıcı kimlik bilgileri kullanılamaz.",
+      "member-not-found": "Bu kişi takımın bir üyesi değildir.",
+      "member-not-movable": "Bu üye bu takımlar arasında hareket edemez.",
+      "member-role-fixed": "Burada sadece mevcut bir görüntüleyici veya operatör rol değiştirebilir.",
+      "membership-limit": "Çok fazla takım üyeliği var.",
+      "move-same-team": "Farklı bir hedef takım seçin.",
+      "not-found": "Bu takım size uygun değil.",
+      "owner-changed": "Takım sahipliği değişti. Ekibi yeniden yükle ve tekrar dene.",
+      "owner-not-member": "Bu kişiyi, sahibi yapmadan önce takıma ekleyin.",
+      "owner-required": "Bunu sadece takım sahibi yapabilir.",
+      "owner-same-person": "Yeni sahibi olarak başka bir üye seçin.",
+      "skill-limit": "Bir takım 12 ye kadar beceri gerektirebilir.",
+      "vault-keys-missing": "Takım kasasını döndürmeden önce önceki şifreleme anahtarlarını saklayın.",
+      "vault-unconfigured": "Röle takımı anahtar kasası yapılandırılmamıştır."
+    },
+    "thread": {
+      "activity-window-invalid": "7 günlük veya 30 günlük etkinlik penceresi seçin.",
+      "archive-address-invalid": "Geçersiz adres.",
+      "archive-policy-invalid": "Geçersiz kayıt politikası.",
+      "archive-session-not-found": "Kaydedilen oturum bulunamadı.",
+      "archive-session-unavailable": "Kaydedilen oturum kullanılamaz.",
+      "archive-snapshot-invalid": "Geçersiz oturum anlık görüntüsü.",
+      "archive-vault-unavailable": "Oturum arşivi kasası kullanılamıyor.",
+      "chat-stream-unsupported": "Bu sunucu transkript anketi kullanıyor.",
+      "checkout-id-invalid": "Geçersiz çalışma alanı kontrolü.",
+      "checkout-input-invalid": "Enter a GitHub depo ve bir tane gerekiyorsa ince taneli jeton.",
+      "checkout-owner-required": "Sadece çalışma alanı ekibi sahibi bir depoyu klonlayabilir.",
+      "checkout-unconfirmed": "Çalışma alanı çıkış işlemini doğrulamadı.",
+      "command-invalid": "Geçersiz uzaktan kumanda.",
+      "grant-changed": "Bu bilgisayara erişiminiz değişti.",
+      "host-rejected": "{{detail}}",
+      "id-invalid": "Geçersiz iplik.",
+      "not-permitted": "Bunu bu bilgisayarda yapmanıza izin verilmez.",
+      "project-name-invalid": "Enter Harfler, sayılar, noktalar, alt çizgiler veya tireler kullanılarak bir proje adı.",
+      "project-owner-required": "Sadece takım sahibi proje ekleyebilir.",
+      "project-required": "Bir çalışma alanı projesi seçin.",
+      "session-input-invalid": "Bir proje seçin ve oturum başlığı girin.",
+      "session-role": "Mevcut takım rolünüz başlangıç oturumlarına izin vermez.",
+      "stream-unavailable": "Ev sahibi çevrimdışı veya canlı görüntüleyici sınırındadır.",
+      "transfer-address-invalid": "Geçerli bir kaynak ve hedef seçin.",
+      "transfer-confirmation-invalid": "Onaylamadan önce transfer işlemini kontrol edin.",
+      "transfer-offline": "Her iki kumanda da çevrimiçi olmalıdır.",
+      "transfer-other-team": "Aynı takımda bir kumanda seçin.",
+      "transfer-role": "Mevcut takım rolünüz transferlere izin vermiyor.",
+      "transfer-same-host": "Farklı bir hedef seçin.",
+      "transfer-unconfirmed": "Uzaktan kumanda transferi doğrulamadı.",
+      "transfer-unsupported": "Her iki uzaktan kumanda da uzaktan kumanda etkinleştirilmiş güncellenmiş bir konektöre ihtiyaç duyar.",
+      "workbench-access-changed": "İş tezgahı erişimin değişti.",
+      "workbench-limit": "Çok fazla aktif iş kolu var.",
+      "workbench-missing": "pi-kit workbench bu röleye kurulmadı.",
+      "workbench-mobile-only": "Mobil uygulamadan çalışma tezgahını açın.",
+      "workbench-request-invalid": "Geçersiz çalışma tezgahı isteği.",
+      "workbench-route-unknown": "İş masası bu isteği sunmaz.",
+      "workbench-run-invalid": "Geçersiz pi-kit çalıştır.",
+      "workbench-thread-invalid": "Geçersiz oturum.",
+      "workbench-ticket-invalid": "Mobil uygulamadan pi-kit'ü tekrar açın."
+    },
+    "usage": {
+      "access-denied": "Bu kullanım raporuna erişemezsiniz.",
+      "email-access-changed": "Kullanım e-posta erişimi değiştirildi. Tekrar giriş yapın.",
+      "email-failed": "Bulut kullanım e-postası gönderemedi.",
+      "email-rate-limited": "Başka bir kullanım e-postası istemeden önce bir dakika bekleyin.",
+      "email-unavailable": "Bulut e-postası kullanılamaz.",
+      "export-owner-required": "Sadece takım sahipleri takım kullanımını ihraç edebilir.",
+      "filter-invalid": "Geçersiz kullanım filtresi.",
+      "operation-reused": "Bu operasyon ID zaten kullanıldı.",
+      "owner-required": "Sadece takım sahipleri takım kullanımına erişebilir.",
+      "team-invalid": "Geçersiz takım.",
+      "verified-email-required": "Doğrulanmış bir e-posta adresi ile giriş yapın."
+    }
+  }
+}

@@ -46,6 +46,6 @@ describe('ManagedWorkbench', () => {
 
   it('opens the session with the ticket the Cloud issued', async () => {
     await workbench(() => Promise.resolve()).open(origin, host, 'thread-1');
-    expect(opened).toEqual([[`${origin}/workbench/${host}?thread=thread-1`, 't'.repeat(43)]]);
+    expect(opened).toEqual([[`${origin}/workbench/${host}?thread=thread-1&lang=en`, 't'.repeat(43)]]);
   });
 });
