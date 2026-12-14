@@ -1,1 +1,1 @@
-The first release of pi-kit Remote: open the sessions on your pi-kit computers through pi-kit Cloud or by pairing directly, get an alert when a session needs you, and protect the app with App lock.
+pi-kit Remote now supports 13 more languages. Set up a computer in fewer steps, browse existing projects and review file changes on supported computers. Find sessions faster with a full-width list and a more compact team menu on mobile.

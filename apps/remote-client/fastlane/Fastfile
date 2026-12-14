@@ -171,10 +171,49 @@ def app_store_listing(version)
   }
 end
 
-def app_review_detail(version)
+def withdraw_previous_build(app, platform, version, previous, replacement)
+  UI.user_error!('Specify a newer replacement build') unless replacement > previous
+  builds = Spaceship::ConnectAPI::Build.all(
+    app_id: app.id, platform: platform, version: version, build_number: replacement.to_s, processing_states: 'VALID'
+  )
+  UI.user_error!("Build #{version} (#{replacement}) isn't ready") unless builds.one? && !builds.first.expired
+
+  current = app.get_latest_app_store_version(platform: platform, includes: 'build')
+  review = app.get_in_progress_review_submission(platform: platform, includes: 'appStoreVersionForReview,items')
+  unless current&.version_string == version && current.build&.version == previous.to_s &&
+         review&.app_store_version_for_review&.id == current.id && review.items&.length == 1 &&
+         %w[WAITING_FOR_REVIEW IN_REVIEW].include?(review.state)
+    UI.user_error!("Expected a single pending review of #{version} (#{previous}). No changes made.")
+  end
+
+  UI.message("Withdrawing #{version} (#{previous}) to replace it with build #{replacement}")
+  review.cancel_submission
+  60.times do
+    return unless app.get_in_progress_review_submission(platform: platform)
+    sleep(5)
+  end
+  UI.user_error!('App Store Connect is still processing the withdrawal. Check review status before retrying.')
+end
+
+def app_review_detail(version, options)
   Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: app_store_api_key)
   app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
-  edit = app&.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+  UI.user_error!("App Store Connect cannot find #{APP_IDENTIFIER}") unless app
+  platform = Spaceship::ConnectAPI::Platform::IOS
+  unless options[:replace_build].to_s.empty?
+    previous = build_number(options[:replace_build], 'replace_build')
+    replacement = build_number(options[:build_number], 'build_number')
+    withdraw_previous_build(app, platform, version, previous, replacement)
+  end
+  edit = app.get_edit_app_store_version(platform: platform)
+  # Review details belong to the editable version. Create it before uploading
+  # the listing and leave any existing draft for a different version alone.
+  unless edit
+    Spaceship::ConnectAPI.post_app_store_version(
+      app_id: app.id, attributes: { versionString: version, platform: platform }
+    )
+    edit = app.get_edit_app_store_version(platform: platform)
+  end
   UI.user_error!("App Store Connect has no editable version #{version}") unless edit&.version_string == version
   begin
     edit.fetch_app_store_review_detail
@@ -373,12 +412,25 @@ platform :ios do
     upload_to_testflight(**upload)
   end
 
+  desc 'Check the latest iOS version and build without changing the submission'
+  lane :review_status do
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: app_store_api_key)
+    app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+    platform = Spaceship::ConnectAPI::Platform::IOS
+    latest = app.get_latest_app_store_version(platform: platform, includes: 'build')
+    UI.message("App Store status: #{latest.version_string} (#{latest.build&.version}) #{latest.app_version_state}")
+    submission = app.get_in_progress_review_submission(platform: platform, includes: 'appStoreVersionForReview,items')
+    if submission
+      UI.message("Review status: #{submission.state}, #{submission.items&.length} items, version #{submission.app_store_version_for_review&.version_string}")
+    end
+  end
+
   desc 'Upload the App Store texts and screenshots for a version without submitting it'
   lane :listing do |options|
     version = required_store_version(options[:app_version])
     check_listing_texts(METADATA_DIR, APP_STORE_LIMITS)
     check_listing_images(app_store_images)
-    app_review_detail(version)
+    app_review_detail(version, options)
 
     upload_to_app_store(
       **app_store_listing(version),

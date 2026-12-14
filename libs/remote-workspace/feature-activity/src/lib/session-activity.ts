@@ -9,14 +9,15 @@ import {
   type RemoteSessionActivity,
 } from '@pi-kit/remote-protocol';
 import { CloudHeaderPartTemplate } from '@pi-kit/remote-ui';
-import { SessionActivityApi, type WorkspaceLocation } from '@pi-kit/remote-workspace/data';
+import {
+  latestSessionActivity,
+  sessionOutcomeLabels,
+  SessionActivityApi,
+  sessionStatusKey,
+  type WorkspaceLocation,
+} from '@pi-kit/remote-workspace/data';
 import { SessionTransfer } from './session-transfer';
 
-const outcomes = {
-  committed: 'cloud.workspace.activity.git.committed',
-  pr: 'cloud.workspace.activity.git.pr',
-  merged: 'cloud.workspace.activity.git.merged',
-};
 const activityFilters = [
   { value: 'all', label: 'cloud.workspace.activity.filter.all' },
   { value: 'waiting', label: 'cloud.workspace.activity.status.needsInput' },
@@ -58,7 +59,9 @@ export class SessionActivity {
   protected readonly query = signal('');
   protected readonly filter = signal<Filter>('all');
   protected readonly filters = activityFilters;
-  protected readonly outcomeLabel = outcomes;
+  protected readonly outcomeLabel = sessionOutcomeLabels;
+  protected readonly latestActivity = latestSessionActivity;
+  protected readonly status = sessionStatusKey;
   protected readonly perRemoteLimit = REMOTE_ACTIVITY_LIMIT;
   protected readonly teamNames = computed(() => new Map(this.account().teams.map(({ id, name }) => [id, name])));
   protected readonly selectedTeam = computed(() => (this.teamNames().has(this.team()) ? this.team() : ''));
@@ -127,25 +130,6 @@ export class SessionActivity {
       );
     });
   });
-
-  protected latestActivity(session: RemoteSessionActivity): number {
-    return Math.max(session.updatedAt, session.outcome?.at ?? 0);
-  }
-
-  protected status(session: RemoteSessionActivity): string {
-    if (session.activity === 'waiting') return 'cloud.workspace.activity.status.needsInput';
-    if (session.activity === 'running') return 'cloud.workspace.activity.status.inProgress';
-    switch (session.lastRun) {
-      case 'error':
-        return 'cloud.workspace.activity.status.failed';
-      case 'aborted':
-        return 'cloud.workspace.activity.status.stopped';
-      case 'finished':
-        return 'cloud.workspace.activity.status.finished';
-      default:
-        return 'cloud.common.idle';
-    }
-  }
 
   protected selectFilter(value: string): void {
     this.filter.set(activityFilters.find((filter) => filter.value === value)?.value ?? 'all');

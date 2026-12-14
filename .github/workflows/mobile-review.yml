@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: Upload the store listing, or submit a build for review
+        description: Check the iOS review status, upload the listing, or submit a build for review
         type: choice
-        options: [listing, review]
+        options: [listing, review, status]
         default: listing
       platform:
         description: Store to update
@@ -18,7 +18,10 @@ on:
         type: string
         required: true
       ios_build:
-        description: iOS build number already in App Store Connect (review only)
+        description: iOS build number already in App Store Connect (review or replacement)
+        type: string
+      replace_build:
+        description: Optional iOS listing only. Withdraw the review of this build after verifying its replacement.
         type: string
       android_build:
         description: Android version code on the internal track
@@ -29,7 +32,7 @@ on:
         options: [manual, automatic]
         default: manual
       confirm:
-        description: To submit for review, type "review" followed by the version, for example "review 1.0"
+        description: Type "review 1.0" to submit version 1.0, or "replace 100 with 101" to withdraw build 100
         type: string
 
 permissions:
@@ -56,6 +59,7 @@ jobs:
           PLATFORM: ${{ inputs.platform }}
           VERSION: ${{ inputs.version }}
           IOS_BUILD: ${{ inputs.ios_build }}
+          REPLACE_BUILD: ${{ inputs.replace_build }}
           ANDROID_BUILD: ${{ inputs.android_build }}
           CONFIRM: ${{ inputs.confirm }}
           PI_KIT_ASC_API_KEY_BASE64: ${{ secrets.PI_KIT_ASC_API_KEY_BASE64 }}
@@ -81,10 +85,16 @@ jobs:
           if [ "$STEP" = review ] && [ "$CONFIRM" != "review $VERSION" ]; then
             fail "To submit for review, set confirm to 'review $VERSION'"
           fi
+          if [ -n "$REPLACE_BUILD" ]; then
+            if ! [[ "$STEP" == listing && "$PLATFORM" == ios && "$REPLACE_BUILD" =~ ^[1-9][0-9]*$ && "$IOS_BUILD" =~ ^[1-9][0-9]*$ && "$CONFIRM" == "replace $REPLACE_BUILD with $IOS_BUILD" ]]; then
+              fail "Use the iOS listing step with both build numbers and confirm the replacement"
+            fi
+          fi
           ios=false
           android=false
           if [ "$PLATFORM" != android ]; then ios=true; fi
           if [ "$PLATFORM" != ios ]; then android=true; fi
+          if [ "$STEP" = status ] && [ "$PLATFORM" != ios ]; then fail "Choose iOS to check review status"; fi
           required=()
           if [ "$ios" = true ]; then
             required+=(PI_KIT_ASC_API_KEY_BASE64 PI_KIT_ASC_API_KEY_ID)
@@ -117,7 +127,8 @@ jobs:
   ios:
     needs: preflight
     if: needs.preflight.outputs.ios == 'true'
-    runs-on: macos-26
+    # These API-only lanes use an already uploaded iOS build. Xcode is only needed in mobile-release.
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: store-review
     steps:
@@ -135,6 +146,13 @@ jobs:
           key="$RUNNER_TEMP/app-store-connect.p8"
           printf '%s' "$PI_KIT_ASC_API_KEY_BASE64" | base64 --decode > "$key"
           echo "PI_KIT_ASC_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+      - name: Read the current iOS review status
+        if: inputs.step == 'status'
+        working-directory: apps/remote-client
+        env:
+          PI_KIT_ASC_API_KEY_ID: ${{ secrets.PI_KIT_ASC_API_KEY_ID }}
+          PI_KIT_ASC_ISSUER_ID: ${{ secrets.PI_KIT_ASC_ISSUER_ID }}
+        run: bundle exec fastlane ios review_status
       - name: Upload the App Store texts and screenshots
         if: inputs.step == 'listing'
         working-directory: apps/remote-client
@@ -142,7 +160,9 @@ jobs:
           PI_KIT_ASC_API_KEY_ID: ${{ secrets.PI_KIT_ASC_API_KEY_ID }}
           PI_KIT_ASC_ISSUER_ID: ${{ secrets.PI_KIT_ASC_ISSUER_ID }}
           VERSION: ${{ inputs.version }}
-        run: bundle exec fastlane ios listing "app_version:$VERSION"
+          REPLACE_BUILD: ${{ inputs.replace_build }}
+          IOS_BUILD: ${{ inputs.ios_build }}
+        run: bundle exec fastlane ios listing "app_version:$VERSION" "replace_build:$REPLACE_BUILD" "build_number:$IOS_BUILD"
       - name: Submit the build for App Store review
         if: inputs.step == 'review'
         working-directory: apps/remote-client
