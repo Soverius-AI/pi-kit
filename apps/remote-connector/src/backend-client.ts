@@ -16,6 +16,7 @@ import {
   treeNavigate,
 } from '@pi-kit/api/generated';
 import {
+  THREAD_HYDRATION_HEADER,
   ModelListSchema,
   SessionTreeSchema,
   ThreadsEventSchema,
@@ -76,7 +77,7 @@ export class BackendClient {
   private static readonly stream = { ...BackendClient.json, ...BackendClient.events };
   private static readonly hydration = {
     ...BackendClient.stream,
-    'x-pi-kit-hydrate': '1',
+    [THREAD_HYDRATION_HEADER]: '1',
     [CLOUD_CHAT_REPLAY_HEADER]: '1',
   };
 
@@ -230,7 +231,11 @@ export class BackendClient {
   forward(method: string, path: string, body: unknown, keyed: boolean, signal: AbortSignal): Promise<Response> {
     return this.request(path, signal, {
       method,
-      headers: BackendClient.json,
+      // The embedded renderer expects the same snapshot as desktop, including A2UI activity messages.
+      headers:
+        path === '/api/copilotkit/agent/pi/connect'
+          ? { ...BackendClient.json, [THREAD_HYDRATION_HEADER]: '1' }
+          : BackendClient.json,
       body: method === 'GET' ? undefined : body,
       keyed,
     });

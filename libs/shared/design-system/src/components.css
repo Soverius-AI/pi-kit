@@ -3963,6 +3963,16 @@ pk-transcript[data-usage='show'] .pk-usage {
   align-items: center;
   gap: 2px;
 }
+/* Copy and Edit have adjacent hit areas, including the space between their icons. */
+.pk-messages pk-turn[data-role='user'] .pk-actions > div {
+  gap: 0;
+}
+.pk-messages pk-turn[data-role='user'] .pk-actions button {
+  width: 30px;
+}
+.pk-actions button > * {
+  pointer-events: none;
+}
 .pk-actions button {
   display: inline-flex;
   align-items: center;
@@ -4428,7 +4438,7 @@ pk-transcript[data-usage='show'] .pk-usage {
     flex: 0 1 auto;
     min-width: 0;
   }
-  .pk-toolbar.compact .pk-composer-settings .pk-chip > .btn {
+  .pk-toolbar.compact .pk-composer-settings .pk-chip > .btn:not(.btn-square) {
     width: 100%;
     justify-content: flex-start;
     height: 40px;
@@ -4716,18 +4726,6 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-.pk-usage-pop button.link {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-base-content);
-  font: inherit;
-}
-.pk-usage-pop button.link:disabled {
-  opacity: 0.5;
-  cursor: default;
-  text-decoration: none;
 }
 .pk-usage-pop .hd .muted {
   margin-left: auto;
@@ -7223,7 +7221,7 @@ pk-where-row .pk-where {
   background: color-mix(in srgb, var(--color-base-content) 11%, transparent);
   color: var(--color-base-content);
 }
-.pk-toolbar.compact :is(.pk-tools .btn, [data-testid='protection-chip'], .end .pk-ghost),
+.pk-toolbar.compact :is(.pk-tools .btn, .pk-chip > .btn-square, .end .pk-ghost),
 .pk-toolbar.compact > .pk-ghost,
 .pk-room-well .row > .btn-square {
   width: 32px;
@@ -7231,7 +7229,7 @@ pk-where-row .pk-where {
   padding: 0;
   justify-content: center;
 }
-.pk-toolbar.compact .pk-chip > .btn:not([data-testid='protection-chip']),
+.pk-toolbar.compact .pk-chip > .btn:not(.btn-square),
 .pk-room-well :is(.pk-chip > .btn, .pk-room-lock) {
   padding: 0 10px;
 }
@@ -7252,7 +7250,7 @@ pk-where-row .pk-where {
     height: 40px;
     min-height: 40px;
   }
-  .pk-toolbar.compact .pk-composer-settings [data-testid='protection-chip'] {
+  .pk-toolbar.compact .pk-composer-settings .pk-chip > .btn-square {
     width: 40px;
     min-width: 40px;
   }

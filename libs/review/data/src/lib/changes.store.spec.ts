@@ -91,6 +91,30 @@ describe('ChangesStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('opens the diff in Cloud without offering writes or launching an editor on the host', async () => {
+    const host = document.createElement('meta');
+    host.name = 'pi-kit-cloud-host';
+    host.content = '0197178c-d3ad-4302-887c-91b5bd372fe5';
+    document.head.append(host);
+    try {
+      const changes = await open(await make());
+      expect(changes.editable()).toBe(false);
+      changes.open();
+      changes.select('src/a.ts');
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.diff).toHaveBeenCalledWith('t1', 'thread', 'src/a.ts', expect.anything());
+      expect(await changes.revert('src/a.ts')).toBe(false);
+      await changes.stageAll();
+      await changes.openInEditor('src/a.ts');
+      expect(api.revert).not.toHaveBeenCalled();
+      expect(api.stage).not.toHaveBeenCalled();
+      expect(api.openInEditor).not.toHaveBeenCalled();
+    } finally {
+      host.remove();
+    }
+  });
+
   it('does not fetch until the panel (or review mode) is shown, then loads the list and groups it by folder', async () => {
     const changes = await make();
     expect(api.changes).not.toHaveBeenCalled();

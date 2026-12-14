@@ -93,6 +93,15 @@ describe('WorkbenchStreams', () => {
     ]);
   });
 
+  it.each(['/api/workspaces/%2Fprojects%2Fapp/tree?dir=src%2Flib', '/api/threads/t1/changes/src%2Flib%2Fmain.ts'])(
+    'relays a read-only nested file request unchanged, %s',
+    async (path) => {
+      const workbench = await Workbench.start({ control: false });
+      workbench.backend.reply('GET ' + path, FakeBackend.json({ ok: true }));
+      await workbench.forward(Workbench.request('GET', path));
+      expect(JSON.parse(workbench.body())).toEqual({ ok: true });
+    },
+  );
   it('forwards a write with its body when the host allows control', async () => {
     const workbench = await Workbench.start();
     workbench.backend.reply('PATCH /api/threads/thread-1', FakeBackend.json({ id: 'thread-1', title: 'Renamed' }));
@@ -109,12 +118,24 @@ describe('WorkbenchStreams', () => {
 
   it('lets a host without control hydrate a chat through the connect endpoint, without the connector key', async () => {
     const workbench = await Workbench.start({ control: false });
-    workbench.backend.reply(Connector.connectRoute, FakeBackend.events(Connector.hydrate({ messages: [] })));
+    const activity = {
+      role: 'activity',
+      id: 'ui:1',
+      activityType: 'generative-ui-surface',
+      content: { surfaceId: 'video' },
+    };
+    workbench.backend.reply(Connector.connectRoute, FakeBackend.events(Connector.hydrate({ messages: [activity] })));
     const body = { threadId: Connector.thread, runId: randomUUID() };
     await workbench.forward(Workbench.request('POST', '/api/copilotkit/agent/pi/connect', { body }));
+    expect(workbench.body()).toContain(JSON.stringify(activity));
     expect(workbench.frames.all[0]).toMatchObject({ status: 200, contentType: 'text/event-stream' });
     expect(workbench.backend.requests).toEqual([
-      { method: 'POST', path: '/api/copilotkit/agent/pi/connect', headers: Workbench.headers, body },
+      {
+        method: 'POST',
+        path: '/api/copilotkit/agent/pi/connect',
+        headers: { ...Workbench.headers, 'x-pi-kit-hydrate': '1' },
+        body,
+      },
     ]);
   });
 

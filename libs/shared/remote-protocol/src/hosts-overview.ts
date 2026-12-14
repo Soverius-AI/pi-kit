@@ -16,9 +16,10 @@ export const RemoteThreadSchema = z.object({
   attentionId: RemoteDigestSchema.optional(),
   /**
    * Set only for threads a local ACP agent runs on the host. Cloud may read, stop, archive and
-   * answer their approvals, but never prompt, change models or switch branches. Absent on Pi threads and older hosts.
+   * answer approvals. Only enrolled sessions with explicit permission may receive Cloud prompts.
    */
   localEngine: z.literal('acp').optional(),
+  cloudAcp: z.literal(true).optional(),
 });
 export const RemoteOverviewSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('offline') }),

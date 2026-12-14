@@ -157,6 +157,17 @@
         {{ 'cloud.teams.policy.allowLocalModels' | transloco }}
       </label>
       <p>{{ 'cloud.teams.policy.allowLocalModelsHelp' | transloco }}</p>
+      <label class="check-field"
+        ><input
+          type="checkbox"
+          class="toggle toggle-sm"
+          role="switch"
+          name="acp-allowed"
+          [checked]="!!team().hostPolicy.acpAllowed"
+        />
+        {{ 'cloud.workspace.setup.acp.policy' | transloco }}
+      </label>
+      <p>{{ 'cloud.workspace.setup.acp.policyHelp' | transloco }}</p>
       <div class="dialog-actions">
         <button type="button" class="btn" (click)="editor.close()">{{ 'cloud.common.cancel' | transloco }}</button>
         <button type="submit" class="btn btn-primary" [disabled]="editor.busy()">

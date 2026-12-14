@@ -37,6 +37,21 @@ describe('workbenchRoute', () => {
     });
   });
 
+  it('permits encoded folder and diff reads without opening other routes or file mutations', () => {
+    const dir = encodeURIComponent('/Users/Me/My project');
+    for (const route of ['files', 'preview', 'tree', 'status', 'git', 'watch']) {
+      const path = `/api/workspaces/${dir}/${route}?dir=src%2Flib`;
+      expect(workbenchRoute('GET', path)?.readOnly).toBe(true);
+      expect(workbenchRoute('POST', path)).toBeUndefined();
+    }
+    const change = '/api/threads/t1/changes/';
+    expect(workbenchRoute('GET', change + 'src%2Ffile%20name.ts?source=git')?.readOnly).toBe(true);
+    for (const param of ['..%2Fsecret', '%2Fetc%2Fpasswd', '%2e%2E', '%252e%252e%252fsecret', '%GG']) {
+      expect(workbenchRoute('GET', change + param)).toBeUndefined();
+    }
+    expect(workbenchRoute('GET', `/api/workspaces/${dir}/terminal/stream`)).toBeUndefined();
+  });
+
   it('knows no route outside the shared workbench', () => {
     expect(workbenchRoute('POST', '/api/internal/cloud/models')).toBeUndefined();
     expect(workbenchRoute('POST', '/api/threads/t1/compact#fragment')).toBeUndefined();

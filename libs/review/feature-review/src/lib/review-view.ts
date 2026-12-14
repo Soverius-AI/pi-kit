@@ -83,17 +83,19 @@ import { ChangesStore } from '@pi-kit/review/data';
           <pk-diff
             [model]="model"
             [mode]="mode()"
-            [commentable]="true"
+            [commentable]="!review.cloudReadOnly"
             [comments]="review.selectedComments()"
             [subtitle]="review.subtitle()"
-            [marks]="marks()"
+            [marks]="review.cloudReadOnly ? {} : marks()"
             (relabel)="relabel($event.hunk, $event.label)"
             (saveComment)="review.save($event)"
             (deleteComment)="review.remove($event)"
           >
-            <button diffActions type="button" class="btn btn-ghost btn-xs" (click)="review.openInEditor(model.path)">
-              {{ 'review.reviewView.openInEditor' | transloco }}
-            </button>
+            @if (!review.cloudReadOnly) {
+              <button diffActions type="button" class="btn btn-ghost btn-xs" (click)="review.openInEditor(model.path)">
+                {{ 'review.reviewView.openInEditor' | transloco }}
+              </button>
+            }
           </pk-diff>
         }
         <div class="flex items-center justify-between mt-4 t-sm muted">

@@ -19,6 +19,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { delimiter, join } from 'node:path';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './app-protocol';
 import { AppUpdater, type AppUpdateAction } from './app-updater';
+import { CloudHostLinkSchema, CloudTargetSchema } from '@pi-kit/remote-protocol';
 import { CloudLinkIpc } from './cloud-link-ipc';
 import { CloudWorkspaceWindow } from './cloud-workspace-window';
 import {
@@ -30,6 +31,7 @@ import {
   otherCommand,
   type DesktopAnswer,
   changeCustomAcpAgent,
+  cloudAcpSelection,
   customAcpAgents,
   detachedAnswer,
   FileLog,
@@ -880,6 +882,19 @@ async function boot(): Promise<void> {
     async (action) => setup.open(action, await client.remote.setupUrl()),
   ).register(ipcMain);
   new CloudLinkIpc(client.remote.cloud, fromRenderer, () => shutdownStarted).register(ipcMain);
+  ipcMain.handle('pi-kit:cloud-directory', async (event) => {
+    if (!fromRenderer(event) || shutdownStarted) throw new Error('forbidden');
+    const link = CloudHostLinkSchema.nullable().parse(await client.remote.cloud.status());
+    if (!link) return null;
+    const directory = await cloudWorkspace.directory(link.origin);
+    const current = await client.remote.cloud.status();
+    return current?.id === link.id && current.origin === link.origin ? { ...link, directory } : null;
+  });
+  ipcMain.handle('pi-kit:cloud-target', async (event, value: unknown) => {
+    if (!fromRenderer(event) || shutdownStarted) throw new Error('forbidden');
+    const link = CloudHostLinkSchema.parse(await client.remote.cloud.status());
+    return cloudWorkspace.open(link.origin, CloudTargetSchema.parse(value));
+  });
   ipcMain.handle('pi-kit:tray-threads', (event, input: unknown, copy: unknown) => {
     if (!fromRenderer(event)) throw new Error('forbidden');
     const labels = trayLabelsInput(copy);
@@ -933,6 +948,12 @@ async function boot(): Promise<void> {
   ipcMain.handle('pi-kit:relaunch', (event) => {
     if (!fromRenderer(event)) throw new Error('forbidden');
     relaunch();
+  });
+  ipcMain.handle('pi-kit:cloud-acp', async (event, host: unknown, ids?: unknown) => {
+    if (!fromRenderer(event) || shutdownStarted) throw new Error('forbidden');
+    const link = CloudHostLinkSchema.parse(await client.remote.cloud.status());
+    if (link.id !== host) throw new Error('The Cloud link has changed.');
+    return cloudAcpSelection(app.getPath('userData'), link.id, ids);
   });
   ipcMain.handle('pi-kit:acp-list', (event) => {
     if (!fromRenderer(event)) throw new Error('forbidden');

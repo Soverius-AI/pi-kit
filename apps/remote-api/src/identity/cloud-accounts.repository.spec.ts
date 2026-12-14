@@ -80,8 +80,10 @@ describe.skipIf(!SchemaTestDatabase.url)('Cloud accounts repository', () => {
 
   it('rejects a language the relay does not write', async () => {
     await accounts.bind('account-french', 'french@example.test', null);
+    await accounts.setLocale('account-french', 'fr');
+    expect((await accounts.locales(['account-french'])).get('account-french')).toBe('fr');
     await expect(
-      fixture.runtime()`update remote_cloud_account set locale='fr' where subject='account-french'`,
+      fixture.runtime()`update remote_cloud_account set locale='xx' where subject='account-french'`,
     ).rejects.toThrow(/remote_cloud_account_locale_check/);
   });
 

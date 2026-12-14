@@ -49,8 +49,9 @@ import {
                         [value]="prefs.language()"
                         (change)="changeLanguage($any($event.target).value)"
                       >
-                        <option value="en">{{ 'settings.language.english' | transloco }}</option>
-                        <option value="de">{{ 'settings.language.german' | transloco }}</option>
+                        @for (option of language.options; track option.code) {
+                          <option [value]="option.code" [attr.lang]="option.code" dir="auto">{{ option.name }}</option>
+                        }
                       </select>
                       @if (language.error()) {
                         <div sub class="text-error" role="alert">

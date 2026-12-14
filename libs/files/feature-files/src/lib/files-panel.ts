@@ -158,7 +158,7 @@ const DOT_TONE: Record<GitBadge, keyof typeof DOT_CLASS> = {
         [attr.aria-selected]="store.selectedId() === node.path"
         (click)="store.onClick($event, node)"
         (keydown.enter)="store.enter(node, $event)"
-        (dblclick)="!node.dir && store.open(node.path)"
+        (dblclick)="!store.isCloud() && !node.dir && store.open(node.path)"
         (contextmenu)="store.openMenu($event, node)"
         (focus)="store.setSelected(node.path)"
         (dragstart)="drag($event, node.path, node.dir)"
@@ -206,8 +206,10 @@ const DOT_TONE: Record<GitBadge, keyof typeof DOT_CLASS> = {
           <button
             type="button"
             class="btn btn-ghost btn-xs btn-square act"
-            [title]="'files.filesPanel.openInEditor' | transloco"
-            [attr.aria-label]="'files.filesPanel.openInEditor' | transloco"
+            [title]="(store.isCloud() ? 'files.filesPanel.preview' : 'files.filesPanel.openInEditor') | transloco"
+            [attr.aria-label]="
+              (store.isCloud() ? 'files.filesPanel.preview' : 'files.filesPanel.openInEditor') | transloco
+            "
             tabindex="-1"
             (click)="store.open(node.path); $event.stopPropagation()"
           >
@@ -246,6 +248,32 @@ const DOT_TONE: Record<GitBadge, keyof typeof DOT_CLASS> = {
       />
     }
 
+    @if (store.preview(); as preview) {
+      <dialog #previewDialog class="modal" aria-labelledby="file-preview-title" (cancel)="store.closePreview()">
+        <div class="modal-box max-w-5xl flex flex-col gap-3">
+          <header class="flex items-center gap-3">
+            <h3 id="file-preview-title" dir="ltr" class="truncate font-mono flex-1 text-sm">{{ preview.path }}</h3>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm btn-square"
+              [attr.aria-label]="'files.filesPanel.close' | transloco"
+              (click)="store.closePreview()"
+            >
+              <pk-icon name="close" />
+            </button>
+          </header>
+          @if (preview.text === undefined) {
+            <span class="loading loading-spinner"></span>
+          } @else {
+            <pre
+              dir="ltr"
+              class="p-3 overflow-auto text-sm bg-base-200 rounded-lg text-left"
+              data-testid="file-preview"
+              >{{ preview.text }}</pre>
+          }
+        </div>
+      </dialog>
+    }
     @if (store.confirm(); as c) {
       <dialog
         class="modal modal-open"
@@ -301,11 +329,16 @@ export class FilesPanel {
   protected readonly store = inject(FilesStore);
   protected readonly coordination = inject(CoordinationStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly previewDialog = viewChild<ElementRef<HTMLDialogElement>>('previewDialog');
   private readonly filter = viewChild<ElementRef<HTMLInputElement>>('filter');
 
   constructor() {
     // The Files and Changes panels share one watcher; the store wants it while this panel is open.
     this.store.activate();
+    effect(() => {
+      const dialog = this.previewDialog()?.nativeElement;
+      if (dialog && !dialog.open) dialog.showModal();
+    });
     // The chips of files another thread is editing.
     this.coordination.want('files', true);
     inject(DestroyRef).onDestroy(() => {

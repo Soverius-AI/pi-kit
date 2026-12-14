@@ -6,7 +6,7 @@ import { FakeBackend } from './testing/fake-backend';
 class Policy {
   static readonly host = '6f1c2a4e-8b7d-4c3a-9e5f-0a1b2c3d4e5f';
   static readonly relayPath = `/api/remote/cloud/hosts/${Policy.host}`;
-  static readonly readRoute = `GET ${Policy.relayPath}/policy?version=2&skillInstalls=1&localSkills=1&directAccess=1&localModels=1`;
+  static readonly readRoute = `GET ${Policy.relayPath}/policy?version=2&skillInstalls=1&localSkills=1&directAccess=1&localModels=1&acp=1`;
   static readonly receiptRoute = `PUT ${Policy.relayPath}/policy-receipt`;
   static readonly applyRoute = 'PUT /api/internal/cloud/host-policy';
   static readonly relayKey = { authorization: `Bearer ${Connector.key}` };
@@ -68,11 +68,11 @@ describe('HostPolicySync', () => {
     ]);
   });
 
-  it('asks for the local-model switch and hands it to the backend', async () => {
+  it('asks for the local-model and ACP switches and hands it to the backend', async () => {
     const policy = await Policy.start();
     const off = {
       ...Policy.current,
-      policy: { roomsDisabled: false, attendantDisabled: false, localModelsDisabled: true },
+      policy: { roomsDisabled: false, attendantDisabled: false, localModelsDisabled: true, acpAllowed: true },
     };
     policy.relay.reply(Policy.readRoute, FakeBackend.json(off));
     policy.backend.reply(Policy.applyRoute, FakeBackend.json({ changed: true }));

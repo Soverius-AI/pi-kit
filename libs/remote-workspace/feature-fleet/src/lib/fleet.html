@@ -94,7 +94,7 @@
                 >{{ (remote.connected ? 'cloud.common.online' : 'cloud.common.offline') | transloco }}</span
               >
               <span class="row-activity">
-                @if (remote.workspace && !remote.workspace.projects.length) {
+                @if (remote.workspace && !remote.hasWorkbenchProjects && !remote.workspace.projects.length) {
                   <span>{{ 'cloud.workspace.fleet.needsProject' | transloco }}</span>
                 }
                 @if (remote.waiting.length) {

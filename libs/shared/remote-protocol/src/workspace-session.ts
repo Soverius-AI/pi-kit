@@ -3,10 +3,15 @@ import * as z from 'zod';
 export const REMOTE_WORKSPACE_TIMEOUT_MS = 30_000;
 
 export const RemoteWorkspaceProjectSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/);
+const agentId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/);
 export const RemoteWorkspaceSetupSchema = z.object({
   projects: z.array(RemoteWorkspaceProjectSchema).max(16),
   cloneProjects: z.array(RemoteWorkspaceProjectSchema).max(16).optional(),
   cloneOrigin: z.url().optional(),
+  acpAgents: z
+    .array(z.object({ id: agentId, name: z.string().min(1).max(100) }))
+    .max(128)
+    .optional(),
   canConfigure: z.literal(true).optional(),
   canAddProjects: z.literal(true).optional(),
   canCreateEmptyProjects: z.literal(true).optional(),
@@ -22,13 +27,14 @@ export const RemoteWorkspaceTrustSchema = z.object({ trusted: z.literal(true) })
 export const RemoteWorkspaceAddProjectSchema = RemoteWorkspaceSelectionSchema.extend({
   empty: z.literal(true).optional(),
 });
-export const RemoteWorkspaceSessionSchema = RemoteWorkspaceSelectionSchema.extend({
+export const RemoteWorkspaceEngineSchema = RemoteWorkspaceSelectionSchema.extend({ agentId: agentId.optional() });
+export const RemoteWorkspaceSessionSchema = RemoteWorkspaceEngineSchema.extend({
   title: z.string().trim().min(1).max(120),
   operationId: z.uuid(),
 });
 export const RemoteWorkspaceCommandSchema = z.discriminatedUnion('type', [
   RemoteWorkspaceAddProjectSchema.extend({ type: z.literal('workspaceAddProject') }),
-  z.object({ type: z.literal('workspaceCheck'), project: RemoteWorkspaceProjectSchema }).strict(),
+  RemoteWorkspaceEngineSchema.extend({ type: z.literal('workspaceCheck') }),
   z.object({ type: z.literal('workspaceCreate'), input: RemoteWorkspaceSessionSchema }).strict(),
 ]);
 export const RemoteWorkspaceCheckSchema = z.object({

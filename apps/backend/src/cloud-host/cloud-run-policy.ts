@@ -1,4 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { cloudAcpSelection, localAcpAgent } from '@pi-kit/service-host';
+import { acpExecutable } from '../agui/engines/acp/acp-process';
 import type { ModelList } from '@pi-kit/protocol';
 import type { RemoteRequiredSkills, RemoteTeamPolicy } from '@pi-kit/remote-protocol';
 import type { ChipResources } from '../agui/chip-expansion';
@@ -39,8 +41,32 @@ export class CloudRunPolicy implements RunPolicySource {
     });
   }
 
-  run<T>({ keys, ...skills }: RemoteTeamPolicy, work: () => T): T {
+  agents(dataDir: string) {
+    const status = this.host.status;
+    const host = this.link.current.host;
+    if (
+      !host ||
+      !this.link.current.workspace ||
+      status?.sync !== 'current' ||
+      !status.policy.acpAllowed ||
+      status.requiredSkills?.length !== 0
+    )
+      return [];
+    const configured = new Set((process.env['PI_KIT_CLOUD_ACP_AGENTS'] ?? '').split(',').map((id) => id.trim()));
+    return cloudAcpSelection(dataDir, host.id).flatMap(({ id, name, enabled }) => {
+      if (!enabled && !configured.has(id)) return [];
+      const provider = localAcpAgent(dataDir, id);
+      return provider && acpExecutable(provider) ? [{ id, name }] : [];
+    });
+  }
+
+  run<T>({ keys, acpAllowed, ...skills }: RemoteTeamPolicy, work: () => T): T {
     const policy: RunPolicy = { ...this.credentials({ keys }), adoptDefaultModel: !!this.link.current.workspace };
+    const host = this.link.current.host;
+    if (host && acpAllowed && !skills.requiredSkills.length && !skills.skillInstalls?.length) {
+      policy.cloudAgent = (dataDir, id) =>
+        this.link.current.host?.id === host.id && this.agents(dataDir).some((a) => a.id === id) ? host.id : undefined;
+    }
     this.required.set(policy, skills);
     return RunPolicyScope.run(policy, work);
   }

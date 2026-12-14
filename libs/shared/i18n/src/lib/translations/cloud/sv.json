@@ -1,0 +1,1910 @@
+{
+  "common": {
+    "product": "pi-kit Cloud",
+    "shortcutHint": "{{action}} ({{keys}})",
+    "close": "Stäng",
+    "cancel": "Avbryt",
+    "back": "Tillbaka",
+    "refresh": "Uppdatera",
+    "retry": "Försök igen",
+    "sending": "Skickar",
+    "unknown": "Okänd",
+    "cost": {
+      "estimated": "Beräknad",
+      "partial": "Delvis uppskattning",
+      "incomplete": "Ofullständiga kostnadsuppgifter",
+      "noRequests": "Inga modellförfrågningar",
+      "unmeasured": "Ingen uppmätt kostnad",
+      "lessThan": "Mindre än {{amount}}"
+    },
+    "duration": {
+      "seconds": "{{value}} s",
+      "minutes": "{{value}} min",
+      "hours": "{{value}} h"
+    },
+    "stop": {
+      "succeeded": "Lyckas",
+      "agentFailed": "Agent misslyckades",
+      "diffCheckFailed": "Validering av diff misslyckades",
+      "leaseLost": "Löparleasing utgånget",
+      "timedOut": "Tidsinställd",
+      "cancelled": "Inställd",
+      "running": "Löpning"
+    },
+    "qr": {
+      "creating": "Skapa koden QR"
+    },
+    "camera": {
+      "preview": "Kameraförhandsgranskning",
+      "chooseImage": "Välj QR bild",
+      "opening": "Öppnar kameran",
+      "scanning": "Peka kameran på QR-koden.",
+      "unreadable": "Kunde inte läsa QR- bilden. Prova en annan bild.",
+      "unavailable": "Kameraskanning är inte tillgänglig. Använd det andra inställningsalternativet.",
+      "blocked": "Kunde inte öppna kameran. Använd det andra inställningsalternativet."
+    },
+    "fleet": "Fleet",
+    "sessions": "Sessioner",
+    "personalComputers": "Persondatorer",
+    "settings": "Inställningar",
+    "workspace": "Arbetsyta",
+    "computers": "Datorer",
+    "connecting": "Ansluter",
+    "removing": "Tar bort",
+    "revoking": "Återkallar",
+    "deleting": "Raderar",
+    "archiving": "Arkiverar",
+    "restoring": "Återställer",
+    "creating": "Skapar",
+    "filters": "Filter",
+    "allTeams": "Alla lag",
+    "clearFilters": "Rensa filter",
+    "computer": "Dator",
+    "online": "Online",
+    "offline": "Offline",
+    "readOnly": "Skrivskyddad",
+    "idle": "Idle",
+    "personalComputer": "Persondator",
+    "openComputer": "Öppna dator",
+    "edit": "Redigera",
+    "repositoryPlaceholder": "Ägare/förvar",
+    "commitSha": "Utgå SHA",
+    "apiKey": "API nyckel",
+    "saving": "Sparar",
+    "remoteApp": "pi-kit Fjärrkontroll",
+    "signIn": "Logga in",
+    "done": "Klar",
+    "next": "Nästa",
+    "cloudUrl": "Moln URL",
+    "signingIn": "Loggar in",
+    "signingOut": "Logga ut",
+    "team": "Teamet",
+    "project": "Projekt",
+    "githubRepository": "GitHub arkiv",
+    "model": "Modell",
+    "signOut": "Logga ut",
+    "continue": "Fortsätt",
+    "search": "Sök",
+    "assistant": "pi-kit",
+    "copy": "Kopiera",
+    "all": "Alla",
+    "save": "Spara",
+    "lastDays": "Senaste {{count}} dagarna",
+    "saveFailed": "Förändringen kunde inte räddas."
+  },
+  "access": {
+    "signIn": {
+      "denied": "Inloggning misslyckades eller ditt konto har inte tillgång till detta moln.",
+      "emailRequired": "Verifiera din e-post i ditt organisationskonto och logga sedan in igen.",
+      "emailInUse": "Det här e-postmeddelandet är redan länkat till ett annat Cloud-konto. Logga in med det kontot eller kontakta din administratör.",
+      "accountDeleted": "Det här kontot har tagits bort och dess inloggningskonto tas fortfarande bort. Du kan inte logga in med det.",
+      "unavailable": "Inloggning med nyckellås är inte tillgänglig. Försök igen eller parkoppla med datorn.",
+      "failed": "Kunde inte logga in. Försök igen.",
+      "unverified": "Kunde inte verifiera inloggningsresultatet. Försök igen.",
+      "expired": "Ditt inloggningsförsök har gått ut. Logga in igen.",
+      "temporarilyUnavailable": "Logga in på arbetet är tillfälligt otillgänglig. Försök igen.",
+      "unfinished": "Kunde inte slutföra inloggningen. Försök igen.",
+      "notSaved": "Kunde inte spara sessionen på den här enheten. Försök igen."
+    },
+    "pairing": {
+      "address": "Enter den HTTPS adress till ditt relä.",
+      "invalidCode": "Denna parningskod är ogiltig eller utgången.",
+      "missingCode": "Enter parkopplingskoden från din dator.",
+      "failed": "Reläet kunde inte slutföra parningen.",
+      "unreachable": "Kunde inte nå reläet. Kontrollera adressen och certifikatet.",
+      "heading": "Para ihop med en dator",
+      "entryHelp": "Använd en kod från pi-kit på din dator.",
+      "throughRelay": "Par genom ett relä",
+      "help": "Enter parkopplingskoden som visas på din pi-kit dator.",
+      "relay": "Reläadress",
+      "relayPlaceholder": "https://remote.example.com",
+      "code": "Parningskod",
+      "pairing": "Parning",
+      "submit": "Parenhet"
+    },
+    "signOut": {
+      "failed": "Kunde inte logga ut. Försök igen.",
+      "unconfirmed": "Loggade ut på den här enheten. Molnet kunde inte bekräfta utloggning."
+    },
+    "expired": {
+      "native": "Din session har gått ut. Logga in igen eller koppla ihop med din dator.",
+      "browser": "Din session har gått ut. Logga in igen eller ange en ny parningskod för att återansluta."
+    },
+    "entry": {
+      "joinHeading": "Gå med i ditt team",
+      "signInHeading": "Öppna dina sessioner.",
+      "pairHeading": "Ansluta till en dator",
+      "joinHelp": "Använd det e-postmeddelande som fick din inbjudan.",
+      "signInHelp": "Plocka upp ditt arbete på en annan enhet.",
+      "pairHelp": "Öppna en session på en dator som kör pi-kit.",
+      "team": "Team arbetsyta",
+      "teamHelp": "Logga in för att se de sessioner och datorer som delas med ditt team.",
+      "unreachable": "Kunde inte nå pi-kit Cloud. Kontrollera din anslutning, försök igen.",
+      "signIn": "Logga in med ditt arbetskonto",
+      "register": "Skapa ett konto",
+      "invitationHint": "Gå med i ett team? Öppna inbjudningslänken från din teamägare.",
+      "restartHint": "Välj Starta om inloggning om ditt tidigare konto visas."
+    },
+    "native": {
+      "joinHeading": "Gå med i en inbjudan",
+      "otherServer": "Använd en annan molnserver",
+      "signIn": "Logga in på pi-kit Cloud",
+      "pasteInvitation": "Klistra in din inbjudan länk",
+      "otherAccount": "Använda ett annat arbetskonto",
+      "restoring": "Öppnar din arbetsplats",
+      "openingSignIn": "Inloggning öppnas",
+      "hostedAddress": "cloud.pi-kit.dev",
+      "joinHelp": "Klistra in en länk eller skanna en QR-kod",
+      "canonical": "Detta moln är konfigurerat för {{origin}}. Använd den adressen för att logga in.",
+      "askAdministrator": "Fråga din administratör om den konfigurerade Cloud URL.",
+      "addressInvalid": "Enter en HTTPS adress med bara värd och valfri port.",
+      "unreachable": "Kunde inte nå pi-kit Cloud. Kontrollera URL, anslutning och certifikat.",
+      "notCloud": "Denna adress fungerar inte pi-kit Cloud.",
+      "signInDisabled": "Molninloggning är inaktiverad på den här adressen. Du kan fortfarande para ihop med en dator.",
+      "invitationRequired": "Klistra in eller skanna din gruppinbjudan.",
+      "urlRequired": "Enter din organisations HTTPS Cloud URL.",
+      "urlPlaceholder": "https://cloud.example.com"
+    },
+    "account": {
+      "security": "Kontosäkerhet",
+      "unpair": "Koppla ur enheten",
+      "heading": "Konto och arbetsyta",
+      "cloud": "Molnkonto",
+      "settings": "Konto",
+      "settingsHelp": "Din integritet, din inloggningssäkerhet och att radera ditt konto.",
+      "links": "Sekretess och säkerhet",
+      "securityHelp": "Lösenord, lösenord och aktiv inloggning hos din inloggningsleverantör.",
+      "privacy": "Integritetspolicy",
+      "privacyHelp": "Hur hanterar denna pi-kit Cloud dina uppgifter?",
+      "delete": {
+        "heading": "Ta bort konto",
+        "help": "Radera ditt konto, dina teammedlemskap och de team du äger permanent.",
+        "body": "Ditt konto, ditt teammedlemskap, dina inloggningar på alla enheter och dina inbjudningar raderas för gott. Detta kan inte ångras.",
+        "teams": "Du är ägare till dessa team. De raderas med ditt konto; överför ägarrollen först för att behålla en.",
+        "teamLoss": "Övriga medlemmar: {{members}}, Datorer: {{computers}}",
+        "left": {
+          "one": "Du lämnar också {{count}} andra team. Det fortsätter utan dig.",
+          "other": "Du lämnar också {{count}} andra lag. De fortsätter utan dig."
+        },
+        "anonymised": "Gransknings- och användningsposter för dina team finns kvar, men namnger dig inte längre.",
+        "identityDeleted": "Ditt inloggningskonto raderas också.",
+        "identityKept": "Endast dina pi-kit Cloud data raderas. Ditt inloggningskonto stannar hos din inloggningsleverantör; radera det där om du inte längre behöver det.",
+        "identityWhere": "Öppna ditt inloggningskonto",
+        "typeEmail": "Typ {{email}} för att bekräfta",
+        "emailMismatch": "Enter din e-postadress exakt som visas.",
+        "signInFirst": "För din säkerhet loggar du in igen innan du raderar ditt konto. Du kommer sedan tillbaka till denna bekräftelse.",
+        "signInAgain": "Logga in igen",
+        "previewFailed": "Kunde inte kontrollera vad som tas bort när kontot tas bort. Försök igen.",
+        "failed": "Kunde inte ta bort ditt konto. Försök igen.",
+        "done": {
+          "deleted": "Ditt konto och ditt inloggningskonto har tagits bort.",
+          "pending": "Ditt konto har tagits bort. Ditt inloggningskonto har tagits bort",
+          "kept": "Ditt pi-kit Cloud-konto har tagits bort. Ditt inloggningskonto finns fortfarande hos din inloggningsleverantör."
+        }
+      },
+      "deletePage": {
+        "heading": "Ta bort ditt pi-kit Cloud-konto",
+        "intro": "Du kan när som helst själv radera ditt konto, i webbläsaren eller i appen pi-kit Remote.",
+        "removed": {
+          "heading": "Vad är borttaget",
+          "account": "Ditt konto med ditt namn och din e-postadress.",
+          "memberships": "Dina teammedlemskap och dina inbjudningar.",
+          "signIns": "Dina inloggningar på alla webbläsare och enheter, med deras anmälningsregistreringar.",
+          "teams": "Lag som du är ägare till. Bekräftelsen listar dem med namn; överför ägarrollen först för att hålla ett team.",
+          "identity": "Ditt inloggningskonto, när detta Cloud hanterar det. Annars står det i bekräftelsen att det stannar hos din inloggningsleverantör."
+        },
+        "kept": {
+          "heading": "Vad stannar kvar",
+          "records": "Gransknings- och användningsposter för team som fortsätter. De namnger dig inte längre.",
+          "computers": "Filer och sessioner på era datorer."
+        },
+        "steps": {
+          "heading": "Hur du raderar ditt konto",
+          "signIn": "Logga in till pi-kit Cloud.",
+          "open": "Öppna konto och välj Radera konto.",
+          "confirm": "Kontrollera vad som tas bort, skriv din e-postadress och bekräfta."
+        },
+        "signIn": "Logga in för att radera ditt konto",
+        "continue": "Fortsätt att radera ditt konto",
+        "paired": "Den här webbläsaren är ihopparad med en dator och har inget konto att ta bort."
+      }
+    },
+    "appLock": {
+      "heading": "Applås",
+      "help": "Skydda dina Cloud-sessioner och parkopplade sessioner på den här enheten.",
+      "toggle": "Lås när du går",
+      "toggleHelp": "Lås upp när du återvänder till pi-kit",
+      "confirm": "Bekräfta ändringen med enhetens prompt.",
+      "setUp": "Konfigurera biometri i enhetens inställningar för att aktivera Applås.",
+      "checking": "Kontrollerar enhetens biometri",
+      "checkFailed": "Kunde inte kontrollera enhetens biometri.",
+      "changeFailed": "Kunde inte ändra applås.",
+      "method": "Använd {{method}} eller enhetens lösenkod.",
+      "biometrics": "Biometri för anordning"
+    },
+    "nativeShell": {
+      "appLockTitle": "pi-kit Fjärrkontrollen är låst",
+      "appLockUnlock": "Lås upp",
+      "appLockPrompt": "Lås upp pi-kit Remote",
+      "appLockEnable": "Slå på applås",
+      "appLockDisable": "Stäng av applåset",
+      "appLockTryAgain": "Använd enhetens biometri eller lösenkod för att låsa upp.",
+      "workbenchClose": "Stäng pi-kit arbetsbänk",
+      "workbenchLoading": "Öppna arbetsbänken",
+      "workbenchErrorTitle": "Kunde inte öppna arbetsbänken",
+      "workbenchErrorMessage": "Kontrollera din anslutning och öppna sessionen igen.",
+      "workbenchErrorCertificate": "pi-kit kunde inte verifiera serverns certifikat.",
+      "workbenchBack": "Tillbaka till sessioner"
+    },
+    "nativeErrors": {
+      "appLock": {
+        "settingMissing": "Välj en inställning för applås.",
+        "unavailable": "Applås är inte tillgängligt.",
+        "locked": "Lås upp pi-kit innan du byter Applås.",
+        "biometricsMissing": "Ställ in biometri i Inställningar först.",
+        "notSaved": "Kunde inte spara din inställning för applås.",
+        "notVerified": "Kunde inte verifiera upplåsning av enheten. Försök igen."
+      },
+      "signIn": {
+        "addressInvalid": "Ogiltig inloggningsadress för arbete.",
+        "alreadyOpen": "Logga in på arbetet är redan öppen.",
+        "notOpened": "Kunde inte öppna arbetsinloggning.",
+        "notFinished": "Kunde inte slutföra inloggningen. Försök igen."
+      },
+      "session": {
+        "unavailable": "Kunde inte öppna den sparade molnsessionen.",
+        "notRead": "Kunde inte läsa den sparade molnsessionen.",
+        "corrupt": "Den sparade Cloud-sessionen är skadad. Logga in igen.",
+        "invalid": "Ogiltig molnsession.",
+        "notSaved": "Kunde inte spara molnsessionen.",
+        "notRemoved": "Kunde inte ta bort den sparade molnsessionen."
+      },
+      "workbench": {
+        "addressInvalid": "Ogiltig arbetsbänksadress för molnet.",
+        "unavailable": "Kunde inte öppna arbetsbänken.",
+        "alreadyOpen": "Stäng den aktuella arbetsbänken innan du öppnar en annan."
+      },
+      "direct": {
+        "addressInvalid": "Enter kopplingslänken HTTPS från din pi-kit-dator."
+      },
+      "file": {
+        "invalid": "Den här filen kan inte sparas.",
+        "notSaved": "Kunde inte spara filen."
+      },
+      "unknown": "Appen kunde inte slutföra åtgärden. Försök igen."
+    },
+    "tour": {
+      "heading": "Snabb tur",
+      "sample": {
+        "general": "Allmänt",
+        "models": "Modeller",
+        "remoteAccess": "Fjärråtkomst",
+        "pairingLink": "Länk till parning",
+        "address": "https://studio.tailnet.ts.net",
+        "copyLink": "Kopiera länk",
+        "initials": "AT",
+        "team": "Acme-teamet",
+        "computers": "3 datorer",
+        "computerA": "Studio-mac",
+        "computerB": "bygg-linux",
+        "computerC": "rese-laptop",
+        "sessionA": "Fix flaky kassan test",
+        "sessionAMeta": "studio-mac, nu",
+        "sessionB": "Utgåva för utgivningsnot",
+        "sessionBMeta": "ar-linux = 2h",
+        "sessionC": "Migrera auth-tokens",
+        "sessionCMeta": "studio-mac = 1d",
+        "question": "Ser det här rätt ut?"
+      },
+      "pages": "Tursidor",
+      "skip": "Hoppa över turné",
+      "show": "Visa snabb tur",
+      "steps": {
+        "pair": {
+          "title": "pi-kit, var som helst",
+          "body": "Kopiera parkopplingslänken från Inställningar. Fjärråtkomst på din dator. Klistra in den under Öppna en pi-kit-dator."
+        },
+        "team": {
+          "body": "Logga in på pi-kit Cloud eller skanna en gruppinbjudan. Direktparning fungerar utan konto."
+        },
+        "session": {
+          "title": "Hämta en session",
+          "body": "Öppna en konversation, bifoga en bild eller skicka ett meddelande från telefonen."
+        }
+      }
+    },
+    "direct": {
+      "address": "Datoradress eller kopplingslänk",
+      "openWorkbench": "Öppna arbetsbänk",
+      "heading": "Öppna en pi-kit-dator",
+      "help": "Klistra in kopplingslänken från datorn",
+      "other": "Använda en annan dator",
+      "dialogHelp": "Kopiera kopplingslänken från Inställningar. Fjärråtkomst på din pi-kit-dator.",
+      "addressPlaceholder": "https://computer.tailnet.ts.net",
+      "invalid": "Klistra in HTTPS-adressen eller kopplingslänken från din pi-kit-dator.",
+      "failed": "Det gick inte att öppna pi-kit-datorn."
+    },
+    "restoreFailed": "Kunde inte återställa din sparade session. Logga in igen.",
+    "desktopSetup": {
+      "heading": "Anslut den här datorn i pi-kit-appen",
+      "help": "Den här länken ställer in en dator. Öppna pi-kit på den datorn, gå till Inställningar, sedan Moln och klistra in länken eller skanna dess QR-kod där.",
+      "open": "Öppna pi-kit Cloud"
+    },
+    "language": {
+      "label": "Språk",
+      "english": "Svenska",
+      "german": "Svenska",
+      "failed": "Kunde inte ladda språket. Försök igen."
+    }
+  },
+  "teams": {
+    "roles": {
+      "viewer": "Läsare",
+      "operator": "Operatör"
+    },
+    "problems": {
+      "sessionExpired": "Din molnsession har gått ut.",
+      "forbidden": "Du har inte tillstånd för denna ändring.",
+      "unavailable": "Denna artikel är inte tillgänglig eller din åtkomst har ändrats.",
+      "conflict": "Teamet har ändrats. Granska dess medlemmar och försök igen.",
+      "rejected": "Reläet kunde inte tillämpa begäran.",
+      "open": "Kunde inte öppna detta team.",
+      "refreshMembers": "Kunde inte uppdatera gruppmedlemmar.",
+      "create": "Kunde inte skapa laget.",
+      "savedNotRefreshed": "Ändringen sparades. Öppna teamet igen för att uppdatera dess inställningar.",
+      "change": "Förändringen misslyckades."
+    },
+    "join": {
+      "title": "Teaminbjudan",
+      "heading": "Gå med {{team}}",
+      "asViewer": "Du går med som tittare och kan läsa gruppsessioner.",
+      "asOperator": "Du kommer att gå med som operatör och kan arbeta i teamsessioner.",
+      "alreadyMember": "Du är redan medlem i detta team.",
+      "openTeam": "Öppet lag",
+      "joining": "Jag har",
+      "joinTeam": "Gå med i teamet",
+      "toWorkspace": "Gå till arbetsytan",
+      "switchAccount": "Byt konto",
+      "checking": "Kollar din inbjudan",
+      "invalidQr": "Använd QR-koden från en pi-kit Cloud-teaminbjudan.",
+      "opening": "Öppna din inbjudan",
+      "joinATeam": "Gå med i ett team",
+      "pasteHelp": "Klistra in inbjudningslänken från teamägaren.",
+      "link": "Inbjudan länk",
+      "review": "Granskningsinbjudan",
+      "scan": "Skanna inbjudan QR kod",
+      "scanHelp": "Peka på QR-koden på inbjudningssidan.",
+      "showQr": "Visa inbjudan QR kod",
+      "qr": "Teaminbjudan QR kod",
+      "qrHelp": "Skanna koden i pi-kit Remote på din telefon.",
+      "qrFailed": "Kunde inte generera koden QR. Du kan klistra in den ursprungliga inbjudan länken i appen.",
+      "joinedRetry": "Du gick med i teamet. Välj det från arbetsytaväljaren för att försöka igen.",
+      "wrongLink": "Klistra in inbjudningslänken för den här pi-kit Cloud-arbetsytan."
+    },
+    "invitations": {
+      "heading": "Inbjudningar",
+      "help": "Teammedlemmar går med i e-postadressen du bjuder in.",
+      "invite": "Inbjudan via e-post",
+      "inviteHelp": "Vi skickar en länk för att ansluta till detta team.",
+      "unavailable": "Inbjudningar är inte tillgängliga. Prova uppfriskande.",
+      "emailNotConfigured": "Be din Cloud-administratör att konfigurera e-post innan du skickar inbjudningar.",
+      "expires": "Upphör att gälla {{date}}",
+      "resend": "Skicka e-post igen",
+      "revokeHeading": "Återkalla inbjudan",
+      "revokeNamed": "Återkalla inbjudan till {{email}}",
+      "revokeHelp": "Länken som skickades till {{email}} slutar fungera på en gång. Du kan bjuda in den här adressen igen.",
+      "email": "E-postadress",
+      "role": "Roll",
+      "viewerOption": "Tittare: Kan läsa sessioner",
+      "operatorOption": "Operatör: Kan arbeta i sessioner",
+      "send": "Skicka inbjudan",
+      "sent": "Inbjudan skickas till {{email}}.",
+      "resent": "Inbjudan skickas tillbaka till {{email}}.",
+      "revoked": "Inbjudan återkallad.",
+      "status": {
+        "expired": "Utgånget",
+        "emailFailed": "E- post misslyckades",
+        "sending": "Skicka e-post",
+        "awaiting": "Väntar på acceptans"
+      },
+      "problems": {
+        "invalid": "Enter en giltig e-postadress och välj en roll.",
+        "open": "Inbjudan kunde inte öppnas. Försök igen.",
+        "update": "Inbjudan kunde inte uppdateras."
+      }
+    },
+    "settings": {
+      "heading": "Teaminställningar",
+      "loading": "Laddar laginställningar",
+      "loadFailed": "Kunde inte ladda teaminställningar. Ladda sidan igen för att försöka igen.",
+      "label": "Teamadministration",
+      "sections": "Laginställningar",
+      "manage": "Hantera team",
+      "deleteHelp": "Ta bort det här teamet permanent och koppla bort dess datorer.",
+      "delete": "Ta bort team",
+      "deleted": "{{name}} är borttaget.",
+      "help": "Hantera datorer, medlemsåtkomst och policy för {{team}}.",
+      "nameMismatch": "Enter lagets namn exakt som det visas.",
+      "typeToConfirm": "Typ {{name}} för att bekräfta",
+      "deleteBody": "Teamet, dess medlemskap, inbjudningar, nycklar, runnerjobb och användningshistorik raderas för gott. Molnet kopplar bort teamets datorer; filer och sessioner på dessa datorer stannar där. Detta kan inte ångras."
+    },
+    "onboarding": {
+      "heading": "Ställ in din arbetsyta",
+      "createOrJoin": "Skapa ett team eller använd en inbjudan för att gå med i ett.",
+      "joinOnly": "Använd en inbjudan för att gå med i ett team.",
+      "label": "Team onboarding",
+      "firstTeam": "Sätt upp ditt första team",
+      "firstTeamHelp": "Anslut en dator och dela dess pi-kit sessioner med ditt team.",
+      "joinHelp": "Be en teamägare att skicka en inbjudan. Öppna länken med det här kontot för att gå med.",
+      "useLink": "Använd inbjudningslänk",
+      "memberHelp": "Sessioner visas här när en gruppägare ansluter en dator.",
+      "member": "Du är i {{team}}"
+    },
+    "create": {
+      "heading": "Skapa team",
+      "help": "Skapa en arbetsyta för dina datorer, medlemmar och grupppolicyer.",
+      "name": "Lagnamn"
+    },
+    "computers": {
+      "connectFirst": "Anslut din första dator",
+      "setUp": "Ställa in en dator",
+      "remove": "Ta bort dator",
+      "removeNamed": "Ta bort {{name}}",
+      "enrolled": "Inskrivna datorer",
+      "help": "Hantera de pi-kit datorer som är tillgängliga för det här teamet.",
+      "none": "Inga datorer inskrivna.",
+      "connect": "Ansluta en dator",
+      "connectFirstHelp": "Anslut en dator som kör pi-kit för att öppna sina sessioner i {{team}}.",
+      "removeBody": "” {{name}} ” kopplas bort och lämnar teamets flotta. Filer och sessioner finns kvar på datorn. För att få tillbaka den, registrera den igen.",
+      "removed": "{{name}} togs bort från molnet.",
+      "removeFailed": "Molnet kunde inte ta bort den här datorn."
+    },
+    "loading": "Läser in lag",
+    "picker": {
+      "label": "Arbetsyta team",
+      "select": "Välj ett team"
+    },
+    "archive": {
+      "heading": "Sessionshistorik",
+      "help": "Spara hanterade pi-kit konversationer för gruppanalys.",
+      "recording": "Inspelning",
+      "recordingOff": "Inspelning av",
+      "stop": "Stoppa inspelning",
+      "enable": "Aktivera inspelning",
+      "loadFailed": "Kunde inte ladda sessionshistorik.",
+      "download": "Ladda ner JSON",
+      "empty": "Sparade sessioner visas här.",
+      "enableHeading": "Aktivera sessionsinspelning",
+      "stopHeading": "Stoppa sessionsinspelning",
+      "enableBody": "Nuvarande hanterade datorer laddar upp sina pi-kit konversationer. Teammedlemmar kan ladda ner sparade sessioner.",
+      "stopBody": "Hanterade datorer slutar att överföra konversationer. Sparade sessioner är tillgängliga för teamet."
+    },
+    "members": {
+      "tab": "Ledamöter",
+      "heading": "Teammedlemmar",
+      "help": "Tittare kan läsa sessioner. Operatörerna kan skicka kommandon när datorn tillåter dem.",
+      "transfer": "Överlåta äganderätt",
+      "editRole": "Redigera roll",
+      "move": "Flytta medlem",
+      "addFirst": "Lägg till personen i laget först. Du kan sedan göra dem till dess ägare.",
+      "destination": "Destinationsteam",
+      "destinationRole": "Roll i destinationen",
+      "newOwner": "Ny ägare",
+      "select": "Välj en medlem",
+      "transferWarning": "Du kommer att stanna i teamet som operatör. Endast den nya ägaren kan sedan hantera medlemmar, datorer, löpare, nycklar och policy, eller ge tillbaka ägandet.",
+      "transferHelp": "Välj en nuvarande medlem av {{team}} för att bli dess enda ägare.",
+      "removeTitle": "Ta bort gruppmedlem",
+      "removeBody": "{{name}} förlorar åtkomst till det här teamet och dess datorer. Du kan bjuda in dem igen när som helst.",
+      "remove": "Ta bort medlem",
+      "removeNamed": "Ta bort {{name}}",
+      "removed": "{{name}} blev avstängda från laget.",
+      "transferConfirm": "Jag vill inte längre äga {{team}}",
+      "editRoleTitle": "Redigera medlemsroll",
+      "moveTitle": "Flytta medlem till ett annat team",
+      "transferTitle": "Överför team ägande",
+      "editRoleHelp": "Välj den åtkomst som medlemmen ska ha i teamet.",
+      "moveHelp": "Om du flyttar den här medlemmen tas deras åtkomst till det aktuella teamet bort.",
+      "transferNone": "Endast en nuvarande medlem av detta team kan bli dess ägare.",
+      "save": "Spara medlem",
+      "existing": "Befintlig medlem"
+    },
+    "policy": {
+      "tab": "Politik",
+      "heading": "Hanterade datorinställningar",
+      "help": "Dessa kontroller gäller för teamets pi-kit hanterade installationer.",
+      "edit": "Redigera datorinställningar",
+      "rooms": "Rum",
+      "disabledByTeam": "Handikappade av team",
+      "managedLocally": "Hanteras av dator",
+      "attendant": "Attendant",
+      "directAccess": "Direkt tillgång",
+      "cloudSignInRequired": "Moln inloggning krävs",
+      "disableRooms": "Inaktivera rum",
+      "disableAttendant": "Inaktivera Attendant",
+      "requireCloudSignIn": "Kräv inloggning i molnet för fjärråtkomst",
+      "state": {
+        "applied": "Tillämpad politik",
+        "stale": "Policy föråldrad",
+        "unconfirmed": "Policy obekräftad"
+      },
+      "editTitle": "Redigera hanterade datorinställningar",
+      "editHelp": "Dessa inställningar gäller för teamets pi-kit hanterade installationer, inklusive lokal användning.",
+      "save": "Spara datorinställningar",
+      "localModels": "Lokala modeller",
+      "allowed": "Tillåtet",
+      "allowLocalModels": "Tillåt lokala modeller",
+      "allowLocalModelsHelp": "När detta är avstängt erbjuder teamdatorer ingen lokal modell och Cloud kan inte lägga till en modellserver eller konfigurera den lokala motorn."
+    },
+    "skills": {
+      "heading": "Nödvändiga färdigheter",
+      "help": "Ställ in en installationskälla en gång för varje hanterad dator.",
+      "editLocal": "Redigera lokala krav",
+      "add": "Lägg till nödvändig skicklighet",
+      "autoInstall": "Automatisk installation",
+      "local": "Lokalt förvaltad",
+      "setSource": "Ange installationskälla",
+      "none": "Inga nödvändiga färdigheter.",
+      "name": "Skicklighetsnamn",
+      "repository": "Public GitHub arkiv",
+      "names": "Skicklighetsnamn, en per rad",
+      "removeTitle": "Ta bort nödvändig skicklighet",
+      "removeBody": "Hanterade datorer slutar kräva ” {{name}} ” vid nästa principsynkronisering. Du kan lägga till den igen när som helst.",
+      "remove": "Ta bort skicklighet",
+      "invalid": "Enter ett gement skicklighetsnamn, ett offentligt GitHub-förråd och ett fullt engagemang SHA.",
+      "editInstallFor": "Redigera installation för {{name}}",
+      "removeNamed": "Ta bort nödvändig skicklighet {{name}}",
+      "removed": "{{name}} behövs inte längre.",
+      "editLocalTitle": "Redigera lokala kompetenskrav",
+      "editInstall": "Redigera färdighetsinstallation",
+      "editLocalHelp": "Använd detta för färdigheter du redan hanterar på varje dator.",
+      "installHelp": "Hanterade datorer installerar den här exakta versionen vid nästa policysynkronisering.",
+      "save": "Spara nödvändiga färdigheter",
+      "saveInstall": "Spara teaminstallation"
+    },
+    "keys": {
+      "heading": "Leverantörsnycklar",
+      "add": "Lägg till nyckel",
+      "replace": "Ersätt nyckel",
+      "delete": "Ta bort nyckel",
+      "deleteNamed": "Ta bort {{provider}}-nyckeln",
+      "deleted": "{{provider}}-nyckeln har tagits bort.",
+      "none": "Inga lagnycklar sparade.",
+      "provider": "Leverantör ID",
+      "deleteTitle": "Ta bort leverantörsnyckel",
+      "deleteBody": "Teamets {{provider}}-nyckel tas bort, och hanterade datorer och löpare kan inte längre använda den. Om du vill ångra detta lägger du till nyckeln igen.",
+      "replaceTitle": "Ersätt leverantörsnyckel",
+      "addTitle": "Lägg till leverantörsnyckel",
+      "help": "pi-kit använder den här nyckeln för den valda leverantören i det här teamet.",
+      "save": "Spara nyckel"
+    },
+    "setup": {
+      "heading": "Datorinställningar",
+      "help": "Anslut en leverantör, välj standardmodell och installera färdigheter på en ansluten dator.",
+      "none": "Anslut en dator med fjärrkontroll aktiverad för att konfigurera den här."
+    },
+    "roleBadges": {
+      "owner": "ägare",
+      "operator": "operatör",
+      "viewer": "Visare"
+    }
+  },
+  "workspace": {
+    "transfer": {
+      "failed": "Överföringen kunde inte slutföras.",
+      "heading": "Fortsätt på en annan dator",
+      "help": "Välj en destination för sessionen.",
+      "done": "Session kopierad. Originalet finns tillgängligt på källdatorn.",
+      "openDestination": "Öppet resmål",
+      "openOriginal": "Öppna original",
+      "intro": "Kopiera konversationen och överlämningssammanfattningen till en ren kassa i samma team.",
+      "destination": "Måldator",
+      "choose": "Välj en dator",
+      "none": "Anslut en annan dator i det här teamet med fjärrkontrollen aktiverad.",
+      "project": "Projektmål",
+      "commit": "Git begå",
+      "messages": "Textmeddelanden",
+      "shortened": "Viss historik förkortades. Hela historiken finns tillgänglig i den ursprungliga sessionen.",
+      "policy": "Målplatsen använder sina egna inloggningsuppgifter och sin egen teampolicy.",
+      "copying": "Kopierar",
+      "copy": "Kopiera session",
+      "check": "Kontrollera överföring",
+      "waiting": "I väntan på datorerna",
+      "continueNamed": "Fortsätt {{title}} på en annan dator"
+    },
+    "checkout": {
+      "unconfirmed": "Datorn bekräftade inte kassan.",
+      "progress": "Kunde inte kontrollera kassan på datorn.",
+      "clone": "Klonförvar",
+      "addProject": "Lägg till projekt",
+      "projectName": "Projektnamn",
+      "projectPlaceholder": "mitt-projekt",
+      "startWith": "Börja med",
+      "empty": "Ett tomt projekt",
+      "fromGithub": "Ett GitHub-arkiv",
+      "token": "GitHub token för privata förråd",
+      "tokenHelp": "Använd en finkornig token för detta arkiv med läsåtkomst till Innehåll.",
+      "useSaved": "Använd sparad minnesplatstoken",
+      "cloningInto": "Kloning i {{project}}",
+      "projectUnconfirmed": "Datorn bekräftade inte det nya projektet.",
+      "invalidName": "Använd upp till 80 bokstäver, siffror, prickar, understreck eller bindestreck, som börjar med en bokstav eller ett tal.",
+      "invalid": "Enter ett godkänt projekt, ett GitHub-arkiv och en finkornig GitHub-token om det behövs.",
+      "statusUnavailable": "Utcheckningsstatusen är inte tillgänglig. Öppna datorn igen för att se om projektet är klart.",
+      "nameOn": "Namnge ett nytt projekt på {{computer}}.",
+      "prepareOn": "Förbered ett projekt på {{computer}}.",
+      "cloned": "Förvaret klonade in i {{project}}.",
+      "ready": "{{project}} är redo.",
+      "cloning": "Kloning av arkivet på {{computer}}. Du kan stänga dialogrutan medan den körs."
+    },
+    "repositoryTokens": {
+      "load": "Kunde inte ladda token för lagringsplats.",
+      "save": "Kunde inte spara minnesplatstoken.",
+      "remove": "Kunde inte ta bort minnesplatstoken.",
+      "heading": "Förvaringstokens",
+      "add": "Lägg till minnesplatstoken",
+      "replace": "Ersätt symbol",
+      "deleteAction": "Ta bort token",
+      "deleteNamed": "Ta bort symbolen för {{repository}}",
+      "deleted": "Symbolen för {{repository}} ströks.",
+      "none": "Inga lagringsplatstokens sparade.",
+      "loading": "Laddar arkivtokens",
+      "deleteHeading": "Ta bort minnesplatstoken",
+      "replaceHeading": "Ersätt minnesplatstoken",
+      "help": "Använd en finkornig GitHub token med Innehåll: Läs för detta arkiv.",
+      "token": "GitHub token",
+      "saveAction": "Spara token",
+      "invalid": "Enter a GitHub förråd och en finkornig token.",
+      "deleteBody": "Den sparade token för {{repository}} tas bort. Molnet kan inte kolla in den här lagringsplatsen förrän en token sparas igen."
+    },
+    "models": {
+      "none": "Inga modeller är tillgängliga på den här datorn.",
+      "unavailable": "Modellkatalogen är inte tillgänglig. Försök öppna plockaren igen."
+    },
+    "attachments": {
+      "limit": "Bifoga upp till 8 bilder med en kombinerad storlek på 1 MB.",
+      "unsupported": "Välj PNG, JPEG, GIF eller WebP-bilder.",
+      "unreadable": "En bild kunde inte öppnas.",
+      "image": "Bild {{index}}"
+    },
+    "problems": {
+      "unconfirmed": "Datorn bekräftade inte begäran. Försök igen.",
+      "sessionExpired": "Din session har gått ut.",
+      "accessChanged": "Tillgången till datorn har förändrats.",
+      "hostUnreachable": "Reläet kunde inte nå datorn.",
+      "hostUnavailable": "Datorn är inte tillgänglig.",
+      "hostUnconfirmed": "Datorn bekräftade inte ändringen.",
+      "reconnecting": "Anslutning avbruten. Återansluter",
+      "unreadable": "Den här datorn skickade data som den här sidan inte kan läsa. Ladda sidan igen eller uppdatera pi-kit på datorn.",
+      "transcript": "- Avskriften är inte tillgänglig.",
+      "command": "Kommandot misslyckades."
+    },
+    "shell": {
+      "cloudUnavailable": "Molnet är tillfälligt otillgängligt.",
+      "accessChanged": "Ditt teams åtkomst har ändrats. Välj en dator från dina nuvarande team.",
+      "computerGone": "Denna dator är inte längre tillgänglig."
+    },
+    "fleet": {
+      "help": "Övervaka datorer och öppna sessioner i dina team.",
+      "stale": "Live-status är inte tillgänglig. Visar den senaste uppdateringen.",
+      "loading": "Läser in Fleet",
+      "loadFailed": "Kunde inte ladda Fleet. Ladda om sidan för att försöka igen.",
+      "heading": "Teamdatorer",
+      "search": "Hitta en dator",
+      "searchPlaceholder": "Hitta en dator eller ett team",
+      "filtersActive": "aktiv",
+      "filterTeam": "Filtrera efter team",
+      "filterConnection": "Filtrera efter anslutning",
+      "connection": "Anslutning",
+      "activity": "Verksamhet",
+      "needsProject": "Behöver ett projekt",
+      "noMatch": "Inga datorer matchar dessa filter.",
+      "activityLabel": "Flottans verksamhet",
+      "needsReview": "Behöver översyn",
+      "waitingHelp": "Sessioner som väntar på ditt team",
+      "noneWaiting": "Inga sessioner väntar på svar.",
+      "waitingSessions": "Väntar sessioner",
+      "openPersonal": "Öppna persondator",
+      "summary": "{{online}} på nett, {{offline}} på nätet",
+      "waiting": "{{count}} väntan",
+      "running": "{{count}} kör",
+      "removeFromCloud": "Ta bort {{name}} från molnet",
+      "actionsFor": "Aktiviteter för {{name}}",
+      "searchRegion": "Hitta datorer"
+    },
+    "activity": {
+      "loading": "Laddar sessionsaktivitet",
+      "help": "Hitta och öppna arbete från dina anslutna datorer.",
+      "refresh": "Uppdatera sessioner",
+      "find": "Hitta jobb",
+      "search": "Sök sessioner",
+      "searchPlaceholder": "Session, projekt eller dator",
+      "report": "Sessionsaktivitetsrapport",
+      "filters": "Sessionsfilter",
+      "window": "Aktivitetsfönster",
+      "showLabel": "Visa",
+      "reading": "Läsa sessionsaktivitet från datorer...",
+      "loadFailed": "Kunde inte ladda sessionsaktivitet. Prova att uppdatera.",
+      "totals": "Rapporterade totalsummor",
+      "status": {
+        "needsInput": "Behöver input",
+        "failed": "Senaste körning misslyckades",
+        "inProgress": "Pågående",
+        "stopped": "Senaste körningen stoppad",
+        "finished": "Sista loppet avslutat"
+      },
+      "withGit": "Git resultat",
+      "noMatch": "Inga sessioner matchar dessa filter.",
+      "empty": "Ingen sessionsaktivitet i det här fönstret.",
+      "git": {
+        "committed": "Engagerade",
+        "pr": "PR öppna",
+        "merged": "Sammanslagna"
+      },
+      "filter": {
+        "all": "Alla aktiviteter",
+        "git": "Git resultat"
+      },
+      "reported": "{{reported}} av {{total}} datorer rapporterade.",
+      "offlineCount": "{{count}} frånkopplad.",
+      "unsupported": "{{count}} behöver en anslutningsuppdatering.",
+      "unavailable": "{{count}} otillgänglig.",
+      "limit": "Vissa datorer nådde {{limit}} -session gränsen.",
+      "dateFormat": "MMM d, HH:Millimeter"
+    },
+    "computer": {
+      "active": "Aktiv dator",
+      "connected": "Dator ansluten",
+      "offline": "Dator offline",
+      "actions": "Datoråtgärder",
+      "switch": "Byt dator"
+    },
+    "focus": {
+      "enter": "Fyll i fliken webbläsare",
+      "leave": "Lämna hela fliken"
+    },
+    "sessions": {
+      "new": "Ny session",
+      "archive": "Arkivsession",
+      "restore": "Återställ session",
+      "find": "Hitta en session",
+      "showActive": "Visa aktiva sessioner",
+      "showArchived": "Visa arkiverade sessioner",
+      "noMatch": "Inga sessioner matchar din sökning.",
+      "noArchived": "Inga arkiverade sessioner.",
+      "waitingReconnect": "Väntar på att datorn ska kopplas upp igen.",
+      "loading": "Laddar sessioner",
+      "archiveBody": "\" {{title}} \" flyttar till de arkiverade sessionerna. Dess filer och konversation stannar på datorn, och du kan återställa den när som helst.",
+      "restoreBody": "{{title}} återkommer till de aktiva sessionerna.",
+      "archived": "{{title}} är arkiverat.",
+      "restored": "{{title}} är återställt.",
+      "empty": {
+        "start": "Starta en session i ett godkänt projekt.",
+        "local": "Starta en pi-kit session på den här datorn och den kommer att visas här.",
+        "remoteControl": "En gruppägare eller operatör kan starta en session när fjärrkontroll är aktiverad.",
+        "clone": "Klona en lagringsplats i ett godkänt projekt för att starta en session.",
+        "addProject": "Lägg till ett projekt för att starta en session.",
+        "askOwner": "Be teamägaren att förbereda ett godkänt projekt."
+      },
+      "status": {
+        "waiting": "Väntar på dig",
+        "running": "Löpning"
+      }
+    },
+    "configuration": {
+      "defaultModel": "Förvald modell",
+      "chooseDefault": "Välj standardmodell",
+      "skills": {
+        "heading": "Installerad kompetens",
+        "find": "Hitta och installera kompetens",
+        "required": "Krävs",
+        "requiredDisabled": "Krävs? inaktiverad",
+        "enabled": "Aktiverad",
+        "disabled": "Inaktiverat",
+        "none": "Inga färdigheter installerade i den här datorns agentprofil.",
+        "back": "Tillbaka till resultat",
+        "installing": "Installerar",
+        "install": "Installera på den här datorn",
+        "requireTeam": "Kräver över hela laget",
+        "search": "Sök färdigheter",
+        "review": "Översyn",
+        "noResults": "Datorn returnerade inte sökresultaten.",
+        "noMatch": "Ingen kompetens matchar den sökningen.",
+        "noPreview": "Datorn returnerade inte en färdighetsförhandsgranskning.",
+        "unconfirmed": "Datorn bekräftade inte installationen.",
+        "installed": "Installerad {{name}} på {{computer}}."
+      },
+      "readFailed": "Kunde inte läsa inställningar från den här datorn.",
+      "reading": "Läser datorinställningar",
+      "login": {
+        "browser": "Fortsätt i din webbläsare och återvänd hit för att avsluta.",
+        "open": "Öppna leverantörens inloggning",
+        "enter": "Enter",
+        "onThe": "på",
+        "activationPage": "leverantörens aktiveringssida",
+        "waiting": "Väntar på leverantören",
+        "cancel": "Avbryt inloggning",
+        "failed": "Inloggning misslyckades.",
+        "notStarted": "Datorn började inte logga in.",
+        "noUpdates": "Datorn returnerade inte inloggningsuppdateringar.",
+        "expired": "Leverantörens inloggning har gått ut. Starta om."
+      },
+      "connectedBadge": "Ansluten",
+      "regions": {
+        "china": "Kina",
+        "international": "Internationellt"
+      },
+      "loadingModels": "Laddar modeller",
+      "selectModel": "Välj en modell",
+      "saveDefault": "Spara som standard",
+      "connectFirst": "Anslut först en modellleverantör på den här datorn.",
+      "waiting": "Väntar på datorn",
+      "noSettings": "Datorn returnerade inte inställningarna.",
+      "signedOut": "Leverantören har skrivit ut.",
+      "defaultSaved": "Standardmodellen sparad.",
+      "signOutBody": "De sparade {{provider}}- inloggningsuppgifterna tas bort från den här datorn. Sessioner här kan inte använda {{provider}} förrän någon loggar in igen.",
+      "signOutOf": "Logga ut från {{provider}}"
+    },
+    "transcript": {
+      "heading": "Transcript",
+      "awaiting": "Väntar på svar",
+      "running": "Pågående",
+      "openOriginal": "Öppna originalsession",
+      "stop": "Stoppa körning",
+      "loading": "Laddar transkript",
+      "choose": "Välj en session",
+      "offline": "Sessioner kommer att vara tillgängliga när datorn återansluts.",
+      "chooseHelp": "Öppna en session för att se konversationen.",
+      "messages": "Sessionsmeddelanden",
+      "conversation": "Samtal",
+      "you": "Du",
+      "viewImage": "Visa bifogad bild",
+      "image": "Bifogad bild",
+      "branch": "Redigera och gren",
+      "branches": "Samtalsgrenar",
+      "previousBranch": "Föregående gren",
+      "nextBranch": "Nästa gren",
+      "copyResponse": "Kopiera svar",
+      "empty": "Skicka ett meddelande för att starta konversationen.",
+      "working": "pi-kit är",
+      "readOnly": {
+        "viewer": "Din tittarroll har skrivskyddad åtkomst.",
+        "computer": "Den här datorn är skrivskyddad. Fjärrkommandon är inaktiverade på kontakten."
+      },
+      "localEngine": {
+        "acp": "Den här sessionen kör en ACP agent på datorn. Här kan du läsa, stoppa eller arkivera den och svara på dess godkännanden; fortsätt den i skrivbordsappen."
+      },
+      "back": "Alla sessioner"
+    },
+    "workbench": {
+      "opening": "Öppnar pi-kit",
+      "open": "Öppna pi-kit",
+      "title": "pi-kit arbetsbänk",
+      "failed": "Kunde inte öppna pi-kit-arbetsbänken."
+    },
+    "nav": {
+      "label": "Arbetsyta navigering",
+      "sections": "Arbetsyta sektioner",
+      "hideSidebar": "Dölj sidofält",
+      "showSidebar": "Visa sidofält",
+      "teamAndLanguage": "Team och språk",
+      "noComputers": "Inga datorer anslutna",
+      "computers": {
+        "one": "{{count}} datorer, {{online}} online",
+        "other": "{{count}} datorer, {{online}} på nätet"
+      }
+    },
+    "composer": {
+      "label": "Meddelande",
+      "placeholder": "Skicka ett meddelande till den här sessionen",
+      "attach": "Bifoga bilder",
+      "chooseModel": "Välj en modell",
+      "send": "Skicka meddelande"
+    },
+    "newSession": {
+      "setupProblem": "Datoruppsättningen behöver uppmärksamhet",
+      "configure": "Konfigurera leverantörer och modell",
+      "checking": "Kontrollera datorns modell och nödvändiga färdigheter...",
+      "title": "Sessionsrubrik",
+      "recheck": "Kontrollera igen",
+      "start": "Starta session",
+      "noResponse": "Datorn svarade inte.",
+      "help": "Start i ett godkänt projekt på {{computer}}.",
+      "ready": "Redo att börja med {{model}}. Behövs kompetens kontrolleras."
+    },
+    "approval": {
+      "approve": "Godkänn",
+      "deny": "Neka",
+      "answer": "Svar",
+      "send": "Skicka svar"
+    },
+    "setup": {
+      "connect": {
+        "desktop": {
+          "open": "På datorn, öppna",
+          "path": "Inställningar: Fjärråtkomst: pi-kit Cloud",
+          "choose": "i pi-kit Desktop. Välj",
+          "connect": "Anslut",
+          "then": ", då",
+          "scan": "Skanna inställning QR"
+        },
+        "qr": "Datorkonfiguration QR kod",
+        "qrFailed": "Kunde inte generera QR- koden. Använd inställningskoden nedan.",
+        "download": "Ladda ner pi-kit Desktop",
+        "command": "Installationskommando",
+        "installerHelp": "Installationsprogrammet startar pi-kit som en bakgrundstjänst. En befintlig installation kan använda sitt lokala kommando pi-kit.",
+        "code": "Inställningskod",
+        "manualBefore": "För manuell installation, använd",
+        "manualAfter": "och denna kod.",
+        "pasteCode": "Klistra in koden när installationsprogrammet ber om det.",
+        "copyCode": "Kopiera inställningskod",
+        "copyCommand": "Kopiera installationskommando",
+        "codeCopied": "Inställningskod kopierad.",
+        "commandCopied": "Kommandot för installation kopierat.",
+        "copyFailed": "Öppna inställningsvärdena och kopiera dem manuellt.",
+        "docker": {
+          "image": "Från pi-kit-kassan använder du behållarbilden som tillhandahålls av administratören eller bygger den lokala bilden.",
+          "build": "Bygga containerbilden lokalt",
+          "saveFiles": "På Docker-maskinen sparar du miljön och nyckelfilerna under",
+          "start": "Starta behållaren och vänta på att den ska ansluta till Cloud.",
+          "files": "Ställa in filer och kommandon",
+          "copyEnv": "Kopiera Docker miljö",
+          "envCopied": "Docker miljö kopierad."
+        },
+        "connector": {
+          "help": "Använd det här alternativet för en dator med ett pi-kit-gränssnitt som du redan använder.",
+          "copyValues": "Kopiera reläadressen, datorn ID och kontaktnyckeln till kontaktmiljön.",
+          "backend": "Lägg till den lokala backend-porten och token på datorn.",
+          "run": "Från pi-kit kassan, kör",
+          "set": "Set",
+          "setAfter": "på backend för att tillämpa lagpolicy.",
+          "copy": "Kopiera anslutningsinställningar",
+          "copied": "Kopiorinställningar kopierade.",
+          "copyKey": "Kopiera kontaktnyckel",
+          "keyCopied": "Koppla nyckel."
+        },
+        "heading": "Anslut {{name}}",
+        "lead": "Kör installationen på datorn du vill ansluta till {{team}}. Denna sida fortsätter av sig själv när den ansluts.",
+        "waiting": "Väntar på att datorn ska ansluta.",
+        "connected": "Dator ansluten.",
+        "connectedWithProject": "Dator ansluten. Ett godkänt projekt finns tillgängligt.",
+        "offline": "{{name}} är offline. Starta pi-kit på den datorn. Det här steget fortsätter så fort det ansluts.",
+        "failed": "Molnet kunde inte förbereda installationen. Försök igen.",
+        "tooManyCodes": "För många senaste inställningskoder. Försök igen efter att en kod har gått ut.",
+        "expires": "Koden löper ut vid {{time}}.",
+        "expired": "Inställningskoden har gått ut. Hämta en ny kod för att fortsätta.",
+        "newCode": "Hämta en ny kod",
+        "finishLater": "Stäng och avsluta senare",
+        "manualNote": "Molnet kan inte avgöra när en manuellt konfigurerad kontakt är klar. Stäng den här inställningen när den körs. Datorn visas i Fleet så fort den ansluter, med Finish-inställningen på sin rad.",
+        "keyOnce": "Kopiera och lagra kopplingsnyckeln nu. Molnet visar det en gång.",
+        "dockerRun": "Kör kommandot på en dator med Docker körning.",
+        "headlessRun": "Kör kommandot i en terminal på servern."
+      },
+      "title": "Lägg till dator",
+      "finish": "Slutför inställning",
+      "finishFor": "Slutställning {{name}}",
+      "finishHelp": "Den här datorn behöver fortfarande en modell eller ett projekt.",
+      "stepsLabel": "Inställningssteg",
+      "skip": "Hoppa för nu",
+      "notConfigurable": "Datorn kan inte ställas in från molnet: den är offline eller fjärrkontrollen är avstängd.",
+      "empty": {
+        "heading": "Anslut din första dator",
+        "owner": "Lägg till en dator som kör pi-kit för att öppna sessioner här. Inställningen tar dig från att ansluta den till den första sessionen.",
+        "member": "Ingen dator är ansluten än. Be en gruppägare att lägga till en."
+      },
+      "extend": {
+        "addProvider": "Lägg till leverantör",
+        "addProject": "Lägg till projekt",
+        "addSkills": "Lägg till färdigheter",
+        "addProviderTo": "Lägg till leverantör till {{computer}}",
+        "addProjectTo": "Lägg till projekt till {{computer}}",
+        "addSkillsTo": "Lägg till färdigheter till {{computer}}"
+      },
+      "steps": {
+        "where": {
+          "title": "pi-kit där det går",
+          "sub": "Skrivbord, server eller Docker"
+        },
+        "connect": {
+          "title": "Anslut",
+          "sub": "Ställ in kod eller kommando"
+        },
+        "models": {
+          "title": "Skaffa en modell",
+          "sub": "Logga in, lägg till en nyckel eller kör en lokalt"
+        },
+        "project": {
+          "title": "Lägg till projekt",
+          "sub": "pi kan vara"
+        },
+        "start": {
+          "title": "Första sessionen",
+          "sub": "Se det svaret"
+        }
+      },
+      "where": {
+        "heading": "Vart ska pi-kit springa?",
+        "lead": "Välj hur den här datorn körs pi-kit. Varje steg efter anslutning kan hoppas över och avslutas senare.",
+        "choices": "Sätt att springa pi-kit",
+        "advanced": "Avancerat: manuell anslutning",
+        "name": "Datornamn",
+        "nameHelp": "Använd ett namn som teamet känner igen, till exempel din MacBook eller arbetsstation på kontoret.",
+        "codeGone": "Inställningskoden för den datorn finns inte längre på den här sidan. Lägg till datorn igen för att få en ny kod."
+      },
+      "modes": {
+        "desktop": {
+          "title": "En dator med skrivbordsappen",
+          "help": "Du öppnar pi-kit Desktop på den och skannar en QR-kod eller klistrar in en installationskod.",
+          "name": "Skrivbordsdator"
+        },
+        "headless": {
+          "title": "En server utan skärm",
+          "help": "Du kör ett kommando i dess terminal; installationsprogrammet startar pi-kit som en bakgrundstjänst.",
+          "name": "Server"
+        },
+        "docker": {
+          "title": "En Docker-container",
+          "help": "Du kör ett kommando på en dator med Docker körs; pi-kit startar i sin egen behållare.",
+          "name": "Docker behållare"
+        },
+        "connector": {
+          "title": "Befintlig pi-kit dator",
+          "help": "För en pi-kit-motor fungerar du redan: du ställer in anslutningsmiljön själv.",
+          "name": "pi-kit dator"
+        },
+        "dockerManual": {
+          "title": "Docker container, manuell inställning",
+          "help": "Du sparar miljön och nyckelfiler och startar behållaren med Docker Compose.",
+          "name": "Docker behållare"
+        }
+      },
+      "models": {
+        "heading": "Hur ska pi nå en modell?",
+        "lead": "Vad {{computer}} kan använda. Välj en att börja med; du kan lägga till fler senare.",
+        "available": "Vad datorn kan använda",
+        "teamKeys": "Teamleverantör nycklar",
+        "teamKeysHelp": "{{providers}}: skickas till varje teamdator av Cloud.",
+        "nothingToDo": "Inget att göra",
+        "hasDefault": "Tillhandahåller standardmodellen",
+        "noDefault": "Inte valt än. Sessioner behöver en standardmodell.",
+        "how": "Hur vill du logga in?",
+        "howHelp": "- De finns på datorn.",
+        "ways": "Sätt att logga in",
+        "subscription": "Ett abonnemang du har",
+        "subscriptionHelp": "ChatGPT, GitHub Copilot och andra, genom leverantörens egen inloggning i din webbläsare. Anthropic kräver en separat fakturerad API-nyckel.",
+        "apiKey": "En API nyckel",
+        "apiKeyHelp": "OpenRouter, OpenAI, Anthropic, Google, Azure, Bedrock och mer. Nyckeln lagras av pi på datorn och visas aldrig igen.",
+        "local": "En lokal modell",
+        "localHelp": "Ollama, llama-swap, LM Studio eller någon OpenAI-kompatibel server på den datorn eller dess nätverk.",
+        "whichSubscription": "Vilket abonnemang?",
+        "whichSubscriptionHelp": "Logga in öppnas i din webbläsare. Där leverantören behöver det, ber pi dig att klistra in koden sidan visar.",
+        "whichKey": "Vilken leverantör är nyckeln till?",
+        "whichKeyHelp": "Prenumerationer är inte API nycklar. Använd \"En prenumeration du har\" för stödda leverantörer som ChatGPT.",
+        "whichLocal": "Vart kör servern?",
+        "searchProviders": "Sökleverantörer",
+        "providers": "Leverantörer",
+        "noProvider": "Ingen leverantör matchar \" {{query}} \".",
+        "enterKey": "Enter Nyckeln",
+        "signInTo": "Logga in till {{provider}}",
+        "signedIn": "Loggat in. Leverantörens modeller är tillgängliga nu.",
+        "connectedTo": "{{provider}} är ansluten till {{computer}}",
+        "connectedHelp": "Dess modeller är i väljaren nu. Välj standardmodell för nya sessioner.",
+        "another": "Lägg till en annan leverantör"
+      },
+      "project": {
+        "heading": "Var kan pi arbeta?",
+        "lead": "pi läser och ändrar filer i en projektmapp på {{computer}}. Klona ett arkiv eller starta tomt.",
+        "choices": "Sätt att lägga till ett projekt",
+        "clone": "Klona ett arkiv",
+        "cloneHelp": "En GitHub-lagringsplats, med en token när den är privat.",
+        "empty": "Starta ett tomt projekt",
+        "emptyHelp": "En ny mapp med ingenting i.",
+        "ready": "Redo på den här datorn: {{projects}}.",
+        "unavailable": "Den här datorn accepterar inte nya projekt från Cloud. Lägg till ett på själva datorn.",
+        "existing": "Använd en befintlig mapp",
+        "existingHelp": "Välj ett projekt som redan är godkänt för Cloud på den här datorn."
+      },
+      "start": {
+        "heading": "Starta första sessionen",
+        "lead": "{{computer}} är ansluten. Starta en session för att se svaret, eller lägg till nästa dator.",
+        "first": "Första sessionen",
+        "noProject": "En session behöver ett projekt på den här datorn.",
+        "another": "Lägga till en annan dator",
+        "anotherHelp": "Samma inställning igen för {{team}}, med nästa namn. Det börjar vid Connect."
+      },
+      "skills": {
+        "lead": "Färdigheter i agentprofilen för {{computer}}."
+      },
+      "acp": {
+        "title": "ACP-agent",
+        "description": "Använd en godkänd agent på den här datorn med agentens egna inloggningsuppgifter och behörigheter.",
+        "blocked": "Både teamet och den här datorn måste tillåta ACP.",
+        "engine": "Motor",
+        "policy": "Tillåt ACP-agenter",
+        "policyHelp": "Endast agenter som godkänts på datorn kan köra. De använder sina egna autentiseringsuppgifter och behörigheter."
+      }
+    },
+    "localModels": {
+      "badge": "lokal",
+      "policyOff": "Teamet har stängt av lokala modeller.",
+      "help": "Körs på {{computer}}, inget lämnar det. Använd en modellserver som redan körs, eller låt pi-kit ställa in en.",
+      "size": "{{size}} GiB",
+      "flows": {
+        "label": "Hur man använder en lokal modell",
+        "server": "Befintlig server",
+        "manager": "Guided inställning"
+      },
+      "problems": {
+        "unsupported": "Uppdatera pi-kit på den här datorn för att konfigurera lokala modeller.",
+        "noStatus": "Datorn har inte rapporterat sina lokala modeller."
+      },
+      "server": {
+        "help": "Alla servrar som talar OpenAI API arbetar med sin adress, eftersom datorn når den.",
+        "presets": "Vanliga servrar",
+        "address": "Serveradress",
+        "test": "Testanslutning",
+        "asking": "Frågar servern",
+        "reachable": "nåbar",
+        "found": "{{count}} modeller hittades. Välj de pi modeller som kan tänkas använda.",
+        "pick": "Modeller av denna server",
+        "pickOne": "Välj minst en modell.",
+        "save": "Använd dessa modeller",
+        "saved": "Servern är tillagd med {{count}} modeller",
+        "savedHelp": "pi skrev {{address}} i sin models.json som \" {{provider}} \". Dess modeller är i plockaren nu.",
+        "noAnswer": "Det svarade inte.",
+        "noModels": "Servern listar ingen modell. Ladda en i den och försök igen.",
+        "unconfirmed": "Datorn bekräftade inte servern."
+      },
+      "manager": {
+        "label": "Lokal modellhantering"
+      },
+      "installed": {
+        "tab": "Dina modeller",
+        "summary": "{{files}} filer, {{free}} GiB gratis",
+        "reading": "Läser det lokala modellbiblioteket",
+        "none": "Inga modeller hittades ännu. Ladda ner en.",
+        "registered": "År llama-swap",
+        "removeNamed": "Ta bort modellfilen {{file}}",
+        "removeBody": "{{file}} tas bort från den här datorn och från llama-swap konfigurationer det lades till, vilket frigör {{size}} GiB. För att använda den igen, ladda ner den igen.",
+        "delete": "Ta bort fil",
+        "deleteHeading": "Ta bort modellfil",
+        "removed": "Filen raderad: {{size}} GiB återvunnen, {{free}} GiB fri."
+      },
+      "download": {
+        "tab": "Ladda ner",
+        "hardware": "{{cpu}}, {{ram}} GiB RAM, {{disk}} GiB disk tillgänglig, {{acceleration}},",
+        "help": "Sökning kontrollerar offentliga GGUF filer. Inget laddas ner förrän du granskar och bekräftar en fil.",
+        "query": "Hitta en modell för den här datorn",
+        "queryPlaceholder": "Modell eller familj, e.g. Qwen",
+        "find": "Hitta modeller som passar",
+        "searching": "Söker Kramar ansikte",
+        "results": "Tillgängliga modellnedladdningar",
+        "none": "Inga verifierade modeller hittades. Prova en annan familj. Portade, delade och synmodeller kan behöva manuell inställning.",
+        "reviewFile": "Granska den här filen",
+        "reviewNamed": "Recension {{file}}",
+        "review": "Granska vald nedladdning",
+        "back": "– Tillbaka till Resultat",
+        "source": "Modellkälla",
+        "sizeLabel": "Ladda ner storlek",
+        "memory": "Beräknad minnesmängd",
+        "license": "Licens",
+        "noDisk": "Frigör diskutrymme eller välj en mindre fil.",
+        "memoryAdvisory": "Den uppskattade minnesanvändningen är hög. Du kan fortfarande ladda ner filen. Körningen beror på datorns maskinvara och modellinställningar.",
+        "modelCard": "Öppet modellkort och licens",
+        "accept": "Jag har granskat modellkortet och licensen för den här filen.",
+        "start": "Ladda ner {{size}} GiB",
+        "openEngines": "Öppna motorer"
+      },
+      "fit": {
+        "ok": "Passar beräknad budget",
+        "memory": "Överstiger budgeten för RAM",
+        "disk": "Inte tillräckligt med disk"
+      },
+      "engines": {
+        "tab": "Motorer",
+        "reading": "Kollar motorerna på datorn...",
+        "installed": "Installerad",
+        "notInstalled": "Inte installerat",
+        "installHelp": "llama-swap laddar modeller på begäran genom llama.cpp. pi-kit installerar båda på datorn.",
+        "install": "Ställ in {{tools}}",
+        "service": "llama-swap tjänster",
+        "serviceHelp": "pi-kit startar den installerade llama-swap på den datorn och avslutar den när pi-kit avslutas. En llama-swap du startade själv berörs aldrig.",
+        "running": "kör",
+        "starting": "Starta",
+        "stopped": "stoppad",
+        "failed": "misslyckades",
+        "start": "Start llama-swap",
+        "startingAction": "Start llama-swap",
+        "stop": "Stopp llama-swap",
+        "use": "Använd denna servers modeller",
+        "checkAgain": "Kontrollera igen"
+      },
+      "unsupported": {
+        "installContainer": "Datorn körs pi-kit i en behållare, som inte kan installera motorer. Använd en modellserver som redan körs istället.",
+        "installPlatform": "pi-kit kan inte installera motorerna på det här operativsystemet. Installera llama.cpp och llama-swap på datorn själv, kontrollera sedan igen.",
+        "installHomebrew": "Installera behöver Homebrew på den här datorn. Installera Homebrew där, kontrollera sedan igen.",
+        "downloadConfig": "Nedladdningar läggs till i en llama-swap-konfiguration, och den här datorn har ingen ännu. Ställ in motorerna först.",
+        "startEngine": "llama-swap är inte installerat på den här datorn, så det finns inget att starta.",
+        "startConfig": "llama-swap har ännu ingen konfiguration på den här datorn. Ladda ner en modell först."
+      },
+      "job": {
+        "label": "Ladda ner och installera status",
+        "install": "Motorns inställning",
+        "download": "Modell nedladdning",
+        "start": "llama-swap start",
+        "benchmark": "Lokal mätning",
+        "reload": "Modellåterladdning",
+        "running": "Pågående",
+        "cancelling": "är stopp",
+        "complete": "komplett",
+        "failed": "misslyckades",
+        "cancelled": "inställd",
+        "progress": "Modell nedladdning framsteg",
+        "transferred": "från {{received}} till {{total}} GiB",
+        "log": "Inställningslogg",
+        "cancelDownload": "Avbryt nedladdning och ta bort partiell fil",
+        "cancelSetup": "Avbryt inställning",
+        "retryDownload": "Försök igen med den här nedladdningen",
+        "retrySetup": "Försök igen",
+        "dismiss": "Avgå"
+      }
+    }
+  },
+  "runners": {
+    "label": "Team löpare",
+    "heading": "Löpare",
+    "help": "Skicka arbete till maskiner eller Kubernetes kluster inskrivna i detta team.",
+    "loading": "Läser in löpare",
+    "loadFailed": "Kunde inte ladda laglöpare.",
+    "problems": {
+      "request": "Molnet kunde inte slutföra denna löparbegäran."
+    },
+    "credentials": {
+      "clipboardFailed": "Misslyckades med urklippsåtkomst. Visa behörigheten för att markera den manuellt."
+    },
+    "group": {
+      "label": "Löpargrupp",
+      "create": "Skapa en löpargrupp",
+      "createHelp": "Definiera körmiljön, tillåtna lagringsplatser och samtidighet för den här gruppen.",
+      "name": "Gruppnamn",
+      "type": "Typ av löpare",
+      "machine": "Maskin",
+      "kubernetes": "Kubernetes",
+      "concurrency": "Maximalt antal samtidiga jobb",
+      "repositories": "Tillåtna HTTPS arkiv",
+      "submit": "Skapa grupp",
+      "created": "Runner grupp skapas.",
+      "invalid": "Enter ett gruppnamn, HTTPS repositorier och en samtidighet från 1 till 20.",
+      "none": "Inga löpargrupper ännu",
+      "noneOwner": "Skapa en grupp för att ansluta en maskin eller Kubernetes-pool.",
+      "noneMember": "En lagägare kan lägga till en löpargrupp."
+    },
+    "machines": {
+      "label": "Inskrivna löparmaskiner",
+      "heading": "Inskrivna löpare",
+      "empty": "Väntar på att en löpare ska koppla upp sig."
+    },
+    "machine": {
+      "version": "v {{version}}",
+      "awaiting": "Väntar på första incheckning",
+      "resume": "Återuppta",
+      "drain": "Drain",
+      "revokeNamed": "Återkalla {{name}}",
+      "updated": "Runner uppdaterad.",
+      "revoked": "Runner återkallad.",
+      "status": {
+        "waiting": "väntan",
+        "online": "online",
+        "busy": "upptaget",
+        "offline": "offline",
+        "draining": "läckage",
+        "revoked": "återkallad"
+      }
+    },
+    "enroll": {
+      "open": "Ny löpare",
+      "machine": "Registrera en maskin",
+      "yourRunner": "Anmäl din löpare",
+      "group": "Löpargrupp: {{group}},-",
+      "name": "Löparnamn",
+      "platform": "Operativsystem",
+      "platforms": {
+        "linux": "Linux",
+        "darwin": "macOS",
+        "win32": "Windows"
+      },
+      "arch": "Arkitektur",
+      "archs": {
+        "x64": "x64",
+        "arm64": "ARM64"
+      },
+      "labels": "Runner-etiketter",
+      "labelsPlaceholder": "gpu, snabb",
+      "generating": "Genererar",
+      "generate": "Generera registreringstoken",
+      "invalid": "Enter ett löparnamn och gemena etiketter åtskilda med blanksteg.",
+      "tokenCreated": "Inskrivningstoken skapat.",
+      "instructions": "Använd en löparmaskin med Docker och organisationens pi-kit löparbild. Kör kommandot setup och skriv in denna engångstoken före {{time}}.",
+      "token": "Inskrivningstoken",
+      "copyToken": "Kopiera token",
+      "tokenCopied": "Inskrivningstoken kopierad.",
+      "revealToken": "Visa tecken",
+      "maskToken": "Masktoken",
+      "dismissToken": "Avvisa token",
+      "serviceManager": "Använd en service manager för att hålla löparen online när du loggar ut."
+    },
+    "pool": {
+      "title": "Ställ in Kubernetes",
+      "instructions": "Installera KEDA på klustret och distribuera pi-kit-löpardiagrammet. Använd en Kubernetes Secret för de två pooluppgifterna.",
+      "groupId": "Löpargrupp ID",
+      "bootstrap": "Bootstrap-uppgifter",
+      "metrics": "Mätningsuppgifter",
+      "copyBootstrap": "Kopiera behörighetsuppgifter för bootstrap",
+      "copyMetrics": "Kopiera referensvärden",
+      "bootstrapCopied": "Bootstrap-legitimation kopierad.",
+      "metricsCopied": "Mätningsuppgifter kopierade.",
+      "reveal": "Avslöja referenser",
+      "mask": "Maskuppgifter",
+      "dismiss": "Avvisa kreditivbrev",
+      "issuing": "Utfärdar",
+      "issue": "Utfärda nya pooluppgifter",
+      "issued": "Spara dem i en Kubernetes-hemlighet.",
+      "replaceWarning": "Utfärdande av nya inloggningsuppgifter ersätter poolens tidigare bootstrap- och metrics-uppgifter."
+    },
+    "jobs": {
+      "label": "Runner jobb",
+      "heading": "Jobb",
+      "list": "Jobblista",
+      "empty": "Inga jobb har lämnats in."
+    },
+    "job": {
+      "open": "Nytt jobb",
+      "queueTitle": "Köa ett runner-jobb",
+      "queueHelp": "Kör denna uppgift i {{group}} mot en specifik begå.",
+      "repository": "Förvaring",
+      "branch": "Basgren",
+      "labels": "Obligatoriska etiketter",
+      "title": "Arbetstitel",
+      "instruction": "Uppgiftsinstruktioner",
+      "queuing": "Köar",
+      "submit": "Köjobb",
+      "queued": "Jobbet är kört.",
+      "cancelled": "Jobbet är avbrutet.",
+      "published": "Pull begäran öppnad.",
+      "invalid": "Välj ett arkiv och ange en gren, en full begå SHA, en titel och en instruktion.",
+      "attempt": "Försök {{number}}",
+      "loading": "Laddar jobb",
+      "loadFailed": "Kunde inte ladda detta jobb.",
+      "select": "Välj ett jobb för att se resultatet.",
+      "viewPullRequest": "Visa pull begäran",
+      "state": {
+        "queued": "Köad",
+        "running": "kör",
+        "succeeded": "lyckades",
+        "failed": "misslyckades",
+        "cancelled": "inställd"
+      },
+      "timing": {
+        "queued": "Köad {{date}}",
+        "claimed": "först hävdade {{date}}",
+        "finished": "Färdig {{date}}",
+        "approved": "Godkänd {{date}}"
+      }
+    },
+    "attempt": {
+      "ran": "löpning {{duration}}",
+      "state": {
+        "running": "kör",
+        "lost": "Förlorat",
+        "released": "frisläppt",
+        "succeeded": "lyckades",
+        "failed": "misslyckades",
+        "cancelled": "inställd",
+        "unknown": "okänd"
+      },
+      "usage": {
+        "measuredOnly": "Användning mätt",
+        "measured": "{{requests}} förfrågningar. {{tokens}} tokens. {{cost}}",
+        "pending": "användning väntar",
+        "missing": "Använd inte från löparen",
+        "notReported": "användning inte rapporterad (äldre löpare, förlorad eller inställd)",
+        "legacy": "hävdade före användning spårning: timing och användning okänd"
+      }
+    },
+    "outcomes": {
+      "label": "Jobbresultat",
+      "diffValidation": "Validering av diff",
+      "validation": {
+        "passed": "passerade",
+        "failed": "misslyckades",
+        "notRun": "Kör inte"
+      },
+      "tests": "Tester",
+      "testsUnreported": "Ej rapporterat av löpare",
+      "approval": "Godkännande av översyn",
+      "approvedBy": "Godkänd {{date}} av",
+      "approvedUnrecorded": "Godkänd innan godkännanden registrerades",
+      "notApproved": "Godkänd",
+      "pullRequest": "Pull-förfrågan",
+      "opened": "Öppnad",
+      "notOpened": "Ej öppnad",
+      "merge": "Sammanfoga",
+      "notTracked": "Spåras inte"
+    },
+    "report": {
+      "heading": "Agentrapport",
+      "log": "Körningslogg",
+      "check": "Git diff check: {{result}} (whitespace och konfliktmarkörer, inte tester)",
+      "checkResult": {
+        "passed": "passerade",
+        "failed": "misslyckades",
+        "skipped": "Hoppade över"
+      },
+      "diff": "Granska diff"
+    },
+    "publish": {
+      "summary": "Publicera ändringar",
+      "help": "Godkänna skjuter den granskade diff till en ny gren och öppnar en pull begäran.",
+      "approve": "Godkänna och öppna pull request"
+    },
+    "confirm": {
+      "revoke": {
+        "title": "Återkalla löpare",
+        "body": "{{name}} förlorar åtkomst på en gång och tar inga fler jobb. För att använda den här maskinen igen, registrera den som en ny löpare."
+      },
+      "cancel": {
+        "title": "Avbryt jobb",
+        "body": "” {{name}} ” stannar och kan inte återupptas. För att köra det igen, kö ett nytt jobb.",
+        "busy": "Avbryter",
+        "keep": "Behåll jobbet"
+      },
+      "publish": {
+        "title": "Öppna pull begäran",
+        "body": "Publicera de granskade ändringarna från {{name}} som en pull-begäran.",
+        "busy": "Öppnar"
+      }
+    }
+  },
+  "usage": {
+    "label": "Laganvändning",
+    "deletedAccount": "Raderat konto",
+    "heading": "Användning",
+    "mineHelp": "Din användning i detta team",
+    "export": "Exportgrupp CSV",
+    "loading": "Laddar användning",
+    "modelFilterNote": "Modell- och leverantörsfilter gäller för tokens och kostnader. Täckning och löpare resultat spänner över alla modeller.",
+    "scope": {
+      "label": "Användningsområde",
+      "team": "Hela laget",
+      "mine": "Min användning",
+      "yours": "Din användning"
+    },
+    "range": {
+      "label": "Datumintervall ( UTC )",
+      "days": "{{count}} dagar",
+      "lastDays": "Senaste {{count}} dagarna",
+      "month": "Denna månad",
+      "lastMonth": "Senaste månaden",
+      "period": "{{from}} till {{to}} ( UTC )"
+    },
+    "source": {
+      "runner": "Runner jobb",
+      "interactive": "Interaktiva uppmaningar"
+    },
+    "sections": {
+      "label": "Användningsavsnitt",
+      "overview": "Översikt",
+      "breakdown": "Uppdelning",
+      "runners": "Löpare"
+    },
+    "filters": {
+      "heading": "Användningsfilter",
+      "help": "Begränsa rapporten efter period, projekt, källa eller modell.",
+      "active": "Valda filter",
+      "clear": "Rensa",
+      "clearSource": "Rensa källfilter",
+      "clearProject": "Rensa projektfilter",
+      "clearModel": "Rensa modellfilter",
+      "from": "Från",
+      "to": "Till",
+      "source": "Källa",
+      "sourceLabel": "Körkälla",
+      "allSources": "Alla källor",
+      "allProjects": "Alla projekt",
+      "provider": "Leverantör",
+      "allProviders": "Alla leverantörer",
+      "allModels": "Alla modeller",
+      "apply": "Använd filter",
+      "problems": {
+        "invalid": "Välj giltiga användningsfilter.",
+        "year": "Choose a year of 1 or later.",
+        "order": "Startdatumet får inte vara efter slutdatumet.",
+        "range": "Välj ett intervall på högst ett år."
+      }
+    },
+    "problems": {
+      "forbidden": "Du har inte tillgång till denna användningsrapport.",
+      "load": "Molnet kunde inte ladda användning.",
+      "export": "Molnet kunde inte exportera användardata.",
+      "email": "Molnet kunde inte skicka e-post till användaren.",
+      "timeout": "Rapporten har gått ut. Förkorta datumintervallet eller försök igen.",
+      "unreachable": "Kunde inte nå Cloud. Kontrollera anslutningen och försök igen."
+    },
+    "email": {
+      "send": "Skicka denna rapport",
+      "sent": "Användarrapport som skickas till din verifierade e-postadress."
+    },
+    "metrics": {
+      "tokens": "Tokens",
+      "cost": "Kostnad",
+      "requests": "Begäran",
+      "operations": "Verksamhet"
+    },
+    "values": {
+      "tokens": "{{count}} polletter",
+      "requests": "{{count}} förfrågningar",
+      "operations": "{{count}} åtgärder",
+      "unmeasured": "{{count}} ouppmätt",
+      "inProgress": "{{count}} På gång",
+      "noActivity": "ingen aktivitet"
+    },
+    "coverage": {
+      "measured": "{{measured}} av {{operations}} uppmätta",
+      "pending": "{{count}} väntande",
+      "missing": "{{count}} saknas"
+    },
+    "columns": {
+      "requests": "Begäran",
+      "input": "Inmatningstokens",
+      "output": "Utmatningstokens",
+      "cacheRead": "Cache läser",
+      "cacheWrite": "Cache skriver",
+      "cost": "Kostnad",
+      "coverage": "Täckning"
+    },
+    "dimensions": {
+      "models": "Modeller",
+      "projects": "Projekt",
+      "sources": "Källor",
+      "people": "Människor",
+      "hosts": "Datorer och löpare"
+    },
+    "breakdown": {
+      "label": "Uppdelning av användning",
+      "groupBy": "Grupp efter",
+      "caption": "Använd {{dimension}}",
+      "truncated": "Uppdelningen nådde sin radgräns. Begränsa datumintervallet eller filtren för att se mer detaljer.",
+      "filterTo": "Filtrera till {{name}}",
+      "total": "Totalt antal rapporter",
+      "emptyHeading": "Inga rader för den här gruppen",
+      "emptyText": "Prova en annan grupp eller ändra rapportfiltren."
+    },
+    "overview": {
+      "totals": "Totala användningssummor",
+      "estimatedCost": "Beräknad kostnad",
+      "modelRequests": "Modellförfrågningar",
+      "measured": "Mätning",
+      "measuredAllModels": "Mät (alla modeller)",
+      "emptyHeading": "Ingen användning i detta intervall",
+      "emptyText": "Prova ett längre datumintervall eller rensa ett filter."
+    },
+    "daily": {
+      "heading": "Daglig användning ( UTC )",
+      "metric": "Diagrammetrik",
+      "activeDays": "Aktiva dagar",
+      "activeOf": "{{active}} från {{total}}",
+      "peak": "Peak dag",
+      "average": "Genomsnitt per aktiv dag",
+      "gaps": "Dagar med ouppmätt arbete",
+      "values": "Dagliga värden",
+      "caption": "Daglig användning, UTC dagar. Välj en dag för att begränsa intervallet till det.",
+      "day": "Dag ( UTC )",
+      "unmeasured": "Omätt",
+      "inProgress": "(+ {{count}} pågår)",
+      "legend": {
+        "label": "Diagramförklaring",
+        "operations": "Inspelade transaktioner",
+        "measured": "Mätning",
+        "lowerBound": "Nedre gräns (ouppmätt arbete)",
+        "lowerBoundCost": "Nedre gräns (ouppmätt arbete eller uteblivna priser)",
+        "unavailable": "Värde ej tillgängligt",
+        "idle": "Ingen aktivitet"
+      }
+    },
+    "delta": {
+      "noActivity": "Ingen aktivitet under föregående period",
+      "awaitsMeasurements": "Jämförelse väntar på kompletta mätningar",
+      "awaitsPrices": "Jämförelse väntar kända priser",
+      "previous": "{{value}} under föregående period",
+      "change": "{{change}} vs {{value}} i föregående period"
+    },
+    "rankings": {
+      "models": "Toppmodeller av tokens",
+      "projects": "Toppprojekt av tokens",
+      "viewAll": "Visa alla"
+    },
+    "runners": {
+      "truncated": "Visar de senaste 5 000 runnerjobben. Begränsa datumintervallet för en fullständig rapport.",
+      "reliability": "Löparens tillförlitlighet",
+      "successRate": "Arbetstillfällen",
+      "successNote": "{{succeeded}} lyckades. {{failed}} misslyckades av {{jobs}} jobb",
+      "approved": "Godkänd av en ägare",
+      "pullRequestsNote": "{{count}} pull-förfrågningar öppnade",
+      "costPerApproved": "Kostnad per godkänt jobb",
+      "noApproved": "Inga godkända jobb i detta område",
+      "approvedComplete": "{{jobs}} jobb, {{attempts}} försök inkl. försök, alla mätta och prissatta",
+      "approvedIncomplete": "{{missing}} av {{attempts}} försök omätta. {{lines}} linjer utan ett pris",
+      "timeToApproval": "Tid för godkännande",
+      "approvalTiming": "median = p90 {{p90}} = {{samples}} godkännanden",
+      "throughput": {
+        "label": "Löpargenomströmning",
+        "heading": "Genomströmning och timing"
+      },
+      "jobs": "Jobb",
+      "attempts": "Försök",
+      "retried": "Jobben har prövats på nytt",
+      "queueWait": "Kö vänta (median / p90)",
+      "runTime": "Försök körtid (median / p90)",
+      "legacy": "{{count}} försök gjordes innan användningsspårning började. Deras timing och användning är okänd.",
+      "stops": "Hur försöken stoppades",
+      "noAttempts": "Inga försök i detta område.",
+      "outcomes": {
+        "heading": "Resultat",
+        "diffPassed": "Validering av diff godkänd",
+        "diffFailed": "Validering av diff misslyckades",
+        "pullRequests": "Pull-förfrågningar öppnade",
+        "tests": "Tester",
+        "notReported": "Ej rapporterat",
+        "merged": "Sammanslagna",
+        "notTracked": "Spåras inte",
+        "noteBefore": "Diff validering kontrollerar blanktecken och konfliktmarkörer med",
+        "noteAfter": "Inga testresultat eller sammanfogning rapporteras till Cloud."
+      },
+      "unapproved": {
+        "heading": "Utgifter utan godkänt resultat",
+        "count": "Antal",
+        "spend": "Uppmätta utgifter",
+        "unmeasured": "Ouppmätta försök",
+        "unpriced": "Linjer utan pris",
+        "failed": "Misslyckades eller avbröts",
+        "awaiting": "Lyckas, ej godkänt"
+      },
+      "emptyHeading": "Ingen löpardata för den här vyn",
+      "emptyText": "Runner jobb är uteslutna av källfiltret.",
+      "include": "Inkludera runner jobb"
+    }
+  },
+  "notifications": {
+    "heading": "Anmälningar",
+    "help": "Få en varning när en session behöver ett svar eller godkännande. Tryck på varningen för att öppna sessionen.",
+    "denied": "Tillåt aviseringar för pi-kit Remote i enhetens inställningar.",
+    "onConnected": "Varningar är på medan appen är ansluten.",
+    "onAlways": "Varningar är på, även när appen är stängd.",
+    "checking": "Kontrollerar om detta moln stöder push-varningar...",
+    "disable": "Stäng av varningar",
+    "enable": "Aktivera varningar",
+    "unavailable": "Du har inte längre behörighet att svara på denna session.",
+    "channel": {
+      "name": "Sessionsförfrågningar",
+      "description": "Sessioner som väntar på svar eller godkännande"
+    },
+    "local": {
+      "title": "Sessionen väntar på svar",
+      "body": "Öppna pi-kit för att svara."
+    }
+  },
+  "errors": {
+    "credential": {
+      "input-invalid": "Enter a GitHub förråd och en finkornig token.",
+      "origin-invalid": "Ursprunget till Cloud Checkout GitHub är ogiltigt.",
+      "origin-mismatch": "Den här arbetsytan använder ett annat GitHub-ursprung.",
+      "repository-required": "Välj en GitHub-lagringsplats.",
+      "team-invalid": "Välj ett team.",
+      "token-missing": "Spara en checkout-token för den här exakta lagringsplatsen i Team-inställningarna.",
+      "token-unavailable": "Den sparade minnesplatsens token är inte tillgänglig.",
+      "vault-keys-missing": "Behåll de tidigare krypteringsnycklarna innan du roterar autentiseringsuppgifterna.",
+      "vault-unconfigured": "Nyckelvalvet för molnet är inte konfigurerat."
+    },
+    "host": {
+      "busy": "Värd är offline eller upptagen.",
+      "checkout-origin-mismatch": "Arbetsytan måste använda GitHub-origin som konfigurerats för Cloud-utcheckning.",
+      "checkout-unsupported": "Den här arbetsytan stöder inte Cloud checkout.",
+      "configuration-invalid": "Kontrollera arbetsytans inställningar och försök igen.",
+      "configuration-owner-required": "Endast teamägaren kan konfigurera den här arbetsytan.",
+      "configuration-unconfirmed": "Arbetsytan bekräftade inte ändringen.",
+      "configuration-unsupported": "Anslut en kompatibel arbetsyta med fjärrkontroll aktiverad.",
+      "empty-project-unsupported": "Uppdatera pi-kit på den här arbetsytan för att skapa ett tomt projekt.",
+      "enrollment-invalid": "Kontrollera datorns namn och försök igen.",
+      "key-invalid": "Anslutningsnyckeln saknas eller är ogiltig.",
+      "local-models-off": "Teamet har stängt av lokala modeller.",
+      "local-models-unsupported": "Uppdatera pi-kit på den här datorn för att konfigurera lokala modeller.",
+      "local-server-credentials": "Lämna användarnamn och lösenord utanför adressen.",
+      "local-server-invalid": "Enter en serveradress, till exempel http://127.0.0.1:8080.",
+      "local-server-not-local": "Datorn använder endast modellservrar på sig själv eller sitt lokala nätverk: 127.0.0.1 eller localhost, privata och länk-lokala adresser,.local namn och enordsvärdnamn.",
+      "not-found": "Den här datorn är inte tillgänglig för dig.",
+      "offline": "Denna webbplats är offline.",
+      "policy-changed": "Värdprincipen ändrades. Hämta den igen innan den bekräftas.",
+      "project-not-approved": "Projektet är inte godkänt på arbetsytan.",
+      "project-unavailable": "Det här projektet är inte tillgängligt på arbetsytan.",
+      "projects-unsupported": "Den här arbetsytan stöder inte att lägga till projekt från molnet.",
+      "read-only": "Den här arbetsytan är skrivskyddad.",
+      "receipt-invalid": "Kontrollera värdena och försök igen.",
+      "run-policy-refused": "Den inskrivna Cloud-anslutningen måste godkänna körningsprincipen.",
+      "setup-code-expired": "Inställningskoden har gått ut.",
+      "setup-code-missing": "Enter setup-koden.",
+      "setup-code-unknown": "Denna inställningskod kan inte längre förnyas.",
+      "setup-code-used": "Inställningskoden har redan använts.",
+      "setup-codes-exhausted": "För många senaste inställningskoder. Försök igen efter att en kod har gått ut.",
+      "skills-unconfirmed": "Den här arbetsytan har inte bekräftat de nuvarande installationerna av teamkunskaper.",
+      "unconfirmed": "Arbetsytan bekräftade inte begäran.",
+      "workbench-failed": "Värden kunde inte öppna denna begäran.",
+      "workbench-unsupported": "Anslut en arbetsyta med den nuvarande pi-kit arbetsbänken."
+    },
+    "identity": {
+      "account-required": "Logga in med ett konto för att fortsätta.",
+      "deletion-changed": "Dina team har ändrats sedan den här bekräftelsen öppnades. Kontrollera listan igen och bekräfta.",
+      "deletion-confirmation-invalid": "E-postadressen matchar inte ditt konto.",
+      "locale-invalid": "Välj ett språk som stöds.",
+      "mobile-request-invalid": "Ogiltig mobil inloggningsförfrågan.",
+      "mobile-result-invalid": "Ogiltig mobil inloggning resultat.",
+      "mobile-session-expired": "Den mobila sessionen har gått ut. Logga in igen.",
+      "mobile-sign-in-expired": "Mobilinloggningen har gått ut. Logga in igen.",
+      "origin-mismatch": "Denna begäran kom inte från denna pi-kit Cloud-adress. Öppna pi-kit Cloud på sin egen adress och försök igen.",
+      "pairing-code-invalid": "Parningskoden är ogiltig eller utgången.",
+      "pairing-code-required": "Enter parningskoden som visas på värden.",
+      "recent-sign-in-required": "Logga in igen för att bekräfta att det är du och radera sedan ditt konto.",
+      "registration-disabled": "Registreringen är inte tillgänglig på denna server.",
+      "session-required": "Din session har gått ut. Logga in igen.",
+      "sign-in-disabled": "Logga in är inte konfigurerad på den här servern.",
+      "sign-out-incomplete": "Logga ut avslutades inte. Försök igen.",
+      "teams-unavailable": "Team är inte tillgängliga för det här kontot."
+    },
+    "invitation": {
+      "account-required": "Logga in med det organisationskonto som fick inbjudan.",
+      "already-member": "Den här personen är redan en medlem i teamet.",
+      "already-pending": "En inbjudan väntar redan på den här adressen. Skicka den från listan igen.",
+      "delivery-failed": "E-postmeddelandet kunde inte skickas. Skicka inbjudan på nytt från medlemmar.",
+      "email-unavailable": "Teaminbjudningar kräver molnbaserad e-post. Be administratören att konfigurera den.",
+      "expired": "Inbjudan har gått ut. Be teamägaren att skicka den igen.",
+      "input-invalid": "Kontrollera inbjudningsdetaljerna och försök igen.",
+      "invalid": "Denna inbjudan är ogiltig eller har ersatts.",
+      "membership-limit": "Du har nått gränsen för lagmedlemskap.",
+      "not-pending": "Denna inbjudan är inte längre väntande.",
+      "rate-limited": "Vänta en minut innan du skickar fler inbjudningar.",
+      "revoked": "Lagägaren återkallade inbjudan.",
+      "team-unavailable": "Detta team är inte tillgängligt.",
+      "used": "Denna inbjudan har redan använts.",
+      "wrong-address": "Logga in med den verifierade e-postadressen som fick den här inbjudan."
+    },
+    "notification": {
+      "mobile-session-required": "Logga in i mobilappen för att hantera notiser.",
+      "platform-unavailable": "Push-meddelanden är inte tillgängliga för denna plattform.",
+      "token-invalid": "Ogiltig mobilaviseringskod."
+    },
+    "runner": {
+      "attempt-superseded": "Detta försök äger inte längre jobbet.",
+      "credential-invalid": "Runner credential saknas eller är ogiltig.",
+      "enrollment-invalid": "Inskrivningsuppgifter är ogiltiga eller utgångna.",
+      "enrollment-used": "Inskrivningstoken har redan använts.",
+      "group-name-taken": "Det här laget har redan en löpargrupp med det namnet.",
+      "group-not-found": "Runner- gruppen hittades inte.",
+      "group-not-kubernetes": "Denna grupp är för maskiner.",
+      "group-not-machine": "Använd Kubernetes poolinställning för den här gruppen.",
+      "installation-already-joined": "Denna installation har redan anslutit sig till gruppen.",
+      "job-ended": "Detta jobb har redan avslutats.",
+      "job-labels-unsupported": "Välj en Kubernetes-grupp utan extra etiketter.",
+      "job-not-found": "Runner jobb hittades inte.",
+      "job-not-publishable": "Det här jobbet har inga lyckade ändringar att publicera.",
+      "job-publishing": "Detta jobb är redan publicerat.",
+      "job-unreadable": "Ingen löpare i den här gruppen kunde läsa det här jobbet. Uppdatera löparna och köa igen.",
+      "not-found": "Runner hittades inte.",
+      "provider-not-approved": "Konfigurera en godkänd modellleverantör på den här löparen.",
+      "publish-bindings-invalid": "Runner publiceringsbindningar är ogiltiga.",
+      "publish-bindings-missing": "Runner publiceringsbindningar är inte konfigurerade.",
+      "publish-bindings-unavailable": "Runner publiceringsbindningar är ogiltiga eller otillgängliga.",
+      "publish-claim-expired": "Publiceringsägandet gick ut.",
+      "publish-commit-stale": "Den fästa kommandot ligger utanför den aktuella basgrenen. Köa en ny granskning.",
+      "publish-failed": "Publiceringen av GitHub slutfördes inte. Kontrollera lagringsplatsbehörigheter och försök igen.",
+      "publish-not-allowed": "Det här teamet kan inte publicera till den markerade lagringsplatsen.",
+      "publish-repository-unsupported": "Publicering kräver ett arkiv på den konfigurerade GitHub-tjänsten.",
+      "repository-outside-group": "Den här förrådet är utanför löpargruppen.",
+      "request-invalid": "Ogiltig löpare- begäran.",
+      "request-reused": "Denna begäran har redan använts.",
+      "role-insufficient": "Din nuvarande roll tillåter inte detta.",
+      "skills-unsupported": "Uppdatera denna löpare för att stödja nödvändiga installationer av lagkunskaper."
+    },
+    "team": {
+      "changed": "Teamet har ändrats. Öppna det igen innan du tar bort det.",
+      "create-not-allowed": "Ditt konto har inte behörighet att skapa ett team.",
+      "database-unavailable": "Teamdatabasen är inte tillgänglig.",
+      "input-invalid": "Kontrollera värdena och försök igen.",
+      "keys-unavailable": "Teamleverantörens inloggningsuppgifter är inte tillgängliga.",
+      "member-not-found": "Denna person är inte medlem i teamet.",
+      "member-not-movable": "Denna medlem kan inte flyttas mellan dessa lag.",
+      "member-role-fixed": "Endast en befintlig tittare eller operatör kan ändra roller här.",
+      "membership-limit": "För många lagmedlemmar.",
+      "move-same-team": "Välj ett annat destinationsteam.",
+      "not-found": "Detta team är inte tillgängligt för dig.",
+      "owner-changed": "Teamägandet har ändrats. Ladda om teamet och försök igen.",
+      "owner-not-member": "Lägg till den här personen i laget innan du gör dem till dess ägare.",
+      "owner-required": "Det är bara ägaren som kan göra det.",
+      "owner-same-person": "Välj en annan medlem som ny ägare.",
+      "skill-limit": "Ett team kan kräva upp till 12 färdigheter.",
+      "vault-keys-missing": "Behåll de tidigare krypteringsnycklarna innan du roterar teamvalvet.",
+      "vault-unconfigured": "Reläteamets nyckelvalv är inte konfigurerat."
+    },
+    "thread": {
+      "activity-window-invalid": "Välj ett aktivitetsfönster för 7 dagar eller 30 dagar.",
+      "archive-address-invalid": "Ogiltig adress.",
+      "archive-policy-invalid": "Ogiltig inspelningsprincip.",
+      "archive-session-not-found": "Den sparade sessionen hittades inte.",
+      "archive-session-unavailable": "Den sparade sessionen är inte tillgänglig.",
+      "archive-snapshot-invalid": "Ogiltig ögonblicksbild av session.",
+      "archive-vault-unavailable": "Sessionsarkivets valv är inte tillgängligt.",
+      "chat-stream-unsupported": "Denna värd använder transkript polling.",
+      "checkout-id-invalid": "Ogiltig utcheckning av arbetsyta.",
+      "checkout-input-invalid": "Enter a GitHub repository och en finkornig token om den behöver en.",
+      "checkout-owner-required": "Endast arbetsytans ägare kan klona ett arkiv.",
+      "checkout-unconfirmed": "Arbetsytan bekräftade inte kassan.",
+      "command-invalid": "Ogiltigt fjärrkommando.",
+      "grant-changed": "Din tillgång till datorn har ändrats.",
+      "host-rejected": "{{detail}}",
+      "id-invalid": "Ogiltig tråd.",
+      "not-permitted": "Det är inte tillåtet att göra detta på den här datorn.",
+      "project-name-invalid": "Enter ett projektnamn med bokstäver, siffror, prickar, understreck eller bindestreck.",
+      "project-owner-required": "Endast teamägaren kan lägga till projekt.",
+      "project-required": "Välj ett arbetsytasprojekt.",
+      "session-input-invalid": "Välj ett projekt och ange en sessionstitel.",
+      "session-role": "Din nuvarande grupproll tillåter inte att sessioner startas.",
+      "stream-unavailable": "Värden är offline eller vid sin live viewer gräns.",
+      "transfer-address-invalid": "Välj en giltig källa och destination.",
+      "transfer-confirmation-invalid": "Kontrollera överföringen innan du bekräftar.",
+      "transfer-offline": "Båda fjärrkontrollerna måste vara online.",
+      "transfer-other-team": "Välj en fjärrkontroll i samma team.",
+      "transfer-role": "Din nuvarande teamroll tillåter inte överföringar.",
+      "transfer-same-host": "Välj en annan destination.",
+      "transfer-unconfirmed": "Fjärrkontrollen bekräftade inte överföringen.",
+      "transfer-unsupported": "Båda fjärrkontrollerna behöver en uppdaterad kontakt med fjärrkontroll aktiverad.",
+      "workbench-access-changed": "Din arbetsbänksåtkomst har ändrats.",
+      "workbench-limit": "För många aktiva arbetsbänkar.",
+      "workbench-missing": "pi-kit arbetsbänken har inte installerats på detta relä.",
+      "workbench-mobile-only": "Öppna arbetsbänken från mobilappen.",
+      "workbench-request-invalid": "Ogiltig arbetsbänksbegäran.",
+      "workbench-route-unknown": "Arbetsbänken erbjuder inte denna begäran.",
+      "workbench-run-invalid": "Ogiltig pi-kit kör.",
+      "workbench-thread-invalid": "Ogiltig session.",
+      "workbench-ticket-invalid": "Öppna pi-kit igen från mobilappen."
+    },
+    "usage": {
+      "access-denied": "Du har inte tillgång till denna användningsrapport.",
+      "email-access-changed": "Användnings-e-poståtkomst ändrad. Logga in igen.",
+      "email-failed": "Molnet kunde inte skicka e-post till användaren.",
+      "email-rate-limited": "Vänta en minut innan du begär ett annat användningsmeddelande.",
+      "email-unavailable": "Cloud e-post är inte tillgänglig.",
+      "export-owner-required": "Endast teamägare kan exportera teamanvändning.",
+      "filter-invalid": "Felaktigt användningsfilter.",
+      "operation-reused": "Denna operation ID användes redan.",
+      "owner-required": "Endast teamägare kan komma åt teamanvändning.",
+      "team-invalid": "Ogiltigt team.",
+      "verified-email-required": "Logga in med en verifierad e-postadress."
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { CloudAcpSession } from '../cloud-host/cloud-acp-session';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
@@ -263,7 +264,9 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     } = {},
   ): Promise<ThreadDetail> {
     const harness = options.harness ?? { kind: 'pi' };
-    if (harness.kind !== 'pi') this.requireLocalEngine(harness);
+    if (harness.kind === 'acp' && options.id && !worktree && !local && RunPolicyScope.current()?.cloudAgent) {
+      CloudAcpSession.require(this.config.dataDir, options.id, cwd, harness.agentId);
+    } else if (harness.kind !== 'pi') this.requireLocalEngine(harness);
     this.requireDirectory(cwd);
     const id = options.id ?? randomUUID();
     // The caller learns the id before the thread exists (a verification run marks it as one before anything can look at it).
@@ -928,6 +931,13 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     return error instanceof Error ? error.message : String(error);
   }
 
+  async setCompactionPercent(id: string, percent: number | null): Promise<void> {
+    await this.openSession(id);
+    if (!(await this.threads.setCompactionPercent(id, percent)))
+      throw new ConflictException('This thread no longer uses pi.');
+    await this.sessions.setCompactionPercent(id, percent);
+  }
+
   // ---- sessions
 
   /**
@@ -1107,6 +1117,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       requireFile,
       sessionPath: row.sessionPath,
       title: row.title ?? undefined,
+      compactionPercent: row.compactionPercent,
       leafId: leafValid ? (row.leafId ?? undefined) : undefined,
       forceCwd: cwd !== row.sessionCwd,
     };
@@ -1361,6 +1372,10 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       instanceId: this.meta.instanceId,
       harness: row.harness,
       ...(row.harness.kind === 'pi' ? {} : this.status.harnessState(row)),
+      ...(row.harness.kind === 'acp' &&
+      (await CloudAcpSession.enabled(this.config.dataDir, row.id, row.cwd, row.harness.agentId))
+        ? { cloudAcp: true as const }
+        : {}),
       id: row.id,
       cwd: row.cwd,
       title: row.title,

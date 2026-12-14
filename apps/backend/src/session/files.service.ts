@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
-import { readdirSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { constants, readdirSync } from 'node:fs';
+import { open, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { Injectable, Optional } from '@nestjs/common';
+import { NotFoundException, Injectable, Optional } from '@nestjs/common';
 import { type FileMatch, type FileNode, fuzzyScore } from '@pi-kit/protocol';
+import { insideWorkspace } from './safe-path';
 import { GIT_ENV } from '../changes/git';
 import { FolderChangesService } from '../folder-changes/folder-changes.service';
 import { SKIP_DIRS, rootIgnores } from '../workspace/ignore';
@@ -37,6 +38,43 @@ export class FilesService {
 
   constructor(@Optional() watch?: FolderChangesService) {
     watch?.onBatch((cwd) => this.refresh(cwd));
+  }
+
+  /** Read an indexed text file only. Keep dotfiles, ignored files, links and binary data out of previews. */
+  async preview(cwd: string, path: string): Promise<{ text: string }> {
+    const limit = 512 * 1024;
+    const unavailable = () => new NotFoundException('Only regular project text files up to 512 KiB can be previewed.');
+    if (
+      path.includes('\\') ||
+      path.includes(':') ||
+      path.split('/').some((part) => !part || part.startsWith('.')) ||
+      /\.(?:pem|p12|pfx|key|keystore)$/i.test(path)
+    )
+      throw unavailable();
+    const target = insideWorkspace(cwd, path);
+    if (!(await this.index(cwd, { fresh: true })).files.includes(path)) throw unavailable();
+    try {
+      if ((await realpath(target)) !== target) throw unavailable();
+      const file = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      try {
+        const info = await file.stat();
+        if (!info.isFile() || info.nlink !== 1 || info.size > limit) throw unavailable();
+        const buffer = Buffer.alloc(info.size + 1);
+        let used = 0;
+        while (used < buffer.length) {
+          const { bytesRead } = await file.read(buffer, used, buffer.length - used, used);
+          if (!bytesRead) break;
+          used += bytesRead;
+        }
+        const data = buffer.subarray(0, used);
+        if (used > info.size || data.includes(0)) throw unavailable();
+        return { text: new TextDecoder('utf-8', { fatal: true }).decode(data) };
+      } finally {
+        await file.close();
+      }
+    } catch {
+      throw unavailable();
+    }
   }
 
   async search(cwd: string, query: string, limit = 50): Promise<FileMatch[]> {

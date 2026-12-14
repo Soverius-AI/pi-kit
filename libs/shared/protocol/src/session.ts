@@ -74,6 +74,12 @@ export const CycleSchema = z
   .strict();
 export type Cycle = z.infer<typeof CycleSchema>;
 
+const CompactionPercentSchema = z.number().int().min(1).max(99);
+export const PatchCompactionSchema = z
+  .object({ percent: CompactionPercentSchema.nullable() })
+  .strict()
+  .meta({ id: 'PatchCompaction' });
+
 export const PatchModelSchema = z
   .object({
     provider: z.string().min(1),
@@ -130,6 +136,8 @@ export const SessionStatsSchema = z
     autoCompaction: z.boolean(),
     /** Context size (tokens) above which pi compacts on its own: window minus the reserve; null when auto-compaction is off or the window unknown. */
     compactionThreshold: z.number().nullable(),
+    /** The thread's override, absent when it follows the model and project defaults. */
+    compactionPercent: CompactionPercentSchema.optional(),
     streaming: z.boolean(),
     /** An extension dialog is waiting for an answer, so the session is blocked. */
     waitingForAnswer: z.boolean(),
@@ -211,6 +219,8 @@ export const ExportResultSchema = z
   .meta({ id: 'ExportResult' });
 export type ExportResult = z.infer<typeof ExportResultSchema>;
 
+export const FilePreviewQuerySchema = z.object({ path: z.string().min(1).max(2048) });
+export const FilePreviewSchema = z.object({ text: z.string() }).meta({ id: 'FilePreview' });
 export const FileMatchSchema = z.object({ path: z.string(), dir: z.boolean().optional() }).meta({ id: 'FileMatch' });
 export type FileMatch = z.infer<typeof FileMatchSchema>;
 

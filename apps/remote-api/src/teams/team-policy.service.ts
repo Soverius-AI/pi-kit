@@ -28,13 +28,23 @@ export class TeamPolicyService {
   }
 
   async get(teamId: string, tx?: CloudTransaction, host?: string): Promise<RemoteTeamPolicy> {
-    const { requiredSkills, skillInstalls, keys, workspaceReady } = await this.settings.runPolicy(teamId, tx, host);
+    const { requiredSkills, skillInstalls, keys, workspaceReady, acpAllowed } = await this.settings.runPolicy(
+      teamId,
+      tx,
+      host,
+    );
     if (host && skillInstalls.length && !workspaceReady)
       throw CloudProblem.conflict(
         'host.skills-unconfirmed',
         'This workspace has not confirmed the current team skill installations.',
       );
-    const skills = { requiredSkills, ...(skillInstalls.length ? { skillInstalls } : {}) };
+    const skills = {
+      ...(host && acpAllowed && workspaceReady && !requiredSkills.length && !skillInstalls.length
+        ? { acpAllowed: true as const }
+        : {}),
+      requiredSkills,
+      ...(skillInstalls.length ? { skillInstalls } : {}),
+    };
     if (!keys.length) return { ...skills, keys: {} };
     const vault = this.requireVault();
     try {

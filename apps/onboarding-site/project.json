@@ -81,6 +81,7 @@
       "executor": "nx:run-commands",
       "inputs": [
         "{workspaceRoot}/libs/shared/i18n/src/lib/translations/*.json",
+        "{workspaceRoot}/libs/shared/i18n/src/locales.ts",
         "{workspaceRoot}/scripts/onboarding-i18n.mjs"
       ],
       "outputs": ["{projectRoot}/public/i18n"],

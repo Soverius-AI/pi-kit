@@ -365,14 +365,16 @@
                       : '',
                 }
         }}</span>
-        <span class="act">
-          <button type="button" class="link link-hover" (click)="edit(comment)">
-            {{ 'shared.diffViewer.edit' | transloco }}
-          </button>
-          <button type="button" class="link link-hover" (click)="deleteComment.emit(comment.id)">
-            {{ 'shared.diffViewer.delete' | transloco }}
-          </button>
-        </span>
+        @if (commentable()) {
+          <span class="act">
+            <button type="button" class="link link-hover" (click)="edit(comment)">
+              {{ 'shared.diffViewer.edit' | transloco }}
+            </button>
+            <button type="button" class="link link-hover" (click)="deleteComment.emit(comment.id)">
+              {{ 'shared.diffViewer.delete' | transloco }}
+            </button>
+          </span>
+        }
       </div>
       <div class="whitespace-pre-wrap break-words">{{ comment.text }}</div>
     </div>

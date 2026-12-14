@@ -17,9 +17,9 @@ export function withWorkspaceCommands<_>() {
     type<SignalStoreFeatureType<typeof withWorkspaceDrafts>>(),
     withMethods((store) => {
       const scopes = store._scopes;
-      /** Prompts, models and branches are Pi's; local engine threads only allow stop, approvals and archive. */
+      /** Only explicitly authorized Cloud ACP sessions can accept text prompts. */
       const piOnly = (action: ThreadAction): boolean =>
-        action.type === 'prompt' || action.type === 'setModel' || action.type === 'switchBranch';
+        (action.type === 'prompt' && !store.cloudAcp()) || action.type === 'setModel' || action.type === 'switchBranch';
       const loadModels = async (scope: ThreadScope): Promise<void> => {
         if (store.localEngine()) return;
         try {

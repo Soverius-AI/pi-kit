@@ -1,8 +1,8 @@
-import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, input, model, signal } from '@angular/core';
 import { PkChoice, PkIcon, PkNotice, PkSegmented, type PkSegmentOption } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { providerConnectionFamily } from '@pi-kit/protocol';
-import { CloudConfirmation, CloudTextPipe } from '@pi-kit/remote-ui';
+import { CloudConfirmation, CloudDialog, CloudTextPipe } from '@pi-kit/remote-ui';
 import {
   ComputerModelSetup,
   ComputerReadinessStore,
@@ -25,6 +25,7 @@ type Saved = { kind: 'provider'; name: string } | ({ kind: 'server' } & LocalSer
     PkSegmented,
     TranslocoPipe,
     CloudConfirmation,
+    CloudDialog,
     CloudTextPipe,
     LocalModelManager,
     LocalModelServer,
@@ -35,6 +36,11 @@ type Saved = { kind: 'provider'; name: string } | ({ kind: 'server' } & LocalSer
     :host {
       display: grid;
       gap: 1rem;
+    }
+    .setup-flow {
+      display: grid;
+      gap: 1rem;
+      min-width: 0;
     }
     .summary-row {
       display: flex;
@@ -67,7 +73,7 @@ type Saved = { kind: 'provider'; name: string } | ({ kind: 'server' } & LocalSer
       padding: 4px 12px;
       border: 1px solid transparent;
       border-radius: 8px;
-      text-align: left;
+      text-align: start;
       cursor: pointer;
     }
     .provider-pick button:hover {
@@ -95,6 +101,10 @@ export class ComputerModels implements OnInit, OnDestroy {
   readonly teamProviders = input<readonly string[]>([]);
   readonly localModelsOff = input(false);
   readonly canSetUpLocalModels = input(false);
+  readonly agents = input<readonly { id: string; name: string }[]>([]);
+  readonly agentId = model('');
+  protected readonly agent = computed(() => this.agents().find((a) => a.id === this.agentId()));
+  protected readonly pickingAgent = signal(false);
 
   private readonly language = inject(Language);
   private readonly readiness = inject(ComputerReadinessStore);
@@ -147,6 +157,7 @@ export class ComputerModels implements OnInit, OnDestroy {
   }
 
   protected choose(method: addProvider.ProviderMethod): void {
+    this.agentId.set('');
     this.reset();
     this.state.set(addProvider.choose(this.state(), method));
   }

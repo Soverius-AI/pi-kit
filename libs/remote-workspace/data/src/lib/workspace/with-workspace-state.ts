@@ -11,6 +11,10 @@ export function withWorkspaceState() {
        * The local ACP agent the open thread runs on its computer, read live from the overview so a
        * thread that changes engine while open follows. Undefined for Pi threads and hosts that do not report engines.
        */
+      cloudAcp: computed(() => {
+        const current = overview();
+        return current?.state === 'online' && current.threads.some((t) => t.id === thread() && t.cloudAcp);
+      }),
       localEngine: computed(() => {
         const current = overview();
         const id = thread();

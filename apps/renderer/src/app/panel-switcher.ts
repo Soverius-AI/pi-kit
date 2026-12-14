@@ -1,5 +1,5 @@
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
-import { isLocalExecution } from '@pi-kit/api';
+import { cloudWorkbenchHost, isLocalExecution } from '@pi-kit/api';
 import { CdkMenu, CdkMenuItemCheckbox, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Component, computed, inject } from '@angular/core';
 import { UiStore } from '@pi-kit/data-access';
@@ -146,67 +146,70 @@ export class PanelSwitcher {
   protected readonly bus = inject(UiStore);
   private readonly shell = inject(ShellStore);
   private readonly threads = inject(ThreadsStore);
+  private readonly cloud = !!cloudWorkbenchHost();
   private readonly browserAvailable = !!window.piKit?.setBrowserViewport;
   protected readonly previewReady = computed(() => {
     const id = this.threads.selectedId();
     return !!id && this.bus.hasPreview(id);
   });
-  protected readonly actions = computed(() => [
-    {
-      id: 'tree' as const,
-      icon: 'tree' as const,
-      label: this.i18n.t('shell.app.tree'),
-      tip: this.i18n.t('shell.app.treeSessionHistory'),
-      disabled: this.shell.treeDisabled(),
-      unavailable: this.i18n.t('shell.app.treeSessionHistoryOpenAChatOr'),
-    },
-    {
-      id: 'files' as const,
-      icon: 'files' as const,
-      label: this.i18n.t('shell.app.files'),
-      tip: this.i18n.t('shell.app.filesProjectExplorer'),
-      disabled: this.shell.filesDisabled(),
-      unavailable: this.i18n.t('shell.app.filesProjectExplorerOpenAChatOr'),
-    },
-    {
-      id: 'changes' as const,
-      icon: 'changes' as const,
-      label: this.i18n.t('shell.app.changes'),
-      tip: this.i18n.t('shell.app.changesReviewTheDiff'),
-      disabled: this.shell.changesDisabled(),
-      unavailable: this.i18n.t('shell.app.changesReviewTheDiffOpenAChat'),
-    },
-    {
-      id: 'terminal' as const,
-      icon: 'terminal' as const,
-      label: this.i18n.t('shell.app.terminal'),
-      tip: this.i18n.t('shell.app.terminalProjectShell'),
-      disabled: this.shell.terminalDisabled(),
-      unavailable: this.i18n.t('shell.app.terminalProjectShellOpenAChatOr'),
-    },
-    {
-      id: 'agents' as const,
-      icon: 'agents' as const,
-      label: this.i18n.t('shell.app.agents'),
-      tip: this.i18n.t('shell.app.agentsBackgroundAgentsOfThisChat'),
-      disabled: !this.threads.selectedId(),
-      unavailable: this.i18n.t('shell.app.openAChatToSeeItsAgents'),
-    },
-    {
-      id: 'artifacts' as const,
-      icon: 'browser' as const,
-      label: this.i18n.t('shell.app.artifacts'),
-      tip: this.i18n.t(
-        !this.browserAvailable
-          ? 'artifacts.preview.separateSession'
-          : isLocalExecution()
-            ? 'shell.app.artifactsBrowserSharedWithTheAgent'
-            : 'shell.app.artifactsBrowserOnThisComputer',
-      ),
-      disabled: !this.threads.selectedId(),
-      unavailable: this.i18n.t('shell.app.openAChatToUseItsBrowser'),
-    },
-  ]);
+  protected readonly actions = computed(() =>
+    [
+      {
+        id: 'tree' as const,
+        icon: 'tree' as const,
+        label: this.i18n.t('shell.app.tree'),
+        tip: this.i18n.t('shell.app.treeSessionHistory'),
+        disabled: this.shell.treeDisabled(),
+        unavailable: this.i18n.t('shell.app.treeSessionHistoryOpenAChatOr'),
+      },
+      {
+        id: 'files' as const,
+        icon: 'files' as const,
+        label: this.i18n.t('shell.app.files'),
+        tip: this.i18n.t('shell.app.filesProjectExplorer'),
+        disabled: this.shell.filesDisabled(),
+        unavailable: this.i18n.t('shell.app.filesProjectExplorerOpenAChatOr'),
+      },
+      {
+        id: 'changes' as const,
+        icon: 'changes' as const,
+        label: this.i18n.t('shell.app.changes'),
+        tip: this.i18n.t('shell.app.changesReviewTheDiff'),
+        disabled: this.shell.changesDisabled(),
+        unavailable: this.i18n.t('shell.app.changesReviewTheDiffOpenAChat'),
+      },
+      {
+        id: 'terminal' as const,
+        icon: 'terminal' as const,
+        label: this.i18n.t('shell.app.terminal'),
+        tip: this.i18n.t('shell.app.terminalProjectShell'),
+        disabled: this.shell.terminalDisabled(),
+        unavailable: this.i18n.t('shell.app.terminalProjectShellOpenAChatOr'),
+      },
+      {
+        id: 'agents' as const,
+        icon: 'agents' as const,
+        label: this.i18n.t('shell.app.agents'),
+        tip: this.i18n.t('shell.app.agentsBackgroundAgentsOfThisChat'),
+        disabled: !this.threads.selectedId(),
+        unavailable: this.i18n.t('shell.app.openAChatToSeeItsAgents'),
+      },
+      {
+        id: 'artifacts' as const,
+        icon: 'browser' as const,
+        label: this.i18n.t('shell.app.artifacts'),
+        tip: this.i18n.t(
+          !this.browserAvailable
+            ? 'artifacts.preview.separateSession'
+            : isLocalExecution()
+              ? 'shell.app.artifactsBrowserSharedWithTheAgent'
+              : 'shell.app.artifactsBrowserOnThisComputer',
+        ),
+        disabled: !this.threads.selectedId(),
+        unavailable: this.i18n.t('shell.app.openAChatToUseItsBrowser'),
+      },
+    ].filter((action) => !this.cloud || action.id !== 'terminal'),
+  );
   protected readonly segments = computed<PkSegmentOption[]>(() =>
     this.actions().map((action) => ({
       value: action.id,

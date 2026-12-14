@@ -1,6 +1,6 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { ApiClient, errorMessage, sessionUsage, unwrap } from '@pi-kit/api';
+import { ApiClient, errorMessage, sessionSetCompaction, sessionUsage, unwrap } from '@pi-kit/api';
 import { Language } from '@pi-kit/i18n';
 
 import type { ThreadUsage } from '@pi-kit/protocol';
@@ -13,6 +13,7 @@ interface UsagePopoverState {
   /** The usage and the thread it was read for. */
   usageFor: { threadId: string; usage: ThreadUsage } | undefined;
   loading: boolean;
+  saving: boolean;
   error: string | undefined;
 }
 
@@ -23,7 +24,13 @@ interface UsagePopoverState {
  */
 export const UsageStore = signalStore(
   { providedIn: 'root' },
-  withState<UsagePopoverState>({ openFor: undefined, usageFor: undefined, loading: false, error: undefined }),
+  withState<UsagePopoverState>({
+    openFor: undefined,
+    usageFor: undefined,
+    saving: false,
+    loading: false,
+    error: undefined,
+  }),
   withProps(() => ({ _chat: inject(ChatStore) })),
   withComputed((store) => ({
     open: computed(() => store.openFor() !== undefined && store.openFor() === store._chat.threadId()),
@@ -78,6 +85,19 @@ export const UsageStore = signalStore(
         if (store.open()) return close();
         patchState(store, { openFor: chat.threadId() });
         void load();
+      },
+      async setCompaction(percent: number | null): Promise<void> {
+        const id = chat.threadId();
+        if (!id || store.saving()) return;
+        patchState(store, { saving: true });
+        try {
+          const stats = await unwrap(sessionSetCompaction({ client: api.client, path: { id }, body: { percent } }));
+          if (id === chat.threadId()) chat.setStats(stats);
+        } catch (error) {
+          if (id === chat.threadId()) chat.say('warning', errorMessage(error));
+        } finally {
+          patchState(store, { saving: false });
+        }
       },
       /** "Usage by turn": the usage dialog (`/cost`). */
       async openDialog(): Promise<void> {

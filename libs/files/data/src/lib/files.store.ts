@@ -3,6 +3,8 @@ import { computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import {
   ApiClient,
+  cloudWorkbenchHost,
+  sessionWorkspacePreview,
   errorMessage,
   sessionCreateEntry,
   sessionDeleteEntry,
@@ -64,6 +66,7 @@ export interface FilesMenu {
 interface FilesState {
   /** Whether the Files panel is open: the store follows the folder only while it is. */
   active: boolean;
+  preview: { path: string; text?: string } | undefined;
   children: ReadonlyMap<string, FileNode[]>;
   expanded: ReadonlySet<string>;
   query: string;
@@ -88,6 +91,7 @@ export const FilesStore = signalStore(
   { providedIn: 'root' },
   withState<FilesState>({
     active: false,
+    preview: undefined,
     children: new Map<string, FileNode[]>(),
     expanded: new Set<string>(),
     query: '',
@@ -137,6 +141,7 @@ export const FilesStore = signalStore(
     const translate = inject(Language).t;
     const threads = inject(ThreadsStore);
     const api = inject(ApiClient);
+    const cloud = !!cloudWorkbenchHost();
     const toasts = inject(ToastStore);
     const ui = inject(UiStore);
     const dialogs = inject(DialogStore);
@@ -251,6 +256,24 @@ export const FilesStore = signalStore(
     const open = async (path: string): Promise<void> => {
       const cwd = store.cwd();
       if (!cwd) return;
+      if (cloud) {
+        const current = ownsFolder();
+        patchState(store, { preview: { path } });
+        await store._request(
+          'preview',
+          (signal) =>
+            unwrap(sessionWorkspacePreview({ client: api.client, path: { id: cwd }, query: { path }, signal })),
+          {
+            valid: () => current() && store.preview()?.path === path,
+            next: ({ text }) => patchState(store, { preview: { path, text } }),
+            error: () => {
+              patchState(store, { preview: undefined });
+              toasts.show('error', translate('files.filesPanel.unavailable'));
+            },
+          },
+        );
+        return;
+      }
       try {
         const result = await unwrap(sessionOpenInEditor({ client: api.client, path: { id: cwd }, body: { path } }));
         if (!result.opened) toasts.show('info', result.reason ?? translate('files.filesStore.couldNotOpenTheFile'));
@@ -283,13 +306,19 @@ export const FilesStore = signalStore(
       }
     };
 
-    const itemsFor = (node: FileNode) =>
-      menuItems(translate, node, {
+    const itemsFor = (node: FileNode) => {
+      const items = menuItems(translate, node, {
         decoration: decoOf(node),
         hasThread: !!threads.selectedId(),
         missing: node.missing,
         composerAvailable: !!threads.selectedId(),
       });
+      return cloud
+        ? items
+            .filter((item) => ['open', 'copy-path', 'copy-relative', 'mention', 'diff'].includes(item.id))
+            .map((item) => (item.id === 'open' ? { ...item, label: translate('files.filesPanel.preview') } : item))
+        : items;
+    };
 
     const askConfirm = (kind: FilesConfirm['kind'], node: FileNode, deco = decoOf(node)): void =>
       patchState(store, { confirm: { kind, node, deco } });
@@ -364,6 +393,12 @@ export const FilesStore = signalStore(
       select,
       toggle,
       open,
+      isCloud: () => cloud,
+      closePreview(): void {
+        store._cancelRequest('preview');
+        patchState(store, { preview: undefined });
+        focusSelected();
+      },
       showDiff,
 
       // ---- the panel opening and closing
@@ -375,7 +410,7 @@ export const FilesStore = signalStore(
       },
       deactivate(): void {
         folderGeneration++;
-        patchState(store, { active: false, menu: undefined, confirm: undefined });
+        patchState(store, { active: false, menu: undefined, confirm: undefined, preview: undefined });
         threads.want('files', false);
         store._cancelRequests();
         patchState(store, { searching: false });
@@ -387,6 +422,7 @@ export const FilesStore = signalStore(
         store._cancelRequests();
         patchState(store, {
           children: new Map(),
+          preview: undefined,
           expanded: new Set(),
           selectedId: undefined,
           status: undefined,
@@ -479,6 +515,7 @@ export const FilesStore = signalStore(
         if (event.metaKey) return methods.openMenu(event, node);
         store.setSelected(node.path);
         if (node.dir && !store.query().trim()) toggle(node);
+        else if (cloud && !node.dir) void open(node.path);
       },
 
       /** Enter: a folder opens or closes, a changed file opens its diff, anything else is inserted into the message as `@path`. */
@@ -487,6 +524,7 @@ export const FilesStore = signalStore(
         const action = enterAction(node, decoOf(node));
         if (action === 'toggle') toggle(node);
         else if (action === 'diff') showDiff(node.path);
+        else if (cloud) void open(node.path);
         else mention(node.path, false);
       },
 
@@ -533,12 +571,14 @@ export const FilesStore = signalStore(
             else if (parentOf(row.node.path)) select(parentOf(row.node.path));
             return;
           case 'F2':
+            if (cloud) return;
             if (row) {
               event.preventDefault();
               void rename(row.node);
             }
             return;
           case 'Delete':
+            if (cloud) return;
             if (row) {
               event.preventDefault();
               askConfirm('delete', row.node);
@@ -581,7 +621,7 @@ export const FilesStore = signalStore(
       chooseMenu(id: string): void {
         const node = store.menu()?.node;
         patchState(store, { menu: undefined });
-        if (!node) return;
+        if (!node || (cloud && !itemsFor(node).some((item) => item.id === id))) return;
         const cwd = store.cwd();
         const deco = decoOf(node);
         switch (id) {

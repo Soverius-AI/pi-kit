@@ -14,6 +14,7 @@ export default defineConfig({
         new URL('../../libs/shared/protocol/src/packages.ts', import.meta.url),
       ),
       '@pi-kit/protocol': lib('protocol'),
+      '@pi-kit/i18n/locales': fileURLToPath(new URL('../../libs/shared/i18n/src/locales.ts', import.meta.url)),
       '@pi-kit/remote-protocol': lib('remote-protocol'),
       '@pi-kit/hardened-git': lib('hardened-git'),
       '@pi-kit/pi-adapter': lib('pi-adapter'),

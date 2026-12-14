@@ -1,5 +1,5 @@
 import { type BaseEvent, EventType } from '@ag-ui/client';
-import { Observable, firstValueFrom, of, toArray } from 'rxjs';
+import { Observable, firstValueFrom, of, tap, toArray } from 'rxjs';
 import { type ComposerRegistration } from '@pi-kit/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { PiSessionService } from '../pi/pi-session.service';
@@ -161,10 +161,17 @@ describe('PiAgentRunner.followTurn (a turn pi started by itself)', () => {
       expect(await log.lastRun('t1')).toMatchObject({ runId: expect.stringMatching(/^turn-/), status: 'running' }),
     );
     expect(await runner.isRunning({ threadId: 't1' } as never)).toBe(true);
+    // Wait for this subscription to see the run before emitting deltas that are compacted when it settles.
+    let attached = false;
     const live = firstValueFrom(
-      runner.connect({ threadId: 't1', agent: {} as never, headers: {} } as never).pipe(toArray()),
+      runner.connect({ threadId: 't1', agent: {} as never, headers: {} } as never).pipe(
+        tap((event) => {
+          if (event.type === EventType.RUN_STARTED) attached = true;
+        }),
+        toArray(),
+      ),
     );
-    await flush(); // connect() is attached to the run; what follows streams to it (the stored deltas are compacted at the end).
+    await vi.waitFor(() => expect(attached).toBe(true));
     sessions.emit({ type: 'message_end', message: { role: 'user', content: 'From the extension' } });
     sessions.emit({ type: 'message_start', message: { role: 'assistant', provider: 'p', model: 'm' } });
     sessions.emit({ type: 'message_update', assistantMessageEvent: { type: 'text_start', contentIndex: 0 } });

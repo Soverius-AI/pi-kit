@@ -1,0 +1,1910 @@
+{
+  "common": {
+    "product": "pi-kit Cloud",
+    "shortcutHint": "{{action}} ({{keys}})",
+    "close": "Lukk",
+    "cancel": "Avbryt",
+    "back": "Tilbake",
+    "refresh": "Oppdater",
+    "retry": "Prøv igjen",
+    "sending": "Sender",
+    "unknown": "Ukjent",
+    "cost": {
+      "estimated": "Estimert",
+      "partial": "Delvis estimat",
+      "incomplete": "Ufullstendige kostnadsdata",
+      "noRequests": "Ingen modellforespørsler",
+      "unmeasured": "Ingen målte kostnader",
+      "lessThan": "Mindre enn {{amount}}"
+    },
+    "duration": {
+      "seconds": "{{value}} s",
+      "minutes": "{{value}} min",
+      "hours": "{{value}} t"
+    },
+    "stop": {
+      "succeeded": "Suksess",
+      "agentFailed": "Agent mislyktes",
+      "diffCheckFailed": "Validering av diff mislyktes",
+      "leaseLost": "Runner leieavtale utløpt",
+      "timedOut": "Tidsavbrudd",
+      "cancelled": "Avlyst",
+      "running": "Kjører"
+    },
+    "qr": {
+      "creating": "Opprette QR-koden"
+    },
+    "camera": {
+      "preview": "Kamera forhåndsvisning",
+      "chooseImage": "Velg QR bilde",
+      "opening": "Åpner kamera",
+      "scanning": "Pek kameraet på QR-koden.",
+      "unreadable": "Klarte ikke lese QR- bildet. Prøv et annet bilde.",
+      "unavailable": "Kameraskanning er ikke tilgjengelig. Bruk det andre oppsettet.",
+      "blocked": "Klarte ikke åpne kameraet. Bruk det andre oppsettet."
+    },
+    "fleet": "Flåte",
+    "sessions": "Økter",
+    "personalComputers": "Personlige datamaskiner",
+    "settings": "Innstillinger",
+    "workspace": "Arbeidsområde",
+    "computers": "Datamaskiner",
+    "connecting": "Kobler til",
+    "removing": "Fjerner",
+    "revoking": "Tilbakekaller",
+    "deleting": "Sletter",
+    "archiving": "Arkiverer",
+    "restoring": "Gjenoppretter",
+    "creating": "Oppretter",
+    "filters": "Filtre",
+    "allTeams": "Alle lag",
+    "clearFilters": "Tøm filtre",
+    "computer": "Datamaskin",
+    "online": "Tilkoblet",
+    "offline": "Frakoblet",
+    "readOnly": "Skrivebeskyttet",
+    "idle": "Idle",
+    "personalComputer": "Personlig datamaskin",
+    "openComputer": "Åpne datamaskin",
+    "edit": "Rediger",
+    "repositoryPlaceholder": "eier/lager",
+    "commitSha": "Inngå SHA",
+    "apiKey": "API nøkkel",
+    "saving": "Lagrer",
+    "remoteApp": "pi-kit Fjernkontroll",
+    "signIn": "Logg inn",
+    "done": "Ferdig",
+    "next": "Neste",
+    "cloudUrl": "Nettskyen URL",
+    "signingIn": "Logger inn",
+    "signingOut": "Logger ut",
+    "team": "LAG",
+    "project": "Prosjekt",
+    "githubRepository": "GitHub lager",
+    "model": "Modell",
+    "signOut": "Logg ut",
+    "continue": "Fortsett",
+    "search": "Søk",
+    "assistant": "pi-kit",
+    "copy": "Kopier",
+    "all": "Alle",
+    "save": "Lagre",
+    "lastDays": "Siste {{count}} dager",
+    "saveFailed": "Endringen kunne ikke reddes."
+  },
+  "access": {
+    "signIn": {
+      "denied": "Logg på mislyktes eller kontoen din har ikke tilgang til denne skyen.",
+      "emailRequired": "Bekreft e-posten din i organisasjonskontoen, og logg deretter på på nytt.",
+      "emailInUse": "Denne e-posten er allerede koblet til en annen Cloud-konto. Logg på med den kontoen eller kontakt administratoren.",
+      "accountDeleted": "Denne kontoen ble slettet og påloggingskontoen blir fortsatt fjernet. Du kan ikke logge på med den.",
+      "unavailable": "Logg på med nøkkellås er ikke tilgjengelig. Prøv igjen eller par med datamaskinen.",
+      "failed": "Kunne ikke logge på. Prøv igjen.",
+      "unverified": "Klarte ikke bekrefte påloggingsresultatet. Prøv igjen.",
+      "expired": "Påloggingsforsøket ditt er utløpt. Logg på igjen.",
+      "temporarilyUnavailable": "Logg inn på jobben er midlertidig utilgjengelig.",
+      "unfinished": "Klarte ikke fullføre pålogging. Prøv igjen.",
+      "notSaved": "Klarte ikke lagre økta på denne enheten. Prøv igjen."
+    },
+    "pairing": {
+      "address": "Enter den HTTPS adressen til reléet ditt.",
+      "invalidCode": "Denne paringskoden er ugyldig eller utløpt.",
+      "missingCode": "Enter paringskoden fra datamaskinen.",
+      "failed": "Reléet kunne ikke fullføre paringen.",
+      "unreachable": "Klarte ikke nå reléet. Sjekk adressen og sertifikatet.",
+      "heading": "Par med en datamaskin",
+      "entryHelp": "Bruk en kode fra pi-kit på datamaskinen.",
+      "throughRelay": "Par gjennom et relé",
+      "help": "Enter paringskoden som vises på din pi-kit datamaskin.",
+      "relay": "Reléadresse",
+      "relayPlaceholder": "https://remote.example.com",
+      "code": "Paringskode",
+      "pairing": "Paring",
+      "submit": "Par enhet"
+    },
+    "signOut": {
+      "failed": "Kunne ikke logge av. Prøv igjen.",
+      "unconfirmed": "Logget ut på denne enheten. Skyen kunne ikke bekrefte avlogging."
+    },
+    "expired": {
+      "native": "Sesjonen din er utløpt. Logg på igjen eller par med datamaskinen din.",
+      "browser": "Økten din utløpt. Logg på igjen eller skriv inn en ny paringskode for å koble til igjen."
+    },
+    "entry": {
+      "joinHeading": "Bli med på laget ditt",
+      "signInHeading": "Åpne øktene dine.",
+      "pairHeading": "Koble til en datamaskin",
+      "joinHelp": "Bruk e-posten som mottok invitasjonen.",
+      "signInHelp": "Plukk opp arbeidet ditt på en annen enhet.",
+      "pairHelp": "Åpne en økt på en datamaskin som kjører pi-kit.",
+      "team": "Team arbeidsområde",
+      "teamHelp": "Logg på for å se øktene og datamaskinene som deles med teamet ditt.",
+      "unreachable": "Klarte ikke nå pi-kit Cloud. Sjekk tilkoblingen, og prøv igjen.",
+      "signIn": "Logg på med din arbeidskonto",
+      "register": "Opprett en konto",
+      "invitationHint": "Bli med i et team? Åpne invitasjonslenken fra teameieren.",
+      "restartHint": "Velg Start pålogging på nytt hvis den forrige kontoen din vises."
+    },
+    "native": {
+      "joinHeading": "Bli med med en invitasjon",
+      "otherServer": "Bruk en annen skyserver",
+      "signIn": "Logg inn på pi-kit Cloud",
+      "pasteInvitation": "Lim inn invitasjonslinken",
+      "otherAccount": "Bruke en annen jobbkonto",
+      "restoring": "Åpner arbeidsområdet ditt",
+      "openingSignIn": "Åpner innlogging",
+      "hostedAddress": "cloud.pi-kit.dev",
+      "joinHelp": "Lime inn en kobling eller skanne en QR-kode",
+      "canonical": "Denne skyen er konfigurert for {{origin}}. Bruk den adressen til å logge på.",
+      "askAdministrator": "Spør administratoren om den konfigurerte Cloud URL.",
+      "addressInvalid": "Enter en HTTPS adresse med bare verten og valgfri port.",
+      "unreachable": "Kunne ikke nå pi-kit Cloud. Sjekk URL, tilkobling og sertifikat.",
+      "notCloud": "Denne adressen tjener ikke pi-kit Cloud.",
+      "signInDisabled": "Skypålogging er deaktivert på denne adressen. Du kan fortsatt koble til en datamaskin.",
+      "invitationRequired": "Lim inn eller skann teaminvitasjonen.",
+      "urlRequired": "Enter organisasjonens HTTPS Cloud URL.",
+      "urlPlaceholder": "https://cloud.example.com"
+    },
+    "account": {
+      "security": "Kontosikkerhet",
+      "unpair": "Fjern paring av enhet",
+      "heading": "Konto og arbeidsområde",
+      "cloud": "Cloud-konto",
+      "settings": "Konto",
+      "settingsHelp": "Ditt personvern, din påloggingssikkerhet og sletting av kontoen din.",
+      "links": "Personvern og sikkerhet",
+      "securityHelp": "Passord, passord og aktive pålogginger hos påloggingsleverandøren.",
+      "privacy": "Personvernregler",
+      "privacyHelp": "Hvordan håndterer pi-kit Cloud dine data?",
+      "delete": {
+        "heading": "Slett konto",
+        "help": "Slett kontoen din, gruppemedlemskapene dine og lagene du eier permanent.",
+        "body": "Kontoen din, teammedlemskapene dine, påloggingene dine på alle enheter og invitasjonene dine slettes for godt. Dette kan ikke angres.",
+        "teams": "Du er eieren av disse teamene. De slettes med kontoen din; overføre eierrollen først for å beholde en.",
+        "teamLoss": "Øvrige medlemmer: {{members}}, Datamaskiner: {{computers}}",
+        "left": {
+          "one": "Du forlater også {{count}} andre lag. Det fortsetter uten deg.",
+          "other": "Du forlater også {{count}} andre lag. De fortsetter uten deg."
+        },
+        "anonymised": "Overvåkings- og bruksloggene til teamene dine blir værende, men du får ikke lenger navn.",
+        "identityDeleted": "Påloggingskontoen din slettes også.",
+        "identityKept": "Bare dine pi-kit Cloud data blir slettet. Påloggingskontoen din forblir hos påloggingsleverandøren din; slett den der hvis du ikke lenger trenger den.",
+        "identityWhere": "Åpne påloggingskontoen din",
+        "typeEmail": "Type {{email}} for å bekrefte",
+        "emailMismatch": "Enter e-postadressen din nøyaktig som vist.",
+        "signInFirst": "For din beskyttelse, logg på igjen før du sletter kontoen din. Du kommer tilbake til denne bekreftelsen.",
+        "signInAgain": "Logg inn igjen",
+        "previewFailed": "Klarte ikke sjekke hva som sletter kontoen din. Prøv igjen.",
+        "failed": "Klarte ikke slette kontoen din. Prøv igjen.",
+        "done": {
+          "deleted": "Kontoen din og påloggingskontoen din ble slettet.",
+          "pending": "Kontoen din ble slettet. Påloggingskontoen din blir slettet.",
+          "kept": "Din pi-kit Cloud-konto ble slettet. Påloggingskontoen din eksisterer fortsatt hos påloggingsleverandøren din."
+        }
+      },
+      "deletePage": {
+        "heading": "Slett pi-kit Cloud-kontoen din",
+        "intro": "Du kan når som helst slette kontoen din selv, i nettleseren eller i pi-kit Remote-appen.",
+        "removed": {
+          "heading": "Hva er slettet",
+          "account": "Kontoen din med navn og e-postadresse.",
+          "memberships": "Dine teammedlemskap og invitasjoner.",
+          "signIns": "Dine pålogginger på alle nettlesere og enheter, med deres varslingsregistreringer.",
+          "teams": "Lag du er eier av. Bekreftelsen viser dem etter navn; Overfør eierrollen først for å holde et team.",
+          "identity": "Logg inn-kontoen din, når denne skyen administrerer den. Ellers står det i bekreftelsen at den forblir hos påloggingsleverandøren din."
+        },
+        "kept": {
+          "heading": "Hva som blir",
+          "records": "Overvåkings- og brukslogger for team som fortsetter. De gir deg ikke lenger navn.",
+          "computers": "Filer og økter på datamaskinene dine."
+        },
+        "steps": {
+          "heading": "Hvordan slette kontoen din",
+          "signIn": "Logg inn på pi-kit Cloud.",
+          "open": "Åpne konto og velg Slett konto.",
+          "confirm": "Sjekk hva som er slettet, skriv inn e-postadressen din og bekreft."
+        },
+        "signIn": "Logg inn for å slette kontoen din",
+        "continue": "Fortsett å slette kontoen din",
+        "paired": "Denne nettleseren er paret med en datamaskin og har ingen konto å slette."
+      }
+    },
+    "appLock": {
+      "heading": "Applås",
+      "help": "Beskytt dine Cloud-økter og sammenkoblede økter på denne enheten.",
+      "toggle": "Lås når du drar",
+      "toggleHelp": "Lås opp når du kommer tilbake til pi-kit",
+      "confirm": "Bekreft endringen ved hjelp av enhetens ledetekst.",
+      "setUp": "Konfigurer biometri i enhetsinnstillingene for å slå på App-lås.",
+      "checking": "Sjekker enhetens biometri",
+      "checkFailed": "Klarte ikke sjekke enhetens biometri.",
+      "changeFailed": "Kunne ikke endre applås.",
+      "method": "Bruk {{method}} eller enhetens passord.",
+      "biometrics": "enhet biometri"
+    },
+    "nativeShell": {
+      "appLockTitle": "pi-kit Fjernkontrollen er låst",
+      "appLockUnlock": "Lås opp",
+      "appLockPrompt": "Lås opp pi-kit Remote",
+      "appLockEnable": "Slå på applås",
+      "appLockDisable": "Slå av applås",
+      "appLockTryAgain": "Bruk enhetens biometri eller passord for å låse opp.",
+      "workbenchClose": "Lukk pi-kit arbeidsbenk",
+      "workbenchLoading": "Åpne arbeidsbenk",
+      "workbenchErrorTitle": "Kunne ikke åpne arbeidsbenken",
+      "workbenchErrorMessage": "Kontroller tilkoblingen, og åpne økten på nytt.",
+      "workbenchErrorCertificate": "pi-kit klarte ikke å verifisere serverens sertifikat.",
+      "workbenchBack": "Tilbake til økter"
+    },
+    "nativeErrors": {
+      "appLock": {
+        "settingMissing": "Velg en applåsinnstilling.",
+        "unavailable": "Applås er ikke tilgjengelig.",
+        "locked": "Lås opp pi-kit før du endrer App lås.",
+        "biometricsMissing": "Sett opp biometri i Innstillinger først.",
+        "notSaved": "Kunne ikke lagre innstillingen for applås.",
+        "notVerified": "Klarte ikke bekrefte opplåsing av enheten. Prøv igjen."
+      },
+      "signIn": {
+        "addressInvalid": "Ugyldig arbeidspåloggingsadresse.",
+        "alreadyOpen": "Arbeidsinnlogging er allerede åpen.",
+        "notOpened": "Klarte ikke åpne arbeidsinnlogging.",
+        "notFinished": "Klarte ikke fullføre pålogging. Prøv igjen."
+      },
+      "session": {
+        "unavailable": "Klarte ikke åpne den lagrede nettskyøkten.",
+        "notRead": "Klarte ikke lese den lagrede nettskyøkten.",
+        "corrupt": "Den lagrede Cloud-økten er skadet. Logg på igjen.",
+        "invalid": "Ugyldig skyøkt.",
+        "notSaved": "Klarte ikke lagre skyøkten.",
+        "notRemoved": "Klarte ikke fjerne den lagrede nettskyøkten."
+      },
+      "workbench": {
+        "addressInvalid": "Ugyldig Cloud arbeidsbenk adresse.",
+        "unavailable": "Klarte ikke åpne arbeidsbenken.",
+        "alreadyOpen": "Lukk den aktuelle arbeidsbenken før du åpner en annen."
+      },
+      "direct": {
+        "addressInvalid": "Enter koblingen HTTPS fra din pi-kit datamaskin."
+      },
+      "file": {
+        "invalid": "Denne filen kan ikke lagres.",
+        "notSaved": "Klarte ikke lagre fila."
+      },
+      "unknown": "Programmet kunne ikke fullføre denne handlingen. Prøv igjen."
+    },
+    "tour": {
+      "heading": "Hurtig tur",
+      "sample": {
+        "general": "Generelt",
+        "models": "Modellen",
+        "remoteAccess": "Fjerntilgang",
+        "pairingLink": "Paringslenke",
+        "address": "https://studio.tailnet.ts.net",
+        "copyLink": "Kopier lenke",
+        "initials": "AT",
+        "team": "Acme-teamet",
+        "computers": "3 datamaskiner",
+        "computerA": "studio-mac",
+        "computerB": "build-linux",
+        "computerC": "reise-laptop",
+        "sessionA": "Fix flaky utsjekking test",
+        "sessionAMeta": "studio-mac, nå",
+        "sessionB": "Utgivelsesnotater utkast",
+        "sessionBMeta": "build-linux = 2h",
+        "sessionC": "Overfør auth- tokens",
+        "sessionCMeta": "studio-mac: 1d",
+        "question": "Ser dette riktig ut?"
+      },
+      "pages": "Tursider",
+      "skip": "Hopp over tur",
+      "show": "Vis rask tur",
+      "steps": {
+        "pair": {
+          "title": "Din pi-kit, hvor som helst",
+          "body": "Kopier koblingen fra Innstillinger.., Fjerntilgang på datamaskinen. Lim den inn under Åpne en pi-kit-datamaskin."
+        },
+        "team": {
+          "body": "Logg på pi-kit Cloud eller skann en teaminvitasjon. Direkte sammenkobling fungerer uten en konto."
+        },
+        "session": {
+          "title": "Hent en økt",
+          "body": "Åpne en samtale, legg ved et bilde eller send en melding fra telefonen."
+        }
+      }
+    },
+    "direct": {
+      "address": "Dataadresse eller kobling",
+      "openWorkbench": "Åpen arbeidsbenk",
+      "heading": "Åpne en pi-kit-datamaskin",
+      "help": "Lim inn koblingen fra datamaskinen",
+      "other": "Bruke en annen datamaskin",
+      "dialogHelp": "Kopier koblingen fra Innstillinger. Fjerntilgang på din pi-kit-datamaskin.",
+      "addressPlaceholder": "https://computer.tailnet.ts.net",
+      "invalid": "Lim inn HTTPS adresse eller kobling fra pi-kit datamaskin.",
+      "failed": "Klarte ikke åpne pi-kit-datamaskinen."
+    },
+    "restoreFailed": "Klarte ikke gjenopprette den lagrede økta. Logg på igjen.",
+    "desktopSetup": {
+      "heading": "Koble denne datamaskinen i pi-kit app",
+      "help": "Denne koblingen setter opp en datamaskin. Åpne pi-kit på den datamaskinen, gå til Innstillinger, deretter Cloud, og lim inn koblingen eller skann sin QR-kode der.",
+      "open": "Åpne pi-kit Cloud"
+    },
+    "language": {
+      "label": "Språk",
+      "english": "Norsk",
+      "german": "Norsk",
+      "failed": "Klarte ikke laste inn dette språket. Prøv igjen."
+    }
+  },
+  "teams": {
+    "roles": {
+      "viewer": "Leser",
+      "operator": "Operatør"
+    },
+    "problems": {
+      "sessionExpired": "Din Cloud-økt er utløpt.",
+      "forbidden": "Du har ikke tillatelse til denne endringen.",
+      "unavailable": "Dette elementet er utilgjengelig eller tilgangen din er endret.",
+      "conflict": "Teamet endret seg. Se gjennom medlemmene og prøv igjen.",
+      "rejected": "Releet kunne ikke anvende forespørselen.",
+      "open": "Klarte ikke åpne dette laget.",
+      "refreshMembers": "Klarte ikke oppdatere gruppemedlemmer.",
+      "create": "Klarte ikke å opprette laget.",
+      "savedNotRefreshed": "Endringa ble lagret. Åpne dette teamet på nytt for å oppdatere innstillingene.",
+      "change": "Forandringen mislyktes."
+    },
+    "join": {
+      "title": "Teaminvitasjon",
+      "heading": "Bli med {{team}}",
+      "asViewer": "Du blir med som seer og kan lese gruppeøkter.",
+      "asOperator": "Du blir med som operatør og kan jobbe i teamøkter.",
+      "alreadyMember": "Du er allerede medlem av dette teamet.",
+      "openTeam": "Åpent lag",
+      "joining": "Bli med",
+      "joinTeam": "Bli med i teamet",
+      "toWorkspace": "Gå til arbeidsområde",
+      "switchAccount": "Bytte konto",
+      "checking": "Sjekker invitasjonen din",
+      "invalidQr": "Bruk QR-koden fra en pi-kit Cloud-teaminvitasjon.",
+      "opening": "Åpne invitasjonen din",
+      "joinATeam": "Bli med i et team",
+      "pasteHelp": "Lim inn invitasjonskoblingen fra teameieren.",
+      "link": "Invitasjonslink",
+      "review": "Gjennomgang invitasjon",
+      "scan": "Skann invitasjon QR kode",
+      "scanHelp": "Pek kameraet på QR-koden på invitasjonssiden.",
+      "showQr": "Vis invitasjon QR kode",
+      "qr": "Teaminvitasjon QR kode",
+      "qrHelp": "Skann denne koden i pi-kit Remote på telefonen.",
+      "qrFailed": "Kunne ikke generere QR-koden. Du kan lime inn den opprinnelige invitasjonslenken i appen.",
+      "joinedRetry": "Du ble med i teamet. Velg det fra arbeidsområdevelgeren for å prøve på nytt.",
+      "wrongLink": "Lim inn invitasjonskoblingen for dette pi-kit Cloud-arbeidsområdet."
+    },
+    "invitations": {
+      "heading": "Invitasjoner",
+      "help": "Lagkamerater blir med ved hjelp av e-postadressen du inviterer.",
+      "invite": "Inviter via e-post",
+      "inviteHelp": "Vi sender en link for å bli med på laget.",
+      "unavailable": "Invitasjoner er ikke tilgjengelige. Prøv å oppdatere.",
+      "emailNotConfigured": "Be skyadministratoren om å konfigurere e-post før du sender invitasjoner.",
+      "expires": "Utløper {{date}}",
+      "resend": "Send e-post på nytt",
+      "revokeHeading": "Tilbakekall invitasjon",
+      "revokeNamed": "Tilbakekall invitasjonen til {{email}}",
+      "revokeHelp": "Koblingen som sendes til {{email}} slutter å fungere med en gang. Du kan invitere denne adressen igjen.",
+      "email": "E-postadresse",
+      "role": "Rolle",
+      "viewerOption": "Seer: Kan lese økter",
+      "operatorOption": "Operatør: Kan arbeide i økter",
+      "send": "Send invitasjon",
+      "sent": "Invitasjon sendt til {{email}}.",
+      "resent": "Invitasjon sendt til {{email}}.",
+      "revoked": "Invitasjonen er tilbakekalt.",
+      "status": {
+        "expired": "Utgått",
+        "emailFailed": "E-post feilet",
+        "sending": "Sende e-post",
+        "awaiting": "Venter på aksept"
+      },
+      "problems": {
+        "invalid": "Enter en gyldig e-postadresse og velg en rolle.",
+        "open": "Invitasjonen kunne ikke åpnes. Prøv igjen.",
+        "update": "Invitasjonen kunne ikke oppdateres."
+      }
+    },
+    "settings": {
+      "heading": "Laginnstillinger",
+      "loading": "Laster inn laginnstillinger",
+      "loadFailed": "Klarte ikke laste inn laginnstillinger. Last siden på nytt for å prøve igjen.",
+      "label": "Teamadministrasjon",
+      "sections": "Laginnstillinger seksjoner",
+      "manage": "Administrer team",
+      "deleteHelp": "Slett dette teamet permanent og koble fra datamaskinene.",
+      "delete": "Slett team",
+      "deleted": "{{name}} ble slettet.",
+      "help": "Administrer datamaskiner, medlemstilgang og policy for {{team}}.",
+      "nameMismatch": "Enter lagets navn nøyaktig som vist.",
+      "typeToConfirm": "Type {{name}} for å bekrefte",
+      "deleteBody": "Teamet, dets medlemskap, invitasjoner, nøkler, runner jobber og brukshistorikk slettes for godt. Skyen kobler fra teamets datamaskiner; filer og økter på disse datamaskinene blir der. Dette kan ikke angres."
+    },
+    "onboarding": {
+      "heading": "Konfigurer arbeidsområdet ditt",
+      "createOrJoin": "Opprett et team eller bruk en invitasjon til å bli med i et.",
+      "joinOnly": "Bruk en invitasjon til å bli med i et team.",
+      "label": "Team onboarding",
+      "firstTeam": "Sett opp ditt første lag",
+      "firstTeamHelp": "Koble til en datamaskin og del de pi-kit øktene med teamet ditt.",
+      "joinHelp": "Be en teameier om å sende deg en invitasjon via e-post. Åpne koblingen ved hjelp av denne kontoen for å bli med.",
+      "useLink": "Bruk invitasjonslenke",
+      "memberHelp": "Økter vises her når en gruppeeier kobler til en datamaskin.",
+      "member": "Du er i {{team}}"
+    },
+    "create": {
+      "heading": "Lag team",
+      "help": "Opprett et arbeidsområde for datamaskinene, medlemmene og gruppepolicyene.",
+      "name": "Lagnavn"
+    },
+    "computers": {
+      "connectFirst": "Koble til din første datamaskin",
+      "setUp": "Sette opp en datamaskin",
+      "remove": "Fjern datamaskin",
+      "removeNamed": "Fjern {{name}}",
+      "enrolled": "Innmeldte datamaskiner",
+      "help": "Administrer pi-kit datamaskiner som er tilgjengelige for dette teamet.",
+      "none": "Ingen datamaskiner er registrert.",
+      "connect": "Koble til en datamaskin",
+      "connectFirstHelp": "Koble til en datamaskin som kjører pi-kit for å åpne øktene i {{team}}.",
+      "removeBody": "\" {{name}}\" er koblet fra og forlater dette teamets flåte. Filene og øktene forblir på datamaskinen. For å bringe den tilbake, registrer den igjen.",
+      "removed": "{{name}} ble fjernet fra Cloud.",
+      "removeFailed": "Cloud kunne ikke fjerne denne datamaskinen."
+    },
+    "loading": "Laster inn team",
+    "picker": {
+      "label": "Arbeidsområdeteam",
+      "select": "Velg et team"
+    },
+    "archive": {
+      "heading": "Økthistorikk",
+      "help": "Lagre administrerte pi-kit samtaler for teamanalyse.",
+      "recording": "Innspilling",
+      "recordingOff": "Innspilling av",
+      "stop": "Stopp opptak",
+      "enable": "Slå på opptak",
+      "loadFailed": "Klarte ikke laste økthistorikk.",
+      "download": "Last ned JSON",
+      "empty": "Lagrede økter vises her.",
+      "enableHeading": "Aktiver øktopptak",
+      "stopHeading": "Stopp øktopptak",
+      "enableBody": "Nåværende administrerte datamaskiner vil laste opp sine pi-kit samtaler. Teammedlemmer kan laste ned lagrede økter.",
+      "stopBody": "Administrerte datamaskiner slutter å laste opp samtaler. Lagrede økter er tilgjengelige for teamet."
+    },
+    "members": {
+      "tab": "Medlemmene",
+      "heading": "Teammedlemmer",
+      "help": "Seere kan lese økter. Operatører kan sende kommandoer når datamaskinen tillater dem.",
+      "transfer": "Overføre eierskap",
+      "editRole": "Rediger rolle",
+      "move": "Flytt medlem",
+      "addFirst": "Legg personen til dette teamet først. Du kan deretter gjøre dem til eieren.",
+      "destination": "Destinasjonsteam",
+      "destinationRole": "Rolle i destinasjonen",
+      "newOwner": "Ny eier",
+      "select": "Velg et medlem",
+      "transferWarning": "Du vil bli på laget som operatør. Bare den nye eieren kan da administrere medlemmer, datamaskiner, løpere, nøkler og politikk, eller gi eierskap tilbake.",
+      "transferHelp": "Velg et nåværende medlem av {{team}} for å bli den eneste eieren.",
+      "removeTitle": "Fjern teammedlem",
+      "removeBody": "{{name}} mister tilgang til dette teamet og dets datamaskiner. Du kan invitere dem på nytt når som helst.",
+      "remove": "Fjern medlem",
+      "removeNamed": "Fjern {{name}}",
+      "removed": "{{name}} ble fjernet fra laget.",
+      "transferConfirm": "Jeg vil ikke lenger eie {{team}}",
+      "editRoleTitle": "Rediger medlemsrolle",
+      "moveTitle": "Flytte medlem til et annet team",
+      "transferTitle": "Overføre team eierskap",
+      "editRoleHelp": "Velg hvilken tilgang dette medlemmet skal ha i dette teamet.",
+      "moveHelp": "Flytte dette medlemmet fjerner tilgangen til det gjeldende teamet.",
+      "transferNone": "Bare et medlem av dette laget kan bli eier.",
+      "save": "Lagre medlem",
+      "existing": "Eksisterende medlem"
+    },
+    "policy": {
+      "tab": "Politikk",
+      "heading": "Administrerte datamaskininnstillinger",
+      "help": "Disse kontrollene gjelder for alle teamets pi-kit administrerte installasjoner.",
+      "edit": "Rediger datamaskininnstillinger",
+      "rooms": "Rom",
+      "disabledByTeam": "Deaktivert av team",
+      "managedLocally": "Administrert av datamaskinen",
+      "attendant": "Deltaker",
+      "directAccess": "Direkte tilgang",
+      "cloudSignInRequired": "Skypålogging kreves",
+      "disableRooms": "Deaktiver rom",
+      "disableAttendant": "Slå av deltaker",
+      "requireCloudSignIn": "Krev pålogging i skyen for ekstern tilgang",
+      "state": {
+        "applied": "Politikk anvendt",
+        "stale": "Politikk utdatert",
+        "unconfirmed": "Politikk ubekreftet"
+      },
+      "editTitle": "Rediger administrerte datamaskininnstillinger",
+      "editHelp": "Disse innstillingene gjelder for teamets administrerte pi-kit installasjoner, inkludert lokal bruk.",
+      "save": "Lagre datamaskininnstillinger",
+      "localModels": "Lokale modeller",
+      "allowed": "Tillatt",
+      "allowLocalModels": "Tillat lokale modeller",
+      "allowLocalModelsHelp": "Når dette er av, tilbyr teamdatamaskiner ingen lokal modell, og Cloud kan ikke legge til en modellserver eller konfigurere den lokale motoren."
+    },
+    "skills": {
+      "heading": "Nødvendige ferdigheter",
+      "help": "Angi en installasjonskilde én gang for hver administrerte datamaskin.",
+      "editLocal": "Rediger lokale krav",
+      "add": "Legg til nødvendige ferdigheter",
+      "autoInstall": "Automatisk installasjon",
+      "local": "Lokalt forvaltet",
+      "setSource": "Angi installasjonskilde",
+      "none": "Ingen nødvendige ferdigheter.",
+      "name": "Ferdighetsnavn",
+      "repository": "Offentlig GitHub repository",
+      "names": "Ferdighetsnavn, en per linje",
+      "removeTitle": "Fjern nødvendige ferdigheter",
+      "removeBody": "Administrerte datamaskiner slutter å kreve «{{name}}» ved neste policysynkronisering. Du kan legge til den igjen når som helst.",
+      "remove": "Fjern ferdighet",
+      "invalid": "Enter et små bokstaver ferdighetsnavn, et offentlig GitHub repository, og en full commit SHA.",
+      "editInstallFor": "Rediger installasjon for {{name}}",
+      "removeNamed": "Fjern nødvendige ferdigheter {{name}}",
+      "removed": "«{{name}}» er ikke lenger nødvendig.",
+      "editLocalTitle": "Rediger lokale ferdighetskrav",
+      "editInstall": "Rediger ferdighetsinstallasjon",
+      "editLocalHelp": "Bruk dette for ferdigheter du allerede administrerer på hver datamaskin.",
+      "installHelp": "Administrerte datamaskiner installerer denne eksakte revisjonen på deres neste policysynkronisering.",
+      "save": "Lagre nødvendige ferdigheter",
+      "saveInstall": "Lagre teaminstallasjon"
+    },
+    "keys": {
+      "heading": "Leverandørnøkler",
+      "add": "Legg til nøkkel",
+      "replace": "Erstatt nøkkel",
+      "delete": "Slett nøkkel",
+      "deleteNamed": "Slett {{provider}}-nøkkelen",
+      "deleted": "{{provider}}-nøkkelen ble slettet.",
+      "none": "Ingen lagnøkler lagret.",
+      "provider": "Leverandør ID",
+      "deleteTitle": "Slett leverandørnøkkel",
+      "deleteBody": "Lagets {{provider}}-nøkkel slettes, og administrerte datamaskiner og løpere kan ikke lenger bruke den. For å angre dette, legg til nøkkelen på nytt.",
+      "replaceTitle": "Erstatt leverandørnøkkel",
+      "addTitle": "Legg til leverandørnøkkel",
+      "help": "pi-kit bruker denne nøkkelen for den valgte leverandøren i dette teamet.",
+      "save": "Lagre nøkkel"
+    },
+    "setup": {
+      "heading": "Datamaskinoppsett",
+      "help": "Koble til en leverandør, velg standardmodellen og installer ferdigheter på en tilkoblet datamaskin.",
+      "none": "Koble til en datamaskin med fjernkontroll aktivert for å konfigurere den her."
+    },
+    "roleBadges": {
+      "owner": "eier",
+      "operator": "operatør",
+      "viewer": "seer"
+    }
+  },
+  "workspace": {
+    "transfer": {
+      "failed": "Overføringen kunne ikke fullføres.",
+      "heading": "Fortsett på en annen datamaskin",
+      "help": "Velg et mål for denne økten.",
+      "done": "Sesjon kopiert. Originalen er tilgjengelig på kildedatamaskinen.",
+      "openDestination": "Åpent reisemål",
+      "openOriginal": "Åpne original",
+      "intro": "Kopier samtalen og overleveringen til en ren kasse i samme team.",
+      "destination": "Måldatamaskin",
+      "choose": "Velg en datamaskin",
+      "none": "Koble til en annen datamaskin i dette teamet med fjernkontroll aktivert.",
+      "project": "Destinasjonsprosjekt",
+      "commit": "Git forplikte",
+      "messages": "Tekstmeldinger",
+      "shortened": "Noe historie ble forkortet. Hele historien er tilgjengelig i den opprinnelige økten.",
+      "policy": "Destinasjonen bruker sin egen legitimasjon og teampolicy.",
+      "copying": "Kopierer",
+      "copy": "Kopier økt",
+      "check": "Sjekk overføring",
+      "waiting": "Venter på datamaskinene",
+      "continueNamed": "Fortsett {{title}} på en annen datamaskin"
+    },
+    "checkout": {
+      "unconfirmed": "Datamaskinen bekreftet ikke kassen.",
+      "progress": "Klarte ikke sjekke kassen på datamaskinen.",
+      "clone": "Klonelager",
+      "addProject": "Legg til prosjekt",
+      "projectName": "Prosjektnavn",
+      "projectPlaceholder": "mitt-prosjekt",
+      "startWith": "Start med",
+      "empty": "Et tomt prosjekt",
+      "fromGithub": "Et GitHub-lager",
+      "token": "GitHub token for private lagre",
+      "tokenHelp": "Bruk et finkornet token for dette depotet med lesetilgang til Innhold.",
+      "useSaved": "Bruk lagret depottoken",
+      "cloningInto": "Kloning i {{project}}",
+      "projectUnconfirmed": "Datamaskinen bekreftet ikke det nye prosjektet.",
+      "invalidName": "Bruk opptil 80 bokstaver, tall, prikker, understrek eller bindestrek, og start med en bokstav eller et tall.",
+      "invalid": "Enter et godkjent prosjekt, et GitHub depot og et finkornet GitHub token om nødvendig.",
+      "statusUnavailable": "Sjekk ut- statusen er utilgjengelig. Åpne denne datamaskinen på nytt for å se om prosjektet er klart.",
+      "nameOn": "Navngi et nytt prosjekt på {{computer}}.",
+      "prepareOn": "Forbered et prosjekt på {{computer}}.",
+      "cloned": "Repository klonet inn i {{project}}.",
+      "ready": "{{project}} er klar.",
+      "cloning": "Kloning av depotet på {{computer}}. Du kan lukke denne dialogen mens den kjører."
+    },
+    "repositoryTokens": {
+      "load": "Klarte ikke laste inn tokener for depot.",
+      "save": "Klarte ikke lagre depottoken.",
+      "remove": "Klarte ikke slette depottoken.",
+      "heading": "Repository tokens",
+      "add": "Legg til depottoken",
+      "replace": "Erstatt symbol",
+      "deleteAction": "Slett token",
+      "deleteNamed": "Slett symbolet for {{repository}}",
+      "deleted": "Symbolet for {{repository}} ble slettet.",
+      "none": "Ingen lagringsplasstokener lagret.",
+      "loading": "Laster lagertokener",
+      "deleteHeading": "Slett depottoken",
+      "replaceHeading": "Erstatt lagertoken",
+      "help": "Bruk et finkornet GitHub token med Innhold: Les for dette depotet.",
+      "token": "GitHub token",
+      "saveAction": "Lagre symbol",
+      "invalid": "Enter et GitHub depot og et finkornet token.",
+      "deleteBody": "Det lagrede symbolet for {{repository}} slettes. Cloud kan ikke sjekke ut dette depotet før et symbol er lagret igjen."
+    },
+    "models": {
+      "none": "Ingen modeller er tilgjengelige på denne datamaskinen.",
+      "unavailable": "Modellkatalogen er ikke tilgjengelig. Prøv å åpne velgeren igjen."
+    },
+    "attachments": {
+      "limit": "Fest opptil 8 bilder med en kombinert størrelse på 1 MB.",
+      "unsupported": "Velg PNG, JPEG, GIF eller WebP-bilder.",
+      "unreadable": "Et bilde kunne ikke åpnes.",
+      "image": "Bilde {{index}}"
+    },
+    "problems": {
+      "unconfirmed": "Datamaskinen bekreftet ikke forespørselen. Prøv igjen.",
+      "sessionExpired": "Din økt er utløpt.",
+      "accessChanged": "Tilgangen til denne datamaskinen har endret seg.",
+      "hostUnreachable": "Reléet kunne ikke nå datamaskinen.",
+      "hostUnavailable": "Datamaskinen er ikke tilgjengelig.",
+      "hostUnconfirmed": "Datamaskinen bekreftet ikke endringen.",
+      "reconnecting": "Tilkobling avbrutt. Kobler til igjen",
+      "unreadable": "Denne datamaskinen sendte data som denne siden ikke kan lese. Last siden på nytt, eller oppdater pi-kit på datamaskinen.",
+      "transcript": "-Transkripsjonen er utilgjengelig.",
+      "command": "Kommandoen mislyktes."
+    },
+    "shell": {
+      "cloudUnavailable": "Nettskyen er midlertidig utilgjengelig.",
+      "accessChanged": "Teamtilgangen din er endret. Velg en datamaskin fra de nåværende teamene dine.",
+      "computerGone": "Denne maskinen er ikke lenger tilgjengelig."
+    },
+    "fleet": {
+      "help": "Overvåk datamaskiner og åpne økter på tvers av teamene dine.",
+      "stale": "Live-status er ikke tilgjengelig. Viser den siste oppdateringen.",
+      "loading": "Laster inn flåten",
+      "loadFailed": "Klarte ikke laste Fleet. Last siden på nytt for å prøve igjen.",
+      "heading": "Team datamaskiner",
+      "search": "Finn en datamaskin",
+      "searchPlaceholder": "Finn en datamaskin eller et team",
+      "filtersActive": "Aktiv",
+      "filterTeam": "Filtrer etter lag",
+      "filterConnection": "Filtrer etter tilkobling",
+      "connection": "Tilkobling",
+      "activity": "Aktivitet",
+      "needsProject": "Trenger et prosjekt",
+      "noMatch": "Ingen datamaskiner matcher disse filtrene.",
+      "activityLabel": "Flåteaktivitet",
+      "needsReview": "Trenger gjennomgang",
+      "waitingHelp": "Sessioner som venter på teamet ditt",
+      "noneWaiting": "Ingen møter venter på svar.",
+      "waitingSessions": "Venter økter",
+      "openPersonal": "Åpne personlig datamaskin",
+      "summary": "{{online}} pålogget, {{offline}} pålogget",
+      "waiting": "{{count}} venter",
+      "running": "{{count}} kjører",
+      "removeFromCloud": "Fjerne {{name}} fra Cloud",
+      "actionsFor": "Værmelding {{name}} denne uke",
+      "searchRegion": "Finn datamaskiner"
+    },
+    "activity": {
+      "loading": "Laster inn øktaktivitet",
+      "help": "Finn og åpne arbeid fra de tilkoblede datamaskinene.",
+      "refresh": "Oppdater økter",
+      "find": "Finn arbeid",
+      "search": "Søk økter",
+      "searchPlaceholder": "Økt, prosjekt eller datamaskin",
+      "report": "Sessionsaktivitetsrapport",
+      "filters": "Øktfiltre",
+      "window": "Aktivitetsvindu",
+      "showLabel": "Vis",
+      "reading": "Leser øktaktivitet fra datamaskiner...",
+      "loadFailed": "Klarte ikke laste øktaktivitet. Prøv å oppdatere.",
+      "totals": "Rapporterte totaler",
+      "status": {
+        "needsInput": "Trenger inndata",
+        "failed": "Siste kjøring mislyktes",
+        "inProgress": "I gang",
+        "stopped": "Siste løp stoppet",
+        "finished": "Siste løp fullført"
+      },
+      "withGit": "Git resultater",
+      "noMatch": "Ingen økter samsvarer med disse filtrene.",
+      "empty": "Ingen øktaktivitet i dette vinduet.",
+      "git": {
+        "committed": "Forpliktet",
+        "pr": "PR åpnet",
+        "merged": "Flettet"
+      },
+      "filter": {
+        "all": "Alle aktiviteter",
+        "git": "Git utfall"
+      },
+      "reported": "{{reported}} av {{total}} datamaskiner rapportert.",
+      "offlineCount": "{{count}} frakoblet.",
+      "unsupported": "{{count}} trenger en koblingsoppdatering.",
+      "unavailable": "{{count}} utilgjengelig.",
+      "limit": "Noen datamaskiner nådde {{limit}} -session grensen.",
+      "dateFormat": "MMM d, HH:mm"
+    },
+    "computer": {
+      "active": "Aktiv datamaskin",
+      "connected": "Datamaskin tilkoblet",
+      "offline": "Datamaskin frakoblet",
+      "actions": "Datamaskinhandlinger",
+      "switch": "Bytt datamaskin"
+    },
+    "focus": {
+      "enter": "Fyll inn nettleserfanen",
+      "leave": "La hele fanen"
+    },
+    "sessions": {
+      "new": "Ny økt",
+      "archive": "Arkivøkt",
+      "restore": "Gjenopprett økt",
+      "find": "Finn en økt",
+      "showActive": "Vis aktive økter",
+      "showArchived": "Vis arkiverte økter",
+      "noMatch": "Ingen økter samsvarer med søket ditt.",
+      "noArchived": "Ingen arkiverte økter.",
+      "waitingReconnect": "Venter på at datamaskinen skal kobles til igjen.",
+      "loading": "Laster inn økter",
+      "archiveBody": "\" {{title}} \" flytter til arkiverte økter. Filene og samtalen forblir på datamaskinen, og du kan gjenopprette den når som helst.",
+      "restoreBody": "« {{title}}» vender tilbake til de aktive sesjonene.",
+      "archived": "«{{title}}» ble arkivert.",
+      "restored": "«{{title}}» ble restaurert.",
+      "empty": {
+        "start": "Start en økt i et godkjent prosjekt.",
+        "local": "Start en pi-kit-økt på denne datamaskinen, og den vises her.",
+        "remoteControl": "En gruppeeier eller operatør kan starte en økt når fjernkontroll er aktivert.",
+        "clone": "Klone et depot i et godkjent prosjekt for å starte en økt.",
+        "addProject": "Legg til et prosjekt for å starte en økt.",
+        "askOwner": "Be teameieren om å forberede et godkjent prosjekt."
+      },
+      "status": {
+        "waiting": "Venter på deg",
+        "running": "Kjører"
+      }
+    },
+    "configuration": {
+      "defaultModel": "Standard modell",
+      "chooseDefault": "Velg standardmodell",
+      "skills": {
+        "heading": "Installerte ferdigheter",
+        "find": "Finn og installer ferdigheter",
+        "required": "Nødvendig",
+        "requiredDisabled": "Nødvendig? deaktivert",
+        "enabled": "Aktivert",
+        "disabled": "Deaktivert",
+        "none": "Ingen ferdigheter er installert i denne datamaskinens agentprofil.",
+        "back": "Tilbake til resultater",
+        "installing": "Installerer",
+        "install": "Installer på denne datamaskinen",
+        "requireTeam": "Krever på tvers av lag",
+        "search": "Søkeferdigheter",
+        "review": "Gjennomgang",
+        "noResults": "Datamaskinen returnerte ikke søkeresultatene.",
+        "noMatch": "Ingen ferdigheter samsvarer med det søket.",
+        "noPreview": "Datamaskinen returnerte ikke en forhåndsvisning av ferdigheter.",
+        "unconfirmed": "Datamaskinen bekreftet ikke installasjonen.",
+        "installed": "Installert {{name}} på {{computer}}."
+      },
+      "readFailed": "Klarte ikke lese innstillinger fra denne datamaskinen.",
+      "reading": "Leser datamaskininnstillinger",
+      "login": {
+        "browser": "Fortsett i nettleseren din og gå tilbake hit for å fullføre.",
+        "open": "Åpne leverandør pålogging",
+        "enter": "Enter",
+        "onThe": "på",
+        "activationPage": "leverandørens aktiveringsside",
+        "waiting": "Venter på leverandøren",
+        "cancel": "Avbryt pålogging",
+        "failed": "Innlogging mislyktes.",
+        "notStarted": "Datamaskinen startet ikke påloggingen.",
+        "noUpdates": "Datamaskinen returnerte ikke påloggingsoppdateringer.",
+        "expired": "Leverandørens pålogging utløpt. Start på nytt."
+      },
+      "connectedBadge": "Tilkoblet",
+      "regions": {
+        "china": "Kina",
+        "international": "Internasjonal"
+      },
+      "loadingModels": "Laster modeller",
+      "selectModel": "Velg en modell",
+      "saveDefault": "Lagre standard",
+      "connectFirst": "Koble til en modellleverandør på denne datamaskinen først.",
+      "waiting": "Venter på datamaskinen",
+      "noSettings": "Datamaskinen returnerte ikke innstillingene.",
+      "signedOut": "Leverandøren er signert.",
+      "defaultSaved": "Standard modell lagret.",
+      "signOutBody": "De lagrede {{provider}} legitimasjonene fjernes fra denne datamaskinen. Økter her kan ikke bruke {{provider}} før noen logger på igjen.",
+      "signOutOf": "Logg ut av {{provider}}"
+    },
+    "transcript": {
+      "heading": "Transcript",
+      "awaiting": "Venter på svar",
+      "running": "I gang",
+      "openOriginal": "Åpne opprinnelig økt",
+      "stop": "Stopp kjøring",
+      "loading": "Laster transkripsjon",
+      "choose": "Velg en økt",
+      "offline": "Økter vil være tilgjengelige når denne datamaskinen kobles til igjen.",
+      "chooseHelp": "Åpne en økt for å se samtalen.",
+      "messages": "Øktmeldinger",
+      "conversation": "Samtale",
+      "you": "Du",
+      "viewImage": "Se vedlagt bilde",
+      "image": "Vedlagt bilde",
+      "branch": "Rediger og forgren",
+      "branches": "Samtale grener",
+      "previousBranch": "Forrige gren",
+      "nextBranch": "Neste gren",
+      "copyResponse": "Kopier svar",
+      "empty": "Send en melding for å starte samtalen.",
+      "working": "pi-kit jobber",
+      "readOnly": {
+        "viewer": "Seerrollen din har skrivebeskyttet tilgang.",
+        "computer": "Denne datamaskinen er skrivebeskyttet. Fjernkommandoer er deaktivert på kontakten."
+      },
+      "localEngine": {
+        "acp": "Denne økten kjører en ACP agent på datamaskinen. Her kan du lese, stoppe eller arkivere den og svare på godkjenningene; fortsett den i skrivebordsprogrammet."
+      },
+      "back": "Alle økter"
+    },
+    "workbench": {
+      "opening": "Åpning pi-kit",
+      "open": "Åpne pi-kit",
+      "title": "pi-kit arbeidsbenk",
+      "failed": "Kunne ikke åpne pi-kit-arbeidsbenken."
+    },
+    "nav": {
+      "label": "Arbeidsområde navigasjon",
+      "sections": "Arbeidsområdeseksjoner",
+      "hideSidebar": "Skjul sidestolpe",
+      "showSidebar": "Vis sidestolpe",
+      "teamAndLanguage": "Team og språk",
+      "noComputers": "Ingen datamaskiner tilkoblet",
+      "computers": {
+        "one": "{{count}} datamaskin, {{online}} online",
+        "other": "{{count}} datamaskiner, {{online}} pålogget"
+      }
+    },
+    "composer": {
+      "label": "Melding",
+      "placeholder": "Send melding til denne økten",
+      "attach": "Legg ved bilder",
+      "chooseModel": "Velg en modell",
+      "send": "Send melding"
+    },
+    "newSession": {
+      "setupProblem": "Datamaskinoppsett trenger oppmerksomhet",
+      "configure": "Konfigurere leverandører og modell",
+      "checking": "Sjekke datamaskinens modell og nødvendige ferdigheter...",
+      "title": "Økttittel",
+      "recheck": "Sjekk igjen",
+      "start": "Start økt",
+      "noResponse": "Datamaskinen svarte ikke.",
+      "help": "Start i et godkjent prosjekt på {{computer}}.",
+      "ready": "Klar til å starte med {{model}}. Nødvendige ferdigheter sjekket."
+    },
+    "approval": {
+      "approve": "Godkjenn",
+      "deny": "Avslå",
+      "answer": "Svar",
+      "send": "Send svar"
+    },
+    "setup": {
+      "connect": {
+        "desktop": {
+          "open": "På datamaskinen, åpne",
+          "path": "Innstillinger. Fjerntilgang. pi-kit Cloud",
+          "choose": "i pi-kit Desktop. Velg",
+          "connect": "Koble til",
+          "then": ", så",
+          "scan": "Skanneoppsett QR"
+        },
+        "qr": "Datamaskinoppsett QR kode",
+        "qrFailed": "Kunne ikke generere QR- koden. Bruk oppsettskoden nedenfor.",
+        "download": "Last ned pi-kit Skrivebord",
+        "command": "Installasjonskommando",
+        "installerHelp": "Installereren starter pi-kit som en bakgrunnstjeneste. En eksisterende installasjon kan bruke den lokale pi-kit-kommandoen.",
+        "code": "Oppsettkode",
+        "manualBefore": "For manuell oppsett, bruk",
+        "manualAfter": "og denne koden.",
+        "pasteCode": "Lim inn denne koden når installasjonsprogrammet ber om det.",
+        "copyCode": "Kopier oppsettskode",
+        "copyCommand": "Kopier installasjonskommando",
+        "codeCopied": "Oppsettskode kopiert.",
+        "commandCopied": "Installasjonskommandoen kopiert.",
+        "copyFailed": "Åpne oppsettsverdiene og kopier dem manuelt.",
+        "docker": {
+          "image": "Fra pi-kit-kassen bruker du beholderbildet som er levert av administratoren, eller bygger det lokale bildet.",
+          "build": "Bygg containerbildet lokalt",
+          "saveFiles": "På Docker-maskinen, lagre miljøet og nøkkelfiler under",
+          "start": "Start beholderen og vent til den kobles til Cloud.",
+          "files": "Konfigurer filer og kommandoer",
+          "copyEnv": "Kopier Docker miljø",
+          "envCopied": "Docker miljø kopiert."
+        },
+        "connector": {
+          "help": "Bruk dette alternativet for en datamaskin med en pi-kit-motor du allerede bruker.",
+          "copyValues": "Kopier reléadressen, datamaskinen ID og koblingsnøkkelen til koblingsmiljøet.",
+          "backend": "Legg til den lokale backend-porten og token på datamaskinen.",
+          "run": "Fra pi-kit kassen, løp",
+          "set": "Sett",
+          "setAfter": "på backend for å bruke lagets politikk.",
+          "copy": "Kopikontaktoppsett",
+          "copied": "Kopi av tilkoblingsinnstillingene.",
+          "copyKey": "Kopier koblingsnøkkel",
+          "keyCopied": "Kopi av koblingsnøkkel."
+        },
+        "heading": "Koble til {{name}}",
+        "lead": "Kjør oppsettet på datamaskinen du vil koble til {{team}}. Denne siden fortsetter av seg selv når den kobles til.",
+        "waiting": "Venter på at datamaskinen skal koble seg til.",
+        "connected": "Datamaskin tilkoblet.",
+        "connectedWithProject": "Datamaskin tilkoblet. Et godkjent prosjekt er tilgjengelig.",
+        "offline": "{{name}} er frakoblet. Start pi-kit på den datamaskinen; dette trinnet fortsetter så snart den kobles til.",
+        "failed": "Cloud klarte ikke å forberede oppsettet. Prøv igjen.",
+        "tooManyCodes": "For mange nylige oppsettskoder. Prøv igjen etter at en kode utløper.",
+        "expires": "Koden utløper på {{time}}.",
+        "expired": "Oppsettskoden er utløpt. Få en ny kode for å fortsette.",
+        "newCode": "Få en ny kode",
+        "finishLater": "Lukk og avslutt senere",
+        "manualNote": "Cloud kan ikke fortelle når en manuelt konfigurert kontakt er klar. Lukk dette oppsettet når den kjører; datamaskinen vises i Fleet så snart den kobles til, med Finish-oppsettet på raden.",
+        "keyOnce": "Kopier og lagre koblingsnøkkelen nå. Sky viser det en gang.",
+        "dockerRun": "Kjør kommandoen på en datamaskin med Docker kjører.",
+        "headlessRun": "Kjør kommandoen i en terminal på serveren."
+      },
+      "title": "Legg til datamaskin",
+      "finish": "Fullfør oppsett",
+      "finishFor": "Oppsett av {{name}}",
+      "finishHelp": "Denne datamaskinen trenger fortsatt en modell eller et prosjekt.",
+      "stepsLabel": "Oppsettstrinn",
+      "skip": "Hopp over for nå",
+      "notConfigurable": "Denne datamaskinen kan ikke konfigureres fra skyen: den er frakoblet, eller fjernkontrollen er av.",
+      "empty": {
+        "heading": "Koble til din første datamaskin",
+        "owner": "Legg til en datamaskin som kjører pi-kit for å åpne øktene her. Oppsettet tar deg fra å koble den til den første økten.",
+        "member": "Ingen datamaskin er tilkoblet ennå. Be en gruppeeier om å legge til en."
+      },
+      "extend": {
+        "addProvider": "Legg til leverandør",
+        "addProject": "Legg til prosjekt",
+        "addSkills": "Legg til ferdigheter",
+        "addProviderTo": "Legg til leverandør til {{computer}}",
+        "addProjectTo": "Legg til prosjekt til {{computer}}",
+        "addSkillsTo": "Legg til ferdigheter til {{computer}}"
+      },
+      "steps": {
+        "where": {
+          "title": "pi-kit løp",
+          "sub": "Skrivebord, server eller Docker"
+        },
+        "connect": {
+          "title": "Koble til",
+          "sub": "Oppsettkode eller kommando"
+        },
+        "models": {
+          "title": "Skaff deg en modell",
+          "sub": "Logg på, legg til en nøkkel eller kjør en lokalt"
+        },
+        "project": {
+          "title": "Legg til prosjekt",
+          "sub": "pi kan være"
+        },
+        "start": {
+          "title": "Første økt",
+          "sub": "Se svaret"
+        }
+      },
+      "where": {
+        "heading": "Hvor går pi-kit?",
+        "lead": "Velg hvordan denne datamaskinen kjører pi-kit. Hvert trinn etter tilkobling kan hoppes over og ferdig senere.",
+        "choices": "Måter å løpe på pi-kit",
+        "advanced": "Avansert: manuell konfigurasjon av koblingen",
+        "name": "Datamaskinnavn",
+        "nameHelp": "Bruk et navn teamet ditt gjenkjenner, for eksempel MacBook eller arbeidsstasjonen på kontoret.",
+        "codeGone": "Oppsettskoden for den datamaskinen er ikke lenger på denne siden. Legg til datamaskinen igjen for å få en ny kode."
+      },
+      "modes": {
+        "desktop": {
+          "title": "En datamaskin med skrivebordsappen",
+          "help": "Du åpner pi-kit Desktop på den og skanner en QR-kode eller limer inn en oppsettskode.",
+          "name": "Skrivebordsmaskin"
+        },
+        "headless": {
+          "title": "En server uten skjerm",
+          "help": "Du kjører én kommando i terminalen. Installereren starter pi-kit som en bakgrunnstjeneste.",
+          "name": "Tjener"
+        },
+        "docker": {
+          "title": "En Docker container",
+          "help": "Du kjører én kommando på en datamaskin med Docker kjører; pi-kit starter i sin egen beholder.",
+          "name": "Docker beholder"
+        },
+        "connector": {
+          "title": "Eksisterende pi-kit datamaskin",
+          "help": "For en pi-kit-motor du allerede opererer: du setter tilkoblingsmiljøet selv.",
+          "name": "pi-kit datamaskin"
+        },
+        "dockerManual": {
+          "title": "Docker container, manuell oppsett",
+          "help": "Du sparer miljøet og nøkkelfiler og starter beholderen med Docker Compose.",
+          "name": "Docker beholder"
+        }
+      },
+      "models": {
+        "heading": "Hvordan skal pi nå en modell?",
+        "lead": "Hva {{computer}} kan bruke. Velg en til å starte; du kan legge til flere senere.",
+        "available": "Hva denne datamaskinen kan bruke",
+        "teamKeys": "Teamleverandørnøkler",
+        "teamKeysHelp": "{{providers}}: sendt til alle teamdatamaskiner via Cloud.",
+        "nothingToDo": "Ingenting å gjøre",
+        "hasDefault": "Gir standardmodellen",
+        "noDefault": "Ikke valgt ennå. Økter trenger en standardmodell.",
+        "how": "Hvordan vil du logge inn?",
+        "howHelp": "Påloggingsinformasjonen forblir på datamaskinen. Cloud ser dem aldri.",
+        "ways": "Måter å logge inn på",
+        "subscription": "Et abonnement du har",
+        "subscriptionHelp": "ChatGPT, GitHub Copilot og andre, gjennom leverandørens egen pålogging i nettleseren din. Anthropic krever en separat fakturert API nøkkel.",
+        "apiKey": "En API nøkkel",
+        "apiKeyHelp": "OpenRouter, OpenAI, Anthropic, Google, Azure, Bedrock og mer. Nøkkelen er lagret av pi på datamaskinen og aldri vist igjen.",
+        "local": "En lokal modell",
+        "localHelp": "Ollama, llama-swap, LM Studio eller en hvilken som helst OpenAI-kompatibel server på den datamaskinen eller dens nettverk.",
+        "whichSubscription": "Hvilket abonnement?",
+        "whichSubscriptionHelp": "Logg inn åpnes i nettleseren din. Der leverandøren trenger det, ber pi deg om å lime inn koden siden viser.",
+        "whichKey": "Hvilken leverandør er nøkkelen?",
+        "whichKeyHelp": "Abonnementer er ikke API nøkler. Bruk \"Et abonnement du har\" for støttede leverandører som ChatGPT.",
+        "whichLocal": "Hvor kjører serveren?",
+        "searchProviders": "Søkeleverandører",
+        "providers": "Leverandører",
+        "noProvider": "Ingen leverandør matcher \" {{query}} \".",
+        "enterKey": "Enter Nøkkelen",
+        "signInTo": "Logg inn på {{provider}}",
+        "signedIn": "Logget på. Leverandørens modeller er tilgjengelige nå.",
+        "connectedTo": "{{provider}} er koblet til {{computer}}",
+        "connectedHelp": "Modellene er i plukkeren nå. Velg standardmodell for nye økter.",
+        "another": "Legg til en annen leverandør"
+      },
+      "project": {
+        "heading": "Hvor kan pi arbeide?",
+        "lead": "pi leser og endrer filer i en prosjektmappe på {{computer}}. Klon et depot eller start tomt.",
+        "choices": "Måter å legge til et prosjekt på",
+        "clone": "Klone et depot",
+        "cloneHelp": "Et GitHub-lager, med et token når det er privat.",
+        "empty": "Start et tomt prosjekt",
+        "emptyHelp": "En ny mappe med ingenting i.",
+        "ready": "Klar på denne datamaskinen: {{projects}}.",
+        "unavailable": "Denne datamaskinen godtar ikke nye prosjekter fra Cloud. Legg til en på selve datamaskinen.",
+        "existing": "Bruk en eksisterende mappe",
+        "existingHelp": "Velg et prosjekt som allerede er godkjent for Cloud på denne datamaskinen."
+      },
+      "start": {
+        "heading": "Start første økt",
+        "lead": "{{computer}} er tilkoblet. Start en økt for å se svaret, eller legg til neste datamaskin.",
+        "first": "Første økt",
+        "noProject": "En økt trenger et prosjekt på denne datamaskinen.",
+        "another": "Legge til en annen datamaskin",
+        "anotherHelp": "Samme oppsett igjen for {{team}}, med neste navn. Det starter ved Koble til."
+      },
+      "skills": {
+        "lead": "Ferdigheter i agentprofilen til {{computer}}."
+      },
+      "acp": {
+        "title": "ACP-agent",
+        "description": "Bruk en godkjent agent på denne datamaskinen med agentens egne påloggingsopplysninger og tillatelser.",
+        "blocked": "Både teamet og denne datamaskinen må tillate ACP.",
+        "engine": "Motor",
+        "policy": "Tillat ACP-agenter",
+        "policyHelp": "Kun agenter som er godkjent på datamaskinen, kan kjøre. De bruker sine egne legitimasjonsopplysninger og tillatelser."
+      }
+    },
+    "localModels": {
+      "badge": "lokal",
+      "policyOff": "Laget har slått av lokale modeller.",
+      "help": "Kjører på {{computer}}, ingenting forlater det. Bruk en modellserver som allerede kjører, eller la pi-kit sette opp en.",
+      "size": "{{size}} GiB",
+      "flows": {
+        "label": "Måter å bruke en lokal modell",
+        "server": "Eksisterende tjener",
+        "manager": "Veiledet oppsett"
+      },
+      "problems": {
+        "unsupported": "Oppdater pi-kit på denne datamaskinen for å konfigurere lokale modeller.",
+        "noStatus": "Datamaskinen rapporterte ikke sine lokale modeller."
+      },
+      "server": {
+        "help": "Enhver server som snakker OpenAI API fungerer med adressen, som datamaskinen når den.",
+        "presets": "Vanlige servere",
+        "address": "Serveradresse",
+        "test": "Testtilkobling",
+        "asking": "Spør serveren",
+        "reachable": "tilgjengelig",
+        "found": "{{count}} modeller funnet. Velg de pi som er tilgjengelige.",
+        "pick": "Modeller av denne serveren",
+        "pickOne": "Velg minst én modell.",
+        "save": "Bruk disse modellene",
+        "saved": "Serveren er lagt til med {{count}} modeller",
+        "savedHelp": "pi skrev {{address}} inn i models.json som \"{{provider}}\". Modellene er i plukkeren nå.",
+        "noAnswer": "Det svarte ikke.",
+        "noModels": "Serveren viser ingen modell. Last inn en, og prøv igjen.",
+        "unconfirmed": "Datamaskinen bekreftet ikke serveren."
+      },
+      "manager": {
+        "label": "Lokal modellstyring"
+      },
+      "installed": {
+        "tab": "Dine modeller",
+        "summary": "{{files}} filer, {{free}} GiB gratis",
+        "reading": "Les det lokale modellbiblioteket",
+        "none": "Ingen modeller funnet ennå. Last ned en.",
+        "registered": "I llama-swap",
+        "removeNamed": "Slett modellfilen {{file}}",
+        "removeBody": "{{file}} er slettet fra denne datamaskinen og fra llama-swap configs det ble lagt til, som frigjør {{size}} GiB. For å bruke den igjen, laste den ned igjen.",
+        "delete": "Slett fil",
+        "deleteHeading": "Slett modellfil",
+        "removed": "Filen slettet: {{size}} GiB gjenvunnet, {{free}} GiB gratis."
+      },
+      "download": {
+        "tab": "Last ned",
+        "hardware": "{{cpu}}, {{ram}} GiB RAM, {{disk}} GiB disk tilgjengelig, {{acceleration}},",
+        "help": "Søk sjekker offentlige GGUF filer. Ingenting lastes ned før du gjennomgår og bekrefter en fil.",
+        "query": "Finn en modell for denne datamaskinen",
+        "queryPlaceholder": "Modell eller familie, e.g. Qwen",
+        "find": "Finn modeller som passer",
+        "searching": "Søker etter klemmeansikt",
+        "results": "Tilgjengelige modellnedlastinger",
+        "none": "Ingen verifiserte enkeltfilmodeller funnet. Prøv en annen familie. Portbaserte, delte og visjon modeller kan trenge manuell oppsett.",
+        "reviewFile": "Se gjennom denne filen",
+        "reviewNamed": "Anmeldelse {{file}}",
+        "review": "Gjennomgå valgt nedlasting",
+        "back": "– Tilbake til resultater",
+        "source": "Modellkilde",
+        "sizeLabel": "Nedlastingsstørrelse",
+        "memory": "Estimert minne",
+        "license": "Lisens",
+        "noDisk": "Frigjør diskplass eller velg en mindre fil.",
+        "memoryAdvisory": "Den estimerte minnebruken er høy. Du kan fortsatt laste ned denne filen. Kjører den, avhenger av datamaskinens maskinvare- og modellinnstillinger.",
+        "modelCard": "Åpent modellkort og lisens",
+        "accept": "Jeg har gjennomgått modellkortet og lisensen for denne filen.",
+        "start": "Last ned {{size}} GiB",
+        "openEngines": "Åpne motorer"
+      },
+      "fit": {
+        "ok": "Passer beregnet budsjett",
+        "memory": "Overskrider RAM budsjett",
+        "disk": "Ikke nok disk"
+      },
+      "engines": {
+        "tab": "Motorer",
+        "reading": "Sjekker motorene på denne datamaskinen...",
+        "installed": "Installert",
+        "notInstalled": "Ikke installert",
+        "installHelp": "llama-swap laster modeller på forespørsel gjennom llama.cpp. pi-kit installerer begge på datamaskinen.",
+        "install": "Sett opp {{tools}}",
+        "service": "llama-swap service",
+        "serviceHelp": "pi-kit starter den installerte llama-swap på den datamaskinen og avslutter den når pi-kit avsluttes. En llama-swap du startet deg selv blir aldri rørt.",
+        "running": "kjører",
+        "starting": "Starter",
+        "stopped": "stoppet",
+        "failed": "mislyktes",
+        "start": "Start llama-swap",
+        "startingAction": "Starter llama-swap",
+        "stop": "Stopp llama-swap",
+        "use": "Bruk denne serverens modeller",
+        "checkAgain": "Sjekk igjen"
+      },
+      "unsupported": {
+        "installContainer": "Denne datamaskinen kjører pi-kit i en beholder, som ikke kan installere motorer. Bruk en modellserver som allerede kjører i stedet.",
+        "installPlatform": "pi-kit kan ikke installere motorene på dette operativsystemet. Installer llama.cpp og llama-swap på datamaskinen selv, og kontroller deretter igjen.",
+        "installHomebrew": "Installere behov Homebrew på denne datamaskinen. Installer Homebrew der, og kontroller deretter igjen.",
+        "downloadConfig": "Nedlastinger legges til en llama-swap config, og denne datamaskinen har ingen ennå. Sett opp motorene først.",
+        "startEngine": "llama-swap er ikke installert på denne datamaskinen, så det er ingenting å starte.",
+        "startConfig": "llama-swap har ingen konfigurasjon på denne datamaskinen ennå. Last ned en modell først."
+      },
+      "job": {
+        "label": "Nedlasting og oppsett status",
+        "install": "Motoroppsett",
+        "download": "Modell nedlasting",
+        "start": "llama-swap start",
+        "benchmark": "Lokal måling",
+        "reload": "Modell reload",
+        "running": "i gang",
+        "cancelling": "Stopper opp",
+        "complete": "komplett",
+        "failed": "mislyktes",
+        "cancelled": "avlyst",
+        "progress": "Modell nedlasting fremgang",
+        "transferred": "{{received}} av {{total}} GiB",
+        "log": "Oppsettslogg",
+        "cancelDownload": "Avbryt nedlasting og fjern delvis fil",
+        "cancelSetup": "Avbryt oppsett",
+        "retryDownload": "Prøv denne nedlastingen på nytt",
+        "retrySetup": "Prøv oppsettet på nytt",
+        "dismiss": "Avvis"
+      }
+    }
+  },
+  "runners": {
+    "label": "Team løpere",
+    "heading": "Løpere",
+    "help": "Send arbeid til maskiner eller Kubernetes klynger registrert i dette teamet.",
+    "loading": "Laster løpere",
+    "loadFailed": "Klarte ikke laste inn lagløpere.",
+    "problems": {
+      "request": "Cloud kunne ikke fullføre denne løperforespørselen."
+    },
+    "credentials": {
+      "clipboardFailed": "Tilgang til utklippstavla mislyktes. Vis legitimasjonen for å velge den manuelt."
+    },
+    "group": {
+      "label": "Løpergruppe",
+      "create": "Opprette en løpergruppe",
+      "createHelp": "Definer kjøremiljøet, tillatte arkiver og samtidighet for denne gruppen.",
+      "name": "Gruppenavn",
+      "type": "Løpertype",
+      "machine": "Maskin",
+      "kubernetes": "Kubernetes",
+      "concurrency": "Maksimalt antall samtidige jobber",
+      "repositories": "Tillatt HTTPS repositories",
+      "submit": "Opprett gruppe",
+      "created": "Runner gruppe opprettet.",
+      "invalid": "Enter et gruppenavn, HTTPS repositorier og en samtidighet fra 1 til 20.",
+      "none": "Ingen løpergrupper ennå",
+      "noneOwner": "Opprett en gruppe for å koble til en maskin eller Kubernetes-basseng.",
+      "noneMember": "En teameier kan legge til en løpergruppe."
+    },
+    "machines": {
+      "label": "Innrullerte løpere",
+      "heading": "Innmeldte løpere",
+      "empty": "Venter på at en løper skal koble seg til."
+    },
+    "machine": {
+      "version": "v {{version}}",
+      "awaiting": "Venter på første innsjekking",
+      "resume": "Gjenoppta",
+      "drain": "Drain",
+      "revokeNamed": "Opphev {{name}}",
+      "updated": "Runner oppdatert.",
+      "revoked": "Løperen er tilbakekalt.",
+      "status": {
+        "waiting": "venter",
+        "online": "Nettsted",
+        "busy": "opptatt",
+        "offline": "frakoblet",
+        "draining": "avløp",
+        "revoked": "tilbakekalt"
+      }
+    },
+    "enroll": {
+      "open": "Ny løper",
+      "machine": "Registrer en maskin",
+      "yourRunner": "Meld deg på din løper",
+      "group": "Løper gruppe. {{group}}",
+      "name": "Løpernavn",
+      "platform": "Operativsystem",
+      "platforms": {
+        "linux": "Linux",
+        "darwin": "macOS",
+        "win32": "Windows"
+      },
+      "arch": "Arkitektur",
+      "archs": {
+        "x64": "x64",
+        "arm64": "ARM64"
+      },
+      "labels": "Runner etiketter",
+      "labelsPlaceholder": "gpu, rask",
+      "generating": "Genererer",
+      "generate": "Generer registreringstoken",
+      "invalid": "Enter et runnernavn og små bokstaver atskilt med mellomrom.",
+      "tokenCreated": "Innmeldingstoken opprettet.",
+      "instructions": "Bruk en runner-maskin med Docker og organisasjonens pi-kit runner-bilde. Kjør oppsettkommandoen og skriv inn dette engangstokenet før {{time}}.",
+      "token": "Innmeldingstoken",
+      "copyToken": "Kopier token",
+      "tokenCopied": "Innmeldingstoken kopiert.",
+      "revealToken": "Avslør token",
+      "maskToken": "Maske-token",
+      "dismissToken": "Avvis token",
+      "serviceManager": "Bruk en service manager for å holde løperen på nettet etter at du har logget av."
+    },
+    "pool": {
+      "title": "Sett opp Kubernetes",
+      "instructions": "Installer KEDA på klyngen og distribuer pi-kit-løperdiagrammet. Bruk en Kubernetes Secret for de to basseng-legitimasjonene.",
+      "groupId": "Løper gruppe ID",
+      "bootstrap": "Bootstrap legitimasjon",
+      "metrics": "Metrics legitimasjon",
+      "copyBootstrap": "Kopier bootstrap- legitimasjon",
+      "copyMetrics": "Kopiere beregninger legitimasjon",
+      "bootstrapCopied": "Bootstrap legitimasjon kopiert.",
+      "metricsCopied": "Metrics legitimasjon kopiert.",
+      "reveal": "Avslør legitimasjon",
+      "mask": "Maskelegitimasjon",
+      "dismiss": "Avvis legitimasjon",
+      "issuing": "Utstedelse",
+      "issue": "Utstede nye bassenglegitimasjon",
+      "issued": "Lagre dem i en Kubernetes-hemmelighet.",
+      "replaceWarning": "Utstedelse av nye legitimasjon erstatter bassengets tidligere bootstrap og beregninger legitimasjon."
+    },
+    "jobs": {
+      "label": "Runner jobber",
+      "heading": "Jobber",
+      "list": "Jobbliste",
+      "empty": "Ingen jobber er blitt sendt inn."
+    },
+    "job": {
+      "open": "Ny jobb",
+      "queueTitle": "Kø en runner jobb",
+      "queueHelp": "Kjør denne oppgaven i {{group}} mot en bestemt forpliktelse.",
+      "repository": "Repository",
+      "branch": "Grunngren",
+      "labels": "Nødvendige etiketter",
+      "title": "Jobbtittel",
+      "instruction": "Oppgaveinstruksjoner",
+      "queuing": "Køer",
+      "submit": "Køjobb",
+      "queued": "Jobben står i kø.",
+      "cancelled": "Jobben er avlyst.",
+      "published": "Pull forespørsel åpnet.",
+      "invalid": "Velg et depot og skriv inn en gren, en full commit SHA, en tittel og en instruksjon.",
+      "attempt": "Forsøk {{number}}",
+      "loading": "Laster jobb",
+      "loadFailed": "Klarte ikke laste denne jobben.",
+      "select": "Velg en jobb for å se resultatene.",
+      "viewPullRequest": "Vis pull forespørsel",
+      "state": {
+        "queued": "Kø",
+        "running": "kjører",
+        "succeeded": "lyktes",
+        "failed": "mislyktes",
+        "cancelled": "avlyst"
+      },
+      "timing": {
+        "queued": "Kø {{date}}",
+        "claimed": "Første gang {{date}}",
+        "finished": "Slutt {{date}}",
+        "approved": "Godkjent {{date}}"
+      }
+    },
+    "attempt": {
+      "ran": "løp {{duration}}",
+      "state": {
+        "running": "kjører",
+        "lost": "tapt",
+        "released": "frigitt",
+        "succeeded": "lyktes",
+        "failed": "mislyktes",
+        "cancelled": "avlyst",
+        "unknown": "ukjent"
+      },
+      "usage": {
+        "measuredOnly": "Bruk målt",
+        "measured": "{{requests}} forespørsler, {{tokens}} polletter, {{cost}}",
+        "pending": "bruk som venter",
+        "missing": "Bruk utilgjengelig fra løperen",
+        "notReported": "ikke rapportert (eldre løper, tapt eller kansellert)",
+        "legacy": "hevdet før bruk sporing: timing og bruk ukjent"
+      }
+    },
+    "outcomes": {
+      "label": "Jobbutfall",
+      "diffValidation": "Diff validering",
+      "validation": {
+        "passed": "bestått",
+        "failed": "mislyktes",
+        "notRun": "Ikke kjøre"
+      },
+      "tests": "Tester",
+      "testsUnreported": "Ikke rapportert av løpere",
+      "approval": "Godkjenning av gjennomgang",
+      "approvedBy": "Godkjent {{date}} av",
+      "approvedUnrecorded": "Godkjent før godkjenninger ble registrert",
+      "notApproved": "Ikke godkjent",
+      "pullRequest": "Trekk forespørsel",
+      "opened": "Åpnet",
+      "notOpened": "Ikke åpnet",
+      "merge": "Flett",
+      "notTracked": "Ikke sporet"
+    },
+    "report": {
+      "heading": "Agentrapport",
+      "log": "Utførelseslogg",
+      "check": "Git diff sjekk: {{result}} (hvitetegn og konfliktmarkører, ikke tester)",
+      "checkResult": {
+        "passed": "bestått",
+        "failed": "mislyktes",
+        "skipped": "hoppet over"
+      },
+      "diff": "Gjennomgå diff"
+    },
+    "publish": {
+      "summary": "Publiser endringer",
+      "help": "Godkjenning skyver den gjennomgåtte diffen til en ny gren og åpner en trekkforespørsel.",
+      "approve": "Godkjenn og åpne trekkforespørsel"
+    },
+    "confirm": {
+      "revoke": {
+        "title": "Tilbakekall løper",
+        "body": "{{name}} mister tilgang på en gang og tar ikke flere jobber. For å bruke denne maskinen igjen, registrer den som en ny løper."
+      },
+      "cancel": {
+        "title": "Avbryt jobb",
+        "body": "« {{name}} » stopper og kan ikke gjenopptas. For å kjøre den igjen, kø en ny jobb.",
+        "busy": "Avlyser",
+        "keep": "Behold jobben"
+      },
+      "publish": {
+        "title": "Åpne trekkforespørsel",
+        "body": "Publisere de gjennomgåtte endringene fra {{name}} som en pull forespørsel.",
+        "busy": "Åpner"
+      }
+    }
+  },
+  "usage": {
+    "label": "Lagbruk",
+    "deletedAccount": "Slettet konto",
+    "heading": "Bruk",
+    "mineHelp": "Din bruk i dette teamet",
+    "export": "Eksporter team CSV",
+    "loading": "Laster inn bruk",
+    "modelFilterNote": "Modell- og leverandørfiltre gjelder for tokens og kostnader. Dekning og løperutfall spenner over alle modeller.",
+    "scope": {
+      "label": "Bruksomfang",
+      "team": "Hele laget",
+      "mine": "Min bruk",
+      "yours": "Din bruk"
+    },
+    "range": {
+      "label": "Datointervall ( UTC )",
+      "days": "{{count}} dagen",
+      "lastDays": "Siste {{count}} dager",
+      "month": "Denne måneden",
+      "lastMonth": "Siste måned",
+      "period": "{{from}} til {{to}} ( UTC )"
+    },
+    "source": {
+      "runner": "Runner jobber",
+      "interactive": "Interaktive spørsmål"
+    },
+    "sections": {
+      "label": "Bruksseksjoner",
+      "overview": "Oversikt",
+      "breakdown": "Oppdeling",
+      "runners": "Løpere"
+    },
+    "filters": {
+      "heading": "Bruksfiltre",
+      "help": "Begrens rapporten etter periode, prosjekt, kilde eller modell.",
+      "active": "Aktive filtre",
+      "clear": "Tøm",
+      "clearSource": "Tøm kildefilter",
+      "clearProject": "Tøm prosjektfilter",
+      "clearModel": "Fjern modellfilter",
+      "from": "Fra",
+      "to": "Til",
+      "source": "Kilde",
+      "sourceLabel": "Utførelseskilde",
+      "allSources": "Alle kilder",
+      "allProjects": "Alle prosjekter",
+      "provider": "Leverandør",
+      "allProviders": "Alle leverandører",
+      "allModels": "Alle modeller",
+      "apply": "Bruk filtre",
+      "problems": {
+        "invalid": "Velg gyldige bruksfiltre.",
+        "year": "Velg et år på 1 eller senere.",
+        "order": "Startdatoen må ikke være etter sluttdatoen.",
+        "range": "Velg et område på maksimalt ett år."
+      }
+    },
+    "problems": {
+      "forbidden": "Du har ikke tilgang til denne bruksrapporten.",
+      "load": "Skyen kunne ikke laste inn bruk.",
+      "export": "Cloud kunne ikke eksportere bruksdataene.",
+      "email": "Cloud kunne ikke sende bruks-e-posten.",
+      "timeout": "Rapporten ble tidsavbrutt. Forkort datointervallet eller prøv på nytt.",
+      "unreachable": "Klarte ikke nå Cloud. Kontroller tilkoblingen, prøv på nytt."
+    },
+    "email": {
+      "send": "Send denne rapporten på e-post",
+      "sent": "Bruksrapport sendt til din verifiserte e-postadresse."
+    },
+    "metrics": {
+      "tokens": "Tokens",
+      "cost": "Kostnad",
+      "requests": "Forespørsler",
+      "operations": "Drift"
+    },
+    "values": {
+      "tokens": "{{count}} polletter",
+      "requests": "{{count}} forespørsler",
+      "operations": "{{count}} operasjoner",
+      "unmeasured": "{{count}} ikke målt",
+      "inProgress": "{{count}} i gang",
+      "noActivity": "ingen aktivitet"
+    },
+    "coverage": {
+      "measured": "{{measured}} av {{operations}} målt",
+      "pending": "{{count}} ventende",
+      "missing": "{{count}} mangler"
+    },
+    "columns": {
+      "requests": "Forespørsler",
+      "input": "Inndata-tokens",
+      "output": "Utdata- tokens",
+      "cacheRead": "Cache leser",
+      "cacheWrite": "Cache skriver",
+      "cost": "Kostnad",
+      "coverage": "Dekning"
+    },
+    "dimensions": {
+      "models": "Modellen",
+      "projects": "Prosjekter",
+      "sources": "Kilder",
+      "people": "Personer",
+      "hosts": "Datamaskiner og løpere"
+    },
+    "breakdown": {
+      "label": "Bruksfordeling",
+      "groupBy": "Gruppe etter",
+      "caption": "Bruk av {{dimension}}",
+      "truncated": "Inndelingen nådde sin radgrense. Begrens datoområdet eller filtrene for å se flere detaljer.",
+      "filterTo": "Filtrer til {{name}}",
+      "total": "Rapport totalt",
+      "emptyHeading": "Ingen rader for denne gruppen",
+      "emptyText": "Prøv en annen gruppe eller endre rapportfiltrene."
+    },
+    "overview": {
+      "totals": "Brukssum",
+      "estimatedCost": "Estimert kostnad",
+      "modelRequests": "Modellforespørsler",
+      "measured": "Målt",
+      "measuredAllModels": "Målt (alle modeller)",
+      "emptyHeading": "Ingen bruk i dette området",
+      "emptyText": "Prøv et lengre datoområde eller fjern et filter."
+    },
+    "daily": {
+      "heading": "Daglig bruk ( UTC )",
+      "metric": "Diagrammetrikk",
+      "activeDays": "Aktive dager",
+      "activeOf": "{{active}} av {{total}}",
+      "peak": "Topp dag",
+      "average": "Gjennomsnitt per aktiv dag",
+      "gaps": "Dager med umålt arbeid",
+      "values": "Daglige verdier",
+      "caption": "Daglig bruk, UTC dager. Velg en dag for å begrense rekkevidden til den.",
+      "day": "Dag ( UTC )",
+      "unmeasured": "Umålt",
+      "inProgress": "(+ {{count}} i gang)",
+      "legend": {
+        "label": "Diagramforklaring",
+        "operations": "Operasjoner registrert",
+        "measured": "Målt",
+        "lowerBound": "Nedre grense (umålt arbeid)",
+        "lowerBoundCost": "Nedre grense (umålt arbeid eller manglende priser)",
+        "unavailable": "Verdi utilgjengelig",
+        "idle": "Ingen aktivitet"
+      }
+    },
+    "delta": {
+      "noActivity": "Ingen aktivitet i forrige periode",
+      "awaitsMeasurements": "Sammenligning venter på komplette målinger",
+      "awaitsPrices": "Sammenligning venter kjente priser",
+      "previous": "{{value}} i forrige periode",
+      "change": "{{change}} vs {{value}} i forrige periode"
+    },
+    "rankings": {
+      "models": "Topp modeller etter tokens",
+      "projects": "Topp prosjekter av tokens",
+      "viewAll": "Vis alle"
+    },
+    "runners": {
+      "truncated": "Viser de 5 000 siste kjøringene. Begrens datointervallet for å se en fullstendig rapport.",
+      "reliability": "Runner pålitelighet",
+      "successRate": "Arbeidssuksessrate",
+      "successNote": "{{succeeded}} lyktes? {{failed}} mislyktes av {{jobs}} jobber",
+      "approved": "Godkjent av en eier",
+      "pullRequestsNote": "{{count}} trekkforespørsler åpnet",
+      "costPerApproved": "Kostnad per godkjent jobb",
+      "noApproved": "Ingen godkjente jobber i dette området",
+      "approvedComplete": "{{jobs}} jobber, {{attempts}} forsøk inkl. forsøk, alle målt og priset",
+      "approvedIncomplete": "{{missing}} av {{attempts}} forsøk på umålte? {{lines}} linjer uten en pris",
+      "timeToApproval": "Tid til godkjenning",
+      "approvalTiming": "median = p90 {{p90}} = {{samples}} godkjenninger",
+      "throughput": {
+        "label": "Løperens gjennomstrømning",
+        "heading": "Gjennomstrømning og timing"
+      },
+      "jobs": "Jobber",
+      "attempts": "Forsøk",
+      "retried": "Jobber forsøkt på nytt",
+      "queueWait": "Kø vente (median / p90)",
+      "runTime": "Forsøk på kjøretid (median / p90)",
+      "legacy": "{{count}} forsøk ble påstått før sporing av bruk begynte. Tidspunktet og bruken er ukjent.",
+      "stops": "Hvordan forsøkene stoppet",
+      "noAttempts": "Ingen forsøk i denne kategorien.",
+      "outcomes": {
+        "heading": "Utfall",
+        "diffPassed": "Diff validering bestått",
+        "diffFailed": "Validering av diff mislyktes",
+        "pullRequests": "Pull-forespørsler åpnet",
+        "tests": "Tester",
+        "notReported": "Ikke rapportert",
+        "merged": "Flettet",
+        "notTracked": "Ikke sporet",
+        "noteBefore": "Diff validering sjekker mellomrom og konflikt markører med",
+        "noteAfter": ". Ingen testresultater eller fusjoner rapporteres til Cloud."
+      },
+      "unapproved": {
+        "heading": "Bruk uten godkjent resultat",
+        "count": "Antall",
+        "spend": "Målt forbruk",
+        "unmeasured": "Umålte forsøk",
+        "unpriced": "Linjer uten pris",
+        "failed": "Mislykket eller avbrutt",
+        "awaiting": "Suksess, ikke godkjent"
+      },
+      "emptyHeading": "Ingen runner- data for denne visningen",
+      "emptyText": "Runner-jobber er ekskludert av kildefilteret.",
+      "include": "Inkluder runner jobber"
+    }
+  },
+  "notifications": {
+    "heading": "Varsler",
+    "help": "Få et varsel når en økt trenger et svar eller en godkjenning. Trykk på varselet for å åpne økten.",
+    "denied": "Tillat varsler for pi-kit Remote i enhetsinnstillingene.",
+    "onConnected": "Varsler er på mens appen er tilkoblet.",
+    "onAlways": "Varsler er på, også når appen er stengt.",
+    "checking": "Sjekker om denne skyen støtter push-varsler...",
+    "disable": "Slå av varsler",
+    "enable": "Aktiver varsler",
+    "unavailable": "Du har ikke lenger tillatelse til å svare på denne økten.",
+    "channel": {
+      "name": "Øktforespørsler",
+      "description": "Økter som venter på svar eller godkjenning"
+    },
+    "local": {
+      "title": "Økten venter på svar",
+      "body": "Åpne pi-kit for å svare."
+    }
+  },
+  "errors": {
+    "credential": {
+      "input-invalid": "Enter et GitHub depot og et finkornet token.",
+      "origin-invalid": "Opprinnelsen til Cloud Checkout GitHub er ugyldig.",
+      "origin-mismatch": "Dette arbeidsområdet bruker en annen GitHub-opprinnelse.",
+      "repository-required": "Velg et GitHub-lager.",
+      "team-invalid": "Velg et team.",
+      "token-missing": "Lagre et kassatoken for dette eksakte depotet i Team-innstillinger.",
+      "token-unavailable": "Det lagrede depottokenet er ikke tilgjengelig.",
+      "vault-keys-missing": "Behold de tidligere krypteringsnøklene før du roterer legitimasjon.",
+      "vault-unconfigured": "Nøkkelhvelvet for Cloud-teamet er ikke konfigurert."
+    },
+    "host": {
+      "busy": "Verten er offline eller opptatt.",
+      "checkout-origin-mismatch": "Dette arbeidsområdet må bruke GitHub-opprinnelsen konfigurert for Cloud-utsjekk.",
+      "checkout-unsupported": "Dette arbeidsområdet støtter ikke Cloud Checkout.",
+      "configuration-invalid": "Kontroller arbeidsområdeinnstillingene og prøv igjen.",
+      "configuration-owner-required": "Bare teameieren kan konfigurere dette arbeidsområdet.",
+      "configuration-unconfirmed": "Arbeidsområdet bekreftet ikke endringen.",
+      "configuration-unsupported": "Koble til et kompatibelt arbeidsområde med fjernkontroll aktivert.",
+      "empty-project-unsupported": "Oppdater pi-kit på dette arbeidsområdet for å opprette et tomt prosjekt.",
+      "enrollment-invalid": "Kontroller datamaskinens navn og prøv igjen.",
+      "key-invalid": "Koblingsnøkkelen mangler eller er ugyldig.",
+      "local-models-off": "Laget har slått av lokale modeller.",
+      "local-models-unsupported": "Oppdater pi-kit på denne datamaskinen for å konfigurere lokale modeller.",
+      "local-server-credentials": "Legg brukernavn og passord utenfor adressen.",
+      "local-server-invalid": "Enter en serveradresse, for eksempel http://127.0.0.1:8080.",
+      "local-server-not-local": "Datamaskinen bruker bare modellservere på seg selv eller sitt lokale nettverk: 127.0.0.1 eller localhost, private og link-lokale adresser,.local navn og enkelt-ord vertsnavn.",
+      "not-found": "Denne datamaskinen er ikke tilgjengelig for deg.",
+      "offline": "Denne arbeidsplassen er offline.",
+      "policy-changed": "Vertspolicyen endret. Hent den igjen før du bekrefter.",
+      "project-not-approved": "Dette prosjektet er ikke godkjent på arbeidsplassen.",
+      "project-unavailable": "Dette prosjektet er ikke tilgjengelig på arbeidsområdet.",
+      "projects-unsupported": "Dette arbeidsområdet støtter ikke å legge til prosjekter fra Cloud.",
+      "read-only": "Dette arbeidsområdet er skrivebeskyttet.",
+      "receipt-invalid": "Sjekk verdiene og prøv igjen.",
+      "run-policy-refused": "Den registrerte Cloud-tilkoblingen må godkjenne kjørepolicyen.",
+      "setup-code-expired": "Oppsettskoden utløpt.",
+      "setup-code-missing": "Enter oppsettskoden.",
+      "setup-code-unknown": "Denne oppsettskoden kan ikke lenger fornyes.",
+      "setup-code-used": "Oppsettskoden er allerede brukt.",
+      "setup-codes-exhausted": "For mange nylige oppsettskoder. Prøv igjen etter at en kode utløper.",
+      "skills-unconfirmed": "Dette arbeidsområdet har ikke bekreftet de nåværende teamferdighetsinstallasjonene.",
+      "unconfirmed": "Arbeidsområdet bekreftet ikke forespørselen.",
+      "workbench-failed": "Verten kunne ikke åpne denne forespørselen.",
+      "workbench-unsupported": "Koble et arbeidsområde med gjeldende pi-kit arbeidsbenk."
+    },
+    "identity": {
+      "account-required": "Logg på med en konto for å fortsette.",
+      "deletion-changed": "Lagene dine har endret seg siden denne bekreftelsen åpnet. Sjekk listen på nytt og bekreft.",
+      "deletion-confirmation-invalid": "E-postadressen samsvarer ikke med kontoen din.",
+      "locale-invalid": "Velg et språk som støttes.",
+      "mobile-request-invalid": "Ugyldig mobil påloggingsforespørsel.",
+      "mobile-result-invalid": "Ugyldig mobil påloggingsresultat.",
+      "mobile-session-expired": "Mobiløkten utløp. Logg på igjen.",
+      "mobile-sign-in-expired": "Mobilpåloggingen utløpt. Logg på igjen.",
+      "origin-mismatch": "Denne forespørselen kom ikke fra denne pi-kit Cloud adressen. Åpne pi-kit Cloud på sin egen adresse og prøv igjen.",
+      "pairing-code-invalid": "Paringskoden er ugyldig eller utløpt.",
+      "pairing-code-required": "Enter paringskoden vist på verten.",
+      "recent-sign-in-required": "Logg på igjen for å bekrefte at det er deg, og slett deretter kontoen din.",
+      "registration-disabled": "Registrering er ikke tilgjengelig på denne serveren.",
+      "session-required": "Sesjonen din er utløpt. Logg inn igjen.",
+      "sign-in-disabled": "Logg inn er ikke konfigurert på denne serveren.",
+      "sign-out-incomplete": "Loggen ble ikke fullført. Prøv igjen.",
+      "teams-unavailable": "Lag er ikke tilgjengelige for denne kontoen."
+    },
+    "invitation": {
+      "account-required": "Logg på med organisasjonskontoen som mottok denne invitasjonen.",
+      "already-member": "Denne personen er allerede et teammedlem.",
+      "already-pending": "En invitasjon er allerede i vente for denne adressen. Send den på nytt fra listen.",
+      "delivery-failed": "E-posten kunne ikke sendes. Send denne invitasjonen på nytt fra medlemmer.",
+      "email-unavailable": "Teaminvitasjoner krever Cloud-e-post. Be administratoren om å konfigurere den.",
+      "expired": "Denne invitasjonen utløp. Be teameieren om å sende den på nytt.",
+      "input-invalid": "Sjekk invitasjonsdetaljene og prøv igjen.",
+      "invalid": "Denne invitasjonen er ugyldig eller har blitt erstattet.",
+      "membership-limit": "Du har nådd grensen for lagmedlemskap.",
+      "not-pending": "Denne invitasjonen er ikke lenger ventet.",
+      "rate-limited": "Vent et minutt før du sender flere invitasjoner.",
+      "revoked": "Lageieren trakk tilbake invitasjonen.",
+      "team-unavailable": "Dette laget er ikke tilgjengelig.",
+      "used": "Denne invitasjonen er allerede brukt.",
+      "wrong-address": "Logg på med den verifiserte e-postadressen som mottok denne invitasjonen."
+    },
+    "notification": {
+      "mobile-session-required": "Logg på mobilappen for å administrere varsler.",
+      "platform-unavailable": "Push-varsler er ikke tilgjengelige for denne plattformen.",
+      "token-invalid": "Ugyldig mobilvarslings- symbol."
+    },
+    "runner": {
+      "attempt-superseded": "Dette forsøket eier ikke lenger jobben.",
+      "credential-invalid": "Runner- legitimasjonen mangler eller er ugyldig.",
+      "enrollment-invalid": "Registreringsinformasjon er ugyldig eller utløpt.",
+      "enrollment-used": "Innmeldingsbrikken er allerede brukt.",
+      "group-name-taken": "Dette laget har allerede en runnergruppe med det navnet.",
+      "group-not-found": "Fant ikke gruppe.",
+      "group-not-kubernetes": "Denne gruppen er for maskiner.",
+      "group-not-machine": "Bruk Kubernetes bassengoppsett for denne gruppen.",
+      "installation-already-joined": "Denne installasjonen har allerede blitt med i gruppen.",
+      "job-ended": "Denne jobben er allerede avsluttet.",
+      "job-labels-unsupported": "Velg en Kubernetes-gruppe uten ekstra etiketter.",
+      "job-not-found": "Runner-jobben ble ikke funnet.",
+      "job-not-publishable": "Denne jobben har ingen vellykkede endringer å publisere.",
+      "job-publishing": "Denne jobben er allerede publisert.",
+      "job-unreadable": "Ingen løper i denne gruppen kunne lese denne jobben. Oppdater løperne og køen igjen.",
+      "not-found": "Runner ikke funnet.",
+      "provider-not-approved": "Konfigurer en godkjent modellleverandør på denne løperen.",
+      "publish-bindings-invalid": "Runner publisering bindinger er ugyldig.",
+      "publish-bindings-missing": "Runner publisering bindinger er ikke konfigurert.",
+      "publish-bindings-unavailable": "Runner publisering bindinger er ugyldige eller utilgjengelige.",
+      "publish-claim-expired": "Publiseringseierskapet utløp.",
+      "publish-commit-stale": "Den festede innsendingen er utenfor gjeldende grunngren. Sett i kø en ny gjennomgang.",
+      "publish-failed": "GitHub- publikasjonen fullførte ikke. Sjekk arkivtillatelser og prøv på nytt.",
+      "publish-not-allowed": "Dette teamet kan ikke publisere til det valgte depotet.",
+      "publish-repository-unsupported": "Publikasjon krever et depot på den konfigurerte GitHub-tjenesten.",
+      "repository-outside-group": "Dette depotet er utenfor runner-gruppen.",
+      "request-invalid": "Ugyldig løperforespørsel.",
+      "request-reused": "Denne forespørselen er allerede brukt.",
+      "role-insufficient": "Din nåværende rolle tillater ikke dette.",
+      "skills-unsupported": "Oppdater denne løperen for å støtte nødvendige teamferdighetsinstallasjoner."
+    },
+    "team": {
+      "changed": "Laget endret seg. Åpne den igjen før du sletter den.",
+      "create-not-allowed": "Kontoen din har ikke tillatelse til å opprette et team.",
+      "database-unavailable": "Databasen er ikke tilgjengelig.",
+      "input-invalid": "Sjekk verdiene og prøv igjen.",
+      "keys-unavailable": "Teamleverandørens legitimasjon er utilgjengelig.",
+      "member-not-found": "Denne personen er ikke medlem av laget.",
+      "member-not-movable": "Dette medlemmet kan ikke flyttes mellom disse lagene.",
+      "member-role-fixed": "Bare en eksisterende seer eller operatør kan endre roller her.",
+      "membership-limit": "For mange lagmedlemmer.",
+      "move-same-team": "Velg et annet destinasjonsteam.",
+      "not-found": "Dette laget er ikke tilgjengelig for deg.",
+      "owner-changed": "Teameierskapet endret seg. Last inn teamet på nytt og prøv igjen.",
+      "owner-not-member": "Legg til denne personen i teamet før du gjør dem til eieren.",
+      "owner-required": "Det er bare eieren av laget som kan gjøre dette.",
+      "owner-same-person": "Velg et annet medlem som ny eier.",
+      "skill-limit": "Et lag kan kreve opptil 12 ferdigheter.",
+      "vault-keys-missing": "Behold de forrige krypteringsnøklene før du roterer laghvelvet.",
+      "vault-unconfigured": "Reléteamets nøkkelhvelv er ikke konfigurert."
+    },
+    "thread": {
+      "activity-window-invalid": "Velg et 7-dagers eller 30-dager aktivitetsvindu.",
+      "archive-address-invalid": "Ugyldig adresse.",
+      "archive-policy-invalid": "Ugyldig opptakspolicy.",
+      "archive-session-not-found": "Den lagrede økten ble ikke funnet.",
+      "archive-session-unavailable": "Den lagrede økten er ikke tilgjengelig.",
+      "archive-snapshot-invalid": "Ugyldig øyeblikksbilde av økt.",
+      "archive-vault-unavailable": "Sesjonsarkivhvelvet er ikke tilgjengelig.",
+      "chat-stream-unsupported": "Denne verten bruker transkripsjonsvalg.",
+      "checkout-id-invalid": "Ugyldig arbeidsområdeutsjekk.",
+      "checkout-input-invalid": "Enter et GitHub depot og et finkornet token hvis det trenger en.",
+      "checkout-owner-required": "Bare eieren av arbeidsområdet kan klone et depot.",
+      "checkout-unconfirmed": "Arbeidsområdet bekreftet ikke kassen.",
+      "command-invalid": "Ugyldig fjernkommando.",
+      "grant-changed": "Din tilgang til denne datamaskinen endret seg.",
+      "host-rejected": "{{detail}}",
+      "id-invalid": "Ugyldig tråd.",
+      "not-permitted": "Du har ikke lov til å gjøre dette på denne datamaskinen.",
+      "project-name-invalid": "Enter et prosjektnavn ved hjelp av bokstaver, tall, prikker, understrek eller bindestrek.",
+      "project-owner-required": "Bare teameieren kan legge til prosjekter.",
+      "project-required": "Velg et arbeidsområdeprosjekt.",
+      "session-input-invalid": "Velg et prosjekt og skriv inn en økttittel.",
+      "session-role": "Din nåværende grupperolle tillater ikke oppstart av økter.",
+      "stream-unavailable": "Verten er offline eller på sin live seergrense.",
+      "transfer-address-invalid": "Velg en gyldig kilde og et mål.",
+      "transfer-confirmation-invalid": "Sjekk overføringen før du bekrefter.",
+      "transfer-offline": "Begge fjernkontrollene må være online.",
+      "transfer-other-team": "Velg en fjernkontroll i samme team.",
+      "transfer-role": "Din nåværende teamrolle tillater ikke overføringer.",
+      "transfer-same-host": "Velg en annen destinasjon.",
+      "transfer-unconfirmed": "Fjernkontrollen bekreftet ikke overføringen.",
+      "transfer-unsupported": "Begge fjernkontrollene trenger en oppdatert kontakt med fjernkontroll aktivert.",
+      "workbench-access-changed": "Din tilgang til arbeidsbenken er endret.",
+      "workbench-limit": "For mange aktive arbeidsbenker.",
+      "workbench-missing": "pi-kit arbeidsbenken er ikke installert på dette reléet.",
+      "workbench-mobile-only": "Åpne arbeidsbenken fra mobilappen.",
+      "workbench-request-invalid": "Ugyldig arbeidsbenkforespørsel.",
+      "workbench-route-unknown": "Arbeidsbenken tilbyr ikke denne forespørselen.",
+      "workbench-run-invalid": "Ugyldig pi-kit kjøre.",
+      "workbench-thread-invalid": "Ugyldig økt.",
+      "workbench-ticket-invalid": "Åpne pi-kit igjen fra mobilappen."
+    },
+    "usage": {
+      "access-denied": "Du har ikke tilgang til denne bruksrapporten.",
+      "email-access-changed": "Bruk e-posttilgang endret. Logg på igjen.",
+      "email-failed": "Cloud kunne ikke sende bruks-e-posten.",
+      "email-rate-limited": "Vent et minutt før du ber om en annen bruks-e-post.",
+      "email-unavailable": "E-post i skyen er ikke tilgjengelig.",
+      "export-owner-required": "Kun teameiere kan eksportere teambruk.",
+      "filter-invalid": "Ugyldig bruksfilter.",
+      "operation-reused": "Denne operasjonen ID var allerede i bruk.",
+      "owner-required": "Kun teameiere kan få tilgang til teambruk.",
+      "team-invalid": "Ugyldig lag.",
+      "verified-email-required": "Logg på med en bekreftet e-postadresse."
+    }
+  }
+}

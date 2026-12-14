@@ -1,5 +1,5 @@
 import { inject, resource } from '@angular/core';
-import { canRunLocalEngines, acpProvidersOptions, unwrap } from '@pi-kit/api';
+import { cloudWorkbenchHost, canRunLocalEngines, acpProvidersOptions, unwrap } from '@pi-kit/api';
 import { AcpActivityStore } from '@pi-kit/threads/api';
 import { ThreadEngines, engineKey } from '@pi-kit/data-access';
 import { Language } from '@pi-kit/i18n';
@@ -26,7 +26,9 @@ export function withChatComposerView<_>() {
           : undefined;
       });
       // Read-only wherever the backend refuses local engines: devices, the owner's relayed browser, Cloud and peers.
-      const remoteAgent = computed(() => !!localAgentThread() && !canRunLocalEngines());
+      const remoteAgent = computed(
+        () => !!localAgentThread() && !canRunLocalEngines() && !(cloudWorkbenchHost() && localAgentThread()?.cloudAcp),
+      );
       const engines = inject(ThreadEngines);
       const agentName = computed(() => engines.name(localAgentThread()?.harness));
       // Ask only for the selected local session. An engine switch on the same thread
@@ -35,7 +37,7 @@ export function withChatComposerView<_>() {
         () => {
           const thread = localAgentThread();
           return thread &&
-            !remoteAgent() &&
+            canRunLocalEngines() &&
             !thread.historyOnly &&
             !thread.harnessOptions &&
             !store.running() &&

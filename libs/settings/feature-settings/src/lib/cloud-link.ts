@@ -73,6 +73,7 @@ export class CloudLinkPanel implements OnInit {
       if (this.destroyRef.destroyed) return;
       this.link.set(link);
       this.policy.link(!!link);
+      this.agents.set(link && this.bridge.cloudAcp ? await this.bridge.cloudAcp(link.id) : []);
     } catch (error) {
       if (!this.destroyRef.destroyed) this.loadError.set(CloudLinkPanel.message(error));
     } finally {
@@ -80,6 +81,23 @@ export class CloudLinkPanel implements OnInit {
     }
   }
 
+  protected readonly agents = signal<{ id: string; name: string; enabled: boolean }[]>([]);
+  protected async toggleAgent(id: string): Promise<void> {
+    const link = this.link();
+    if (!link || !this.bridge?.cloudAcp || this.busy()) return;
+    const ids = this.agents()
+      .filter((agent) => (agent.id === id ? !agent.enabled : agent.enabled))
+      .map((agent) => agent.id);
+    this.busy.set(true);
+    this.loadError.set(undefined);
+    try {
+      this.agents.set(await this.bridge.cloudAcp(link.id, ids));
+    } catch (error) {
+      this.loadError.set(CloudLinkPanel.message(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
   protected openConnect(): void {
     this.reset();
     this.dialog.set('connect');

@@ -248,7 +248,7 @@ export const ChangesStore = signalStore(
       /** A new comment on the selected file, or (with `id`) the new text of an existing one. */
       save(input: CommentInput): void {
         const file = store.selectedId();
-        if (file) store._saveComment(file, input);
+        if (!store.cloudReadOnly && file) store._saveComment(file, input);
       },
 
       /** Builds the one message, sends it as the next prompt and goes back to the chat. */
@@ -256,7 +256,7 @@ export const ChangesStore = signalStore(
         const id = store.threadId();
         const epoch = threadEpoch;
         const comments = store.ordered();
-        if (!id || comments.length === 0 || session.running()) return;
+        if (store.cloudReadOnly || !id || comments.length === 0 || session.running()) return;
         const text = buildReviewMessage(comments);
         patchState(store, { mode: 'chat' });
         store._clearComments();
@@ -281,7 +281,7 @@ export const ChangesStore = signalStore(
       async revert(path: string, source: ChangeSource = store.source()): Promise<boolean> {
         const id = store.threadId();
         // The outcome is history in git: there is nothing on disk to put back.
-        if (!id || source === 'outcome') return false;
+        if (store.cloudReadOnly || !id || source === 'outcome') return false;
         const epoch = threadEpoch;
         const action = (activeAction = Symbol());
         const current = (): boolean => !destroyRef.destroyed && id === store.threadId() && epoch === threadEpoch;
@@ -326,7 +326,7 @@ export const ChangesStore = signalStore(
       /** "Initialise git": the diffs are built from git, so a folder without a repository gets one (the user asked for it). */
       async initGit(): Promise<void> {
         const cwd = threads.folder();
-        if (!cwd || !store.notGit()) return;
+        if (store.cloudReadOnly || !cwd || !store.notGit()) return;
         const epoch = threadEpoch;
         patchState(store, { busy: translate('review.changesStore.initialisingGit') });
         try {
@@ -345,7 +345,7 @@ export const ChangesStore = signalStore(
 
       async stageAll(): Promise<void> {
         const id = store.threadId();
-        if (!id || store.source() === 'outcome') return;
+        if (!id || !store.editable()) return;
         const epoch = threadEpoch;
         const action = (activeAction = Symbol());
         const current = (): boolean => !destroyRef.destroyed && id === store.threadId() && epoch === threadEpoch;
@@ -377,6 +377,7 @@ export const ChangesStore = signalStore(
       },
 
       async openInEditor(path: string): Promise<void> {
+        if (store.cloudReadOnly) return;
         const cwd = threads.folder();
         if (!cwd) return;
         try {

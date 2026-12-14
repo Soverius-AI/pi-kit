@@ -1,3 +1,4 @@
+import { CloudAcpSession } from '../../../cloud-host/cloud-acp-session';
 import { AbstractAgent } from '@ag-ui/client';
 import { type AgentCapabilities, type BaseEvent, EventType, type RunAgentInput } from '@ag-ui/core';
 import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
@@ -75,19 +76,23 @@ export class AcpSessions implements EngineProvider {
   }
 
   assertHost(): void {
+    // Replay and stop never launch a process. A prompt has its own admission checks below.
+    if (this.config.managedHost && this.config.cloudWorkspace && !this.config.runnerWorkspace) return;
     RunPolicyScope.assertExternalAgentHost(this.config);
   }
 
   private assertRunAllowed(input: RunAgentInput): void {
-    if (!RunPolicyScope.relayed.getStore()) {
-      RunPolicyScope.assertLocal(this.config);
+    const cloud =
+      RunPolicyScope.relayed.getStore() && !this.config.runnerWorkspace && !!RunPolicyScope.current()?.cloudAgent;
+    if (!RunPolicyScope.relayed.getStore() || (cloud && !input.resume?.length)) {
+      if (!cloud) RunPolicyScope.assertLocal(this.config);
       const session = this.live.get(input.threadId);
       if (!input.resume?.length && session?.suspendedRunId)
         throw new Error('Answer the pending approval before sending another prompt.');
       if (session?.busy) throw new Error('This agent is already running.');
       return;
     }
-    RunPolicyScope.assertExternalAgentHost(this.config);
+    this.assertHost();
     if (!this.live.get(input.threadId)?.canResume(input))
       throw new ForbiddenException(
         'Only a pending approval can be answered remotely. Start new prompts on the local host.',
@@ -214,10 +219,17 @@ export class AcpSessions implements EngineProvider {
       pending.resume(input, send);
       return;
     }
-    RunPolicyScope.assertLocal(this.config);
+    const cloud = !!RunPolicyScope.relayed.getStore();
+    const requireAccess = () =>
+      cloud
+        ? CloudAcpSession.require(this.config.dataDir, threadId, cwd, provider.id)
+        : RunPolicyScope.assertLocal(this.config);
+    requireAccess();
     if (input.resume?.length) throw new Error('This permission is no longer pending.');
     // Cloud attaches a model policy to every run request. Only a new prompt needs model admission.
-    if (await this.pi.admitRun(threadId)) throw new Error(`${provider.name} cannot enforce this run policy.`);
+    const admitted = await this.pi.admitRun(threadId);
+    if (admitted && (!cloud || !admitted.cloudAgent || admitted.skillContext))
+      throw new Error(`${provider.name} cannot enforce this run policy.`);
     const existing = this.live.get(threadId);
     const text = newestUserMessage(input.messages)?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);
@@ -233,6 +245,7 @@ export class AcpSessions implements EngineProvider {
     if (!(await beforePrompt())) return;
     signal.throwIfAborted();
     if (existing && existing !== this.live.get(threadId)) throw new Error('The agent disconnected before sending.');
+    requireAccess();
     const session = this.live.get(threadId) ?? this.connect(threadId, cwd, provider);
     if (session.cwd !== cwd) throw new Error('The original worktree is no longer available.');
     if (this.preview === session) this.preview = undefined;
@@ -261,6 +274,20 @@ export class AcpSessions implements EngineProvider {
       unbound = undefined;
     };
     try {
+      requireAccess();
+      if (
+        cloud &&
+        Object.entries(changes).some(
+          ([id, value]) =>
+            !session.options.some(
+              (o) =>
+                o.id === id &&
+                ['model', 'thought_level'].includes(o.category ?? id) &&
+                o.choices.some((c) => c.id === value),
+            ),
+        )
+      )
+        throw new ForbiddenException('Cloud cannot change agent permissions.');
       await session.configure(changes, signal);
       if (!(await beforePrompt())) return;
       signal.throwIfAborted();
@@ -268,6 +295,7 @@ export class AcpSessions implements EngineProvider {
       signal.throwIfAborted();
       // Only dispatched prompts belong in durable history. Approval resumes keep this turn alive.
       const start = withInput({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent, input);
+      requireAccess();
       await session.prompt(runId, prompt, send, start, unbound ? bind : undefined);
     } finally {
       if (unbound && this.live.get(threadId) === session) this.release(threadId);

@@ -29,6 +29,8 @@ import {
   ExportResultSchema,
   type FileMatch,
   FileMatchSchema,
+  FilePreviewQuerySchema,
+  FilePreviewSchema,
   type FileNode,
   FileNodeSchema,
   FileTreeQuerySchema,
@@ -44,6 +46,7 @@ import {
   OpenPathRequestSchema,
   type OpenPathResult,
   OpenPathResultSchema,
+  PatchCompactionSchema,
   PatchModelSchema,
   type PiActivityContent,
   PiBashContentSchema,
@@ -202,6 +205,28 @@ export class SessionController {
     } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : String(error));
     }
+    return this.sessions.stats(id);
+  }
+
+  @Remote()
+  @ApiTags('session')
+  @ThreadIdParam()
+  @Patch('threads/:id/compaction')
+  @ApiOperation({
+    summary: 'Set the auto-compaction threshold for this thread',
+    description: 'Set a percentage of the current model window, or send null to follow the configured token reserve.',
+  })
+  @Responds(SessionStatsSchema)
+  @Fails({
+    400: 'Expected a whole percentage from 1 to 99 or null.',
+    404: NO_THREAD,
+    409: 'The thread does not use pi.',
+  })
+  async setCompaction(
+    @Param('id') id: string,
+    @Body({ schema: PatchCompactionSchema }) change: z.infer<typeof PatchCompactionSchema>,
+  ): Promise<SessionStats> {
+    await this.threads.setCompactionPercent(id, change.percent);
     return this.sessions.stats(id);
   }
 
@@ -376,6 +401,23 @@ export class SessionController {
     @Query({ schema: FilesQuerySchema }) query: z.infer<typeof FilesQuerySchema>,
   ): Promise<FileMatch[]> {
     return await this.files.search(await this.workspace(id), query.q ?? '', query.limit ?? 50);
+  }
+
+  @Remote()
+  @ApiTags('files')
+  @WorkspaceIdParam()
+  @Get('workspaces/:id/preview')
+  @ApiOperation({
+    summary: 'Preview a project file',
+    description: 'Read an indexed UTF-8 project file of at most 512 KiB without launching an editor.',
+  })
+  @Responds(FilePreviewSchema)
+  @Fails({ 400: 'Invalid path.', 404: 'The project or file is unavailable for preview.' })
+  async workspacePreview(
+    @Param('id') id: string,
+    @Query({ schema: FilePreviewQuerySchema }) query: z.infer<typeof FilePreviewQuerySchema>,
+  ) {
+    return this.files.preview(await this.workspace(id), query.path);
   }
 
   /** The Files panel: the entries under `dir` (default: the root), ignore-aware, folders first; `ignored=1` lists what git ignores too. */

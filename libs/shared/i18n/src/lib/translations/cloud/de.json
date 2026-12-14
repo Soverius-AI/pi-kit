@@ -1118,7 +1118,9 @@
         "empty": "Ein leeres Projekt starten",
         "emptyHelp": "Ein neuer Ordner ohne Inhalt.",
         "ready": "Auf diesem Computer bereit: {{projects}}.",
-        "unavailable": "Dieser Computer nimmt keine neuen Projekte aus Cloud an. Füge eines direkt auf dem Computer hinzu."
+        "unavailable": "Dieser Computer nimmt keine neuen Projekte aus Cloud an. Füge eines direkt auf dem Computer hinzu.",
+        "existing": "Vorhandenen Ordner verwenden",
+        "existingHelp": "Wähle ein Projekt, das auf diesem Computer bereits für Cloud freigegeben ist."
       },
       "start": {
         "heading": "Starte die erste Sitzung",
@@ -1130,6 +1132,14 @@
       },
       "skills": {
         "lead": "Skills im Agentenprofil von {{computer}}."
+      },
+      "acp": {
+        "title": "ACP-Agent",
+        "description": "Verwende einen auf diesem Computer freigegebenen Agenten mit eigenen Zugangsdaten und Berechtigungen.",
+        "blocked": "Der Computer und das Team müssen ACP erlauben.",
+        "engine": "Engine",
+        "policy": "ACP-Agenten erlauben",
+        "policyHelp": "Nur auf dem Computer freigegebene Agenten können gestartet werden. Sie verwenden eigene Zugangsdaten und Berechtigungen."
       }
     },
     "localModels": {

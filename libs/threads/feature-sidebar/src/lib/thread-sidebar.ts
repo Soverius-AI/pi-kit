@@ -1,3 +1,4 @@
+import { UnifiedThreads } from './unified-threads';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
@@ -15,6 +16,7 @@ import {
 } from '@angular/core';
 import {
   ApiClient,
+  cloudWorkbenchHost,
   isLocalExecution,
   sessionOpenInEditor,
   type TrayThread,
@@ -63,6 +65,7 @@ import {
   LearnStore,
   NewThreadStore,
   OutcomeMenuStore,
+  MachineDirectory,
   ThreadInboxStore,
   ThreadShell,
   ThreadsStore,
@@ -148,6 +151,7 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
     PkSessionSearch,
     PkTip,
     PkViewportMenu,
+    UnifiedThreads,
     ThreadInbox,
     ThreadEngineMenu,
     StartRoomDialog,
@@ -160,6 +164,8 @@ type ScrollTarget = { needs: true } | { project: string } | { thread: string };
   host: { class: 'pk-threads' },
 })
 export class ThreadSidebar {
+  protected readonly machines = inject(MachineDirectory);
+  protected readonly unified = computed(() => !this.roomsMode() && this.machines.unified());
   protected readonly inbox = inject(ThreadInboxStore);
   protected readonly engines = inject(ThreadEngines);
   protected readonly localEngines = this.engines.local;
@@ -211,6 +217,7 @@ export class ThreadSidebar {
   /** The count on the "Working tree changes" button. */
   protected readonly changed = inject(ChangedCountStore);
   /** The desktop app can open a folder in an editor; a browser cannot. */
+  protected readonly cloud = !!cloudWorkbenchHost();
   protected readonly desktop = typeof window !== 'undefined' && isLocalExecution() && !!window.piKit;
 
   /** Emits the id of the thread the user chose or created. */

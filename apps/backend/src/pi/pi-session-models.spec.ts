@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -61,6 +61,26 @@ afterEach(() => {
   sessions?.onModuleDestroy();
   vi.unstubAllEnvs();
   rmSync(base, { recursive: true, force: true });
+});
+
+it('keeps auto-compaction local to the thread across model changes, picker reloads and reopening', async () => {
+  const other = randomUUID();
+  await sessions.open(other, { cwd: base });
+  const inherited = sessions.stats(other).compactionThreshold;
+  await sessions.setCompactionPercent(threadId, 75);
+  await sessions.models(threadId);
+  expect(sessions.stats(threadId)).toMatchObject({ compactionThreshold: 6144, compactionPercent: 75 });
+  expect(sessions.stats(other).compactionThreshold).toBe(inherited);
+  await sessions.setModel(threadId, { provider: 'fixture', modelId: 'reasoning' });
+  expect(sessions.stats(threadId).compactionThreshold).toBe(24576);
+  expect(JSON.parse(readFileSync(join(agent, 'settings.json'), 'utf8')).compaction).toBeUndefined();
+  sessions.dispose(threadId);
+  await sessions.open(threadId, { cwd: base, compactionPercent: 75 });
+  expect(sessions.stats(threadId).compactionThreshold).toBe(sessions.stats(threadId).contextWindow! * 0.75);
+  await sessions.setCompactionPercent(threadId, null);
+  const stats = sessions.stats(threadId);
+  expect(stats.compactionPercent).toBeUndefined();
+  expect(stats.compactionThreshold).toBe(Math.max(0, stats.contextWindow! - 16384));
 });
 
 it('refreshes persisted model pins for the picker and keyboard cycling in an open session', async () => {

@@ -802,6 +802,10 @@ export type FileNode = {
     missing?: boolean;
 };
 
+export type FilePreview = {
+    text: string;
+};
+
 export type ForkThread = {
     cwd?: string;
     entryId?: string;
@@ -1954,6 +1958,10 @@ export type PatchAttendantSettings = {
         everyMinutes?: number;
     };
     dailyCostCap?: number | null;
+};
+
+export type PatchCompaction = {
+    percent: number | null;
 };
 
 export type PatchModel = {
@@ -3158,6 +3166,7 @@ export type SessionStats = {
     thinkingLevel: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     autoCompaction: boolean;
     compactionThreshold: number | null;
+    compactionPercent?: number;
     streaming: boolean;
     waitingForAnswer: boolean;
     cwd: string;
@@ -3449,6 +3458,7 @@ export type ThreadDetail = {
     harness?: ThreadHarness;
     harnessOptions?: Array<HarnessOption>;
     historyOnly?: boolean;
+    cloudAcp?: true;
     id: string;
     cwd: string;
     title: string | null;
@@ -3619,6 +3629,7 @@ export type ThreadSummary = {
     harness?: ThreadHarness;
     harnessOptions?: Array<HarnessOption>;
     historyOnly?: boolean;
+    cloudAcp?: true;
     id: string;
     cwd: string;
     title: string | null;
@@ -6324,6 +6335,48 @@ export type SessionSetModelResponses = {
 
 export type SessionSetModelResponse = SessionSetModelResponses[keyof SessionSetModelResponses];
 
+export type SessionSetCompactionData = {
+    body: PatchCompaction;
+    path: {
+        /**
+         * The thread id (the pi session id).
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/threads/{id}/compaction';
+};
+
+export type SessionSetCompactionErrors = {
+    /**
+     * Expected a whole percentage from 1 to 99 or null.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * There is no such thread.
+     */
+    404: Problem;
+    /**
+     * The thread does not use pi.
+     */
+    409: Problem;
+};
+
+export type SessionSetCompactionError = SessionSetCompactionErrors[keyof SessionSetCompactionErrors];
+
+export type SessionSetCompactionResponses = {
+    /**
+     * OK
+     */
+    200: SessionStats;
+};
+
+export type SessionSetCompactionResponse = SessionSetCompactionResponses[keyof SessionSetCompactionResponses];
+
 export type SessionCompactData = {
     body: CompactRequest;
     path: {
@@ -6554,6 +6607,46 @@ export type SessionWorkspaceFilesResponses = {
 };
 
 export type SessionWorkspaceFilesResponse = SessionWorkspaceFilesResponses[keyof SessionWorkspaceFilesResponses];
+
+export type SessionWorkspacePreviewData = {
+    body?: never;
+    path: {
+        /**
+         * The project's folder, URL-encoded (a project has no other id).
+         */
+        id: string;
+    };
+    query: {
+        path: string;
+    };
+    url: '/api/workspaces/{id}/preview';
+};
+
+export type SessionWorkspacePreviewErrors = {
+    /**
+     * Invalid path.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * The project or file is unavailable for preview.
+     */
+    404: Problem;
+};
+
+export type SessionWorkspacePreviewError = SessionWorkspacePreviewErrors[keyof SessionWorkspacePreviewErrors];
+
+export type SessionWorkspacePreviewResponses = {
+    /**
+     * OK
+     */
+    200: FilePreview;
+};
+
+export type SessionWorkspacePreviewResponse = SessionWorkspacePreviewResponses[keyof SessionWorkspacePreviewResponses];
 
 export type SessionWorkspaceTreeData = {
     body?: never;
@@ -16444,6 +16537,7 @@ export type CloudModelsModelsData = {
                 source: string;
                 commit: string;
             }>;
+            acpAllowed?: true;
             keys: {
                 [key: string]: string;
             };
@@ -16501,6 +16595,7 @@ export type CloudHostPolicyApplyData = {
             attendantDisabled: boolean;
             directAccessLocked?: boolean;
             localModelsDisabled?: boolean;
+            acpAllowed?: boolean;
         };
         revision?: number;
         requiredSkills?: Array<string>;
@@ -16580,6 +16675,10 @@ export type CloudWorkspaceSetupResponses = {
         projects: Array<string>;
         cloneProjects?: Array<string>;
         cloneOrigin?: string;
+        acpAgents?: Array<{
+            id: string;
+            name: string;
+        }>;
         canConfigure?: true;
         canAddProjects?: true;
         canCreateEmptyProjects?: true;
@@ -16598,12 +16697,14 @@ export type CloudWorkspaceExecuteData = {
             empty?: true;
             type: 'workspaceAddProject';
         } | {
-            type: 'workspaceCheck';
             project: string;
+            agentId?: string;
+            type: 'workspaceCheck';
         } | {
             type: 'workspaceCreate';
             input: {
                 project: string;
+                agentId?: string;
                 title: string;
                 operationId: string;
             };
@@ -16630,6 +16731,7 @@ export type CloudWorkspaceExecuteData = {
                 source: string;
                 commit: string;
             }>;
+            acpAllowed?: true;
             keys: {
                 [key: string]: string;
             };
@@ -16804,6 +16906,7 @@ export type CloudWorkspaceConfigureData = {
                 source: string;
                 commit: string;
             }>;
+            acpAllowed?: true;
             keys: {
                 [key: string]: string;
             };

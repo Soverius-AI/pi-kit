@@ -14,6 +14,12 @@ describe('ComputerSetup', () => {
     ...patch,
   });
   const withProject = remote({ workspace: { projects: ['project'], canConfigure: true } });
+  it('recognizes desktop work without granting it to the Cloud project picker', () => {
+    const machine = remote({ hasWorkbenchProjects: true });
+    expect(ComputerSetup.needsFinish(machine, true)).toBe(false);
+    expect(ComputerSetup.needsFinish(machine, false)).toBe(true);
+    expect(machine.workspace?.projects).toEqual([]);
+  });
 
   it('suggests the mode name, numbered when the team already has it', () => {
     expect(ComputerSetup.suggestName('Server', [])).toBe('Server');

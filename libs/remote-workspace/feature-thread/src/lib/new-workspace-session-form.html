@@ -10,6 +10,17 @@
       }
     </select>
   </label>
+  @if (agents().length || agentId()) {
+    <label class="field-group">
+      {{ 'cloud.workspace.setup.acp.engine' | transloco }}
+      <select class="select" [disabled]="busy()" (change)="selectAgent($event)">
+        <option value="" [selected]="!agentId()">{{ 'cloud.common.assistant' | transloco }}</option>
+        @for (a of agents(); track a.id) {
+          <option [value]="a.id" [selected]="agentId() === a.id">{{ a.name }}</option>
+        }
+      </select>
+    </label>
+  }
   @if (canAddProject()) {
     <div>
       <button class="btn btn-sm btn-ghost" type="button" [disabled]="busy()" (click)="addProject.emit()">

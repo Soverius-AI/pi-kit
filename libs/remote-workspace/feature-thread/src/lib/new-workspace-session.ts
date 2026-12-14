@@ -20,6 +20,7 @@ import { NewWorkspaceSessionForm } from './new-workspace-session-form';
         [host]="host()"
         [hostName]="hostName()"
         [projects]="projects()"
+        [agents]="agents()"
         [initialProject]="initialProject()"
         [canAddProject]="canAddProject()"
         [canConfigure]="canConfigure()"
@@ -36,6 +37,7 @@ export class NewWorkspaceSession {
   readonly hostName = input.required<string>();
   readonly projects = input.required<readonly string[]>();
   readonly initialProject = input('');
+  readonly agents = input<readonly { id: string; name: string }[]>([]);
   readonly canAddProject = input(false);
   readonly canConfigure = input(false);
   readonly addProject = output();

@@ -22,6 +22,8 @@ export interface RunCredentials {
 export interface RunPolicy extends RunCredentials {
   skillContext?: string;
   adoptDefaultModel?: boolean;
+  /** A server-owned callback. A request body can never supply an executable or a grant. */
+  cloudAgent?: (dataDir: string, id: string) => string | undefined;
 }
 
 export interface RunPolicySource {

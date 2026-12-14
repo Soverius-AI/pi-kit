@@ -1,4 +1,5 @@
-// The interface catalogs are an independently checked asset contract: both locales must cover
+import { LANGUAGES } from '../libs/shared/i18n/src/locales.ts';
+// The interface catalogs are an independently checked asset contract: all locales must cover
 // the same messages and parameters, and app-owned template copy must go through Transloco.
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -25,7 +26,7 @@ function flattenCatalog(value, language, prefix = '', messages = {}) {
   return messages;
 }
 const catalogs = Object.fromEntries(
-  ['en', 'de'].map((lang) => {
+  LANGUAGES.map((lang) => {
     const messages = flattenCatalog(JSON.parse(readFileSync(`${root}/${lang}.json`, 'utf8')), lang);
     for (const scope of Object.keys(scopes)) {
       if (Object.keys(messages).some((key) => key.startsWith(`${scope}.`)))
@@ -201,6 +202,6 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   console.log(
-    `i18n: ${keys.size} messages in English and German (${[...keys].filter(scopeOf).length} in scoped catalogs); keys, interpolations and template copy checked (${seenKeys.size} literal keys).`,
+    `i18n: ${keys.size} messages in ${LANGUAGES.length} languages (${[...keys].filter(scopeOf).length} in scoped catalogs); keys, interpolations and template copy checked (${seenKeys.size} literal keys).`,
   );
 }

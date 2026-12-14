@@ -51,6 +51,7 @@ export class TeamPolicyPanel {
         roomsDisabled: fields.has('rooms-disabled'),
         attendantDisabled: fields.has('attendant-disabled'),
         ...(fields.has('direct-access-locked') ? { directAccessLocked: true } : {}),
+        ...(fields.has('acp-allowed') ? { acpAllowed: true } : {}),
         ...(fields.has('local-models-allowed') ? {} : { localModelsDisabled: true }),
       }),
     );

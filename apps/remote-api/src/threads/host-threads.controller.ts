@@ -3,7 +3,7 @@ import { CloudAuthorization, type CloudCredentials } from '../identity/cloud-cre
 import { Body, Controller, Header, HttpCode, Inject, Param, Post } from '@nestjs/common';
 import {
   RemoteWorkspaceAddProjectSchema,
-  RemoteWorkspaceSelectionSchema,
+  RemoteWorkspaceEngineSchema,
   RemoteWorkspaceSessionSchema,
 } from '@pi-kit/remote-protocol';
 import { HostThreadsService } from './host-threads.service';
@@ -16,9 +16,9 @@ export class HostThreadsController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   check(@Param('host') host: string, @CloudAuthorization() auth: CloudCredentials, @Body() body: unknown) {
-    const input = RemoteWorkspaceSelectionSchema.safeParse(body);
+    const input = RemoteWorkspaceEngineSchema.safeParse(body);
     if (!input.success) throw CloudProblem.badRequest('thread.project-required', 'Select a workspace project.');
-    return this.threads.check(host, auth, input.data.project);
+    return this.threads.check(host, auth, input.data.project, input.data.agentId);
   }
 
   @Post('projects')

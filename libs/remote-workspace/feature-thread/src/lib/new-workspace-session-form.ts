@@ -17,6 +17,9 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
   readonly hostName = input.required<string>();
   readonly projects = input.required<readonly string[]>();
   readonly initialProject = input('');
+  readonly agents = input<readonly { id: string; name: string }[]>([]);
+  readonly initialAgent = input('');
+  protected readonly agentId = signal('');
   readonly canAddProject = input(false);
   readonly canConfigure = input(false);
   readonly embedded = input(false);
@@ -29,14 +32,18 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
   readonly busy = signal(false);
   protected readonly error = signal<CloudMessage | null>(null);
   protected readonly ready = computed(
-    () => this.check()?.issues.length === 0 && this.projects().includes(this.project()),
+    () =>
+      (!this.agentId() || this.agents().some((a) => a.id === this.agentId())) &&
+      this.check()?.issues.length === 0 &&
+      this.projects().includes(this.project()),
   );
   private readonly scope = new AbortController();
   private api?: WorkspaceSessionApi;
-  private attempt?: { project: string; title: string; operationId: string };
+  private attempt?: { agentId?: string; project: string; title: string; operationId: string };
 
   ngOnInit(): void {
     this.api = new WorkspaceSessionApi(this.host());
+    this.agentId.set(this.initialAgent());
     const initial = this.initialProject();
     this.project.set(this.projects().includes(initial) ? initial : (this.projects()[0] ?? ''));
     void this.verify();
@@ -46,6 +53,11 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
     this.scope.abort();
   }
 
+  protected async selectAgent(event: Event): Promise<void> {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    this.agentId.set(event.target.value);
+    await this.verify();
+  }
   protected async select(event: Event): Promise<void> {
     if (!(event.target instanceof HTMLSelectElement)) return;
     this.project.set(event.target.value);
@@ -56,7 +68,9 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
     const api = this.api;
     if (!api || this.busy() || !this.project()) return;
     this.check.set(null);
-    await this.run(async () => this.check.set(await api.check(this.project(), this.scope.signal)));
+    await this.run(async () =>
+      this.check.set(await api.check(this.project(), this.scope.signal, this.agentId() || undefined)),
+    );
   }
 
   protected async submit(event: Event): Promise<void> {
@@ -66,8 +80,9 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
     const title = String(new FormData(event.target).get('title') ?? '').trim();
     if (!title) return;
     const project = this.project();
-    if (this.attempt?.project !== project || this.attempt.title !== title)
-      this.attempt = { project, title, operationId: crypto.randomUUID() };
+    const agentId = this.agentId() || undefined;
+    if (this.attempt?.project !== project || this.attempt.title !== title || this.attempt.agentId !== agentId)
+      this.attempt = { project, title, ...(agentId ? { agentId } : {}), operationId: crypto.randomUUID() };
     const attempt = this.attempt;
     await this.run(async () => {
       const receipt = await api.create(attempt, this.scope.signal);

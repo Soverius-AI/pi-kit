@@ -65,6 +65,7 @@ export interface ThreadRow {
   seenAt: number | null;
   /** Share of the model's context window in use after the last response, whole percent; null while unknown. */
   contextPct: number | null;
+  compactionPercent?: number;
   /** The session file's mtime `contextPct` was measured for. */
   contextAt: number | null;
   /** The first line of the last assistant message, short and redacted, read for the session file as it was at `lastLineAt`. */
@@ -114,6 +115,7 @@ interface RawThread {
   leaf_mtime: number | null;
   seen_at: number | null;
   context_pct: number | null;
+  compaction_percent: number | null;
   context_at: number | null;
   last_line: string | null;
   last_line_at: number | null;
@@ -156,6 +158,7 @@ const toRow = (r: RawThread): ThreadRow => ({
   leafMtime: r.leaf_mtime,
   seenAt: r.seen_at,
   contextPct: r.context_pct,
+  ...(r.compaction_percent == null ? {} : { compactionPercent: r.compaction_percent }),
   contextAt: r.context_at,
   lastLine: r.last_line,
   lastLineAt: r.last_line_at,
@@ -657,6 +660,13 @@ export class ThreadsRepository {
   /** The user looked at the thread: no unread dot, no "cli" badge until something changes again. */
   async markSeen(id: string, at = Date.now()): Promise<void> {
     await this.db.prepare('UPDATE threads SET seen_at = ? WHERE id = ?').run(at, id);
+  }
+
+  async setCompactionPercent(id: string, percent: number | null): Promise<boolean> {
+    const result = await this.db
+      .prepare('UPDATE threads SET compaction_percent = ? WHERE id = ? AND acp_agent_id IS NULL AND deleting IS NULL')
+      .run(percent, id);
+    return result.changes === 1;
   }
 
   /** The context share after the last response, measured for the session file as it was at `fileMtime`. */

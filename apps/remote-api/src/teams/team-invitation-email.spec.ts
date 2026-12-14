@@ -12,6 +12,12 @@ describe('Team invitation email', () => {
     expect(render({ team: 'Engineering & <Ops>', role, url })).toMatchSnapshot();
   });
 
+  it('keeps Hebrew invitations right to left with the team name escaped', () => {
+    const mail = render({ team: 'Team <A>', role: 'viewer', url, locale: 'he' });
+    expect(mail.html).toContain('dir="rtl"');
+    expect(mail.html).toContain('Team &lt;A&gt;');
+    expect(mail.subject).toContain('Team <A>');
+  });
   it('writes English for an English reader and for a reader without a language', () => {
     const unknown = render({ team: 'Engineering', role: 'viewer', url });
     expect(render({ team: 'Engineering', role: 'viewer', url, locale: 'en' })).toEqual(unknown);

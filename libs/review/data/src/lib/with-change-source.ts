@@ -1,5 +1,6 @@
 import { computed, inject, linkedSignal } from '@angular/core';
 import { signalStoreFeature, withComputed, withProps } from '@ngrx/signals';
+import { cloudWorkbenchHost } from '@pi-kit/api';
 import type { ChangeSource } from '@pi-kit/protocol';
 import { ThreadsStore } from '@pi-kit/threads/api';
 
@@ -16,11 +17,11 @@ export function withChangeSource() {
         computation: (hasOutcome, previous) =>
           !hasOutcome && previous?.value === 'outcome' ? 'thread' : (previous?.value ?? 'thread'),
       });
-      return { _source: chosen, source: chosen.asReadonly() };
+      return { _source: chosen, source: chosen.asReadonly(), cloudReadOnly: !!cloudWorkbenchHost() };
     }),
-    withComputed(({ source }) => ({
+    withComputed(({ source, cloudReadOnly }) => ({
       /** Revert and Stage act on the files on disk; the Outcome is committed history. */
-      editable: computed(() => source() !== 'outcome'),
+      editable: computed(() => !cloudReadOnly && source() !== 'outcome'),
     })),
   );
 }

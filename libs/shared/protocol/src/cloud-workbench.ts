@@ -3,9 +3,22 @@ import { ForkThreadSchema, PatchThreadSchema } from './threads';
 
 const chat = /^\/api\/copilotkit\/agent\/(?:pi\/(?:connect|run|stop\/[a-zA-Z0-9_-]+)|pi-bg\/connect)$/;
 const chatRead =
-  /^\/api\/(?:copilotkit\/info|instance|health|about|setup|settings|models|pi-keybindings|pi-settings(?:\/(?:values|models))?|project-folders|workspaces|resources|threads(?:\/events|\/[A-Za-z0-9_-]+(?:\/(?:changes(?:\/[^/]+)?|commands|composer|context|entries\/[^/]+|feedback|outcome|protection|queue|review-comments|stats|tree|usage|worktree))?)?)$/;
+  /^\/api\/(?:copilotkit\/info|instance|health|about|setup|settings|models|pi-keybindings|pi-settings(?:\/(?:values|models))?|project-folders|workspaces|resources|threads(?:\/events|\/[A-Za-z0-9_-]+(?:\/(?:changes|commands|composer|context|entries\/[^/]+|feedback|outcome|protection|queue|review-comments|stats|tree|usage|worktree))?)?)$/;
+// Workspace IDs are absolute folders. The changes route takes one encoded, project-relative file name.
+// Keep encoded separators out of every static route and all writes.
+function fileRead(path: string): boolean {
+  const workspace = /^\/api\/workspaces\/([^/]+)\/(?:files|preview|tree|status|git|watch)$/.exec(path);
+  const change = /^\/api\/threads\/[A-Za-z0-9_-]+\/changes\/([^/]+)$/.exec(path);
+  const segment = workspace?.[1] ?? change?.[1];
+  if (!segment) return false;
+  const decoded = decodeURIComponent(segment);
+  if (decoded.split(/[\\/]/).some((part) => part === '.' || part === '..')) return false;
+  if (/%[0-9a-f]{2}/i.test(decoded)) return false;
+  return !!workspace || !/^(?:[\\/]|[A-Za-z]:)/.test(decoded);
+}
+
 const chatWrite =
-  /^\/api\/threads\/[A-Za-z0-9_-]+\/(?:clone|compact|complete|feedback|model|navigate|queue(?:\/(?:clear|merge|promote|remove))?|seen)$/;
+  /^\/api\/threads\/[A-Za-z0-9_-]+\/(?:clone|compact|compaction|complete|feedback|model|navigate|queue(?:\/(?:clear|merge|promote|remove))?|seen)$/;
 const modelWrite = /^\/api\/threads\/[A-Za-z0-9_-]+\/(?:compact|navigate)$/;
 const threadPath = /^\/api\/threads\/[A-Za-z0-9_-]+$/;
 const threadMetadata = PatchThreadSchema.omit({ worktree: true });
@@ -21,10 +34,12 @@ export function workbenchRoute(
   if (
     !isRemoteApiPath(path) ||
     !isReviewedRemoteApi(path, method) ||
-    /[\\% \u007f]|[^\u0020-\uffff]/.test(path) ||
+    /[\\ \u007f]|[^\u0020-\uffff]/.test(path) ||
     address.includes('#')
   )
     return;
+  if (method === 'GET' && fileRead(path)) return { readOnly: true, run: false, policy: false };
+  if (path.includes('%')) return;
   if (method === 'GET' && chatRead.test(path)) return { readOnly: true, run: false, policy: false };
   if (method === 'POST' && chat.test(path)) {
     const run = path.endsWith('/run');

@@ -138,8 +138,14 @@ export class AddComputerWizard implements OnInit, OnDestroy {
     const remote = this.remote();
     return !!remote?.connected && remote.canControl !== false && !!remote.workspace?.canConfigure;
   });
-  protected readonly hasModel = computed(() => this.readiness.models()[this.hostId()]);
+  protected readonly agentId = signal('');
+  protected readonly hasModel = computed(
+    () =>
+      this.remote()?.workspace?.acpAgents?.some((a) => a.id === this.agentId()) ||
+      this.readiness.models()[this.hostId()],
+  );
   private readonly state = computed(() => ComputerSetup.state(this.remote(), this.hasModel()));
+  protected readonly selectedProject = signal('');
   protected readonly hasProject = computed(() => this.state().hasProject);
   private readonly teamDetail = computed(() => {
     const team = this.team();
@@ -255,6 +261,8 @@ export class AddComputerWizard implements OnInit, OnDestroy {
   protected async enroll(): Promise<void> {
     const name = this.name().trim();
     if (!name || this.enrollment.busy()) return;
+    this.agentId.set('');
+    this.selectedProject.set('');
     this.target.set('');
     if (!(await this.attempt(() => this.enrollment.start(this.teamId(), name, this.mode())))) return;
     this.customName.set(name);
@@ -272,6 +280,8 @@ export class AddComputerWizard implements OnInit, OnDestroy {
       this.teamRemotes().map((remote) => remote.name),
     );
     this.enrollment.dismiss();
+    this.agentId.set('');
+    this.selectedProject.set('');
     this.target.set('');
     this.customName.set(name);
     const enrolled = await this.attempt(() => this.enrollment.start(this.teamId(), name, this.mode()));
@@ -309,6 +319,8 @@ export class AddComputerWizard implements OnInit, OnDestroy {
     if (this.configurable()) await this.readiness.check(this.hostId(), true);
     const step = ComputerSetup.resume(this.state(), !!this.remote(), requested);
     if (step === 'where') {
+      this.agentId.set('');
+      this.selectedProject.set('');
       this.target.set('');
       this.notice.set({ key: 'cloud.workspace.setup.where.codeGone' });
     }

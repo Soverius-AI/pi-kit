@@ -168,6 +168,7 @@ export const ThreadSummarySchema = z
     harness: ThreadHarnessSchema.optional(),
     harnessOptions: z.array(HarnessOptionSchema).optional(),
     historyOnly: z.boolean().optional(),
+    cloudAcp: z.literal(true).optional(),
     /** Stable Pi-Kit thread id. */
     id: z.string(),
     /** The project's folder; for a thread in a worktree the main checkout, so the thread stays under its project. */

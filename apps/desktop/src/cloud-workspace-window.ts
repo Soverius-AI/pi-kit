@@ -1,6 +1,6 @@
-import { BrowserWindow, type WebContents } from 'electron';
+import { session, BrowserWindow, type WebContents } from 'electron';
 import { createHash } from 'node:crypto';
-import { parseCloudOrigin } from '@pi-kit/remote-protocol';
+import { CloudDirectorySchema, parseCloudOrigin, type CloudDirectory, type CloudTarget } from '@pi-kit/remote-protocol';
 
 export class CloudWorkspaceWindow {
   private current?: { origin: string; window: BrowserWindow; ready: Promise<void> };
@@ -21,14 +21,41 @@ export class CloudWorkspaceWindow {
     return !!win && !win.isDestroyed() && win.webContents === contents;
   }
 
-  async open(value: unknown): Promise<void> {
+  private partition(origin: string): string {
+    return `persist:pi-kit-cloud-${createHash('sha256').update(origin).digest('hex')}`;
+  }
+
+  /** Reuse the Cloud window's signed-in account. The host enrollment key is never a user credential. */
+  async directory(origin: string): Promise<CloudDirectory | null> {
+    if (parseCloudOrigin(origin) !== origin) throw new Error('Invalid Cloud URL.');
+    const response = await session.fromPartition(this.partition(origin)).fetch(origin + '/api/remote/cloud/directory', {
+      credentials: 'include',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.status === 401 || response.status === 403) return null;
+    if (!response.ok) throw new Error('Cloud directory unavailable.');
+    return CloudDirectorySchema.parse(await response.json());
+  }
+
+  async open(value: unknown, target?: CloudTarget): Promise<void> {
     const origin = parseCloudOrigin(value);
     if (!origin) throw new Error('Invalid Cloud URL.');
 
+    const url = target
+      ? origin +
+        '/teams/' +
+        target.team +
+        '/computers/' +
+        target.host +
+        (target.thread ? '/sessions/' + target.thread : '')
+      : origin;
     if (this.current?.origin === origin && !this.current.window.isDestroyed()) {
       const { window, ready } = this.current;
       await ready;
       if (!window.isDestroyed()) {
+        if (target) await window.loadURL(url);
         if (window.isMinimized()) window.restore();
         window.show();
         window.focus();
@@ -46,7 +73,7 @@ export class CloudWorkspaceWindow {
       icon: this.icon,
       title: `pi-kit Cloud — ${new URL(origin).host}`,
       webPreferences: {
-        partition: `persist:pi-kit-cloud-${createHash('sha256').update(origin).digest('hex')}`,
+        partition: this.partition(origin),
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -77,7 +104,7 @@ export class CloudWorkspaceWindow {
       if (this.current?.window === win) this.current = undefined;
     });
 
-    const ready = win.loadURL(origin).then(() => {
+    const ready = win.loadURL(url).then(() => {
       if (!win.isDestroyed()) win.show();
     });
     this.current = { origin, window: win, ready };

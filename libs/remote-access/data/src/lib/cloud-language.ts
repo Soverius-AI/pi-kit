@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Language, isLanguage, type LanguageCode } from '@pi-kit/i18n';
+import { Language, isLanguage, preferredLanguage, type LanguageCode } from '@pi-kit/i18n';
 import { CloudHttp } from '@pi-kit/remote-cloud-http';
 
 @Injectable({ providedIn: 'root' })
@@ -7,13 +7,13 @@ export class CloudLanguage {
   private static readonly key = 'pi-kit.cloud.language';
   private readonly language = inject(Language);
   readonly code = this.language.code;
+  readonly options = this.language.options;
   readonly failed = this.language.error;
 
   static preferred(): LanguageCode {
     const saved = CloudLanguage.saved();
     if (saved) return saved;
-    const [browser = navigator.language] = navigator.languages ?? [];
-    return browser?.toLowerCase().startsWith('de') ? 'de' : 'en';
+    return preferredLanguage([...(navigator.languages ?? []), navigator.language]);
   }
 
   private static saved(): LanguageCode | undefined {

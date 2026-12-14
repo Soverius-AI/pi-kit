@@ -107,6 +107,18 @@
   font-size: 12px;
   color: var(--pk-muted);
 }
+/* Extension statuses move into the composer only when the footer disappears. */
+.pk-hint > [data-status] {
+  display: none;
+}
+@media (max-width: 767px), (max-width: 1023px) and (pointer: coarse) {
+  .pk-status {
+    display: none;
+  }
+  .pk-hint > [data-status] {
+    display: block;
+  }
+}
 .pk-shell:not([data-panel='open']) .pk-panel {
   display: none;
 }
@@ -1053,7 +1065,6 @@ html[data-sidebar-drag] {
     --pk-gutter: 16px;
     --pk-status: 0px;
   }
-  .pk-status,
   .pk-resize,
   .pk-panel-resize,
   .pk-hint .pk-hide-sm,
@@ -1179,9 +1190,6 @@ html[data-sidebar-drag] {
   .pk-panel {
     width: calc(100vw - var(--pk-safe-left) - var(--pk-safe-right));
     bottom: var(--pk-safe-bottom);
-  }
-  .pk-status {
-    display: none;
   }
   .pk-hide-sm {
     display: none !important;

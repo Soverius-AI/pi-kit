@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { DomSanitizer } from '@angular/platform-browser';
 import { PkNotice } from '@pi-kit/design-system';
 import { type CloudMessage, CloudProblem } from '@pi-kit/remote-cloud-http';
-import { TranslocoPipe } from '@pi-kit/i18n';
+import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { CloudTextPipe } from '@pi-kit/remote-ui';
 import { ManagedWorkbench } from '@pi-kit/remote-workspace/data';
 
@@ -66,9 +66,10 @@ export class CloudWorkbench {
   protected readonly opening = signal(false);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly managed = inject(ManagedWorkbench);
+  private readonly language = inject(Language);
   protected readonly source = computed(() => {
     const thread = this.thread();
-    const query = thread ? '?thread=' + encodeURIComponent(thread) : '';
+    const query = '?' + new URLSearchParams({ ...(thread ? { thread } : {}), lang: this.language.code() });
     return this.sanitizer.bypassSecurityTrustResourceUrl('/workbench/' + encodeURIComponent(this.host()) + query);
   });
 
