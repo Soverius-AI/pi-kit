@@ -41,6 +41,11 @@ html[data-mobile-platform] {
   font-family: -apple-system, system-ui, sans-serif;
 }
 
+/* Keep iOS from zooming the workspace when the session search gets focus. */
+.mobile-console .pk-search input {
+  font-size: 16px;
+}
+
 html[data-mobile-platform='android'] {
   --pk-device-tab-offset: 0px;
   --pk-mobile-button-radius: 999px;

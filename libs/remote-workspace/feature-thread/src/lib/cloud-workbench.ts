@@ -8,7 +8,7 @@ import { ManagedWorkbench } from '@pi-kit/remote-workspace/data';
 
 @Component({
   selector: 'pk-cloud-workbench',
-  host: { '[class.fill]': 'fill()' },
+  host: { '[class.fill]': '!mobileOrigin()' },
   imports: [PkNotice, TranslocoPipe, CloudTextPipe],
   template: `
     @if (mobileOrigin()) {
@@ -23,7 +23,6 @@ import { ManagedWorkbench } from '@pi-kit/remote-workspace/data';
     } @else {
       <iframe
         class="panel workbench-frame"
-        [class.compact]="compact()"
         [src]="source()"
         [title]="'cloud.workspace.workbench.title' | transloco"
       ></iframe>
@@ -33,25 +32,16 @@ import { ManagedWorkbench } from '@pi-kit/remote-workspace/data';
     .workbench-frame {
       display: block;
       width: 100%;
-      height: max(28rem, calc(100dvh - 13rem));
+      height: 100%;
     }
     :host(.fill) {
       display: block;
       flex: 1;
       min-height: 0;
     }
-    :host(.fill) .workbench-frame {
-      height: 100%;
-    }
     :host-context(.console.focused) .workbench-frame {
       border: 0;
       border-radius: 0;
-    }
-    .workbench-frame.compact {
-      height: max(
-        22rem,
-        calc(100dvh - var(--pk-mobile-header-height) - var(--pk-mobile-nav-clearance) - var(--pk-safe-top) - 6.5rem)
-      );
     }
   `,
 })
@@ -60,8 +50,6 @@ export class CloudWorkbench {
   readonly thread = input.required<string>();
   readonly mobileOrigin = input('');
   readonly reopen = input(0);
-  readonly compact = input(false);
-  readonly fill = input(false);
   protected readonly problem = signal<CloudMessage | null>(null);
   protected readonly opening = signal(false);
   private readonly sanitizer = inject(DomSanitizer);

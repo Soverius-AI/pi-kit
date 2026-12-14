@@ -420,13 +420,32 @@ export class BrowserSignIn {
           await BrowserSignIn.capture(page, 'mobile-webkit-account');
           await accountSheet.getByRole('button', { name: 'Close', exact: true }).click();
           await workstation.click();
-          await page.frameLocator('iframe[title="pi-kit workbench"]').locator('pk-root').waitFor();
+          const row = page.locator(`[data-thread="${threadId}"]`);
+          const workbench = page.locator('iframe[title="pi-kit workbench"]');
+          await row.waitFor();
+          assert.equal(await workbench.count(), 0);
+          assert.equal(await page.locator('.transcript-pane').count(), 0);
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+          assert((await row.boundingBox()).y < (await tabs.boundingBox()).y);
+          await BrowserSignIn.capture(page, 'mobile-webkit-workspace');
+          await row.click();
+          await workbench.contentFrame().locator('pk-root').waitFor();
+          assert.equal(new URL(await workbench.getAttribute('src'), relay).searchParams.get('thread'), threadId);
+          await page.getByRole('button', { name: 'All sessions', exact: true }).click();
+          await row.waitFor();
           await page.getByRole('button', { name: 'Computer actions', exact: true }).click();
           await page
             .getByRole('dialog', { name: 'Computer actions', exact: true })
             .getByRole('button', { name: 'Remove computer', exact: true })
             .waitFor();
-          console.info('Verified the compact Cloud browser layout, account sheet, and workbench on iPhone WebKit.');
+          await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+          await page.setViewportSize({ width: 1024, height: 844 });
+          await workbench.contentFrame().locator('pk-root').waitFor();
+          assert.equal(new URL(await workbench.getAttribute('src'), relay).searchParams.has('thread'), false);
+          assert.equal(await row.count(), 0);
+          console.info(
+            'Verified the mobile session list, opening a thread, returning and resizing to the desktop workbench.',
+          );
         } finally {
           await safari.close();
         }
