@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Cacher la barre latérale (",
       "resizeSidebar": "Redimensionner la barre latérale",
       "dragToResizeDoubleClickToReset": "Faites glisser pour redimensionner, double-cliquez pour réinitialiser",
+      "remoteChangeFailed": "Impossible de confirmer la modification sur {{name}}. Vérifiez la conversation avant de réessayer.",
       "deleteThisThread": "Supprimer ce thread ?",
       "andItsPiSessionFileAreMoved": "“ {{value1}} ” et son fichier de session pi sont déplacés vers la corbeille (ou supprimés s’il n’y a pas de corbeille).",
       "cancel": "Annuler",

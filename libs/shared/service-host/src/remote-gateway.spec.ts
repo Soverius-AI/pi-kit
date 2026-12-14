@@ -134,8 +134,15 @@ describe('RemoteGateway', () => {
     expect(anonymous.body).not.toContain('pi-kit-preview-origins');
     const session = await f.pair();
     const response = await f.call('/', { headers: session.headers });
-    expect(response.headers['content-security-policy']).toContain('frame-src https://dedicated.example;');
+    expect(response.headers['content-security-policy']).toContain(
+      `frame-src https://dedicated.example ${origin}/peer-pane;`,
+    );
     expect(response.body).toContain('content="[&quot;https://dedicated.example&quot;]"');
+    expect(response.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    const pane = await f.call('/peer-pane', { headers: session.headers });
+    expect(pane.headers['content-security-policy']).toContain("frame-ancestors 'self'");
+    expect(pane.headers['content-security-policy']).not.toContain('/peer-pane');
+    expect((await f.call('/peer-pane')).headers['content-security-policy']).toContain("frame-ancestors 'none'");
   });
 
   it('uses profile-scoped cookies so independent ports do not overwrite one another', async () => {
@@ -336,7 +343,7 @@ describe('RemoteGateway', () => {
     expect(index.headers['content-security-policy']).toContain("font-src 'self' data:;");
     expect(index.headers['content-security-policy']).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
     expect(index.headers['content-security-policy']).toContain(
-      "connect-src 'self' https://tiles.openfreemap.org; frame-src 'none'",
+      `connect-src 'self' https://tiles.openfreemap.org; frame-src ${origin}/peer-pane;`,
     );
   });
   it('lets a paired browser finish or skip onboarding without bypassing cookie, CSRF, or Origin checks', async () => {

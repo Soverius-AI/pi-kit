@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Wyróżnienie w kategorii (",
       "resizeSidebar": "Rozmiar sidebar",
       "dragToResizeDoubleClickToReset": "Przeciągnij do resize, dwukrotnie kliknij, aby reset",
+      "remoteChangeFailed": "Nie udało się potwierdzić zmiany na {{name}}. Sprawdź wątek przed kolejną próbą.",
       "deleteThisThread": "Czy usunąć ten thread?",
       "andItsPiSessionFileAreMoved": "„{{value1}}” i jego plik sesji pi są przenoszone do śmieci (lub usuwane, jeśli nie ma śmieci).",
       "cancel": "Anuluj",

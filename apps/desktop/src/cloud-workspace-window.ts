@@ -6,6 +6,8 @@ import { fleetTarget } from './cloud-workbench';
 export class CloudWorkspaceWindow {
   private current?: { origin: string; window: BrowserWindow; ready: Promise<void> };
 
+  private login?: { origin: string; window: BrowserWindow; result: Promise<boolean> };
+
   private readonly configured = new WeakSet<Session>();
 
   constructor(private readonly icon: string) {}
@@ -21,7 +23,7 @@ export class CloudWorkspaceWindow {
 
   owns(contents: WebContents): boolean {
     const win = this.current?.window;
-    return !!win && !win.isDestroyed() && win.webContents === contents;
+    return (!!win && !win.isDestroyed() && win.webContents === contents) || this.login?.window.webContents === contents;
   }
 
   private partition(origin: string): string {
@@ -55,6 +57,89 @@ export class CloudWorkspaceWindow {
     if (response.status === 401 || response.status === 403) return null;
     if (!response.ok) throw new Error('Cloud directory unavailable.');
     return CloudDirectorySchema.parse(await response.json());
+  }
+
+  /** Use the existing Cloud OIDC client in a short-lived sign-in window. Only
+   * the account partition sees the callback. Never navigate this window to Fleet. */
+  signIn(parent: BrowserWindow, origin: string): Promise<boolean> {
+    if (this.login?.origin === origin && !this.login.window.isDestroyed()) {
+      this.login.window.focus();
+      return this.login.result;
+    }
+    this.login?.window.destroy();
+    const win = new BrowserWindow({
+      parent,
+      modal: true,
+      show: false,
+      width: 520,
+      height: 780,
+      useContentSize: true,
+      minWidth: 375,
+      minHeight: 480,
+      icon: this.icon,
+      title: `pi-kit Cloud — ${new URL(origin).host}`,
+      webPreferences: { session: this.account(origin), sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    const result = new Promise<boolean>((resolve, reject) => {
+      const contents = win.webContents;
+      const fail = () => {
+        if (win.isDestroyed()) return;
+        reject(new Error('Cloud sign-in unavailable.'));
+        win.destroy();
+      };
+      win.once('closed', () => {
+        if (this.login?.window === win) this.login = undefined;
+        resolve(false);
+      });
+      win.on('page-title-updated', (e) => e.preventDefault());
+      let finishing = false;
+      contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      const navigate = (event: Electron.Event & { isMainFrame: boolean; url: string }) => {
+        if (!event.isMainFrame) return;
+        const url = CloudWorkspaceWindow.httpsUrl(event.url);
+        if (!url) {
+          event.preventDefault();
+          return;
+        }
+        if (url.origin !== origin || url.pathname !== '/') return;
+        event.preventDefault();
+        if (finishing) return;
+        finishing = true;
+        win.hide();
+        if (url.searchParams.has('signIn')) {
+          fail();
+          return;
+        }
+        void this.directory(origin).then((directory) => {
+          if (win.isDestroyed()) return;
+          if (!directory) {
+            fail();
+            return;
+          }
+          resolve(true);
+          win.destroy();
+        }, fail);
+      };
+      contents.on('will-frame-navigate', navigate);
+      contents.on('will-redirect', navigate);
+      contents.on('did-navigate', (_event, address, status) => {
+        if (status >= 400) {
+          fail();
+          return;
+        }
+        const host = CloudWorkspaceWindow.httpsUrl(address)?.host;
+        if (host) win.setTitle(`pi-kit Cloud — ${host}`);
+      });
+      contents.once('render-process-gone', fail);
+      win.once('ready-to-show', () => {
+        if (!finishing && !win.isDestroyed()) win.show();
+      });
+      void win.loadURL(origin + '/api/remote/auth/login').catch(() => {
+        if (!finishing) fail();
+      });
+    });
+    this.login = { origin, window: win, result };
+    return result;
   }
 
   async open(value: unknown, select: (origin: string, target: CloudTarget) => Promise<boolean>): Promise<void> {

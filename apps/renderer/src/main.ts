@@ -1,6 +1,8 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import {
   cloudWorkbenchHost,
+  peerThreadPane,
+  workbenchStorageKey,
   configureWorkbench,
   createBackendConnection,
   readWorkbenchFragment,
@@ -19,7 +21,7 @@ import { buildAppConfig } from './app/app.config';
 function currentSelection(): WorkbenchSelection | undefined {
   try {
     const parsed = WorkbenchSelectionSchema.safeParse(
-      JSON.parse(readStorage('pi-kit.workbench-ref.v1', 'controller') ?? 'null'),
+      JSON.parse(readStorage(workbenchStorageKey('pi-kit.workbench-ref.v1'), 'controller') ?? 'null'),
     );
     return parsed.success ? parsed.data : undefined;
   } catch {
@@ -30,9 +32,15 @@ async function start(): Promise<void> {
   const entry = createBackendConnection();
   const [entryUrl, token] = await Promise.all([entry.url(), entry.token().catch(() => ''), prepareUiStorage()]);
   const cloud = !!cloudWorkbenchHost();
-  const requestedThread = new URLSearchParams(location.search).get('thread');
+  const query = new URLSearchParams(location.search);
+  const peer = peerThreadPane();
+  const requestedThread =
+    (peer || (cloud && query.get('pane') === 'thread')
+      ? new URLSearchParams(location.hash.slice(1)).get('thread')
+      : null) ?? query.get('thread');
   const saved = readWorkbenchFragment(location.hash) ?? currentSelection();
-  let entryId = readStorage('pi-kit.entryInstance', 'controller') ?? undefined;
+  const entryKey = workbenchStorageKey('pi-kit.entryInstance');
+  let entryId = readStorage(entryKey, 'controller') ?? undefined;
   try {
     const response = await fetch(entryUrl + '/api/instance', {
       headers: token ? { authorization: `Bearer ${token}` } : {},
@@ -41,18 +49,21 @@ async function start(): Promise<void> {
     });
     if (response.ok) {
       entryId = EnvironmentSchema.parse(await response.json()).instanceId;
-      writeStorage('pi-kit.entryInstance', entryId, 'controller');
+      writeStorage(entryKey, entryId, 'controller');
     }
   } catch {
     /* The last known entry identity decides until the backend answers again. */
   }
-  const selection = cloud
-    ? entryId && requestedThread && /^[A-Za-z0-9_-]{1,128}$/.test(requestedThread)
-      ? { instanceId: entryId, threadId: requestedThread }
-      : saved?.instanceId === entryId
-        ? saved
-        : undefined
-    : saved;
+  // A peer pane always uses the requested peer and never an owner recovered from storage.
+  const selection = peer
+    ? WorkbenchSelectionSchema.parse({ instanceId: query.get('peer'), threadId: requestedThread })
+    : cloud
+      ? entryId && requestedThread && /^[A-Za-z0-9_-]{1,128}$/.test(requestedThread)
+        ? { instanceId: entryId, threadId: requestedThread }
+        : saved?.instanceId === entryId
+          ? saved
+          : undefined
+      : saved;
   const remoteOwner = !cloud && selection && selection.instanceId !== entryId ? selection.instanceId : undefined;
   configureWorkbench({ entryId, ownerId: selection?.instanceId ?? entryId, remote: !!remoteOwner, selection });
   window.addEventListener('hashchange', () => {

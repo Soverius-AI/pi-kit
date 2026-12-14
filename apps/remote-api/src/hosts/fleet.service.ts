@@ -49,23 +49,32 @@ export class FleetService {
 
   async directory(subject: string): Promise<CloudDirectory> {
     const { teams, hosts } = await this.teams.inventory(subject);
-    const names = new Map(teams.map((team) => [team.id, team.name]));
+    const membership = new Map(teams.map((team) => [team.id, team]));
     return CloudDirectorySchema.parse(
       hosts.flatMap(({ id, name, teamId }) => {
-        const teamName = names.get(teamId);
-        if (!teamName) return [];
+        const team = membership.get(teamId);
+        if (!team) return [];
         const overview = this.connections.snapshot(id);
+        const online = overview.state === 'online';
+        const edit =
+          online &&
+          overview.canOpenWorkbench &&
+          overview.canControl &&
+          (team.role === 'owner' || team.role === 'operator');
         return [
           {
             team: teamId,
-            teamName,
+            teamName: team.name,
             host: id,
             name,
-            connected: overview.state === 'online',
-            threads:
-              overview.state === 'online'
-                ? overview.threads.filter((t) => RemoteThreadIdSchema.safeParse(t.id).success)
-                : [],
+            connected: online,
+            threadAccess: edit ? (overview.canDeleteThreads ? 'manage' : 'edit') : undefined,
+            threads: online
+              ? [
+                  ...overview.threads,
+                  ...(overview.archivedThreads ?? []).map((t) => ({ ...t, archived: true })),
+                ].filter((t) => RemoteThreadIdSchema.safeParse(t.id).success)
+              : [],
           },
         ];
       }),

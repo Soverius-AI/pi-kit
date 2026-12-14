@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Dölj sidofält (",
       "resizeSidebar": "Ändra storlek på sidofält",
       "dragToResizeDoubleClickToReset": "Dra för att ändra storlek, dubbelklicka för att återställa",
+      "remoteChangeFailed": "Kunde inte bekräfta ändringen på {{name}}. Kontrollera tråden innan du försöker igen.",
       "deleteThisThread": "Ta bort denna tråd?",
       "andItsPiSessionFileAreMoved": "\" {{value1}} \" och dess pi sessionsfil flyttas till papperskorgen (eller tas bort om det inte finns någon papperskorg). Detta tar också bort den från",
       "cancel": "Avbryt",

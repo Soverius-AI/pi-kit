@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Hide sidebar (",
       "resizeSidebar": "Resize sidebar",
       "dragToResizeDoubleClickToReset": "Drag to resize, double-click to reset",
+      "remoteChangeFailed": "Could not confirm the change on {{name}}. Check the thread before trying again.",
       "deleteThisThread": "Delete this thread?",
       "andItsPiSessionFileAreMoved": "“{{value1}}” and its pi session file are moved to the trash (or removed if there is no trash). This also removes it from",
       "cancel": "Cancel",

@@ -46,6 +46,7 @@
       "@pi-kit/testing": ["./libs/shared/testing/src/index.ts"],
       "@pi-kit/threads/util": ["./libs/threads/util/src/index.ts"],
       "@pi-kit/threads/data": ["./libs/threads/data/src/index.ts"],
+      "@pi-kit/threads/data/cloud-workbench": ["./libs/threads/data/src/cloud-workbench.ts"],
       "@pi-kit/threads/ui": ["./libs/threads/ui/src/index.ts"],
       "@pi-kit/threads/api": ["./libs/threads/api/src/index.ts"],
       "@pi-kit/threads/feature-sidebar": ["./libs/threads/feature-sidebar/src/index.ts"],

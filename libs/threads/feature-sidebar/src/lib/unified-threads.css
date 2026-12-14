@@ -1,62 +1,65 @@
-summary,
-.machine-thread {
-  cursor: pointer;
-  border-radius: var(--radius-field);
-  padding: 0.4rem 0.55rem;
-  font-size: 0.8125rem;
+section + section {
+  margin-block-start: 0.4rem;
 }
-summary {
+button,
+.project {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  list-style: none;
+  gap: 0.4rem;
+  min-width: 0;
+  text-align: start;
 }
-summary::-webkit-details-marker {
-  display: none;
+button {
+  cursor: pointer;
+  border-radius: var(--radius-field);
+  font-size: 0.8125rem;
+  min-height: 2rem;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
 }
-details[open] summary pk-icon {
+button:hover {
+  background: var(--color-base-200);
+}
+button[aria-expanded='true'] > pk-icon:first-child {
   transform: rotate(90deg);
 }
-details + details {
-  margin-top: 0.55rem;
+pk-icon {
+  flex: none;
 }
 .count {
   margin-inline-start: auto;
-  color: var(--color-base-content);
   opacity: 0.65;
   font-size: 0.75rem;
 }
-.machine-thread {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.12rem 0.45rem;
-  text-align: start;
-  padding-inline-start: 1.75rem;
-  width: 100%;
+.project {
+  margin-inline-start: 1rem;
+  gap: 0;
 }
-.machine-thread span:last-child {
-  grid-column: 1/-1;
+.folder {
+  flex: 1;
+  font-weight: 550;
 }
-.machine-thread:hover,
-summary:hover {
-  background: var(--color-base-200);
+.branch {
+  max-width: 42%;
+  font: 0.72rem var(--font-mono);
+  opacity: 0.7;
 }
-.machine-thread[aria-current] {
-  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+.action {
+  width: 1.75rem;
+  min-height: 1.75rem;
+  justify-content: center;
+  padding: 0;
 }
-.indicator {
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  background: var(--color-info);
+@media (hover: hover) {
+  .project:not(:hover, :focus-within) .action {
+    opacity: 0.7;
+  }
 }
-.indicator[data-state='waiting'] {
-  background: var(--color-warning);
+.pk-rows {
+  margin-inline-start: 1.75rem;
 }
-.indicator[data-state='error'] {
-  background: var(--color-error);
-}
-.indicator[data-state='running'] {
-  background: var(--color-success);
+.empty {
+  padding: 0.2rem 0.5rem 0.3rem 1.8rem;
+  font-size: 0.75rem;
+  opacity: 0.7;
 }

@@ -124,6 +124,37 @@ async function main() {
     const inboxPage = phone.webContents;
     await gamma.owner('/api/threads', 'POST', { cwd: gamma.project, title: 'Only Gamma' });
     const local = await alpha.owner('/api/threads', 'POST', { cwd: alpha.project, title: 'Only Alpha' });
+    // Switching just the conversation must keep the original document and sidebar.
+    const run = (source: string) => inboxPage.executeJavaScript(source);
+    const peerRow = `document.querySelector('.machine-thread[data-thread="${thread.id}"]')`;
+    await until(() => run("!!document.querySelector('[data-testid=unified-view]')"), 'Unified view available');
+    await run(
+      `document.querySelector('#t-threads').checked=true;document.querySelector('[data-testid=unified-view]').click()`,
+    );
+    await until(() => run(`!!${peerRow}`), 'Beta in the unified sidebar');
+    const before = await run(`(() => {
+      const field = document.querySelector('#thread-search');
+      field.value='Only Beta';
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      return performance.timeOrigin;
+    })()`);
+    await run(`${peerRow}.click()`);
+    await until(
+      () =>
+        run(`(() => {
+      const pane = document.querySelector('[data-testid=cloud-thread-pane]')?.contentDocument;
+      return pane?.querySelector('[data-testid=chat-header] h1')?.textContent.trim()==='Only Beta' &&
+        !pane.querySelector('pk-thread-sidebar') && ${peerRow}?.getAttribute('aria-current')==='true';
+    })()`),
+      'paired thread in its own conversation pane',
+    );
+    assert.equal(await run('performance.timeOrigin'), before);
+    assert.equal(await run("document.querySelector('#thread-search').value"), 'Only Beta');
+    await run(`document.querySelector('[data-testid=cloud-return]').click();
+      document.querySelector('[data-testid=unified-view]').click();
+      const field = document.querySelector('#thread-search');
+      field.value='';field.dispatchEvent(new Event('input',{bubbles:true}));`);
+    step('Unified paired thread preserved the sidebar and filter');
     // The test adapter is a Unix executable inside Beta's isolated home. Never use an installed agent.
     let approvalId: string | undefined;
     if (process.platform !== 'win32') {

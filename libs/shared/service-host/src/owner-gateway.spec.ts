@@ -104,11 +104,15 @@ describe('owner listener', () => {
     cleanup.push(() => gateway.close());
     const port = Number(new URL(gateway.link().url).port);
     let response = await call(port, {});
-    expect(response.headers['content-security-policy']).toContain('frame-src https://preview.example;');
+    expect(response.headers['content-security-policy']).toContain(
+      `frame-src https://preview.example http://127.0.0.1:${port}/peer-pane;`,
+    );
     expect(response.body).toContain('content="[&quot;https://preview.example&quot;]"');
     endpoint = { url: 'https://preview.example', token: 'secret' };
     response = await call(port, {});
-    expect(response.headers['content-security-policy']).toContain('frame-src http://127.0.0.1:4300;');
+    expect(response.headers['content-security-policy']).toContain(
+      `frame-src http://127.0.0.1:4300 http://127.0.0.1:${port}/peer-pane;`,
+    );
     expect(response.body).toContain('content="[&quot;http://127.0.0.1:4300&quot;]"');
   });
 

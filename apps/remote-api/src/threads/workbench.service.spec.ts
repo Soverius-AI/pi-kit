@@ -38,6 +38,7 @@ class Relay {
     revoked: new AbortController(),
     principal: { subject: 'member', personal: false, canAccessTeams: true, canCreateTeam: false },
   };
+  canDelete: true | undefined = true;
   roles: RemoteTeamRole[] = ['operator'];
   onAudit: () => void = () => undefined;
   frames: (frame: WorkbenchReply) => void = () => undefined;
@@ -63,6 +64,7 @@ class Relay {
         ({
           state: 'online',
           canControl: true,
+          canDeleteThreads: this.canDelete,
           canOpenWorkbench: true,
           threads: [{ id: Relay.thread, project: 'pi-kit' }],
         }) as unknown as RemoteOverview,
@@ -156,6 +158,7 @@ describe('workbench requests', () => {
   });
 
   it.each([
+    ['DELETE', '/api/threads/thread-1', { confirm: 'thread-1' }, 'workbench.thread.delete', 'thread-1'],
     ['PATCH', '/api/threads/thread-1', { title: 'Renamed' }, 'workbench.thread.update', 'thread-1'],
     ['POST', '/api/threads/thread-1/fork', {}, 'workbench.thread.fork', 'thread-1'],
     ['POST', '/api/threads/thread-1/queue/clear', {}, 'workbench.thread.queue.clear', 'thread-1'],
@@ -225,6 +228,18 @@ describe('workbench requests', () => {
     expect(relay.audited).toEqual([
       { action: `workbench.thread.${operation.replace('/', '.')}.requested`, target: `${relay.host}/thread-1` },
     ]);
+  });
+
+  it('rejects deletion by viewers and on connectors without session deletion support', async () => {
+    for (const role of ['operator', 'viewer'] as const) {
+      const relay = new Relay();
+      relay.roles = [role];
+      if (role === 'operator') relay.canDelete = undefined;
+      await expect(relay.call('DELETE', '/api/threads/thread-1', { confirm: 'thread-1' })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(relay.calls.some((call) => call.startsWith('open:'))).toBe(false);
+    }
   });
 
   it('leaves reads out of the audit', async () => {

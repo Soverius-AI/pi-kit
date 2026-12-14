@@ -1599,6 +1599,7 @@
       "hideSidebar9578c": "Ocultar barra lateral (",
       "resizeSidebar": "Redimensionar la barra lateral",
       "dragToResizeDoubleClickToReset": "Arrastre para cambiar el tamaño, haga doble clic para restablecer",
+      "remoteChangeFailed": "No se pudo confirmar el cambio en {{name}}. Revisa la conversación antes de volver a intentarlo.",
       "deleteThisThread": "¿Eliminar este hilo?",
       "andItsPiSessionFileAreMoved": "“ {{value1}} ” y su archivo de sesión pi se mueven a la papelera (o se eliminan si no hay papelera). Esto también lo elimina de",
       "cancel": "Cancelar",

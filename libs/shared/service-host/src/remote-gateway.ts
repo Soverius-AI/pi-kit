@@ -233,7 +233,7 @@ export class RemoteGateway implements RemoteAccessGateway {
     if (path === '/phone' || (path === '/' && !device)) return this.files.pairingPage(res, req.method === 'HEAD');
     if (path === '/phone/pairing.js' || path === '/phone/jsQR.js') return this.files.serve(path, req, res, false);
     if (path.startsWith('/phone/')) return Http.json(res, 404, { error: 'Not found' });
-    return this.files.serve(path, req, res, !!device, 'device', previews);
+    return this.files.serve(path, req, res, !!device, 'device', previews, this.origin);
   }
   private async pair(req: IncomingMessage, res: ServerResponse) {
     if (!this.pairAttempts.hit()) return Http.json(res, 429, { error: 'Try again later' });

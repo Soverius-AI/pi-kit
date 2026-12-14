@@ -45,6 +45,7 @@ services:
       identity-postgres: { condition: service_healthy }
     volumes:
       - ${PI_KIT_REMOTE_TLS_DIR:?Set the TLS fixture directory}:/tls:ro
+      - ${PI_KIT_REMOTE_TLS_DIR:?Set the TLS fixture directory}/themes:/opt/keycloak/themes:ro
       - ${PI_KIT_REMOTE_TLS_DIR:?Set the TLS fixture directory}/realm.json:/opt/keycloak/data/import/pi-kit-remote-realm.json:ro
 
   identity-postgres:

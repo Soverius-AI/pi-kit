@@ -461,6 +461,9 @@ button.pk-count:hover {
   height: 18px;
 }
 .pk-thread .acts .when {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;
@@ -501,8 +504,8 @@ button.pk-count:hover {
 .pk-thread .acts .more:hover {
   opacity: 1;
 }
-.pk-thread:hover .acts .when,
-.pk-thread:focus-within .acts .when,
+.pk-thread:hover .acts:has(.opt) .when,
+.pk-thread:focus-within .acts:has(.opt) .when,
 .pk-thread .acts:has([open]) .when {
   display: none;
 }
@@ -528,6 +531,10 @@ html:not([data-density='compact']) .pk-thread .sum {
 }
 html:not([data-density='compact']) .pk-thread .f {
   display: contents;
+}
+/* The badge host normally uses display: contents. Keep its button in the metadata row's flex order. */
+html:not([data-density='compact']) .pk-thread .f pk-outcome-badge {
+  display: inline-flex;
 }
 html:not([data-density='compact']) .pk-thread .f > * {
   order: 4;

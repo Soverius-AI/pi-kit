@@ -23,14 +23,16 @@ const view = vi.hoisted(() => ({ status: 200, attach: vi.fn(), detach: vi.fn(), 
 vi.mock('electron', () => ({
   WebContentsView: class {
     setBounds = vi.fn();
+    setVisible = vi.fn();
     webContents = Object.assign(new EventEmitter(), {
       isDestroyed: () => false,
       close: view.close,
+      insertCSS: vi.fn(),
       focus: vi.fn(),
       setWindowOpenHandler: vi.fn(),
       loadURL: async (url: string) => {
         view.load(url);
-        this.webContents.emit('did-navigate', {}, url, view.status);
+        if (!new URL(url).hash) this.webContents.emit('did-navigate', {}, url, view.status);
       },
     });
   },
@@ -72,8 +74,13 @@ describe('Cloud workbench handoff', () => {
   it('mounts the requested thread in the existing window and tears down on lost access', async () => {
     const { window, owner, workbench } = desktop();
     await workbench.open(window, target, async () => account, 'de');
-    expect(view.load).toHaveBeenCalledWith(origin + '/workbench/' + host + '?thread=t1&lang=de');
+    expect(view.load).toHaveBeenCalledWith(origin + '/workbench/' + host + '?pane=thread&thread=t1&lang=de');
     const child = view.attach.mock.calls[0][0];
+    expect(child.setVisible).toHaveBeenLastCalledWith(false);
+    workbench.viewport(window.webContents, host, { x: 320, y: 40, width: 900, height: 700 });
+    expect(child.setBounds).toHaveBeenLastCalledWith({ x: 320, y: 40, width: 680, height: 660 });
+    workbench.viewport(window.webContents, host, null);
+    expect(child.setVisible).toHaveBeenLastCalledWith(false);
     const preventDefault = vi.fn();
     child.webContents.emit('will-redirect', { isMainFrame: true, preventDefault });
     expect(preventDefault).toHaveBeenCalled();
@@ -84,6 +91,24 @@ describe('Cloud workbench handoff', () => {
     expect(view.close).toHaveBeenCalledOnce();
     expect(owner.send).toHaveBeenLastCalledWith('pi-kit:cloud-workbench', null);
     expect(window.listenerCount('resize')).toBe(0);
+  });
+
+  it('reuses a ready conversation pane for a verified selection on the same host', async () => {
+    const { window, workbench } = desktop();
+    await workbench.open(window, target, async () => account);
+    const child = view.attach.mock.calls[0][0];
+    const url = view.load.mock.calls[0][0];
+    child.webContents.emit('did-navigate-in-page', {}, url + '#paneThread=t1', true);
+    const next = { ...target, thread: 't2' };
+    await workbench.open(window, next, async () => ({
+      ...account,
+      directory: [{ ...machine, threads: [{ ...machine.threads[0], id: 't2' }] }],
+    }));
+    expect(view.load).toHaveBeenLastCalledWith(url + '#thread=t2');
+    expect(view.attach).toHaveBeenCalledOnce();
+    expect(view.detach).not.toHaveBeenCalled();
+    await expect(workbench.open(window, next, async () => account)).rejects.toThrow();
+    expect(view.close).toHaveBeenCalledOnce();
   });
 
   it('does not open a stale, offline or local target', async () => {

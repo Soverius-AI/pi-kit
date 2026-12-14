@@ -13,6 +13,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { cloudWorkbenchHost, currentWorkbench } from '@pi-kit/api';
+import { readStorage, writeStorage } from '@pi-kit/data-access';
+import { z } from 'zod';
 import type { Message } from '@ag-ui/client';
 import { defaultRangeExtractor, injectVirtualizer } from '@tanstack/angular-virtual';
 
@@ -41,15 +44,60 @@ interface ThumbDrag {
   scrollHeight: number;
 }
 
+const positionKey = 'pi-kit.transcript-positions.v1';
+const bookmarks = z
+  .array(
+    z.object({
+      id: z.string().min(1).max(512),
+      top: z.number(),
+      pinned: z.boolean(),
+      visited: z.number(),
+      anchor: z.object({ id: z.string().min(1).max(512), offset: z.number() }).optional(),
+    }),
+  )
+  .max(32);
+
 /** Survives transcript recreation as well as switching the selected thread. */
 @Injectable({ providedIn: 'root' })
 export class TranscriptPositions {
   private readonly threads = new Map<string, ReadingPosition>();
+  private readonly remote = !!cloudWorkbenchHost() || currentWorkbench().remote;
+  private pending?: ReturnType<typeof setTimeout>;
+  constructor() {
+    if (!this.remote) return;
+    try {
+      // readStorage scopes these records to the execution owner. Never persist
+      // messages, project paths or the virtualizer's per-row measurements.
+      const saved = bookmarks.parse(JSON.parse(readStorage(positionKey) ?? '[]'));
+      for (const { id, ...position } of saved)
+        if (Date.now() - position.visited < POSITION_TTL)
+          this.threads.set(id, { ...position, width: 0, heights: new Map() });
+    } catch {
+      /* Invalid bookmarks have no effect on navigation. */
+    }
+    const flush = () => this.flush();
+    window.addEventListener('pagehide', flush);
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('pagehide', flush);
+      this.flush();
+    });
+  }
+  private flush(): void {
+    if (!this.pending) return;
+    clearTimeout(this.pending);
+    this.pending = undefined;
+    const saved = [...this.threads]
+      .sort((a, b) => b[1].visited - a[1].visited)
+      .slice(0, 32)
+      .map(([id, { top, pinned, visited, anchor }]) => ({ id, top, pinned, visited, anchor }));
+    writeStorage(positionKey, JSON.stringify(saved));
+  }
   get(id: string | undefined): ReadingPosition | undefined {
     return id ? this.threads.get(id) : undefined;
   }
   save(id: string, position: ReadingPosition): void {
     this.threads.set(id, position);
+    if (this.remote && !this.pending) this.pending = setTimeout(() => this.flush(), 250);
     for (const [key, value] of this.threads)
       if (key !== id && Date.now() - value.visited > POSITION_TTL) this.threads.delete(key);
   }
@@ -169,7 +217,6 @@ export class VirtualTranscript {
     });
     afterNextRender(() => this.attachScroller());
     inject(DestroyRef).onDestroy(() => {
-      this.remember();
       cancelAnimationFrame(this.frame);
       cancelAnimationFrame(this.releaseFrame);
       this.cleanup?.();
@@ -179,7 +226,7 @@ export class VirtualTranscript {
   private cleanup?: () => void;
 
   private restoreThread(key: string | undefined): void {
-    this.remember();
+    // The last committed render already captured the anchor. Inputs can now belong to the new thread.
     this.activeKey = key;
     const saved = this.positions.get(key);
     this.restoredSizes =
@@ -281,6 +328,7 @@ export class VirtualTranscript {
     const expected = this.expectedScroll;
     this.expectedScroll = undefined;
     if (expected !== undefined && Math.abs(scroller.scrollTop - expected) < 1) return;
+    this.restoreAnchor = undefined;
     const top = scroller.scrollTop - this.hostOffset();
     const pinned = !this.drag() && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 2;
     this.zone.run(() => {
@@ -292,6 +340,7 @@ export class VirtualTranscript {
   }
 
   private releaseEnd(scroller: HTMLElement): void {
+    this.restoreAnchor = undefined;
     this.expectedScroll = undefined;
     // A pinned viewport derives its window from the end; capture the actual position before unpinning.
     this.viewport.set({ top: scroller.scrollTop - this.hostOffset(), height: scroller.clientHeight, pinned: false });
@@ -362,7 +411,7 @@ export class VirtualTranscript {
   }
 
   private remember(): void {
-    if (!this.activeKey || !this.scroller || this.restoring) return;
+    if (!this.activeKey || !this.scroller || this.restoring || !this.messages().length) return;
     const heights = new Map(this.restoredSizes);
     for (const [key, height] of this.virtualizer.itemSizeCache) if (typeof key === 'string') heights.set(key, height);
     this.positions.save(this.activeKey, {
@@ -380,17 +429,19 @@ export class VirtualTranscript {
     if (!scroller || this.rendering || this.activeKey !== this.threadKey()) return;
     if (this.restoring) {
       if (!this.messages().length) return;
-      this.setAnchor(this.restoreAnchor);
       this.restoring = false;
-      this.restoreAnchor = undefined;
     }
     this.rendering = true;
     try {
+      // A replay can change row heights as tool and thinking rows materialize.
+      // Resolve the saved message against the updated measurements, even on a cold visit.
+      this.setAnchor(this.restoreAnchor);
       // A newly encountered short row may expose another row. Settle a bounded number before this frame paints.
       for (let pass = 0; pass < MAX_LAYOUT_PASSES; pass++) {
         this.updateWindow();
         this.changes.detectChanges();
         const measured = this.measureRows();
+        if (measured) this.setAnchor(this.restoreAnchor);
         const expanded = this.expandDragCoverage();
         if (!measured && !expanded) break;
       }

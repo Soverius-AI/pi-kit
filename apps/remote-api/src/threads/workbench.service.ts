@@ -55,7 +55,7 @@ export class WorkbenchService {
   }
 
   async page(host: string, auth: CloudCredentials, thread: unknown): Promise<string> {
-    await this.authorize(host, auth);
+    const { access } = await this.authorize(host, auth);
     if (!RemoteThreadIdSchema.optional().safeParse(thread).success)
       throw CloudProblem.badRequest('thread.workbench-thread-invalid', 'Invalid session.');
     const index = await readFile(resolve(this.config.workbenchDirectory, 'index.html'), 'utf8').catch(() => undefined);
@@ -64,7 +64,9 @@ export class WorkbenchService {
         'thread.workbench-missing',
         'The pi-kit workbench has not been installed on this relay.',
       );
-    const meta = `<meta name="pi-kit-connection" content="device"><meta name="pi-kit-cloud-host" content="${host}">`;
+    // A mobile workbench ticket is valid for one host only.
+    const directory = access.session.mode === 'browser' ? '<meta name="pi-kit-cloud-directory" content="account">' : '';
+    const meta = `<meta name="pi-kit-connection" content="device"><meta name="pi-kit-cloud-host" content="${host}">${directory}`;
     return index
       .replace(/<base\s+href="[^"]*"\s*\/?\s*>/, `<base href="${WorkbenchService.ASSETS}">`)
       .replace('<head>', '<head>' + meta);
@@ -82,6 +84,7 @@ export class WorkbenchService {
     const { access, overview } = await this.authorize(host, auth);
     if (call.method !== 'GET' && (!auth.origin || auth.origin !== this.principal.publicOrigin))
       throw CloudProblem.forbidden('identity.origin-mismatch');
+    if (call.method === 'DELETE' && !overview.canDeleteThreads) throw CloudProblem.forbidden('thread.not-permitted');
     if (!route.readOnly && !overview.canControl) throw CloudProblem.forbidden('thread.not-permitted');
     this.dispatch.authorize(access, { role: route.readOnly ? 'viewer' : 'operator' });
     const parsed = WorkbenchRequestSchema.omit({ id: true }).safeParse({
@@ -97,7 +100,7 @@ export class WorkbenchService {
     if (run && !run.success) throw CloudProblem.badRequest('thread.workbench-run-invalid', 'Invalid pi-kit run.');
     const watch = await this.watches.open(access, client, sink.revoked);
     if (!watch) return;
-    const mark = route.readOnly ? undefined : this.mark(host, parsed.data.path, run?.data);
+    const mark = route.readOnly ? undefined : this.mark(host, parsed.data.path, call.method, run?.data);
     try {
       const cancel = await this.dispatch.stream(access, {
         audit: mark && { action: `${mark.action}.requested`, target: mark.target },
@@ -138,11 +141,16 @@ export class WorkbenchService {
     }
   }
 
-  private mark(host: string, address: string, run?: { threadId: string; runId: string }): AuditMark | undefined {
+  private mark(
+    host: string,
+    address: string,
+    method: string,
+    run?: { threadId: string; runId: string },
+  ): AuditMark | undefined {
     if (run) return { action: 'workbench.run', target: `${host}/${run.threadId}/${run.runId}` };
     const segments = address.split('?')[0].split('/');
     if (segments[2] !== 'threads') return { action: 'workbench.stop', target: `${host}/${segments.at(-1)}` };
-    const operation = segments.length > 4 ? segments.slice(4) : ['update'];
+    const operation = segments.length > 4 ? segments.slice(4) : [method === 'DELETE' ? 'delete' : 'update'];
     if (WorkbenchService.UNAUDITED.includes(operation[0])) return undefined;
     return { action: ['workbench.thread', ...operation].join('.'), target: `${host}/${segments[3]}` };
   }

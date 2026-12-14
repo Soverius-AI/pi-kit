@@ -20,6 +20,7 @@ import { delimiter, join } from 'node:path';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './app-protocol';
 import { AppUpdater, type AppUpdateAction } from './app-updater';
 import { CloudHostLinkSchema, CloudTargetSchema, type CloudTarget } from '@pi-kit/remote-protocol';
+import { cloudThreadAction, cloudThreads } from '@pi-kit/threads/data/cloud-workbench';
 import { CloudLinkIpc } from './cloud-link-ipc';
 import { CloudWorkbench } from './cloud-workbench';
 import { CloudWorkspaceWindow } from './cloud-workspace-window';
@@ -909,11 +910,54 @@ async function boot(): Promise<void> {
       },
       language,
     );
+  ipcMain.handle('pi-kit:cloud-sign-in', async (event) => {
+    const win = rendererWindow();
+    if (!win || event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame || shutdownStarted)
+      throw new Error('forbidden');
+    const link = CloudHostLinkSchema.nullable().parse(await client.remote.cloud.status());
+    if (!link || win.isDestroyed()) throw new Error('Cloud link unavailable.');
+    return cloudWorkspace.signIn(win, link.origin);
+  });
   ipcMain.handle('pi-kit:cloud-directory', async (event) => {
     if (!fromRenderer(event) || shutdownStarted) throw new Error('forbidden');
     const state = await directoryForLink();
     cloudWorkbench.reconcile(state, state?.directory ?? null);
     return state;
+  });
+  // The directory is deliberately sparse. Load previews only in Unified view,
+  // through the same viewer-authorized, read-only route as the workbench.
+  ipcMain.handle('pi-kit:cloud-threads', async (event, origin: unknown, host: unknown, archived: unknown) => {
+    if (
+      event.sender !== rendererWindow()?.webContents ||
+      event.senderFrame !== event.sender.mainFrame ||
+      shutdownStarted
+    )
+      throw new Error('forbidden');
+    const link = CloudHostLinkSchema.nullable().parse(await client.remote.cloud.status());
+    const id = CloudTargetSchema.shape.host.parse(host);
+    if (!link || link.origin !== origin || id === link.id) return [];
+    return cloudThreads(cloudWorkspace.account(link.origin), link.origin, id, archived === true);
+  });
+  ipcMain.handle('pi-kit:cloud-thread-action', async (event, source: unknown, target: unknown, command: unknown) => {
+    const current = () =>
+      !shutdownStarted &&
+      event.sender === rendererWindow()?.webContents &&
+      !event.sender.isDestroyed() &&
+      event.senderFrame === event.sender.mainFrame;
+    if (!current()) throw new Error('forbidden');
+    const link = CloudHostLinkSchema.strict().parse(source);
+    const state = await directoryForLink(link.origin);
+    if (!current() || !state?.directory || state.id !== link.id) throw new Error('Cloud link unavailable.');
+    return cloudThreadAction(cloudWorkspace.account(link.origin), link, state.directory, target, command);
+  });
+  ipcMain.handle('pi-kit:cloud-viewport', (event, host: unknown, bounds: unknown) => {
+    if (
+      event.sender !== rendererWindow()?.webContents ||
+      event.senderFrame !== event.sender.mainFrame ||
+      typeof host !== 'string'
+    )
+      throw new Error('forbidden');
+    cloudWorkbench.viewport(event.sender, host, BrowserViewportSchema.shape.bounds.parse(bounds));
   });
   ipcMain.handle('pi-kit:cloud-target', async (event, value: unknown, language: unknown) => {
     const win = rendererWindow();

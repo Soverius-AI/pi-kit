@@ -1,6 +1,6 @@
 import { computed, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import { threadsList, unwrap } from '@pi-kit/api';
+import { threadsClone, threadsFork, threadsList, threadsPatch, threadsRemove, unwrap } from '@pi-kit/api';
 import {
   ClockStore,
   EnvironmentsStore,
@@ -13,7 +13,7 @@ import {
   writeStorage,
 } from '@pi-kit/data-access';
 import { Language } from '@pi-kit/i18n';
-import type { ThreadSummary } from '@pi-kit/protocol';
+import type { ThreadAction, ThreadSummary } from '@pi-kit/protocol';
 import { answerChips, threadLabel, type AnswerChip } from '@pi-kit/threads/util';
 import { ThreadShell } from './ports';
 import { ThreadsStore } from './threads.store';
@@ -109,10 +109,17 @@ export const ThreadInboxStore = signalStore(
   })),
   withMethods((store) => {
     const clock = inject(ClockStore);
+    const threads = inject(ThreadsStore);
     const key = (thread: ThreadSummary) => JSON.stringify([thread.instanceId ?? store._env.ownerId(), thread.id]);
     const read = async (instanceId: string, signal: AbortSignal): Promise<ThreadSummary[]> => {
       const client = store._env.api.forOwner(instanceId);
-      const rows = await unwrap(threadsList({ client, signal, query: { archived: undefined, workspace: undefined } }));
+      const rows = await unwrap(
+        threadsList({
+          client,
+          signal,
+          query: { archived: threads.showArchived() ? '1' : undefined, workspace: undefined },
+        }),
+      );
       if (rows.some((row) => row.instanceId !== instanceId)) throw new Error('Inbox owner mismatch.');
       return rows;
     };
@@ -158,11 +165,12 @@ export const ThreadInboxStore = signalStore(
   withComputed((store) => {
     const threads = inject(ThreadsStore);
     const engines = inject(ThreadEngines);
-    const rows = computed(() => {
+    const unifiedRows = computed(() => {
       const result: InboxItem[] = [];
       const current = store._env.ownerId();
       const add = (thread: ThreadSummary, host: string, project: string, instanceId: string, foreign: boolean) => {
-        if (thread.archived || (thread.instanceId && thread.instanceId !== instanceId)) return;
+        if ((thread.archived && !threads.showArchived()) || (thread.instanceId && thread.instanceId !== instanceId))
+          return;
         const state = thread.state;
         const kind =
           state.activity === 'waiting'
@@ -221,9 +229,11 @@ export const ThreadInboxStore = signalStore(
       return result.sort((a, b) => a.rank - b.rank || b.thread.updatedAt - a.thread.updatedAt);
     });
 
+    const rows = computed(() => unifiedRows().filter((item) => !item.thread.archived));
     const attention = computed(() => rows().filter((row) => !row.mark && row.rank < 3));
     return {
       rows,
+      unifiedRows,
       attention,
       checking: computed(() => store._others().some((host) => !store._snapshots().has(host.instanceId))),
       visible: computed(() => {
@@ -244,6 +254,34 @@ export const ThreadInboxStore = signalStore(
     const shell = inject(ThreadShell);
     const toasts = inject(ToastStore);
     return {
+      async editPeer(item: InboxItem, action: ThreadAction): Promise<ThreadSummary | undefined> {
+        const { instanceId, thread } = item;
+        const available = () =>
+          item.foreign &&
+          thread.instanceId === instanceId &&
+          store._others().some((host) => host.instanceId === instanceId);
+        if (!available() || !store.unifiedRows().some((r) => r.foreign && r.key === item.key))
+          throw new Error('Thread owner unavailable.');
+        const client = store._env.api.forOwner(instanceId);
+        const path = { id: thread.id };
+        try {
+          if (action === 'delete') {
+            await unwrap(threadsRemove({ client, path, query: { worktree: undefined } }));
+            return;
+          }
+          const result = await unwrap(
+            action === 'fork'
+              ? threadsFork({ client, path, body: {} })
+              : action === 'clone'
+                ? threadsClone({ client, path, body: {} })
+                : threadsPatch({ client, path, body: action }),
+          );
+          if (!available() || result.instanceId !== instanceId) throw new Error('Thread owner changed.');
+          return result;
+        } finally {
+          if (available()) await store._load(instanceId);
+        }
+      },
       triage(item: InboxItem, action: 'settle' | 'reopen' | number): void {
         const current = store.rows().find((row) => row.key === item.key);
         if (!current || revision(current.thread) !== revision(item.thread)) return;
@@ -303,8 +341,10 @@ export const ThreadInboxStore = signalStore(
   withHooks({
     onInit(store) {
       const intervalMs = inject(THREADS_POLICY).listPollMs;
+      const threads = inject(ThreadsStore);
       // A pairing change drops old owners and cancels outstanding reads before polling the new set.
       effect((onCleanup) => {
+        threads.showArchived();
         const ids = new Set(store._others().map((host) => host.instanceId));
         untracked(() => {
           patchState(store, (state) => ({ _snapshots: new Map([...state._snapshots].filter(([id]) => ids.has(id))) }));

@@ -33,6 +33,7 @@ export const RemoteOverviewSchema = z.discriminatedUnion('state', [
     canStreamChat: z.literal(true).optional(),
     canUseDesktopChat: z.literal(true).optional(),
     canOpenWorkbench: z.literal(true).optional(),
+    canDeleteThreads: z.literal(true).optional(),
     workspace: RemoteWorkspaceSetupSchema.optional(),
   }),
 ]);

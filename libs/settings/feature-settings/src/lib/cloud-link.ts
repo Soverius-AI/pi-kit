@@ -11,6 +11,7 @@ import {
   type CloudHostLink,
 } from '@pi-kit/remote-protocol';
 import { QrCamera, type QrCameraLabels } from '@pi-kit/remote-ui';
+import { MachineDirectory } from '@pi-kit/threads/api';
 import { CloudHostPolicy } from '@pi-kit/settings/data';
 
 @Component({
@@ -26,6 +27,7 @@ export class CloudLinkPanel implements OnInit {
     return text.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
   }
   private readonly bridge = window.piKit;
+  protected readonly directory = this.bridge?.signInCloud ? inject(MachineDirectory) : undefined;
   private readonly destroyRef = inject(DestroyRef);
   private readonly policy = CloudHostPolicy.held(inject(ApiClient).client);
   protected readonly teamPolicy = this.policy.status;
@@ -135,6 +137,7 @@ export class CloudLinkPanel implements OnInit {
     try {
       await this.bridge.connectCloudLink({ origin, code });
       this.changed.emit();
+      void this.directory?.refresh();
       this.code.set('');
       this.busy.set(false);
       this.close();
@@ -153,6 +156,7 @@ export class CloudLinkPanel implements OnInit {
     try {
       await this.bridge.disconnectCloudLink();
       this.changed.emit();
+      void this.directory?.refresh();
       this.link.set(null);
       this.policy.link(false);
       this.busy.set(false);

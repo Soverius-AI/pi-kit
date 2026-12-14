@@ -52,6 +52,16 @@ describe('workbenchRoute', () => {
     expect(workbenchRoute('GET', `/api/workspaces/${dir}/terminal/stream`)).toBeUndefined();
   });
 
+  it('requires exact confirmation of a session deletion and cannot remove a working directory', () => {
+    const path = '/api/threads/t1';
+    const command = { confirm: 't1' };
+    expect(workbenchRoute('DELETE', path, command)).toEqual({ readOnly: false, run: false, policy: false });
+    expect(workbenchRoute('DELETE', path)).toBeUndefined();
+    expect(workbenchRoute('DELETE', path, { confirm: 'other' })).toBeUndefined();
+    expect(workbenchRoute('DELETE', path + '?worktree=force', command)).toBeUndefined();
+    expect(workbenchRoute('DELETE', path, { ...command, worktree: 'remove' })).toBeUndefined();
+  });
+
   it('knows no route outside the shared workbench', () => {
     expect(workbenchRoute('POST', '/api/internal/cloud/models')).toBeUndefined();
     expect(workbenchRoute('POST', '/api/threads/t1/compact#fragment')).toBeUndefined();

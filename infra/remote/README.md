@@ -18,6 +18,8 @@ The target builds the Cloud image from [Dockerfile](Dockerfile) and runs the rel
 
 Run `pnpm exec nx run remote-api:verify-workbench` to check the hosted workbench on the same stack: the desktop workbench opened through Cloud, an image attachment, workspace-scoped access, opt-in session recording and the one-time native workbench handoff. The `cloud` workflow runs both targets on pull requests that change Cloud code.
 
+Run `pnpm exec nx run remote-api:verify-desktop` with a graphical session to exercise desktop sign-in and Unified view against local Keycloak and two enrolled team computers. It verifies the browser sidebar across both hosts, switching between threads, pinning and the saved view preference. It mounts the pi-kit theme, verifies the Google broker redirect without contacting Google, then uses a fixture account to open the remote thread inside the desktop window.
+
 On macOS or Linux, run `pnpm exec nx run remote-api:verify-acp-inbox` to test two simultaneous ACP permissions on a linked desktop. The local Cloud workbench approves the frontend request, reloads, and denies the backend request. The test checks the dialog and native option ID for each process and verifies that each receives one prompt and one reply. The Codex and Claude Code presets use the repository's fixture agent in temporary projects. No provider account is needed.
 
 Add `--manual` to open Chromium with both decisions pending. Close the test window to stop the stack and discard the temporary projects.
@@ -35,6 +37,15 @@ Cloud workspaces running the current connector can open the same pi-kit workbenc
 membership for reads, role and host control for writes, and supplies the effective team policy for each agent
 run. The browser and app receive session data over the relay without receiving the backend credential or team
 provider keys.
+
+In a signed-in browser, the Cloud workbench turns on **Unified view** when the account lists more than one computer.
+Change it from the thread filter or the computer switcher. The browser remembers the choice. Opening a thread
+keeps the machine groups, search and sidebar in place. Mobile workbench tickets remain scoped to one computer.
+
+Unified view uses the same permissions for thread actions. On computers with control enabled, owners and
+operators can pin, rename, archive, restore, fork and clone sessions. A connector that advertises session
+deletion also accepts a confirmed delete. Both the relay and connector check the target. These commands
+keep the working directory and branch on the host. Viewers can open sessions without changing them.
 
 Team owners can enable recording in **Team settings → Policy → Session history**. Managed hosts then send
 redacted pi-kit transcript snapshots for analysis, even without an open viewer. Saved messages are encrypted

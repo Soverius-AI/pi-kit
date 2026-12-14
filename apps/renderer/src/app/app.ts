@@ -3,13 +3,14 @@ import { TranslocoPipe } from '@pi-kit/i18n';
 import { Component, computed, effect, inject, signal, untracked, DestroyRef } from '@angular/core';
 import { AgentsPanel, AcpAgentsPanel } from '@pi-kit/agents/feature-agents';
 import { ArtifactsPanel } from '@pi-kit/artifacts/feature-artifacts';
-import { cloudWorkbenchHost } from '@pi-kit/api';
+import { cloudWorkbenchHost, peerThreadPane } from '@pi-kit/api';
 import { ChatStore, CommandRegistry } from '@pi-kit/chat/api';
 import { ChatPage } from '@pi-kit/chat/feature-chat';
 import { Palette } from '@pi-kit/chat/feature-composer';
 import { DialogHost } from '@pi-kit/chat/feature-composer/dialogs';
 import {
   DialogStore,
+  EnvironmentsStore,
   IS_MAC,
   PANEL_WIDTH,
   RedactionStore,
@@ -36,7 +37,14 @@ import { ChangesPanel, ReviewToolbar, ReviewTray, ReviewView } from '@pi-kit/rev
 import { SessionPanel } from '@pi-kit/session-tree/feature-tree';
 import { SettingsDialog } from '@pi-kit/settings/feature-settings';
 import { TerminalPanel } from '@pi-kit/terminal/feature-terminal';
-import { LearnStore, MachineDirectory, ThreadsStore, TrustStore, WorktreeStore } from '@pi-kit/threads/api';
+import {
+  LearnStore,
+  MachineDirectory,
+  ThreadInboxStore,
+  ThreadsStore,
+  TrustStore,
+  WorktreeStore,
+} from '@pi-kit/threads/api';
 import { SkillReviewDialog } from '@pi-kit/threads/feature-learn';
 import {
   EnvironmentProjectPicker,
@@ -110,6 +118,10 @@ export class App {
   protected readonly i18n = inject(Language);
   private readonly isMac = inject(IS_MAC);
   protected readonly shell = inject(ShellStore);
+  protected readonly threadPane =
+    peerThreadPane() || (!!cloudWorkbenchHost() && new URLSearchParams(location.search).get('pane') === 'thread');
+  private readonly inbox = inject(ThreadInboxStore);
+  private readonly environments = inject(EnvironmentsStore);
   protected readonly machines = inject(MachineDirectory);
   protected readonly threads = inject(ThreadsStore);
   protected readonly openRoom = inject(OpenRoomStore);
@@ -136,10 +148,12 @@ export class App {
   private panelGrab?: { x: number; width: number; original: number; pointer: number };
   protected readonly dialogs = inject(DialogStore);
   private readonly trust = inject(TrustStore);
-  protected readonly browserSuspended = computed(
+  protected readonly browserSuspended = computed(() => !!this.machines.active() || this.overlayOpen());
+  protected readonly overlayOpen = computed(
     () =>
       !!(
-        this.machines.active() ||
+        this.inbox.opened() ||
+        this.environments.picker() ||
         this.bus.settings() ||
         this.bus.palette() ||
         this.bus.onboarding() ||
@@ -201,6 +215,16 @@ export class App {
       });
     });
     this.shell.start();
+    if (this.threadPane) {
+      // Only a thread id can cross this boundary. The connection and its permissions
+      // stay fixed for the lifetime of this machine's renderer.
+      const select = () => {
+        const id = new URLSearchParams(location.hash.slice(1)).get('thread');
+        if (id && /^[A-Za-z0-9_-]{1,128}$/.test(id)) this.shell.openThread(id);
+      };
+      window.addEventListener('hashchange', select);
+      inject(DestroyRef).onDestroy(() => window.removeEventListener('hashchange', select));
+    }
     this.review.showSummary(true);
     let previewThread: string | undefined;
     effect(() => {
@@ -237,6 +261,7 @@ export class App {
 
   /** A thread picked in the sidebar: it opens, and on a phone the drawer that held the list closes. */
   protected open(threadId: string, drawer: HTMLInputElement): void {
+    if (this.machines.active()) void this.machines.back();
     this.shell.openThread(threadId);
     drawer.checked = false;
   }

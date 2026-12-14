@@ -45,6 +45,17 @@ export function workbenchRoute(
     const run = path.endsWith('/run');
     return { readOnly: path.endsWith('/connect'), run, policy: run };
   }
+  // Session history only. Query parameters could request removal of the working directory.
+  if (
+    method === 'DELETE' &&
+    threadPath.test(address) &&
+    body &&
+    typeof body === 'object' &&
+    Object.keys(body).length === 1 &&
+    'confirm' in body &&
+    body.confirm === path.split('/').at(-1)
+  )
+    return { readOnly: false, run: false, policy: false };
   if (method === 'PATCH' && threadPath.test(path) && threadMetadata.safeParse(body).success)
     return { readOnly: false, run: false, policy: false };
   if (

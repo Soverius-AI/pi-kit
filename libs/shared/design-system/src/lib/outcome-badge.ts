@@ -20,7 +20,7 @@ export type PkOutcomeKind = 'merged' | 'committed' | 'pr';
       class="pk-outcome"
       [attr.data-kind]="kind()"
       data-testid="outcome-badge"
-      aria-haspopup="menu"
+      [attr.aria-haspopup]="opensMenu() ? 'menu' : null"
       [title]="title()"
       [attr.aria-label]="title()"
       (click)="pressed.emit($event)"
@@ -43,5 +43,6 @@ export class PkOutcomeBadge {
   readonly kind = input.required<PkOutcomeKind>();
   /** What happened and when ("Merged into main as a1b2c3d, 2 h ago"); also the accessible name. */
   readonly title = input.required<string>();
+  readonly opensMenu = input(true);
   readonly pressed = output<MouseEvent>();
 }
