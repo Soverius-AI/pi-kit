@@ -149,8 +149,9 @@ describe('PiAgentRunner.followTurn (a turn pi started by itself)', () => {
       carry: new Map(),
       relayMcp: async () => undefined,
     });
-    runner.useAgent(() => agent.clone());
-    return { log, sessions, runner };
+    const followAgent = vi.fn(() => agent.clone());
+    runner.useAgent(followAgent);
+    return { log, sessions, runner, followAgent };
   }
   const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -288,35 +289,31 @@ describe('PiAgentRunner.followTurn (a turn pi started by itself)', () => {
   });
 
   it('does not follow afterwards a turn the run itself carried to the end', async () => {
-    const { log, sessions, runner } = await setup();
-    let finishR1: () => void = () => undefined;
+    const { log, sessions, runner, followAgent } = await setup();
+    const ids = { threadId: 't1', runId: 'r1' };
     const agent = {
       run: () =>
         new Observable<BaseEvent>((subscriber) => {
-          subscriber.next({ type: EventType.RUN_STARTED, threadId: 't1', runId: 'r1' } as BaseEvent);
-          finishR1 = () => {
-            subscriber.next({
-              type: EventType.RUN_FINISHED,
-              threadId: 't1',
-              runId: 'r1',
-              outcome: { type: 'success' },
-            } as BaseEvent);
-            subscriber.complete();
-          };
+          subscriber.next({ type: EventType.RUN_STARTED, ...ids } as BaseEvent);
+          // The turn settles while r1 holds the lock, before its final snapshot.
+          sessions.startTurn();
+          sessions.emit({ type: 'agent_settled', aborted: false });
+          subscriber.next({ type: EventType.RUN_FINISHED, ...ids, outcome: { type: 'success' } } as BaseEvent);
+          subscriber.complete();
         }),
     };
-    runner
-      .run({
-        threadId: 't1',
-        agent: agent as never,
-        input: { threadId: 't1', runId: 'r1', messages: [], tools: [], state: {}, context: [] },
-      } as never)
-      .subscribe({ error: () => undefined });
-    sessions.startTurn();
-    sessions.emit({ type: 'agent_settled', aborted: false });
-    finishR1();
-    await flush();
+    await firstValueFrom(
+      runner
+        .run({
+          threadId: 't1',
+          agent: agent as never,
+          input: { ...ids, messages: [], tools: [], state: {}, context: [] },
+        } as never)
+        .pipe(toArray()),
+    );
+    expect(await log.lastRun('t1')).toMatchObject({ runId: 'r1', status: 'finished' });
     expect([...new Set((await log.read('t1')).map((row) => row.runId))]).toEqual(['r1']);
+    expect(followAgent).not.toHaveBeenCalled();
   });
 
   it('leaves a thread alone while one of its own runs is going', async () => {
