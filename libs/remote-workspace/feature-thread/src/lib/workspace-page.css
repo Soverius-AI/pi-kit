@@ -39,7 +39,8 @@
   font-weight: 650;
   line-height: 1.3;
 }
-:host-context(.mobile-console) .remote-bar > .btn {
+:host-context(.mobile-console) .remote-bar > .btn,
+.back-to-sessions {
   min-width: 2.75rem;
   min-height: 2.75rem;
 }
@@ -158,7 +159,7 @@
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 740px) {
   .remote-picker {
     flex-basis: 100%;
   }
@@ -189,7 +190,7 @@
     flex-shrink: 0;
   }
 }
-@media (max-width: 680px) {
+@media (max-width: 740px) {
   .composer {
     border-radius: 0 0 var(--radius-box) var(--radius-box);
   }

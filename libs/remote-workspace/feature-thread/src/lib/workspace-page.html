@@ -23,6 +23,7 @@
   @let canClone = !cloning && canCloneRepository() && !!workspaceSetup()?.cloneProjects?.length;
   @let removable = removableRemote();
   @let several = !!detail && detail.remotes.length > 1;
+  @let showWorkbench = workbench() && (!compact() || !!thread());
   @let startInHeader = workbench() && canStartSession();
   @let hasActions = several || !!removable || canClone || (workbench() && canAddProject()) || canConfigureWorkspace();
   <ng-template #state>
@@ -46,7 +47,18 @@
   @if (compact()) {
     <section class="panel remote-bar" [attr.aria-label]="'cloud.workspace.computer.active' | transloco">
       <div class="remote-title">
-        <span class="feature-icon"><pk-icon name="monitor" [size]="23" /></span>
+        @if (showWorkbench && !native) {
+          <button
+            type="button"
+            class="btn btn-ghost btn-square back-to-sessions"
+            [attr.aria-label]="'cloud.workspace.transcript.back' | transloco"
+            (click)="pickThread('')"
+          >
+            <pk-icon name="back" [size]="21" />
+          </button>
+        } @else {
+          <span class="feature-icon"><pk-icon name="monitor" [size]="23" /></span>
+        }
         <div>
           @if (account && !account.teams.length) {
             <h2>{{ activeRemoteName() }}</h2>
@@ -234,15 +246,13 @@
     </ng-template>
   }
 
-  @if (workbench() && (!native || thread())) {
+  @if (showWorkbench) {
     @defer (on immediate) {
       <pk-cloud-workbench
         [host]="host()"
         [thread]="thread()"
         [mobileOrigin]="mobileOrigin()"
         [reopen]="reopen.requests()"
-        [compact]="compact()"
-        [fill]="!compact()"
       />
     }
   } @else {

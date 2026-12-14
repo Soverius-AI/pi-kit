@@ -31,9 +31,6 @@
 .console.focused {
   grid-template-columns: minmax(0, 1fr);
 }
-.console:not(.mobile-console) .page > router-outlet {
-  display: none;
-}
 .console:not(.mobile-console) .page > :is(pk-notice, .notice) {
   position: sticky;
   top: 0;
@@ -59,13 +56,13 @@
 .has-mobile-tabs .page {
   padding-block-end: calc(var(--pk-mobile-nav-clearance) + 1rem);
 }
-/* The session list scrolls in the space between the computer header and the tabs. */
-.mobile-console .page:has(.workspace-grid.sessions-only) {
+/* Keep the session list or embedded workbench between the computer header and the tabs. */
+.mobile-console .page:has(.workspace-grid.sessions-only, pk-cloud-workbench.fill) {
   display: flex;
   flex-direction: column;
   height: calc(100dvh - var(--pk-mobile-header-height) - var(--pk-safe-top));
 }
-.mobile-console .page > router-outlet {
+.page > router-outlet {
   display: none;
 }
 .topbar,

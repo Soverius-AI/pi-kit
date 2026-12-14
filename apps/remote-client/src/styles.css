@@ -42,7 +42,7 @@ html[data-mobile-platform] {
 }
 
 /* Keep iOS from zooming the workspace when the session search gets focus. */
-html[data-mobile-platform='ios'] .pk-search input {
+.mobile-console .pk-search input {
   font-size: 16px;
 }
 

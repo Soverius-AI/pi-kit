@@ -16,33 +16,15 @@
   border-bottom: 1px solid var(--pk-hair);
 }
 
-.mobile-brand,
-.mobile-account {
+.mobile-brand {
   display: flex;
   align-items: center;
   gap: 0.55rem;
   min-width: 0;
-}
 
-.mobile-brand {
   font-size: 1rem;
   font-weight: 650;
   white-space: nowrap;
-}
-
-.team-name {
-  overflow: hidden;
-  color: var(--pk-muted);
-  font-size: 0.79rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.more-button {
-  flex: none;
-  padding: 0;
-  width: 2.75rem;
-  height: 2.75rem;
 }
 
 .mobile-tabs {
@@ -141,6 +123,9 @@
 }
 
 .account-switch .team-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   min-width: 0;
   color: var(--color-base-content);
   font-size: 0.8125rem;
