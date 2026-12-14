@@ -1,1 +1,1 @@
-Die erste Version von pi-kit Remote: Öffne die Sitzungen auf deinen pi-kit-Computern über pi-kit Cloud oder per direkter Kopplung, lass dich benachrichtigen, wenn eine Sitzung dich braucht, und schütze die App mit der App-Sperre.
+pi-kit Remote unterstützt jetzt 13 weitere Sprachen. Richte einen Computer in weniger Schritten ein, durchsuche vorhandene Projekte und prüfe Dateiänderungen auf unterstützten Computern. Auch die Bedienelemente auf kleinen Bildschirmen haben wir verbessert.
