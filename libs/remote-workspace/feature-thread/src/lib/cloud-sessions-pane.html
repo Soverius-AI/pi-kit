@@ -88,8 +88,8 @@
                   }
                   <ng-container sessionMeta>
                     @if (info) {
-                      @if (item.localEngine === 'acp') {
-                        <span class="pk-schip">ACP</span>
+                      @if (item.localEngine; as engine) {
+                        <span class="pk-schip">{{ engine.toUpperCase() }}</span>
                       }
                       @if (info.outcome; as outcome) {
                         <span class="outcome">{{ outcomeLabel[outcome] | transloco }}</span>
