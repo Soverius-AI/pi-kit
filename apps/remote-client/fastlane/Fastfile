@@ -174,7 +174,17 @@ end
 def app_review_detail(version)
   Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: app_store_api_key)
   app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
-  edit = app&.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+  UI.user_error!("App Store Connect cannot find #{APP_IDENTIFIER}") unless app
+  platform = Spaceship::ConnectAPI::Platform::IOS
+  edit = app.get_edit_app_store_version(platform: platform)
+  # Review details belong to the editable version. Create it before uploading
+  # the listing and leave any existing draft for a different version alone.
+  unless edit
+    Spaceship::ConnectAPI.post_app_store_version(
+      app_id: app.id, attributes: { versionString: version, platform: platform }
+    )
+    edit = app.get_edit_app_store_version(platform: platform)
+  end
   UI.user_error!("App Store Connect has no editable version #{version}") unless edit&.version_string == version
   begin
     edit.fetch_app_store_review_detail
