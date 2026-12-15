@@ -867,7 +867,7 @@
   font-variant-numeric: tabular-nums;
 }
 @media (hover: hover) {
-  .pk-agent-past:not(:hover, :focus-within) .actions {
+  .pk-agent-past:not(:hover, :focus-within) .actions.reveal-on-hover {
     visibility: hidden;
   }
 }

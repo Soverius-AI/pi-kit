@@ -306,6 +306,7 @@
   },
   "files": {
     "filesPanel": {
+      "hostUnavailable": "Vérifiez la connexion à l’ordinateur qui héberge le projet. Si le problème persiste, mettez à jour et redémarrez pi-kit sur cet ordinateur, puis actualisez la liste des fichiers.",
       "files": "Fichiers",
       "readTheFolderAgain": "Lire à nouveau le dossier",
       "refresh": "Actualiser",
@@ -4781,6 +4782,7 @@
       "agents": "Agents",
       "active": "Actif",
       "history": "Histoire",
+      "hostUnavailable": "Impossible de charger les agents. Vérifiez la connexion et rouvrez le panneau des agents. Si le problème persiste, mettez à jour et redémarrez pi-kit sur l’ordinateur hôte.",
       "noAgentsYet": "Pas encore d'agents d'arrière-plan. L'agent principal les démarre pour les tâches secondaires, avec agent_spawn.",
       "open": "Ouvrir",
       "stop": "Arrêter",

@@ -1,6 +1,16 @@
 import { InjectionToken } from '@angular/core';
 import { z } from 'zod';
 import type { BackendConnection } from './backend.service';
+import type { ApiResult } from './typed-client';
+
+/** The relay or connector could not open this route. Ordinary backend errors still belong to the requested resource. */
+export function isUnavailableWorkbenchRoute({ error, response }: ApiResult<unknown>): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  return (
+    (response?.status === 404 && error.code === 'thread.workbench-route-unknown') ||
+    (response?.status === 502 && error.code === 'host.workbench-failed')
+  );
+}
 
 const InstanceIdSchema = z.uuid();
 

@@ -306,6 +306,7 @@
   },
   "files": {
     "filesPanel": {
+      "hostUnavailable": "Kontrollera anslutningen till datorn där projektet finns. Om problemet kvarstår, uppdatera och starta om pi-kit på den datorn och uppdatera sedan fillistan.",
       "files": "Filer",
       "readTheFolderAgain": "Läs mappen igen",
       "refresh": "Uppdatera",
@@ -4781,6 +4782,7 @@
       "agents": "Agenter",
       "active": "Aktiv",
       "history": "Historik",
+      "hostUnavailable": "Det gick inte att läsa in agenterna. Kontrollera anslutningen och öppna agentpanelen igen. Om problemet kvarstår, uppdatera och starta om pi-kit på värddatorn.",
       "noAgentsYet": "Ingen bakgrundsagent än, huvudagenten startar dem för sidouppgifter, med agent_spawn.",
       "open": "Öppna",
       "stop": "Stoppa",

@@ -306,6 +306,7 @@
   },
   "files": {
     "filesPanel": {
+      "hostUnavailable": "Sjekk tilkoblingen til datamaskinen der prosjektet ligger. Hvis problemet vedvarer, oppdater og start pi-kit på nytt på den maskinen, og oppdater deretter fillisten.",
       "files": "Filer",
       "readTheFolderAgain": "Les mappen igjen",
       "refresh": "Oppdater",
@@ -4781,6 +4782,7 @@
       "agents": "Agenter",
       "active": "Aktiv",
       "history": "Historie",
+      "hostUnavailable": "Kunne ikke laste inn agentene. Sjekk tilkoblingen og åpne agentpanelet på nytt. Hvis problemet vedvarer, oppdater pi-kit på vertsmaskinen og start det på nytt.",
       "noAgentsYet": "Ingen bakgrunnsagenter ennå. Hovedagenten starter dem for sideoppgaver, med agent_spawn.",
       "open": "Åpne",
       "stop": "Stopp",

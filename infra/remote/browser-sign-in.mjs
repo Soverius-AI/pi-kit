@@ -68,6 +68,44 @@ export class BrowserSignIn {
     await remoteRow.click();
     await pane.getByRole('heading', { name: 'Platform fixture thread', exact: true }).waitFor();
     await BrowserSignIn.capture(page, 'unified-cloud-browser');
+    const sidePanel = pane.getByRole('group', { name: 'Side panel' });
+    const agents = sidePanel.getByRole('button', { name: 'Agents', exact: true });
+    const panel = pane.locator('pk-agents-panel');
+    await agents.click();
+    await panel.getByText(/No background agents yet/).waitFor();
+    assert.equal(await panel.getByRole('alert').count(), 0);
+    const input = pane.locator('pk-chat textarea');
+    await input.fill('Delegate the offline policy check.');
+    await input.press('Enter');
+    await panel.getByTestId('agents-history').getByText('policy-check', { exact: true }).waitFor();
+    await panel.getByRole('button', { name: 'Close agents' }).click();
+    // A freshly opened panel needs the list even when the last live update has already arrived.
+    const [list] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/api/threads/' + other + '/agents')),
+      agents.click(),
+    ]);
+    assert.equal(list.status(), 200, await list.text());
+    assert.equal((await list.json())[0].name, 'policy-check');
+    await panel.getByTestId('agent-open').waitFor();
+    assert.equal(await panel.getByTestId('agent-delete').count(), 0);
+    assert.equal(await panel.getByText(/No background agents yet/).count(), 0);
+    await BrowserSignIn.capture(page, 'unified-cloud-agent-history');
+    await panel.getByTestId('agent-open').click();
+    await panel.getByTestId('agent-transcript').getByText('Cloud model answered.', { exact: true }).first().waitFor();
+    assert.equal(await panel.locator('[role="alert"], textarea').count(), 0);
+    await BrowserSignIn.capture(page, 'unified-cloud-agents');
+    await panel.getByRole('button', { name: 'Close agents' }).click();
+    const files = sidePanel.getByRole('button', { name: 'Files', exact: true });
+    await files.click();
+    const file = (path) => pane.locator('pk-files-panel .pk-node[data-path="' + path + '"]');
+    await file('src').click();
+    await file('src/greet.ts').click();
+    const preview = pane.getByTestId('file-preview');
+    assert.match(await preview.innerText(), /function greet/);
+    await BrowserSignIn.capture(page, 'unified-cloud-files');
+    await preview.press('Escape');
+    await file('src/greet.ts').waitFor();
+    await pane.getByRole('button', { name: 'Close the files panel' }).click();
     const createInProject = async (name, host) => {
       const group = workbench.getByTestId('machine-group').filter({ hasText: name });
       const [response] = await Promise.all([

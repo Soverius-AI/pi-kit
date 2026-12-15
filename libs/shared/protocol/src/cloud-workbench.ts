@@ -3,7 +3,7 @@ import { ForkThreadSchema, PatchThreadSchema } from './threads';
 
 const chat = /^\/api\/copilotkit\/agent\/(?:pi\/(?:connect|run|stop\/[a-zA-Z0-9_-]+)|pi-bg\/connect)$/;
 const chatRead =
-  /^\/api\/(?:copilotkit\/info|instance|health|about|setup|settings|models|pi-keybindings|pi-settings(?:\/(?:values|models))?|project-folders|workspaces|resources|threads(?:\/events|\/[A-Za-z0-9_-]+(?:\/(?:changes|commands|composer|context|entries\/[^/]+|feedback|outcome|protection|queue|review-comments|stats|tree|usage|worktree))?)?)$/;
+  /^\/api\/(?:copilotkit\/info|instance|health|about|setup|settings|models|pi-keybindings|pi-settings(?:\/(?:values|models))?|project-folders|workspaces|resources|threads(?:\/events|\/[A-Za-z0-9_-]+(?:\/(?:agents|changes|commands|composer|context|entries\/[^/]+|feedback|outcome|protection|queue|review-comments|stats|tree|usage|worktree))?)?)$/;
 // Workspace IDs are absolute folders. The changes route takes one encoded, project-relative file name.
 // Keep encoded separators out of every static route and all writes.
 function fileRead(path: string): boolean {

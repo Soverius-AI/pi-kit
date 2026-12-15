@@ -88,13 +88,16 @@ export class AgentNothing {}
       [showCursor]="chat.running()"
       [hasExplicitThreadId]="true"
       [messageViewComponent]="view"
-      [inputContainerComponent]="agent().status === 'stopped' || agent().status === 'failed' ? nothing : input"
+      [inputContainerComponent]="
+        readOnly() || agent().status === 'stopped' || agent().status === 'failed' ? nothing : input
+      "
       [featherComponent]="nothing"
     />
   `,
 })
 export class AgentTranscript {
   readonly agent = input.required<BgAgent>();
+  readonly readOnly = input(false);
   private readonly i18n = inject(Language);
   protected readonly chat = inject(ChatStore);
   protected readonly view = inject(TRANSCRIPT_VIEW);

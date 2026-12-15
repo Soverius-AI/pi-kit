@@ -306,6 +306,7 @@
   },
   "files": {
     "filesPanel": {
+      "hostUnavailable": "请检查与项目所在电脑的连接。如果问题仍然存在，请在那台电脑上更新并重启 pi-kit，然后刷新文件列表。",
       "files": "档案",
       "readTheFolderAgain": "再次阅读文件夹",
       "refresh": "刷新",
@@ -4781,6 +4782,7 @@
       "agents": "智能体",
       "active": "活跃",
       "history": "历史",
+      "hostUnavailable": "无法加载智能体。请检查连接并重新打开智能体面板。如果问题仍然存在，请在主机上更新并重启 pi-kit。",
       "noAgentsYet": "没有背景代理,主要代理开始为副任务,用agent_spawn。",
       "open": "打开",
       "stop": "停止",

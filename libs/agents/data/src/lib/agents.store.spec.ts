@@ -1,5 +1,8 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  ApiClient,
+  createTypedClient,
   bgAgentsAnswer,
   bgAgentsList,
   bgAgentsMessage,
@@ -81,6 +84,50 @@ describe('AgentsStore', () => {
     store.watch(undefined);
     expect(store.agents()).toEqual([]);
     expect(listener).toBeUndefined();
+  });
+
+  it.each([
+    [404, 'thread.workbench-route-unknown'],
+    [502, 'host.workbench-failed'],
+  ] as const)('explains a Cloud route failure (%i) until the host sends the list', async (status, code) => {
+    const meta = document.createElement('meta');
+    meta.name = 'pi-kit-cloud-host';
+    meta.content = crypto.randomUUID();
+    document.head.append(meta);
+    try {
+      const client = createTypedClient(async () => Response.json({ code }, { status }));
+      TestBed.overrideProvider(ApiClient, { useValue: { client } });
+      const store = TestBed.inject(AgentsStore);
+      store.watch('t1');
+      await vi.waitFor(() => expect(store.error()).toContain('Check the connection'));
+      listener?.({ type: 'agents', id: 't1', agents: [agent({})] });
+      expect(store.error()).toBeUndefined();
+      expect(store.agents()).toHaveLength(1);
+    } finally {
+      meta.remove();
+    }
+  });
+
+  it('recovers a failed list from live agents and never overwrites a push with an older reconnect read', async () => {
+    const store = TestBed.inject(AgentsStore);
+    api.list.mockRejectedValueOnce(new Error('Host unavailable'));
+    store.watch('t1');
+    await vi.waitFor(() => expect(store.error()).toContain('Host unavailable'));
+    const live = agent({ name: 'live' });
+    listener?.({ type: 'agents', id: 't1', agents: [live] });
+    expect(store.error()).toBeUndefined();
+    expect(store.agents()).toEqual([live]);
+
+    let finish!: (agents: BgAgent[]) => void;
+    api.list.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    listener?.({ type: 'snapshot', states: {} });
+    await vi.waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(store.loading()).toBe(true);
+    listener?.({ type: 'agents', id: 't1', agents: [] });
+    finish([live]);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(store.loading()).toBe(false);
+    expect(store.agents()).toEqual([]);
   });
 
   it('messages, stops and deletes through the SDK, and forgets a deleted agent at once', async () => {

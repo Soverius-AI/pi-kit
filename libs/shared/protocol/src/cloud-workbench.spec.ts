@@ -37,6 +37,17 @@ describe('workbenchRoute', () => {
     });
   });
 
+  it('opens the background agent list and transcripts without granting control over agents', () => {
+    const list = '/api/threads/t1/agents';
+    const read = { readOnly: true, run: false, policy: false };
+    expect(workbenchRoute('GET', list)).toEqual(read);
+    expect(workbenchRoute('POST', '/api/copilotkit/agent/pi-bg/connect')).toEqual(read);
+    expect(workbenchRoute('POST', '/api/copilotkit/agent/pi-bg/run')).toBeUndefined();
+    expect(workbenchRoute('DELETE', list + '/a1')).toBeUndefined();
+    for (const action of ['message', 'answer', 'resume', 'stop'])
+      expect(workbenchRoute('POST', list + '/a1/' + action)).toBeUndefined();
+  });
+
   it('permits encoded folder and diff reads without opening other routes or file mutations', () => {
     const dir = encodeURIComponent('/Users/Me/My project');
     for (const route of ['files', 'preview', 'tree', 'status', 'git', 'watch']) {

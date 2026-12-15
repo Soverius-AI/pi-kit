@@ -1,6 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  ApiClient,
+  createTypedClient,
   provideMockApi,
   sessionCreateEntry,
   sessionDeleteEntry,
@@ -129,6 +131,39 @@ describe('FilesStore', () => {
     api.tree.mockRejectedValueOnce(new Error('EACCES'));
     const files = await make();
     expect(files.error()).toBe('EACCES');
+  });
+
+  it('explains a refused Cloud file request and recovers on refresh without opening a local editor', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'pi-kit-cloud-host';
+    meta.content = crypto.randomUUID();
+    document.head.append(meta);
+    try {
+      let online = false;
+      const client = createTypedClient(async (path) => {
+        if (path.includes('/status')) return Response.json(status());
+        if (!online) return Response.json({ code: 'host.workbench-failed' }, { status: 502 });
+        if (path.includes('/preview')) return Response.json({ text: 'Remote file' });
+        return Response.json(tree['']);
+      });
+      TestBed.overrideProvider(ApiClient, { useValue: { client } });
+      const files = await make();
+      expect(files.error()).toContain('update and restart pi-kit');
+      online = true;
+      files.reload();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(files.error()).toBeUndefined();
+      expect(files.rows()[0].node.path).toBe('src');
+      await files.open('README.md');
+      expect(files.preview()?.text).toBe('Remote file');
+      online = false;
+      await files.open('README.md');
+      expect(files.preview()).toBeUndefined();
+      expect(TestBed.inject(ToastStore).items().at(-1)?.text).toContain('update and restart pi-kit');
+      expect(api.openInEditor).not.toHaveBeenCalled();
+    } finally {
+      meta.remove();
+    }
   });
 
   it('starts from the root of another folder', async () => {

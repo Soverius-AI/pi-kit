@@ -2,6 +2,7 @@ import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AgentsStore } from '@pi-kit/agents/data';
+import { cloudWorkbenchHost } from '@pi-kit/api';
 import {
   agentAllowedTools,
   agentContextPercent,
@@ -50,7 +51,7 @@ import { AgentTranscript } from './agent-transcript';
           <span class="name" [title]="agent.name">{{ agent.name }}</span>
           <span class="role" [title]="agent.role">{{ agent.role }}</span>
         </span>
-        @if (agent.status === 'active' || agent.status === 'blocked') {
+        @if (canManage && (agent.status === 'active' || agent.status === 'blocked')) {
           <button
             type="button"
             class="btn btn-ghost btn-sm btn-square"
@@ -74,7 +75,9 @@ import { AgentTranscript } from './agent-transcript';
     } @else {
       <div class="pk-bar gap-2">
         <span class="font-medium">{{ 'agents.agentsPanel.agents' | transloco }}</span>
-        <span class="chip">{{ active().length }}</span>
+        @if (active().length) {
+          <span class="chip">{{ active().length }}</span>
+        }
         <button
           type="button"
           class="btn btn-ghost btn-sm btn-square ml-auto"
@@ -150,12 +153,15 @@ import { AgentTranscript } from './agent-transcript';
           }
         </div>
       </section>
-      <pk-agent-transcript [agent]="agent" />
+      <pk-agent-transcript [agent]="agent" [readOnly]="!canManage" />
     } @else {
       <div class="pk-agents-list">
         <section>
-          <h3 class="pk-agents-head">{{ 'agents.agentsPanel.active' | transloco }}</h3>
-          @if (active().length === 0) {
+          @if (active().length) {
+            <h3 class="pk-agents-head">{{ 'agents.agentsPanel.active' | transloco }}</h3>
+          } @else if (!history().length && store.loading()) {
+            <span class="loading loading-spinner loading-sm" role="status"></span>
+          } @else if (!history().length && !store.error()) {
             <p class="t-sm muted">{{ 'agents.agentsPanel.noAgentsYet' | transloco }}</p>
           }
           <ul data-testid="agents-active">
@@ -187,16 +193,18 @@ import { AgentTranscript } from './agent-transcript';
                     >
                       <pk-icon name="eye" size="16" />
                     </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-xs btn-square"
-                      data-testid="agent-stop"
-                      [pkTip]="'agents.agentsPanel.stopAgent' | transloco: { value1: agent.name }"
-                      [attr.aria-label]="'agents.agentsPanel.stopAgent' | transloco: { value1: agent.name }"
-                      (click)="store.stop(agent.id)"
-                    >
-                      <pk-icon name="square" size="16" />
-                    </button>
+                    @if (canManage) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-xs btn-square"
+                        data-testid="agent-stop"
+                        [pkTip]="'agents.agentsPanel.stopAgent' | transloco: { value1: agent.name }"
+                        [attr.aria-label]="'agents.agentsPanel.stopAgent' | transloco: { value1: agent.name }"
+                        (click)="store.stop(agent.id)"
+                      >
+                        <pk-icon name="square" size="16" />
+                      </button>
+                    }
                   </div>
                 </div>
                 @if (agent.status === 'blocked') {
@@ -213,33 +221,35 @@ import { AgentTranscript } from './agent-transcript';
                     @if (q.note) {
                       <p class="note">{{ 'agents.agentsPanel.forwardedNote' | transloco: { value1: q.note } }}</p>
                     }
-                    @if (q.choices) {
-                      <div class="choices">
-                        @for (choice of q.choices; track choice) {
-                          <button type="button" class="choice" (click)="store.answer(agent.id, q.id, choice)">
-                            {{ choice }}
+                    @if (canManage) {
+                      @if (q.choices) {
+                        <div class="choices">
+                          @for (choice of q.choices; track choice) {
+                            <button type="button" class="choice" (click)="store.answer(agent.id, q.id, choice)">
+                              {{ choice }}
+                            </button>
+                          }
+                        </div>
+                      } @else {
+                        <form class="reply" (submit)="answerQuestion($event, agent, q)">
+                          <input
+                            class="input input-sm"
+                            name="text"
+                            [attr.aria-label]="'agents.agentsPanel.answerPlaceholder' | transloco"
+                            [placeholder]="'agents.agentsPanel.answerPlaceholder' | transloco"
+                          />
+                          <button type="submit" class="btn btn-sm btn-primary">
+                            {{
+                              (q.kind === 'user' ? 'agents.agentsPanel.answer' : 'agents.agentsPanel.override')
+                                | transloco
+                            }}
                           </button>
-                        }
-                      </div>
-                    } @else {
-                      <form class="reply" (submit)="answerQuestion($event, agent, q)">
-                        <input
-                          class="input input-sm"
-                          name="text"
-                          [attr.aria-label]="'agents.agentsPanel.answerPlaceholder' | transloco"
-                          [placeholder]="'agents.agentsPanel.answerPlaceholder' | transloco"
-                        />
-                        <button type="submit" class="btn btn-sm btn-primary">
-                          {{
-                            (q.kind === 'user' ? 'agents.agentsPanel.answer' : 'agents.agentsPanel.override')
-                              | transloco
-                          }}
-                        </button>
-                      </form>
+                        </form>
+                      }
+                      <button type="button" class="dismiss" (click)="store.answer(agent.id, q.id, 'cancelled')">
+                        {{ 'agents.agentsPanel.dismiss' | transloco }}
+                      </button>
                     }
-                    <button type="button" class="dismiss" (click)="store.answer(agent.id, q.id, 'cancelled')">
-                      {{ 'agents.agentsPanel.dismiss' | transloco }}
-                    </button>
                   </div>
                 } @else if (agent.status !== 'blocked') {
                   <ng-container *ngTemplateOutlet="now; context: { $implicit: agent }" />
@@ -284,7 +294,7 @@ import { AgentTranscript } from './agent-transcript';
                 }
                 @if (agent.answered; as answered) {
                   <p class="answered" data-testid="agent-answered">{{ answeredLine(answered) }}</p>
-                  @if (answered.by === 'main') {
+                  @if (canManage && answered.by === 'main') {
                     <form class="reply" (submit)="override($event, agent, answered)" data-testid="agent-override">
                       <input
                         class="input input-sm"
@@ -332,7 +342,7 @@ import { AgentTranscript } from './agent-transcript';
                       }}</span>
                       <span data-testid="agent-cost">{{ cost(agent) }}</span>
                     </span>
-                    <div class="actions">
+                    <div class="actions" [class.reveal-on-hover]="canManage">
                       <button
                         type="button"
                         class="btn btn-ghost btn-xs btn-square"
@@ -343,16 +353,18 @@ import { AgentTranscript } from './agent-transcript';
                       >
                         <pk-icon name="eye" size="16" />
                       </button>
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-xs btn-square"
-                        data-testid="agent-delete"
-                        [pkTip]="'agents.agentsPanel.deleteAgent' | transloco: { value1: agent.name }"
-                        [attr.aria-label]="'agents.agentsPanel.deleteAgent' | transloco: { value1: agent.name }"
-                        (click)="store.remove(agent.id)"
-                      >
-                        <pk-icon name="trash" size="16" />
-                      </button>
+                      @if (canManage) {
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-xs btn-square"
+                          data-testid="agent-delete"
+                          [pkTip]="'agents.agentsPanel.deleteAgent' | transloco: { value1: agent.name }"
+                          [attr.aria-label]="'agents.agentsPanel.deleteAgent' | transloco: { value1: agent.name }"
+                          (click)="store.remove(agent.id)"
+                        >
+                          <pk-icon name="trash" size="16" />
+                        </button>
+                      }
                     </div>
                   </div>
                   @if (expanded().has(agent.id)) {
@@ -444,23 +456,26 @@ import { AgentTranscript } from './agent-transcript';
             ) | transloco
           }}
         </p>
-        <button
-          type="button"
-          class="btn btn-sm btn-warning self-start"
-          data-testid="agent-resume"
-          (click)="store.resume(agent.id)"
-        >
-          {{
-            (agent.blocked === 'cleanup' ? 'agents.agentsPanel.discardAndResume' : 'agents.agentsPanel.resume')
-              | transloco
-          }}
-        </button>
+        @if (canManage) {
+          <button
+            type="button"
+            class="btn btn-sm btn-warning self-start"
+            data-testid="agent-resume"
+            (click)="store.resume(agent.id)"
+          >
+            {{
+              (agent.blocked === 'cleanup' ? 'agents.agentsPanel.discardAndResume' : 'agents.agentsPanel.resume')
+                | transloco
+            }}
+          </button>
+        }
       </div>
     </ng-template>
   `,
 })
 export class AgentsPanel {
   protected readonly i18n = inject(Language);
+  protected readonly canManage = !cloudWorkbenchHost();
   protected readonly bus = inject(UiStore);
   protected readonly store = inject(AgentsStore);
   private readonly threads = inject(ThreadsStore);

@@ -1,5 +1,5 @@
-import { DestroyRef, inject } from '@angular/core';
-import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
+import { computed, DestroyRef, inject } from '@angular/core';
+import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import {
   ApiClient,
   bgAgentsAnswer,
@@ -8,10 +8,13 @@ import {
   bgAgentsRemove,
   bgAgentsResume,
   bgAgentsStop,
+  cloudWorkbenchHost,
   errorMessage,
+  isUnavailableWorkbenchRoute,
   unwrap,
 } from '@pi-kit/api';
 import { withLatestRequest } from '@pi-kit/data-access';
+import { Language } from '@pi-kit/i18n';
 import type { BgAgent } from '@pi-kit/protocol';
 import { ThreadsStore } from '@pi-kit/threads/api';
 
@@ -25,11 +28,17 @@ export const AgentsStore = signalStore(
     agents: [] as BgAgent[],
     /** The agent whose transcript the panel shows, if any. */
     open: undefined as string | undefined,
-    error: undefined as string | undefined,
+    actionError: undefined as string | undefined,
   }),
   withLatestRequest(),
+  withComputed((store) => ({
+    loading: computed(() => store._requestStates()['agents']?.status === 'loading'),
+    error: computed(() => store.actionError() ?? store._requestStates()['agents']?.error),
+  })),
   withMethods((store) => {
     const api = inject(ApiClient);
+    const i18n = inject(Language);
+    const cloud = !!cloudWorkbenchHost();
     const threads = inject(ThreadsStore);
     const destroyRef = inject(DestroyRef);
     let unsubscribe: (() => void) | undefined;
@@ -41,10 +50,10 @@ export const AgentsStore = signalStore(
       try {
         await work();
         if (!current()) return false;
-        patchState(store, { error: undefined });
+        patchState(store, { actionError: undefined });
         return true;
       } catch (error) {
-        if (current()) patchState(store, { error: errorMessage(error) });
+        if (current()) patchState(store, { actionError: errorMessage(error) });
         return false;
       }
     };
@@ -55,20 +64,27 @@ export const AgentsStore = signalStore(
         unsubscribe?.();
         unsubscribe = undefined;
         store._cancelRequests();
-        patchState(store, { threadId, agents: [], open: undefined, error: undefined });
+        patchState(store, { threadId, agents: [], open: undefined, actionError: undefined });
         if (!threadId) return;
+        const read = () =>
+          store._request(
+            'agents',
+            async (signal) => {
+              const request = bgAgentsList({ client: api.client, path: { id: threadId }, signal });
+              if (cloud && isUnavailableWorkbenchRoute(await request))
+                throw new Error(i18n.t('agents.agentsPanel.hostUnavailable'));
+              return unwrap(request);
+            },
+            { next: (agents) => patchState(store, { agents }) },
+          );
         unsubscribe = threads.onStatusEvent((event) => {
-          if (event.type === 'agents' && event.id === threadId) patchState(store, { agents: event.agents });
+          // Reconnects can miss changes. An agents event is a complete, newer list than any outstanding read.
+          if (event.type === 'snapshot') void read();
+          if (event.type !== 'agents' || event.id !== threadId) return;
+          store._cancelRequest('agents');
+          patchState(store, { agents: event.agents });
         });
-        void store._request(
-          'agents',
-          (signal) => unwrap(bgAgentsList({ client: api.client, path: { id: threadId }, signal })),
-          {
-            valid: () => store.threadId() === threadId && !destroyRef.destroyed,
-            next: (agents) => patchState(store, { agents, error: undefined }),
-            error: (error) => patchState(store, { error: errorMessage(error) }),
-          },
-        );
+        void read();
       },
       openTranscript(agentId: string | undefined): void {
         patchState(store, { open: agentId });

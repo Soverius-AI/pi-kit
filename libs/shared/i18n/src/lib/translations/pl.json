@@ -306,6 +306,7 @@
   },
   "files": {
     "filesPanel": {
+      "hostUnavailable": "Sprawdź połączenie z komputerem, na którym jest projekt. Jeśli problem nie ustąpi, zaktualizuj i uruchom ponownie pi-kit na tym komputerze, a następnie odśwież listę plików.",
       "files": "Files",
       "readTheFolderAgain": "Czytaj folder ponownie",
       "refresh": "Odśwież",
@@ -4781,6 +4782,7 @@
       "agents": "agentów",
       "active": "Aktywny",
       "history": "Historia",
+      "hostUnavailable": "Nie udało się wczytać agentów. Sprawdź połączenie i ponownie otwórz panel agentów. Jeśli problem nie ustąpi, zaktualizuj i uruchom ponownie pi-kit na komputerze zdalnym.",
       "noAgentsYet": "Główny agent rozpoczyna ich na zadania boczne, z agent_spawn.",
       "open": "Otwórz",
       "stop": "Zatrzymaj",

@@ -40,7 +40,8 @@ describe('AgentsPanel', () => {
   const store = {
     agents,
     open,
-    error: signal(undefined),
+    error: signal<string | undefined>(undefined),
+    loading: signal(false),
     watch: vi.fn(),
     openTranscript: vi.fn(),
     resume: vi.fn(async () => undefined),
@@ -77,6 +78,63 @@ describe('AgentsPanel', () => {
       ],
     });
     TestBed.overrideComponent(AgentsPanel, { set: { providers: [{ provide: AgentsStore, useValue: store }] } });
+  });
+
+  it('shows active, held and completed agents in Cloud without host-only controls', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'pi-kit-cloud-host';
+    meta.content = crypto.randomUUID();
+    document.head.append(meta);
+    try {
+      const question = {
+        id: 'q1',
+        kind: 'user' as const,
+        text: 'Proceed?',
+        choices: null,
+        note: null,
+        forwarded: false,
+        askedAt: 1,
+        expiresAt: null,
+      };
+      agents.update((items) => [
+        ...items,
+        agent({ id: '3', status: 'blocked', blocked: 'cleanup' }),
+        agent({ id: '4', question: { ...question, choices: ['Yes', 'No'] } }),
+        agent({ id: '5', question }),
+        agent({ id: '6', answered: { question: 'Continue?', text: 'Yes', by: 'main', answeredAt: 1 } }),
+      ]);
+      const fixture = TestBed.createComponent(AgentsPanel);
+      await fixture.whenStable();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelectorAll('[data-testid="agent-open"]')).toHaveLength(6);
+      expect(root.querySelectorAll('[data-testid="agent-question"]')).toHaveLength(2);
+      expect(root.querySelector('[data-testid="agent-held"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="agent-answered"]')).not.toBeNull();
+      expect(
+        root.querySelector(
+          '[data-testid="agent-delete"], [data-testid="agent-stop"], [data-testid="agent-resume"], [data-testid="agent-question"] button, form',
+        ),
+      ).toBeNull();
+    } finally {
+      meta.remove();
+    }
+  });
+
+  it('only shows an empty list after a successful read', async () => {
+    agents.set([]);
+    store.loading.set(true);
+    const fixture = TestBed.createComponent(AgentsPanel);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).not.toContain('No background agents yet');
+    store.loading.set(false);
+    store.error.set('Host unavailable');
+    await fixture.whenStable();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Host unavailable');
+    expect(root.textContent).not.toContain('No background agents yet');
+    store.error.set(undefined);
+    await fixture.whenStable();
+    expect(root.textContent).toContain('No background agents yet');
   });
 
   it('lists the agents at work with what they do, and History with outcome, cost and report; Open and Stop reach the store', async () => {

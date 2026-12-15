@@ -3,7 +3,9 @@ import { computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import {
   ApiClient,
+  type ApiResult,
   cloudWorkbenchHost,
+  isUnavailableWorkbenchRoute,
   sessionWorkspacePreview,
   errorMessage,
   sessionCreateEntry,
@@ -49,6 +51,8 @@ import { tap } from 'rxjs';
 import { FILES_POLICY } from './files-policy';
 
 const IGNORED_KEY = 'pk.files.showIgnored';
+
+class HostFileError extends Error {}
 
 export interface FilesConfirm {
   kind: 'delete' | 'revert';
@@ -161,6 +165,13 @@ export const FilesStore = signalStore(
     };
 
     const decoOf = (node: FileNode): FileDecoration => store.decoration()(node.path, node.dir);
+    // Older connectors reject file routes before the backend can return a file-specific error.
+    const readFileResponse = async <T>(request: Promise<ApiResult<T>>) => {
+      if (cloud && isUnavailableWorkbenchRoute(await request))
+        throw new HostFileError(translate('files.filesPanel.hostUnavailable'));
+      return unwrap(request);
+    };
+
     const loadStatus = async (): Promise<void> => {
       const cwd = store.cwd();
       if (!cwd) return;
@@ -192,7 +203,7 @@ export const FilesStore = signalStore(
       await store._request(
         `tree:${dir}`,
         (signal) =>
-          unwrap(
+          readFileResponse(
             sessionWorkspaceTree({
               client: api.client,
               path: { id: cwd },
@@ -262,13 +273,18 @@ export const FilesStore = signalStore(
         await store._request(
           'preview',
           (signal) =>
-            unwrap(sessionWorkspacePreview({ client: api.client, path: { id: cwd }, query: { path }, signal })),
+            readFileResponse(
+              sessionWorkspacePreview({ client: api.client, path: { id: cwd }, query: { path }, signal }),
+            ),
           {
             valid: () => current() && store.preview()?.path === path,
             next: ({ text }) => patchState(store, { preview: { path, text } }),
-            error: () => {
+            error: (error) => {
               patchState(store, { preview: undefined });
-              toasts.show('error', translate('files.filesPanel.unavailable'));
+              toasts.show(
+                'error',
+                error instanceof HostFileError ? error.message : translate('files.filesPanel.unavailable'),
+              );
             },
           },
         );

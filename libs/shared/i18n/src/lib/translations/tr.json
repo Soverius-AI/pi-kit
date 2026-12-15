@@ -306,6 +306,7 @@
   },
   "files": {
     "filesPanel": {
+      "hostUnavailable": "Projenin bulunduğu bilgisayara bağlantıyı kontrol edin. Sorun devam ederse o bilgisayarda pi-kit’i güncelleyip yeniden başlatın, ardından dosya listesini yenileyin.",
       "files": "Dosyalar",
       "readTheFolderAgain": "Dizini tekrar oku",
       "refresh": "Yenile",
@@ -4781,6 +4782,7 @@
       "agents": "Ajanlar",
       "active": "Etkin",
       "history": "Tarihçe",
+      "hostUnavailable": "Ajanlar yüklenemedi. Bağlantıyı kontrol edin ve ajan panelini yeniden açın. Sorun devam ederse ana bilgisayarda pi-kit’i güncelleyip yeniden başlatın.",
       "noAgentsYet": "Henüz arka plan ajanları yok. Ana ajan onları agent_spawn ile yan görevler için başlatır.",
       "open": "Aç",
       "stop": "Durdur",
