@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Post } 
 import { RemoteNameSchema, RemoteTeamIdSchema } from '@pi-kit/remote-protocol';
 import { z } from 'zod';
 import { RequestInput } from '../app/request-input';
+import { CloudAccountsService } from '../identity/cloud-accounts.service';
 import { CloudAuthorization, type CloudCredentials } from '../identity/cloud-credentials';
 import { RemotePrincipalService } from '../identity/remote-principal.service';
 import { FleetService } from './fleet.service';
@@ -13,12 +14,18 @@ export class FleetController {
   constructor(
     @Inject(RemotePrincipalService) private readonly principal: RemotePrincipalService,
     @Inject(FleetService) private readonly fleet: FleetService,
+    @Inject(CloudAccountsService) private readonly accounts: CloudAccountsService,
   ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  list(@CloudAuthorization() auth: CloudCredentials) {
-    return this.fleet.inventory(this.principal.account(auth));
+  async list(@CloudAuthorization() auth: CloudCredentials) {
+    const identity = this.principal.account(auth);
+    const [inventory, [profile]] = await Promise.all([
+      this.fleet.inventory(identity),
+      this.accounts.profiles([identity.subject]),
+    ]);
+    return { ...inventory, displayName: profile?.name?.trim() || profile?.email?.split('@')[0] };
   }
 
   @Get('directory')

@@ -78,7 +78,7 @@ export class UsageRepository {
     return db
       .selectDistinct({ project: usageOperations.project })
       .from(usageOperations)
-      .where(this.unfiltered(team, query, actor))
+      .where(and(this.unfiltered(team, query, actor), sql`${usageOperations.source} <> 'local'`))
       .orderBy(usageOperations.project)
       .limit(UsageRepository.OPTION_LIMIT);
   }
@@ -160,7 +160,9 @@ export class UsageRepository {
       eq(usageOperations.teamId, team),
       sql`${usageOperations.dispatchedAt} >= (${query.from}::date)::timestamp at time zone 'UTC'`,
       sql`${usageOperations.dispatchedAt} < ((${query.to}::date) + 1)::timestamp at time zone 'UTC'`,
-      actor === undefined ? undefined : eq(usageOperations.actor, actor),
+      actor === undefined
+        ? undefined
+        : and(eq(usageOperations.actor, actor), sql`${usageOperations.source} <> 'local'`),
       query.project ? eq(usageOperations.project, query.project) : undefined,
       query.source ? eq(usageOperations.source, query.source) : undefined,
       sql`not exists (select 1 from ${usageReports} released

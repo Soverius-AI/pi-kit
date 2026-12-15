@@ -29,7 +29,9 @@ export class AccountSecurity {
 
   static async verify({ page, relay, email, password }) {
     const context = page.context();
+    await page.getByTestId('cloud-profile').click();
     const securityUrl = await page.getByRole('link', { name: 'Account security', exact: true }).getAttribute('href');
+    await page.keyboard.press('Escape');
     assert(new URL(securityUrl).pathname.endsWith('/account/account-security/signing-in'));
     const security = await context.newPage();
     await security.setViewportSize({ width: 1440, height: 900 });
@@ -53,6 +55,7 @@ export class AccountSecurity {
       await security.getByText('Cloud test passkey', { exact: true }).waitFor();
       assert.equal((await authenticator.send('WebAuthn.getCredentials', { authenticatorId })).credentials.length, 1);
 
+      await page.getByTestId('cloud-profile').click();
       await page.getByRole('button', { name: 'Sign out', exact: true }).click();
       await page.getByRole('link', { name: 'Sign in with your work account' }).waitFor();
       const login = await context.request.get(new URL('/api/remote/auth/login', relay).href, { maxRedirects: 0 });
@@ -67,7 +70,7 @@ export class AccountSecurity {
         .getByRole('link', { name: 'Sign in with your work account' })
         .getAttribute('href');
       await security.goto(loginUrl);
-      const signedInWithPasskey = security.getByRole('button', { name: 'Sign out', exact: true });
+      const signedInWithPasskey = security.getByTestId('cloud-profile');
       const passkey = security.getByRole('link', { name: 'Sign in with Passkey', exact: true });
       await passkey.or(signedInWithPasskey).waitFor();
       if (await passkey.isVisible()) {
@@ -107,7 +110,7 @@ export class AccountSecurity {
         await passwordLogin.locator('#kc-login').click();
         const signedIn = await Promise.race([
           passwordLogin
-            .getByRole('button', { name: 'Sign out', exact: true })
+            .getByTestId('cloud-profile')
             .waitFor()
             .then(() => true),
           passwordLogin

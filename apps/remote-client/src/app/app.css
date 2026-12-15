@@ -19,10 +19,8 @@
   flex-direction: column;
   gap: var(--cloud-gap);
   min-height: 0;
-  max-width: none;
-  margin: 0;
-  padding: 0 max(var(--cloud-page), calc((100% - 1540px) / 2)) var(--cloud-page)
-    max(var(--cloud-start), calc((100% - 1540px) / 2));
+  padding-block: 0 var(--cloud-page);
+  padding-inline: var(--cloud-start) var(--cloud-page);
   overflow-y: auto;
 }
 .console.rail-collapsed {
@@ -122,9 +120,6 @@
   display: grid;
   align-content: start;
   gap: 16px;
-  max-width: 1540px;
-  margin-inline: auto;
-  padding: clamp(1rem, 3vw, 2.5rem);
 }
 @media (max-width: 850px) {
   .console {

@@ -11,6 +11,7 @@ import { CloudModelsController } from './cloud-models.controller';
 import { CloudRunPolicy } from './cloud-run-policy';
 import { CloudRunPolicyMiddleware } from './cloud-run-policy.middleware';
 import { CloudSkills } from './cloud-skills.service';
+import { CloudUsageSync } from './cloud-usage-sync';
 import { ConnectorKey } from './connector-key';
 import { ConnectorKeyGuard } from './connector-key.guard';
 
@@ -22,6 +23,7 @@ import { ConnectorKeyGuard } from './connector-key.guard';
     ConnectorKey,
     ConnectorKeyGuard,
     CloudSkills,
+    CloudUsageSync,
     CloudHostPolicy,
     CloudRunPolicy,
     CloudRunPolicyMiddleware,

@@ -1,3 +1,13 @@
+.usage-empty {
+  display: grid;
+  place-items: center;
+  min-block-size: clamp(16rem, 38dvh, 30rem);
+  padding: 2rem 1rem;
+}
+.usage-empty pk-empty-state {
+  width: min(100%, 34rem);
+}
+
 .usage-chart {
   display: grid;
   overflow-x: auto;

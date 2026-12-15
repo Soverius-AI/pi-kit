@@ -51,7 +51,7 @@ export class UsageBreakdown {
       case 'sources':
         return usage.bySource.map(({ source, coverage, ...totals }) => ({
           key: source,
-          label: this.language.t(source === 'runner' ? 'cloud.usage.source.runner' : 'cloud.usage.source.interactive'),
+          label: this.language.t(`cloud.usage.source.${source}`),
           totals,
           coverage,
           filters: { source },

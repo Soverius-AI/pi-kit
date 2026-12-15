@@ -1514,6 +1514,7 @@
     },
     "source": {
       "runner": "Runner işleri",
+      "local": "Yerel turlar",
       "interactive": "Etkileşimli istemler"
     },
     "sections": {
@@ -1606,6 +1607,9 @@
     },
     "overview": {
       "totals": "Kullanım toplamları",
+      "syncHint": "Cloud üzerinden bir istek gönderin veya bir iş başlatın. Yerel turlar için masaüstünde Ayarlar → Uzaktan erişim → pi-kit Cloud altında paylaşımı açın.",
+      "mineHint": "Cloud istekleriniz ve işleriniz burada görünür. Paylaşılan bilgisayar kullanımı yalnızca ekip raporunda yer alır.",
+      "reset": "Filtreleri sıfırla",
       "estimatedCost": "Tahmini sağlayıcı ücreti",
       "modelRequests": "Model istekleri",
       "measured": "Ölçülme",

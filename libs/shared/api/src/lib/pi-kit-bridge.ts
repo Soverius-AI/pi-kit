@@ -118,6 +118,7 @@ export interface PiKitBridge {
     callback: (state: { host: string; name: string; teamName: string; thread?: string } | null) => void,
   ): () => void;
   cloudAcp?(host: string, ids?: string[]): Promise<Array<{ id: string; name: string; enabled: boolean }>>;
+  cloudUsage?(host: string, enabled?: boolean): Promise<boolean>;
   getCloudLink?(): Promise<{ origin: string; id: string } | null>;
   connectCloudLink?(setup: { origin: string; code: string }): Promise<void>;
   disconnectCloudLink?(): Promise<void>;

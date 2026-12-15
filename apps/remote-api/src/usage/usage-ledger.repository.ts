@@ -41,6 +41,42 @@ export type UsageLine = {
 export class UsageLedgerRepository {
   constructor(@Inject(CloudDatabase) private readonly database: CloudDatabase) {}
 
+  /** Cloud records the dispatch before the host starts a run. Skip these even after re-enrollment. */
+  async insertLocal(
+    tx: CloudTransaction,
+    rows: (Pick<InteractiveOperation, 'id' | 'teamId' | 'hostId' | 'operationId' | 'executor'> & {
+      dispatchedAt: Date;
+    })[],
+  ) {
+    const recorded = await tx
+      .select({ id: usageOperations.operationId })
+      .from(usageOperations)
+      .where(
+        and(
+          eq(usageOperations.teamId, rows[0].teamId),
+          inArray(
+            usageOperations.operationId,
+            rows.map((row) => row.operationId),
+          ),
+        ),
+      );
+    const seen = new Set(recorded.map((row) => row.id));
+    const pending = rows.filter((row) => !seen.has(row.operationId));
+    if (!pending.length) return [];
+    return tx
+      .insert(usageOperations)
+      .values(
+        pending.map((row) => ({
+          ...row,
+          source: 'local' as const,
+          actor: '',
+          project: '',
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: usageOperations.id, operationId: usageOperations.operationId });
+  }
+
   async insertRunnerOperation(tx: CloudTransaction, operation: RunnerOperation): Promise<void> {
     await tx
       .insert(usageOperations)

@@ -82,7 +82,7 @@ import { AccountDeletion } from './account-deletion';
     .account-settings {
       display: grid;
       gap: var(--cloud-gap, 16px);
-      max-width: 44rem;
+      grid-template-columns: minmax(0, 1fr);
     }
     .account-heading {
       display: flex;

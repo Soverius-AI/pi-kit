@@ -41,14 +41,14 @@ export class UsageReportAssembly {
     const byProject = new Map<string, UsageRollup>();
     for (const row of coverageRows) {
       UsageReportAssembly.group(bySource, row.source).recordCoverage(row);
-      UsageReportAssembly.group(byActor, row.actor).recordCoverage(row);
+      if (row.source !== 'local') UsageReportAssembly.group(byActor, row.actor).recordCoverage(row);
       UsageReportAssembly.group(byExecutor, row.executor).recordCoverage(row);
     }
     for (const row of lineRows.slice(0, lineLimit)) {
       UsageReportAssembly.group(bySource, row.source).recordLine(row);
-      UsageReportAssembly.group(byActor, row.actor).recordLine(row);
+      if (row.source !== 'local') UsageReportAssembly.group(byActor, row.actor).recordLine(row);
       UsageReportAssembly.group(byExecutor, row.executor).recordLine(row);
-      UsageReportAssembly.group(byProject, row.project).recordLine(row);
+      if (row.source !== 'local') UsageReportAssembly.group(byProject, row.project).recordLine(row);
       const modelKey = `${row.provider}\0${row.model}`;
       let model = byModel.get(modelKey);
       if (!model) {

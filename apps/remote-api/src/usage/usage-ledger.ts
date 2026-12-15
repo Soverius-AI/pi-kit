@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { INTERACTIVE_USAGE_WINDOW_MS, UsageMeasurementBuilder, type UsageMeasurement } from '@pi-kit/remote-protocol';
+import {
+  INTERACTIVE_USAGE_WINDOW_MS,
+  UsageMeasurementBuilder,
+  type UsageMeasurement,
+  type LocalUsageBatch,
+  UsageDateRange,
+} from '@pi-kit/remote-protocol';
 import { CloudProblem } from '../app/cloud-problem';
 import { CloudDatabase, type CloudReader, type CloudTransaction } from '../database/cloud-database';
 import { UsageLedgerRepository } from './usage-ledger.repository';
@@ -39,6 +45,27 @@ export class UsageLedger {
     @Inject(UsageLedgerRepository) private readonly operations: UsageLedgerRepository,
     @Inject(CloudDatabase) private readonly database: CloudDatabase,
   ) {}
+
+  async recordLocal(host: { id: string; name: string; teamId: string }, batch: LocalUsageBatch): Promise<void> {
+    const measurements = new Map(batch.map((row) => [row.operationId, row.measurement]));
+    await this.database.transaction(async (tx) => {
+      const inserted = await this.operations.insertLocal(
+        tx,
+        batch.map((row) => ({
+          id: randomUUID(),
+          teamId: host.teamId,
+          hostId: host.id,
+          executor: `host:${host.name}`.slice(0, UsageLedger.EXECUTOR_MAX_LENGTH),
+          operationId: row.operationId,
+          dispatchedAt: new Date(UsageDateRange.midnight(row.day)),
+        })),
+      );
+      for (const { id, operationId } of inserted) {
+        const measurement = operationId && measurements.get(operationId);
+        if (measurement) await this.measure(tx, id, measurement);
+      }
+    });
+  }
 
   async attributeRunnerAttempt(
     tx: CloudTransaction,

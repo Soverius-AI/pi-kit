@@ -59,6 +59,8 @@
       "cloudUnavailable": "Reconectarse al pi-kit Cloud",
       "cloudOpen": "Abrir pi-kit Cloud",
       "noThreads": "Aún no hay conversaciones",
+      "cloudUsage": "Compartir el uso local con este equipo",
+      "cloudUsageHelp": "Comparte los turnos de los últimos 30 días y los futuros por día, proveedor y modelo, con solicitudes, tokens y costes estimados. Los mensajes y los datos de los proyectos se quedan en este ordenador. Desactiva la opción para detener los envíos.",
       "cloudAcp": "Permitir agentes ACP",
       "cloudAcpHelp": "El equipo y este ordenador deben permitir ACP. Usa un agente autorizado en este ordenador con sus propias credenciales y permisos."
     }

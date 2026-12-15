@@ -34,6 +34,7 @@ import {
   type DesktopAnswer,
   changeCustomAcpAgent,
   cloudAcpSelection,
+  cloudUsageConsent,
   customAcpAgents,
   detachedAnswer,
   FileLog,
@@ -1032,6 +1033,13 @@ async function boot(): Promise<void> {
   ipcMain.handle('pi-kit:relaunch', (event) => {
     if (!fromRenderer(event)) throw new Error('forbidden');
     relaunch();
+  });
+  ipcMain.handle('pi-kit:cloud-usage', async (event, host: unknown, enabled?: unknown) => {
+    if (!fromRenderer(event) || shutdownStarted) throw new Error('forbidden');
+    const link = CloudHostLinkSchema.parse(await client.remote.cloud.status());
+    if (link.id !== host || (enabled !== undefined && typeof enabled !== 'boolean'))
+      throw new Error('Invalid Cloud usage preference.');
+    return cloudUsageConsent(app.getPath('userData'), link, enabled);
   });
   ipcMain.handle('pi-kit:cloud-acp', async (event, host: unknown, ids?: unknown) => {
     if (!fromRenderer(event) || shutdownStarted) throw new Error('forbidden');

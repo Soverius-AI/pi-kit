@@ -1514,6 +1514,7 @@
     },
     "source": {
       "runner": "Runner jobs",
+      "local": "Local turns",
       "interactive": "Interactive prompts"
     },
     "sections": {
@@ -1606,6 +1607,9 @@
     },
     "overview": {
       "totals": "Usage totals",
+      "syncHint": "Run a prompt in Cloud or start a runner job. To include local turns, enable usage sharing in pi-kit desktop under Settings → Remote access → pi-kit Cloud.",
+      "mineHint": "Your Cloud prompts and runner jobs appear here. Shared computer usage appears only in the team report.",
+      "reset": "Reset filters",
       "estimatedCost": "Estimated provider cost",
       "modelRequests": "Model requests",
       "measured": "Measured",

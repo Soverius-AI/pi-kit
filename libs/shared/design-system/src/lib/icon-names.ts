@@ -103,6 +103,7 @@ export const PK_ICON_NAMES = [
   'settings-voice',
   'sidebar',
   'sign-in',
+  'sign-out',
   'skill',
   'sparkle',
   'square',

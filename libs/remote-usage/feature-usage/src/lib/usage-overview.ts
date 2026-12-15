@@ -24,6 +24,11 @@ type UsageDelta = { text: string; tone: 'up' | 'down' | 'flat' | 'none' };
 })
 export class UsageOverview {
   readonly report = input.required<UsageReport>();
+  readonly filtered = input(false);
+  readonly resetFilters = output();
+  protected readonly localTurns = computed(
+    () => this.report().bySource.find((row) => row.source === 'local')?.coverage.operations,
+  );
   readonly modelFiltered = input(false);
   readonly drillDown = output<UsageDrillDown>();
   readonly showBreakdown = output<'models' | 'projects'>();

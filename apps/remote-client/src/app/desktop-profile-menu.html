@@ -1,0 +1,48 @@
+@let signOutLabel = (paired() ? 'cloud.access.account.unpair' : 'cloud.common.signOut') | transloco;
+@let name = userName();
+@let accountLabel = 'cloud.access.account.heading' | transloco;
+<button
+  type="button"
+  class="profile-button"
+  data-testid="cloud-profile"
+  popovertarget="cloud-profile-panel"
+  [title]="name || accountLabel"
+  [attr.aria-label]="name ? name + ' · ' + accountLabel : accountLabel"
+>
+  <span class="rail-avatar" aria-hidden="true">
+    @if (name) {
+      {{ userInitial() }}
+    } @else {
+      <pk-icon name="user" />
+    }
+  </span>
+  @if (!collapsed()) {
+    <bdi class="rail-user-name">{{ name || accountLabel }}</bdi>
+    <pk-icon name="chevron-down" [size]="14" />
+  }
+</button>
+<div id="cloud-profile-panel" popover="auto" class="profile-panel" role="group" [attr.aria-label]="accountLabel">
+  @if (account() && !paired()) {
+    <button
+      type="button"
+      class="profile-action"
+      popovertarget="cloud-profile-panel"
+      popovertargetaction="hide"
+      [attr.aria-current]="active() ? 'page' : null"
+      (click)="openAccount.emit()"
+    >
+      <pk-icon name="user" /> {{ 'cloud.access.account.settings' | transloco }}
+    </button>
+  }
+  @if (securityUrl(); as url) {
+    <a class="profile-action" [href]="url" target="_blank" rel="noopener">
+      <pk-icon name="lock" /> {{ 'cloud.access.account.security' | transloco }}
+      <pk-icon class="external" name="arrow-up" [size]="13" />
+    </a>
+  }
+  <pk-language-switch [compact]="true" />
+  <div class="profile-divider"></div>
+  <button type="button" class="profile-action" [disabled]="signingOut()" (click)="signOut.emit()">
+    <pk-icon name="sign-out" /> {{ signOutLabel }}
+  </button>
+</div>

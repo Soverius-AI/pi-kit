@@ -1,50 +1,73 @@
 @let usage = report();
 <div class="usage-section">
-  <section class="usage-kpis" [attr.aria-label]="'cloud.usage.overview.totals' | transloco">
-    @let costSummary = headline();
-    @let costDelta = delta('cost', usage);
-    @let tokenDelta = delta('tokens', usage);
-    @let requestDelta = delta('requests', usage);
-    <div class="usage-kpi panel">
-      <h3>{{ 'cloud.usage.overview.estimatedCost' | transloco }}</h3>
-      <p class="usage-kpi-value">{{ costSummary.value }}</p>
-      <p class="usage-kpi-note">{{ costSummary.detail }}</p>
-      @if (costDelta) {
-        <p class="usage-delta" [attr.data-tone]="costDelta.tone">{{ costDelta.text }}</p>
-      }
-    </div>
-    <div class="usage-kpi panel">
-      <h3>{{ 'cloud.usage.metrics.tokens' | transloco }}</h3>
-      <p class="usage-kpi-value">{{ format.quantity(format.tokens(usage.totals), usage.coverage, true) }}</p>
-      @if (tokenDelta) {
-        <p class="usage-delta" [attr.data-tone]="tokenDelta.tone">{{ tokenDelta.text }}</p>
-      }
-    </div>
-    <div class="usage-kpi panel">
-      <h3>{{ 'cloud.usage.overview.modelRequests' | transloco }}</h3>
-      <p class="usage-kpi-value">{{ format.quantity(usage.totals.requests, usage.coverage, true) }}</p>
-      @if (requestDelta) {
-        <p class="usage-delta" [attr.data-tone]="requestDelta.tone">{{ requestDelta.text }}</p>
-      }
-    </div>
-    <div class="usage-kpi panel" [class.usage-gap]="usage.coverage.missing > 0">
-      <h3>
-        {{ (modelFiltered() ? 'cloud.usage.overview.measuredAllModels' : 'cloud.usage.overview.measured') | transloco }}
-      </h3>
-      <p class="usage-kpi-value">
-        {{ format.count(usage.coverage.measured) }} / {{ format.count(usage.coverage.operations) }}
-      </p>
-      <p class="usage-kpi-note">{{ coverageRemaining() }}</p>
-    </div>
-  </section>
-
   @if (usage.coverage.operations === 0 && !format.tokens(usage.totals)) {
-    <pk-empty-state
-      icon="inspect"
-      [heading]="'cloud.usage.overview.emptyHeading' | transloco"
-      [text]="'cloud.usage.overview.emptyText' | transloco"
-    />
+    <div class="usage-empty panel">
+      <pk-empty-state
+        icon="clock"
+        [heading]="'cloud.usage.overview.emptyHeading' | transloco"
+        [text]="
+          (filtered()
+            ? 'cloud.usage.overview.emptyText'
+            : usage.scope === 'team'
+              ? 'cloud.usage.overview.syncHint'
+              : 'cloud.usage.overview.mineHint'
+          ) | transloco
+        "
+      >
+        @if (filtered()) {
+          <button actions type="button" class="btn btn-sm btn-outline" (click)="resetFilters.emit()">
+            {{ 'cloud.usage.overview.reset' | transloco }}
+          </button>
+        }
+      </pk-empty-state>
+    </div>
   } @else {
+    <section class="usage-kpis" [attr.aria-label]="'cloud.usage.overview.totals' | transloco">
+      @let costSummary = headline();
+      @let costDelta = delta('cost', usage);
+      @let tokenDelta = delta('tokens', usage);
+      @let requestDelta = delta('requests', usage);
+      <div class="usage-kpi panel">
+        <h3>{{ 'cloud.usage.overview.estimatedCost' | transloco }}</h3>
+        <p class="usage-kpi-value">{{ costSummary.value }}</p>
+        <p class="usage-kpi-note">{{ costSummary.detail }}</p>
+        @if (costDelta) {
+          <p class="usage-delta" [attr.data-tone]="costDelta.tone">{{ costDelta.text }}</p>
+        }
+      </div>
+      <div class="usage-kpi panel">
+        <h3>{{ 'cloud.usage.metrics.tokens' | transloco }}</h3>
+        <p class="usage-kpi-value">{{ format.quantity(format.tokens(usage.totals), usage.coverage, true) }}</p>
+        @if (tokenDelta) {
+          <p class="usage-delta" [attr.data-tone]="tokenDelta.tone">{{ tokenDelta.text }}</p>
+        }
+      </div>
+      <div class="usage-kpi panel">
+        <h3>{{ 'cloud.usage.overview.modelRequests' | transloco }}</h3>
+        <p class="usage-kpi-value">{{ format.quantity(usage.totals.requests, usage.coverage, true) }}</p>
+        @if (requestDelta) {
+          <p class="usage-delta" [attr.data-tone]="requestDelta.tone">{{ requestDelta.text }}</p>
+        }
+      </div>
+      <div class="usage-kpi panel" [class.usage-gap]="usage.coverage.missing > 0">
+        <h3>
+          {{
+            (modelFiltered() ? 'cloud.usage.overview.measuredAllModels' : 'cloud.usage.overview.measured') | transloco
+          }}
+        </h3>
+        <p class="usage-kpi-value">
+          {{ format.count(usage.coverage.measured) }} / {{ format.count(usage.coverage.operations) }}
+        </p>
+        <p class="usage-kpi-note">{{ coverageRemaining() }}</p>
+      </div>
+      @if (localTurns(); as turns) {
+        <div class="usage-kpi panel">
+          <h3>{{ 'cloud.usage.source.local' | transloco }}</h3>
+          <p class="usage-kpi-value">{{ format.count(turns) }}</p>
+        </div>
+      }
+    </section>
+
     @if (usage.daily; as daily) {
       <section class="panel usage-card" aria-labelledby="usage-daily-heading">
         <div class="usage-card-head">

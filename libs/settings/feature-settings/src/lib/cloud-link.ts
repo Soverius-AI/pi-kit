@@ -73,11 +73,29 @@ export class CloudLinkPanel implements OnInit {
     try {
       const link = await this.bridge.getCloudLink();
       if (this.destroyRef.destroyed) return;
+      this.usageSharing.set(undefined);
       this.link.set(link);
       this.policy.link(!!link);
+      this.usageSharing.set(link && this.bridge.cloudUsage ? await this.bridge.cloudUsage(link.id) : undefined);
       this.agents.set(link && this.bridge.cloudAcp ? await this.bridge.cloudAcp(link.id) : []);
     } catch (error) {
       if (!this.destroyRef.destroyed) this.loadError.set(CloudLinkPanel.message(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected readonly usageSharing = signal<boolean | undefined>(undefined);
+  protected async toggleUsage(control: HTMLInputElement): Promise<void> {
+    const link = this.link();
+    if (!link || !this.bridge?.cloudUsage || this.busy()) return;
+    this.busy.set(true);
+    this.loadError.set(undefined);
+    try {
+      this.usageSharing.set(await this.bridge.cloudUsage(link.id, control.checked));
+    } catch (error) {
+      control.checked = !!this.usageSharing();
+      this.loadError.set(CloudLinkPanel.message(error));
     } finally {
       this.busy.set(false);
     }

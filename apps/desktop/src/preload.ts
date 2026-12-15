@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('piKit', {
     return () => ipcRenderer.removeListener('pi-kit:cloud-workbench', listener);
   },
   cloudAcp: (host: string, ids?: string[]) => ipcRenderer.invoke('pi-kit:cloud-acp', host, ids),
+  cloudUsage: (host: string, enabled?: boolean) => ipcRenderer.invoke('pi-kit:cloud-usage', host, enabled),
   getCloudLink: () => ipcRenderer.invoke('pi-kit:cloud-link-status'),
   connectCloudLink: (setup: CloudHostLinkSetup): Promise<void> =>
     ipcRenderer.invoke('pi-kit:cloud-link-connect', { origin: setup.origin, code: setup.code }),

@@ -1,5 +1,6 @@
 export * from './custom-acp';
 export * from './cloud-acp';
+export * from './cloud-usage';
 export * from './backend';
 export * from './cli-host';
 export * from './desktop-app';

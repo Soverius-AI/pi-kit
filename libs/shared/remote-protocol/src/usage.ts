@@ -127,12 +127,27 @@ export const RemoteUsageFrameSchema = z
   .refine((frame) => (frame.status === 'measured') === !!frame.measurement);
 export type RemoteUsageFrame = z.infer<typeof RemoteUsageFrameSchema>;
 
-export const UsageSourceSchema = z.enum(['interactive', 'runner']);
+export const UsageSourceSchema = z.enum(['interactive', 'runner', 'local']);
 export type UsageSource = z.infer<typeof UsageSourceSchema>;
 export const UsageScopeSchema = z.enum(['team', 'mine']);
 export type UsageScope = z.infer<typeof UsageScopeSchema>;
 
 const day = z.iso.date().refine((value) => !value.startsWith('0000-'), { message: 'Choose a year of 1 or later.' });
+export const LOCAL_USAGE_DAYS = 30;
+export const LOCAL_USAGE_BATCH = 16;
+/** Only metering data. The authenticated enrollment determines the computer and team. */
+export const LocalUsageBatchSchema = z
+  .array(
+    z.strictObject({
+      operationId: z.uuid(),
+      day,
+      measurement: UsageMeasurementSchema.refine(({ lines }) => lines.length > 0),
+    }),
+  )
+  .min(1)
+  .max(LOCAL_USAGE_BATCH);
+export type LocalUsageBatch = z.infer<typeof LocalUsageBatchSchema>;
+
 export const UsageQuerySchema = z
   .object({
     scope: UsageScopeSchema.default('mine'),

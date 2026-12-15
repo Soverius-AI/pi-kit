@@ -1514,6 +1514,7 @@
     },
     "source": {
       "runner": "Trabajos de corredor",
+      "local": "Turnos locales",
       "interactive": "Mensajes interactivos"
     },
     "sections": {
@@ -1606,6 +1607,9 @@
     },
     "overview": {
       "totals": "Totales de uso",
+      "syncHint": "Envía una solicitud en Cloud o inicia una tarea. Para incluir turnos locales, activa el uso compartido en la aplicación de escritorio en Ajustes → Acceso remoto → pi-kit Cloud.",
+      "mineHint": "Aquí verás tus solicitudes de Cloud y tus tareas. El uso compartido de los ordenadores solo aparece en el informe del equipo.",
+      "reset": "Restablecer filtros",
       "estimatedCost": "Coste estimado del proveedor",
       "modelRequests": "Solicitudes de modelo",
       "measured": "Medidos",

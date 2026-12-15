@@ -50,6 +50,14 @@ The Angular app uses separate root stores for sign-in, the account, the open tea
 
 The two stores never share tables or migrations. Transcripts and run state stay in host SQLite and pi session files. Cloud PostgreSQL holds identities as Keycloak subjects, grants, enrollment, policy, runner jobs, usage metadata, audit records and browser session digests. Released migrations are never edited. A schema change adds a new version.
 
+### Sharing local usage
+
+The team report counts prompts sent through Cloud and runner jobs. To include local work, open **Settings → Remote access → pi-kit Cloud** on the linked desktop and enable **Share local usage with this team**. This defaults to off for each enrollment. The option applies to all projects on that computer.
+
+The host checks for completed pi-kit turns from the last 30 UTC days and then sends new totals in the background. Each turn contributes a run ID for deduplication, its UTC date, provider and model identifiers, request and token counts, and estimated costs when available. The usage endpoint accepts no messages, file paths, project names or thread titles. Session archiving is a separate setting.
+
+**Team settings → Usage → Whole team** includes these turns. Choose **Filters → Source → Local turns** to isolate them. The relay skips runs already dispatched through Cloud and leaves local turns out of personal reports. Imported history, deleted session files and turns without recorded usage cannot supply these metrics. Turning off sharing stops new uploads. Previously reported totals remain in the team ledger.
+
 ### Restart and availability
 
 The supported topology is one active relay per Cloud database. A dedicated PostgreSQL session holds an advisory lock. A second relay refuses to start, and a relay that loses the lock closes its connections. Restart behavior:

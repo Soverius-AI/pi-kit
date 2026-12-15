@@ -43,15 +43,27 @@
         [value]="preset()"
         (valueChange)="applyPreset($event)"
       />
-      <button class="btn btn-sm btn-outline" type="button" (click)="showFilters()">
-        {{ 'cloud.common.filters' | transloco }}
-      </button>
+      <div class="usage-actions">
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost"
+          (click)="retry()"
+          [disabled]="report.isLoading()"
+          [title]="'cloud.common.refresh' | transloco"
+          [attr.aria-label]="'cloud.common.refresh' | transloco"
+        >
+          <pk-icon name="refresh" />
+        </button>
+        <button class="btn btn-sm btn-outline" type="button" (click)="showFilters()">
+          {{ 'cloud.common.filters' | transloco }}
+        </button>
+      </div>
     </div>
     @if (filters().project || filters().source || modelFiltered()) {
       <ul class="usage-chips" [attr.aria-label]="'cloud.usage.filters.active' | transloco">
         @if (filters().source; as source) {
           <li>
-            {{ (source === 'runner' ? 'cloud.usage.source.runner' : 'cloud.usage.source.interactive') | transloco }}
+            {{ 'cloud.usage.source.' + source | transloco }}
             <button
               type="button"
               class="btn btn-xs btn-ghost"
@@ -125,6 +137,8 @@
     <pk-tabs [label]="'cloud.usage.sections.label' | transloco" [(value)]="section">
       <pk-tab-panel value="overview" [label]="'cloud.usage.sections.overview' | transloco">
         <pk-usage-overview
+          [filtered]="!!(filters().source || filters().project || modelFiltered() || !preset())"
+          (resetFilters)="resetFilters()"
           [report]="usage"
           [modelFiltered]="modelFiltered()"
           (drillDown)="focus($event)"
@@ -177,6 +191,11 @@
           <option value="interactive" [selected]="filters().source === 'interactive'">
             {{ 'cloud.usage.source.interactive' | transloco }}
           </option>
+          @if (owner() && scope() === 'team') {
+            <option value="local" [selected]="filters().source === 'local'">
+              {{ 'cloud.usage.source.local' | transloco }}
+            </option>
+          }
           <option value="runner" [selected]="filters().source === 'runner'">
             {{ 'cloud.usage.source.runner' | transloco }}
           </option>

@@ -59,6 +59,8 @@
       "cloudUnavailable": "Verbindung zu pi-kit Cloud wiederherstellen",
       "cloudOpen": "pi-kit Cloud öffnen",
       "noThreads": "Noch keine Threads",
+      "cloudUsage": "Lokale Nutzung mit diesem Team teilen",
+      "cloudUsageHelp": "Die letzten 30 Tage und künftige Dialogrunden nach Tag, Anbieter und Modell teilen, einschließlich Anfragen, Token und geschätzter Kosten. Nachrichten und Projektdaten bleiben auf diesem Computer. Ausschalten beendet weitere Übertragungen.",
       "cloudAcp": "ACP-Agenten für Cloud freigeben",
       "cloudAcpHelp": "Dein Team muss ACP erlauben. Agenten verwenden ihre eigenen Zugangsdaten und Berechtigungen. Aktiviere nur Agenten, die dein Team auf diesem Computer starten darf."
     }

@@ -59,6 +59,8 @@
       "cloudUnavailable": "Koble til pi-kit Cloud",
       "cloudOpen": "Åpne pi-kit Cloud",
       "noThreads": "Ingen tråder ennå",
+      "cloudUsage": "Del lokal bruk med teamet",
+      "cloudUsageHelp": "Del forespørsler, tokener og anslåtte kostnader for de siste 30 dagene og fremtidige runder etter dag, leverandør og modell. Meldinger og prosjektdetaljer blir på datamaskinen. Slå av for å stoppe nye overføringer.",
       "cloudAcp": "Tillat ACP-agenter",
       "cloudAcpHelp": "Både teamet og denne datamaskinen må tillate ACP. Bruk en godkjent agent på denne datamaskinen med agentens egne påloggingsopplysninger og tillatelser."
     }

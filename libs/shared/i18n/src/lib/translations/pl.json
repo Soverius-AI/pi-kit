@@ -59,6 +59,8 @@
       "cloudUnavailable": "Znowu podłącz do pi-kit Cloud",
       "cloudOpen": "Otwórz pi-kit Cloud",
       "noThreads": "Brak wątków",
+      "cloudUsage": "Udostępniaj lokalne statystyki zespołowi",
+      "cloudUsageHelp": "Udostępniaj tury z ostatnich 30 dni i kolejne według dnia, dostawcy i modelu, wraz z liczbą zapytań, tokenów i szacowanym kosztem. Wiadomości i dane projektów pozostają na komputerze. Wyłączenie zatrzyma wysyłanie.",
       "cloudAcp": "Zezwalaj na agentów ACP",
       "cloudAcpHelp": "Na korzystanie z ACP musi zezwolić zarówno zespół, jak i ten komputer. Użyj zatwierdzonego na tym komputerze agenta z jego własnymi danymi logowania i uprawnieniami."
     }

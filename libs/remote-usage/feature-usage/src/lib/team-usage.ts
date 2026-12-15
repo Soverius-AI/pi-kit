@@ -9,7 +9,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { PkNotice, PkSegmented, PkTabPanel, PkTabs, type PkSegmentOption } from '@pi-kit/design-system';
+import { PkIcon, PkNotice, PkSegmented, PkTabPanel, PkTabs, type PkSegmentOption } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { CloudProblem, type CloudMessage } from '@pi-kit/remote-cloud-http';
 import { CloudPlatform } from '@pi-kit/remote-platform';
@@ -37,6 +37,7 @@ import { UsageRunnerReport } from './usage-runner-report';
   imports: [
     CloudDialog,
     CloudTextPipe,
+    PkIcon,
     PkNotice,
     PkSegmented,
     PkTabs,
@@ -87,8 +88,12 @@ export class TeamUsage {
   protected readonly scope = linkedSignal<string | undefined>(() => (this.owner() ? 'team' : 'mine'));
   private readonly membership = computed(() => `${this.teamId()}/${this.team().role}`);
   protected readonly filters = linkedSignal({
-    source: this.membership,
-    computation: (): Omit<UsageQuery, 'scope'> => this.presetRange('30'),
+    source: () => ({ team: this.membership(), scope: this.reportScope() }),
+    computation: (next, previous): Omit<UsageQuery, 'scope'> => {
+      if (!previous || previous.source.team !== next.team) return this.presetRange('30');
+      const current = previous.value;
+      return next.scope === 'mine' && current.source === 'local' ? { ...current, source: undefined } : current;
+    },
   });
   protected readonly problem = signal<CloudMessage | null>(null);
   protected readonly editingFilters = signal(false);
@@ -227,6 +232,11 @@ export class TeamUsage {
     this.filters.update((current) =>
       key === 'model' ? { ...current, provider: undefined, model: undefined } : { ...current, [key]: undefined },
     );
+  }
+
+  protected resetFilters(): void {
+    this.problem.set(null);
+    this.filters.set(this.presetRange('30'));
   }
 
   protected retry(): void {

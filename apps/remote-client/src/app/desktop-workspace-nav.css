@@ -14,7 +14,7 @@
   gap: 24px;
   height: 100dvh;
   z-index: 3;
-  padding: 1.5rem 1rem;
+  padding: 1.5rem 1rem 0.875rem;
   background: var(--pk-desk);
   color: var(--color-base-content);
   border-inline-end: 1px solid var(--pk-hair);
@@ -25,7 +25,7 @@
 .rail-toggle {
   position: absolute;
   top: 26px;
-  right: -13px;
+  inset-inline-end: -13px;
   z-index: 1;
   display: grid;
   place-items: center;
@@ -65,6 +65,20 @@
   min-height: 0;
   overflow-y: auto;
 }
+.rail-teams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+.rail-teams .rail-icon {
+  width: 32px;
+  height: 32px;
+  border-color: var(--pk-hair);
+}
+.rail.collapsed .rail-teams {
+  grid-template-columns: 32px;
+}
 .rail-link {
   display: flex;
   align-items: center;
@@ -76,7 +90,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-field);
   color: var(--pk-muted);
-  text-align: left;
+  text-align: start;
 }
 .rail-link:hover {
   background: var(--pk-sheet);
@@ -90,12 +104,18 @@
   color: var(--color-primary);
 }
 .rail-actions {
-  margin-top: auto;
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--pk-hair);
+  margin-block-start: auto;
+  border-block-start: 1px solid var(--pk-hair);
+  padding-block-start: 0.75rem;
+  min-inline-size: 0;
 }
-.rail-actions .rail-link {
-  width: 100%;
+.rail-icon {
+  justify-content: center;
+  padding: 0;
+}
+.rail-link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 .rail.collapsed {
   align-items: center;

@@ -1514,6 +1514,7 @@
     },
     "source": {
       "runner": "Lavori di Runner",
+      "local": "Turni locali",
       "interactive": "Prompt interattivi"
     },
     "sections": {
@@ -1606,6 +1607,9 @@
     },
     "overview": {
       "totals": "Totale utilizzo",
+      "syncHint": "Invia una richiesta in Cloud o avvia un processo. Per includere i turni locali, attiva la condivisione nell’app desktop in Impostazioni → Accesso remoto → pi-kit Cloud.",
+      "mineHint": "Qui trovi le tue richieste Cloud e i tuoi processi. L’utilizzo condiviso dei computer appare solo nel rapporto del team.",
+      "reset": "Reimposta filtri",
       "estimatedCost": "Costo stimato del provider",
       "modelRequests": "Richieste di modello",
       "measured": "Misurato",

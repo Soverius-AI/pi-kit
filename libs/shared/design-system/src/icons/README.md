@@ -8,6 +8,8 @@ template never names a Lucide icon directly; the table below says which drawing 
 
 ## Drawn for pi-kit
 
+- `sign-out` shows an arrow leaving a doorway in the Cloud account footer.
+
 - `env-*`: the nine identity glyphs. Square caps and mitred joins on purpose, on the same grid and stroke.
 - `stop`, `square`: a 12-unit rounded square, filled and outlined. Lucide's square fills the box and is too heavy as a state mark.
 - `flask`, `flask-bowl`: Lucide's `flask-conical` without its liquid line, and the same outline closed and filled. The effort control

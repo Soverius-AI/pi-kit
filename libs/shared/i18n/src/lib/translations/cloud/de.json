@@ -1514,6 +1514,7 @@
     },
     "source": {
       "runner": "Runner-Jobs",
+      "local": "Lokale Dialogrunden",
       "interactive": "Interaktive Prompts"
     },
     "sections": {
@@ -1606,6 +1607,9 @@
     },
     "overview": {
       "totals": "Gesamtnutzung",
+      "syncHint": "Starte eine Anfrage in Cloud oder einen Runner-Auftrag. Für lokale Dialogrunden aktiviere die Freigabe in der Desktop-App unter Einstellungen → Fernzugriff → pi-kit Cloud.",
+      "mineHint": "Hier siehst du deine Cloud-Anfragen und Runner-Aufträge. Geteilte Computernutzung erscheint nur im Teambericht.",
+      "reset": "Filter zurücksetzen",
       "estimatedCost": "Geschätzte Anbieterkosten",
       "modelRequests": "Modellanfragen",
       "measured": "Gemessen",

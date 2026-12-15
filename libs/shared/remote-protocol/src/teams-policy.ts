@@ -129,6 +129,7 @@ export type CloudTarget = z.infer<typeof CloudTargetSchema>;
 export type CloudDirectory = z.infer<typeof CloudDirectorySchema>;
 
 export const RemoteCloudSchema = z.object({
+  displayName: z.string().optional(),
   teams: z.array(RemoteTeamSchema),
   remotes: z.array(RemoteFleetHostSchema).default([]),
   subject: RemoteSubjectSchema,

@@ -59,6 +59,8 @@
       "cloudUnavailable": "Reconnect to pi-kit Cloud",
       "cloudOpen": "Open pi-kit Cloud",
       "noThreads": "No threads yet",
+      "cloudUsage": "Share local usage with this team",
+      "cloudUsageHelp": "Share the last 30 days and future turns by day, provider and model, including request counts, tokens and estimated costs. Messages and project details stay on this computer. Turning this off stops future uploads.",
       "cloudAcp": "Allow ACP agents",
       "cloudAcpHelp": "The team and this computer must both allow ACP. Use an agent approved on this computer with its own credentials and permissions."
     }

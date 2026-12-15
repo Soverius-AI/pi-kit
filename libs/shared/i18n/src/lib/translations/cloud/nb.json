@@ -1514,6 +1514,7 @@
     },
     "source": {
       "runner": "Runner jobber",
+      "local": "Lokale runder",
       "interactive": "Interaktive spørsmål"
     },
     "sections": {
@@ -1606,6 +1607,9 @@
     },
     "overview": {
       "totals": "Brukssum",
+      "syncHint": "Send en forespørsel i Cloud eller start en jobb. Ta med lokale runder ved å aktivere deling i skrivebordsappen under Innstillinger → Fjerntilgang → pi-kit Cloud.",
+      "mineHint": "Dine Cloud-forespørsler og jobber vises her. Delt datamaskinbruk vises bare i teamrapporten.",
+      "reset": "Tilbakestill filtre",
       "estimatedCost": "Anslått leverandørkostnad",
       "modelRequests": "Modellforespørsler",
       "measured": "Målt",

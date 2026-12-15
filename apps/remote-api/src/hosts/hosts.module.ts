@@ -12,10 +12,11 @@ import { HostEnrollmentController } from './host-enrollment.controller';
 import { HostEnrollmentService } from './host-enrollment.service';
 import { HostPolicyController } from './host-policy.controller';
 import { HostPolicyService } from './host-policy.service';
+import { HostUsageController } from './host-usage.controller';
 
 @Module({
   imports: [DatabaseModule, IdentityModule, TeamsModule, UsageLedgerModule, NotificationsModule],
-  controllers: [FleetController, HostPolicyController, HostEnrollmentController],
+  controllers: [FleetController, HostPolicyController, HostEnrollmentController, HostUsageController],
   providers: [HostConnectionsService, ConnectorGateway, FleetService, HostPolicyService, HostEnrollmentService],
   exports: [HostConnectionsService, ConnectorGateway],
 })

@@ -59,6 +59,8 @@
       "cloudUnavailable": "pi-kit Cloud'e yeniden bağlan",
       "cloudOpen": "pi-kit Cloud’u aç",
       "noThreads": "Henüz sohbet yok",
+      "cloudUsage": "Yerel kullanımı bu ekiple paylaş",
+      "cloudUsageHelp": "Son 30 günün ve gelecek turların istek, belirteç ve tahmini maliyet verilerini gün, sağlayıcı ve modele göre paylaşır. Mesajlar ve proje ayrıntıları bilgisayarda kalır. Kapatıldığında yeni veri gönderilmez.",
       "cloudAcp": "ACP aracılarına izin ver",
       "cloudAcpHelp": "Hem ekip hem de bu bilgisayar ACP’ye izin vermelidir. Bu bilgisayarda onaylanan bir aracı kendi kimlik bilgileri ve izinleriyle kullanın."
     }

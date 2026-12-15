@@ -58,6 +58,28 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     return { fixture, el, q, type, settle };
   };
 
+  it('only shares local usage on request and restores the saved choice if a change fails', async () => {
+    getCloudLink.mockResolvedValue(link);
+    const cloudUsage = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('Save failed'))
+      .mockResolvedValueOnce(true);
+    Object.assign(window.piKit!, { cloudUsage });
+    const { el, settle } = await render();
+    const toggle = el.querySelector<HTMLInputElement>('input[aria-labelledby="cloud-usage-label"]')!;
+    expect(cloudUsage.mock.calls).toEqual([[link.id]]);
+    expect(toggle.checked).toBe(false);
+    toggle.click();
+    await settle();
+    expect(cloudUsage).toHaveBeenLastCalledWith(link.id, true);
+    expect(toggle.checked).toBe(false);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Save failed');
+    toggle.click();
+    await settle();
+    expect(toggle.checked).toBe(true);
+  });
+
   it('signs the linked desktop in and refreshes the directory without opening Fleet', async () => {
     getCloudLink.mockResolvedValue(link);
     const openCloudWorkspace = vi.fn();

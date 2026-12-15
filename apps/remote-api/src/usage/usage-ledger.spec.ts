@@ -5,12 +5,16 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
+import { RunnersFixture } from '../runners/runners.fixture';
+import { UsageReader } from './usage-reader.service';
+import { UsageRepository } from './usage.repository';
 import { UsageLedger, type InteractiveAttribution } from './usage-ledger';
 import { UsageLedgerRepository } from './usage-ledger.repository';
 
 describe.skipIf(!SchemaTestDatabase.url)('Usage ledger', () => {
   let fixture: SchemaTestDatabase;
   let ledger: UsageLedger;
+  let reader: UsageReader;
   let team: string;
 
   const prompt = (overrides: Partial<InteractiveAttribution> = {}): InteractiveAttribution => ({
@@ -43,6 +47,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Usage ledger', () => {
     fixture = await SchemaTestDatabase.migrated();
     const relay = await fixture.relay();
     ledger = new UsageLedger(new UsageLedgerRepository(relay), relay);
+    reader = new UsageReader(new UsageRepository(), new RunnersFixture(fixture, relay).runners, relay);
   });
 
   afterAll(async () => {
@@ -52,6 +57,29 @@ describe.skipIf(!SchemaTestDatabase.url)('Usage ledger', () => {
   beforeEach(async () => {
     await fixture.seed`truncate remote_team cascade`;
     team = await fixture.team();
+  });
+
+  it('counts shared turns once in the team report, excluding Cloud dispatches and personal reports', async () => {
+    const remote = prompt();
+    await ledger.attributeInteractive(remote);
+    const day = new Date().toISOString().slice(0, 10);
+    const host = { id: remote.hostId, name: remote.hostName, teamId: team };
+    const batch = [remote.operationId, randomUUID()].map((operationId) => ({ operationId, day, measurement: usage }));
+    await Promise.all([ledger.recordLocal(host, batch), ledger.recordLocal(host, batch)]);
+    await ledger.recordLocal({ ...host, id: randomUUID() }, batch);
+    const range = { from: day, to: day, source: 'local' as const };
+    const report = await reader.report(team, remote.actor, { ...range, scope: 'team' });
+    expect(await operations()).toHaveLength(2);
+    expect(report.coverage).toMatchObject({ operations: 1, measured: 1 });
+    expect(report.totals).toMatchObject({ requests: 3, input: 17, output: 8 });
+    expect(report.byActor).toEqual([]);
+    expect(report.byProject).toEqual([]);
+    expect(report.options.projects).not.toContain('');
+    expect(report.byExecutor[0].executor).toBe('host:Workstation');
+    expect(report.byModel.map((row) => row.model)).toContain('gpt');
+    const own = await reader.report(team, remote.actor, { ...range, scope: 'mine' });
+    expect(own.coverage.operations).toBe(0);
+    expect(own.options.models).toEqual([]);
   });
 
   it('attributes an interactive operation once to the actor who dispatched it', async () => {

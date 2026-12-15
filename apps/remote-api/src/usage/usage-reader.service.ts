@@ -28,7 +28,7 @@ export class UsageReader {
         this.usage.lineRows(tx, team, query, actor),
         this.usage.projects(tx, team, query, actor),
         this.usage.models(tx, team, query, actor),
-        query.source === 'interactive'
+        query.source && query.source !== 'runner'
           ? Promise.resolve(null)
           : this.runners.reliability(tx, team, {
               from: query.from,

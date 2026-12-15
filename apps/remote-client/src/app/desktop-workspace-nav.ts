@@ -2,14 +2,14 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { PkIcon } from '@pi-kit/design-system';
 import type { RemoteCloud } from '@pi-kit/remote-protocol';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { LanguageSwitch } from '@pi-kit/remote-access/feature-entry';
 import { CloudDialog } from '@pi-kit/remote-ui';
+import { DesktopProfileMenu } from './desktop-profile-menu';
 import { WorkspaceTeamPicker } from './workspace-team-picker';
 import { ShellPages, type ShellPage } from './shell-pages';
 
 @Component({
   selector: 'pk-desktop-workspace-nav',
-  imports: [CloudDialog, PkIcon, WorkspaceTeamPicker, LanguageSwitch, TranslocoPipe],
+  imports: [CloudDialog, PkIcon, WorkspaceTeamPicker, DesktopProfileMenu, TranslocoPipe],
   templateUrl: './desktop-workspace-nav.html',
   styleUrl: './desktop-workspace-nav.css',
 })

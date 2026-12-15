@@ -33,6 +33,8 @@ import { TranslocoPipe } from '@pi-kit/i18n';
   styles: `
     .picker {
       display: grid;
+      min-width: 0;
+      grid-template-columns: minmax(0, 1fr);
       gap: 0.45rem;
     }
     .picker > span {
@@ -41,6 +43,8 @@ import { TranslocoPipe } from '@pi-kit/i18n';
     }
     .select {
       width: 100%;
+      min-width: 0;
+      text-overflow: ellipsis;
       background: var(--pk-sheet);
     }
   `,

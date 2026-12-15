@@ -1,0 +1,100 @@
+.profile-button,
+.profile-action {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 10px;
+  inline-size: 100%;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.profile-button {
+  padding: 6px;
+  color: var(--color-base-content);
+  font-size: 14px;
+  font-weight: 500;
+}
+.rail-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 15%, var(--pk-desk));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rail-user-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-button > pk-icon {
+  color: var(--pk-muted);
+  transition: transform 120ms ease;
+}
+.profile-button:has(+ :popover-open) > pk-icon {
+  transform: rotate(180deg);
+}
+.profile-button:hover,
+.profile-button:has(+ :popover-open),
+.profile-action:hover {
+  background: color-mix(in srgb, var(--color-base-content) 8%, transparent);
+}
+.profile-panel {
+  position: fixed;
+  inset: auto;
+  inset-inline-start: 14px;
+  inset-block-end: 68px;
+  margin: 0;
+  width: min(17rem, 100vw - 28px);
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  border: 1px solid var(--pk-hair);
+  border-radius: 14px;
+  padding: 6px;
+  background: var(--pk-sheet);
+  color: var(--color-base-content);
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 25%),
+    0 2px 6px rgb(0 0 0 / 12%);
+  font-size: 14px;
+}
+.profile-action {
+  min-height: 38px;
+  padding: 8px 10px;
+  line-height: 1.35;
+}
+.profile-action pk-icon {
+  flex: none;
+  color: var(--pk-muted);
+}
+.profile-action .external {
+  margin-inline-start: auto;
+  transform: rotate(45deg);
+}
+.profile-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.profile-divider {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--pk-hair);
+}
+:is(.profile-button, .profile-action):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+:host(.collapsed) .profile-button {
+  padding: 3px;
+  border-radius: 50%;
+}
+:host(.collapsed) .profile-panel {
+  inset-block-end: 54px;
+  inset-inline-start: 6px;
+}

@@ -86,15 +86,34 @@
       }
     </div>
   </div>
+  @if (link() && loadError(); as error) {
+    <div class="sub err" role="alert">{{ error }}</div>
+  }
+  @if (link() && usageSharing() !== undefined) {
+    <label class="row">
+      <span class="min-w-0">
+        <span class="lbl" id="cloud-usage-label">{{ 'environments.switch.cloudUsage' | transloco }}</span>
+        <span class="hint block" id="cloud-usage-help">{{ 'environments.switch.cloudUsageHelp' | transloco }}</span>
+      </span>
+      <input
+        #usageSwitch
+        type="checkbox"
+        class="toggle toggle-sm"
+        role="switch"
+        aria-labelledby="cloud-usage-label"
+        aria-describedby="cloud-usage-help"
+        [checked]="usageSharing()"
+        [disabled]="busy()"
+        (change)="toggleUsage(usageSwitch)"
+      />
+    </label>
+  }
 </section>
 
 @if (link() && agents().length) {
   <details class="py-2">
     <summary class="cursor-pointer font-medium">{{ 'environments.switch.cloudAcp' | transloco }}</summary>
     <p class="hint">{{ 'environments.switch.cloudAcpHelp' | transloco }}</p>
-    @if (loadError(); as error) {
-      <div class="sub err" role="alert">{{ error }}</div>
-    }
     @for (agent of agents(); track agent.id) {
       <label class="flex items-center justify-between gap-2 py-2"
         >{{ agent.name }}

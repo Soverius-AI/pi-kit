@@ -1514,6 +1514,7 @@
     },
     "source": {
       "runner": "Runner jobb",
+      "local": "Lokala turer",
       "interactive": "Interaktiva uppmaningar"
     },
     "sections": {
@@ -1606,6 +1607,9 @@
     },
     "overview": {
       "totals": "Totala användningssummor",
+      "syncHint": "Skicka en fråga i Cloud eller starta ett jobb. Inkludera lokala turer genom att aktivera delning i skrivbordsappen under Inställningar → Fjärråtkomst → pi-kit Cloud.",
+      "mineHint": "Dina Cloud-frågor och jobb visas här. Delad datoranvändning visas endast i teamrapporten.",
+      "reset": "Återställ filter",
       "estimatedCost": "Beräknad leverantörskostnad",
       "modelRequests": "Modellförfrågningar",
       "measured": "Mätning",

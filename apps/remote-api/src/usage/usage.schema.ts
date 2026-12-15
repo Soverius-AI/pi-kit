@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { RuntimePrivilegeLimits } from '../database/runtime-privileges';
@@ -21,7 +22,7 @@ export const usageOperations = pgTable(
   {
     id: uuid('id').primaryKey(),
     teamId: uuid('team_id').notNull(),
-    source: text('source', { enum: ['interactive', 'runner'] }).notNull(),
+    source: text('source', { enum: ['interactive', 'runner', 'local'] }).notNull(),
     actor: text('actor').notNull(),
     executor: text('executor').notNull(),
     project: text('project').notNull(),
@@ -44,10 +45,15 @@ export const usageOperations = pgTable(
       table.operationId,
     ),
     unique('remote_usage_operation_job_id_attempt_key').on(table.jobId, table.attempt),
-    check('remote_usage_operation_source_check', sql`${table.source} in ('interactive', 'runner')`),
+    uniqueIndex('remote_usage_local_run')
+      .on(table.teamId, table.operationId)
+      .where(sql`${table.source} = 'local'`),
+    check('remote_usage_operation_source_check', sql`${table.source} in ('interactive', 'runner', 'local')`),
     check(
       'remote_usage_operation_check',
       sql`(${table.source} = 'interactive' and ${table.hostId} is not null and ${table.threadId} is not null
+        and ${table.operationId} is not null and ${table.jobId} is null and ${table.attempt} is null)
+      or (${table.source} = 'local' and ${table.hostId} is not null and ${table.threadId} is null
         and ${table.operationId} is not null and ${table.jobId} is null and ${table.attempt} is null)
       or (${table.source} = 'runner' and ${table.jobId} is not null and ${table.attempt} is not null
         and ${table.hostId} is null and ${table.threadId} is null and ${table.operationId} is null)`,

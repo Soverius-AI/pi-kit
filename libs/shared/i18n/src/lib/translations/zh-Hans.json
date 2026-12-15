@@ -59,6 +59,8 @@
       "cloudUnavailable": "重新连接到 pi-kit Cloud",
       "cloudOpen": "打开 pi-kit Cloud",
       "noThreads": "暂无对话",
+      "cloudUsage": "与此团队共享本地用量",
+      "cloudUsageHelp": "按日期、提供商和模型共享过去 30 天及后续对话的轮次、请求数、词元数和预估费用。消息和项目详情保留在本机。关闭后将停止上传。",
       "cloudAcp": "允许使用 ACP 智能体",
       "cloudAcpHelp": "团队和此计算机均须允许使用 ACP。 使用此计算机已批准的智能体。它使用自己的凭据和权限。"
     }

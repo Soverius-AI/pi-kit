@@ -7,6 +7,7 @@ import { RedactionService } from './redaction.service';
 
 export type RunRow = typeof runRecords.$inferSelect;
 export type RunStatus = RunRow['status'];
+export type MeteredRun = Pick<RunRow, 'runId' | 'startedAt'> & { endedAt: number; sessionPath: string };
 export type StoredEvent = Pick<typeof threadEvents.$inferSelect, 'seq' | 'runId' | 'event'>;
 
 /** Async durable replay log. SQLite's partial unique index arbitrates run ownership. */
@@ -191,6 +192,19 @@ export class EventLogRepository {
   async setEndTree(runId: string, tree: string | null): Promise<void> {
     await this.db.prepare('UPDATE runs SET end_tree=? WHERE run_id=?').run(tree, runId);
   }
+  /** A copied or imported transcript has no run windows for its old messages. */
+  async completedSince(dayStart: number, after: number, through: number): Promise<MeteredRun[]> {
+    return (await this.db
+      .prepare(
+        `SELECT r.run_id AS runId, r.started_at AS startedAt, r.ended_at AS endedAt,
+        t.session_path AS sessionPath
+      FROM runs r JOIN threads t ON t.id = r.thread_id
+      WHERE r.started_at >= ? AND r.ended_at >= ? AND r.ended_at < ? AND t.deleting IS NULL
+      ORDER BY t.session_path, r.started_at`,
+      )
+      .all(dayStart, after, through)) as MeteredRun[];
+  }
+
   async runsOf(threadId: string): Promise<RunRow[]> {
     return (await this.db
       .prepare(`SELECT ${RUN_COLUMNS} FROM runs WHERE thread_id=? ORDER BY rowid`)

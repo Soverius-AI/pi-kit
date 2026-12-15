@@ -30,7 +30,7 @@ export class BrowserSignIn {
   }
 
   static async verifyUnifiedView(page, request, managed, builder, threadId, other) {
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 2526, height: 964 });
     await page.reload();
     await page.getByRole('button', { name: 'Fleet', exact: true }).click();
     await page.getByRole('button', { name: /^Team workstation/ }).click();
@@ -38,6 +38,17 @@ export class BrowserSignIn {
     const localRow = workbench.locator('.machine-thread[data-thread="' + threadId + '"]');
     const remoteRow = workbench.locator('.machine-thread[data-thread="' + other + '"]');
     await localRow.waitFor();
+    const workbenchBounds = await page.locator('iframe[title="pi-kit workbench"]').boundingBox();
+    assert(
+      workbenchBounds && workbenchBounds.width > 2200,
+      'The workbench should fill the space beside the Cloud sidebar',
+    );
+    await page.getByTestId('cloud-profile').click();
+    const language = page.getByRole('combobox', { name: 'Language' });
+    await language.waitFor();
+    await page.keyboard.press('Escape');
+    await language.waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await remoteRow.getByTestId('thread-pin').waitFor({ state: 'attached' });
     // Browser actions for the entry machine must also go through Cloud policy.
     await localRow.hover();
@@ -251,7 +262,7 @@ export class BrowserSignIn {
         await page.locator('input[name="username"]').fill(username);
         await page.locator('input[name="password"]').fill(password);
         await page.locator('input[name="password"]').press('Enter');
-        await page.getByRole('button', { name: 'Sign out' }).waitFor();
+        await page.getByTestId('cloud-profile').waitFor();
         await page.locator('.rail .brand-mark').waitFor();
         return { context, page };
       }
@@ -484,6 +495,7 @@ export class BrowserSignIn {
       } finally {
         await personalOnly.context.close();
       }
+      await member.page.getByTestId('cloud-profile').click();
       await member.page.getByRole('button', { name: 'Sign out', exact: true }).click();
       await member.page.getByRole('link', { name: 'Sign in with your work account' }).waitFor();
       await member.page.goto(invited.link.href);
@@ -1585,6 +1597,7 @@ export class BrowserSignIn {
         headers: { Origin: 'https://other.invalid' },
       });
       assert.equal(forgedLogout.status(), 403);
+      await owner.page.getByTestId('cloud-profile').click();
       await owner.page.getByRole('button', { name: 'Sign out' }).click();
       await owner.page.getByRole('link', { name: 'Sign in with your work account' }).waitFor();
       const stale = await owner.context.request.get(new URL('/api/remote/auth/session', relay).href, {
