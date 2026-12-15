@@ -127,18 +127,19 @@
       <span>{{ 'shared.diffViewer.before' | transloco }}</span
       ><span>{{ 'shared.diffViewer.after' | transloco }}</span>
     </div>
+    <!-- A fixed final track clips the last line on systems with non-overlay scrollbars.
+         Let the subgrid reserve the native scrollbar height alongside the virtual spacer. -->
     <div
       #splitBody
       data-diff-content
       class="body split-body"
-      [style.grid-template-rows]="
-        viewport.before() + 'px repeat(' + viewport.items().length * 2 + ', auto) ' + viewport.after() + 'px'
-      "
+      [style.grid-template-rows]="viewport.before() + 'px repeat(' + (viewport.items().length * 2 + 1) + ', auto)'"
     >
       <div class="split-shared pk-diff-spacer" style="grid-row: 1" aria-hidden="true"></div>
       <div
         class="split-shared pk-diff-spacer"
         [style.grid-row]="viewport.items().length * 2 + 2"
+        [style.height.px]="viewport.after()"
         aria-hidden="true"
       ></div>
       @for (side of ['old', 'new']; track side) {

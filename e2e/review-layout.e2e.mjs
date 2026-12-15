@@ -2,7 +2,7 @@
 // No model calls: compare a hand edit in the scratch project's working tree with HEAD.
 import assert from 'node:assert/strict';
 import { after, before, it } from 'node:test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureBackend, env, openApp } from './support/app.mjs';
 
@@ -11,6 +11,7 @@ let original;
 let originalGreet;
 let stopBackend;
 const file = () => join(env.project, 'src', 'math.ts');
+const wideSvg = () => join(env.project, 'src', 'wide.svg');
 const diff = () => app.page.locator('pk-review-view pk-diff');
 const pane = (side) => diff().getByRole('region', { name: side, exact: true });
 
@@ -25,7 +26,8 @@ before(async () => {
     file(),
     `${lines.join('\n')}\n${Array.from({ length: 80 }, (_, i) => `// added line ${i + 1}`).join('\n')}\n`,
   );
-  app = await openApp();
+  writeFileSync(wideSvg(), `<svg><path d="M0 0 ${'L12 34 '.repeat(400)}"/></svg>\n`);
+  app = await openApp({ scrollbars: true });
   await app.h.newThread();
   await app.h.openPanel('Changes');
   await app.page.getByRole('button', { name: 'Working tree', exact: true }).click();
@@ -34,6 +36,7 @@ before(async () => {
   await app.h.closePanel();
 });
 after(async () => {
+  rmSync(wideSvg(), { force: true });
   if (original !== undefined) writeFileSync(file(), original);
   if (originalGreet !== undefined) writeFileSync(join(env.project, 'src/greet.ts'), originalGreet);
   await app?.close();
@@ -69,6 +72,7 @@ it('navigates files and changes source directly from the review toolbar', async 
   );
   const toolbar = page.locator('pk-review-toolbar');
   const picker = toolbar.getByRole('combobox', { name: 'Changed files', exact: true });
+  assert.equal(await picker.inputValue(), 'src/math.ts', 'opening the second file selects it in the picker');
   await toolbar.getByRole('button', { name: 'Previous file', exact: true }).click();
   await diff().locator('.hd code', { hasText: 'src/greet.ts' }).waitFor();
   assert.equal(await toolbar.getByRole('button', { name: 'Previous file', exact: true }).isDisabled(), true);
@@ -118,6 +122,29 @@ it('opens find from the diff header and reveals a match in a small nonvirtual di
   await page.locator('pk-review-view').evaluate((el) => {
     el.scrollTop = 0;
   });
+});
+
+it('keeps a single wide line above the two horizontal scrollbars', async () => {
+  const { page } = app;
+  const picker = page.locator('.pk-review-file');
+  await picker.selectOption('src/wide.svg');
+  try {
+    await page.getByRole('button', { name: 'Split', exact: true }).click();
+    await pane('After').locator('.h.add').waitFor();
+    const sizes = await pane('After').evaluate((el) => ({
+      wide: el.scrollWidth > el.clientWidth,
+      bottom: el.querySelector('.h.add').getBoundingClientRect().bottom - el.getBoundingClientRect().top,
+      visible: el.clientHeight,
+    }));
+    assert.ok(sizes.wide);
+    assert.ok(sizes.bottom <= sizes.visible + 1, JSON.stringify(sizes));
+    mkdirSync('tmp/review-layout', { recursive: true });
+    await page.screenshot({ path: 'tmp/review-layout/single-line.png', animations: 'disabled' });
+  } finally {
+    await picker.selectOption('src/math.ts');
+    await diff().locator('.hd code', { hasText: 'src/math.ts' }).waitFor();
+    await page.getByRole('button', { name: 'Unified', exact: true }).click();
+  }
 });
 
 it('keeps Before and After side by side for long lines, and scrolls either pane horizontally in sync', async () => {

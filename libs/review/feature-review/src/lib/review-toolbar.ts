@@ -25,7 +25,6 @@ import type { ChangeSource } from '@pi-kit/protocol';
         class="select select-sm pk-review-file"
         [attr.aria-label]="'shell.app.changedFiles' | transloco"
         [title]="review.selectedId() ?? ''"
-        [value]="review.selectedId() ?? ''"
         [disabled]="!review.files().length"
         (change)="select($event)"
       >
@@ -33,7 +32,9 @@ import type { ChangeSource } from '@pi-kit/protocol';
           <option value="">{{ 'shell.app.changedFiles' | transloco }}</option>
         }
         @for (file of review.files(); track file.path; let i = $index) {
-          <option [value]="file.path">{{ i + 1 }}. {{ file.path }}</option>
+          <option [value]="file.path" [selected]="file.path === review.selectedId()">
+            {{ i + 1 }}. {{ file.path }}
+          </option>
         }
       </select>
       <button
