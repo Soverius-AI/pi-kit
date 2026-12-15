@@ -11,6 +11,7 @@ export * from './commands';
 export * from './composer';
 export * from './custom-events';
 export * from './genui';
+export * from './genui-sandbox';
 export * from './genui-tools';
 export * from './interrupts';
 export * from './mcp';

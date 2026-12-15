@@ -1,4 +1,5 @@
-import { All, Controller, Get, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { All, Controller, Get, Header, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { GENUI_SANDBOX_CSP, GENUI_SANDBOX_HTML, GENUI_SANDBOX_PATH } from '@pi-kit/protocol';
 import type { WorkbenchReply } from '@pi-kit/remote-protocol';
 import type { Request, Response } from 'express';
 import { BrowserCookies } from '../identity/browser-session';
@@ -9,6 +10,17 @@ import { WorkbenchService } from './workbench.service';
 @Controller()
 export class WorkbenchController {
   constructor(@Inject(WorkbenchService) private readonly workbench: WorkbenchService) {}
+
+  // The iframe loads from the workbench origin. Never proxy executable HTML from a connected host.
+  @Get(GENUI_SANDBOX_PATH)
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Header('Content-Security-Policy', `${GENUI_SANDBOX_CSP}; sandbox allow-scripts; frame-ancestors 'self'`)
+  sandboxFrame(): string {
+    return GENUI_SANDBOX_HTML;
+  }
 
   @Post('api/remote/cloud/hosts/:host/workbench-ticket')
   ticket(@Param('host') host: string, @CloudAuthorization() auth: CloudCredentials) {

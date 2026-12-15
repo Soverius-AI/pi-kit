@@ -249,6 +249,21 @@ try {
       if (prompt.includes('Workspace branch original.')) return 'Original branch answered.';
       if (prompt.includes('Workspace branch alternative.')) return 'Alternative branch answered.';
       if (prompt.includes('Work before the team move.')) return 'Source team work recorded.';
+      if (prompt.includes('Generate an interactive Cloud preview.') && body.messages?.at(-1)?.role === 'user') {
+        return {
+          toolCalls: [
+            {
+              name: 'generateSandboxedUi',
+              arguments: {
+                html: '<html><head></head><body><button>Show result</button><p hidden>Preview works</p></body></html>',
+                jsExpressions: [
+                  'document.querySelector("button").onclick = () => { document.querySelector("p").hidden = false; }',
+                ],
+              },
+            },
+          ],
+        };
+      }
       if (prompt.includes('Use the team policy.')) return { text: 'Cloud model answered.', chunkSize: 5, chunkMs: 650 };
       if (prompt === 'Delegate the offline policy check.' && body.messages?.at(-1)?.role === 'user') {
         return {

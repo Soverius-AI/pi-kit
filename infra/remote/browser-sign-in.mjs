@@ -629,7 +629,7 @@ export class BrowserSignIn {
         assert.equal(await child.locator('pk-onboarding').count(), 0);
         assert.equal(await child.locator('[data-testid="new-thread-page"], [data-testid="where-error"]').count(), 0);
         assert(await request(owner.context, prefix + '/api/copilotkit/info'));
-        const challenge = 'Reply in the genuine Cloud pi-kit workbench.';
+        const challenge = 'Generate an interactive Cloud preview.';
         const input = child.locator('pk-chat textarea');
         await input.fill(challenge);
         await input.press('Enter');
@@ -637,6 +637,16 @@ export class BrowserSignIn {
           modelCalls.find((entry) => entry.prompt.includes(challenge)),
         );
         await child.getByText('Cloud model answered.', { exact: true }).first().waitFor();
+        const sandbox = child.getByTestId('open-generative-ui-final-sandbox');
+        const preview = sandbox.contentFrame();
+        await preview.getByRole('button', { name: 'Show result' }).click();
+        await preview.getByText('Preview works').waitFor();
+        assert.equal(await sandbox.getAttribute('sandbox'), 'allow-scripts');
+        assert.equal(await sandbox.getAttribute('src'), relay + '/api/genui-sandbox/frame.html');
+        await request(owner.context, prefix + '/api/genui-sandbox/frame.html', 'GET', undefined, 404);
+        await child.reload();
+        await preview.getByRole('button', { name: 'Show result' }).waitFor();
+        console.info('Verified a generated preview, its interaction and its restoration through the Cloud workbench.');
         const model = child.locator('pk-model-picker button[aria-haspopup="dialog"]').first();
         await model.click();
         await child.locator('pk-model-panel').getByText('llama3.2', { exact: true }).first().click();
