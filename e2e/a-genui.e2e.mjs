@@ -160,11 +160,13 @@ describe('an A2UI surface is drawn by CopilotKit', () => {
     assert.match(user, /count: 3/);
   });
 
-  it('runs one row from the table', async () => {
+  it('runs one row from the original table', async () => {
     const { page } = app;
+    // Rerun all can make the model call the tool again, adding another table in a later turn.
+    const table = page.locator(FRAME).first().getByRole('table', { name: 'Failing specs' });
     const { runs, user } = await clickAndStop(
       app,
-      page.getByRole('row', { name: /export\.spec\.ts:58/ }).getByRole('button', { name: 'Run' }),
+      table.getByRole('row', { name: /export\.spec\.ts:58/ }).getByRole('button', { name: 'Run', exact: true }),
     );
     assert.ok(runs >= 1, 'the click started a run');
     assert.match(user, /Rerun this spec/);
