@@ -4428,6 +4428,21 @@
         "nothingToRepair": "Ingenting å reparere: legen fant ingen fiksebare problem."
       }
     },
+    "openAiEndpoint": {
+      "title": "OpenAI-kompatibelt endepunkt",
+      "description": "Bruk en basis-URL, en modell-ID og en valgfri API-nøkkel. Ingen automatisk søking er nødvendig.",
+      "hint": "Skriv inn basis-URL-en uten /chat/completions. Bare modellene i listen lagres.",
+      "name": "Leverandørnavn",
+      "url": "Basis-URL",
+      "urlPlaceholder": "https://api.example.com/v1",
+      "models": "Modell-ID-er (én per linje)",
+      "key": "API-nøkkel",
+      "keyHint": "Som standard lagrer pi-kit nøkkelen i den private filen models.json. Du kan aktivere beskyttet lagring av påloggingsinformasjon i innstillingene.",
+      "reenter": "Velg API-nøkkel for å skrive inn nøkkelen på nytt for den nye adressen, eller velg ingen autentisering.",
+      "loadError": "Kunne ikke laste inn det lagrede endepunktet.",
+      "chip": "Egendefinert",
+      "howHint": "Koble til en konto, bruk en API-nøkkel eller legg til en lokal modell eller et eget endepunkt."
+    },
     "litellm": {
       "title": "LiteLLM",
       "description": "Koble til en LiteLLM-proxy og bruk modellene som er tilgjengelige for nøkkelen din.",

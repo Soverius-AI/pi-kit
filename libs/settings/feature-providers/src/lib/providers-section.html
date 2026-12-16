@@ -348,7 +348,7 @@
                       | transloco
                   "
                   [attr.aria-label]="'Edit ' + row.name"
-                  (click)="open({ method: row.id === 'litellm' ? 'litellm' : 'local', provider: row.id })"
+                  (click)="editConnection(row)"
                 >
                   <pk-icon name="pencil" />
                 </button>

@@ -9785,6 +9785,72 @@ paths:
       summary: Save a local model server
       tags:
         - setup
+  /api/setup/openai-compatible/{provider}:
+    get:
+      description: Returns the base URL and manual model IDs without the key.
+      operationId: Setup_openAiEndpoint
+      parameters:
+        - name: provider
+          required: true
+          in: path
+          description: The saved OpenAI-compatible provider id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiEndpoint'
+        '400':
+          description: The endpoint is missing or invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Read an OpenAI-compatible endpoint
+      tags:
+        - setup
+  /api/setup/openai-compatible:
+    post:
+      description: Stores a named Chat Completions connection with explicit model IDs. Makes no discovery or inference request.
+      operationId: Setup_saveOpenAiEndpoint
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveOpenAiEndpoint'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiEndpoint'
+        '400':
+          description: The endpoint configuration could not be saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Save an OpenAI-compatible endpoint
+      tags:
+        - setup
   /api/setup/scratch:
     post:
       description: Makes an empty folder to start the first thread in, and answers with its path.
@@ -22268,6 +22334,37 @@ components:
       required:
         - state
       additionalProperties: false
+    OpenAiEndpoint:
+      type: object
+      properties:
+        provider:
+          type: string
+          pattern: ^custom-openai-[0-9a-f]{32}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        baseUrl:
+          type: string
+          minLength: 1
+          maxLength: 500
+        models:
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        hasApiKey:
+          type: boolean
+      required:
+        - provider
+        - name
+        - baseUrl
+        - models
+        - hasApiKey
+      additionalProperties: false
     OpenPathRequest:
       type: object
       properties:
@@ -26293,6 +26390,38 @@ components:
           maxLength: 200000
       required:
         - text
+      additionalProperties: false
+    SaveOpenAiEndpoint:
+      type: object
+      properties:
+        provider:
+          type: string
+          pattern: ^custom-openai-[0-9a-f]{32}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        baseUrl:
+          type: string
+          minLength: 1
+          maxLength: 500
+        models:
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        apiKey:
+          type: string
+          maxLength: 8192
+          writeOnly: true
+          x-secret: true
+      required:
+        - name
+        - baseUrl
+        - models
       additionalProperties: false
     SavePiKeybindings:
       type: object

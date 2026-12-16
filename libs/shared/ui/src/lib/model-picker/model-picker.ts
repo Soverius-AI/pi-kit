@@ -72,15 +72,17 @@ export function pickerSections(
 ): PickerSection[] {
   const { providers, pinned, query } = input;
   const models = [...new Map(input.models.map((model) => [modelKey(model), model])).values()];
-  const matches = (model: ModelInfo): boolean =>
-    matchModel(model, query) ||
-    matchModel(
-      {
-        ...model,
-        provider: providerFamily(providers.find((p) => p.id === model.provider) ?? { id: model.provider }).id,
-      },
-      query,
+  const matches = (model: ModelInfo): boolean => {
+    if (matchModel(model, query)) return true;
+    const provider = providers.find((p) => p.id === model.provider);
+    if (!provider) return false;
+    // Custom connections have a stable internal ID. Let users search by the name they gave the provider.
+    const family = providerFamily(provider);
+    return (
+      matchModel({ ...model, provider: provider.name }, query) ||
+      (family.id !== provider.id && matchModel({ ...model, provider: family.id }, query))
     );
+  };
   const pins = pinnedModels(models, pinned);
   const pinnedKeys = new Set(pins.map(modelKey));
   const searching = query.trim() !== '';

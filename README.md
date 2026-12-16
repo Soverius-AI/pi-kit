@@ -32,6 +32,10 @@ The first-run setup helps you choose a provider or a local model.
   API access and cannot be used to sign in to pi-kit.
 - **OpenAI:** use the current OpenAI login flow offered in setup or model settings,
   or configure an OpenAI API key. Legacy Codex login is not supported.
+- For a custom Chat Completions provider, open **Settings → Providers → Add a provider → OpenAI-compatible endpoint**.
+  Enter a name, the API base URL (for example, `https://api.example.com/v1`), and one model ID per line.
+  Add an API key if required. The server does not need to expose `/models`.
+- For automatic model discovery through a LiteLLM proxy, choose **LiteLLM**.
 - **Local models:** use the guided local model setup or connect a compatible server.
 
 Provider usage and billing are separate from the desktop app.

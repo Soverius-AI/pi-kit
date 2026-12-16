@@ -1794,6 +1794,14 @@ export type OnboardingStateRequest = {
     state: 'completed' | 'skipped';
 };
 
+export type OpenAiEndpoint = {
+    provider: string;
+    name: string;
+    baseUrl: string;
+    models: Array<string>;
+    hasApiKey: boolean;
+};
+
 export type OpenPathRequest = {
     path: string;
 };
@@ -3079,6 +3087,13 @@ export type SaveLearnedSkill = {
     text: string;
 };
 
+export type SaveOpenAiEndpoint = {
+    provider?: string;
+    name: string;
+    baseUrl: string;
+    models: Array<string>;
+};
+
 export type SavePiKeybindings = {
     overrides: {
         [key: string]: Array<string>;
@@ -4145,6 +4160,14 @@ export type McpServerCreateWritable = {
 export type PeerConnectWritable = {
     invitation: string;
     allowRelay: boolean;
+};
+
+export type SaveOpenAiEndpointWritable = {
+    provider?: string;
+    name: string;
+    baseUrl: string;
+    models: Array<string>;
+    apiKey?: string;
 };
 
 export type HealthHealthData = {
@@ -12913,6 +12936,69 @@ export type SetupSaveLocalResponses = {
 };
 
 export type SetupSaveLocalResponse = SetupSaveLocalResponses[keyof SetupSaveLocalResponses];
+
+export type SetupOpenAiEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * The saved OpenAI-compatible provider id.
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/setup/openai-compatible/{provider}';
+};
+
+export type SetupOpenAiEndpointErrors = {
+    /**
+     * The endpoint is missing or invalid.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+};
+
+export type SetupOpenAiEndpointError = SetupOpenAiEndpointErrors[keyof SetupOpenAiEndpointErrors];
+
+export type SetupOpenAiEndpointResponses = {
+    /**
+     * OK
+     */
+    200: OpenAiEndpoint;
+};
+
+export type SetupOpenAiEndpointResponse = SetupOpenAiEndpointResponses[keyof SetupOpenAiEndpointResponses];
+
+export type SetupSaveOpenAiEndpointData = {
+    body: SaveOpenAiEndpointWritable;
+    path?: never;
+    query?: never;
+    url: '/api/setup/openai-compatible';
+};
+
+export type SetupSaveOpenAiEndpointErrors = {
+    /**
+     * The endpoint configuration could not be saved.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+};
+
+export type SetupSaveOpenAiEndpointError = SetupSaveOpenAiEndpointErrors[keyof SetupSaveOpenAiEndpointErrors];
+
+export type SetupSaveOpenAiEndpointResponses = {
+    /**
+     * OK
+     */
+    200: OpenAiEndpoint;
+};
+
+export type SetupSaveOpenAiEndpointResponse = SetupSaveOpenAiEndpointResponses[keyof SetupSaveOpenAiEndpointResponses];
 
 export type SetupScratchData = {
     body?: never;

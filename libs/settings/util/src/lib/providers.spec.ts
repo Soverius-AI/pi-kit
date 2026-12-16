@@ -94,6 +94,25 @@ describe('the Providers list', () => {
     expect(rows.find((r) => r.id === 'llama-swap')?.actions).toEqual(['test', 'edit', 'remove-provider']);
   });
 
+  it('shows a named manual connection separately with endpoint editing and removal', () => {
+    const id = 'custom-openai-' + 'a'.repeat(32);
+    const rows = providerRows(
+      english,
+      [provider({ id, name: 'Team', configured: true, source: 'models_json_key' })],
+      [model(id, 'team/chat')],
+    );
+    expect(rows).toMatchObject([
+      {
+        id,
+        name: 'Team',
+        kind: 'endpoint',
+        models: 1,
+        actions: ['edit', 'remove-provider'],
+        line: 'OpenAI-compatible endpoint',
+      },
+    ]);
+  });
+
   it('offers removal for LiteLLM and custom endpoints with stored keys, not environment credentials', () => {
     const rows = providerRows(
       english,

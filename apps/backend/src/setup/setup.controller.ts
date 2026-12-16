@@ -1,6 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import {
+  type OpenAiEndpoint,
+  OpenAiEndpointSchema,
+  type SaveOpenAiEndpoint,
+  SaveOpenAiEndpointSchema,
   type LocalSaveResult,
   LocalSaveResultSchema,
   LocalSaveSchema,
@@ -20,13 +24,17 @@ import {
 } from '@pi-kit/protocol';
 import type { z } from 'zod';
 import { Fails, Responds, Remote } from '../contract';
+import { OpenAiEndpointService } from './openai-endpoint.service';
 import { SetupService } from './setup.service';
 
 /** The onboarding's own calls; sign-in is `POST /api/auth/login`, settings are `PATCH /api/pi-settings`, folders are `POST /api/workspaces`. */
 @ApiTags('setup')
 @Controller('setup')
 export class SetupController {
-  constructor(private readonly setup: SetupService) {}
+  constructor(
+    private readonly setup: SetupService,
+    private readonly endpoints: OpenAiEndpointService,
+  ) {}
 
   @Remote()
   @Get()
@@ -79,6 +87,41 @@ export class SetupController {
   async saveLocal(@Body({ schema: LocalSaveSchema }) body: z.infer<typeof LocalSaveSchema>): Promise<LocalSaveResult> {
     try {
       return await this.setup.saveLocal(body);
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  @Get('openai-compatible/:provider')
+  @ApiParam({ name: 'provider', description: 'The saved OpenAI-compatible provider id.' })
+  @ApiOperation({
+    summary: 'Read an OpenAI-compatible endpoint',
+    description: 'Returns the base URL and manual model IDs without the key.',
+  })
+  @Responds(OpenAiEndpointSchema)
+  @Fails({ 400: 'The endpoint is missing or invalid.' })
+  openAiEndpoint(@Param('provider') provider: string): OpenAiEndpoint {
+    try {
+      return this.endpoints.read(provider);
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  @Post('openai-compatible')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Save an OpenAI-compatible endpoint',
+    description:
+      'Stores a named Chat Completions connection with explicit model IDs. Makes no discovery or inference request.',
+  })
+  @Responds(OpenAiEndpointSchema)
+  @Fails({ 400: 'The endpoint configuration could not be saved.' })
+  async saveOpenAiEndpoint(
+    @Body({ schema: SaveOpenAiEndpointSchema }) body: SaveOpenAiEndpoint,
+  ): Promise<OpenAiEndpoint> {
+    try {
+      return await this.endpoints.save(body);
     } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : String(error));
     }

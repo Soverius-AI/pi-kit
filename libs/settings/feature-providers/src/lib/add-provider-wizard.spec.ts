@@ -82,7 +82,10 @@ describe('AddProviderWizard', () => {
   };
 
   const open = (
-    entry: { method?: 'radius' | 'subscription' | 'api_key' | 'local' | 'litellm'; provider?: string } = {},
+    entry: {
+      method?: 'radius' | 'subscription' | 'api_key' | 'local' | 'litellm' | 'endpoint';
+      provider?: string;
+    } = {},
   ) => {
     const fixture = TestBed.createComponent(AddProviderWizard);
     fixture.componentRef.setInput('entry', entry);
@@ -194,6 +197,7 @@ describe('AddProviderWizard', () => {
       'choice-subscription',
       'choice-api_key',
       'choice-local',
+      'choice-endpoint',
       'choice-litellm',
     ]);
     expect(q(f, '[data-testid=choice-radius]')?.classList.contains('rec')).toBe(true);

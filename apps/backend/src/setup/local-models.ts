@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isOpenAiEndpoint } from '@pi-kit/protocol';
 
 /**
  * Adds a local, OpenAI-compatible server to pi's `models.json` (the format is pi's docs/models.md, "Configure a compatible endpoint"):
@@ -94,6 +95,7 @@ export function refreshExistingLocalProviders(
     const connections = Object.entries(file.providers ?? {}).filter(
       ([provider, entry]) =>
         provider !== 'litellm' &&
+        !isOpenAiEndpoint(provider) &&
         typeof entry.baseUrl === 'string' &&
         localProviderEndpoint(entry.baseUrl) === localProviderEndpoint(server.baseUrl),
     );

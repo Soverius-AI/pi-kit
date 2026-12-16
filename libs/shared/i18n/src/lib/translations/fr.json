@@ -4428,6 +4428,21 @@
         "nothingToRepair": "Rien à réparer : le médecin n’a trouvé aucun problème réparable."
       }
     },
+    "openAiEndpoint": {
+      "title": "Point de terminaison compatible OpenAI",
+      "description": "Utilisez une URL de base, un identifiant de modèle et une clé API facultative. Aucune détection automatique requise.",
+      "hint": "Saisissez l’URL de base sans /chat/completions. Seuls les modèles indiqués seront enregistrés.",
+      "name": "Nom du fournisseur",
+      "url": "URL de base",
+      "urlPlaceholder": "https://api.example.com/v1",
+      "models": "Identifiants des modèles (un par ligne)",
+      "key": "Clé API",
+      "keyHint": "Par défaut, pi-kit enregistre la clé dans votre fichier privé models.json. Vous pouvez activer le stockage protégé des identifiants dans les paramètres.",
+      "reenter": "Sélectionnez Clé API pour saisir à nouveau la clé pour la nouvelle URL ou choisissez l’option sans authentification.",
+      "loadError": "Impossible de charger le point de terminaison enregistré.",
+      "chip": "Personnalisé",
+      "howHint": "Connectez un compte, utilisez une clé API ou ajoutez un modèle local ou un point de terminaison personnalisé."
+    },
     "litellm": {
       "title": "LitelLM",
       "description": "Connectez un proxy LiteLLM et utilisez les modèles disponibles pour votre clé.",

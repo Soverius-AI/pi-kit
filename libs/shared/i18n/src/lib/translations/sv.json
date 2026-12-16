@@ -4428,6 +4428,21 @@
         "nothingToRepair": "Inget att reparera: läkaren hittade inga fixa problem."
       }
     },
+    "openAiEndpoint": {
+      "title": "OpenAI-kompatibel slutpunkt",
+      "description": "Använd en bas-URL, ett modell-ID och en valfri API-nyckel. Ingen automatisk modellsökning behövs.",
+      "hint": "Ange bas-URL utan /chat/completions. Endast modellerna i listan sparas.",
+      "name": "Leverantörens namn",
+      "url": "Bas-URL",
+      "urlPlaceholder": "https://api.example.com/v1",
+      "models": "Modell-ID:n (ett per rad)",
+      "key": "API-nyckel",
+      "keyHint": "Som standard sparar pi-kit nyckeln i din privata fil models.json. Du kan aktivera skyddad lagring av inloggningsuppgifter i inställningarna.",
+      "reenter": "Välj API-nyckel för att ange nyckeln igen för den nya adressen eller välj att inte använda autentisering.",
+      "loadError": "Det gick inte att läsa in den sparade slutpunkten.",
+      "chip": "Anpassad",
+      "howHint": "Anslut ett konto, använd en API-nyckel eller lägg till en lokal modell eller en egen slutpunkt."
+    },
     "litellm": {
       "title": "LiteLLM",
       "description": "Anslut en LiteLLM-proxy och använd de modeller som är tillgängliga för din nyckel.",

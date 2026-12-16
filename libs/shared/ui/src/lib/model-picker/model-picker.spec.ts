@@ -59,6 +59,14 @@ describe('matchModel', () => {
 });
 
 describe('pickerSections', () => {
+  it('finds a custom provider by its display name and keeps the routing ID', () => {
+    const id = 'custom-openai-' + 'a'.repeat(32);
+    const models = [model(id, 'team/coder')];
+    const providers: ModelProvider[] = [{ id, name: 'Inference server', kind: 'api-key' }];
+    const sections = pickerSections(english, { models, providers, pinned: [], query: 'inference' });
+    expect(sections[0].title).toBe('Inference server');
+    expect(visibleModels(sections)).toEqual(models);
+  });
   it('shows repeated provider/model references and repeated pins once using stable model identities', () => {
     const list = [MODELS[0], MODELS[0], MODELS[1], MODELS[1]];
     const sections = pickerSections(english, {

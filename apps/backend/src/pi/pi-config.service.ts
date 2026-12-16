@@ -15,6 +15,7 @@ import {
   type KeyValidation,
   THINKING_LEVELS,
   keyStorageOf,
+  isOpenAiEndpoint,
   parseResolver,
 } from '@pi-kit/protocol';
 import { SecretsService } from '../secrets/secrets.service';
@@ -266,6 +267,7 @@ export class PiConfigService {
     onSignedIn?: () => void | Promise<void>,
     withRuntime?: ModelRuntime,
   ): Promise<LoginRun> {
+    if (isOpenAiEndpoint(provider)) throw new Error('Edit this connection in Settings to change its API key.');
     if (provider === 'anthropic' && type !== 'api_key')
       throw new Error('Anthropic requires a paid Claude Console API key. Claude subscription login is not supported.');
     const pi = await loadPi();
@@ -356,7 +358,7 @@ export class PiConfigService {
     const pi = await loadPi();
     const key = removeConfiguredProvider(pi.getAgentDir(), provider);
     await this.logout(provider);
-    // LiteLLM keeps its resolver in models.json rather than auth.json. Only delete this provider's own account.
+    // LiteLLM and manual endpoints keep their resolvers in models.json. Only delete this provider's own account.
     if (typeof key === 'string' && parseResolver(key)?.provider === provider) await this.secrets?.forget(provider);
   }
 
@@ -385,7 +387,7 @@ export class PiConfigService {
     const out: ProviderInfo[] = [];
     for (const provider of runtime.getProviders()) {
       const methods: ProviderInfo['methods'] = [];
-      if (provider.auth.apiKey?.login) methods.push('api_key');
+      if (provider.auth.apiKey?.login && !isOpenAiEndpoint(provider.id)) methods.push('api_key');
       if (provider.id !== 'anthropic' && provider.auth.oauth) methods.push('oauth');
       const status = runtime.getProviderAuthStatus(provider.id);
       const storedType = stored.get(provider.id);

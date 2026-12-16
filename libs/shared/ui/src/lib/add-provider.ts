@@ -2,9 +2,9 @@ import type { Translate } from '@pi-kit/i18n';
 import type { ProviderInfo, SettingsModel } from '@pi-kit/protocol';
 
 /** Pure state machine for provider setup. Account sign-in uses the sign-in step;
- * local servers and LiteLLM connect on the address step and then show what was saved. */
+ * local servers, manual endpoints and LiteLLM connect on the address step and then show what was saved. */
 
-export type ProviderMethod = 'radius' | 'subscription' | 'api_key' | 'local' | 'litellm';
+export type ProviderMethod = 'radius' | 'subscription' | 'api_key' | 'local' | 'litellm' | 'endpoint';
 export type AddProviderStep = 'how' | 'which' | 'sign-in' | 'done';
 
 export interface AddProviderState {
@@ -25,6 +25,7 @@ export function stepsOf(method: ProviderMethod | undefined): AddProviderStep[] {
   switch (method) {
     case 'radius':
       return ['how', 'sign-in', 'done'];
+    case 'endpoint':
     case 'litellm':
     case 'local':
       return ['how', 'which', 'done'];
@@ -63,7 +64,7 @@ export function canContinue(state: AddProviderState): boolean {
     case 'how':
       return state.method !== undefined;
     case 'which':
-      return state.method === 'local' || state.method === 'litellm' ? false : !!state.provider;
+      return (state.method === 'api_key' || state.method === 'subscription') && !!state.provider;
     default:
       return false;
   }
@@ -155,6 +156,8 @@ export function whichTitle(translate: Translate, method: ProviderMethod | undefi
       return translate('settings.addProvider.whichSubscription');
     case 'api_key':
       return translate('settings.addProvider.whichProviderIsTheKeyFor');
+    case 'endpoint':
+      return translate('settings.openAiEndpoint.title');
     case 'litellm':
       return translate('settings.litellm.title');
     case 'local':

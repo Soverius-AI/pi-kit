@@ -4428,6 +4428,21 @@
         "nothingToRepair": "Tamir edilecek bir şey yok: Doktor düzeltilebilir bir sorun bulamadı."
       }
     },
+    "openAiEndpoint": {
+      "title": "OpenAI uyumlu uç nokta",
+      "description": "Temel URL, model kimliği ve isteğe bağlı bir API anahtarı kullanın. Model keşfi gerekmez.",
+      "hint": "Temel URL’yi /chat/completions olmadan girin. Yalnızca listelenen modeller kaydedilir.",
+      "name": "Sağlayıcı adı",
+      "url": "Temel URL",
+      "urlPlaceholder": "https://api.example.com/v1",
+      "models": "Model kimlikleri (her satıra bir tane)",
+      "key": "API anahtarı",
+      "keyHint": "pi-kit varsayılan olarak anahtarı özel models.json dosyanıza kaydeder. Ayarlar’dan korumalı kimlik bilgisi depolamayı etkinleştirebilirsiniz.",
+      "reenter": "Yeni URL için anahtarı tekrar girmek üzere API anahtarını seçin veya kimlik doğrulamayı devre dışı bırakın.",
+      "loadError": "Kayıtlı uç nokta yüklenemedi.",
+      "chip": "Özel",
+      "howHint": "Bir hesap bağlayın, API anahtarı kullanın veya yerel bir model ya da özel uç nokta ekleyin."
+    },
     "litellm": {
       "title": "LiteLLM",
       "description": "LiteLLM proxy'sini bağlayın ve anahtarınıza uygun modelleri kullanın.",

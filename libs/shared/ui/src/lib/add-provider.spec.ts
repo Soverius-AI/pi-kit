@@ -20,6 +20,15 @@ const providers = [
 ];
 
 describe('the Add a provider wizard', () => {
+  it('saves a named endpoint directly without going through account sign-in', () => {
+    const s = w.startAddProvider({ method: 'endpoint', provider: 'existing' });
+    expect(w.canContinue(s)).toBe(false);
+    expect(w.whichTitle(english, s.method)).toBe('OpenAI-compatible endpoint');
+    expect(w.next(s)).toMatchObject({ step: 'done', provider: 'existing' });
+    expect(w.back(s).step).toBe('how');
+    expect(w.choose(w.back(s), 'endpoint').provider).toBeUndefined();
+  });
+
   it('starts at "how", with nothing chosen and no way to continue', () => {
     const s = w.startAddProvider();
     expect(s).toMatchObject({ step: 'how', direction: 'forward', query: '' });

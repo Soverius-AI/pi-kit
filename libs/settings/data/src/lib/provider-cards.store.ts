@@ -1,8 +1,24 @@
 import { Language } from '@pi-kit/i18n';
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
-import { ApiClient, errorMessage, setupDetect, setupSaveLocal, setupTestLocal, unwrap } from '@pi-kit/api';
-import { localProviderId, type LocalServer, type LocalTestResult, type SetupInfo } from '@pi-kit/protocol';
+import {
+  ApiClient,
+  errorMessage,
+  setupDetect,
+  setupOpenAiEndpoint,
+  setupSaveOpenAiEndpoint,
+  setupSaveLocal,
+  setupTestLocal,
+  unwrap,
+} from '@pi-kit/api';
+import {
+  localProviderId,
+  type OpenAiEndpoint,
+  type SaveOpenAiEndpoint,
+  type LocalServer,
+  type LocalTestResult,
+  type SetupInfo,
+} from '@pi-kit/protocol';
 import { withLatestRequest } from '@pi-kit/data-access';
 import { cardStatuses } from '@pi-kit/ui';
 import { withModelList } from './settings/with-model-list';
@@ -110,6 +126,14 @@ export const ProviderCardsStore = signalStore(
       /** The "Add a provider" wizard starts its local step from nothing: no test, no earlier save. */
       resetLocal(): void {
         patchState(store, { localOpen: false, local: { phase: 'idle' } });
+      },
+      loadEndpoint(provider: string, signal: AbortSignal): Promise<OpenAiEndpoint> {
+        return unwrap(setupOpenAiEndpoint({ client: api.client, path: { provider }, signal }));
+      },
+      async saveEndpoint(body: SaveOpenAiEndpoint, signal: AbortSignal): Promise<OpenAiEndpoint> {
+        const saved = await unwrap(setupSaveOpenAiEndpoint({ client: api.client, body, signal }));
+        await settings.providersChanged();
+        return saved;
       },
       setLocalUrl(url: string): void {
         patchState(store, { localUrl: url, local: { phase: 'idle' } });

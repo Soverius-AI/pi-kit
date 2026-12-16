@@ -3,6 +3,7 @@ import { DbModule } from '../db/db.module';
 import { PiModule } from '../pi/pi.module';
 import { LiteLlmController } from './litellm.controller';
 import { LiteLlmService } from './litellm.service';
+import { OpenAiEndpointService } from './openai-endpoint.service';
 import { SetupController } from './setup.controller';
 import { SetupService } from './setup.service';
 import { LocalRuntimeModule } from './local-runtime.module';
@@ -11,7 +12,7 @@ import { LocalRuntimeModule } from './local-runtime.module';
 @Module({
   imports: [DbModule, PiModule, LocalRuntimeModule],
   controllers: [SetupController, LiteLlmController],
-  providers: [SetupService, LiteLlmService],
+  providers: [SetupService, LiteLlmService, OpenAiEndpointService],
   exports: [SetupService, LocalRuntimeModule],
 })
 export class SetupModule {}

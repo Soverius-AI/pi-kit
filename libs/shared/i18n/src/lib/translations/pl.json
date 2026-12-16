@@ -4428,6 +4428,21 @@
         "nothingToRepair": "Nic do naprawy: lekarz nie znalazł żadnego problemu."
       }
     },
+    "openAiEndpoint": {
+      "title": "Punkt końcowy zgodny z OpenAI",
+      "description": "Podaj bazowy adres URL, identyfikator modelu i opcjonalnie klucz API. Wykrywanie modeli nie jest wymagane.",
+      "hint": "Podaj bazowy adres URL bez /chat/completions. Zapisane zostaną tylko modele z listy.",
+      "name": "Nazwa dostawcy",
+      "url": "Bazowy adres URL",
+      "urlPlaceholder": "https://api.example.com/v1",
+      "models": "Identyfikatory modeli (jeden na wiersz)",
+      "key": "Klucz API",
+      "keyHint": "Domyślnie pi-kit zapisuje klucz w prywatnym pliku models.json. W ustawieniach możesz włączyć chronione przechowywanie danych logowania.",
+      "reenter": "Wybierz Klucz API, aby ponownie podać klucz dla nowego adresu URL, lub wybierz opcję bez uwierzytelniania.",
+      "loadError": "Nie udało się wczytać zapisanego punktu końcowego.",
+      "chip": "Własny",
+      "howHint": "Połącz konto, użyj klucza API albo dodaj model lokalny lub własny punkt końcowy."
+    },
     "litellm": {
       "title": "Lidl",
       "description": "Podłącz proxy LiteLLM i użyj modeli dostępnych dla klucza.",

@@ -146,6 +146,79 @@ describe('LiteLLM provider', () => {
     assert.equal(JSON.stringify(await call('/api/pi-settings')).includes(KEY), false);
   });
 
+  it('adds, edits and removes a manual endpoint alongside LiteLLM without discovery', async () => {
+    const key = 'sk-endpoint-fixture';
+    const name = 'Inference server';
+    const base = proxyUrl.replace('/v1', '/custom/v1');
+    const capture = async (file) => {
+      if (!process.env.E2E_CAPTURE_SETTINGS) return;
+      mkdirSync(process.env.E2E_CAPTURE_SETTINGS, { recursive: true });
+      await wizard()
+        .getByRole('dialog')
+        .screenshot({ animations: 'disabled', path: join(process.env.E2E_CAPTURE_SETTINGS, file) });
+    };
+    await settings().getByTestId('add-provider').click();
+    await wizard().getByTestId('choice-endpoint').waitFor();
+    assert.match(await wizard().getByTestId('choice-endpoint').innerText(), /OpenAI-compatible endpoint/);
+    assert.match(await wizard().getByTestId('choice-litellm').innerText(), /LiteLLM/);
+    await capture('provider-choices.png');
+    await wizard().getByTestId('choice-endpoint').click();
+    await wizard().getByTestId('endpoint-name').fill(name);
+    await wizard().getByTestId('endpoint-url').fill(base);
+    const save = wizard().getByTestId('endpoint-save');
+    assert.equal(await save.isDisabled(), true);
+    await wizard().getByTestId('endpoint-models').fill('team/only-model');
+    assert.equal(await save.isEnabled(), true);
+    await wizard().getByTestId('endpoint-key').fill(key);
+    await wizard().getByTestId('endpoint-key').blur();
+    await capture('manual-endpoint.png');
+    const finish = async () => {
+      await save.click();
+      await wizard().getByTestId('provider-result').waitFor();
+      assert.match(await wizard().innerText(), /team\/only-model/);
+      await wizard().getByTestId('provider-done').click();
+      await wizard().waitFor({ state: 'detached' });
+    };
+    await finish();
+    const [id, entry] = Object.entries(config().providers).find(([, p]) => p.name === name);
+    assert.equal(entry.baseUrl, base);
+    assert.equal(entry.api, 'openai-completions');
+    assert.deepEqual(entry.models, [{ id: 'team/only-model' }]);
+    assert.ok(!JSON.stringify(config()).includes(key));
+    assert.ok(!JSON.stringify(await call('/api/setup/openai-compatible/' + id)).includes(key));
+    await app.page.keyboard.press('Escape');
+    await app.page.getByTestId('model-chip').click();
+    const picker = app.page.getByTestId('model-picker');
+    await picker.getByTestId('picker-search').fill(name);
+    await picker.getByText(name, { exact: true }).waitFor();
+    await picker.locator('[data-model="' + id + '/team/only-model"]').waitFor();
+    await picker.getByTestId('picker-search').clear();
+    await app.page.keyboard.press('Escape');
+    await app.h.openSettings('Providers');
+    const row = settings().locator('[data-provider="' + id + '"]');
+    await row.getByRole('button', { name: 'Edit ' + name, exact: true }).click();
+    await wizard().getByTestId('endpoint-auth').locator('option[value=saved]').waitFor({ state: 'attached' });
+    assert.equal(await wizard().getByTestId('endpoint-key').count(), 0);
+    await wizard()
+      .getByTestId('endpoint-url')
+      .fill(base + '/other');
+    assert.equal(await save.isDisabled(), true);
+    await wizard().getByTestId('endpoint-url').fill(base);
+    await wizard().getByTestId('endpoint-models').fill('team/only-model\nsecond');
+    await finish();
+    assert.equal(config().providers[id].models.length, 2);
+    assert.equal(config().providers[id].apiKey, entry.apiKey);
+    await row.getByRole('button', { name: 'Remove ' + name, exact: true }).click();
+    await app.page.getByTestId('remove-provider-yes').click();
+    await row.waitFor({ state: 'detached' });
+    assert.equal(config().providers[id], undefined);
+    assert.equal(config().providers.litellm.models.length, 35);
+    assert.equal(
+      requests.some((r) => r.url.startsWith('/custom') || r.auth === 'Bearer ' + key),
+      false,
+    );
+  });
+
   it('reopens with saved credentials and refreshes removed aliases without duplicate provider rows', async () => {
     await settings()
       .locator('[data-provider="litellm"]')

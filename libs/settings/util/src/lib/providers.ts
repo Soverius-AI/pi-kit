@@ -1,5 +1,11 @@
 import type { Translate } from '@pi-kit/i18n';
-import { groupProviders, providerConnectionFamily, type ProviderInfo, type SettingsModel } from '@pi-kit/protocol';
+import {
+  groupProviders,
+  isOpenAiEndpoint,
+  providerConnectionFamily,
+  type ProviderInfo,
+  type SettingsModel,
+} from '@pi-kit/protocol';
 import { credentialStoreText } from '@pi-kit/ui';
 
 /**
@@ -9,7 +15,7 @@ import { credentialStoreText } from '@pi-kit/ui';
  */
 
 /** How a provider is signed in, which is what the state chip says. */
-export type ProviderKind = 'subscription' | 'api_key' | 'local' | 'gateway' | 'environment' | 'other';
+export type ProviderKind = 'subscription' | 'api_key' | 'local' | 'gateway' | 'endpoint' | 'environment' | 'other';
 
 /** The icon actions of a row (each has a tooltip and an `aria-label`); `add-key` is the one text button of an environment row. */
 export type ProviderAction = 'sign-out' | 'change-key' | 'remove-key' | 'test' | 'edit' | 'add-key' | 'remove-provider';
@@ -55,6 +61,7 @@ export function agoText(translate: Translate, at: number, now = Date.now()): str
 
 /** Where a provider's credential comes from, which decides the group it is listed in. */
 export function providerKind(provider: ProviderInfo): ProviderKind {
+  if (isOpenAiEndpoint(provider.id)) return 'endpoint';
   if (provider.id === 'litellm') return 'gateway';
   if (provider.credential?.type === 'oauth' || (provider.stored && provider.storedType === 'oauth'))
     return 'subscription';
@@ -68,6 +75,7 @@ export function providerKind(provider: ProviderInfo): ProviderKind {
 const providerChips = (translate: Translate): Record<ProviderKind, ProviderRow['chip']> => ({
   subscription: { text: translate('settings.providers.subscription'), tone: 'ok' },
   api_key: { text: translate('settings.providers.aPIKey'), tone: 'ok' },
+  endpoint: { text: translate('settings.openAiEndpoint.chip'), tone: 'ok' },
   gateway: { text: translate('settings.litellm.gateway'), tone: 'ok' },
   local: { text: translate('settings.providers.local'), tone: 'ok' },
   environment: { text: translate('settings.providers.environment'), tone: 'off' },
@@ -78,6 +86,7 @@ const ACTIONS: Record<ProviderKind, ProviderAction[]> = {
   subscription: ['sign-out'],
   api_key: ['change-key', 'remove-key'],
   local: ['test', 'edit', 'remove-provider'],
+  endpoint: ['edit', 'remove-provider'],
   gateway: ['edit', 'remove-provider'],
   environment: ['add-key'],
   other: [],
@@ -91,6 +100,7 @@ export function credentialLine(
   address?: string,
   now = Date.now(),
 ): string {
+  if (isOpenAiEndpoint(provider.id)) return translate('settings.openAiEndpoint.title');
   if (provider.id === 'litellm') return translate('settings.litellm.connectionLine');
   const credential = provider.credential;
   if (credential?.type === 'api_key') {

@@ -4428,6 +4428,21 @@
         "nothingToRepair": "修理するものがない:医師は修正可能な問題を見つけませんでした。"
       }
     },
+    "openAiEndpoint": {
+      "title": "OpenAI 互換エンドポイント",
+      "description": "ベース URL、モデル ID、任意の API キーを使います。モデルの自動検出は不要です。",
+      "hint": "ベース URL は /chat/completions を除いて入力してください。指定したモデルのみが保存されます。",
+      "name": "プロバイダー名",
+      "url": "ベース URL",
+      "urlPlaceholder": "https://api.example.com/v1",
+      "models": "モデル ID（1 行に 1 つ）",
+      "key": "API キー",
+      "keyHint": "既定では、pi-kit は個人用の models.json にキーを保存します。設定で認証情報の保護ストレージを有効にできます。",
+      "reenter": "新しい URL で使うキーを再入力するには「API キー」を選択してください。認証なしも選択できます。",
+      "loadError": "保存済みのエンドポイントを読み込めませんでした。",
+      "chip": "カスタム",
+      "howHint": "アカウントに接続するか、API キーを使用するか、ローカルモデルまたはカスタムエンドポイントを追加します。"
+    },
     "litellm": {
       "title": "リトル",
       "description": "LiteLLM プロキシを接続して、キーに利用可能なモデルを使用します。",

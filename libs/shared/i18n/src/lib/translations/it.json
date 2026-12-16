@@ -4428,6 +4428,21 @@
         "nothingToRepair": "Niente da riparare: il medico non ha trovato alcun problema risolvibile."
       }
     },
+    "openAiEndpoint": {
+      "title": "Endpoint compatibile con OpenAI",
+      "description": "Usa un URL di base, un ID modello e una chiave API facoltativa. Non serve rilevare i modelli.",
+      "hint": "Inserisci l’URL di base senza /chat/completions. Verranno salvati solo i modelli elencati.",
+      "name": "Nome del provider",
+      "url": "URL di base",
+      "urlPlaceholder": "https://api.example.com/v1",
+      "models": "ID dei modelli (uno per riga)",
+      "key": "Chiave API",
+      "keyHint": "Per impostazione predefinita, pi-kit salva la chiave nel file privato models.json. Puoi attivare l’archiviazione protetta delle credenziali nelle impostazioni.",
+      "reenter": "Seleziona Chiave API per inserire di nuovo la chiave per il nuovo URL oppure scegli di non usare l’autenticazione.",
+      "loadError": "Impossibile caricare l’endpoint salvato.",
+      "chip": "Personalizzato",
+      "howHint": "Collega un account, usa una chiave API o aggiungi un modello locale o un endpoint personalizzato."
+    },
     "litellm": {
       "title": "LiteLLM",
       "description": "Collegare un proxy LiteLLM e utilizzare i modelli disponibili per la chiave.",

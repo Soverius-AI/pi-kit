@@ -146,6 +146,13 @@ export class ProvidersSection {
     this.wizard.set(entry);
   }
 
+  protected editConnection(row: ProviderRow): void {
+    this.open({
+      method: row.kind === 'endpoint' ? 'endpoint' : row.kind === 'gateway' ? 'litellm' : 'local',
+      provider: row.id,
+    });
+  }
+
   /** Model-specific local routes may use a recognized model-family mark; custom names keep initials. */
   protected readonly providerLogo = providerLogo;
 

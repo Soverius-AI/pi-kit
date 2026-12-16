@@ -4428,6 +4428,21 @@
         "nothingToRepair": "Nichts zu reparieren: der Doktor hat kein behebbares Problem gefunden."
       }
     },
+    "openAiEndpoint": {
+      "title": "OpenAI-kompatibler Endpunkt",
+      "description": "Gib die Basis-URL, die Modell-ID und optional einen API-Schlüssel ein. Keine Modellsuche nötig.",
+      "hint": "Gib die Basis-URL ohne /chat/completions ein. Nur die aufgeführten Modelle werden gespeichert.",
+      "name": "Anbietername",
+      "url": "Basis-URL",
+      "urlPlaceholder": "https://api.example.com/v1",
+      "models": "Modell-IDs (eine pro Zeile)",
+      "key": "API-Schlüssel",
+      "keyHint": "Standardmäßig speichert pi-kit den Schlüssel in deiner privaten models.json. In den Einstellungen kannst du den geschützten Speicher für Zugangsdaten aktivieren.",
+      "reenter": "Wähle API-Schlüssel und gib den Schlüssel für die neue URL erneut ein oder wähle die Option ohne Authentifizierung.",
+      "loadError": "Der gespeicherte Endpunkt konnte nicht geladen werden.",
+      "chip": "Eigener Anbieter",
+      "howHint": "Verbinde ein Konto, verwende einen API-Schlüssel oder füge ein lokales Modell oder einen eigenen Endpunkt hinzu."
+    },
     "litellm": {
       "title": "LiteLLM",
       "description": "Verbinde einen LiteLLM-Proxy und nutze die für deinen Schlüssel verfügbaren Modelle.",

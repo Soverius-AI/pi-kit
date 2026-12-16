@@ -27,6 +27,7 @@ import { LocalRuntimeStore } from '@pi-kit/settings/data';
 import { agoText, letters } from '@pi-kit/settings/util';
 import { addProvider, credentialStoreText, serverLabel } from '@pi-kit/ui';
 
+import { OpenAiEndpointPanel } from './openai-endpoint';
 import { LiteLlmConnectionPanel } from './litellm-connection';
 import { providerLogo } from './provider-logo';
 
@@ -59,7 +60,17 @@ type Method = addProvider.ProviderMethod;
       border: 1px solid var(--color-base-300);
     }
   `,
-  imports: [KeyWorkflow, LoginFlow, PkChoice, PkQuota, PkTip, TranslocoPipe, LiteLlmConnectionPanel, PkIcon],
+  imports: [
+    KeyWorkflow,
+    LoginFlow,
+    PkChoice,
+    PkQuota,
+    PkTip,
+    TranslocoPipe,
+    LiteLlmConnectionPanel,
+    OpenAiEndpointPanel,
+    PkIcon,
+  ],
   template: `
     <div class="pk-wf" data-testid="add-provider-wizard">
       <button
@@ -115,7 +126,7 @@ type Method = addProvider.ProviderMethod;
                 <div>
                   <div class="lbl">{{ 'settings.addProviderWizard.howDoYouWantToSignIn' | transloco }}</div>
                   <div class="hint">
-                    {{ 'settings.litellm.howHint' | transloco }}
+                    {{ 'settings.openAiEndpoint.howHint' | transloco }}
                   </div>
                 </div>
                 <div
@@ -181,6 +192,16 @@ type Method = addProvider.ProviderMethod;
                   </button>
                   <button
                     pkChoice
+                    [pressed]="state().method === 'endpoint'"
+                    data-testid="choice-endpoint"
+                    (click)="choose('endpoint')"
+                  >
+                    <ng-container tile><pk-icon name="globe" /></ng-container>
+                    <ng-container t>{{ 'settings.openAiEndpoint.title' | transloco }}</ng-container>
+                    <ng-container d>{{ 'settings.openAiEndpoint.description' | transloco }}</ng-container>
+                  </button>
+                  <button
+                    pkChoice
                     letters="Li"
                     [pressed]="state().method === 'litellm'"
                     data-testid="choice-litellm"
@@ -213,8 +234,10 @@ type Method = addProvider.ProviderMethod;
                   <div class="lbl">{{ whichTitle() }}</div>
                   <div class="hint">{{ whichHint() }}</div>
                 </div>
-                @if (state().method === 'litellm') {
-                  <pk-litellm-connection (saved)="liteLlmSaved()" />
+                @if (state().method === 'endpoint') {
+                  <pk-openai-endpoint [provider]="state().provider" (saved)="endpointSaved($event)" />
+                } @else if (state().method === 'litellm') {
+                  <pk-litellm-connection (saved)="endpointSaved('litellm')" />
                 } @else if (state().method === 'local') {
                   <div class="flex flex-col gap-3" data-testid="local-panel">
                     @if (cards.servers().length === 0) {
@@ -493,7 +516,7 @@ type Method = addProvider.ProviderMethod;
                 {{ 'settings.addProviderWizard.back' | transloco }}
               </button>
               <span class="hint">{{ hint() }}</span>
-              @if (state().method !== 'local' && state().method !== 'litellm') {
+              @if (state().method === 'subscription' || state().method === 'api_key') {
                 <button
                   type="button"
                   class="btn btn-sm btn-primary ml-auto"
@@ -560,9 +583,9 @@ type Method = addProvider.ProviderMethod;
           @case ('done') {
             <div class="body">
               <div class="wstep" data-wstep="done">
-                @if (state().method === 'litellm') {
+                @if (state().method === 'litellm' || state().method === 'endpoint') {
                   <div data-testid="provider-result">
-                    <div class="lbl">{{ 'settings.litellm.title' | transloco }}</div>
+                    <div class="lbl">{{ chosen()?.name ?? whichTitle() }}</div>
                     <p class="hint">{{ 'settings.litellm.saved' | transloco }}</p>
                     <div class="mono t-sm">{{ modelSample() }}</div>
                   </div>
@@ -764,6 +787,8 @@ export class AddProviderWizard implements OnInit {
   );
   protected readonly whichHint = computed(() => {
     switch (this.state().method) {
+      case 'endpoint':
+        return this.i18n.t('settings.openAiEndpoint.hint');
       case 'litellm':
         return this.i18n.t('settings.litellm.hint');
       case 'subscription':
@@ -775,10 +800,10 @@ export class AddProviderWizard implements OnInit {
     }
   });
   protected readonly subtitle = computed(() =>
-    this.state().step === 'how'
+    this.state().step === 'how' || (this.state().step === 'which' && this.state().method === 'endpoint')
       ? ''
-      : this.state().method === 'litellm'
-        ? 'LiteLLM'
+      : this.state().method === 'litellm' || this.state().method === 'endpoint'
+        ? this.whichTitle()
         : this.state().method === 'local'
           ? this.i18n.t('settings.addProviderWizard.localModel')
           : (this.chosen()?.name ?? ''),
@@ -897,8 +922,8 @@ export class AddProviderWizard implements OnInit {
     this.store.closeKeyWorkflow();
   }
 
-  protected liteLlmSaved(): void {
-    this.go(addProvider.next({ ...this.state(), provider: 'litellm' }));
+  protected endpointSaved(provider: string): void {
+    this.go(addProvider.next({ ...this.state(), provider }));
   }
 
   protected choose(method: Method): void {
