@@ -3250,9 +3250,9 @@ export const setupReady = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Read the LiteLLM connection
+ * Read the OpenAI-compatible endpoint connection
  *
- * Returns the saved proxy URL and cached model list. Never returns credentials.
+ * Returns the saved base URL and cached model list. Never returns credentials.
  */
 export const liteLlmStatus = <ThrowOnError extends boolean = false>(options?: Options<LiteLlmStatusData, ThrowOnError>): RequestResult<LiteLlmStatusResponses, LiteLlmStatusErrors, ThrowOnError> => (options?.client ?? client).get<LiteLlmStatusResponses, LiteLlmStatusErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -3261,9 +3261,9 @@ export const liteLlmStatus = <ThrowOnError extends boolean = false>(options?: Op
 });
 
 /**
- * Discover LiteLLM models
+ * Discover OpenAI-compatible models
  *
- * Lists aliases available to this key and optional capabilities reported by the proxy. Does not save or run inference.
+ * Lists models available to this key and optional capabilities reported by LiteLLM. Does not save or run inference.
  */
 export const liteLlmDiscover = <ThrowOnError extends boolean = false>(options: Options<LiteLlmDiscoverData, ThrowOnError>): RequestResult<LiteLlmDiscoverResponses, LiteLlmDiscoverErrors, ThrowOnError> => (options.client ?? client).post<LiteLlmDiscoverResponses, LiteLlmDiscoverErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -3276,7 +3276,7 @@ export const liteLlmDiscover = <ThrowOnError extends boolean = false>(options: O
 });
 
 /**
- * Save and refresh LiteLLM
+ * Save and refresh the OpenAI-compatible endpoint
  *
  * Discovers models, saves the connection and replaces its model catalog in pi models.json, preserving other providers.
  */

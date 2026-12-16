@@ -2,6 +2,12 @@ import { isIP } from 'node:net';
 import type { ModelProvider } from '@pi-kit/protocol';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 
+/** Keep the original id for stored keys, model references and existing connections. */
+export function providerDisplayName(id: string, name?: string): string {
+  if (id === 'litellm' && (!name || name.toLowerCase() === id)) return 'OpenAI-compatible endpoint';
+  return name ?? id;
+}
+
 /** `localhost`, loopback, private and link-local addresses, `.local` and single-label names: a server the person runs, not a cloud provider. */
 export function localAddress(baseUrl: string | undefined): string | undefined {
   if (!baseUrl) return undefined;
@@ -59,7 +65,7 @@ export function modelProviders(
               source === 'models_json_command'
             ? 'api-key'
             : 'other';
-    return { id, name: runtime.getProvider(id)?.name ?? id, kind, ...(address ? { address } : {}) };
+    return { id, name: providerDisplayName(id, runtime.getProvider(id)?.name), kind, ...(address ? { address } : {}) };
   });
   return out.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.name.localeCompare(b.name));
 }

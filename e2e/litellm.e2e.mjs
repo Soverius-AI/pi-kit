@@ -109,12 +109,21 @@ describe('LiteLLM provider', () => {
   it('discovers a bounded catalog, handles a refused key and saves one real provider securely', async () => {
     await app.h.openSettings('Providers');
     await settings().getByTestId('add-provider').click();
-    await wizard().getByTestId('choice-litellm').click();
-    await wizard().getByLabel('Proxy URL', { exact: true }).fill(proxyUrl);
-    await wizard().getByLabel('LiteLLM API key', { exact: true }).fill('wrong-key');
+    const choice = wizard().getByTestId('choice-litellm');
+    assert.match(await choice.innerText(), /OpenAI-compatible endpoint/);
+    assert.match(await choice.innerText(), /LiteLLM/);
+    if (process.env.E2E_CAPTURE_SETTINGS) {
+      mkdirSync(process.env.E2E_CAPTURE_SETTINGS, { recursive: true });
+      await wizard()
+        .getByRole('dialog')
+        .screenshot({ path: join(process.env.E2E_CAPTURE_SETTINGS, 'add-provider.png') });
+    }
+    await choice.click();
+    await wizard().getByLabel('Base URL', { exact: true }).fill(proxyUrl);
+    await wizard().getByLabel('API key', { exact: true }).fill('wrong-key');
     await wizard().getByTestId('litellm-discover').click();
     await wizard().getByRole('alert').filter({ hasText: 'refused' }).waitFor();
-    await wizard().getByLabel('LiteLLM API key', { exact: true }).fill(KEY);
+    await wizard().getByLabel('API key', { exact: true }).fill(KEY);
     await wizard().getByTestId('litellm-discover').click();
     await wizard().getByTestId('litellm-models').waitFor();
     assert.equal(await wizard().getByTestId('litellm-models').locator('strong').count(), 35);
@@ -137,8 +146,9 @@ describe('LiteLLM provider', () => {
     await wizard().waitFor({ state: 'detached' });
     const provider = settings().locator('[data-provider="litellm"]');
     await provider.waitFor();
-    assert.match(await provider.innerText(), /LiteLLM/);
-    assert.match(await provider.innerText(), /Gateway/);
+    assert.match(await provider.innerText(), /OpenAI-compatible endpoint/);
+    assert.match(await provider.innerText(), /Custom/);
+    assert.equal(config().providers.litellm.name, 'OpenAI-compatible endpoint');
     assert.equal(config().providers.litellm.models.length, 35);
     assert.equal(JSON.stringify(config()).includes(KEY), false);
     assert.ok(config().providers['llama-swap']);
@@ -149,7 +159,7 @@ describe('LiteLLM provider', () => {
   it('reopens with saved credentials and refreshes removed aliases without duplicate provider rows', async () => {
     await settings()
       .locator('[data-provider="litellm"]')
-      .getByRole('button', { name: 'Edit LiteLLM', exact: true })
+      .getByRole('button', { name: 'Edit OpenAI-compatible endpoint', exact: true })
       .click();
     await wizard().getByTestId('litellm-models').waitFor();
     assert.equal(await wizard().getByLabel('Authentication', { exact: true }).inputValue(), 'saved');

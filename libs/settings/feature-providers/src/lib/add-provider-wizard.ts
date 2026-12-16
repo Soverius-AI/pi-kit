@@ -181,11 +181,11 @@ type Method = addProvider.ProviderMethod;
                   </button>
                   <button
                     pkChoice
-                    letters="Li"
                     [pressed]="state().method === 'litellm'"
                     data-testid="choice-litellm"
                     (click)="choose('litellm')"
                   >
+                    <ng-container tile><pk-icon name="globe" /></ng-container>
                     <ng-container t>{{ 'settings.litellm.title' | transloco }}</ng-container>
                     <ng-container d>{{ 'settings.litellm.description' | transloco }}</ng-container>
                   </button>
@@ -778,7 +778,7 @@ export class AddProviderWizard implements OnInit {
     this.state().step === 'how'
       ? ''
       : this.state().method === 'litellm'
-        ? 'LiteLLM'
+        ? this.i18n.t('settings.litellm.title')
         : this.state().method === 'local'
           ? this.i18n.t('settings.addProviderWizard.localModel')
           : (this.chosen()?.name ?? ''),

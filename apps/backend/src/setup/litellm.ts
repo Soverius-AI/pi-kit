@@ -12,7 +12,7 @@ const cost = (value: unknown): number | undefined =>
 export function liteLlmBaseUrl(input: string): string {
   const baseUrl = normalizeBaseUrl(input);
   const url = new URL(baseUrl);
-  if (url.username || url.password) throw new Error('Use the API key field instead of credentials in the proxy URL.');
+  if (url.username || url.password) throw new Error('Use the API key field instead of credentials in the base URL.');
   return baseUrl;
 }
 
@@ -34,8 +34,8 @@ export async function discoverLiteLlm(
     if (!res.ok)
       throw new Error(
         res.status === 401 || res.status === 403
-          ? 'LiteLLM refused this API key. Check its permissions.'
-          : `LiteLLM returned HTTP ${res.status}.`,
+          ? 'The endpoint refused this API key. Check its permissions.'
+          : `The endpoint returned HTTP ${res.status}.`,
       );
     return res.json();
   };
@@ -44,11 +44,11 @@ export async function discoverLiteLlm(
     body = record(await ask(`${base}/models`));
   } catch (error) {
     // Never include response bodies or transport error text: either can contain credentials.
-    if (error instanceof Error && /^LiteLLM /.test(error.message)) throw error;
+    if (error instanceof Error && /^The endpoint /.test(error.message)) throw error;
     // eslint-disable-next-line preserve-caught-error -- Transport errors may contain credentials.
-    throw new Error('Could not reach LiteLLM. Check the proxy URL and connection.');
+    throw new Error('Could not reach the endpoint. Check the base URL and connection.');
   }
-  if (!Array.isArray(body['data'])) throw new Error('LiteLLM did not return a valid model list.');
+  if (!Array.isArray(body['data'])) throw new Error('The endpoint did not return a valid model list.');
   let info: RecordValue[] = [];
   try {
     const metadata = record(await ask(`${base.replace(/\/v1$/, '')}/model/info`));

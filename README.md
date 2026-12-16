@@ -33,6 +33,10 @@ The first-run setup helps you choose a provider or a local model.
 - **OpenAI:** use the current OpenAI login flow offered in setup or model settings,
   or configure an OpenAI API key. Legacy Codex login is not supported.
 - **Local models:** use the guided local model setup or connect a compatible server.
+- For a custom provider or LiteLLM proxy, open **Settings → Providers → Add a provider → OpenAI-compatible endpoint**.
+  Enter the base URL and optional API key, then select **Discover models** and **Save and use models**.
+  The endpoint needs `/models` for discovery and `/chat/completions` for chat.
+  For multiple endpoints or manual model IDs, use [Pi’s models.json configuration](https://docs.pi.dev/latest/models#configure-a-compatible-endpoint).
 
 Provider usage and billing are separate from the desktop app.
 

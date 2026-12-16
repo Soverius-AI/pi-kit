@@ -4,6 +4,7 @@ import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'reso
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { LiteLlmConnect, LiteLlmConnection } from '@pi-kit/protocol';
 import { agentDirOf } from '../pi/pi-resolution';
+import { providerDisplayName } from '../pi/model-providers';
 import { loadPi } from '../pi/load-pi';
 import { type ModelCatalog, ModelCatalogs } from '../pi/model-catalog';
 import { SecretsService } from '../secrets/secrets.service';
@@ -35,7 +36,7 @@ export class LiteLlmService implements ModelCatalog, OnModuleInit {
     try {
       parsed = JSON.parse(readFileSync(path, 'utf8'));
     } catch {
-      throw new Error('The models.json file could not be read. Fix its JSON before configuring LiteLLM.');
+      throw new Error('The models.json file could not be read. Fix its JSON before configuring the endpoint.');
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       throw new Error('The models.json file must contain an object.');
@@ -72,16 +73,16 @@ export class LiteLlmService implements ModelCatalog, OnModuleInit {
     const status = this.status();
     if (!status.hasApiKey) return undefined;
     if (liteLlmBaseUrl(status.baseUrl) !== liteLlmBaseUrl(input.baseUrl))
-      throw new Error('Enter the API key again when changing the proxy URL.');
+      throw new Error('Enter the API key again when changing the base URL.');
     const pi = await loadPi();
     const runtime = await pi.ModelRuntime.create({ signal });
     let key: string | undefined;
     try {
       key = (await runtime.getAuth('litellm', { signal }))?.auth.apiKey;
     } catch {
-      throw new Error('The saved LiteLLM API key could not be read. Enter it again.');
+      throw new Error('The saved API key could not be read. Enter it again.');
     }
-    if (!key) throw new Error('The saved LiteLLM API key could not be read. Enter it again.');
+    if (!key) throw new Error('The saved API key could not be read. Enter it again.');
     return key;
   }
 
@@ -136,9 +137,7 @@ export class LiteLlmService implements ModelCatalog, OnModuleInit {
   async save(input: LiteLlmConnect): Promise<LiteLlmConnection> {
     const catalog = await this.discover(input);
     if (!catalog.models.length)
-      throw new Error(
-        'LiteLLM lists no chat models for this key. Add or grant access to a model on the proxy, then refresh.',
-      );
+      throw new Error('The endpoint returned no chat models. Check model access and refresh.');
     const previous = this.entry();
     const key = input.apiKey?.trim();
     // No secret leaves this service. The models file uses the same keychain resolver as other providers.
@@ -153,7 +152,12 @@ export class LiteLlmService implements ModelCatalog, OnModuleInit {
       baseUrl: catalog.baseUrl,
       models: catalog.models.map((m) => m.id),
       modelDetails: liteLlmModelDetails(catalog.models),
-      providerDetails: { name: 'LiteLLM', api: 'openai-completions', apiKey, authHeader: catalog.hasApiKey },
+      providerDetails: {
+        name: providerDisplayName('litellm', typeof previous?.['name'] === 'string' ? previous['name'] : undefined),
+        api: 'openai-completions',
+        apiKey,
+        authHeader: catalog.hasApiKey,
+      },
     });
     return { ...catalog, configured: true };
   }
