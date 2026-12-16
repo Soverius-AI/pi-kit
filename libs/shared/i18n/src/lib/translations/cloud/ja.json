@@ -1103,6 +1103,7 @@
         "whichSubscription": "どのプロバイダーのアカウントを使いますか？",
         "whichSubscriptionHelp": "サプライヤーがそれを必要とする場合、piはページが表示するコードを挿入するように要求します。",
         "whichKey": "どのプロバイダーが鍵なのか?",
+        "updateForEndpoints": "カスタムエンドポイントを追加するには、このコンピューターの pi-kit を更新してください。",
         "whichKeyHelp": "プロバイダーのアカウントと API キーは異なります。ChatGPT などの対応サービスでは「プロバイダーのアカウント」を選択してください。",
         "whichLocal": "サーバーはどこで動くのか。",
         "searchProviders": "検索プロバイダー",

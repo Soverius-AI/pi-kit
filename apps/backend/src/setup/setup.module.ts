@@ -13,6 +13,6 @@ import { LocalRuntimeModule } from './local-runtime.module';
   imports: [DbModule, PiModule, LocalRuntimeModule],
   controllers: [SetupController, LiteLlmController],
   providers: [SetupService, LiteLlmService, OpenAiEndpointService],
-  exports: [SetupService, LocalRuntimeModule],
+  exports: [SetupService, OpenAiEndpointService, LocalRuntimeModule],
 })
 export class SetupModule {}

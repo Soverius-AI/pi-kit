@@ -24,7 +24,26 @@
         <span class="badge badge-sm badge-soft badge-success">{{
           'cloud.workspace.configuration.connectedBadge' | transloco
         }}</span>
-        @if (provider.stored) {
+        @if (settings.canSetUpEndpoints && isEndpoint(provider.id)) {
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            data-testid="edit-endpoint"
+            [disabled]="setup.busy()"
+            (click)="editEndpoint(provider.id)"
+          >
+            {{ 'cloud.common.edit' | transloco }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            data-testid="remove-endpoint"
+            [disabled]="setup.busy()"
+            (click)="setup.clear(); removeTarget.set(provider)"
+          >
+            {{ 'settings.providersSection.removeProvider' | transloco }}
+          </button>
+        } @else if (provider.stored) {
           <button
             type="button"
             class="btn btn-sm btn-ghost"
@@ -64,7 +83,7 @@
     </div>
   </section>
 
-  @if (setup.problem() && !choosingDefault() && !signOutTarget()) {
+  @if (setup.problem() && !choosingDefault() && !signOutTarget() && !removeTarget()) {
     <pk-notice tone="error" [text]="setup.problem() | cloudText" />
   }
   @if (setup.notice()) {
@@ -85,6 +104,22 @@
       <ng-container tile><pk-icon name="key-round" /></ng-container>
       <ng-container t>{{ 'cloud.workspace.setup.models.apiKey' | transloco }}</ng-container>
       <ng-container d>{{ 'cloud.workspace.setup.models.apiKeyHelp' | transloco }}</ng-container>
+    </button>
+    <button
+      pkChoice
+      [pressed]="state().method === 'endpoint'"
+      data-testid="choose-endpoint"
+      [disabled]="!settings.canSetUpEndpoints"
+      (click)="choose('endpoint')"
+    >
+      <ng-container tile><pk-icon name="globe" /></ng-container>
+      <ng-container t>{{ 'settings.openAiEndpoint.title' | transloco }}</ng-container>
+      <ng-container d>{{
+        (settings.canSetUpEndpoints
+          ? 'settings.openAiEndpoint.description'
+          : 'cloud.workspace.setup.models.updateForEndpoints'
+        ) | transloco
+      }}</ng-container>
     </button>
     @if (!localModelsOff()) {
       <button
@@ -138,7 +173,20 @@
   @if (localModelsOff()) {
     <p data-testid="local-models-off">{{ 'cloud.workspace.localModels.policyOff' | transloco }}</p>
   }
-  @if (choosingDefault()) {
+  @if (removeTarget(); as target) {
+    <pk-cloud-confirmation
+      [heading]="'settings.providersSection.removeConfirm' | transloco: { name: target.name }"
+      [cancelLabel]="'cloud.common.cancel' | transloco"
+      [description]="'settings.providersSection.removeExplanation' | transloco"
+      [action]="'settings.providersSection.removeProvider' | transloco"
+      [busyAction]="'cloud.common.removing' | transloco"
+      [destructive]="true"
+      [busy]="setup.busy()"
+      [problem]="setup.problem() | cloudText"
+      (dismissed)="removeTarget.set(null)"
+      (confirmed)="removeEndpoint(target.id)"
+    />
+  } @else if (choosingDefault()) {
     <pk-cloud-dialog
       [heading]="'cloud.workspace.configuration.chooseDefault' | transloco"
       [closeLabel]="'cloud.common.close' | transloco"
@@ -156,7 +204,7 @@
               <option value="">{{ 'cloud.workspace.configuration.selectModel' | transloco }}</option>
               @for (model of setup.models(); track $index; let i = $index) {
                 <option [value]="i">
-                  {{ model.name }} · {{ model.provider }}
+                  {{ model.name }} · {{ setup.providerName(model.provider) }}
                   @if (model.local) {
                     · {{ 'cloud.workspace.localModels.badge' | transloco }}
                   }
@@ -181,6 +229,20 @@
           </button>
         </div>
       }
+    </pk-cloud-dialog>
+  } @else if (state().method === 'endpoint' && state().step === 'which') {
+    <pk-cloud-dialog
+      [heading]="'settings.openAiEndpoint.title' | transloco"
+      [description]="'settings.openAiEndpoint.hint' | transloco"
+      [closeLabel]="'cloud.common.close' | transloco"
+      (dismissed)="another()"
+    >
+      <pk-openai-endpoint
+        [connection]="setup"
+        [provider]="state().provider"
+        [formatError]="endpointError"
+        (saved)="endpointSaved($event)"
+      />
     </pk-cloud-dialog>
   } @else if (state().step === 'which' || state().step === 'sign-in') {
     @let local = state().method === 'local';

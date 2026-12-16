@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
-import type { CloudMessage } from '@pi-kit/remote-cloud-http';
+import { isOpenAiEndpoint, type OpenAiEndpoint, type SaveOpenAiEndpoint } from '@pi-kit/protocol';
+import { CloudProblem, type CloudMessage } from '@pi-kit/remote-cloud-http';
 import type { WorkspaceSettingsResult } from '@pi-kit/remote-protocol';
 import {
   WorkspaceConfigurationApi,
@@ -25,7 +26,7 @@ export class ComputerModelSetup {
     const model = this.overview()?.defaultModel;
     if (!model) return '';
     const known = this.models().find((entry) => entry.provider === model.provider && entry.modelId === model.modelId);
-    return `${known?.name ?? model.modelId} · ${model.provider}`;
+    return `${known?.name ?? model.modelId} · ${this.providerName(model.provider)}`;
   });
   private overviewTurn = 0;
   private modelsTurn = 0;
@@ -77,6 +78,32 @@ export class ComputerModelSetup {
     return this.change('cloud.workspace.configuration.defaultSaved', async (signal) => {
       await this.send({ action: 'defaultModel', model: { provider: model.provider, modelId: model.modelId } }, signal);
       this.ready(true);
+    });
+  }
+
+  providerName(id: string): string {
+    return this.overview()?.providers.find((provider) => provider.id === id)?.name ?? id;
+  }
+
+  async loadEndpoint(provider: string, signal: AbortSignal): Promise<OpenAiEndpoint> {
+    const result = await this.send({ action: 'endpointRead', provider }, signal);
+    if (result.kind !== 'endpoint' || result.endpoint.provider !== provider)
+      throw new CloudProblem({ key: 'settings.openAiEndpoint.loadError' });
+    return result.endpoint;
+  }
+
+  async saveEndpoint(endpoint: SaveOpenAiEndpoint, signal: AbortSignal): Promise<OpenAiEndpoint> {
+    const result = await this.send({ action: 'endpointSave', endpoint }, signal);
+    if (result.kind !== 'endpoint' || (endpoint.provider && result.endpoint.provider !== endpoint.provider))
+      throw new CloudProblem({ key: 'cloud.workspace.problems.unconfirmed' });
+    return result.endpoint;
+  }
+
+  async removeEndpoint(provider: string): Promise<boolean> {
+    if (!isOpenAiEndpoint(provider)) return false;
+    return this.change('settings.providersSection.removed', async (signal) => {
+      const result = await this.send({ action: 'endpointRemove', provider }, signal);
+      if (result.kind !== 'ok') throw new CloudProblem({ key: 'settings.providersSection.removeFailed' });
     });
   }
 

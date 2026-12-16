@@ -75,6 +75,65 @@ describe('AddComputerWizard', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('asks for a host update for custom endpoints on an older computer', async () => {
+    const { element } = await mount({ team, host }, [remote()], 'models');
+    const choice = () => element.querySelector<HTMLButtonElement>('[data-testid="choose-endpoint"]');
+    await vi.waitFor(() => expect(choice()?.disabled).toBe(true));
+    expect(choice()?.textContent).toContain('Update pi-kit on this computer');
+  });
+
+  it('saves a named provider on the selected computer and shows its display name', async () => {
+    const provider = 'custom-openai-' + 'a'.repeat(32);
+    const endpoint = { name: 'Acme', baseUrl: 'https://acme.test/v1', models: ['team/only-model'] };
+    const saved: unknown[] = [];
+    vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+      const body = JSON.parse(String(options.body));
+      if (body.action === 'endpointSave') {
+        saved.push([url, body.endpoint]);
+        return Response.json({ kind: 'endpoint', endpoint: { ...endpoint, provider, hasApiKey: true } });
+      }
+      if (body.action === 'models')
+        return Response.json({
+          kind: 'models',
+          models: saved.length ? [{ provider, modelId: endpoint.models[0], name: 'Only model' }] : [],
+        });
+      return Response.json({
+        ...overview,
+        canSetUpEndpoints: true,
+        providers: saved.length
+          ? [{ id: provider, name: endpoint.name, methods: [], configured: true, stored: false }]
+          : [],
+      });
+    });
+    const { element, fixture } = await mount({ team, host }, [remote()], 'models');
+    const test = (id: string) => element.querySelector<HTMLInputElement>('[data-testid="' + id + '"]');
+    await vi.waitFor(() => expect(test('choose-endpoint')?.disabled).toBe(false));
+    test('choose-endpoint')!.click();
+    await fixture.whenStable();
+    for (const [id, value] of Object.entries({
+      name: endpoint.name,
+      url: endpoint.baseUrl,
+      models: endpoint.models[0],
+      key: 'secret-fixture',
+    })) {
+      const field = test('endpoint-' + id)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    }
+    await fixture.whenStable();
+    test('endpoint-save')!.click();
+    await vi.waitFor(() => expect(test('edit-endpoint')).toBeTruthy());
+    expect(saved).toEqual([
+      [
+        expect.stringContaining('/hosts/' + host + '/workspace/configuration'),
+        { ...endpoint, apiKey: 'secret-fixture' },
+      ],
+    ]);
+    expect(element.textContent).toContain(endpoint.name);
+    expect(element.textContent).not.toContain('secret-fixture');
+    expect(element.textContent).not.toContain(provider);
+  });
+
   it('opens Add skills as a standalone dialog for the chosen computer', async () => {
     const { element, heading, button, fixture } = await mount({ team, host, only: 'skills' }, [remote()]);
     expect(heading()).toBe('Add skills');

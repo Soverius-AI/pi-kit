@@ -1103,6 +1103,7 @@
         "whichSubscription": "Welches Anbieterkonto?",
         "whichSubscriptionHelp": "Die Anmeldung öffnet sich in deinem Browser. Wo der Anbieter es verlangt, bittet dich pi, den Code einzufügen, den die Seite anzeigt.",
         "whichKey": "Für welchen Anbieter ist der Schlüssel?",
+        "updateForEndpoints": "Aktualisiere pi-kit auf diesem Computer, um eigene Endpunkte hinzuzufügen.",
         "whichKeyHelp": "Ein Anbieterkonto ist kein API-Schlüssel. Wähle „Dein Anbieterkonto“ für unterstützte Anbieter wie ChatGPT.",
         "whichLocal": "Wo läuft der Server?",
         "searchProviders": "Anbieter durchsuchen",

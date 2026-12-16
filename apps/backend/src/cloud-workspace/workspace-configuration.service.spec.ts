@@ -17,6 +17,9 @@ class Dispatcher {
   static readonly groups: Record<string, WorkspaceSettingsInput[]> = {
     models: [
       { action: 'overview' },
+      { action: 'endpointRead', provider: 'custom-openai-' + 'a'.repeat(32) },
+      { action: 'endpointRemove', provider: 'custom-openai-' + 'a'.repeat(32) },
+      { action: 'endpointSave', endpoint: { name: 'Acme', baseUrl: 'https://acme.test/v1', models: ['one'] } },
       { action: 'models' },
       { action: 'defaultModel', model: { provider: 'anthropic', modelId: 'claude' } },
     ],

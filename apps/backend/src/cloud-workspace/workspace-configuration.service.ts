@@ -30,6 +30,9 @@ export class WorkspaceConfigurationService {
     switch (input.action) {
       case 'overview':
       case 'models':
+      case 'endpointRead':
+      case 'endpointSave':
+      case 'endpointRemove':
       case 'defaultModel':
         return this.models.execute(input, policy);
       case 'signIn':

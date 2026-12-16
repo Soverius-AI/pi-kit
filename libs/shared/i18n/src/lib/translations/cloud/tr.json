@@ -1103,6 +1103,7 @@
         "whichSubscription": "Hangi sağlayıcı hesabı?",
         "whichSubscriptionHelp": "Tarayıcınızda oturum açma açılır. Sağlayıcının ihtiyaç duyduğu yerde, pi sayfanın gösterdiği kodu yapıştırmanızı ister.",
         "whichKey": "Hangi tedarikçinin anahtarı?",
+        "updateForEndpoints": "Özel uç noktalar eklemek için bu bilgisayarda pi-kit'i güncelleyin.",
         "whichKeyHelp": "Sağlayıcı hesabı ile API anahtarı farklıdır. ChatGPT gibi desteklenen hizmetler için “Sağlayıcı hesabınız”ı seçin.",
         "whichLocal": "Server nerede çalışır?",
         "searchProviders": "Arama sağlayıcıları",

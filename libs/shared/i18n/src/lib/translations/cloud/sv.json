@@ -1103,6 +1103,7 @@
         "whichSubscription": "Vilket leverantörskonto?",
         "whichSubscriptionHelp": "Logga in öppnas i din webbläsare. Där leverantören behöver det, ber pi dig att klistra in koden sidan visar.",
         "whichKey": "Vilken leverantör är nyckeln till?",
+        "updateForEndpoints": "Uppdatera pi-kit på den här datorn för att lägga till egna slutpunkter.",
         "whichKeyHelp": "Ett leverantörskonto och en API-nyckel är olika saker. Välj ”Ditt konto hos leverantören” för tjänster som stöds, till exempel ChatGPT.",
         "whichLocal": "Vart kör servern?",
         "searchProviders": "Sökleverantörer",

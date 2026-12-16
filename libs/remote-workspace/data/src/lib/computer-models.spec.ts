@@ -35,7 +35,7 @@ describe('ComputerModelSetup', () => {
     await subject.read();
     expect(sent.map(({ action }) => action).sort()).toEqual(['models', 'overview']);
     expect(subject.connected().map(({ id }) => id)).toEqual(['openai']);
-    expect(subject.defaultName()).toBe('GPT · openai');
+    expect(subject.defaultName()).toBe('GPT · OpenAI');
     expect(ready).toEqual([true]);
   });
 
@@ -64,7 +64,7 @@ describe('ComputerModelSetup', () => {
     });
     await subject.read();
     await expect(subject.saveDefault({ provider: 'openai', modelId: 'gpt', name: 'GPT' })).resolves.toBe(true);
-    await vi.waitFor(() => expect(subject.defaultName()).toBe('GPT · openai'));
+    await vi.waitFor(() => expect(subject.defaultName()).toBe('GPT · OpenAI'));
     expect(subject.notice()).toEqual({ key: 'cloud.workspace.configuration.defaultSaved' });
     expect(sent).toContainEqual({ action: 'defaultModel', model: { provider: 'openai', modelId: 'gpt' } });
     expect(ready).toEqual([false, true, true]);

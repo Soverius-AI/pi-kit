@@ -10,7 +10,12 @@ import {
   signal,
 } from '@angular/core';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
-import { ProviderCardsStore } from '@pi-kit/settings/api';
+import type { OpenAiEndpoint, SaveOpenAiEndpoint } from '@pi-kit/protocol';
+
+export interface EndpointConnection {
+  loadEndpoint(provider: string, signal: AbortSignal): Promise<OpenAiEndpoint>;
+  saveEndpoint(endpoint: SaveOpenAiEndpoint, signal: AbortSignal): Promise<OpenAiEndpoint>;
+}
 
 /** Model IDs come from the user. Some Chat Completions servers have no model discovery route. */
 @Component({
@@ -112,8 +117,9 @@ import { ProviderCardsStore } from '@pi-kit/settings/api';
 })
 export class OpenAiEndpointPanel implements OnInit {
   readonly provider = input<string>();
-  readonly saved = output<string>();
-  private readonly cards = inject(ProviderCardsStore);
+  readonly connection = input.required<EndpointConnection>();
+  readonly formatError = input<(error: unknown) => string>();
+  readonly saved = output<OpenAiEndpoint>();
   private readonly i18n = inject(Language);
   private readonly abort = new AbortController();
   private readonly savedUrl = signal('');
@@ -159,7 +165,7 @@ export class OpenAiEndpointPanel implements OnInit {
   private async load(id: string): Promise<void> {
     this.busy.set(true);
     try {
-      const connection = await this.cards.loadEndpoint(id, this.abort.signal);
+      const connection = await this.connection().loadEndpoint(id, this.abort.signal);
       this.name.set(connection.name);
       this.url.set(connection.baseUrl);
       this.savedUrl.set(connection.baseUrl);
@@ -179,7 +185,7 @@ export class OpenAiEndpointPanel implements OnInit {
     this.busy.set(true);
     this.error.set('');
     try {
-      const connection = await this.cards.saveEndpoint(
+      const connection = await this.connection().saveEndpoint(
         {
           provider: this.provider(),
           name: this.name().trim(),
@@ -190,9 +196,9 @@ export class OpenAiEndpointPanel implements OnInit {
         this.abort.signal,
       );
       this.key.set('');
-      if (!this.abort.signal.aborted) this.saved.emit(connection.provider);
+      if (!this.abort.signal.aborted) this.saved.emit(connection);
     } catch (error) {
-      this.error.set(error instanceof Error ? error.message : String(error));
+      this.error.set(this.formatError()?.(error) ?? (error instanceof Error ? error.message : String(error)));
     } finally {
       this.busy.set(false);
     }

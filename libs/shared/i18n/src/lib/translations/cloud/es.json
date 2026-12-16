@@ -1103,6 +1103,7 @@
         "whichSubscription": "¿Qué cuenta de proveedor?",
         "whichSubscriptionHelp": "El inicio de sesión se abre en el navegador. Donde el proveedor lo necesite, pi le pide que pegue el código que muestra la página.",
         "whichKey": "¿Para qué proveedor es la clave?",
+        "updateForEndpoints": "Actualiza pi-kit en este equipo para añadir endpoints personalizados.",
         "whichKeyHelp": "Una cuenta de proveedor es distinta de una clave de API. Para proveedores compatibles como ChatGPT, selecciona «Tu cuenta de proveedor».",
         "whichLocal": "¿Dónde se ejecuta el servidor?",
         "searchProviders": "Proveedores de búsqueda",

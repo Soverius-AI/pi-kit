@@ -324,3 +324,33 @@ export const TrustDecisionResultSchema = TrustStateSchema.extend({
   running: z.number().int(),
 }).meta({ id: 'TrustDecisionResult' });
 export type TrustDecisionResult = z.infer<typeof TrustDecisionResultSchema>;
+
+// A separate id for each connection, independent of the label the person can edit.
+const openAiEndpointId = /^custom-openai-[0-9a-f]{32}$/;
+export const isOpenAiEndpoint = (id: string): boolean => openAiEndpointId.test(id);
+const endpointFields = {
+  provider: z.string().regex(openAiEndpointId),
+  name: z.string().trim().min(1).max(100),
+  baseUrl: z.string().trim().min(1).max(500),
+  models: z.array(z.string().trim().min(1).max(200)).min(1).max(200),
+};
+
+export const OpenAiEndpointSchema = z
+  .object({ ...endpointFields, hasApiKey: z.boolean() })
+  .meta({ id: 'OpenAiEndpoint' });
+export type OpenAiEndpoint = z.infer<typeof OpenAiEndpointSchema>;
+export const SaveOpenAiEndpointSchema = z
+  .object({
+    ...endpointFields,
+    provider: endpointFields.provider.optional(),
+    // Omit to keep the key on an unchanged endpoint. An empty string explicitly selects no authentication.
+    apiKey: z
+      .string()
+      .max(8192)
+      .refine((key) => !key.trim().startsWith('!') && !/[\r\n]/.test(key), 'Enter a literal API key.')
+      .meta({ secret: true })
+      .optional(),
+  })
+  .strict()
+  .meta({ id: 'SaveOpenAiEndpoint' });
+export type SaveOpenAiEndpoint = z.infer<typeof SaveOpenAiEndpointSchema>;

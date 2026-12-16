@@ -1103,6 +1103,7 @@
         "whichSubscription": "Quel compte fournisseur ?",
         "whichSubscriptionHelp": "La connexion s'ouvre dans votre navigateur. Là où le fournisseur en a besoin, pi vous demande de coller le code affiché sur la page.",
         "whichKey": "Pour quel fournisseur est la clé ?",
+        "updateForEndpoints": "Mettez à jour pi-kit sur cet ordinateur pour ajouter des points de terminaison personnalisés.",
         "whichKeyHelp": "Un compte fournisseur est différent d’une clé API. Pour les fournisseurs pris en charge comme ChatGPT, choisissez « Votre compte fournisseur ».",
         "whichLocal": "Où se trouve le serveur ?",
         "searchProviders": "Fournisseurs de recherche",

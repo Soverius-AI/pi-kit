@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { CloudRunPolicy } from '../cloud-host/cloud-run-policy';
 import type { AvailableModel, PiConfigService } from '../pi/pi-config.service';
 import type { ResourcesService } from '../pi/resources.service';
+import type { OpenAiEndpointService } from '../setup/openai-endpoint.service';
 import { WorkspaceModelSettings } from './workspace-model-settings';
 
 class Settings {
@@ -15,14 +16,24 @@ class Settings {
   ];
 
   localModelsDisabled = false;
+  readonly removed: string[] = [];
+  readonly endpoint = {
+    provider: 'custom-openai-' + 'a'.repeat(32),
+    name: 'Acme',
+    baseUrl: 'https://acme.test/v1',
+    models: ['one'],
+    hasApiKey: true,
+  };
   readonly patched: unknown[] = [];
   readonly actions: WorkspaceModelSettings;
 
   constructor() {
+    const disabled = () => this.localModelsDisabled;
     this.actions = new WorkspaceModelSettings(
       { defaultCwd: '/workspace' },
       {
         availableModels: async () => Settings.available,
+        removeProvider: async (id: string) => this.removed.push(id),
         providerList: async () => [
           {
             id: 'anthropic',
@@ -53,7 +64,14 @@ class Settings {
           keys,
           ...(this.localModelsDisabled ? { localModelsDisabled: true } : {}),
         }),
+        get localModelsDisabled() {
+          return disabled();
+        },
       } as unknown as CloudRunPolicy,
+      {
+        read: () => this.endpoint,
+        save: async () => this.endpoint,
+      } as unknown as OpenAiEndpointService,
     );
   }
 
@@ -71,9 +89,29 @@ class Settings {
 }
 
 describe('WorkspaceModelSettings', () => {
+  it('manages manual endpoints without returning the key and observes the local-model policy', async () => {
+    const settings = new Settings();
+    const { provider, name, baseUrl, models } = settings.endpoint;
+    const endpoint = { name, baseUrl, models, apiKey: 'secret' };
+    const result = { kind: 'endpoint', endpoint: settings.endpoint };
+    await expect(settings.actions.execute({ action: 'endpointSave', endpoint })).resolves.toEqual(result);
+    await expect(settings.actions.execute({ action: 'endpointRead', provider })).resolves.toEqual(result);
+    settings.localModelsDisabled = true;
+    await expect(
+      settings.actions.execute({
+        action: 'endpointSave',
+        endpoint: { ...endpoint, baseUrl: 'http://localhost:9000/v1' },
+      }),
+    ).rejects.toThrow('local models off');
+    await expect(settings.actions.execute({ action: 'endpointSave', endpoint })).resolves.toEqual(result);
+    await settings.actions.execute({ action: 'endpointRemove', provider });
+    expect(settings.removed).toEqual([provider]);
+  });
+
   it('keeps the overview as it was: providers, user skills and the default model', async () => {
     await expect(new Settings().actions.execute({ action: 'overview' })).resolves.toEqual({
       kind: 'overview',
+      canSetUpEndpoints: true,
       providers: [{ id: 'anthropic', name: 'Anthropic', methods: ['api_key'], configured: true, stored: true }],
       skills: [{ name: 'review', enabled: true }],
       defaultModel: { provider: 'anthropic', modelId: 'claude' },

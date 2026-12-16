@@ -14,5 +14,6 @@ export * from './lib/path-drag';
 export * from './lib/settings/api-key';
 export * from './lib/settings/catalog';
 export * from './lib/settings/keys';
+export * from './lib/settings/openai-endpoint';
 export * from './lib/settings/shortcuts';
 export * from './lib/thinking';

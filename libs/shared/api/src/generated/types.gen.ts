@@ -16945,6 +16945,15 @@ export type CloudWorkspaceConfigureData = {
                 action: 'skillProgress';
                 id: string;
             } | {
+                action: 'endpointRead';
+                provider: string;
+            } | {
+                action: 'endpointSave';
+                endpoint: SaveOpenAiEndpointWritable;
+            } | {
+                action: 'endpointRemove';
+                provider: string;
+            } | {
                 action: 'localServerTest';
                 baseUrl: string;
             } | {
@@ -17028,6 +17037,7 @@ export type CloudWorkspaceConfigureResponses = {
         status: 'workspaceSettings';
         result: {
             kind: 'overview';
+            canSetUpEndpoints?: boolean;
             providers: Array<{
                 id: string;
                 name: string;
@@ -17083,6 +17093,9 @@ export type CloudWorkspaceConfigureResponses = {
             kind: 'failure';
             message: string;
             code?: 'host.local-models-off' | 'host.local-server-credentials' | 'host.local-server-invalid' | 'host.local-server-not-local' | 'host.run-policy-refused';
+        } | {
+            kind: 'endpoint';
+            endpoint: OpenAiEndpoint;
         } | {
             kind: 'localServerTest';
             ok: boolean;

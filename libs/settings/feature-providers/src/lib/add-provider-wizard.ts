@@ -25,9 +25,8 @@ import {
 } from '@pi-kit/settings/api';
 import { LocalRuntimeStore } from '@pi-kit/settings/data';
 import { agoText, letters } from '@pi-kit/settings/util';
-import { addProvider, credentialStoreText, serverLabel } from '@pi-kit/ui';
+import { addProvider, credentialStoreText, OpenAiEndpointPanel, serverLabel } from '@pi-kit/ui';
 
-import { OpenAiEndpointPanel } from './openai-endpoint';
 import { LiteLlmConnectionPanel } from './litellm-connection';
 import { providerLogo } from './provider-logo';
 
@@ -235,7 +234,11 @@ type Method = addProvider.ProviderMethod;
                   <div class="hint">{{ whichHint() }}</div>
                 </div>
                 @if (state().method === 'endpoint') {
-                  <pk-openai-endpoint [provider]="state().provider" (saved)="endpointSaved($event)" />
+                  <pk-openai-endpoint
+                    [connection]="cards"
+                    [provider]="state().provider"
+                    (saved)="endpointSaved($event.provider)"
+                  />
                 } @else if (state().method === 'litellm') {
                   <pk-litellm-connection (saved)="endpointSaved('litellm')" />
                 } @else if (state().method === 'local') {

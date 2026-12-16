@@ -19,6 +19,14 @@ class Configuration {
     unsupported: {},
     managed: { state: 'stopped', listen: '127.0.0.1:8080', canStart: true },
   };
+  static readonly endpoints: WorkspaceSettingsInput[] = [
+    { action: 'endpointRead', provider: 'custom-openai-' + 'a'.repeat(32) },
+    {
+      action: 'endpointSave',
+      endpoint: { name: 'Acme', baseUrl: 'https://acme.test/v1', models: ['one'], apiKey: 'secret' },
+    },
+    { action: 'endpointRemove', provider: 'custom-openai-' + 'a'.repeat(32) },
+  ];
   static readonly local: WorkspaceSettingsInput[] = [
     { action: 'localServerTest', baseUrl: 'http://127.0.0.1:8080' },
     { action: 'localServerSave', baseUrl: 'http://127.0.0.1:8080', models: ['qwen'] },
@@ -104,21 +112,33 @@ class Configuration {
 }
 
 describe('HostConfigurationService with local models', () => {
-  it.each(Configuration.local)('forwards $action from the owner as a workspace setting', async (input) => {
+  it('audits only endpoint writes, leaving their data and credentials out of audit records', async () => {
     const configuration = new Configuration();
-    await expect(configuration.execute(input)).resolves.toEqual(Configuration.status);
-    expect(configuration.dispatched).toEqual([
-      [
-        configuration.host,
-        { type: 'workspaceSettings', scope: expect.stringMatching(/^[a-f0-9]{64}$/), input },
-        undefined,
-      ],
+    for (const input of Configuration.endpoints) await configuration.execute(input);
+    expect(configuration.audited).toEqual([
+      'workspace.configuration.endpointSave',
+      'workspace.configuration.endpointRemove',
     ]);
-    expect(configuration.policies).toEqual([]);
   });
 
+  it.each([...Configuration.endpoints, ...Configuration.local])(
+    'forwards $action from the owner as a workspace setting',
+    async (input) => {
+      const configuration = new Configuration();
+      await expect(configuration.execute(input)).resolves.toEqual(Configuration.status);
+      expect(configuration.dispatched).toEqual([
+        [
+          configuration.host,
+          { type: 'workspaceSettings', scope: expect.stringMatching(/^[a-f0-9]{64}$/), input },
+          undefined,
+        ],
+      ]);
+      expect(configuration.policies).toEqual([]);
+    },
+  );
+
   it.each(
-    Configuration.local.flatMap((input) =>
+    [...Configuration.endpoints, ...Configuration.local].flatMap((input) =>
       (['operator', 'viewer'] as const).map((role) => ({ role, input, action: input.action })),
     ),
   )('refuses $action from the $role', async ({ role, input }) => {

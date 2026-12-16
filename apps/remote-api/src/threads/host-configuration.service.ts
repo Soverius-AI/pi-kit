@@ -14,6 +14,8 @@ export class HostConfigurationService {
     'signIn',
     'signOut',
     'skillInstall',
+    'endpointSave',
+    'endpointRemove',
     'localServerSave',
     'localRuntimeInstall',
     'localRuntimeDownload',

@@ -357,6 +357,43 @@ export class Workspaces {
       await wizardNext.click();
       await wizard.getByRole('heading', { name: 'How should pi reach a model?', exact: true }).waitFor();
       await wizardModels.locator('[data-testid="default-model"]').getByText('Not chosen yet.').waitFor();
+      // A manual provider needs no discovery service. The setup request is the only time the key leaves the form.
+      const manualKey = 'pi-kit-manual-fixture-key';
+      const endpointPath = workspace(first) + '/configuration';
+      const manual = wizardModels.locator('pk-openai-endpoint');
+      await wizardModels.getByTestId('choose-endpoint').click();
+      await manual.getByTestId('endpoint-name').fill('Acme Inference');
+      await manual.getByTestId('endpoint-url').fill('https://inference.example.test/v1');
+      await manual.getByTestId('endpoint-models').fill('team/only-model');
+      await manual.getByTestId('endpoint-key').fill(manualKey);
+      await manual.getByTestId('endpoint-save').click();
+      await wizardModels.getByTestId('edit-endpoint').waitFor();
+      const manualOverview = await cloud(endpointPath, 'POST', { action: 'overview' });
+      const manualId = manualOverview.providers.find((entry) => entry.name === 'Acme Inference')?.id;
+      assert.match(manualId, /^custom-openai-[0-9a-f]{32}$/);
+      const readEndpoint = async () => cloud(endpointPath, 'POST', { action: 'endpointRead', provider: manualId });
+      assert.deepEqual((await readEndpoint()).endpoint, {
+        name: 'Acme Inference',
+        provider: manualId,
+        baseUrl: 'https://inference.example.test/v1',
+        hasApiKey: true,
+        models: ['team/only-model'],
+      });
+      assert(!JSON.stringify(manualOverview).includes(manualKey));
+      await wizardModels.getByTestId('edit-endpoint').click();
+      await manual.getByTestId('endpoint-auth').waitFor();
+      assert.equal(await manual.getByTestId('endpoint-key').count(), 0);
+      await manual.getByTestId('endpoint-name').fill('Acme Renamed');
+      await manual.getByTestId('endpoint-save').click();
+      await manual.waitFor({ state: 'detached' });
+      const edited = await readEndpoint();
+      assert.equal(edited.endpoint.hasApiKey, true);
+      assert.equal(edited.endpoint.name, 'Acme Renamed');
+      await wizardModels.getByTestId('remove-endpoint').click();
+      await wizardModels.locator('pk-cloud-confirmation button[type="submit"]').click();
+      await wizardModels.getByTestId('edit-endpoint').waitFor({ state: 'detached' });
+      assert(!(await cloud(endpointPath, 'POST', { action: 'overview' })).providers.some((p) => p.id === manualId));
+      console.info('Verified creating, renaming and removing an authenticated single-model Cloud endpoint.');
       await wizardModels.getByRole('button', { name: /^A subscription you have/ }).click();
       await wizardModels.locator('button[data-provider="openai"]').waitFor();
       await wizardModels.getByRole('button', { name: 'Go back', exact: true }).click();

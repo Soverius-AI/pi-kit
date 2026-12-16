@@ -1,4 +1,11 @@
-import { LoginAnswerSchema, LoginEventSchema, LoginStartSchema, ProviderInfoSchema } from '@pi-kit/protocol/workspace';
+import {
+  OpenAiEndpointSchema,
+  SaveOpenAiEndpointSchema,
+  LoginAnswerSchema,
+  LoginEventSchema,
+  LoginStartSchema,
+  ProviderInfoSchema,
+} from '@pi-kit/protocol/workspace';
 import { SkillDetailQuerySchema, SkillSearchQuerySchema, SkillSearchResultSchema } from '@pi-kit/protocol/packages';
 import * as z from 'zod';
 import { HostRefusalCode } from './cloud-error';
@@ -42,12 +49,16 @@ export const WorkspaceSettingsInputSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('skillProgress'), id: z.uuid() }).strict(),
+  z.object({ action: z.literal('endpointRead'), provider: OpenAiEndpointSchema.shape.provider }).strict(),
+  z.object({ action: z.literal('endpointSave'), endpoint: SaveOpenAiEndpointSchema }).strict(),
+  z.object({ action: z.literal('endpointRemove'), provider: OpenAiEndpointSchema.shape.provider }).strict(),
   ...WorkspaceLocalInputSchemas,
 ]);
 
 export const WorkspaceSettingsResultSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('overview'),
+    canSetUpEndpoints: z.boolean().optional(),
     providers: z.array(provider).max(200),
     skills: z.array(skill).max(250),
     defaultModel: model.nullable(),
@@ -76,6 +87,7 @@ export const WorkspaceSettingsResultSchema = z.discriminatedUnion('kind', [
     message: z.string().max(300),
     code: HostRefusalCode.optional().catch(undefined),
   }),
+  z.object({ kind: z.literal('endpoint'), endpoint: OpenAiEndpointSchema }),
   ...WorkspaceLocalResultSchemas,
 ]);
 

@@ -1103,6 +1103,7 @@
         "whichSubscription": "使用哪个服务商账号？",
         "whichSubscriptionHelp": "登录在您的浏览器中打开,在提供商需要的位置,pi 要求您插入页面显示的代码。",
         "whichKey": "哪个供应商是关键?",
+        "updateForEndpoints": "请更新此计算机上的 pi-kit，以添加自定义端点。",
         "whichKeyHelp": "服务商账号与 API 密钥不同。对于 ChatGPT 等支持的服务商，请选择“你的服务商账号”。",
         "whichLocal": "服务器在哪里运行?",
         "searchProviders": "提供商搜索",

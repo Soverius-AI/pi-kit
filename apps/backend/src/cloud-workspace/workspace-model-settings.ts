@@ -6,9 +6,14 @@ import { CloudRefusal } from '../cloud-host/cloud-refusal';
 import { CloudRunPolicy } from '../cloud-host/cloud-run-policy';
 import { type AvailableModel, PiConfigService } from '../pi/pi-config.service';
 import { ResourcesService } from '../pi/resources.service';
+import { localAddress } from '../pi/model-providers';
+import { OpenAiEndpointService } from '../setup/openai-endpoint.service';
 import { RunPolicyScope } from '../pi/run-policy';
 
-type ModelSettingsInput = Extract<WorkspaceSettingsInput, { action: 'overview' | 'models' | 'defaultModel' }>;
+type ModelSettingsInput = Extract<
+  WorkspaceSettingsInput,
+  { action: 'overview' | 'models' | 'defaultModel' | 'endpointRead' | 'endpointSave' | 'endpointRemove' }
+>;
 
 @Injectable()
 export class WorkspaceModelSettings {
@@ -17,6 +22,7 @@ export class WorkspaceModelSettings {
     private readonly pi: PiConfigService,
     private readonly resources: ResourcesService,
     private readonly policies: CloudRunPolicy,
+    private readonly endpoints: OpenAiEndpointService,
   ) {}
 
   async execute(input: ModelSettingsInput, policy?: RemoteTeamPolicy): Promise<WorkspaceSettingsResult> {
@@ -30,6 +36,7 @@ export class WorkspaceModelSettings {
         ]);
         return {
           kind: 'overview',
+          canSetUpEndpoints: true,
           providers: providers.slice(0, 200).map(({ id, name, methods, configured, stored }) => ({
             id,
             name,
@@ -44,6 +51,17 @@ export class WorkspaceModelSettings {
           defaultModel: defaultProvider && defaultModel ? { provider: defaultProvider, modelId: defaultModel } : null,
         };
       }
+      case 'endpointRead':
+        return { kind: 'endpoint', endpoint: this.endpoints.read(input.provider) };
+      case 'endpointSave':
+        if (this.policies.localModelsDisabled && localAddress(input.endpoint.baseUrl))
+          throw CloudRefusal.conflict('host.local-models-off', CloudRunPolicy.LOCAL_MODELS_OFF);
+        return { kind: 'endpoint', endpoint: await this.endpoints.save(input.endpoint) };
+      case 'endpointRemove':
+        // Validate that this is a managed connection before removing its config and stored credential.
+        this.endpoints.read(input.provider);
+        await this.pi.removeProvider(input.provider);
+        return { kind: 'ok' };
       case 'models':
         return {
           kind: 'models',

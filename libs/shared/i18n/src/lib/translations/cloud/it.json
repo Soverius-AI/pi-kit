@@ -1103,6 +1103,7 @@
         "whichSubscription": "Quale account del provider?",
         "whichSubscriptionHelp": "Il login si apre nel browser. Dove il provider ne ha bisogno, pi ti chiede di incollare il codice visualizzato nella pagina.",
         "whichKey": "A quale fornitore è la chiave?",
+        "updateForEndpoints": "Aggiorna pi-kit su questo computer per aggiungere endpoint personalizzati.",
         "whichKeyHelp": "Un account del provider è diverso da una chiave API. Per i provider supportati come ChatGPT, scegli «Il tuo account del provider».",
         "whichLocal": "Dove funziona il server?",
         "searchProviders": "Fornitori di ricerca",

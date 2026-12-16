@@ -18,6 +18,8 @@ The command above asks how pi-kit should run. To choose without a menu, pass `do
 
 In **Providers**, use **Connect ChatGPT / Codex** on OpenAI or **Connect token plan** on the Qwen Token Plan edition and region matching your key. Choose **Choose default model** after connecting. Credentials are saved by the selected workspace. Existing team provider restrictions still apply.
 
+For a custom Chat Completions server, open **Add provider → OpenAI-compatible endpoint** as the team owner. Enter a name, the API base URL, one model ID per line and an optional API key. The workspace stores the connection. Cloud shows the saved provider name and never displays the saved key. If the option is disabled, update pi-kit on the connected computer. Changing the base URL requires re-entering the key or selecting no authentication.
+
 ### Manual setup
 
 Choose **Docker workspace · manual setup** to use an organization's image or a local build. Build the image from the repository root, or set `PI_KIT_WORKSPACE_IMAGE` in the workspace's environment file to an image supplied by your organization.
@@ -59,7 +61,7 @@ Choose the default model and credentials in **Team settings → Policy → Works
 docker compose -f infra/workspace/compose.yaml --env-file engineering.env -p engineering exec workspace pi-kit-workspace model PROVIDER MODEL
 ```
 
-Set up the model's credential in **Team settings → Policy** and install any required skills in the workspace's `/var/lib/pi-kit/agent/skills` directory. For a custom model, provide its agent `models.json` before selecting it. From **Fleet**, open the workspace, select **New session**, and choose an approved project. The dialog checks trust, the configured model and credential, and required skills before enabling **Start session**. Send a first message to verify the provider end to end.
+Set up the model's credential in **Team settings → Policy** and install any required skills in the workspace's `/var/lib/pi-kit/agent/skills` directory. For custom models, use the provider form above or configure the workspace agent’s `models.json`. From **Fleet**, open the workspace, select **New session**, and choose an approved project. The dialog checks trust, the configured model and credential, and required skills before enabling **Start session**. Send a first message to verify the provider end to end.
 
 `pi-kit-workspace status` checks the backend and reports the connector's Cloud connection. Fleet shows when a connected workspace still needs a project. A stopped connector process restarts independently while the backend keeps running.
 

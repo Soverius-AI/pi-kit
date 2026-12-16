@@ -1,15 +1,16 @@
 import { Component, OnDestroy, OnInit, computed, inject, input, model, signal } from '@angular/core';
 import { PkChoice, PkIcon, PkNotice, PkSegmented, type PkSegmentOption } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
-import { providerConnectionFamily } from '@pi-kit/protocol';
-import { CloudConfirmation, CloudDialog, CloudTextPipe } from '@pi-kit/remote-ui';
+import { isOpenAiEndpoint, type OpenAiEndpoint, providerConnectionFamily } from '@pi-kit/protocol';
+import { CloudProblem } from '@pi-kit/remote-cloud-http';
+import { CloudConfirmation, CloudDialog, CloudText, CloudTextPipe } from '@pi-kit/remote-ui';
 import {
   ComputerModelSetup,
   ComputerReadinessStore,
   type ComputerProvider,
   type LocalServerSaved,
 } from '@pi-kit/remote-workspace/data';
-import { addProvider } from '@pi-kit/ui';
+import { addProvider, OpenAiEndpointPanel } from '@pi-kit/ui';
 import { LocalModelManager } from './local-model-manager';
 import { LocalModelServer } from './local-model-server';
 import { ProviderSignIn } from './provider-sign-in';
@@ -29,6 +30,7 @@ type Saved = { kind: 'provider'; name: string } | ({ kind: 'server' } & LocalSer
     CloudTextPipe,
     LocalModelManager,
     LocalModelServer,
+    OpenAiEndpointPanel,
     ProviderSignIn,
   ],
   templateUrl: './computer-models.html',
@@ -117,6 +119,11 @@ export class ComputerModels implements OnInit, OnDestroy {
   protected readonly saved = signal<Saved | null>(null);
   protected readonly choosingDefault = signal(false);
   protected readonly signOutTarget = signal('');
+  protected readonly removeTarget = signal<ComputerProvider | null>(null);
+  protected readonly isEndpoint = isOpenAiEndpoint;
+  private readonly cloudText = inject(CloudText);
+  protected readonly endpointError = (error: unknown): string =>
+    this.cloudText.show(CloudProblem.of(error, 'cloud.workspace.problems.unconfirmed'));
   protected readonly localFlows = computed<readonly PkSegmentOption[]>(() => [
     { value: 'server', label: this.language.t('cloud.workspace.localModels.flows.server') },
     { value: 'manager', label: this.language.t('cloud.workspace.localModels.flows.manager') },
@@ -185,6 +192,25 @@ export class ComputerModels implements OnInit, OnDestroy {
     void this.setup.read();
   }
 
+  protected editEndpoint(provider: string): void {
+    this.choose('endpoint');
+    this.pick(provider);
+  }
+
+  protected endpointSaved(endpoint: OpenAiEndpoint): void {
+    this.saved.set({ kind: 'provider', name: endpoint.name });
+    this.state.set(addProvider.next(this.state()));
+    void this.setup.read();
+  }
+
+  protected async removeEndpoint(provider: string): Promise<void> {
+    if (await this.setup.removeEndpoint(provider)) {
+      this.removeTarget.set(null);
+      this.saved.set(null);
+      this.state.set(addProvider.startAddProvider());
+    }
+  }
+
   protected serverSaved(saved: LocalServerSaved): void {
     this.saved.set({ kind: 'server', ...saved });
     this.state.set(addProvider.next(this.state()));
@@ -225,6 +251,7 @@ export class ComputerModels implements OnInit, OnDestroy {
     this.saved.set(null);
     this.choosingDefault.set(false);
     this.signOutTarget.set('');
+    this.removeTarget.set(null);
     this.serverAddress.set('');
   }
 }

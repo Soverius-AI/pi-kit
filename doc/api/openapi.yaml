@@ -14916,6 +14916,44 @@ paths:
                             action:
                               type: string
                               enum:
+                                - endpointRead
+                            provider:
+                              type: string
+                              pattern: ^custom-openai-[0-9a-f]{32}$
+                          required:
+                            - action
+                            - provider
+                          additionalProperties: false
+                        - type: object
+                          properties:
+                            action:
+                              type: string
+                              enum:
+                                - endpointSave
+                            endpoint:
+                              $ref: '#/components/schemas/SaveOpenAiEndpoint'
+                          required:
+                            - action
+                            - endpoint
+                          additionalProperties: false
+                        - type: object
+                          properties:
+                            action:
+                              type: string
+                              enum:
+                                - endpointRemove
+                            provider:
+                              type: string
+                              pattern: ^custom-openai-[0-9a-f]{32}$
+                          required:
+                            - action
+                            - provider
+                          additionalProperties: false
+                        - type: object
+                          properties:
+                            action:
+                              type: string
+                              enum:
                                 - localServerTest
                             baseUrl:
                               type: string
@@ -15170,6 +15208,8 @@ paths:
                             type: string
                             enum:
                               - overview
+                          canSetUpEndpoints:
+                            type: boolean
                           providers:
                             maxItems: 200
                             type: array
@@ -15411,6 +15451,18 @@ paths:
                         required:
                           - kind
                           - message
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          kind:
+                            type: string
+                            enum:
+                              - endpoint
+                          endpoint:
+                            $ref: '#/components/schemas/OpenAiEndpoint'
+                        required:
+                          - kind
+                          - endpoint
                         additionalProperties: false
                       - type: object
                         properties:
