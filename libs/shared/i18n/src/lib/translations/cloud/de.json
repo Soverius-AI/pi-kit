@@ -1092,7 +1092,7 @@
         "hasDefault": "Stellt das Standardmodell",
         "noDefault": "Noch nicht gewählt. Sitzungen brauchen ein Standardmodell.",
         "how": "Wie möchtest du dich anmelden?",
-        "howHelp": "Die Zugangsdaten bleiben auf dem Computer. Cloud sieht sie nie.",
+        "howHelp": "Cloud leitet den API-Schlüssel an diesen Computer weiter. Der Computer speichert ihn für künftige Sitzungen.",
         "ways": "Anmeldemöglichkeiten",
         "subscription": "Dein Anbieterkonto",
         "subscriptionHelp": "ChatGPT, GitHub Copilot und andere, über den eigenen Login des Anbieters in deinem Browser. Für Anthropic nutze einen API-Key.",

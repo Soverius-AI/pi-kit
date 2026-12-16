@@ -1092,7 +1092,7 @@
         "hasDefault": "提供默认模型",
         "noDefault": "尚未选择. 会话需要默认模型。",
         "how": "您想如何签名?",
-        "howHelp": "身份证在计算机上,云永远不会看到它们。",
+        "howHelp": "Cloud 会将 API 密钥转发到此计算机，由此计算机保存以供后续会话使用。",
         "ways": "签名方式",
         "subscription": "你的服务商账号",
         "subscriptionHelp": "在浏览器中登录 ChatGPT、GitHub Copilot 等服务。Anthropic 请使用 API 密钥。",

@@ -1092,7 +1092,7 @@
         "hasDefault": "Tillhandahåller standardmodellen",
         "noDefault": "Inte valt än. Sessioner behöver en standardmodell.",
         "how": "Hur vill du logga in?",
-        "howHelp": "- De finns på datorn.",
+        "howHelp": "Cloud skickar API-nyckeln till den här datorn, som sparar den för kommande sessioner.",
         "ways": "Sätt att logga in",
         "subscription": "Ditt konto hos leverantören",
         "subscriptionHelp": "Logga in på ChatGPT, GitHub Copilot och andra tjänster i webbläsaren. Använd en API-nyckel för Anthropic.",

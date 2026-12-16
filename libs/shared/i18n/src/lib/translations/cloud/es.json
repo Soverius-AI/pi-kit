@@ -1092,7 +1092,7 @@
         "hasDefault": "Proporciona el modelo predeterminado",
         "noDefault": "Aún no se ha elegido. Las sesiones necesitan un modelo predeterminado.",
         "how": "¿Cómo quieres iniciar sesión?",
-        "howHelp": "Las credenciales permanecen en el ordenador. La nube nunca las ve.",
+        "howHelp": "Cloud envía la clave API a este equipo, que la guarda para futuras sesiones.",
         "ways": "Formas de iniciar sesión",
         "subscription": "Tu cuenta de proveedor",
         "subscriptionHelp": "Inicia sesión en ChatGPT, GitHub Copilot y otros servicios desde el navegador. Para Anthropic, usa una clave de API.",

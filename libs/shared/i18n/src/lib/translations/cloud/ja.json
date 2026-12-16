@@ -1092,7 +1092,7 @@
         "hasDefault": "デフォルトモデルを提供",
         "noDefault": "まだ選択されていません. Sessions には、デフォルトのモデルが必要です。",
         "how": "どうやってサインしたいの?",
-        "howHelp": "データはコンピュータに残りますが、クラウドはそれらを見ることはありません。",
+        "howHelp": "Cloud は API キーをこのコンピューターに転送します。キーは今後のセッションのためにこのコンピューターに保存されます。",
         "ways": "サインする方法",
         "subscription": "プロバイダーのアカウント",
         "subscriptionHelp": "ブラウザーで ChatGPT や GitHub Copilot などにログインします。Anthropic には API キーを使用してください。",

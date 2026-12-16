@@ -394,7 +394,7 @@ export class Workspaces {
       await wizardModels.getByTestId('edit-endpoint').waitFor({ state: 'detached' });
       assert(!(await cloud(endpointPath, 'POST', { action: 'overview' })).providers.some((p) => p.id === manualId));
       console.info('Verified creating, renaming and removing an authenticated single-model Cloud endpoint.');
-      await wizardModels.getByRole('button', { name: /^A subscription you have/ }).click();
+      await wizardModels.getByRole('button', { name: /^Your provider account/ }).click();
       await wizardModels.locator('button[data-provider="openai"]').waitFor();
       await wizardModels.getByRole('button', { name: 'Go back', exact: true }).click();
       await wizardModels.getByRole('button', { name: /^An API key/ }).click();
@@ -499,12 +499,15 @@ export class Workspaces {
       const summary = wizardModels.getByRole('region', { name: 'What this computer can use', exact: true });
       await summary.getByRole('button', { name: 'Choose default model', exact: true }).click();
       const defaultModel = wizardModels.locator('select[name="model"]');
+      const configured = await cloud(endpointPath, 'POST', { action: 'overview' });
+      const localName = configured.providers.find((entry) => entry.id === localProvider)?.name;
+      assert(localName);
       const localOption = defaultModel.locator('option', { hasText: localModel });
-      assert((await optionText(localOption)).endsWith(`· ${localProvider} · local`));
+      assert((await optionText(localOption)).endsWith(`· ${localName} · local`));
       await defaultModel.selectOption(await localOption.getAttribute('value'));
       await wizardModels.getByRole('button', { name: 'Save default', exact: true }).click();
       await wizardModels.getByText('Default model saved.', { exact: true }).waitFor();
-      await wizardModels.locator('[data-testid="default-model"]', { hasText: `· ${localProvider}` }).waitFor();
+      await wizardModels.locator('[data-testid="default-model"]', { hasText: `· ${localName}` }).waitFor();
       const localOverview = await cloud(workspace(first) + '/configuration', 'POST', { action: 'overview' });
       assert.deepEqual(localOverview.defaultModel, { provider: localProvider, modelId: localModel });
       const { models: usable } = await cloud(workspace(first) + '/configuration', 'POST', { action: 'models' });

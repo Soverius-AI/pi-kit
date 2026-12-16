@@ -1092,7 +1092,7 @@
         "hasDefault": "Zastosuj model default",
         "noDefault": "Nie jest jeszcze wybrany. Sesje wymagają domyślnego modelu.",
         "how": "Jak chcesz się zarejestrować?",
-        "howHelp": "Dane osobowe pozostają na komputerze, a chmura nigdy ich nie widzi.",
+        "howHelp": "Cloud przekazuje klucz API do tego komputera, który zapisuje go na potrzeby przyszłych sesji.",
         "ways": "Sposoby podpisywania w",
         "subscription": "Twoje konto u dostawcy",
         "subscriptionHelp": "Zaloguj się do ChatGPT, GitHub Copilot i innych usług w przeglądarce. W przypadku Anthropic użyj klucza API.",

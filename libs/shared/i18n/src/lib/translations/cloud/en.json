@@ -1092,7 +1092,7 @@
         "hasDefault": "Provides the default model",
         "noDefault": "Not chosen yet. Sessions need a default model.",
         "how": "How do you want to sign in?",
-        "howHelp": "The credentials stay on the computer. Cloud never sees them.",
+        "howHelp": "Cloud forwards the API key to this computer. The computer saves it for future sessions.",
         "ways": "Ways to sign in",
         "subscription": "Your provider account",
         "subscriptionHelp": "ChatGPT, GitHub Copilot and others, through the provider’s own sign-in in your browser. For Anthropic, use an API key.",

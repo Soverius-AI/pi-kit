@@ -1092,7 +1092,7 @@
         "hasDefault": "Gir standardmodellen",
         "noDefault": "Ikke valgt ennå. Økter trenger en standardmodell.",
         "how": "Hvordan vil du logge inn?",
-        "howHelp": "Påloggingsinformasjonen forblir på datamaskinen. Cloud ser dem aldri.",
+        "howHelp": "Cloud videresender API-nøkkelen til denne datamaskinen, som lagrer den for senere økter.",
         "ways": "Måter å logge inn på",
         "subscription": "Kontoen din hos leverandøren",
         "subscriptionHelp": "Logg på ChatGPT, GitHub Copilot og andre tjenester i nettleseren. Bruk en API-nøkkel for Anthropic.",

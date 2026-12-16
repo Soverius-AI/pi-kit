@@ -1092,7 +1092,7 @@
         "hasDefault": "Fournit le modèle par défaut",
         "noDefault": "Pas encore choisi. Les sessions ont besoin d'un modèle par défaut.",
         "how": "Comment voulez-vous vous connecter ?",
-        "howHelp": "Les identifiants restent sur l'ordinateur. Le cloud ne les voit jamais.",
+        "howHelp": "Cloud transmet la clé API à cet ordinateur, qui la conserve pour les prochaines sessions.",
         "ways": "Façons de se connecter",
         "subscription": "Votre compte fournisseur",
         "subscriptionHelp": "Connectez-vous à ChatGPT, GitHub Copilot ou un autre service dans votre navigateur. Pour Anthropic, utilisez une clé API.",
