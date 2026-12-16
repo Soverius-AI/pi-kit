@@ -139,7 +139,7 @@ describe('macOS desktop pi-kit update', () => {
     expect(await readdir(root)).toEqual(['original']);
   });
 
-  it.each(['linux-x64', 'linux-arm64', 'win32-x64', 'win32-arm64'])(
+  it.each(['darwin-x64', 'darwin-arm64', 'linux-x64', 'linux-arm64', 'win32-x64', 'win32-arm64'])(
     'uses the correct verified desktop asset and install identity for %s',
     async (target) => {
       const { ctx, requests, plans } = await world(false, target);

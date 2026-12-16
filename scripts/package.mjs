@@ -2,7 +2,7 @@
 //
 //   node scripts/package.mjs <mac|win|linux> [--arch x64|arm64 ...] [--dir] [--skip-build]
 //
-//   mac    arm64 (the default)    -> pi-kit-<v>-mac-arm64.dmg + .zip, latest-mac.yml
+//   mac    arm64 and x64          -> pi-kit-<v>-mac-<arch>.dmg + .zip, one latest-mac.yml
 //   win    x64 and arm64          -> pi-kit-<v>-win-<arch>.exe (installer) + -portable.exe per arch, one latest.yml that lists both installers
 //   linux  host architecture      -> AppImage + architecture-specific update metadata (requires a matching Linux host)
 //
@@ -26,7 +26,7 @@ const { values, positionals } = parseArgs({
   },
 });
 const platforms = {
-  mac: { platform: 'darwin', flag: '--mac', archs: ['arm64'] },
+  mac: { platform: 'darwin', flag: '--mac', archs: ['arm64', 'x64'] },
   linux: { platform: 'linux', flag: '--linux', archs: [process.arch] },
   win: { platform: 'win32', flag: '--win', archs: ['x64', 'arm64'] },
 };

@@ -15,6 +15,7 @@ Choose the download for your platform:
 | Platform | Download and install |
 |---|---|
 | macOS (Apple Silicon) | Open the `mac-arm64.dmg` and drag pi-kit to Applications. |
+| macOS (Intel) | Open the `mac-x64.dmg` and drag pi-kit to Applications. |
 | Windows (x64 or ARM64) | Run the matching installer `.exe`, or use the `portable.exe` without installing. |
 | Linux (x64 or ARM64) | Download the matching `.AppImage`, make it executable (`chmod +x <file>.AppImage`), and run it. |
 

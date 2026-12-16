@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseEnv } from 'node:util';
+import { parseArgs, parseEnv } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -17,9 +17,18 @@ const env = {
 };
 env.PI_KIT_BUILD_PLATFORM = 'darwin';
 env.PI_KIT_NOTARIZE ??= '1';
-const args = process.argv.slice(2);
 
 try {
+  const { values } = parseArgs({
+    options: {
+      arch: { type: 'string' },
+      check: { type: 'boolean' },
+      dir: { type: 'boolean' },
+      'skip-build': { type: 'boolean' },
+    },
+  });
+  if (values.arch !== undefined && !['arm64', 'x64'].includes(values.arch))
+    throw new Error('Use --arch arm64 or --arch x64, or omit --arch for both.');
   if (process.platform !== 'darwin') throw new Error('Signed macOS builds must run on a Mac.');
   if (env.CSC_KEYCHAIN && env.PI_KIT_MAC_KEYCHAIN_PASSWORD) {
     const unlocked = spawnSync(
@@ -60,8 +69,11 @@ try {
   macSigningOptions(env, root);
   notarizationEnabled(env);
   console.log(`macOS signing configured; notarization ${env.PI_KIT_NOTARIZE === '1' ? 'enabled' : 'disabled'}.`);
-  if (!args.includes('--check')) {
-    const result = spawnSync(process.execPath, [join(root, 'scripts/release.mjs'), '--only', 'mac', ...args], {
+  if (!values.check) {
+    const args = ['--only', values.arch ? `mac-${values.arch}` : 'mac'];
+    if (values.dir) args.push('--dir');
+    if (values['skip-build']) args.push('--skip-build');
+    const result = spawnSync(process.execPath, [join(root, 'scripts/release.mjs'), ...args], {
       cwd: root,
       env,
       stdio: 'inherit',

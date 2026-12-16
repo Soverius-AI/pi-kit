@@ -1,28 +1,31 @@
 // pnpm run release.
 //
-//   node scripts/release.mjs [--only mac|win|win-x64|win-arm64|linux|linux-x64|linux-arm64 ...] [--dir] [--skip-build]
+//   node scripts/release.mjs [--only mac|mac-arm64|mac-x64|win|win-x64|win-arm64|linux|linux-x64|linux-arm64 ...] [--dir] [--skip-build]
 //
 // One build of renderer, backend, desktop and the secret CLI, then stage and pack per platform (scripts/package.mjs):
-//   mac        darwin-arm64            pi-kit-<v>-mac-arm64.dmg + .zip, latest-mac.yml
+//   mac-arm64  darwin-arm64            pi-kit-<v>-mac-arm64.dmg + .zip, latest-mac.yml
+//   mac-x64    darwin-x64              pi-kit-<v>-mac-x64.dmg + .zip, latest-mac.yml
 //   win-x64    win32-x64               pi-kit-<v>-win-x64.exe (installer) + pi-kit-<v>-win-x64-portable.exe
 //   win-arm64  win32-arm64             pi-kit-<v>-win-arm64.exe + pi-kit-<v>-win-arm64-portable.exe
 //   linux-x64  linux-x64               pi-kit-<v>-linux-x86_64.AppImage, latest-linux.yml
 //   linux-arm64 linux-arm64            pi-kit-<v>-linux-arm64.AppImage, latest-linux-arm64.yml
 // everything in dist/release/, with latest.yml (both Windows installers) and the .blockmap files electron-updater uses.
-// `--only` takes one or more of the names above (comma separated or repeated); `win` is both Windows targets, which are packed in one
-// electron-builder run so that latest.yml lists both. `linux` selects the host's architecture; it requires a matching Linux host.
+// `--only` takes one or more names (comma separated or repeated). `mac` and `win` each pack both architectures in one
+// electron-builder run so their update feeds list both. `linux` selects the host's architecture and requires a matching host.
 // `--dir` stops at the unpacked apps. Without `--only`, Linux builds its native target; other hosts build macOS and Windows.
 // A target that fails is reported and the rest still run, the exit code is then 1.
 //
 // Signing and notarization are opt-in through CSC_* / WIN_CSC_* / APPLE_* / PI_KIT_NOTARIZE (see electron-builder.config.cjs
 // and .github/workflows/release.yml); publishing and tagging are the workflow's job.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
-import { verifyStaged } from './natives.mjs';
+import { parse as parseYaml } from 'yaml';
+import { readHeader, TRIPLES, verifyStaged } from './natives.mjs';
 import { assertLinuxHost, releaseTargets, selectTargets } from './release-targets.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,7 +45,7 @@ const selected = selectTargets(values.only);
 for (const name of selected) {
   if (!TARGETS[name]) {
     console.error(
-      `Unknown target "${name}". Usage: node scripts/release.mjs [--only mac|win|win-x64|win-arm64|linux|linux-x64|linux-arm64 ...] [--dir] [--skip-build]`,
+      `Unknown target "${name}". Usage: node scripts/release.mjs [--only mac|mac-arm64|mac-x64|win|win-x64|win-arm64|linux|linux-x64|linux-arm64 ...] [--dir] [--skip-build]`,
     );
     process.exit(2);
   }
@@ -72,7 +75,7 @@ if (!values['skip-build']) {
   timings.push({ step: 'build (renderer, backend, desktop, secret-cli, cli)', seconds: seconds(t0) });
 }
 
-// The Windows archs share one electron-builder run (and so one latest.yml).
+// One electron-builder run per platform keeps each shared update feed complete.
 const groups = [...new Set(selected.map((n) => TARGETS[n].group))];
 const failures = [];
 for (const group of groups) {
@@ -104,6 +107,12 @@ for (const name of selected) {
       : join(release, t.unpacked, 'resources', 'backend');
   console.log(`\nnatives in the packed ${name} app:`);
   try {
+    if (t.group === 'mac') {
+      const binary = join(release, t.unpacked, 'pi-kit.app', 'Contents', 'MacOS', 'pi-kit');
+      const header = readHeader(binary);
+      if (header?.format !== 'macho' || header.machine !== TRIPLES[t.triple].machine)
+        throw new Error(`Expected a ${t.arch} executable at ${binary}`);
+    }
     verifyStaged({ backend, triple: t.triple, electron: createRequire(import.meta.url)('electron') });
   } catch (error) {
     failures.push(`${name}: ${error.message}`);
@@ -123,8 +132,22 @@ if (existsSync(release)) {
 if (!values.dir) {
   for (const name of selected) {
     if (failures.some((f) => f.startsWith(`${TARGETS[name].group}-${TARGETS[name].arch}`))) continue;
-    for (const file of [...TARGETS[name].artifacts, TARGETS[name].updateInfo])
-      if (!existsSync(join(release, file))) missing.push(`${name}: ${file}`);
+    const target = TARGETS[name];
+    const required = [...target.artifacts, target.updateInfo];
+    if (target.group === 'mac') required.push(...target.artifacts.map((file) => `${file}.blockmap`));
+    const absent = required.filter((file) => !existsSync(join(release, file)));
+    missing.push(...absent.map((file) => `${name}: ${file}`));
+    // Both CPUs share one feed. A second build overwriting it would silently strand the first CPU.
+    if (target.group === 'mac' && !absent.length) {
+      const feed = parseYaml(readFileSync(join(release, target.updateInfo), 'utf8'));
+      for (const file of target.artifacts) {
+        const entry = feed.files.find(({ url }) => url === file);
+        const hash = createHash('sha512');
+        for await (const chunk of createReadStream(join(release, file))) hash.update(chunk);
+        if (entry?.sha512 !== hash.digest('base64'))
+          failures.push(`${target.updateInfo}: missing or incorrect SHA-512 for ${file}`);
+      }
+    }
   }
 }
 console.log('\n=== time ===');

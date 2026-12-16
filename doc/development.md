@@ -27,12 +27,13 @@ CopilotKit runtime, which gives us generative UI (A2UI), MCP Apps and human-in-t
 
 ## Install
 
-A release lists these files (the draft GitHub release the `release` workflow makes, or `dist/release/` after `pnpm run release`):
+GitHub releases and local builds in `dist/release/` contain the files below for each selected platform.
 
 | File | For |
 |---|---|
-| `pi-kit-<version>-mac-arm64.dmg` | macOS on Apple Silicon: open it and drag pi-kit to Applications |
-| `pi-kit-<version>-mac-arm64.zip` | the same app zipped; this is what the in-app update installs from |
+| `pi-kit-<version>-mac-arm64.dmg` | On Apple Silicon Macs, open the disk image and drag pi-kit to Applications. |
+| `pi-kit-<version>-mac-x64.dmg` | On Intel Macs, open the disk image and drag pi-kit to Applications. |
+| `pi-kit-<version>-mac-arm64.zip`, `pi-kit-<version>-mac-x64.zip` | The updater and `pi-kit desktop install` select the matching ZIP from `latest-mac.yml`. |
 | `pi-kit-<version>-win-x64.exe` | Windows on Intel/AMD: the installer (per user, you choose the folder) |
 | `pi-kit-<version>-win-x64-portable.exe` | Windows on Intel/AMD: one file, no installation |
 | `pi-kit-<version>-win-arm64.exe`, `-win-arm64-portable.exe` | the same for Windows on ARM |
@@ -43,7 +44,9 @@ A release lists these files (the draft GitHub release the `release` workflow mak
 Builds are unsigned unless the release was made with signing credentials: macOS asks you to allow an ad-hoc signed app in System Settings › Privacy & Security (a notarized build opens normally),
 Touch ID storage additionally requires a signed macOS build with Keychain Sharing; development builds can stay on the macOS no-store default, or explicitly use `PI_KIT_SECRET_STORE=legacy` for the old keyring (see Packaging). Windows SmartScreen warns about an unsigned installer. The Windows builds have been built and their natives checked on a Mac; none has been started on Windows yet.
 
-**Build a release:** `pnpm run release` writes to `dist/release/`: macOS and Windows targets on a Mac, or the host's Linux architecture on Linux. Select a target with `--only mac|win|win-x64|win-arm64|linux|linux-x64|linux-arm64`. `node scripts/release-smoke.mjs dist/release/pi-kit-<version>-mac-arm64.zip` launches the result against a scratch pi folder and a local fake model. Tag `v<version>` to let `.github/workflows/release.yml` build on macOS, Windows and native Linux x64/ARM64 runners and draft the GitHub release. A manual workflow run builds artifacts without creating a release.
+Run `pnpm run release` to build macOS and Windows targets on a Mac or the native Linux target on Linux. Use `--only mac` to build both Mac architectures together so `latest-mac.yml` lists both sets of files. For a single local build, use `--only mac-x64` or `--only mac-arm64`. Each invocation replaces the Mac feed.
+
+Pushing a `v<version>` tag triggers `.github/workflows/release.yml` to build and publish a GitHub release. A manual workflow run builds artifacts without publishing. Enable smoke tests to launch both Mac ZIPs with a scratch profile and local model. On Apple Silicon the Intel test requires Rosetta.
 
 ## Run it
 
@@ -55,7 +58,7 @@ Node 24 and pnpm 11 (`corepack enable` picks the exact version, `packageManager`
 | `pnpm run dev:web` | Backend on `127.0.0.1:4300` and renderer on `http://localhost:4200` for a normal browser; the token reaches the browser through a dev-only endpoint |
 | `pnpm run check` | Translation, Angular formatting and icon checks, the tooling tests, lint and hook checks, then `nx run-many -t build eslint:lint test` and the OpenAPI document and typed client compared with the committed ones. `CHECK_E2E=1 pnpm run check` adds the end-to-end tests |
 | `pnpm run e2e` | Playwright tests against `dev:web` with pi and a local model, in a scratch pi folder and git project (below) |
-| `pnpm run release` | Packs macOS and Windows on a Mac, or the native Linux target on Linux, into `dist/release/`. `--only mac\|win\|win-x64\|win-arm64\|linux\|linux-x64\|linux-arm64`, `--dir` for unpacked apps. `package:mac`, `package:win` and `package:linux` select the platform; `package:linux:docker` builds a Linux target on a Mac in a Docker container |
+| `pnpm run release` | Packs macOS and Windows on a Mac, or the native Linux target on Linux, into `dist/release/`. `--only mac\|mac-arm64\|mac-x64\|win\|win-x64\|win-arm64\|linux\|linux-x64\|linux-arm64`, `--dir` for unpacked apps. `package:mac`, `package:win` and `package:linux` select the platform; `package:linux:docker` builds a Linux target on a Mac in a Docker container |
 | `pnpm run release:smoke <zip\|dmg\|AppImage\|app folder>` | Launches a packed build against a scratch pi folder and a local fake model, sends one prompt, quits (`scripts/release-smoke.mjs`) |
 | `pnpm run screenshots` | Playwright screenshots of the running `dev:web` app, one named scene at a time (`--list`, `--set bg-agents --serve --out <dir>`); needs `pnpm exec playwright install chromium` once |
 
@@ -64,8 +67,7 @@ Node 24 and pnpm 11 (`corepack enable` picks the exact version, `packageManager`
 `pnpm run release` (or `package:mac`, its alias for the macOS part) runs the production builds, stages `dist/package/` (the Electron shell and renderer for `app.asar`) and `dist/stage/<platform>-<arch>/backend`
 (the NestJS backend and that target's native modules, as the plain folder `Resources/backend`) and calls electron-builder. Nx uses esbuild to bundle, tree-shake and minify the backend's JavaScript, including Nest and CopilotKit; TypeScript emits the decorator metadata Nest needs before bundling. The `backend-runtime` Nx project bundles the Pi SDK, MCP, Needle and native-module JavaScript loaders with esbuild as well. Runtime workers are explicit entrypoints; WASM, themes and other data are declared Nx assets. Staging consumes production `dist` artifacts, selects the target's native binaries and adds the self-contained macOS `keychain-store` loader; it never traverses or copies a JavaScript dependency tree from `node_modules`. The shell includes the splash HTML and icon. The app starts that backend with
 `ELECTRON_RUN_AS_NODE` and serves the renderer from `app://pi-kit/`. Without a Developer ID certificate the app is ad-hoc signed. Touch ID credential storage requires an Apple-signed app with Keychain Sharing; an ad-hoc development build can keep storage disabled or explicitly select `PI_KIT_SECRET_STORE=legacy` for the old keyring. For a signed release set `CSC_NAME` (or `CSC_LINK` and `CSC_KEY_PASSWORD`), `APPLE_TEAM_ID` and `PI_KIT_MAC_PROVISIONING_PROFILE` (a provisioning profile for `dev.pi-kit.app` allowing `TEAMID.dev.pi-kit.app` as a Keychain access group). To notarize, also set `PI_KIT_NOTARIZE=1` with
-`APPLE_KEYCHAIN_PROFILE` (credentials saved by `xcrun notarytool store-credentials`), `APPLE_ID` + `APPLE_APP_SPECIFIC_PASSWORD` + `APPLE_TEAM_ID`, or `APPLE_API_KEY` + `APPLE_API_KEY_ID` + `APPLE_API_ISSUER`. Requested notarization fails the build when signing or authentication is missing. The build notarizes and staples the app before creating the ZIP, then signs, notarizes and staples the DMG. If a temporary network failure interrupts a status request after upload, the build resumes that submission for up to five minutes without uploading it again; acceptance and stapling must still succeed. Gatekeeper and ticket checks must pass; DMG blockmaps and update checksums are refreshed after stapling. Windows signing is `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`. `pnpm run release --only mac --dir` stops at the unpacked
-`dist/release/mac-arm64/pi-kit.app`, which can be started from a terminal: `pi-kit.app/Contents/MacOS/pi-kit --remote-debugging-port=9333` makes the window reachable
+`APPLE_KEYCHAIN_PROFILE` (credentials saved by `xcrun notarytool store-credentials`), `APPLE_ID` + `APPLE_APP_SPECIFIC_PASSWORD` + `APPLE_TEAM_ID`, or `APPLE_API_KEY` + `APPLE_API_KEY_ID` + `APPLE_API_ISSUER`. Requested notarization fails the build when signing or authentication is missing. The build notarizes and staples the app before creating the ZIP, then signs, notarizes and staples the DMG. If a temporary network failure interrupts a status request after upload, the build resumes that submission for up to five minutes without uploading it again; acceptance and stapling must still succeed. Gatekeeper and ticket checks must pass; DMG blockmaps and update checksums are refreshed after stapling. Windows signing is `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`. `pnpm run release --only mac --dir` produces unpacked apps in `dist/release/mac-arm64/pi-kit.app` (Apple Silicon) and `dist/release/mac/pi-kit.app` (Intel). From either parent directory, `pi-kit.app/Contents/MacOS/pi-kit --remote-debugging-port=9333` makes the window reachable
 from Playwright (`chromium.connectOverCDP`), and the app's log is `~/Library/Logs/pi-kit/{main,backend}.log` (it names the backend's port and process id).
 A fresh macOS profile starts without credential storage or database encryption, even in a signed build: startup does not load or query Keychain. Opt in with the credential-storage toggle in Settings › Advanced › Security (see below); signing alone does not authorize migration. Existing keys and resolver configurations are not automatically migrated on startup. The current backend uses private plaintext app/background-agent databases regardless of this toggle. Legacy encrypted or unrecognized databases fail closed and are retained. Unsupported databases offer the explicit delete/recreate workflow described below and in [ADR-0037](docs/adr/0037-async-sqlite.md); no database keys are read. OAuth credentials stay managed by pi. In Settings › Advanced, install `pi-kit-secret` on PATH for the standalone pi CLI. Native-store launchers embed the explicit `macos` or `legacy` store choice, so the terminal does not need to inherit the app environment. Each real CLI credential read can request Touch ID; opening Settings does not read secrets. CI signing additionally needs `MAC_PROVISIONING_PROFILE_BASE64` (the profile encoded as base64) and `APPLE_TEAM_ID` alongside the certificate secrets.
 
@@ -113,8 +115,12 @@ For manually configured signing variables, save them in `.env.mac-signing.local`
 
 ```sh
 pnpm run package:mac:signed --check  # validate signing settings before building
-pnpm run package:mac:signed          # signed and notarized DMG + ZIP in dist/release/
+pnpm run package:mac:signed          # signed and notarized DMG + ZIP for both architectures
+version="$(node -p "require('./package.json').version")"
+node scripts/release-smoke.mjs "dist/release/pi-kit-$version-mac-x64.zip" --arch x64 --timeout 300
 ```
+
+For a signed build of just one architecture, run `pnpm run package:mac:signed --arch x64` for Intel or `pnpm run package:mac:signed --arch arm64` for Apple Silicon.
 
 The local file needs `CSC_NAME` (a Developer ID Application identity installed with its private key), `APPLE_TEAM_ID`, `PI_KIT_MAC_PROVISIONING_PROFILE`, and one of the notarization credential sets above. A dedicated signing keychain can use `CSC_KEYCHAIN` and `PI_KIT_MAC_KEYCHAIN_PASSWORD` to unlock automatically before building. Alternatively use `CSC_LINK` and `CSC_KEY_PASSWORD` for a `.p12`. Keep certificate bundles, profiles and API private keys outside the repository and reference their absolute paths. Exported variables override the file. Notarization defaults to enabled; `PI_KIT_NOTARIZE=0 pnpm run package:mac:signed` builds a signed app without notarization. Existing release options such as `--dir` and `--skip-build` also work. The command fails before building when the configured keychain identity or required settings are missing.
 
