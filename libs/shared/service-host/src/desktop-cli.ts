@@ -24,7 +24,8 @@ export interface DesktopApp {
 export function desktopAsset(target: string, version: string): { file: string; manifest: string } | undefined {
   switch (target) {
     case 'darwin-arm64':
-      return { file: `pi-kit-${version}-mac-arm64.zip`, manifest: 'latest-mac.yml' };
+    case 'darwin-x64':
+      return { file: `pi-kit-${version}-mac-${target.slice('darwin-'.length)}.zip`, manifest: 'latest-mac.yml' };
     case 'win32-x64':
     case 'win32-arm64':
       return { file: `pi-kit-${version}-win-${target.slice(6)}.exe`, manifest: 'latest.yml' };

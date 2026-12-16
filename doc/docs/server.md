@@ -47,7 +47,7 @@ flowchart LR
 
 | Install | Get it | Runs on | Updates |
 |---|---|---|---|
-| Desktop app | the release's `.dmg`/`.zip` (macOS, Apple Silicon), `.exe` (Windows x64, arm64), `.AppImage` (Linux x64, arm64) | Electron, as Node for the host | the app's updater or silent `pi-kit update` |
+| Desktop app | the release's `.dmg`/`.zip` (macOS Intel and Apple Silicon), `.exe` (Windows x64, arm64), `.AppImage` (Linux x64, arm64) | Electron, as Node for the host | the app's updater or silent `pi-kit update` |
 | Server archive | the release's `pi-kit-server-<version>-<target>.tar.gz`, `.zip` on Windows, checked against `SHA256SUMS` | its own Node 24 in `runtime/` | `pi-kit update` |
 | npm | `npm install -g @soverius-ai/pi-kit` | the platform package's own Node 24; the launcher needs Node 18 or later | `pi-kit update`, which runs npm |
 

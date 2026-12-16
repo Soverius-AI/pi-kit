@@ -7,12 +7,42 @@ import { assertLinuxHost, releaseTargets, selectTargets } from './release-target
 test('Linux defaults to the native architecture and preserves the macOS/Windows defaults elsewhere', () => {
   assert.deepEqual(selectTargets(undefined, 'linux', 'arm64'), ['linux-arm64']);
   assert.deepEqual(selectTargets(['linux'], 'linux', 'x64'), ['linux-x64']);
-  assert.deepEqual(selectTargets(undefined, 'darwin', 'arm64'), ['mac', 'win-x64', 'win-arm64']);
+  assert.deepEqual(selectTargets(undefined, 'darwin', 'arm64'), ['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64']);
   assert.deepEqual(selectTargets(['win,linux-arm64', 'win-x64'], 'linux', 'arm64'), [
     'win-x64',
     'win-arm64',
     'linux-arm64',
   ]);
+});
+
+test('mac builds both CPUs once and allows selecting either architecture alone', () => {
+  for (const arch of ['arm64', 'x64']) {
+    assert.deepEqual(selectTargets(['mac'], 'darwin', arch), ['mac-arm64', 'mac-x64']);
+    assert.deepEqual(selectTargets([`mac-${arch}`]), [`mac-${arch}`]);
+  }
+  assert.deepEqual(selectTargets(['mac,mac-x64', 'mac-arm64']), ['mac-arm64', 'mac-x64']);
+});
+
+test('Mac targets use distinct native trees and electron-updater picks the matching ZIP from the shared feed', () => {
+  const require = createRequire(import.meta.url);
+  const { MacUpdater } = require('electron-updater/out/MacUpdater.js');
+  const targets = releaseTargets('1.2.3');
+  const files = selectTargets(['mac']).flatMap((name) =>
+    targets[name].artifacts.map((url) => ({ url: new URL(url, 'https://example.test/'), info: { url } })),
+  );
+  for (const arch of ['arm64', 'x64']) {
+    const target = targets[`mac-${arch}`];
+    assert.equal(target.group, 'mac');
+    assert.equal(target.arch, arch);
+    assert.equal(target.triple, `darwin-${arch}`);
+    assert.equal(target.unpacked, `mac${getArchSuffix(Arch[arch])}`);
+    assert.equal(target.updateInfo, 'latest-mac.yml');
+    const selected = MacUpdater.filterFilesForArch(files, arch === 'arm64');
+    assert.deepEqual(
+      selected.map((file) => file.info.url),
+      [`pi-kit-1.2.3-mac-${arch}.dmg`, `pi-kit-1.2.3-mac-${arch}.zip`],
+    );
+  }
 });
 
 test('Linux source builds fail before packaging on a different OS or CPU', () => {

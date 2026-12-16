@@ -1,13 +1,21 @@
 /** Release files and electron-builder output folders, shared by the release CLI and its checks. */
 export function releaseTargets(version) {
   return {
-    mac: {
+    'mac-arm64': {
       group: 'mac',
       arch: 'arm64',
       triple: 'darwin-arm64',
       artifacts: [`pi-kit-${version}-mac-arm64.dmg`, `pi-kit-${version}-mac-arm64.zip`],
       updateInfo: 'latest-mac.yml',
       unpacked: 'mac-arm64',
+    },
+    'mac-x64': {
+      group: 'mac',
+      arch: 'x64',
+      triple: 'darwin-x64',
+      artifacts: [`pi-kit-${version}-mac-x64.dmg`, `pi-kit-${version}-mac-x64.zip`],
+      updateInfo: 'latest-mac.yml',
+      unpacked: 'mac',
     },
     'win-x64': {
       group: 'win',
@@ -54,6 +62,7 @@ export function selectTargets(only, platform = process.platform, arch = process.
     ...new Set(
       requested.flatMap((name) => {
         name = name.trim();
+        if (name === 'mac') return ['mac-arm64', 'mac-x64'];
         if (name === 'win') return ['win-x64', 'win-arm64'];
         if (name === 'linux') return [`linux-${arch}`];
         return [name];

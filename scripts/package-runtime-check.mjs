@@ -6,7 +6,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [backend, icon] = process.argv.slice(2);
+// The smoke runner supplies its timeout in milliseconds when testing a translated build.
+const [backend, icon, translatedTimeout] = process.argv.slice(2);
 const sandboxDir = join(backend, 'packages/pi-sandbox/dist');
 assert.ok(
   !/(?:from\s*|import\s*\(\s*)["']@anthropic-ai\/sandbox-runtime/.test(
@@ -48,7 +49,7 @@ assert.ok(
 for (const entry of [manifest.bin.pi, manifest.exports['./rpc-entry'].import]) {
   const version = execFileSync(process.execPath, [join(piDir, entry), '--version'], {
     encoding: 'utf8',
-    timeout: 15_000,
+    timeout: Number(translatedTimeout ?? 15_000),
   });
   assert.equal(version.trim(), manifest.version);
 }
@@ -71,7 +72,7 @@ const sandbox = new CodemodeSandbox({
   wasm: WebAssembly.compile(readFileSync(getQuickJSWasmPath())),
 });
 try {
-  const result = await sandbox.execute('text(6 * 7)', { timeoutMs: 5000 });
+  const result = await sandbox.execute('text(6 * 7)', { timeoutMs: Number(translatedTimeout ?? 5000) });
   assert.ok(result.ok, JSON.stringify(result));
   assert.ok(
     result.output.some((item) => item.type === 'text' && item.text === '42'),

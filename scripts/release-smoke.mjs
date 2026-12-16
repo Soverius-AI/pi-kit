@@ -1,6 +1,7 @@
 // Smoke test of a packaged build.
 //
-//   node scripts/release-smoke.mjs <artifact|dir> [--timeout 90] [--keep] [--updates]
+//   node scripts/release-smoke.mjs <artifact|dir> [--arch x64|arm64] [--timeout 90] [--keep] [--updates]
+//   --arch sets the expected app CPU when testing a cross build (e.g. Intel on Apple Silicon via Rosetta).
 //   --updates also exercises Update all, downloading a managed Pi release and refreshing model catalogs (network required).
 //
 //   <dir>       an unpacked app (dist/release/mac-arm64, .../pi-kit.app, dist/release/win-unpacked) or dist/release itself, which picks this machine's target
@@ -33,21 +34,30 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { tar, unzip } from './archives.mjs';
 import { loadInElectron } from './natives.mjs';
+import { releaseTargets } from './release-targets.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    arch: { type: 'string', default: process.arch },
     timeout: { type: 'string', default: '90' },
     keep: { type: 'boolean', default: false },
     updates: { type: 'boolean', default: false },
   },
 });
-if (!positionals[0]) {
-  console.error('Usage: node scripts/release-smoke.mjs <artifact|dir> [--timeout 90] [--keep] [--updates]');
+const triple = `${process.platform}-${values.arch}`;
+const expected = Object.values(releaseTargets('')).find((entry) => entry.triple === triple);
+if (!positionals[0] || !expected) {
+  console.error(
+    'Usage: node scripts/release-smoke.mjs <artifact|dir> [--arch x64|arm64] [--timeout 90] [--keep] [--updates]',
+  );
   process.exit(2);
 }
 const TIMEOUT_MS = Number(values.timeout) * 1000;
+// Under Rosetta, each new Electron process can spend several seconds in translation before running any JS.
+const translated = values.arch !== process.arch;
+const stepTimeout = (nativeMs) => (translated ? TIMEOUT_MS : nativeMs);
 const target = resolve(positionals[0]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const timings = {};
@@ -116,8 +126,8 @@ async function main() {
   );
   check(report.packaged === true, 'the app reports packaged = true');
   check(
-    report.platform === process.platform && report.arch === process.arch,
-    `the app runs as ${process.platform}-${process.arch}`,
+    report.platform === process.platform && report.arch === values.arch,
+    `the app runs as ${triple}`,
     `it says ${report.platform}-${report.arch}`,
   );
   check(
@@ -140,6 +150,30 @@ async function main() {
     report.window.backendError ?? report.window.backendStatus,
   );
 
+  // Run the synchronous checks before opening HTTP connections. Under Rosetta they can block
+  // the event loop long enough for the server to close an idle socket before fetch reuses it.
+  if (app.backend) {
+    const stopNatives = clock('natives load');
+    loadInElectron({ backend: app.backend, electron: app.exe, log, label: 'packaged app' });
+    const runtime = execFileSync(
+      app.exe,
+      [
+        join(root, 'scripts/package-runtime-check.mjs'),
+        app.backend,
+        join(root, 'apps/desktop/build/icon.png'),
+        ...(translated ? [String(TIMEOUT_MS)] : []),
+      ],
+      {
+        env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+        cwd: scratch,
+        encoding: 'utf8',
+        timeout: stepTimeout(30_000),
+      },
+    );
+    log(runtime.trim());
+    stopNatives();
+  }
+
   // ---- the backend
   const authed = { Authorization: `Bearer ${report.token}` };
   const stopHealth = clock('health');
@@ -158,30 +192,12 @@ async function main() {
     swagger.status,
   );
 
-  // ---- natives, loaded by the packaged app's own binary (hardened runtime and library validation apply on macOS)
-  if (app.backend) {
-    const stopNatives = clock('natives load');
-    loadInElectron({ backend: app.backend, electron: app.exe, log, label: 'packaged app' });
-    const runtime = execFileSync(
-      app.exe,
-      [join(root, 'scripts/package-runtime-check.mjs'), app.backend, join(root, 'apps/desktop/build/icon.png')],
-      {
-        env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
-        cwd: scratch,
-        encoding: 'utf8',
-        timeout: 30_000,
-      },
-    );
-    log(runtime.trim());
-    stopNatives();
-  }
-
   // ---- install an extension with the host npm, entirely within the scratch world
   const installed = await fetch(`${report.url}/api/packages?cwd=${encodeURIComponent(world.project)}`, {
     method: 'POST',
     headers: { ...authed, 'Content-Type': 'application/json' },
     body: JSON.stringify({ source: packages.source, scope: 'user' }),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(stepTimeout(30_000)),
   });
   const installation = await installed.json();
   check(installed.status === 200, 'the packaged app installs an npm extension', JSON.stringify(installation));
@@ -198,7 +214,7 @@ async function main() {
     body: JSON.stringify({ targets }),
   });
   check(update.status === 201, 'the settings update job starts', await update.text());
-  const updateDeadline = Date.now() + (values.updates ? 180_000 : 30_000);
+  const updateDeadline = Date.now() + stepTimeout(values.updates ? 180_000 : 30_000);
   let updateStatus;
   do {
     updateStatus = await (await fetch(`${report.url}/api/update/status`, { headers: authed })).json();
@@ -303,7 +319,7 @@ async function main() {
       JSON.stringify(spawnRun.text),
     );
     let agents = [];
-    const agentDeadline = Date.now() + 60_000;
+    const agentDeadline = Date.now() + stepTimeout(60_000);
     while (Date.now() < agentDeadline) {
       agents = await (await fetch(`${report.url}/api/threads/${thread.id}/agents`, { headers: authed })).json();
       if (agents.some((a) => a.status === 'done')) break;
@@ -419,15 +435,10 @@ function fromDir(dir) {
   if (existsSync(join(dir, 'pi-kit.exe')))
     return { exe: join(dir, 'pi-kit.exe'), backend: join(dir, 'resources', 'backend') };
   if (existsSync(join(dir, 'pi-kit'))) return { exe: join(dir, 'pi-kit'), backend: join(dir, 'resources', 'backend') };
-  // dist/release itself: this machine's own unpacked target
-  const own =
-    process.platform === 'darwin'
-      ? [`mac-${process.arch}`]
-      : process.platform === 'win32'
-        ? [process.arch === 'arm64' ? 'win-arm64-unpacked' : 'win-unpacked']
-        : [process.arch === 'arm64' ? 'linux-arm64-unpacked' : 'linux-unpacked'];
-  for (const name of own) if (existsSync(join(dir, name))) return fromDir(join(dir, name));
-  throw new Error(`Found no pi-kit app in ${dir} (looked for pi-kit.app, pi-kit.exe, and ${own.join(', ')})`);
+  // dist/release itself: use the same unpacked folder as the release command.
+  const unpacked = join(dir, expected.unpacked);
+  if (existsSync(unpacked)) return fromDir(unpacked);
+  throw new Error(`Found no pi-kit app in ${dir} (looked for pi-kit.app, pi-kit.exe, and ${expected.unpacked})`);
 }
 
 function macSigning(bundle) {
@@ -822,6 +833,7 @@ for (const [label, ms] of Object.entries(timings)) log(`  ${label.padEnd(18)} ${
 log(`  ${'total'.padEnd(18)} ${((Date.now() - started) / 1000).toFixed(2)} s`);
 if (failed) {
   console.error(`\nSMOKE FAILED: ${failed.message}`);
+  if (failed.cause?.code) console.error(`Cause: ${failed.cause.code}`);
   process.exit(1);
 }
 log('SMOKE OK');

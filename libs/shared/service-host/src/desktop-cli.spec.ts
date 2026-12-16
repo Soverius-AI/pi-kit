@@ -101,12 +101,30 @@ describe('pi-kit desktop install', () => {
     expect(printed.join('')).toContain('does not match');
   });
 
-  it('says so on a Mac with an Intel processor, which the releases have no app for', async () => {
-    const { ctx, done } = context('http://127.0.0.1:9/releases/latest', 'darwin-x64');
+  it.each(['arm64', 'x64'])('installs the matching Mac ZIP from a shared feed on %s', async (arch) => {
+    const releases = await release({
+      'pi-kit-1.2.3-mac-arm64.zip': 'arm64 app',
+      'pi-kit-1.2.3-mac-x64.zip': 'x64 app',
+      'latest-mac.yml': `version: 1.2.3
+files:
+  - url: pi-kit-1.2.3-mac-x64.zip
+    sha512: ${sha512('x64 app')}
+  - url: pi-kit-1.2.3-mac-arm64.zip
+    sha512: ${sha512('arm64 app')}
+`,
+    });
+    const { ctx, done } = context(releases, `darwin-${arch}`);
+    expect(await runCli(['desktop', 'install'], io([]), ctx)).toBe(0);
+    expect(done).toEqual({ installed: `${arch} app`, started: 1 });
+  });
+
+  it('does not fall back to Apple Silicon for older releases without an Intel app', async () => {
+    const releases = await release({ 'pi-kit-1.2.3-mac-arm64.zip': 'arm64 app', 'latest-mac.yml': '' });
+    const { ctx, done } = context(releases, 'darwin-x64');
     const printed: string[] = [];
     expect(await runCli(['desktop', 'install'], io(printed), ctx)).toBe(1);
     expect(done.installed).toBe('');
-    expect(printed.join('')).toContain('no pi-kit app for darwin-x64');
+    expect(printed.join('')).toContain('no pi-kit-1.2.3-mac-x64.zip');
   });
 });
 
