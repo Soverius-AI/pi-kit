@@ -13002,7 +13002,7 @@ export type LiteLlmDiscoverData = {
 
 export type LiteLlmDiscoverErrors = {
     /**
-     * The endpoint could not be reached or refused the key.
+     * The proxy could not be reached or refused the key.
      */
     400: Problem;
     /**

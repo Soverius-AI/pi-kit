@@ -118,7 +118,7 @@ export class LiteLlmConnectionPanel {
   private readonly i18n = inject(Language);
   private readonly abort = new AbortController();
   readonly saved = output<void>();
-  protected readonly url = signal('');
+  protected readonly url = signal('http://localhost:4000/v1');
   protected readonly key = signal('');
   protected readonly auth = signal<'saved' | 'key' | 'none'>('key');
   protected readonly busy = signal(true);
@@ -137,7 +137,7 @@ export class LiteLlmConnectionPanel {
       .then((c) => {
         this.hasSavedKey.set(c.hasApiKey);
         this.configured.set(c.configured);
-        this.url.set(c.configured ? c.baseUrl : '');
+        this.url.set(c.baseUrl);
         this.connection.set(c);
         this.auth.set(c.hasApiKey ? 'saved' : c.configured ? 'none' : 'key');
       })

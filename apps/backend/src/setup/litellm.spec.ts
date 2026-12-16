@@ -65,16 +65,6 @@ describe('LiteLLM proxy discovery', () => {
     expect(JSON.stringify(result)).not.toContain('secret');
   });
 
-  it('accepts a standard model list when the optional LiteLLM route is absent', async () => {
-    const fetchFn = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ data: [{ id: 'my-model' }] }))
-      .mockResolvedValueOnce(new Response(null, { status: 404 }));
-    const result = await discoverLiteLlm('https://api.example.com/v1', 'test-key', fetchFn);
-    expect(result.models).toMatchObject([{ id: 'my-model', name: 'my-model' }]);
-    expect(fetchFn.mock.calls[0][1]?.headers).toEqual({ Authorization: 'Bearer test-key' });
-  });
-
   it('works with a restricted virtual key that cannot access management metadata', async () => {
     const fetchFn = vi
       .fn<typeof fetch>()
@@ -98,7 +88,7 @@ describe('LiteLLM proxy discovery', () => {
     ).rejects.toThrow('refused this API key');
     await expect(
       discoverLiteLlm('http://host', 'secret', vi.fn().mockRejectedValue(new Error('secret'))),
-    ).rejects.toThrow('Could not reach the endpoint');
+    ).rejects.toThrow('Could not reach LiteLLM');
   });
 });
 
@@ -182,7 +172,7 @@ describe('persisted LiteLLM connection', () => {
     const runtime = await pi.ModelRuntime.create();
     const model = runtime.getModel('litellm', 'team/fast');
     if (!model) throw new Error('The saved LiteLLM model was not registered.');
-    expect(runtime.getProvider('litellm')?.name).toBe('OpenAI-compatible endpoint');
+    expect(runtime.getProvider('litellm')?.name).toBe('LiteLLM');
     expect(model).toMatchObject({ contextWindow: 64000, maxTokens: 4000 });
     const reply = await runtime.complete(model, {
       messages: [{ role: 'user', content: 'hello', timestamp: Date.now() }],

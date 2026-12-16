@@ -9841,7 +9841,7 @@ paths:
         - setup
   /api/setup/litellm:
     get:
-      description: Returns the saved base URL and cached model list. Never returns credentials.
+      description: Returns the saved proxy URL and cached model list. Never returns credentials.
       operationId: LiteLlm_status
       parameters: []
       responses:
@@ -9857,12 +9857,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-      summary: Read the OpenAI-compatible endpoint connection
+      summary: Read the LiteLLM connection
       tags:
         - setup
   /api/setup/litellm/discover:
     post:
-      description: Lists models available to this key and optional capabilities reported by LiteLLM. Does not save or run inference.
+      description: Lists aliases available to this key and optional capabilities reported by the proxy. Does not save or run inference.
       operationId: LiteLlm_discover
       parameters: []
       requestBody:
@@ -9879,7 +9879,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/LiteLlmConnection'
         '400':
-          description: The endpoint could not be reached or refused the key.
+          description: The proxy could not be reached or refused the key.
           content:
             application/json:
               schema:
@@ -9890,7 +9890,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-      summary: Discover OpenAI-compatible models
+      summary: Discover LiteLLM models
       tags:
         - setup
   /api/setup/litellm/save:
@@ -9923,7 +9923,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-      summary: Save and refresh the OpenAI-compatible endpoint
+      summary: Save and refresh LiteLLM
       tags:
         - setup
   /api/setup/local-runtime/runtime-updates:

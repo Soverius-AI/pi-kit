@@ -196,9 +196,6 @@ describe('AddProviderWizard', () => {
       'choice-local',
       'choice-litellm',
     ]);
-    const endpoint = q(f, '[data-testid=choice-litellm]')?.textContent;
-    expect(endpoint).toContain('OpenAI-compatible endpoint');
-    expect(endpoint).toContain('LiteLLM');
     expect(q(f, '[data-testid=choice-radius]')?.classList.contains('rec')).toBe(true);
     expect(q(f, '[data-testid=choice-radius]')?.textContent).toContain('recommended by pi');
     expect(q(f, '[data-testid=wizard-continue]')?.hasAttribute('disabled')).toBe(true);
@@ -211,9 +208,6 @@ describe('AddProviderWizard', () => {
     await f.whenStable();
     f.detectChanges();
     expect(q(f, '[data-testid=litellm-panel]')).not.toBeNull();
-    expect(root(f).textContent).toContain('OpenAI-compatible endpoint');
-    expect(root(f).textContent).not.toContain('LiteLLM');
-    expect(root(f).querySelector<HTMLInputElement>('#litellm-url')?.value).toBe('');
     expect(q(f, '[data-testid=wizard-continue]')).toBeNull();
     const panel = f.debugElement.query(By.directive(LiteLlmConnectionPanel))
       .componentInstance as LiteLlmConnectionPanel;

@@ -46,18 +46,6 @@ describe('localAddress', () => {
 });
 
 describe('modelProviders', () => {
-  it('updates the old LiteLLM label without changing provider ids or user-defined names', () => {
-    for (const [name, expected] of [
-      ['LiteLLM', 'OpenAI-compatible endpoint'],
-      ['Team server', 'Team server'],
-    ]) {
-      const rt = runtime({ litellm: { name, status: { configured: true, source: 'models_json_key' } } });
-      expect(modelProviders(rt, [{ provider: 'litellm' }])).toEqual([
-        { id: 'litellm', name: expected, kind: 'api-key' },
-      ]);
-    }
-  });
-
   it('says how each provider is signed in and orders subscription, key, environment, local', () => {
     const rt = runtime({
       'llama-swap': { name: 'llama-swap', status: { configured: true, source: 'models_json_key' } },

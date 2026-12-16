@@ -53,7 +53,7 @@ describe('LiteLLM connection form', () => {
     auth.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(el.querySelector('[data-testid=litellm-models]')).toBeNull();
-    store.discover.mockRejectedValueOnce(new Error('The endpoint refused this API key.'));
+    store.discover.mockRejectedValueOnce(new Error('LiteLLM refused this API key.'));
     (el.querySelector('[data-testid=litellm-discover]') as HTMLButtonElement).click();
     await fixture.whenStable();
     fixture.detectChanges();

@@ -22,7 +22,7 @@ import { readMovableKeys } from '../secrets/movable-keys';
 import { removeConfiguredProvider } from './configured-provider';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 import { loadPi } from './load-pi';
-import { localAddress, providerDisplayName } from './model-providers';
+import { localAddress } from './model-providers';
 import { createModelRuntime } from './model-runtime';
 import { assertAnthropicApiKey, createApiKeyOnlyRuntime } from './anthropic-api-key-policy';
 import { piKeybindings, savePiKeybindings } from './pi-keybindings';
@@ -393,7 +393,7 @@ export class PiConfigService {
       if (methods.length === 0 && !status.configured) continue;
       out.push({
         id: provider.id,
-        name: providerDisplayName(provider.id, provider.name),
+        name: provider.name,
         methods,
         ...(provider.id !== 'anthropic' && provider.auth.oauth?.isSubscription ? { subscription: true } : {}),
         configured: status.configured,
@@ -565,7 +565,7 @@ export class PiConfigService {
         const status = runtime.getProviderAuthStatus(id);
         return {
           id,
-          name: providerDisplayName(id, runtime.getProvider(id)?.name),
+          name: runtime.getProvider(id)?.name ?? id,
           models,
           ...(status.configured && status.source ? { source: status.source } : {}),
         };

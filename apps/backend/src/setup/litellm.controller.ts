@@ -10,7 +10,7 @@ import { Fails, Responds } from '../contract';
 import { LiteLlmService } from './litellm.service';
 
 /**
- * `setup/litellm`: the saved OpenAI-compatible connection, model discovery at the endpoint, and saving it into pi's
+ * `setup/litellm`: the saved LiteLLM proxy connection, model discovery against the proxy, and saving it into pi's
  * `models.json`.
  */
 @ApiTags('setup')
@@ -20,8 +20,8 @@ export class LiteLlmController {
 
   @Get()
   @ApiOperation({
-    summary: 'Read the OpenAI-compatible endpoint connection',
-    description: 'Returns the saved base URL and cached model list. Never returns credentials.',
+    summary: 'Read the LiteLLM connection',
+    description: 'Returns the saved proxy URL and cached model list. Never returns credentials.',
   })
   @Responds(LiteLlmConnectionSchema)
   status(): LiteLlmConnection {
@@ -31,12 +31,12 @@ export class LiteLlmController {
   @Post('discover')
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Discover OpenAI-compatible models',
+    summary: 'Discover LiteLLM models',
     description:
-      'Lists models available to this key and optional capabilities reported by LiteLLM. Does not save or run inference.',
+      'Lists aliases available to this key and optional capabilities reported by the proxy. Does not save or run inference.',
   })
   @Responds(LiteLlmConnectionSchema)
-  @Fails({ 400: 'The endpoint could not be reached or refused the key.' })
+  @Fails({ 400: 'The proxy could not be reached or refused the key.' })
   async discover(@Body({ schema: LiteLlmConnectSchema }) body: LiteLlmConnect): Promise<LiteLlmConnection> {
     try {
       return await this.service.discover(body);
@@ -48,7 +48,7 @@ export class LiteLlmController {
   @Post('save')
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Save and refresh the OpenAI-compatible endpoint',
+    summary: 'Save and refresh LiteLLM',
     description:
       'Discovers models, saves the connection and replaces its model catalog in pi models.json, preserving other providers.',
   })

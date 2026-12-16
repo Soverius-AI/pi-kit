@@ -59,7 +59,7 @@ libs/
     util/            the connectors' states, the rows of the Providers and MCP lists, the two wizards' step machines, the server form, the project rows,
                      the package rows with the Add a package steps, the control-column alignment check (pure)
     feature-settings/ SettingsDialog (the host) and SettingsWindow (lazy): nav, search; the General, Appearance, Voice, Computer use and Mobile devices sections; the Versions block
-    feature-providers/ Providers (the list and its "+" Add a provider wizard, the OpenAI-compatible endpoint connection) and Models sections
+    feature-providers/ Providers (the list and its "+" Add a provider wizard, the LiteLLM connection) and Models sections
     feature-connectors/ MCP servers (the connectors merged in, its "+" Add a server wizard, the server form, the edit dialog and "Edit here", and the optional
                      Composio dialog that adds one Composio app at a time)
     feature-attendant/ Attendant section        feature-keybindings/ Keybindings section
