@@ -429,7 +429,9 @@ export class Workspaces {
       const original = (await checkoutRequest).postDataJSON();
       assert.equal(original.useSavedToken, true);
       assert(!Object.hasOwn(original, 'token'));
-      await clone.getByText('Repository cloned into project.').waitFor();
+      // A completed checkout closes its dialog and refreshes the project's summary in the wizard.
+      await clone.waitFor({ state: 'detached' });
+      await wizard.getByTestId('ready-projects').filter({ hasText: 'project' }).waitFor();
       const cwd = '/var/lib/pi-kit/projects/project';
       const verifyCheckout = () => {
         assert.equal(first.compose('exec', '-T', 'workspace', 'cat', `${cwd}/README.md`), workspaceReadme);
@@ -734,6 +736,11 @@ export class Workspaces {
       await addProvider.click();
       const providers = owner.page.getByRole('dialog', { name: 'Add provider', exact: true });
       const providerSetup = providers.locator('pk-computer-models');
+      const closeProviderSettings = async () => {
+        await providerSetup.getByRole('button', { name: 'Close', exact: true }).click();
+        await providers.getByRole('button', { name: 'Done', exact: true }).click();
+        await providers.waitFor({ state: 'hidden' });
+      };
       const settings = await cloud(configuration, 'POST', { action: 'overview' });
       assert.deepEqual(settings.defaultModel, { provider: localProvider, modelId: localModel });
       assert(settings.providers.some(({ id }) => id === 'openai'));
@@ -766,8 +773,7 @@ export class Workspaces {
       });
       assert(!JSON.stringify(await cloud(configuration, 'POST', { action: 'overview' })).includes(fixtureKey));
       await cloud(configuration, 'POST', { action: 'signOut', provider: 'openai' });
-      await providers.getByRole('button', { name: 'Done', exact: true }).click();
-      await providers.waitFor({ state: 'hidden' });
+      await closeProviderSettings();
       console.info('Verified workspace provider configuration, secret handling, and tenant boundaries.');
 
       const policyDialog = owner.page.getByRole('dialog', { name: 'Edit managed computer settings', exact: true });
@@ -817,8 +823,7 @@ export class Workspaces {
       await picker.or(providerSetup.getByText('Connect a model provider on this computer first.')).waitFor();
       assert.equal(await picker.locator('option', { hasText: localModel }).count(), 0);
       assert.equal(await picker.locator('option', { hasText: '· local' }).count(), 0);
-      await providers.getByRole('button', { name: 'Done', exact: true }).click();
-      await providers.waitFor({ state: 'hidden' });
+      await closeProviderSettings();
       await setLocalModels(true);
       await localModelsRow('Allowed').waitFor();
       await Poll.until('the local model to return to the picker', localModelListed);
@@ -828,8 +833,7 @@ export class Workspaces {
       assert.equal(await providerSetup.locator('[data-testid="local-models-off"]').count(), 0);
       await providerSummary.getByRole('button', { name: 'Choose default model', exact: true }).click();
       assert((await optionText(picker.locator('option', { hasText: localModel }))).endsWith('· local'));
-      await providers.getByRole('button', { name: 'Done', exact: true }).click();
-      await providers.waitFor({ state: 'hidden' });
+      await closeProviderSettings();
       console.info(
         'Verified the team policy switch removes the local model and refuses a model server, and restores both.',
       );
