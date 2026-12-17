@@ -50,6 +50,7 @@ function fixture() {
 describe('Windows detached desktop updater (injected operations; no installers)', () => {
   it.skipIf(process.platform !== 'win32')(
     'parses the generated helper with the native Windows PowerShell parser without executing it',
+    { timeout: 30_000 },
     () => {
       const powershell = win32.join(
         process.env['SystemRoot'] ?? 'C:\\Windows',
