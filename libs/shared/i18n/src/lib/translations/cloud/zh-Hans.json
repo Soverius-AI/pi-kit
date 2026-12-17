@@ -68,8 +68,8 @@
     "openComputer": "开放式计算机",
     "edit": "编辑",
     "repositoryPlaceholder": "主持人/储藏",
-    "commitSha": "承诺SHA",
-    "apiKey": "API 关键",
+    "commitSha": "提交 SHA",
+    "apiKey": "API 密钥",
     "saving": "拯救...",
     "remoteApp": "pi-kit 远程",
     "signIn": "登录",
@@ -152,12 +152,12 @@
       "pasteInvitation": "请输入您的邀请链接",
       "otherAccount": "使用不同的工作帐户",
       "restoring": "打开你的工作空间",
-      "openingSignIn": "开启签名...",
+      "openingSignIn": "正在打开登录页…",
       "hostedAddress": "cloud.pi-kit.dev",
       "joinHelp": "插入链接或扫描QR代码",
       "canonical": "此云为 {{origin}} 配置,使用此地址登录。",
       "askAdministrator": "请问您的管理员配置了 Cloud URL。",
-      "addressInvalid": "Enter 是一个 HTTPS 地址,只有主机和可选端口。",
+      "addressInvalid": "请输入 HTTPS 地址，只填写主机名，可选填端口。",
       "unreachable": "无法达到pi-kit Cloud 查看URL、连接和证书。",
       "notCloud": "这个地址不为pi-kit Cloud服务。",
       "signInDisabled": "云登录在此地址中被禁用,您仍然可以与计算机对配。",
@@ -193,7 +193,7 @@
         "typeEmail": "类型 {{email}} 可确认",
         "emailMismatch": "Enter 您的电子邮件地址正如所示。",
         "signInFirst": "为了保护您的安全,在删除帐户之前,请再次登录,然后返回此确认。",
-        "signInAgain": "再次签名",
+        "signInAgain": "重新登录",
         "previewFailed": "无法检查删除您的帐户会删除什么。",
         "failed": "无法删除您的帐户. 试试一次。",
         "done": {
@@ -210,7 +210,7 @@
           "account": "您的帐户与您的名字和电子邮件地址。",
           "memberships": "你的团队成员和您的邀请。",
           "signIns": "您的登录在所有浏览器和设备上,以及他们的通知登记。",
-          "teams": "确认列出他们以名称;先转移所有者角色来保持一个团队。",
+          "teams": "你拥有的团队。确认页面会按名称列出这些团队；如需保留某个团队，请先转让所有权。",
           "identity": "您的登录帐户,当此云管理它时,否则确认表示它将与您的登录提供商保持联系。"
         },
         "kept": {
@@ -517,7 +517,7 @@
       "destinationRole": "目的地的角色",
       "newOwner": "新主人",
       "select": "选择一个成员",
-      "transferWarning": "只有新所有者才能管理会员、计算机、运行者、密钥和策略,或者还原所有权。",
+      "transferWarning": "你将以操作员身份留在团队中。之后只有新所有者能管理成员、计算机、运行器、密钥和策略，或将所有权转回给你。",
       "transferHelp": "选择一个现有 {{team}} 成员成为其唯一的所有者。",
       "removeTitle": "删除团队成员",
       "removeBody": "{{name}} 失去了访问该团队及其计算机,您可以随时再次邀请他们。",
@@ -540,13 +540,13 @@
       "help": "这些控制在团队管理的 pi-kit 安装中都适用。",
       "edit": "编辑计算机设置",
       "rooms": "房间",
-      "disabledByTeam": "残疾人团队",
+      "disabledByTeam": "已由团队禁用",
       "managedLocally": "由计算机管理",
-      "attendant": "等待",
+      "attendant": "辅助 Agent",
       "directAccess": "直接访问",
       "cloudSignInRequired": "云登录需要",
-      "disableRooms": "残疾人房间",
-      "disableAttendant": "残疾人等待",
+      "disableRooms": "禁用房间功能",
+      "disableAttendant": "禁用辅助 Agent",
       "requireCloudSignIn": "需要云登录才能远程访问",
       "state": {
         "applied": "政策应用",
@@ -622,12 +622,12 @@
       "done": "会话复制. 原始文件可在其源计算机上。",
       "openDestination": "开放目的地",
       "openOriginal": "原创开放",
-      "intro": "将对话和handoff摘要复制到同一组中的清洁支票。",
+      "intro": "将对话和交接摘要复制到同一团队中没有未提交改动的检出目录。",
       "destination": "目的地计算机",
       "choose": "选择计算机",
       "none": "连接该团队中的另一个计算机,已启用远程控制。",
       "project": "目的地项目",
-      "commit": "Git 承诺",
+      "commit": "Git 提交",
       "messages": "文本信息",
       "shortened": "部分历史被缩短了,完整的历史可以在原始会话中找到。",
       "policy": "目的地使用自己的凭证和团队策略。",
@@ -638,8 +638,8 @@
       "continueNamed": "在另一台计算机上继续 {{title}}"
     },
     "checkout": {
-      "unconfirmed": "电脑没有确认检查。",
-      "progress": "无法在电脑上检查支票。",
+      "unconfirmed": "计算机未确认仓库已检出。",
+      "progress": "无法检查该计算机上的仓库检出状态。",
       "clone": "克隆存储",
       "addProject": "添加项目",
       "projectName": "项目名称",
@@ -649,7 +649,7 @@
       "fromGithub": "一个GitHub存储器",
       "token": "GitHub 代币用于私人存储库",
       "tokenHelp": "使用一个精细的代币为此存储库,读取访问内容。",
-      "useSaved": "使用保存的存储代币",
+      "useSaved": "使用已保存的仓库访问令牌",
       "cloningInto": "克隆到{{project}}的",
       "projectUnconfirmed": "计算机没有证实新项目。",
       "invalidName": "使用最多80个字母、数字、点、标签或字母,从一个字母或数字开始。",
@@ -664,22 +664,22 @@
     "repositoryTokens": {
       "load": "不能加载存储代币。",
       "save": "无法保存存储代码。",
-      "remove": "无法删除存储代码。",
+      "remove": "无法删除仓库访问令牌。",
       "heading": "库存 代币",
       "add": "添加存储代码",
       "replace": "代替代码",
       "deleteAction": "打破代币",
-      "deleteNamed": "删除对{{repository}}的代币",
+      "deleteNamed": "删除 {{repository}} 的访问令牌",
       "deleted": "{{repository}}的代币被删除。",
       "none": "没有存储库代币。",
       "loading": "托管代币的加载...",
-      "deleteHeading": "删除托管代币",
+      "deleteHeading": "删除仓库访问令牌",
       "replaceHeading": "替换库存代码",
       "help": "使用精细粒 GitHub 代币与内容:阅读此存储库。",
       "token": "GitHub 个标签",
       "saveAction": "保留代码",
       "invalid": "Enter 是一个 GitHub 存储库和一个细粒代币。",
-      "deleteBody": "将为 {{repository}} 保存的代币删除,直到代币再次保存为止,云无法检查此存储库。"
+      "deleteBody": "将删除 {{repository}} 已保存的访问令牌。重新保存令牌前，Cloud 无法检出此仓库。"
     },
     "models": {
       "none": "此计算机上没有可用的模型。",
@@ -761,7 +761,7 @@
       "noMatch": "没有会话匹配这些过滤器。",
       "empty": "此窗口中没有会话活动。",
       "git": {
-        "committed": "承诺",
+        "committed": "已提交",
         "pr": "PR 开启",
         "merged": "合并"
       },
@@ -822,9 +822,9 @@
         "heading": "安装技能",
         "find": "找到和安装技能",
         "required": "需要",
-        "requiredDisabled": "需要的 残疾人",
+        "requiredDisabled": "必需 · 已禁用",
         "enabled": "允许",
-        "disabled": "残疾人",
+        "disabled": "已禁用",
         "none": "没有安装在本计算机代理配置文件中的技能。",
         "back": "返回结果",
         "installing": "安装...",
@@ -842,13 +842,13 @@
       "reading": "阅读计算机设置...",
       "login": {
         "browser": "继续在您的浏览器,并返回这里完成。",
-        "open": "开放服务提供商签名",
+        "open": "打开服务商登录页",
         "enter": "Enter",
         "onThe": "关于The",
         "activationPage": "提供商的激活页面",
         "waiting": "等待供应商...",
-        "cancel": "取消签名",
-        "failed": "签名失败了",
+        "cancel": "取消登录",
+        "failed": "登录失败。",
         "notStarted": "电脑没有启动登录。",
         "noUpdates": "计算机没有返回登录更新。",
         "expired": "服务器已登录,重新开始。"
@@ -967,7 +967,7 @@
         "commandCopied": "安装指令复制。",
         "copyFailed": "打开设置值并手动复制它们。",
         "docker": {
-          "image": "从 pi-kit 支票中,使用管理员提供的容器图像或构建本地图像。",
+          "image": "在 pi-kit 源码的检出目录中，使用管理员提供的容器镜像，或在本地构建镜像。",
           "build": "构建集装箱图像本地",
           "saveFiles": "在 Docker 机器上,将环境和关键文件保存到下方",
           "start": "启动容器,等待它连接到云。",
@@ -1053,7 +1053,7 @@
         "advanced": "标签: 手动连接器",
         "name": "计算机名称",
         "nameHelp": "使用团队识别的名称,例如您的 MacBook 或办公工作站。",
-        "codeGone": "该计算机的设置代码不再在本页面上。"
+        "codeGone": "此页面已不再显示该计算机的设置码。请重新添加该计算机以获取新设置码。"
       },
       "modes": {
         "desktop": {
@@ -1091,9 +1091,9 @@
         "nothingToDo": "没有什么可做",
         "hasDefault": "提供默认模型",
         "noDefault": "尚未选择. 会话需要默认模型。",
-        "how": "您想如何签名?",
+        "how": "你想使用哪种方式登录？",
         "howHelp": "Cloud 会将 API 密钥转发到此计算机，由此计算机保存以供后续会话使用。",
-        "ways": "签名方式",
+        "ways": "登录方式",
         "subscription": "你的服务商账号",
         "subscriptionHelp": "在浏览器中登录 ChatGPT、GitHub Copilot 等服务。Anthropic 请使用 API 密钥。",
         "apiKey": "一个API钥匙",
@@ -1146,7 +1146,7 @@
         "blocked": "团队和此计算机均须允许使用 ACP。",
         "engine": "引擎",
         "policy": "允许使用 ACP 智能体",
-        "policyHelp": "只有在计算机上经过批准的代理人才能运行,他们使用自己的身份证和权限。"
+        "policyHelp": "只有在该计算机上获准的 Agent 才能运行，并使用各自的凭证和权限。"
       }
     },
     "localModels": {
@@ -1245,7 +1245,7 @@
         "checkAgain": "重新检查"
       },
       "unsupported": {
-        "installContainer": "此计算机在容器中运行 pi-kit,无法安装引擎。",
+        "installContainer": "此计算机在容器中运行 pi-kit，无法安装推理引擎。请改用已运行的模型服务器。",
         "installPlatform": "pi-kit 无法在此操作系统上安装引擎. 自行在计算机上安装 llama.cpp 和 llama-swap,然后再次检查。",
         "installHomebrew": "安装需要 Homebrew 在这个计算机上。 安装Homebrew在那里,然后再次检查。",
         "downloadConfig": "下载被添加到 llama-swap 配置,而这个计算机还没有任何下载。",
@@ -1285,12 +1285,12 @@
       "request": "云无法完成此 Runner 请求。"
     },
     "credentials": {
-      "clipboardFailed": "剪辑板访问失败. 显示身份证来手动选择。"
+      "clipboardFailed": "无法访问剪贴板。请显示凭证并手动选取。"
     },
     "group": {
       "label": "跑步者组",
       "create": "创建一个 Runner 组",
-      "createHelp": "定义执行环境、允许存储库和该组的兼并。",
+      "createHelp": "为此运行器组设置执行环境、允许访问的仓库和并发数。",
       "name": "组名称",
       "type": "跑步类型",
       "machine": "机器",
@@ -1316,14 +1316,14 @@
       "drain": "流浪",
       "revokeNamed": "回收{{name}}",
       "updated": "跑步更新",
-      "revoked": "跑步者取消",
+      "revoked": "运行器权限已撤销。",
       "status": {
         "waiting": "等待",
         "online": "网上",
         "busy": "忙碌",
         "offline": "离线",
         "draining": "排水",
-        "revoked": "取消"
+        "revoked": "权限已撤销"
       }
     },
     "enroll": {
@@ -1474,8 +1474,8 @@
     },
     "confirm": {
       "revoke": {
-        "title": "回归跑步者",
-        "body": "{{name}} 立即失去访问,不再使用此机器,请注册为新跑者。"
+        "title": "撤销运行器权限",
+        "body": "{{name}} 将立即失去访问权限，不再接收任务。如需再次使用该机器，请注册为新的运行器。"
       },
       "cancel": {
         "title": "取消工作",
@@ -1726,19 +1726,19 @@
   "errors": {
     "credential": {
       "input-invalid": "Enter 是一个 GitHub 存储库和一个细粒代币。",
-      "origin-invalid": "云支票GitHub 来源无效。",
+      "origin-invalid": "用于 Cloud 检出的 GitHub 远程仓库地址无效。",
       "origin-mismatch": "此工作区使用不同的 GitHub 来源。",
       "repository-required": "选择一个GitHub存储器。",
       "team-invalid": "选择一个团队",
       "token-missing": "将这个确切的存储库存储在团队设置中。",
-      "token-unavailable": "保存的存储代币不可用。",
+      "token-unavailable": "已保存的仓库访问令牌不可用。",
       "vault-keys-missing": "在旋转凭证之前,保留以前的加密密钥。",
       "vault-unconfigured": "云团队密钥柜未配置。"
     },
     "host": {
       "busy": "主机在线或忙碌。",
-      "checkout-origin-mismatch": "此工作区必须使用为云支票配置的 GitHub 源。",
-      "checkout-unsupported": "此工作区不支持云支票。",
+      "checkout-origin-mismatch": "此工作区必须使用为 Cloud 检出配置的 GitHub 远程仓库地址。",
+      "checkout-unsupported": "此工作区不支持 Cloud 检出。",
       "configuration-invalid": "检查工作区设置,然后再试。",
       "configuration-owner-required": "只有团队所有者可以配置此工作区。",
       "configuration-unconfirmed": "工厂未确认变更。",
@@ -1813,7 +1813,7 @@
     },
     "runner": {
       "attempt-superseded": "这个尝试不再拥有这个工作。",
-      "credential-invalid": "跑步者身份证缺失或无效。",
+      "credential-invalid": "运行器凭证缺失或无效。",
       "enrollment-invalid": "注册证件无效或已过期。",
       "enrollment-used": "现已使用了包装代码。",
       "group-name-taken": "这个团队已经有一个跑步者组,这个名字。",
@@ -1875,7 +1875,7 @@
       "checkout-id-invalid": "无效工作区检查。",
       "checkout-input-invalid": "Enter 是一个 GitHub 存储库和一个细粒的代币,如果需要一个。",
       "checkout-owner-required": "只有工作区团队所有者才能克隆一个存储库。",
-      "checkout-unconfirmed": "工作区未确认支票。",
+      "checkout-unconfirmed": "工作区未确认仓库已检出。",
       "command-invalid": "无效远程指挥。",
       "grant-changed": "您的访问到此计算机的变化。",
       "host-rejected": "{{detail}}",
