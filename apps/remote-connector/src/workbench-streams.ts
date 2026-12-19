@@ -1,4 +1,4 @@
-import { workbenchRoute } from '@pi-kit/protocol';
+import { RoomListSchema, type RoomDirectoryEntry, workbenchRoute } from '@pi-kit/protocol';
 import {
   RemoteTeamPolicySchema,
   WorkbenchCancelSchema,
@@ -68,6 +68,24 @@ export class WorkbenchStreams {
     for (const controller of this.requests.values()) controller.abort();
   }
 
+  // The desktop directory also queries paired machines. Only this connector's
+  // enrolled host is authorized, even when the backend predates Cloud Rooms.
+  private async roomDirectory(signal: AbortSignal): Promise<Response> {
+    const response = await this.backend.forward('GET', '/api/rooms', undefined, false, signal);
+    if (!response.ok) return response;
+    const rooms = RoomListSchema.parse(await response.json());
+    const lastSeenAt = Date.now();
+    return Response.json(
+      rooms.map((room): RoomDirectoryEntry => ({
+        room,
+        hostName: '',
+        local: true,
+        hostReachable: true,
+        lastSeenAt,
+      })),
+    );
+  }
+
   private async forward(
     request: WorkbenchRequest & { policy?: z.infer<typeof RemoteTeamPolicySchema> },
     route: { run: boolean; policy: boolean },
@@ -85,7 +103,10 @@ export class WorkbenchStreams {
       } else if (route.policy) {
         body = { ...WorkbenchStreams.Fields.parse(body ?? {}), piKitRemoteTeamPolicy: request.policy };
       }
-      const response = await this.backend.forward(method, path, body, route.policy, signal);
+      const response =
+        path.split('?')[0] === '/api/rooms/directory'
+          ? await this.roomDirectory(signal)
+          : await this.backend.forward(method, path, body, route.policy, signal);
       const type = response.headers.get('content-type')?.split(';')[0] ?? 'application/json';
       if (!WorkbenchStreams.contentTypes.has(type)) {
         await response.body?.cancel();

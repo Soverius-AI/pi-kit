@@ -103,7 +103,7 @@ export class BgAgentsModule implements OnModuleInit {
     });
     this.status.setAgentQuestions((threadId) => this.agents.userQuestions(threadId));
     this.agents.onChange(async (threadId) => {
-      this.status.pushAgents(
+      await this.status.pushAgents(
         threadId,
         (await this.agents.list(threadId)).map((row) => this.agents.toAgent(row)),
       );

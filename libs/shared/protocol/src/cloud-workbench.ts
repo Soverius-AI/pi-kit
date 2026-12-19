@@ -1,3 +1,4 @@
+import { cloudRoomRoute } from './cloud-rooms';
 import { isRemoteApiPath, isReviewedRemoteApi } from './remote-api';
 import { ForkThreadSchema, PatchThreadSchema } from './threads';
 
@@ -29,7 +30,7 @@ export function workbenchRoute(
   method: string,
   address: string,
   body?: unknown,
-): { readOnly: boolean; run: boolean; policy: boolean } | undefined {
+): { readOnly: boolean; run: boolean; policy: boolean; room?: true } | undefined {
   const path = address.split('?')[0];
   if (
     !isRemoteApiPath(path) ||
@@ -40,6 +41,7 @@ export function workbenchRoute(
     return;
   if (method === 'GET' && fileRead(path)) return { readOnly: true, run: false, policy: false };
   if (path.includes('%')) return;
+  if (path === '/api/rooms' || path.startsWith('/api/rooms/')) return cloudRoomRoute(method, path, body);
   if (method === 'GET' && chatRead.test(path)) return { readOnly: true, run: false, policy: false };
   if (method === 'POST' && chat.test(path)) {
     const run = path.endsWith('/run');

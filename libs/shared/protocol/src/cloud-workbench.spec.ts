@@ -73,6 +73,50 @@ describe('workbenchRoute', () => {
     expect(workbenchRoute('DELETE', path, { ...command, worktree: 'remove' })).toBeUndefined();
   });
 
+  it('limits Cloud Rooms to explicit operations on the enrolled host', () => {
+    const room = '/api/rooms/8a474c1d-39d5-48a5-b80e-31185c6f90df';
+    for (const route of [
+      '/api/rooms/directory',
+      room + '/permissions',
+      room,
+      room + '/events?after=2',
+      room + '/runs',
+      room + '/assistant',
+      room + '/protection',
+    ]) {
+      expect(workbenchRoute('GET', route)).toMatchObject({ room: true, readOnly: true, policy: false });
+    }
+    const create = { title: 'Review', summary: '' };
+    expect(workbenchRoute('POST', room + '/permissions/preview')).toMatchObject({
+      room: true,
+      readOnly: false,
+      policy: true,
+    });
+    expect(workbenchRoute('GET', room + '/permissions/preview')).toBeUndefined();
+    expect(workbenchRoute('PUT', room + '/permissions')).toMatchObject({ room: true, readOnly: false, policy: true });
+    expect(workbenchRoute('POST', '/api/rooms', create)).toMatchObject({ room: true, readOnly: false });
+    expect(workbenchRoute('POST', '/api/rooms', { ...create, projectFolder: '/tmp' })).toBeUndefined();
+    expect(workbenchRoute('POST', '/api/rooms', { ...create, threadId: 't1' })).toBeDefined();
+    for (const path of [
+      '/api/rooms/agents',
+      '/api/rooms/hosts',
+      room + '/phone',
+      room + '/channels/telegram',
+      room + '/%65vents',
+      room + '/events/other',
+    ]) {
+      expect(workbenchRoute('GET', path)).toBeUndefined();
+    }
+    for (const path of ['/api/rooms/a2a/push', room + '/assistant/folders', room + '/channels/slack/connect']) {
+      expect(workbenchRoute('POST', path, {})).toBeUndefined();
+    }
+    const approve = room + '/tasks/6d81af00-2ab8-41e7-a2d5-95853ec8a223/approve';
+    expect(workbenchRoute('POST', approve, { environmentId: 'peer' })).toBeUndefined();
+    for (const path of [room + '/messages', room + '/lead/answer', room + '/archive', approve]) {
+      expect(workbenchRoute('POST', path, {})).toEqual({ room: true, readOnly: false, run: false, policy: true });
+    }
+  });
+
   it('knows no route outside the shared workbench', () => {
     expect(workbenchRoute('POST', '/api/internal/cloud/models')).toBeUndefined();
     expect(workbenchRoute('POST', '/api/threads/t1/compact#fragment')).toBeUndefined();

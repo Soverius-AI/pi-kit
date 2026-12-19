@@ -60,8 +60,9 @@ export class CloudRunPolicy implements RunPolicySource {
     });
   }
 
-  run<T>({ keys, acpAllowed, ...skills }: RemoteTeamPolicy, work: () => T): T {
+  run<T>({ keys, acpAllowed, ...skills }: RemoteTeamPolicy, work: () => T, roomHostOnly = false): T {
     const policy: RunPolicy = { ...this.credentials({ keys }), adoptDefaultModel: !!this.link.current.workspace };
+    if (roomHostOnly) policy.roomHostOnly = true;
     const host = this.link.current.host;
     if (host && acpAllowed && !skills.requiredSkills.length && !skills.skillInstalls?.length) {
       policy.cloudAgent = (dataDir, id) =>
@@ -93,7 +94,7 @@ export class CloudRunPolicy implements RunPolicySource {
     await this.host.ready;
     const skills = active ? this.required.get(active) : this.host.localSkills();
     const skillContext = skills?.requiredSkills.length ? await this.skills.context(skills, resources) : undefined;
-    if (active) return { ...active, skillContext };
+    if (active) return skills ? { ...active, skillContext } : active;
     return skillContext ? { keys: {}, skillContext } : undefined;
   }
 

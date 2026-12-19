@@ -64,6 +64,25 @@ class Workbench {
 }
 
 describe('WorkbenchStreams', () => {
+  it('builds the directory from hosted rooms without requesting the paired directory', async () => {
+    const workbench = await Workbench.start({ control: false });
+    const room = {
+      id: randomUUID(),
+      hostInstanceId: randomUUID(),
+      title: 'Personal',
+      repository: '',
+      baseCommit: '',
+      waiting: 0,
+      createdAt: 1,
+    };
+    workbench.backend.reply('GET /api/rooms', FakeBackend.json([room]));
+    await workbench.forward(Workbench.request('GET', '/api/rooms/directory'));
+    expect(workbench.backend.requests.map((request) => request.path)).toEqual(['/api/rooms']);
+    expect(JSON.parse(workbench.body())).toEqual([
+      { room, local: true, hostReachable: true, hostName: '', lastSeenAt: expect.any(Number) },
+    ]);
+  });
+
   it('leaves messages that are not workbench frames to the caller', async () => {
     const workbench = await Workbench.start();
     expect(workbench.streams.handle({ version: 1, type: 'followChat', id: randomUUID(), threadId: 'thread-1' })).toBe(
@@ -170,6 +189,7 @@ describe('WorkbenchStreams', () => {
   });
 
   it.each([
+    ['a room message', '/api/rooms/8a474c1d-39d5-48a5-b80e-31185c6f90df/messages', { text: 'Read', route: 'lead' }],
     ['a compaction', '/api/threads/thread-1/compact', { instructions: 'Keep the plan.' }],
     ['a branch summary', '/api/threads/thread-1/navigate', { targetId: 'entry-7', summarize: true }],
   ])(

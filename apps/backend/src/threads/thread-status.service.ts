@@ -187,7 +187,7 @@ export class ThreadStatusService implements OnModuleInit {
 
   private async computeTouch(threadId: string): Promise<void> {
     const revisions = new Map(this.revisions);
-    const row = await this.threads.get(threadId);
+    const row = await this.threads.get(threadId, true);
     if (!row) return this.gone(threadId);
     const state = await this.stateOf(row);
     const key = JSON.stringify(state);
@@ -232,7 +232,8 @@ export class ThreadStatusService implements OnModuleInit {
   }
 
   /** The background agents of a thread changed: the whole list goes out, so a panel needs no second request. */
-  pushAgents(threadId: string, agents: BgAgent[]): void {
+  async pushAgents(threadId: string, agents: BgAgent[]): Promise<void> {
+    if (await this.threads.isRoomThread(threadId)) return;
     this.emit({ type: 'agents', id: threadId, agents });
   }
 

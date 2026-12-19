@@ -68,6 +68,30 @@ afterEach(async () => {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('ThreadStatusService', () => {
+  it('keeps internal room threads out of snapshots, live questions and background updates', async () => {
+    const internal = ['lead', 'worker', 'consult'];
+    for (const id of [...internal, 'chat']) await addThread(id);
+    await db.db
+      .prepare("INSERT INTO rooms (id,title,repository,created_at,lead_thread_id) VALUES ('r','R','',1,'lead')")
+      .run();
+    await db.db.prepare("INSERT INTO room_consult_threads VALUES ('consult','r','test',1)").run();
+    await db.db
+      .prepare(
+        `INSERT INTO room_worker_tasks (task_id,room_id,host_instance_id,attempt,worker_thread_id,folder,state,created_at)
+      VALUES ('task','r','host',1,'worker','','running',1)`,
+      )
+      .run();
+    expect(Object.keys(await service.snapshot())).toEqual(['chat']);
+    dialogs = [{ id: 'secret', request: { method: 'confirm', title: 'Private question' } }];
+    for (const id of internal) {
+      expect(await rows.isRoomThread(id)).toBe(true);
+      await service.touch(id);
+      await service.pushAgents(id, []);
+    }
+    expect(await rows.isRoomThread('chat')).toBe(false);
+    expect(seen).toEqual([]);
+  });
+
   it('the snapshot has every thread, and a second touch without a change says nothing', async () => {
     await addThread('t1');
     await addThread('t2');
