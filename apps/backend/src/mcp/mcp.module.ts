@@ -1,7 +1,6 @@
-import { Module, type OnModuleInit } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { DbModule } from '../db/db.module';
 import { PiModule } from '../pi/pi.module';
-import { PiSessionService } from '../pi/pi-session.service';
 import { ThreadsModule } from '../threads/threads.module';
 import { ConnectorsController } from './connectors.controller';
 import { ConnectorsService } from './connectors.service';
@@ -12,6 +11,8 @@ import { ComposioService } from './composio/composio.service';
 import { McpCallService } from './mcp-call.service';
 import { McpEditService } from './mcp-edit.service';
 import { McpController, McpSandboxController } from './mcp.controller';
+import { composioRoomOperations, connectRoute } from './composio/room-reads';
+import { RoomOperationRegistry } from './room-operations';
 import { McpService } from './mcp.service';
 
 /**
@@ -29,19 +30,22 @@ import { McpService } from './mcp.service';
     ComposioService,
     ComposioConnectService,
     McpCallService,
+    {
+      provide: RoomOperationRegistry,
+      inject: [ComposioService, ConnectorsService, ComposioConnectService, McpCallService],
+      useFactory: (
+        apps: ComposioService,
+        connectors: ConnectorsService,
+        connect: ComposioConnectService,
+        mcp: McpCallService,
+      ) =>
+        new RoomOperationRegistry(
+          [connectRoute],
+          [composioRoomOperations(connect, mcp)],
+          async () => new Set([...(await apps.readOnlyServers()), ...(await connectors.readOnlyServers())]),
+        ),
+    },
   ],
-  exports: [McpService, McpCallService, ComposioConnectService],
+  exports: [RoomOperationRegistry, McpService, McpCallService, ComposioConnectService],
 })
-export class McpModule implements OnModuleInit {
-  constructor(
-    private readonly sessions: PiSessionService,
-    private readonly composio: ComposioService,
-    private readonly connectors: ConnectorsService,
-  ) {}
-
-  onModuleInit(): void {
-    this.sessions.setReadOnlyServers(
-      async () => new Set([...(await this.composio.readOnlyServers()), ...(await this.connectors.readOnlyServers())]),
-    );
-  }
-}
+export class McpModule {}

@@ -15,6 +15,7 @@ export * from './genui-sandbox';
 export * from './genui-tools';
 export * from './interrupts';
 export * from './mcp';
+export * from './room-permissions';
 export * from './mcp-entry';
 export * from './mcp-file';
 export * from './connectors';

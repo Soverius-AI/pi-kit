@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import type { McpEntryLike } from '../pi/mcp-transport';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { MCP_EXPOSURES, type McpExposure } from '@pi-kit/protocol';
@@ -11,6 +13,33 @@ import { MCP_EXPOSURES, type McpExposure } from '@pi-kit/protocol';
  * validation is as lenient as the panel needs: pi remains the judge of what connects, and what it rejects it
  * reports (`config: ...`), which the panel shows next to our own file errors.
  */
+
+export function fingerprint(value: unknown): string {
+  // A server can serialize the same JSON Schema with a different key order.
+  const json = JSON.stringify(value, (_key, part: unknown) =>
+    isRecord(part)
+      ? Object.fromEntries(
+          Object.keys(part)
+            .sort()
+            .map((key) => [key, part[key]]),
+        )
+      : part,
+  );
+  return createHash('sha256').update(json).digest('hex');
+}
+
+// Pin transport and authorization settings without persisting credentials.
+// pi validates the same config object read here before creating the transport.
+export function serverIdentity(config: McpEntryLike['config'] & { oauth?: unknown; auth?: unknown }): string {
+  const { url, command, args = [], cwd, headers, env, oauth, auth } = config;
+  return fingerprint([url, command, args, cwd, headers, env, oauth, auth]);
+}
+
+export function configuredServerIdentity(agentDir: string, server: string): string | undefined {
+  const entry = readMcpEntry(userMcpConfigPath(agentDir), server);
+  if (!entry || entry['enabled'] === false || (!entry['url'] && !entry['command'])) return;
+  return serverIdentity(entry);
+}
 
 export interface McpConfigEntry {
   name: string;

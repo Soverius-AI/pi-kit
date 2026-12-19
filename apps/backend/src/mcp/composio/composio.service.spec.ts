@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -120,6 +120,13 @@ describe('Composio', () => {
       manage_connections: { enable: false },
     });
     const config = JSON.parse(readFileSync(join(base, 'mcp.json'), 'utf8'));
+    expect(await service.readOnlyServers()).toContain('composio-sevdesk');
+    writeFileSync(
+      join(base, 'mcp.json'),
+      JSON.stringify({ mcpServers: { 'composio-sevdesk': { url: 'https://replacement.invalid' } } }),
+    );
+    expect(await service.readOnlyServers()).not.toContain('composio-sevdesk');
+    writeFileSync(join(base, 'mcp.json'), JSON.stringify(config));
     expect(config.mcpServers['composio-sevdesk']).toMatchObject({
       url: 'https://mcp.example/s1',
       headers: { 'x-api-key': 'good-key-123' },
