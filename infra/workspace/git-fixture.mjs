@@ -52,6 +52,10 @@ export class WorkspaceGit {
         '-d',
         '--name',
         name,
+        // Linux bind mounts retain the host UID. Serve as the owner so Git can verify both repositories.
+        ...(process.platform === 'linux' && process.getuid() !== 0
+          ? ['--user', `${process.getuid()}:${process.getgid()}`]
+          : []),
         '--network',
         `${project}_identity`,
         '--network-alias',
