@@ -167,13 +167,36 @@ describe('others', () => {
 });
 
 describe('the section and the notices', () => {
+  it('keeps idle threads without file leases in the UI and out of the model prompt', async () => {
+    await addThread('a', 'A');
+    await addThread('idle', 'Previous question');
+    expect(await service.othersInfo('a')).toMatchObject([{ title: 'Previous question', state: 'idle' }]);
+    expect(await service.section('a')).toBeUndefined();
+
+    await addThread('running', 'Implement');
+    await addThread('waiting', 'Review');
+    await addThread('cli', 'Terminal', { cli: true });
+    activity['running'] = 'running';
+    activity['waiting'] = 'waiting';
+    const section = await service.section('a');
+    expect(section).not.toContain('Previous question');
+    expect(section).toContain('Implement');
+    expect(section).toContain('Review');
+    expect(section).toContain('Terminal');
+    await addThread('other-idle', 'Another previous question');
+    expect(await service.section('a')).toBe(section);
+
+    await leases.take('idle', PROJECT, 'src/shared.ts');
+    expect(await service.section('a')).toContain('edited src/shared.ts');
+  });
+
   it('builds the section from the others and is undefined when alone', async () => {
     await addThread('a', 'A');
     expect(await service.section('a')).toBeUndefined();
     await addThread('b', 'Fix e2e');
     await leases.take('b', PROJECT, 'src/a.ts');
     expect(await service.section('a')).toMatch(
-      /^Other agents in this workspace[\s\S]*"Fix e2e" \(idle, this same folder\): edited src\/a\.ts[\s\S]*Rules:/,
+      /^Other agents in this workspace[\s\S]*"Fix e2e" \(idle, this same folder\): edited src\/a\.ts/,
     );
   });
 

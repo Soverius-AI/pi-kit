@@ -18,7 +18,7 @@ const folderOf = (row: ThreadRow): string => row.worktreePath ?? row.cwd;
 
 /**
  * Who else is working here. It records file leases at `edit` / `write` tool starts (the same fan-out as the change baselines:
- * `PiSessionService.onToolStart`), and answers the coordination extension every session carries: the system-prompt section and the notices for
+ * `PiSessionService.onToolStart`), and answers the coordination extension every session carries: workspace activity and the notices for
  * files another thread changed. Soft by design: nothing here blocks an edit.
  */
 @Injectable()
@@ -83,7 +83,7 @@ export class CoordinationService implements CoordinationHook, OnModuleInit, OnMo
   /**
    * The other agents next to a thread: other threads of the same project that run in the same folder or in a worktree of it, if they are working (running,
    * waiting) or edited a file lately or were active in the last 30 minutes, and sessions of the pi command line in the same folder that wrote
-   * lately ("pi in a terminal", no lease details).
+   * lately ("pi in a terminal", no lease details). The UI uses the full list. The prompt filters it in section().
    */
   async others(threadId: string, now = Date.now()): Promise<OtherAgent[]> {
     const me = await this.threads.get(threadId);
@@ -144,14 +144,18 @@ export class CoordinationService implements CoordinationHook, OnModuleInit, OnMo
 
   // ---- CoordinationHook (the extension every session carries)
 
-  async section(threadId: string): Promise<string | undefined> {
+  async section(threadId: string): Promise<string | undefined | null> {
     try {
-      return buildSection(await this.others(threadId), Date.now());
+      // Keep recent conversations in the UI. Idle threads without file leases
+      // add no conflict information and invalidate the model's cached prompt.
+      const others = await this.others(threadId);
+      const relevant = others.filter((agent) => agent.state !== 'idle' || agent.files.length > 0);
+      return buildSection(relevant);
     } catch (error) {
       this.logger.warn(
         `Could not build the section for ${threadId}: ${error instanceof Error ? error.message : String(error)}`,
       );
-      return undefined;
+      return null;
     }
   }
 
