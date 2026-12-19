@@ -1,5 +1,6 @@
 import type { RoomOperationSource } from '@pi-kit/protocol';
-import { readMcpEntry, userMcpConfigPath, serverIdentity } from './mcp-config';
+import { serverIdentity } from '../pi/mcp-identity';
+import { readMcpEntry, userMcpConfigPath } from './mcp-config';
 
 /** Host configuration owns the connector's boundary even if a plugin is disabled. */
 export interface RoomConnector {

@@ -12,7 +12,7 @@ import { DatabaseService } from '../db/database.service';
 import { ComposioConnectService } from '../mcp/composio/composio-connect.service';
 import type { PiSessionService } from '../pi/pi-session.service';
 import { RunPolicyScope } from '../pi/run-policy';
-import { serverIdentity } from '../mcp/mcp-config';
+import { serverIdentity } from '../pi/mcp-identity';
 import { RoomPermissionsService } from './room-permissions.service';
 
 const entry = { url: 'https://connect.composio.dev/mcp', headers: { test: 'secret' } };

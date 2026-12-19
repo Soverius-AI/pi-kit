@@ -19,7 +19,8 @@ import { z } from 'zod';
 import { RoomsRepository } from '../db/rooms.repository';
 import { RoomOperationRegistry, type DecodedOperation } from '../mcp/room-operations';
 import { ReadOnlyTools } from '../pi/read-only-tools';
-import { readMcpConfig, configuredServerIdentity, fingerprint } from '../mcp/mcp-config';
+import { readMcpConfig, configuredServerIdentity } from '../mcp/mcp-config';
+import { fingerprint } from '../pi/mcp-identity';
 import { PiSessionService } from '../pi/pi-session.service';
 import { RunPolicyScope } from '../pi/run-policy';
 

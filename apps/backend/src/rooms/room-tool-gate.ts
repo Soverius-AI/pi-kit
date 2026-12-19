@@ -5,7 +5,7 @@ import type { RoomPlaybooksRepository } from '../db/room-playbooks.repository';
 import type { RoomsRepository } from '../db/rooms.repository';
 import { readOnlyTool, type ReadOnlyMode, type ToolDecision, type ToolGate, type ToolSession } from '../pi/tool-gate';
 import { ReadOnlyTools } from '../pi/read-only-tools';
-import { fingerprint } from '../mcp/mcp-config';
+import { fingerprint } from '../pi/mcp-identity';
 import type { RoomReadCall, RoomPermissionsService } from './room-permissions.service';
 import { RoomQuestions } from './room-questions';
 

@@ -1,17 +1,11 @@
 import { BadGatewayException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { ComposioAddRequest, ComposioConnection, ComposioStatus, ComposioToolkit } from '@pi-kit/protocol';
 import { MetaRepository } from '../../db/meta.repository';
+import { serverIdentity } from '../../pi/mcp-identity';
 import { loadPiInternals } from '../../pi/load-pi';
 import { PiSessionService } from '../../pi/pi-session.service';
 import { SecretsService } from '../../secrets/secrets.service';
-import {
-  readMcpConfig,
-  readMcpServers,
-  serverIdentity,
-  userMcpConfigPath,
-  writeMcpServer,
-  isRecord,
-} from '../mcp-config';
+import { readMcpConfig, readMcpServers, userMcpConfigPath, writeMcpServer, isRecord } from '../mcp-config';
 
 type ComposioServer = Pick<ComposioConnection, 'toolkit' | 'name' | 'readOnly'> & {
   sessionId: string;

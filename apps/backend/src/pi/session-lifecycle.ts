@@ -12,7 +12,7 @@ import type {
   'resolution-mode': 'import',
 };
 import type { ToolGate, ReadOnlyMode } from './tool-gate';
-import { serverIdentity } from '../mcp/mcp-config';
+import { serverIdentity } from './mcp-identity';
 import type { SessionDiagnostic } from '@pi-kit/protocol';
 import { type AgentsHook, createAgentTools } from './agent-tools';
 import { McpTap } from './mcp-tap';
