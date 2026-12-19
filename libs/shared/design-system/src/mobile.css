@@ -49,7 +49,7 @@
   }
   /* The tools are 44px tiles, like the microphone and send on the same row. */
   .pk-toolbar.compact .pk-tools .btn,
-  .pk-room-well .row > :is(.btn-square, .btn-circle) {
+  .pk-room-well :is(.row > .btn-square, .row > .btn-circle, .pk-mic) {
     width: 44px;
     height: 44px;
     min-height: 44px;
@@ -66,7 +66,7 @@
     margin-left: auto;
   }
   .pk-toolbar.compact :is(.pk-ghost, .pk-send, .pk-tools .btn) :is(.pk-icon, copilot-icon, copilot-icon svg),
-  .pk-room-well .row > :is(.btn-square, .btn-circle) .pk-icon {
+  .pk-room-well :is(.row > .btn-square, .row > .btn-circle, .pk-mic) .pk-icon {
     --pk-icon-size: 20px !important;
     width: 20px;
     height: 20px;
@@ -140,8 +140,21 @@
     gap: 4px;
   }
 }
+/* Phones with both model and effort controls need a separate tool row to keep full touch targets. */
+@media (max-width: 400px) and (pointer: coarse) {
+  .pk-room-actions:has(.pk-chip + .pk-chip) {
+    flex-wrap: wrap;
+  }
+  .pk-room-actions:has(.pk-chip + .pk-chip) .pk-room-tools {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .pk-room-actions .pk-mic {
+    margin-inline-start: auto;
+  }
+}
 @media (max-width: 360px) {
-  .pk-room-composer:not(.expanded):has(.pk-chip + .pk-chip) {
+  .pk-room-composer:not(.expanded) {
     padding-inline: 4px;
   }
 }

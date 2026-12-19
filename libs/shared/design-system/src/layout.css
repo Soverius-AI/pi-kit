@@ -1583,6 +1583,7 @@ html[data-sidebar-drag] {
   grid-template:
     'images images' auto
     'draft expand' minmax(var(--room-control), 1fr)
+    'voice voice' auto
     'hint hint' auto
     'actions actions' auto / minmax(0, 1fr) auto;
   padding: 8px 10px;
@@ -1622,7 +1623,7 @@ html[data-sidebar-drag] {
     appearance: auto;
     field-sizing: content;
     min-width: var(--room-control);
-    max-width: 40%;
+    max-width: min(40%, 100% - 2 * var(--room-control) - 8px);
     height: var(--room-control);
     padding-inline: 5px;
     background: var(--pk-tint);
@@ -1694,6 +1695,17 @@ html[data-sidebar-drag] {
   font-size: var(--pk-prose-size, 15px);
   line-height: 22px;
 }
+.pk-room-well .pk-voice {
+  grid-area: voice;
+  font-size: 12px;
+}
+.pk-room-well .pk-voice[data-phase='setup'] {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.pk-room-well .pk-voice[data-phase='setup'] .txt {
+  white-space: normal;
+}
 .pk-room-well .hint {
   grid-area: hint;
   font-size: 12px;
@@ -1714,6 +1726,7 @@ html[data-sidebar-drag] {
     'title expand' auto
     'images images' auto
     'draft draft' minmax(var(--room-control), 1fr)
+    'voice voice' auto
     'hint hint' auto
     'actions actions' auto / minmax(0, 1fr) auto;
   width: min(100%, 56rem);

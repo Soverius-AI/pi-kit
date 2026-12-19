@@ -17,7 +17,15 @@ import type {
   RoomTaskQuestion,
   RoomWorkerCandidate,
 } from '@pi-kit/protocol';
-import { OpenRoomStore, RoomAssistantStore, ROOM_DIALOG, ROOM_MCP_APP, ROOM_PROSE } from '@pi-kit/rooms/data';
+import {
+  OpenRoomStore,
+  RoomAssistantStore,
+  ROOM_DIALOG,
+  ROOM_MCP_APP,
+  ROOM_PROSE,
+  ROOM_VOICE,
+  type RoomVoice,
+} from '@pi-kit/rooms/data';
 import { RoomView } from './room-view';
 import { RoomSide } from './room-side';
 
@@ -677,6 +685,40 @@ describe('RoomView', () => {
     const png = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' });
     return view.pick({ files: [png, ...extra], value: '' });
   }
+
+  it('dictates into the selected text in both editors and cancels before closing full screen', async () => {
+    const active = signal(false);
+    const cancel = vi.fn(() => active.set(false));
+    const detach = vi.fn();
+    let dictate!: Parameters<RoomVoice['bindComposer']>[0];
+    const bindComposer = vi.fn((target: typeof dictate) => {
+      dictate = target;
+      return detach;
+    });
+    TestBed.configureTestingModule({
+      providers: [{ provide: ROOM_VOICE, useValue: { active, cancel, bindComposer } }],
+    });
+    const { fixture, el } = render();
+    const draft = el.querySelector<HTMLTextAreaElement>('[data-testid=room-draft]')!;
+    const expand = el.querySelector<HTMLButtonElement>('[data-testid=room-expand]')!;
+    await dictate('Review this report', false);
+    expect(draft.value).toBe('Review this report');
+    expect(document.activeElement).toBe(draft);
+    draft.setSelectionRange(6, 12);
+    expand.click();
+    active.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('[data-testid=room-send]')!.disabled).toBe(true);
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(expand.getAttribute('aria-expanded')).toBe('true');
+    expect(post).not.toHaveBeenCalled();
+    await dictate('the latest', true);
+    expect(post).toHaveBeenCalledWith('Review the latest report', 'lead', []);
+    expect(bindComposer).toHaveBeenCalledOnce();
+    fixture.destroy();
+    expect(detach).toHaveBeenCalledOnce();
+  });
 
   it('edits the same draft in full screen and keeps the selection and images on Escape', async () => {
     const { fixture, el } = render();

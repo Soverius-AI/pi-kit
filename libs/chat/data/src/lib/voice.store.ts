@@ -1,5 +1,5 @@
 import { Language } from '@pi-kit/i18n';
-import { computed, effect, inject, untracked } from '@angular/core';
+import { computed, effect, inject, signal, untracked } from '@angular/core';
 import type { CopilotChatAudioRecorder } from '@copilotkit/angular';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
@@ -44,6 +44,8 @@ import { ChatStore } from './chat.store';
 
 import { type PcmTap, VoiceCapture } from './voice-capture';
 import { VOICE_POLICY } from './voice-policy';
+
+type VoiceTarget = (text: string, send: boolean) => void | Promise<void>;
 
 export type PttMode = 'hold' | 'toggle';
 
@@ -183,14 +185,26 @@ export const VoiceStore = signalStore(
     const toasts = inject(ToastStore);
     const capture = inject(VoiceCapture);
 
+    // A fresh callback identifies each mounted composer, even when returning to the same room.
+    const composer = signal<VoiceTarget | undefined>(undefined);
+    const destination = computed<VoiceTarget | undefined>(() => {
+      const current = composer();
+      if (current) return current;
+      if (!chat.threadId()) return undefined;
+      return async (text, send) => {
+        chat.insertText(text);
+        chat.focusComposer();
+        if (send) await chat.submit();
+      };
+    });
+
     /** Everything that is not state: the recorder, the live session, the timers. */
     const run = {
       recorder: undefined as CopilotChatAudioRecorder | undefined,
       /** What the recorder's `error` output said since it was mounted (CopilotKit's own start() may fail before the store looks). */
       recorderError: undefined as Error | undefined,
-      recorderErrors: undefined as { unsubscribe(): void } | undefined,
-      waiters: [] as ((r: CopilotChatAudioRecorder) => void)[],
-      threadId: undefined as string | undefined,
+      wake: undefined as ((recorder?: CopilotChatAudioRecorder) => void) | undefined,
+      target: undefined as VoiceTarget | undefined,
       startedAt: 0,
       stopRequested: false,
       cancelRequested: false,
@@ -257,7 +271,7 @@ export const VoiceStore = signalStore(
     // ---- a recording
 
     function fail(error: unknown): void {
-      run.threadId = undefined;
+      run.target = undefined;
       clearTimeout(run.errorTimer);
       patchState(store, { phase: 'error', error: friendly(error), recorderWanted: false, partial: '' });
       run.errorTimer = setTimeout(() => {
@@ -266,7 +280,7 @@ export const VoiceStore = signalStore(
     }
 
     function finish(): void {
-      run.threadId = undefined;
+      run.target = undefined;
       patchState(store, { phase: 'idle', recorderWanted: false, partial: '', byKey: false });
     }
 
@@ -278,17 +292,19 @@ export const VoiceStore = signalStore(
       return text;
     }
 
-    /** The input container tells us here which recorder CopilotKit mounted (one while `recorderWanted` is set, none otherwise). */
-    function attachRecorder(recorder: CopilotChatAudioRecorder | undefined): void {
-      run.recorderErrors?.unsubscribe();
+    /** Both the chat input and standalone button report the recorder as soon as it mounts. */
+    function attachRecorder(recorder: CopilotChatAudioRecorder): () => void {
       run.recorder = recorder;
       run.recorderError = undefined;
-      // Listen from the first moment: the reason (permission denied, no microphone) comes out of the recorder's `error` output, and
-      // CopilotKit's input starts the recorder as soon as it is mounted, so the failure can be out before the store asks.
-      run.recorderErrors = recorder?.error.subscribe((error) => {
+      // CopilotKit can report a permission error before the store checks the recorder state.
+      const errors = recorder.error.subscribe((error) => {
         run.recorderError = error;
       });
-      if (recorder) for (const wake of run.waiters.splice(0)) wake(recorder);
+      run.wake?.(recorder);
+      return () => {
+        errors.unsubscribe();
+        if (run.recorder === recorder) run.recorder = undefined;
+      };
     }
 
     /** Resolves once the recorder has its stream; rejects when it gave up (permission denied, no microphone) or nothing happened in time. */
@@ -296,6 +312,7 @@ export const VoiceStore = signalStore(
       return new Promise((resolve, reject) => {
         const started = Date.now();
         const look = (): void => {
+          if (run.cancelRequested) return resolve();
           if (run.recorderError) return reject(run.recorderError);
           if (recorder.getState() === 'recording') return resolve();
           if (Date.now() - started > store._policy.readyWaitMs)
@@ -306,17 +323,18 @@ export const VoiceStore = signalStore(
       });
     }
 
-    function recorderReady(): Promise<CopilotChatAudioRecorder> {
+    function recorderReady(): Promise<CopilotChatAudioRecorder | undefined> {
       if (run.recorder) return Promise.resolve(run.recorder);
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error(translate('chat.voiceStore.theRecorderDidNotStart'))),
-          store._policy.readyWaitMs,
-        );
-        run.waiters.push((recorder) => {
+        const timer = setTimeout(() => {
+          run.wake = undefined;
+          reject(new Error(translate('chat.voiceStore.theRecorderDidNotStart')));
+        }, store._policy.readyWaitMs);
+        run.wake = (recorder) => {
           clearTimeout(timer);
+          run.wake = undefined;
           resolve(recorder);
-        });
+        };
       });
     }
 
@@ -351,6 +369,8 @@ export const VoiceStore = signalStore(
           }
         })().catch(() => undefined);
         run.tap = await capture.openTap((chunk) => {
+          // Stopping the tap flushes a final chunk, even when the session was discarded.
+          if (run.liveId !== id) return;
           // One request at a time, in order: the engine reads the chunks as a stream.
           run.sends = run.sends
             .then(() =>
@@ -383,18 +403,19 @@ export const VoiceStore = signalStore(
     }
 
     async function start(byKey: boolean): Promise<void> {
-      const threadId = chat.threadId();
-      if (store.active() || !threadId) return;
-      run.threadId = threadId;
+      const target = destination();
+      if (store.active() || !target) return;
+      run.target = target;
       clearTimeout(run.errorTimer);
       run.stopRequested = false;
       run.cancelRequested = false;
       // "Starting" from the first instant: a key let go while the status is still being asked for must still end the recording.
       patchState(store, { error: undefined, partial: '', byKey, phase: 'starting' });
       if (!store.status()) await loadStatus();
-      if (run.cancelRequested || chat.threadId() !== threadId) return finish();
+      if (run.cancelRequested || destination() !== target) return finish();
       if (store.status()?.model.state !== 'ready') {
         // The first use: ask before anything is downloaded. The hint row has the button.
+        run.target = undefined;
         patchState(store, { phase: 'setup', recorderWanted: false });
         if (store.status()?.model.state === 'downloading')
           run.poll = setTimeout(() => void loadStatus(), store._policy.statusPollMs);
@@ -404,20 +425,22 @@ export const VoiceStore = signalStore(
         const access = await window.piKit?.requestMicrophone?.();
         if (access && !access.granted)
           throw new Error(access.message ?? translate('chat.voiceStore.microphoneAccessIsOffForPiKit'));
-        if (run.cancelRequested || chat.threadId() !== threadId) return finish();
+        if (run.cancelRequested || destination() !== target) return finish();
         // Mount only after permission. CopilotKit starts the recorder when it enters transcribe mode.
         patchState(store, { recorderWanted: true });
         const recorder = await recorderReady();
+        if (!recorder) return finish();
         await recording(recorder);
         run.startedAt = Date.now();
-        if (!run.cancelRequested && chat.threadId() === threadId && store.live()) await openLive();
+        if (!run.cancelRequested && destination() === target && store.live()) await openLive();
         patchState(store, { phase: 'listening' });
-        if (run.cancelRequested || chat.threadId() !== threadId) return cancel();
+        if (run.cancelRequested || destination() !== target) return cancel();
         // The key was let go (or the button pressed again) while the microphone was starting.
         if (run.stopRequested) await stop();
       } catch (error) {
         await dropLive();
         if (run.recorder) await run.recorder.stop().catch(() => undefined);
+        if (run.cancelRequested || destination() !== run.target) return finish();
         fail(error);
       }
     }
@@ -472,9 +495,11 @@ export const VoiceStore = signalStore(
           await dropLive();
           text = await uploaded(blob);
         }
-        if (run.cancelRequested || chat.threadId() !== run.threadId) return finish();
+        const target = run.target;
+        if (run.cancelRequested || !target || destination() !== target) return finish();
         finish();
-        await deliver(text);
+        if (!text.trim()) return toasts.show('info', translate('chat.voiceStore.nothingWasHeardTryAgainALittle'));
+        await target(text, store.sendWhenDone());
       } catch (error) {
         await dropLive();
         fail(error);
@@ -497,17 +522,11 @@ export const VoiceStore = signalStore(
       ).text;
     }
 
-    async function deliver(text: string): Promise<void> {
-      if (!text.trim()) return toasts.show('info', translate('chat.voiceStore.nothingWasHeardTryAgainALittle'));
-      chat.insertText(text);
-      chat.focusComposer();
-      if (store.sendWhenDone()) await chat.submit();
-    }
-
     /** Esc while listening: the recording is thrown away. */
     async function cancel(): Promise<void> {
       if (store.phase() === 'starting' || store.phase() === 'transcribing') {
         run.cancelRequested = true;
+        run.wake?.();
         return;
       }
       if (store.phase() !== 'listening') return;
@@ -517,10 +536,18 @@ export const VoiceStore = signalStore(
       finish();
     }
 
-    // A delayed transcript must never land in (or auto-send from) a different thread.
+    /** Route dictation to a mounted editor until it is detached. */
+    function bindComposer(target: VoiceTarget): () => void {
+      composer.set(target);
+      return () => {
+        if (composer() === target) composer.set(undefined);
+      };
+    }
+
+    // A delayed transcript must never land in (or auto-send from) a different composer.
     effect(() => {
-      const threadId = chat.threadId();
-      if (run.threadId && run.threadId !== threadId) untracked(() => void cancel());
+      const target = destination();
+      if (run.target && run.target !== target) untracked(() => void cancel());
     });
 
     /** The microphone button: start, or finish. */
@@ -534,7 +561,7 @@ export const VoiceStore = signalStore(
 
     /** Voice is for the composer: not behind a dialog, the settings or the command palette, and not in the terminal. */
     const allowed = (event: KeyboardEvent): boolean =>
-      !!chat.threadId() &&
+      !!destination() &&
       !ui.settings() &&
       !ui.palette() &&
       !dialogs.current() &&
@@ -593,6 +620,9 @@ export const VoiceStore = signalStore(
       dismissSetup,
       removeModel,
       attachRecorder,
+      bindComposer,
+      available: computed(() => !!destination()),
+      showRecorder: computed(() => store.recorderWanted() && destination() === run.target),
       start,
       stop,
       cancel,

@@ -24,7 +24,14 @@ import {
 } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { PlaybookProposalSchema, type RoomAction, type RoomImage } from '@pi-kit/protocol';
-import { OpenRoomStore, ROOM_LEAD_CONTROLS, ROOM_MCP_APP, ROOM_PROSE, type RoomRoute } from '@pi-kit/rooms/data';
+import {
+  OpenRoomStore,
+  ROOM_LEAD_CONTROLS,
+  ROOM_MCP_APP,
+  ROOM_PROSE,
+  ROOM_VOICE,
+  type RoomRoute,
+} from '@pi-kit/rooms/data';
 import { RoomAsk } from './room-ask';
 import { RoomPlaybook, RoomProposal } from './room-playbook';
 import { RoomRuns } from './room-runs';
@@ -650,6 +657,9 @@ import { RoomSide } from './room-side';
               (keydown)="onDraftKeydown($event)"
               (paste)="paste($event)"
             ></textarea>
+            @if (voice) {
+              <ng-container *ngComponentOutlet="voice.hint" />
+            }
             <span class="hint" aria-live="polite">
               @if (hintKey(); as key) {
                 {{ key | transloco }}
@@ -731,6 +741,9 @@ import { RoomSide } from './room-side';
                   </button>
                 </div>
               </div>
+              @if (voice) {
+                <ng-container *ngComponentOutlet="voice.button; inputs: { standalone: true }" />
+              }
               <button
                 type="button"
                 class="btn btn-primary btn-sm btn-circle"
@@ -1043,6 +1056,8 @@ export class RoomView {
     setTimeout(() => card?.classList.remove('flash'), 1600);
   }
   private static readonly TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+  protected readonly voice = inject(ROOM_VOICE, { optional: true });
+  private readonly roomId = computed(() => this.store.room()?.id);
   private readonly controlsLoader = inject(ROOM_LEAD_CONTROLS, { optional: true });
   private readonly proseLoader = inject(ROOM_PROSE, { optional: true });
   private readonly mcpAppLoader = inject(ROOM_MCP_APP, { optional: true });
@@ -1108,6 +1123,16 @@ export class RoomView {
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
 
   constructor() {
+    effect((cleanup) => {
+      const roomId = this.roomId();
+      if (!this.voice || !roomId) return;
+      cleanup(
+        this.voice.bindComposer((text, send) => {
+          if (this.roomId() !== roomId) return;
+          return this.insertDictation(text, send);
+        }),
+      );
+    });
     void this.proseLoader?.().then((type) => this.prose.set(type));
     // On phones the keyboard can shrink and pan the visual viewport without resizing the page.
     effect((cleanup) => {
@@ -1150,9 +1175,21 @@ export class RoomView {
     });
   }
 
+  private insertDictation(text: string, send: boolean): void | Promise<void> {
+    const field = this.field()?.nativeElement;
+    if (!field) return;
+    const { value, selectionStart: start, selectionEnd: end } = field;
+    const left = start && !/\s/.test(value[start - 1]) ? ' ' : '';
+    const right = end < value.length && !/\s/.test(value[end]) ? ' ' : '';
+    field.setRangeText(left + text.trim() + right, start, end, 'end');
+    this.draft.set(field.value);
+    field.focus({ preventScroll: true });
+    if (send) return this.send();
+  }
+
   // Images only go to the lead: a plain post waits until they are removed or the route returns to Lead.
   protected canSend(): boolean {
-    if (!this.draft().trim() || this.store.sending() || this.readingImages()) return false;
+    if (!this.draft().trim() || this.store.sending() || this.readingImages() || this.voice?.active()) return false;
     if (this.route() !== 'lead') return this.images().length === 0;
     return this.store.leadQuestions().length === 0;
   }
@@ -1165,6 +1202,7 @@ export class RoomView {
   protected closeEditor(event: Event): void {
     if (!this.expanded() || event.defaultPrevented || (event instanceof KeyboardEvent && event.isComposing)) return;
     event.stopPropagation();
+    if (this.voice?.active()) return void this.voice.cancel();
     this.toggleEditor();
   }
 
