@@ -1,12 +1,24 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { connect, createServer } from 'node:net';
+import { existsSync } from 'node:fs';
+import { connect, createServer, isIPv4 } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 export class HostGateway {
   static address() {
-    return networkInterfaces().docker0?.find(({ family }) => family === 'IPv4')?.address;
+    const address = networkInterfaces().docker0?.find(({ family }) => family === 'IPv4')?.address;
+    if (address || !existsSync('/sys/class/net/docker0')) return address;
+
+    // Node omits idle Linux bridges. The installer uses a Compose network, so docker0 can stay down.
+    const config = execFileSync('docker', ['network', 'inspect', 'bridge', '--format', '{{json .IPAM.Config}}'], {
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    const gateway = JSON.parse(config).find(({ Gateway }) => isIPv4(Gateway))?.Gateway;
+    if (!gateway) throw new Error('The Docker bridge has no IPv4 gateway for the workspace installer test.');
+    console.info(`Using Docker’s configured gateway ${gateway} for the idle docker0 bridge.`);
+    return gateway;
   }
 
   static async forward(port) {
