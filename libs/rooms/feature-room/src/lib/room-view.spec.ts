@@ -514,13 +514,15 @@ describe('RoomView', () => {
     const { fixture, el } = render();
     await fixture.whenStable();
     const lock = () => el.querySelector<HTMLButtonElement>('[data-testid=room-lead-lock]')!;
-    expect(lock().textContent?.trim()).toBe('Read-only');
+    expect(lock().textContent?.trim()).toBe('');
+    expect(lock().getAttribute('aria-label')).toBe('Read-only');
     expect(lock().getAttribute('data-mode')).toBe('unknown');
     expect(lock().disabled).toBe(true);
     expect(lock().querySelector('pk-protection-badge')).toBeNull();
     store.protection.set({ mode: 'sandboxed', state: 'active' });
     await fixture.whenStable();
-    expect(lock().textContent?.trim()).toBe('Read-only · sandboxed');
+    expect(lock().textContent?.trim()).toBe('');
+    expect(lock().getAttribute('aria-label')).toBe('Read-only · sandboxed');
     expect(lock().getAttribute('data-mode')).toBe('sandboxed');
     expect(lock().querySelector('pk-protection-badge pk-icon')?.classList).toContain('active');
   });
@@ -538,7 +540,8 @@ describe('RoomView', () => {
       store.protection.set({ mode: 'sandboxed', state, reason: 'Detailed sandbox reason.' });
       await fixture.whenStable();
       expect(lock().getAttribute('data-mode')).toBe('sandboxed');
-      expect(lock().textContent?.trim()).toBe(label);
+      expect(lock().textContent?.trim()).toBe('');
+      expect(lock().getAttribute('aria-label')).toBe(label);
       expect(lock().querySelector('pk-protection-badge pk-icon')?.classList).not.toContain('active');
       const tip = fixture.debugElement.query(By.css('[data-testid=room-lead-lock]')).injector.get(PkTip);
       expect(tip.text()).toContain('Detailed sandbox reason.');
@@ -546,7 +549,8 @@ describe('RoomView', () => {
     }
     store.protection.set({ mode: 'bypass', state: 'bypass' });
     await fixture.whenStable();
-    expect(lock().textContent?.trim()).toBe('Read-only · this computer');
+    expect(lock().textContent?.trim()).toBe('');
+    expect(lock().getAttribute('aria-label')).toBe('Read-only · this computer');
     store.protectionBusy.set(true);
     await fixture.whenStable();
     expect(lock().disabled).toBe(true);
@@ -668,14 +672,64 @@ describe('RoomView', () => {
     events.set([]);
   });
 
+  function attachScreenshot(component: RoomView, ...extra: File[]) {
+    const view = component as unknown as { pick(input: { files: File[]; value: string }): Promise<void> };
+    const png = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' });
+    return view.pick({ files: [png, ...extra], value: '' });
+  }
+
+  it('edits the same draft in full screen and keeps the selection and images on Escape', async () => {
+    const { fixture, el } = render();
+    const draft = el.querySelector<HTMLTextAreaElement>('[data-testid=room-draft]')!;
+    const expand = el.querySelector<HTMLButtonElement>('[data-testid=room-expand]')!;
+    draft.value = 'Review the screenshots';
+    draft.dispatchEvent(new Event('input'));
+    draft.setSelectionRange(7, 10);
+    await attachScreenshot(fixture.componentInstance);
+    expand.click();
+    await fixture.whenStable();
+    expect(draft.closest('[role=dialog]')?.getAttribute('aria-modal')).toBe('true');
+    expect(expand.getAttribute('aria-label')).toBe('Exit full screen');
+    expect(document.activeElement).toBe(draft);
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    expect(expand.getAttribute('aria-expanded')).toBe('false');
+    expect(draft.closest('[role=dialog]')).toBeNull();
+    expect(el.querySelector('[data-testid=room-draft]')).toBe(draft);
+    expect([draft.selectionStart, draft.selectionEnd]).toEqual([7, 10]);
+    expect(el.querySelectorAll('[data-testid=room-attachments] img')).toHaveLength(1);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('only closes full screen after a successful send and respects the selected route', async () => {
+    const { fixture, el } = render();
+    const draft = el.querySelector<HTMLTextAreaElement>('[data-testid=room-draft]')!;
+    const expand = el.querySelector<HTMLButtonElement>('[data-testid=room-expand]')!;
+    const route = el.querySelector<HTMLSelectElement>('[data-testid=room-route-select]')!;
+    route.value = 'none';
+    route.dispatchEvent(new Event('change'));
+    expand.click();
+    draft.value = 'First\nSecond';
+    draft.dispatchEvent(new Event('input'));
+    post.mockResolvedValueOnce(false);
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+    await fixture.whenStable();
+    expect(post).toHaveBeenCalledWith('First\nSecond', 'none', []);
+    expect(expand.getAttribute('aria-expanded')).toBe('true');
+    expect(draft.value).toBe('First\nSecond');
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }));
+    await fixture.whenStable();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(draft.value).toBe('');
+    expect(route.value).toBe('lead');
+    expect(expand.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('attaches images for the lead, shows them, and sends them with the message', async () => {
     const { fixture, el } = render();
-    const view = fixture.componentInstance as unknown as {
-      pick(input: { files: File[]; value: string }): Promise<void>;
-    };
-    const png = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' });
     const text = new File(['hi'], 'notes.txt', { type: 'text/plain' });
-    await view.pick({ files: [png, text], value: '' });
+    await attachScreenshot(fixture.componentInstance, text);
     fixture.detectChanges();
     expect(el.querySelectorAll('[data-testid=room-attachments] img')).toHaveLength(1);
     const draft = el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
@@ -690,6 +744,151 @@ describe('RoomView', () => {
     (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect((el.querySelector('[data-testid=room-attach]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('names each image removal control by its position, renumbers after a removal, and drops the count for one image', async () => {
+    const { fixture, el } = render();
+    const png = (name: string, last: number) =>
+      new File([new Uint8Array([137, 80, 78, last])], name, { type: 'image/png' });
+    const removes = () => [...el.querySelectorAll<HTMLButtonElement>('[data-testid=room-attachments] .remove')];
+    const labels = () => removes().map((button) => button.getAttribute('aria-label'));
+    const sources = () =>
+      [...el.querySelectorAll<HTMLImageElement>('[data-testid=room-attachments] img')].map((img) => img.src);
+    await attachScreenshot(fixture.componentInstance, png('two.png', 72), png('three.png', 73));
+    await fixture.whenStable();
+    expect(labels()).toEqual(['Remove image 1 of 3', 'Remove image 2 of 3', 'Remove image 3 of 3']);
+    const [first, middle, third] = sources();
+    removes()[1].click();
+    await fixture.whenStable();
+    expect(sources()).toEqual([first, third]);
+    expect(sources()).not.toContain(middle);
+    expect(labels()).toEqual(['Remove image 1 of 2', 'Remove image 2 of 2']);
+    removes()[1].click();
+    await fixture.whenStable();
+    expect(sources()).toEqual([first]);
+    expect(labels()).toEqual(['Remove image']);
+  });
+
+  it('names the route in the placeholder and shows a hint only while the lead waits or works', async () => {
+    const { fixture, el } = render();
+    const draft = () => el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
+    const hint = () => el.querySelector('.pk-room-well .hint')?.textContent?.trim();
+    expect(draft().placeholder).toBe('Message Lead…');
+    expect(draft().getAttribute('aria-label')).toBe('Message the room');
+    expect(hint()).toBe('');
+    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(draft().placeholder).toBe('Post to the room (no agent reply)…');
+    expect(hint()).toBe('');
+    (el.querySelector('[data-testid=route-lead]') as HTMLButtonElement).click();
+    lead.set('working');
+    await fixture.whenStable();
+    expect(hint()).toBe('Lead is working. Your message will be queued.');
+    store.leadQuestions.set([{ id: 'd1', method: 'confirm', title: 'Continue?' }]);
+    draft().value = 'Yes';
+    draft().dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(hint()).toBe('Answer Lead above or choose Just post.');
+    expect((el.querySelector('[data-testid=room-send]') as HTMLButtonElement).disabled).toBe(true);
+    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(hint()).toBe('');
+    expect((el.querySelector('[data-testid=room-send]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('keeps attached images across Just post, refuses to post until they are removed or sent to the lead', async () => {
+    const { fixture, el } = render();
+    const reading = attachScreenshot(fixture.componentInstance);
+    const draft = el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
+    draft.value = 'Here is the screenshot.';
+    draft.dispatchEvent(new Event('input'));
+    const send = () => el.querySelector('[data-testid=room-send]') as HTMLButtonElement;
+    const hint = () => el.querySelector('.pk-room-well .hint')?.textContent?.trim();
+    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(post).not.toHaveBeenCalled();
+    await reading;
+    await fixture.whenStable();
+    expect(el.querySelectorAll('[data-testid=room-attachments] img')).toHaveLength(1);
+    expect(draft.value).toBe('Here is the screenshot.');
+    expect(send().disabled).toBe(true);
+    expect(hint()).toBe('Choose Lead or remove the images.');
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    send().click();
+    await fixture.whenStable();
+    expect(post).not.toHaveBeenCalled();
+
+    (el.querySelector('[data-testid=route-lead]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(hint()).toBe('');
+    expect(send().disabled).toBe(false);
+    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(send().disabled).toBe(true);
+    (el.querySelector('[data-testid=room-attachments] .remove') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(el.querySelector('[data-testid=room-attachments]')).toBeNull();
+    expect(hint()).toBe('');
+    expect(send().disabled).toBe(false);
+    send().click();
+    await fixture.whenStable();
+    expect(post).toHaveBeenCalledWith('Here is the screenshot.', 'none', []);
+    expect(draft.value).toBe('');
+  });
+
+  it('keeps the draft and its images when the post fails', async () => {
+    post.mockResolvedValueOnce(false);
+    const { fixture, el } = render();
+    await attachScreenshot(fixture.componentInstance);
+    const draft = el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
+    draft.value = 'Still here';
+    draft.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    (el.querySelector('[data-testid=room-send]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(post).toHaveBeenCalledWith('Still here', 'lead', [{ mimeType: 'image/png', data: 'iVBORw==' }]);
+    expect(draft.value).toBe('Still here');
+    expect(el.querySelectorAll('[data-testid=room-attachments] img')).toHaveLength(1);
+    expect((el.querySelector('[data-testid=room-send]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('keeps new text and images added while a message is being sent', async () => {
+    const { fixture, el } = render();
+    let finish!: (ok: boolean) => void;
+    post.mockReturnValueOnce(new Promise<boolean>((resolve) => (finish = resolve)));
+    const draft = el.querySelector<HTMLTextAreaElement>('[data-testid=room-draft]')!;
+    draft.value = 'First';
+    draft.dispatchEvent(new Event('input'));
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(post).toHaveBeenCalledWith('First', 'lead', []);
+    draft.value = 'Next';
+    draft.dispatchEvent(new Event('input'));
+    await attachScreenshot(fixture.componentInstance);
+    finish(true);
+    await fixture.whenStable();
+    expect(draft.value).toBe('Next');
+    expect(el.querySelectorAll('[data-testid=room-attachments] img')).toHaveLength(1);
+  });
+
+  it('explains the lock in two short sentences and keeps the long description for assistive tech', async () => {
+    store.leadThreadId.set('lead-thread');
+    store.protection.set({ mode: 'sandboxed', state: 'active' });
+    const { fixture, el } = render();
+    await fixture.whenStable();
+    const lock = () => el.querySelector<HTMLButtonElement>('[data-testid=room-lead-lock]')!;
+    const tip = () => fixture.debugElement.query(By.css('[data-testid=room-lead-lock]')).injector.get(PkTip).text();
+    expect(tip()).toBe('Read-only · sandboxed. Turn off the sandbox to run on this computer.');
+    expect(lock().getAttribute('aria-description')).toBeTruthy();
+    expect(lock().getAttribute('aria-description')).not.toBe(tip());
+    store.protection.set({ mode: 'bypass', state: 'bypass' });
+    await fixture.whenStable();
+    expect(tip()).toBe('Read-only · this computer. Turn on the sandbox.');
+    lead.set('working');
+    await fixture.whenStable();
+    expect(lock().disabled).toBe(true);
+    expect(tip()).toBe('Read-only · this computer.');
+    lead.set('idle');
+    store.leadThreadId.set(null);
   });
 
   it('sends to the lead with Enter, can just post, and accepts the next message while the lead answers', async () => {

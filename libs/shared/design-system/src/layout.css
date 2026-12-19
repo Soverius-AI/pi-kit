@@ -1401,16 +1401,10 @@ html[data-sidebar-drag] {
     min-width: 44px;
     min-height: 44px;
   }
-  .pk-room-well > .row:first-child {
-    flex-wrap: wrap;
-  }
-  .pk-room-lock {
-    white-space: normal;
-    text-align: left;
-  }
 }
 .pk-room-scroll {
-  flex: 1;
+  /* Keep a scrollable strip of the conversation when the composer needs to shrink. */
+  flex: 1 1 min(4rem, 12%);
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1574,13 +1568,23 @@ html[data-sidebar-drag] {
   overflow-wrap: anywhere;
 }
 .pk-room-composer {
-  flex: none;
-  padding: 8px 0 16px;
-}
-.pk-room-well {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  width: 100%;
+  padding-block: 8px 16px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.pk-room-well {
+  --room-control: 32px;
+  --room-lines: 9lh;
+  min-height: 0;
+  display: grid;
+  grid-template:
+    'images images' auto
+    'draft expand' minmax(var(--room-control), 1fr)
+    'hint hint' auto
+    'actions actions' auto / minmax(0, 1fr) auto;
   padding: 8px 10px;
   border: 1px solid var(--pk-outline);
   border-radius: 12px;
@@ -1596,40 +1600,151 @@ html[data-sidebar-drag] {
   align-items: center;
   gap: 8px;
 }
+.pk-room-actions {
+  grid-area: actions;
+  padding-top: 6px;
+}
+.pk-room-tools {
+  flex: 1;
+  min-width: 0;
+  container: room-tools / inline-size;
+}
+.pk-room-route-select {
+  display: none;
+}
+@container room-tools (max-width: 440px) {
+  .pk-room-tools .pk-segmented,
+  .pk-room-tools .pk-chip .dot {
+    display: none;
+  }
+  .pk-room-route-select {
+    display: block;
+    appearance: auto;
+    field-sizing: content;
+    min-width: var(--room-control);
+    max-width: 40%;
+    height: var(--room-control);
+    padding-inline: 5px;
+    background: var(--pk-tint);
+    border-radius: 10px;
+    font-size: 12px;
+  }
+  .pk-room-tools .pk-chip:first-child {
+    flex: 1;
+  }
+  .pk-room-tools .row .pk-chip > .btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: space-between;
+    padding-inline: 5px;
+    gap: 2px;
+  }
+  .pk-room-tools .pk-chip .chev,
+  .pk-room-tools .pk-room-lock {
+    flex: none;
+  }
+}
+/* Use the effort icon when the model and effort labels cannot both fit. */
+@container room-tools (max-width: 260px) {
+  .pk-room-tools .pk-chip .chev {
+    display: none;
+  }
+  .pk-room-tools .pk-chip + .pk-chip {
+    flex: 0 0 var(--room-control);
+  }
+  .pk-room-tools .pk-chip + .pk-chip .v {
+    display: none;
+  }
+  .pk-room-tools .pk-chip + .pk-chip > .btn::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    margin: auto;
+    background: currentColor;
+    mask: var(--pk-icon-flask) center / contain no-repeat;
+  }
+  .pk-room-tools .row:has(.pk-chip + .pk-chip) .pk-room-route-select {
+    max-width: calc(100% - 3 * var(--room-control) - 12px);
+  }
+}
+.pk-room-well .pk-room-expand {
+  grid-area: expand;
+  align-self: start;
+  width: var(--room-control);
+  height: var(--room-control);
+  min-height: var(--room-control);
+  color: var(--pk-muted);
+}
 .pk-room-well textarea {
-  width: 100%;
-  min-height: 48px;
-  max-height: 200px;
+  grid-area: draft;
+  align-self: start;
+  min-width: 0;
+  field-sizing: content;
+  height: calc(var(--room-control) + round(down, 100% - var(--room-control), 1lh));
+  min-height: var(--room-control);
+  max-height: calc(var(--room-lines) + var(--room-control) - 1lh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
   resize: none;
   border: 0;
+  border-block: calc((var(--room-control) - 1lh) / 2) solid transparent;
   outline: 0;
   background: transparent;
   font-size: var(--pk-prose-size, 15px);
   line-height: 22px;
 }
 .pk-room-well .hint {
-  flex: 1;
-  min-width: 0;
+  grid-area: hint;
   font-size: 12px;
   color: var(--pk-muted);
+}
+.pk-room-composer.expanded {
+  position: fixed;
+  inset: var(--room-editor-top, 0) 0 auto;
+  height: var(--room-editor-height, 100dvh);
+  z-index: 40;
+  max-width: none;
+  padding: var(--pk-safe-top) var(--pk-safe-right) var(--pk-safe-bottom) var(--pk-safe-left);
+  background: var(--pk-sheet);
+}
+.pk-room-composer.expanded .pk-room-well {
+  flex: 1;
+  grid-template:
+    'title expand' auto
+    'images images' auto
+    'draft draft' minmax(var(--room-control), 1fr)
+    'hint hint' auto
+    'actions actions' auto / minmax(0, 1fr) auto;
+  width: min(100%, 56rem);
+  margin-inline: auto;
+  padding: clamp(8px, 2vw, 24px);
+  border: 0;
+  box-shadow: none;
+}
+.pk-room-composer.expanded h2 {
+  grid-area: title;
+  align-self: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pk-room-composer.expanded textarea {
+  height: 100%;
+  max-height: none;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.pk-room-composer.expanded .pk-room-actions {
+  border-top: 1px solid var(--pk-hair);
+  padding-top: 10px;
 }
 
 .pk-room-lock {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   margin-left: auto;
-  border: 0;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: transparent;
   cursor: pointer;
-  font-size: 12px;
   color: var(--pk-muted);
-  white-space: nowrap;
-}
-.pk-room-lock:hover:not(:disabled) {
-  background: var(--color-base-200);
 }
 .pk-room-lock:disabled {
   cursor: default;
@@ -1639,33 +1754,39 @@ html[data-sidebar-drag] {
 }
 
 .pk-room-attachments {
+  grid-area: images;
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
-  margin: 0;
+  margin: 0 0 4px;
   padding: 0;
   list-style: none;
 }
 .pk-room-attachments li {
   position: relative;
+  flex: 0 1 min(48px, 11dvh);
+  min-width: 30px;
 }
 .pk-room-attachments img {
-  width: 48px;
-  height: 48px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
   object-fit: cover;
   border-radius: 8px;
   border: 1px solid var(--pk-outline);
 }
 .pk-room-attachments .remove {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: 0;
+  right: -3px;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 4px solid transparent;
   border-radius: 50%;
   background: var(--color-base-content);
+  background-clip: padding-box;
   color: var(--color-base-100);
 }
 .pk-room-msg .images {

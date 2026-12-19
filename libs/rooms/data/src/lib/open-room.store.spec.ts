@@ -242,6 +242,18 @@ describe('OpenRoomStore', () => {
     store.close();
   });
 
+  it('refuses to drop images from a plain post and forwards them intact to the lead', async () => {
+    const store = TestBed.inject(OpenRoomStore);
+    store.open(room);
+    await vi.waitFor(() => expect(stream).toHaveBeenCalled());
+    const images = [{ mimeType: 'image/png', data: 'iVBORw==' }] as const;
+    expect(await store.post('Screenshot', 'none', images)).toBe(false);
+    expect(post).not.toHaveBeenCalled();
+    expect(await store.post('Screenshot', 'lead', images)).toBe(true);
+    expect(post).toHaveBeenCalledWith({ text: 'Screenshot', route: 'lead', images });
+    store.close();
+  });
+
   it('follows the room’s mode and pause from the stream', async () => {
     const store = TestBed.inject(OpenRoomStore);
     store.open(room);

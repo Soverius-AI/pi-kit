@@ -54,11 +54,13 @@
     height: 44px;
     min-height: 44px;
   }
-  .pk-room-well :is(.pk-chip > .btn, .pk-room-lock) {
-    min-height: 44px;
+  .pk-room-well {
+    --room-control: 44px;
   }
+  .pk-room-well .pk-segmented > .pk-seg,
   .pk-room-well .pk-chip > .btn {
     height: 44px;
+    min-height: 44px;
   }
   .pk-toolbar.compact .pk-composer-settings .pk-chip > .btn .chev {
     margin-left: auto;
@@ -125,6 +127,31 @@
   }
   .pk-follow-up-ghost {
     font-size: 16px !important;
+  }
+  .pk-room-composer {
+    padding-block: 4px 8px;
+  }
+  .pk-room-well {
+    --room-lines: min(6lh, round(down, 25dvh, 1lh));
+    padding: 6px;
+  }
+  .pk-room-well .pk-room-actions,
+  .pk-room-well .pk-room-tools > .row {
+    gap: 4px;
+  }
+}
+@media (max-width: 360px) {
+  .pk-room-composer:not(.expanded):has(.pk-chip + .pk-chip) {
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 380px) {
+  .pk-room-scroll:has(~ .pk-room-composer .hint:not(:empty)) {
+    flex-basis: 4px;
+  }
+  .pk-room-composer,
+  .pk-room-well {
+    padding-block: 4px;
   }
 }
 @media (max-width: 359px) and (pointer: coarse) {

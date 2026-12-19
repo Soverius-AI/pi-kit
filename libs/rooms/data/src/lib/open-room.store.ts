@@ -180,7 +180,7 @@ export class OpenRoomStore {
   async post(text: string, route: RoomRoute, images: readonly RoomImage[] = []): Promise<boolean> {
     const room = this.room();
     const trimmed = text.trim();
-    if (!room || !trimmed) return false;
+    if (!room || !trimmed || (route !== 'lead' && images.length)) return false;
     this.sending.set(true);
     this.error.set(undefined);
     try {
@@ -188,7 +188,7 @@ export class OpenRoomStore {
         roomsPost({
           client: this.client(room),
           path: { roomId: room.id },
-          body: { text: trimmed, route, ...(route === 'lead' && images.length ? { images: [...images] } : {}) },
+          body: { text: trimmed, route, ...(images.length ? { images: [...images] } : {}) },
         }),
       );
       if (this.room()?.id === room.id) this.add(event);
