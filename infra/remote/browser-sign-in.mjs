@@ -79,7 +79,10 @@ export class BrowserSignIn {
     const answer = child
       .locator('[data-testid="room-message"][data-actor="lead"]')
       .filter({ hasText: 'Cloud model answered.' });
-    await answer.waitFor();
+    const failure = child.getByTestId('room-note').filter({ hasText: 'The lead could not answer:' });
+    await answer.or(failure).first().waitFor();
+    if (await failure.isVisible()) assert.fail(await failure.innerText());
+    assert.equal((await request(owner, room + '/protection')).mode, 'sandboxed');
     await child.reload();
     await child.getByTestId('mode-rooms').click();
     await child.getByTestId('room-row').filter({ hasText: 'Cloud check' }).click();

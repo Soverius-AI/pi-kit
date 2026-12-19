@@ -64,5 +64,12 @@ jobs:
           PI_KIT_CLOUD_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
       - name: Check the Cloud stack end to end on the Cloud image
         run: pnpm exec nx run remote-api:verify-local --output-style=static
+      - name: Set up the Linux sandbox for personal room leads
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap socat apparmor
+          # Use the desktop setup for Ubuntu's restricted user namespaces.
+          node --input-type=module -e "import { LINUX_SETUP_SCRIPT } from './apps/desktop/src/linux-sandbox-setup.ts'; process.stdout.write(LINUX_SETUP_SCRIPT)" |
+            sudo /bin/sh -s -- /usr/bin/bwrap
       - name: Check the hosted workbench end to end on the Cloud image
         run: pnpm exec nx run remote-api:verify-workbench --output-style=static
