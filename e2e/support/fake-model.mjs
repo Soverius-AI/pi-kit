@@ -45,8 +45,13 @@ export const CANNED_SKILL = cannedSkill();
 const textOfContent = (content) =>
   typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n');
 
-/** The text of the first user message of a request (what a thread was asked), skill blocks and all. */
-export const firstUserMessage = (body) => textOfContent((body.messages ?? []).find((m) => m.role === 'user')?.content);
+/** Pi also sends the workspace snapshot as user-role data just before the actual prompt. */
+export const firstUserMessage = (body) => {
+  const prompt = (body.messages ?? []).find(
+    (m) => m.role === 'user' && !textOfContent(m.content).startsWith('Other agents in this workspace\n'),
+  );
+  return textOfContent(prompt?.content);
+};
 
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 

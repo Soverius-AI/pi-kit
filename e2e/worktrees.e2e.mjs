@@ -3,7 +3,7 @@
 // The tests work in a repository of their own (`reporting-adapter`, written next to the scratch project) so merging a worktree back never meets what
 // the other test files left uncommitted in the shared project. Worktrees go to PI_KIT_WORKTREE_ROOT, a folder of the scratch world; the GitHub CLI is off.
 //   1. Two threads in one folder: a thread that is alone gets no "Other agents in this workspace"; once another works next to it, its next prompt carries the
-//      section and, for a file the other one wrote after it read it, the notice, both visible in the Entries inspector; the Files panel shows the lease.
+//      snapshot and, for a file the other one wrote after it read it, the notice, both visible in the Entries inspector; the Files panel shows the lease.
 //   2. A worktree thread: created from the + menu, its branch in the crumbs and a badge in the sidebar, panels on the worktree's folder, `pi -c` there sees
 //      the same session, Sync with base (clean, then conflicting and routed to review mode), Merge back with a merge commit on main and the worktree removed.
 //   3. Archive asks what happens to the worktree; `/worktree new` and Settings › Projects.
@@ -129,18 +129,21 @@ const sessionEntries = async (id) => {
     .map((l) => JSON.parse(l));
 };
 
-/** The system messages of a session that carry the "other agents" section, and the notices put in front of the model. */
+/** Static policy stays in the system prompt. Workspace data and notices are separate session entries. */
 const coordination = async (id) => {
   const entries = await sessionEntries(id);
+  const systems = entries.filter((e) => e.type === 'message' && e.message?.role === 'system');
+  assert.ok(
+    systems.every((e) => !e.message.sections?.other_agents),
+    'no live activity in the system prompt',
+  );
+  const snapshots = entries.filter((e) => e.type === 'custom_message' && e.customType === 'pi-kit:workspace-activity');
+  assert.ok(snapshots.every((e) => e.display === false));
   return {
-    sections: entries
-      .filter(
-        (e) =>
-          e.type === 'message' && e.message?.role === 'system' && typeof e.message?.sections?.other_agents === 'string',
-      )
-      .map((e) => e.message.sections.other_agents),
+    rules: systems.map((e) => e.message.sections?.pi_kit_coordination).filter(Boolean),
+    snapshots: snapshots.map((e) => String(e.content)),
     notices: entries
-      .filter((e) => e.type === 'custom_message' && e.customType === 'pi-kit:coordination')
+      .filter((e) => e.type === 'custom_message' && e.customType === 'pi-kit:coordination' && e.display)
       .map((e) => String(e.content)),
   };
 };
@@ -191,11 +194,11 @@ describe('two threads in one folder', () => {
   let fixId;
   let adapterId;
 
-  it('gives a thread that is alone the prompt it always had: no "Other agents" section', async () => {
+  it('omits the workspace snapshot for a thread that is alone', async () => {
     adapterId = await newThreadIn('Reporting adapter');
     await prompt('Use the read tool to read src/map.ts, then say ok in one short sentence.');
-    const { sections, notices } = await coordination(adapterId);
-    assert.deepEqual(sections, []);
+    const { snapshots, notices } = await coordination(adapterId);
+    assert.deepEqual(snapshots, []);
     assert.deepEqual(notices, []);
   });
 
@@ -214,24 +217,24 @@ describe('two threads in one folder', () => {
     assert.equal(output, `id=${adapterId} kit=1`);
   });
 
-  it('adds the section and the notice to the next prompt of a thread whose file another thread wrote', async () => {
+  it('adds the snapshot and the notice to the next prompt of a thread whose file another thread wrote', async () => {
     fixId = await newThreadIn('Fix e2e');
     await prompt(
       'Use the write tool to overwrite src/map.ts with exactly this one line: export const mapped = true;\nThen say done in one short sentence.',
     );
     assert.match(readFileSync(join(project, 'src', 'map.ts'), 'utf8'), /mapped = true/);
-    // Fix e2e had a thread next to it (Reporting adapter, active a moment ago): its own prompt carries the section.
-    const fix = await coordination(fixId);
-    assert.ok(fix.sections.length >= 1, 'the writing thread was told about the other one');
-    assert.match(fix.sections[0], /Other agents in this workspace/);
-    assert.match(fix.sections[0], /"Reporting adapter"/);
+    // Reporting adapter only read the file. The UI lists it, but it does not change the writer's prompt.
+    const state = await api(`/api/threads/${fixId}/coordination`);
+    assert.ok(state.others.some((other) => other.title === 'Reporting adapter' && other.state === 'idle'));
+    assert.deepEqual((await coordination(fixId)).snapshots, []);
 
     // Back in the thread that read map.ts before: its next prompt names the other agent, its edit, and the changed file.
     await selectThread('Reporting adapter');
     await prompt('Say hello in one short sentence.');
-    const { sections, notices } = await coordination(adapterId);
-    assert.equal(sections.length, 1, 'one section, in the system message of the later prompt');
-    const section = sections[0];
+    const { snapshots, notices, rules } = await coordination(adapterId);
+    assert.equal(snapshots.length, 1);
+    assert.equal(rules.length, 1, 'the conflict rules stay fixed across prompts');
+    const section = snapshots[0];
     assert.match(section, /Other agents in this workspace/);
     assert.match(section, /"Fix e2e" \((running|idle), this same folder\): edited src\/map\.ts/);
     for (const rule of [
@@ -239,7 +242,8 @@ describe('two threads in one folder', () => {
       'Prefer small, self-contained changes.',
       'If a conflict is likely, say so in the answer instead of guessing.',
     ]) {
-      assert.ok(section.includes(rule), rule);
+      assert.ok(rules[0].includes(rule), rule);
+      assert.ok(!section.includes(rule));
     }
     assert.deepEqual(notices, ['*Fix e2e* changed `src/map.ts` since you last read it.']);
   });
@@ -258,9 +262,11 @@ describe('two threads in one folder', () => {
     await app.h.closePanel();
   });
 
-  it('says the same notice only once', async () => {
+  it('sends unchanged activity and the same notice only once', async () => {
     await prompt('Say hello once more in one short sentence.');
-    assert.equal((await coordination(adapterId)).notices.length, 1);
+    const { notices, snapshots } = await coordination(adapterId);
+    assert.equal(notices.length, 1);
+    assert.equal(snapshots.length, 1);
   });
 
   it('puts "being edited by" on the file in the Files panel of the other thread, and lists who is working here', async () => {
@@ -294,8 +300,8 @@ describe('two threads in one folder', () => {
     assert.equal(terminal.relation, 'same-folder');
     // And in the prompt: a line without file details.
     await prompt('Say hello a third time in one short sentence.');
-    const { sections } = await coordination(adapterId);
-    assert.match(sections.at(-1), /pi in a terminal, this same folder.*no file details/);
+    const { snapshots } = await coordination(adapterId);
+    assert.match(snapshots.at(-1), /pi in a terminal, this same folder.*no file details/);
   });
 });
 

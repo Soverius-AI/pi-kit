@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isLeaseActive, LEASE_TTL_MS, renewLease } from '../db/leases';
-import { ago, buildSection, computeNotices, type OtherAgent, SECTION_RULES, SECTION_TITLE } from './section';
+import { buildSection, computeNotices, type OtherAgent, SECTION_TITLE } from './section';
 
 const NOW = 10_000_000;
 const minutes = (n: number) => n * 60_000;
@@ -24,14 +24,6 @@ describe('leases', () => {
   });
 });
 
-describe('ago', () => {
-  it('says just now, minutes and hours', () => {
-    expect(ago(NOW - 5_000, NOW)).toBe('just now');
-    expect(ago(NOW - minutes(3), NOW)).toBe('3 min ago');
-    expect(ago(NOW - minutes(95), NOW)).toBe('2 h ago');
-  });
-});
-
 describe('buildSection', () => {
   const agent = (over: Partial<OtherAgent> = {}): OtherAgent => ({
     title: 'Fix e2e',
@@ -43,52 +35,45 @@ describe('buildSection', () => {
   });
 
   it('is absent when the thread is alone, so its prompt does not change', () => {
-    expect(buildSection([], NOW)).toBeUndefined();
+    expect(buildSection([])).toBeUndefined();
   });
 
-  it('lists title, state, where it works and the files it edited, then the three rules', () => {
-    const text = buildSection(
-      [
-        agent(),
-        agent({
-          title: 'Reporting adapter',
-          state: 'idle',
-          relation: 'worktree',
-          branch: 'pi-kit/reporting-adapter',
-          files: [],
-        }),
-      ],
-      NOW,
-    ) as string;
+  it('lists title, state, where it works and the files it edited, with fixed times', () => {
+    const text = buildSection([
+      agent(),
+      agent({
+        title: 'Reporting adapter',
+        state: 'idle',
+        relation: 'worktree',
+        branch: 'pi-kit/reporting-adapter',
+        files: [],
+      }),
+    ]) as string;
     expect(text.startsWith(SECTION_TITLE)).toBe(true);
-    expect(text).toContain('- "Fix e2e" (running, this same folder): edited src/a.ts (2 min ago).');
+    expect(text).toContain('- "Fix e2e" (running, this same folder): edited src/a.ts (02:44 UTC).');
     expect(text).toContain(
-      '- "Reporting adapter" (idle, its own worktree (branch pi-kit/reporting-adapter)): no files edited in the last 30 minutes.',
+      '- "Reporting adapter" (idle, its own worktree (branch pi-kit/reporting-adapter)): no recent edits.',
     );
-    for (const rule of SECTION_RULES) expect(text).toContain(`- ${rule}`);
-    expect(SECTION_RULES).toHaveLength(3);
+    expect(text).not.toContain('Rules:');
   });
 
   it('says waiting for input, counts files beyond the first eight, and lists the command line without details', () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ path: `f${i}.ts`, at: NOW }));
-    const text = buildSection(
-      [
-        agent({ state: 'waiting', files: many }),
-        {
-          title: 'pi session',
-          state: 'terminal',
-          relation: 'same-folder',
-          branch: null,
-          files: [],
-          lastActiveAt: NOW - minutes(4),
-        },
-      ],
-      NOW,
-    ) as string;
+    const text = buildSection([
+      agent({ state: 'waiting', files: many }),
+      {
+        title: 'pi session',
+        state: 'terminal',
+        relation: 'same-folder',
+        branch: null,
+        files: [],
+        lastActiveAt: NOW - minutes(4),
+      },
+    ]) as string;
     expect(text).toContain('(waiting for input, this same folder)');
     expect(text).toContain('and 2 more.');
     expect(text).toContain(
-      '- pi session (pi in a terminal, this same folder, last active 4 min ago): no file details.',
+      '- "pi session" (pi in a terminal, this same folder, last active 02:42 UTC): no file details.',
     );
   });
 });

@@ -296,17 +296,18 @@ describe('built-in generated UI and standard pi interrupts', () => {
       await h.newThread();
       const { id } = await (await created).json();
       // A prior completed turn means the log already has a snapshot and a file checkpoint.
+      const firstRequest = fake.requests.length;
       await send('Warmup: get ready for a question.');
       await page.locator('pk-transcript').getByText('Ready for the next request.', { exact: true }).waitFor();
       await idle();
       await send('Ask location: clarify where the name appears.');
       const question = page.getByRole('group', { name: 'Where are you seeing the name?', exact: true });
       await question.getByRole('textbox').waitFor();
-      await h.newThread();
-      // A second active conversation changes the coordination prompt on the edited branch.
-      await send('Warmup: another chat keeps the context fresh.');
-      await page.locator('pk-transcript').getByText('Ready for the next request.', { exact: true }).waitFor();
-      await idle();
+      // Keep the second conversation waiting so the edited branch needs a workspace update.
+      const other = await h.newThread();
+      await send('Ask range: ask which commit range I want before proceeding.');
+      const choice = page.getByRole('button', { name: 'All history', exact: true });
+      await choice.waitFor();
       await page.locator(`.pk-thread[data-thread="${id}"]`).click();
       await question.getByRole('textbox').waitFor();
       await page.reload();
@@ -358,6 +359,19 @@ describe('built-in generated UI and standard pi interrupts', () => {
         undefined,
       );
       await page.locator('pk-transcript').getByText('Ready for the next request.', { exact: true }).waitFor();
+      await idle();
+      const initial = fake.requests
+        .slice(firstRequest)
+        .find((body) => userTextOf(body).includes('get ready for a question'));
+      const branch = fake.requests.findLast((body) => userTextOf(body).includes(`branch after ${resolution}`));
+      assert.deepEqual(branch.messages[0], initial.messages[0]);
+      assert.deepEqual(branch.tools, initial.tools);
+      assert.match(JSON.stringify(branch.messages.at(-2).content), /Other agents in this workspace.*waiting for input/);
+      assert.match(JSON.stringify(branch.messages.at(-1).content), /Warmup: branch after/);
+      assert.doesNotMatch(await page.locator('pk-transcript').innerText(), /Other agents in this workspace/);
+      await page.locator(`.pk-thread[data-thread="${other.id}"]`).click();
+      await choice.click();
+      await page.locator('pk-transcript').getByText('Selected range received.', { exact: true }).waitFor();
       await idle();
       assert.deepEqual(app.errors, []);
     });

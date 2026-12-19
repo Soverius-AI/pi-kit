@@ -30,20 +30,24 @@ thread touches (`change_baselines`) and each thread's state.
   is undone in the main checkout; the folder goes by the project's "Remove the folder" rule; the outcome is recorded in `thread_outcomes`);
   Create branch here for a detached worktree; Hand off to local or to a worktree, moving the branch and the
   uncommitted changes. Archive and delete ask Keep or Remove; a dirty worktree needs `force`; a worktree another thread runs in stays.
-- Coordination is an inline pi-kit extension bound to every session: on `before_agent_start` it sets the `other_agents`
-  system-prompt section listing other threads of the project in the same folder or a worktree of the repository (title,
-  state, branch, files edited in the last 30 minutes) with three rules, absent when the thread is alone; it returns a
-  `custom_message` notice when a file this thread read or edited was changed by another thread since, never twice for
-  the same change; and it gives pi's bash tool `PI_KIT=1` and `PI_KIT_THREAD_ID`. No hard locks, no cross-machine work.
+- The coordination extension keeps the conflict rules in a fixed system section. On `before_agent_start` it compares
+  current workspace activity with the latest snapshot in the active branch after context edits and compaction.
+  Changes append a hidden `pi-kit:workspace-activity` message, including one update when the last agent leaves.
+  Snapshots cover active threads, terminal sessions and recent file leases. Idle threads without leases stay in the UI.
+  The Entries inspector shows snapshots. On each request, `context_with_system` places start-of-turn updates just before
+  the corresponding user message while preserving prior turns and tool results.
+- A separate visible `pi-kit:coordination` notice reports each change to a previously read or edited file once.
+  Notices can also arrive after tool results. The extension sets `PI_KIT=1` and `PI_KIT_THREAD_ID` in pi's bash tool.
 - File leases are soft: `file_leases(thread_id, cwd, path, since, at)` are taken in `PiSessionService.onToolStart`, the
-  same capture point as change baselines, and expire 30 minutes after the last edit. They feed the section, the Files
+  same capture point as change baselines, and expire 30 minutes after the last edit. They feed the snapshot, the Files
   panel's "being edited by" chip and review mode through `GET /api/threads/:id/coordination`. pi sessions from a
   terminal in the same folder are listed as "pi in a terminal".
 
 ## Consequences
 
 - Worktrees cost disk and a setup run per thread; the default stays Local.
-- The coordination section adds a few hundred tokens only when several threads are active in one place.
+- The fixed rules cost a small number of tokens even when working alone. Changing workspace activity preserves the
+  cached system prompt and tool declarations. Older snapshots remain in history until compaction, and the latest applies.
 - A model can still edit a leased file; the lease is information plus a visible chip.
 - What a thread read is kept in memory per backend run, so no notice follows a restart until the file is touched again.
 - Coordination provides chips, notices and prompt context, not automatic collision pauses.
