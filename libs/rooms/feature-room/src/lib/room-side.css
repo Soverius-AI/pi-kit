@@ -141,6 +141,21 @@ h4 {
   flex-direction: column;
   gap: 8px;
 }
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.dialog-actions button {
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+}
+.hint {
+  margin: 0;
+}
 .stages,
 .triggers,
 .file-list {
@@ -184,6 +199,7 @@ code {
   margin-top: 6px;
 }
 @media (max-width: 900px) {
+  .dialog-actions button,
   .panel-head button,
   .section button {
     min-height: 44px;

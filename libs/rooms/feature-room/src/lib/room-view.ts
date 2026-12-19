@@ -482,7 +482,7 @@ import { RoomSide } from './room-side';
                   </div>
                 </li>
               }
-              @for (speaker of store.live(); track speaker.id) {
+              @for (speaker of liveSpeakers(); track speaker.id) {
                 <li
                   class="pk-room-msg"
                   data-testid="room-live"
@@ -844,6 +844,16 @@ export class RoomView {
     return first;
   });
   protected readonly maxImages = 6;
+  // The pending question already identifies its tool. Keep streamed prose and unrelated activity visible.
+  protected readonly liveSpeakers = computed(() => {
+    const live = this.store.live();
+    const questions = this.store.leadQuestions();
+    if (!questions.length) return live;
+    return live.filter(
+      (speaker) =>
+        speaker.actor !== 'lead' || speaker.text || !questions.some((q) => q.tool && q.tool === speaker.activity),
+    );
+  });
   protected readonly leadSpeaking = computed(() => this.store.live().some((speaker) => speaker.actor === 'lead'));
   protected readonly hostName = computed(() => this.store.machineName(this.store.room()?.hostInstanceId));
   protected readonly hostLook = computed(() => this.store.machineLook(this.store.room()?.hostInstanceId));
@@ -1013,6 +1023,7 @@ export class RoomView {
   );
   protected readonly protectionDisabled = computed(
     () =>
+      this.store.cloud ||
       !this.store.leadThreadId() ||
       !this.store.protection() ||
       this.store.protectionBusy() ||

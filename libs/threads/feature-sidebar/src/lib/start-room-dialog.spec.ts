@@ -162,10 +162,10 @@ describe('StartRoomDialog', () => {
   describe('the playbook', () => {
     afterEach(() => (books = []));
 
-    it('is offered even when the repository has none, with where they go and the lead to write one', async () => {
+    it('offers to ask the lead to write a playbook when the repository has none', async () => {
       const el = await render('server');
       const select = el.querySelector('[data-testid=start-room-playbook]') as HTMLSelectElement;
-      expect(el.querySelector('[data-testid=start-room-playbook-hint]')?.textContent).toContain('.pi/skills');
+      expect(el.querySelector('[data-testid=start-room-playbook-hint]')?.textContent).toContain('Ask the lead');
       select.value = 'ask-lead';
       select.dispatchEvent(new Event('change'));
       (el.querySelector('[data-testid=start-room-create]') as HTMLButtonElement).click();

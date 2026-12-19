@@ -1,3 +1,4 @@
+import { RoomPermissionsDialog } from './room-permissions';
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import type { RoomCommitment, RoomFact, RoomFolder } from '@pi-kit/protocol';
@@ -6,7 +7,7 @@ import { RoomAssistantEditor, type AssistantEditorSelection } from './room-assis
 
 @Component({
   selector: 'pk-room-assistant',
-  imports: [TranslocoPipe, RoomAssistantEditor],
+  imports: [TranslocoPipe, RoomAssistantEditor, RoomPermissionsDialog],
   host: { 'data-testid': 'room-assistant' },
   template: `
     @if (store.error(); as error) {
@@ -74,28 +75,45 @@ import { RoomAssistantEditor, type AssistantEditorSelection } from './room-assis
           </button>
         }
       </section>
-      <section aria-labelledby="room-folders-heading" data-testid="room-folders-overview">
-        <header>
-          <h3 id="room-folders-heading">{{ 'rooms.assistant.folders' | transloco }}</h3>
-          <span class="count">{{ status.folders.length }}</span>
-          <button type="button" class="btn btn-ghost btn-xs" data-testid="room-folder-add" (click)="openFolder()">
-            {{ 'rooms.assistant.link' | transloco }}
-          </button>
-        </header>
-        @for (folder of status.folders.slice(0, 3); track folder.id) {
-          <button type="button" class="item" [attr.data-folder]="folder.id" (click)="openFolder(folder)">
-            <span class="preview">{{ folder.alias }}</span
-            ><small [class.text-warning]="!folder.available">{{
-              folder.available ? folder.target : folder.reason
-            }}</small>
-          </button>
-        }
-        @if (status.folders.length > 3) {
-          <button type="button" class="more" (click)="openManager('folder-list')">
-            {{ 'rooms.assistant.viewAll' | transloco }}
-          </button>
-        }
-      </section>
+      @if (!room.cloud) {
+        <section aria-labelledby="room-folders-heading" data-testid="room-folders-overview">
+          <header>
+            <h3 id="room-folders-heading">{{ 'rooms.assistant.folders' | transloco }}</h3>
+            <span class="count">{{ status.folders.length }}</span>
+            <button type="button" class="btn btn-ghost btn-xs" data-testid="room-folder-add" (click)="openFolder()">
+              {{ 'rooms.assistant.link' | transloco }}
+            </button>
+          </header>
+          @for (folder of status.folders.slice(0, 3); track folder.id) {
+            <button type="button" class="item" [attr.data-folder]="folder.id" (click)="openFolder(folder)">
+              <span class="preview">{{ folder.alias }}</span
+              ><small [class.text-warning]="!folder.available">{{
+                folder.available ? folder.target : folder.reason
+              }}</small>
+            </button>
+          }
+          @if (status.folders.length > 3) {
+            <button type="button" class="more" (click)="openManager('folder-list')">
+              {{ 'rooms.assistant.viewAll' | transloco }}
+            </button>
+          }
+        </section>
+      }
+      @if (room.canApproveReads()) {
+        <section>
+          <header>
+            <h3>{{ 'rooms.permissions.title' | transloco }}</h3>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              data-testid="room-permissions"
+              (click)="permissions.set(true)"
+            >
+              {{ 'rooms.assistant.settings' | transloco }}
+            </button>
+          </header>
+        </section>
+      }
       <section aria-labelledby="room-proactive-heading" data-testid="room-proactive-overview">
         <header>
           <h3 id="room-proactive-heading">{{ 'rooms.assistant.proactive' | transloco }}</h3>
@@ -123,6 +141,9 @@ import { RoomAssistantEditor, type AssistantEditorSelection } from './room-assis
       </section>
     } @else {
       <p class="room-meta" role="status">{{ 'rooms.assistant.loading' | transloco }}</p>
+    }
+    @if (permissions()) {
+      <pk-room-permissions (closed)="permissions.set(false)" />
     }
     @if (dialog(); as selected) {
       <pk-room-assistant-editor [selection]="selected" (closed)="dialog.set(undefined)" (navigate)="navigate($event)" />
@@ -231,7 +252,11 @@ import { RoomAssistantEditor, type AssistantEditorSelection } from './room-assis
 })
 export class RoomAssistant {
   protected readonly store = inject(RoomAssistantStore);
-  private readonly room = inject(OpenRoomStore);
+  protected readonly room = inject(OpenRoomStore);
+  protected readonly permissions = linkedSignal(() => {
+    this.store.context();
+    return false;
+  });
   protected readonly playbookMemory = computed(() => this.room.memory().filter((entry) => entry.scope === 'playbook'));
   protected readonly dialog = linkedSignal<AssistantEditorSelection | undefined>(() => {
     this.store.context();

@@ -1751,6 +1751,7 @@ html[data-sidebar-drag] {
 }
 .pk-room-ask {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   gap: 8px;
   margin-top: 8px;

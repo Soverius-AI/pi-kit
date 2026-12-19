@@ -160,8 +160,10 @@ type TaskGroup = { key: 'running' | 'done'; tasks: RoomTask[] };
         }
       }
     </section>
-    <pk-room-agents />
-    <pk-room-channels />
+    @if (!store.cloud) {
+      <pk-room-agents />
+      <pk-room-channels />
+    }
     <pk-room-assistant #assistant />
     <section class="section" data-testid="room-side-files">
       <header>
@@ -205,15 +207,7 @@ type TaskGroup = { key: 'running' | 'done'; tasks: RoomTask[] };
           </select>
         </label>
         @if (store.playbookChoices()?.length === 0) {
-          <button
-            type="button"
-            class="btn btn-sm"
-            data-testid="room-playbook-create"
-            [disabled]="store.lead() === 'working'"
-            (click)="askForPlaybook()"
-          >
-            {{ 'rooms.view.askLeadForPlaybook' | transloco }}
-          </button>
+          <p class="hint">{{ 'rooms.view.playbookHint' | transloco }}</p>
         }
         @if (store.stages().length) {
           <ol class="stages" [attr.aria-label]="'rooms.view.stages' | transloco">
@@ -244,6 +238,19 @@ type TaskGroup = { key: 'running' | 'done'; tasks: RoomTask[] };
             </ul>
           </section>
         }
+        <div roomDialogActions class="dialog-actions">
+          @if (store.playbookChoices()?.length === 0) {
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-testid="room-playbook-create"
+              [disabled]="store.lead() === 'working'"
+              (click)="askForPlaybook()"
+            >
+              {{ 'rooms.view.askLeadForPlaybook' | transloco }}
+            </button>
+          }
+        </div>
       </pk-room-dialog>
     }
     @if (dialog() === 'files') {

@@ -24,6 +24,30 @@ Connecting does not restart the backend: running threads keep running, and the t
 
 Open the connected workspace from Fleet. Use **Add project** to create an empty project or clone a repository. Use **Providers** to connect ChatGPT or a Qwen Token Plan on that host and choose a default model. Team provider restrictions still apply.
 
+### Rooms in the Cloud workbench
+
+Enable **Rooms** on the connected computer and open that computer from Fleet as a team owner. Choose **Rooms** in the sidebar to see rooms hosted there. You can create a room, chat with its lead, review pending questions and check scheduled work. Changes require control of the computer. Manage paired computers, linked folders, messaging connections and sandbox settings on the host. A queued Cloud message interrupted by a host restart needs review. Retry it from the Cloud workbench to supply the current team policy.
+
+### Approve a read for one room
+
+In the room’s side panel, open **Room permissions → Settings** on the host or in the owner’s Cloud workbench. Choose an **App or tool** and enter its **Exact action name**. For a connected app, select **Review action** and check the description and input fields. Select **Allow in this room** to save the permission before the first run.
+
+- For a **global MCP server**, enter the tool name without the `mcp__<server>__` prefix. Rooms checks the server’s read-only annotations on every call. A connection restricted to reads can cover missing annotations. An explicit write or destructive hint always requires a separate decision. Reconnect older read-only apps if Rooms cannot verify the connection. Consultants may use eligible global MCP reads only.
+- For a **Pi extension** installed for your user, enter its exact read-only tool name. Project extensions and tools that dispatch to other tools cannot inherit this permission.
+- For a **connected app** that shares an MCP tool with other operations, approve each action separately. A saved permission covers different arguments, including future search queries.
+
+For example, choose **Composio · Gmail** using your existing Composio Connect sign-in. Review and approve `GMAIL_FETCH_EMAILS` to search mail. If the run also retrieves individual messages or threads, repeat for `GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID` or `GMAIL_FETCH_MESSAGE_BY_THREAD_ID` as needed. No project API key is required. Rooms calls `COMPOSIO_GET_TOOL_SCHEMAS` with operation names to review and recheck them. This lookup does not read your mail.
+
+**Only approve operations you trust to read data.** Composio Connect provides the operation schema without a read-only guarantee. Rooms checks the schema and the active account using your existing login. It needs one active account for each app in the request. The host supplies that account on each operation. A caller-supplied account cannot use the saved permission. Review the operation again after its account, description or schema changes. Older approvals without an account binding also need a fresh review.
+
+Rooms checks every item before dispatching a shared tool such as `COMPOSIO_MULTI_EXECUTE_TOOL`. Each item must be approved and `sync_response_to_workbench` must be `false`. A mixed batch that needs approval sends nothing. Earlier independent calls in the same turn may have completed.
+
+- **Allow in this room** grants the room lead access to one eligible operation, including future arguments. **Revoke** removes the grant. During chat, **Allow once** applies to the current request and **Always allow in this room** saves an eligible operation. **Don’t allow** skips the call.
+- **Block** prevents the lead and room playbooks from calling the named operation through the selected tool, even with a one-time decision. Playbooks have separate grants. A block inside a shared tool prevents playbooks from calling that entire tool because they cannot inspect its live schema. If the host cannot inspect a batch that might contain a blocked operation, it blocks the batch. **Unblock** removes the restriction and grants no permission.
+- **Scheduled runs and polls** run on the host under its current settings, including schedules created in Cloud. They stop for review when they need an answer. The room remains available. Saving a permission does not restart a stopped run. Check for earlier effects before choosing **Retry after review**, which repeats the request from the start.
+
+Permissions survive restarts and apply only to this room’s lead. Sandbox, connection and team restrictions still apply.
+
 ## How it works
 
 ```mermaid

@@ -30,8 +30,16 @@ class TestProse {
   selector: 'pk-test-dialog',
   template: `
     <p class="dialog">{{ request().title }} {{ request().message }} {{ request().tool }}</p>
+    @if (more(); as more) {
+      <details class="more" [class.tool-prompt]="more.toolPrompt">
+        <summary>{{ more.label }}</summary>
+        <pre>{{ more.text }}</pre>
+      </details>
+    }
     @for (option of request().options ?? []; track option) {
-      <button class="option" (click)="answered.emit({ value: option })">{{ option }}</button>
+      <button class="option" (click)="answered.emit({ value: option })">
+        {{ more()?.optionLabels?.[$index] ?? option }}
+      </button>
     }
     <button class="yes" (click)="answered.emit({ confirmed: true })">yes</button>
     <button class="text" (click)="answered.emit({ value: request().placeholder ?? '' })">text</button>
@@ -40,6 +48,9 @@ class TestProse {
 })
 class TestDialog {
   readonly request = input.required<PiDialogRequest>();
+  readonly more = input<
+    { label: string; text: string; optionLabels?: readonly string[]; toolPrompt?: boolean } | undefined
+  >(undefined);
   readonly answered = output<PiDialogAnswer>();
   readonly dismissed = output<void>();
 }
@@ -89,6 +100,7 @@ describe('RoomView', () => {
   const post = vi.fn(async () => true);
   const store = {
     room: signal<Room | undefined>(room),
+    canApproveReads: signal(true),
     summary: signal('Run the watcher tests on Linux.'),
     events,
     lead,
@@ -146,6 +158,7 @@ describe('RoomView', () => {
 
   beforeEach(() => {
     events.set([]);
+    store.leadQuestions.set([]);
     lead.set('idle');
     store.protection.set(undefined);
     store.protectionBusy.set(false);
@@ -329,7 +342,56 @@ describe('RoomView', () => {
     expect(store.answerLead).toHaveBeenCalledWith([{ id: 'd1', value: 'error.log' }]);
     (block.querySelector('.dismiss') as HTMLButtonElement).click();
     expect(store.answerLead).toHaveBeenCalledWith([{ id: 'd1', cancelled: true }]);
-    store.leadQuestions.set([]);
+  });
+
+  it('keeps a tool approval’s summary with the choices and folds the server details and arguments', async () => {
+    lead.set('working');
+    const summary = 'apps · NOTES_LIST\nThe service can’t guarantee this is read-only.';
+    const finePrint = 'Server description (unverified)\nLists notes.\n\nArguments\n{\n  "tools": []\n}';
+    store.leadQuestions.set([
+      {
+        id: 'd1',
+        method: 'select',
+        title: 'Allow this Notes action?',
+        message: `${summary}\n\n${finePrint}`,
+        options: ['Allow', 'Always allow in this room', 'Decline'],
+        tool: 'mcp__apps__MULTI_EXECUTE',
+      },
+      {
+        id: 'd2',
+        method: 'select',
+        title: 'Which log?',
+        tool: 'read_log',
+        message: 'One.\n\nTwo.',
+        options: ['app.log', 'error.log'],
+      },
+    ]);
+    const { fixture, el } = render();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const block = el.querySelector('[data-testid=room-lead-question]') as HTMLElement;
+    const [approval, plain] = [...block.querySelectorAll('pk-test-dialog')];
+    expect(approval.querySelector('.dialog')?.textContent).toContain(summary);
+    expect(approval.querySelector('.dialog')?.textContent).not.toContain('Arguments');
+    const more = approval.querySelector('.more') as HTMLDetailsElement;
+    expect(more.open).toBe(false);
+    expect(more.classList.contains('tool-prompt')).toBe(true);
+    expect(more.querySelector('summary')?.textContent?.trim()).toBe('View request');
+    expect(more.querySelector('pre')?.textContent).toBe(finePrint);
+    const options = [...approval.querySelectorAll<HTMLButtonElement>('.option')];
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'Allow once',
+      'Always allow in this room',
+      'Don’t allow',
+    ]);
+    options[2].click();
+    expect(store.answerLead).toHaveBeenCalledWith([{ id: 'd1', value: 'Decline' }]);
+    expect(plain.querySelector('.dialog')?.textContent).toContain('One.\n\nTwo.');
+    expect(plain.querySelector('.more')).toBeNull();
+    expect([...plain.querySelectorAll<HTMLButtonElement>('.option')].map((o) => o.textContent?.trim())).toEqual([
+      'app.log',
+      'error.log',
+    ]);
   });
 
   it('switches the room between supervised and assisted, pauses it, and shows the lead’s review', () => {
@@ -944,6 +1006,18 @@ describe('RoomView', () => {
     expect(live[1]?.querySelector('[data-testid=room-live-activity]')?.textContent?.trim()).toBe('using grep');
     expect(live[1]?.querySelector('[data-testid=room-live-text]')).toBeNull();
     expect(live[2]?.querySelector('pk-avatar')?.getAttribute('aria-label')).toBe('Worker · pi-kit B');
+    store.leadQuestions.set([{ id: 'tool', method: 'select', title: 'Allow this action?', tool: 'read_notes' }]);
+    store.live.set([
+      speaker('l1', 'lead', { activity: 'read_notes' }),
+      speaker('l2', 'consultant', { activity: 'read_notes' }),
+    ]);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid=room-live][data-actor=lead]')).toBeNull();
+    expect(el.querySelector('[data-testid=room-live][data-actor=consultant]')).not.toBeNull();
+    expect(el.querySelector('[data-testid=room-lead-question]')).not.toBeNull();
+    store.live.set([speaker('l1', 'lead', { activity: 'read_notes', text: 'Checking your notes' })]);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid=room-live-text]')?.textContent).toBe('Checking your notes');
     store.live.set([]);
     lead.set('idle');
   });

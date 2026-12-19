@@ -8,3 +8,4 @@ export * from './lib/room-assistant.store';
 export * from './lib/room-channels.store';
 
 export * from './lib/room-agents.store';
+export * from './lib/room-permissions.store';

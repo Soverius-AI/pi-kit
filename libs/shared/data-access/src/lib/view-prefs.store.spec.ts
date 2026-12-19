@@ -30,6 +30,21 @@ describe('ViewPrefs', () => {
     });
   });
 
+  it('switches to Cloud rooms without writing a desktop setting', async () => {
+    const host = document.createElement('meta');
+    host.name = 'pi-kit-cloud-host';
+    host.content = '5f0c6a43-8f1e-4a7b-9d4e-2c1b0a9f8e7d';
+    document.head.append(host);
+    try {
+      const prefs = TestBed.inject(ViewPrefs);
+      expect(await prefs.set('sidebarMode', 'rooms')).toBe(true);
+      expect(prefs.sidebarMode()).toBe('rooms');
+      expect(api.set).not.toHaveBeenCalled();
+    } finally {
+      host.remove();
+    }
+  });
+
   it('starts from the defaults and from the look copy in localStorage', () => {
     localStorage.setItem('pi-kit.look', JSON.stringify({ proseSize: 17, density: 'compact', codeSize: 99 }));
     localStorage.setItem('pi-kit.showUsage', 'true');
