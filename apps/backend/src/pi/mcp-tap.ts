@@ -1,4 +1,4 @@
-import { uiResourceUriOf } from '@pi-kit/protocol';
+import { roomActionTitle, uiResourceUriOf } from '@pi-kit/protocol';
 
 /**
  * A listening post on pi's MCP connections.
@@ -37,6 +37,8 @@ export interface McpToolMeta {
   meta?: Record<string, unknown>;
   /** The first line of the tool's description (or its title), for the connector's tool list. */
   description?: string;
+  /** The server's own display name (`title`, else `annotations.title`), untrusted and for presentation only. */
+  title?: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -44,6 +46,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** What the tap has seen of one server over its current connection. */
 interface ServerState {
+  connection?: string;
   /** The tools listed so far, in the server's order: the first `tools/list` page replaces them, later pages add. */
   tools: Map<string, McpToolMeta>;
   /** True once the last `tools/list` page arrived (no `nextCursor`): a tool that is not in `tools` is really missing. */
@@ -101,6 +104,23 @@ export class McpTap {
     });
   }
 
+  /** Return an unambiguous original name and its actual global transport together, with the server's display
+   * title when it listed one. pi may sanitize punctuation or add a hash suffix. Never use a partial or old list. */
+  resolveTool(
+    server: string,
+    registered: string,
+    nameOf: (server: string, name: string, taken?: () => boolean) => string,
+  ): { name: string; connection: string; title?: string } | undefined {
+    const state = this.servers.get(server);
+    if (!state?.listed || !state.connection) return;
+    const matches = [...state.tools.keys()].filter(
+      (name) => nameOf(server, name) === registered || nameOf(server, name, () => true) === registered,
+    );
+    if (matches.length !== 1) return;
+    const title = state.tools.get(matches[0])?.title;
+    return { name: matches[0], connection: state.connection, ...(title ? { title } : {}) };
+  }
+
   /** Tools of a server with a UI, for the panel. */
   uiTools(server: string): string[] {
     return [...(this.tools(server) ?? [])].filter(([, t]) => uiResourceUriOf(t.meta)).map(([name]) => name);
@@ -126,22 +146,15 @@ export class McpTap {
     return this.servers.get(server)?.tools;
   }
 
-  private state(server: string): ServerState {
-    let state = this.servers.get(server);
-    if (!state) this.servers.set(server, (state = { tools: new Map(), listed: false }));
-    return state;
-  }
-
   /**
    * Wraps one transport. A `Proxy`, not a subclass: pi checks `transport instanceof StdioTransport` and reads
    * `transport.stderr`, and both keep working because every other property is the real transport's.
    */
-  wrap<T extends TappableTransport>(server: string, transport: T): T {
+  wrap<T extends TappableTransport>(server: string, transport: T, connection?: string): T {
     // pi makes a transport per connection attempt, so this is a (re)connect: the catalog and capabilities belong
     // to the new connection once it has initialized and listed. What the old one listed stays for the card.
-    const state = this.state(server);
-    state.listed = false;
-    delete state.resources;
+    let state: ServerState = { tools: this.tools(server) ?? new Map(), listed: false, connection };
+    this.servers.set(server, state);
     const pending = new Map<string | number, { method: string; params: unknown }>();
     const send = (message: JsonRpcMessage, options?: never): Promise<void> => {
       let out = message;
@@ -153,9 +166,16 @@ export class McpTap {
         message.id !== undefined &&
         (message.method === 'initialize' || message.method === 'tools/list' || message.method === 'resources/read')
       ) {
+        // After forget(), a fresh request may repopulate the card. Only a
+        // new transport can establish the identity used for room approvals.
+        if (!this.servers.has(server)) {
+          pending.clear();
+          state = { tools: new Map(), listed: false };
+          this.servers.set(server, state);
+        }
         pending.set(message.id, { method: message.method, params: message.params });
         if (message.method === 'tools/list' && (!isRecord(message.params) || !message.params['cursor']))
-          this.state(server).listed = false;
+          state.listed = false;
         if (message.method === 'initialize') out = withUiCapability(message);
       }
       return transport.send(out as never, options);
@@ -163,7 +183,7 @@ export class McpTap {
     const onMessage = (listener: (message: never) => void): (() => void) =>
       transport.onMessage(((message: JsonRpcMessage) => {
         try {
-          this.observe(server, message, pending);
+          if (this.servers.get(server) === state) this.observe(server, state, message, pending);
         } catch {
           // Observing must never break pi's connection.
         }
@@ -181,6 +201,7 @@ export class McpTap {
 
   private observe(
     server: string,
+    state: ServerState,
     message: JsonRpcMessage,
     pending: Map<string | number, { method: string; params: unknown }>,
   ): void {
@@ -192,7 +213,6 @@ export class McpTap {
     const result = message.result;
     if (request.method === 'initialize' && isRecord(result['capabilities'])) {
       const capabilities = result['capabilities'];
-      const state = this.state(server);
       // The same tests pi applies (`McpServerConnection.connectOnce`): `resources` present means it has resources,
       // and it asks `tools/list` only of a server that declares `tools`, so without them the catalog is complete and empty.
       state.resources = capabilities['resources'] !== undefined;
@@ -204,7 +224,6 @@ export class McpTap {
       // The first page (no cursor) replaces what we knew; later pages add to it. The catalog is complete with the
       // page that has no `nextCursor` (some servers end with `null` or `""`; pi's client takes those as the end too).
       const cursor = isRecord(request.params) ? request.params['cursor'] : undefined;
-      const state = this.state(server);
       if (!cursor) state.tools = new Map();
       for (const tool of result['tools']) {
         if (isRecord(tool) && typeof tool['name'] === 'string') {
@@ -215,9 +234,13 @@ export class McpTap {
                 ? tool['title']
                 : '';
           const description = text.split('\n')[0].trim().slice(0, 200);
+          // MCP puts a display name in `title`, older servers in `annotations.title`. Keep only a safe one.
+          const annotations = tool['annotations'];
+          const title = roomActionTitle(tool['title'], isRecord(annotations) ? annotations['title'] : undefined);
           state.tools.set(tool['name'], {
             ...(isRecord(tool['_meta']) ? { meta: tool['_meta'] } : {}),
             ...(description ? { description } : {}),
+            ...(title ? { title } : {}),
           });
         }
       }

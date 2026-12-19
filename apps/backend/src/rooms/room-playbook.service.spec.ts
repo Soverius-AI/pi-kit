@@ -13,6 +13,7 @@ import { InstanceRepository } from '../db/instance.repository';
 import { MetaRepository } from '../db/meta.repository';
 import { RoomPlaybooksRepository } from '../db/room-playbooks.repository';
 import { RoomsRepository } from '../db/rooms.repository';
+import { RunPolicyScope } from '../pi/run-policy';
 import { ThreadsRepository } from '../db/threads.repository';
 import type { PeersService } from '../peers/peers.service';
 import type { RoomAgents } from './room-agents';
@@ -21,6 +22,8 @@ import type { RoomA2aClient } from './room-a2a.client';
 import { RoomBus } from './room-bus';
 import { RoomMemory } from './room-memory';
 import type { PiSessionService } from '../pi/pi-session.service';
+import { RoomPermissionsService } from './room-permissions.service';
+import { RoomOperationRegistry } from '../mcp/room-operations';
 import { RoomPlaybookTools } from './room-playbook-tools.service';
 import type { RoomConsultant } from './room-consultant.service';
 import type { RoomLeadService } from './room-lead.service';
@@ -117,6 +120,7 @@ let nudge: ReturnType<typeof vi.fn>;
 let rebriefNext: ReturnType<typeof vi.fn>;
 let editor: RoomPlaybookEditor;
 let tools: RoomPlaybookTools;
+let permissions: RoomPermissionsService;
 let agents: RoomAgents;
 let ask: ReturnType<typeof vi.fn>;
 let roomId: string;
@@ -176,9 +180,11 @@ beforeEach(async () => {
   nudge = vi.fn(async () => undefined);
   ask = vi.fn(async (request: { role: string; question: string }) => `${request.role} says fine`);
   rebriefNext = vi.fn();
-  const mcp = new McpCallService({ agentDir: async () => agentDir } as unknown as PiSessionService);
+  const sessions = { agentDir: async () => agentDir } as unknown as PiSessionService;
+  const mcp = new McpCallService(sessions);
+  permissions = new RoomPermissionsService(rooms, sessions, new RoomOperationRegistry([], []));
   const files = new RoomPlaybookFiles(new RoomFolders({ dataDir: join(base, 'data') } as BackendConfig));
-  tools = new RoomPlaybookTools(mcp, new RoomSources());
+  tools = new RoomPlaybookTools(mcp, new RoomSources(), permissions);
   bus = new RoomBus(rooms);
   paired = [];
   const lead = {
@@ -558,6 +564,25 @@ describe('room playbooks', () => {
     expect((await rooms.events(roomId)).filter((event) => event.text.startsWith('Ran long'))).toHaveLength(1);
   });
 
+  it('enforces a room block on playbook calls, pending outputs and polls', async () => {
+    await service.call('lead', { tool: 'close', params: { ticket: 'T-1' }, reason: 'Done.' });
+    const [action] = await store.actions(roomId);
+    for (const tool of ['get_issue', 'close_issue'])
+      await permissions.change(roomId, { action: 'block', read: { server: 'tracker', tool } });
+    expect(await service.call('lead', { tool: 'issue', params: { ticket: 'T-1' }, reason: 'Read it.' })).toContain(
+      'Blocked by room policy',
+    );
+    expect(await service.decide(roomId, action!.id, { decision: 'approve' })).toMatchObject({
+      state: 'failed',
+      result: expect.stringContaining('Blocked by room policy'),
+    });
+    writeFileSync(
+      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
+      ROOM.replace('tool: open_prs', 'tool: issue\n      with: { ticket: T-1 }'),
+    );
+    await expect(service.fireNow(roomId, 'prs', false)).rejects.toThrow('Blocked by room policy');
+  });
+
   it('calls MCP tools of the user’s servers as connectors', async () => {
     expect(await service.call('lead', { tool: 'issue', params: { ticket: 'T-1' }, reason: 'Read it.' })).toBe(
       'get_issue {"id":"T-1","full":true} hi',
@@ -643,6 +668,120 @@ describe('room playbooks', () => {
           .get<{ n: number }>(roomId)
       )?.n,
     ).toBe(1);
+  });
+
+  function setTimer(id: string, every: string) {
+    writeFileSync(
+      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
+      `on:\n  schedule:\n    - { id: ${id}, every: ${every} }\n`,
+    );
+  }
+
+  it('keeps the previous scheduled minute through an interval edit, delayed ticks and an offline gap', async () => {
+    const at = (time: string) => Date.parse(`2026-12-19T${time}Z`);
+    setTimer('check', '5m');
+    await service.tick(at('07:10'));
+    setTimer('check', '60m');
+    await service.tick(at('08:09'));
+    expect((await store.lastRuns(roomId)).get('check')).toBe(at('07:10'));
+    await service.tick(at('08:10:12'));
+    expect((await editor.detail(roomId, at('08:11'))).triggers[0]).toMatchObject({
+      lastRun: at('08:10'),
+      nextRun: at('09:10'),
+    });
+    await service.tick(at('09:00'));
+    expect((await store.lastRuns(roomId)).get('check')).toBe(at('08:10'));
+    await service.tick(at('09:10'));
+    expect((await store.lastRuns(roomId)).get('check')).toBe(at('09:10'));
+    await service.tick(at('16:47'));
+    expect((await store.lastRuns(roomId)).get('check')).toBe(at('16:10'));
+    expect(await rooms.pendingWakes(roomId)).toBe(1);
+  });
+
+  it('refreshes an overdue queued check before the first scheduler tick after restart', async () => {
+    const now = Date.parse('2026-12-19T07:10:00Z');
+    setTimer('check', '60m');
+    await service.tick(now);
+    await rooms.recoverWakes();
+    const old = (await rooms.nextWake(roomId))!;
+    expect(old.timer).toBe(true);
+    const resumed = now + 6 * 3600_000;
+    await service.refreshSchedules((await rooms.get(roomId))!, resumed);
+    expect(await rooms.claimWake(old.id)).toBe(false);
+    const current = (await rooms.nextWake(roomId))!;
+    expect(current.id).toBe((await rooms.wakeBySource(roomId, `schedule:check:${resumed}`))?.id);
+    expect(await rooms.claimWake(current.id)).toBe(true);
+    await service.tick(resumed + 15_000);
+    expect(await rooms.pendingWakes(roomId)).toBe(0);
+  });
+
+  it('discards obsolete timers on rename and detach but preserves explicit retries and commitments', async () => {
+    const start = Date.parse('2026-12-19T07:00:00Z');
+    setTimer('old', '60m');
+    await service.tick(start);
+    const first = (await rooms.nextWake(roomId))!;
+    await rooms.claimWake(first.id);
+    await rooms.finishWake(first.id, 'failed');
+    await rooms.retryWake(roomId, first.id);
+    await rooms.enqueueWake(roomId, 'Reminder', first.cause, 'commitment:old:1');
+    await service.tick(start + 3600_000);
+    setTimer('new', '60m');
+    await service.tick(start + 7200_000);
+    expect(await rooms.wakeBySource(roomId, `schedule:old:${start + 3600_000}`)).toBeUndefined();
+    expect((await rooms.wakeBySource(roomId, `schedule:new:${start + 7200_000}`))?.state).toBe('queued');
+    await rooms.setPlaybook(roomId, null, null);
+    expect(await rooms.pendingWakes(roomId)).toBe(2);
+    expect(await rooms.nextWake(roomId)).toMatchObject({ id: first.id, timer: false });
+    expect((await rooms.wakeBySource(roomId, 'commitment:old:1'))?.state).toBe('queued');
+  });
+
+  it('keeps one fresh check per timer while a previous check waits for approval', async () => {
+    writeFileSync(
+      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
+      'on:\n  schedule:\n    - { id: check, every: 5m }\n    - { id: brief, every: 10m }\n',
+    );
+    const interval = 300_000;
+    const start = Date.parse('2026-12-19T07:00:00Z'); // Both schedules start on this boundary.
+    await service.tick(start);
+    const active = await rooms.wakeBySource(roomId, `schedule:check:${start}`);
+    expect(await rooms.claimWake(active!.id)).toBe(true);
+    await service.tick(start + interval);
+    await service.tick(start + 2 * interval);
+    expect(await rooms.pendingWakes(roomId)).toBe(2);
+    expect((await rooms.wakeBySource(roomId, `schedule:check:${start}`))?.state).toBe('running');
+    for (const trigger of ['check', 'brief']) {
+      expect((await rooms.wakeBySource(roomId, `schedule:${trigger}:${start + 2 * interval}`))?.state).toBe('queued');
+    }
+  });
+
+  it('collapses a legacy backlog before draining without losing retries or unrelated work', async () => {
+    const cause = { kind: 'schedule', trigger: 'check', title: 'Check' } as const;
+    const other = await rooms.insert({
+      ...(await rooms.get(roomId))!.room,
+      id: randomUUID(),
+      summary: '',
+      sourceThreadId: null,
+      projectFolder: null,
+    });
+    await rooms.enqueueWake(other.id, 'Independent', cause, 'schedule:check:1');
+    const retry = await rooms.enqueueWake(roomId, 'Retry', cause, 'schedule:check:0');
+    await rooms.claimWake(retry);
+    await rooms.requeueWake(retry);
+    await rooms.enqueueWake(roomId, 'Task', cause, 'commitment:check:1');
+    await rooms.enqueueWake(roomId, 'Manual', { ...cause, kind: 'owner' }, 'owner:1');
+    await rooms.enqueueWake(roomId, 'Event', { ...cause, kind: 'poll' }, 'poll:check:1');
+    await db.db
+      .prepare(
+        `WITH RECURSIVE ticks(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ticks WHERE n<220)
+       INSERT INTO room_wakeups(id, room_id, source_key, title, text, cause_json, created_at, updated_at)
+       SELECT 'tick-'||n, ?, 'schedule:check:'||n, 'Check', 'Check', ?, n, n FROM ticks`,
+      )
+      .run(roomId, JSON.stringify(cause));
+    await rooms.recoverWakes();
+    expect((await rooms.nextWake(other.id))?.text).toBe('Independent');
+    expect(await rooms.pendingWakes(roomId)).toBe(5);
+    expect((await rooms.wakeBySource(roomId, 'schedule:check:220'))?.state).toBe('queued');
+    expect((await rooms.wakeBySource(roomId, 'schedule:check:0'))?.id).toBe(retry);
   });
 
   it('keeps connector values from becoming options', async () => {
@@ -743,6 +882,11 @@ describe('room playbooks', () => {
     a2a.sendMessage.mockResolvedValue(
       Message.fromJSON({ messageId: 'reply', role: 'ROLE_AGENT', parts: [{ text: 'Looks fine.' }] }),
     );
+    const denied = await RunPolicyScope.run({ keys: {}, roomHostOnly: true }, () =>
+      service.consult('lead', { role: 'security', question: 'Cloud question' }),
+    );
+    expect(denied).toContain('limited to this computer');
+    expect(a2a.sendMessage).not.toHaveBeenCalled();
     expect(await service.consult('lead', { role: 'security', question: 'Any secrets?' })).toBe('Looks fine.');
     const sent = SendMessageRequest.toJSON(a2a.sendMessage.mock.calls[0]?.[1] as SendMessageRequest) as {
       message: { metadata: Record<string, unknown> };

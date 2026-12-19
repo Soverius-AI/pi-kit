@@ -6,6 +6,8 @@ import { onTestFinished, describe, expect, it, vi } from 'vitest';
 import { EventLogRepository } from '../db/event-log.repository';
 import type { PiSessionService } from '../pi/pi-session.service';
 import { type DialogAnswer, UiBridge } from '../pi/ui-bridge';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { RunPolicyScope } from '../pi/run-policy';
 import { PiAgent } from './pi-agent';
 import { setupRunner, FakeSessions } from './testing/pi-runner.testing';
 
@@ -41,7 +43,7 @@ describe('PiAgentRunner with a resume pi cannot take', () => {
   }
 
   /** Thread t1 suspended at a select: run r1 asked "Range?" and its log ends in that interrupt, as `PiAgent` leaves it. */
-  async function setup(withDialog = true) {
+  async function setup(withDialog = true, scope?: AsyncLocalStorage<object>) {
     const { dir, log, sessions, runner } = await setupRunner(new DialogSessions());
     onTestFinished(() => sessions.ui.cancelAll());
     const carry = new Map([['t1', createMapContext({ threadId: 't1', runId: 'r1' })]]);
@@ -51,6 +53,7 @@ describe('PiAgentRunner with a resume pi cannot take', () => {
       carry,
       relayMcp: async () => undefined,
     });
+    if (scope) sessions.ui.answerScope = () => scope.getStore();
     const answer = withDialog ? sessions.ui.select('Range?', ['Week', 'Month']) : undefined;
     const dialogs = sessions.ui.list();
     sessions.ui.markReported(dialogs.map((d) => d.id));
@@ -84,6 +87,19 @@ describe('PiAgentRunner with a resume pi cannot take', () => {
   }
   const snapshots = async (log: EventLogRepository) =>
     (await log.read('t1')).filter((row) => row.event.type === EventType.MESSAGES_SNAPSHOT);
+
+  it('keeps a room dialog pending when a peer submits a generic chat resume', async () => {
+    const scope = new AsyncLocalStorage<object>();
+    const turn = {};
+    const { sessions, answer, resume } = await scope.run(turn, () => setup(true, scope));
+    const events = await RunPolicyScope.relayed.run(true, () => resume('r2', 'Week'));
+    expect(events.at(-1)).toMatchObject({ outcome: { type: 'interrupt' } });
+    expect(sessions.ui.size).toBe(1);
+    await scope.run({}, () => resume('stale-turn', 'Week'));
+    expect(sessions.ui.size).toBe(1);
+    await scope.run(turn, () => resume('r3', 'Month'));
+    await expect(answer).resolves.toBe('Month');
+  });
 
   it('ignores a delayed stop for a different Pi approval', async () => {
     const { runner, sessions } = await setup();

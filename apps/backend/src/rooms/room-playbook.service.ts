@@ -22,6 +22,7 @@ import {
 } from '@pi-kit/protocol';
 import { RoomPlaybooksRepository, type RoomActionSettlement } from '../db/room-playbooks.repository';
 import { type FoundRoom, RoomsRepository } from '../db/rooms.repository';
+import { RunPolicyScope } from '../pi/run-policy';
 import { PeersService } from '../peers/peers.service';
 import { RoomAgents } from './room-agents';
 import { RoomA2a } from './room-a2a';
@@ -408,7 +409,7 @@ export class RoomPlaybookService implements OnModuleInit, OnApplicationShutdown 
     }
     let result: ToolRun;
     try {
-      result = await this.tools.run(folder, call);
+      result = await this.tools.run(found.room.id, folder, call);
     } catch {
       return this.executionFailed(found, action, true);
     }
@@ -490,22 +491,22 @@ export class RoomPlaybookService implements OnModuleInit, OnApplicationShutdown 
     await this.ticking;
   }
 
-  private async fire(roomId: string, now: number): Promise<void> {
-    const found = await this.rooms.get(roomId);
-    if (!found || found.paused) return;
-    if (this.lead.proactive && !(await this.lead.proactive(roomId))) return;
+  /** Shared by the clock and the lead before claiming pending timer work. Never polls or drains. */
+  async refreshSchedules(found: FoundRoom, now = Date.now()) {
+    const roomId = found.room.id;
     const playbook = await this.of(found).catch(() => undefined);
     if (!playbook) return;
-    const runs = await this.store.lastRuns(roomId);
-    for (const schedule of playbook.config.on.schedule) {
-      const interval = RoomSchedule.duration(schedule.every ?? '1h');
-      const stamp = schedule.cron ? Math.floor(now / 60_000) * 60_000 : Math.floor(now / interval) * interval;
-      const due = schedule.cron
-        ? RoomSchedule.matches(schedule.cron, new Date(now)) && runs.get(schedule.id) !== stamp
-        : now - (runs.get(schedule.id) ?? 0) >= RoomSchedule.duration(schedule.every ?? '1h');
-      if (!due) continue;
-
-      await this.rooms.inTransaction(async () => {
+    const schedules = playbook.config.on.schedule;
+    return this.rooms.inTransaction(async () => {
+      const runs = await this.store.lastRuns(roomId);
+      await this.rooms.discardRemovedSchedules(
+        roomId,
+        schedules.map((s) => s.id),
+      );
+      let queued = false;
+      for (const schedule of schedules) {
+        const stamp = RoomSchedule.dueAt(schedule, runs.get(schedule.id), now);
+        if (stamp === undefined) continue;
         await this.rooms.enqueueWake(
           roomId,
           RoomPlaybookService.wake(schedule),
@@ -517,10 +518,21 @@ export class RoomPlaybookService implements OnModuleInit, OnApplicationShutdown 
           `schedule:${schedule.id}:${stamp}`,
         );
         await this.store.setLastRun(roomId, schedule.id, stamp);
-      });
-      await this.rooms.setAgentTurns(roomId, 0);
-      await this.lead.resumePending();
-    }
+        queued = true;
+      }
+      if (queued) await this.rooms.setAgentTurns(roomId, 0);
+      return { playbook, runs, queued };
+    });
+  }
+
+  private async fire(roomId: string, now: number): Promise<void> {
+    const found = await this.rooms.get(roomId);
+    if (!found || found.paused) return;
+    if (this.lead.proactive && !(await this.lead.proactive(roomId))) return;
+    const refreshed = await this.refreshSchedules(found, now);
+    if (!refreshed) return;
+    const { playbook, runs, queued } = refreshed;
+    if (queued) await this.lead.resumePending();
     for (const trigger of playbook.config.on.poll) {
       if (now - (runs.get(trigger.id) ?? 0) < RoomSchedule.duration(trigger.every)) continue;
       await this.store.setLastRun(roomId, trigger.id, now);
@@ -578,7 +590,7 @@ export class RoomPlaybookService implements OnModuleInit, OnApplicationShutdown 
   ): Promise<PlaybookFireResult> {
     const roomId = found.room.id;
     const call = this.tools.prepare(playbook, trigger.tool, trigger.with, this.context(found));
-    const result = await this.tools.run(await this.agents.projectFolder(found), call);
+    const result = await this.tools.run(found.room.id, await this.agents.projectFolder(found), call);
     if (!result.ok) throw new Error(`${trigger.tool} failed: ${result.output.slice(0, 300)}`);
     let items: { key: string; item: unknown }[];
     try {
@@ -651,6 +663,7 @@ export class RoomPlaybookService implements OnModuleInit, OnApplicationShutdown 
     participant: PlaybookParticipant,
     question: string,
   ): Promise<{ text: string; environmentId: string | null }> {
+    RunPolicyScope.assertRoomTarget(!participant.agent.agent);
     const consult = {
       roomId: found.room.id,
       roomTitle: found.room.title,
@@ -682,6 +695,7 @@ export class RoomPlaybookService implements OnModuleInit, OnApplicationShutdown 
       );
       if (!peer && manager.self.name !== participant.agent.machine)
         throw new Error(`${participant.agent.machine} is not a paired computer.`);
+      RunPolicyScope.assertRoomTarget(!peer);
       if (peer) {
         const request = SendMessageRequest.fromJSON({
           message: {
@@ -782,7 +796,7 @@ export class RoomPlaybookService implements OnModuleInit, OnApplicationShutdown 
   }
 
   private async run(found: FoundRoom, call: ToolCall, tool: string, reason: string): Promise<ToolRun> {
-    const result = await this.tools.run(await this.agents.projectFolder(found), call);
+    const result = await this.tools.run(found.room.id, await this.agents.projectFolder(found), call);
     await this.bus.record(found.room.id, {
       kind: 'note',
       actor: 'coordinator',

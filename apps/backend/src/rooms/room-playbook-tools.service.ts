@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { execFile } from 'node:child_process';
 import type { PlaybookCalendarSource, PlaybookMailSource, PlaybookSafeOutput, PlaybookTool } from '@pi-kit/protocol';
 import { McpCallService } from '../mcp/mcp-call.service';
+import { RoomPermissionsService } from './room-permissions.service';
 import { RoomSources } from './room-sources.service';
 import type { Playbook } from './room-playbook-files.service';
 
@@ -26,6 +27,7 @@ export class RoomPlaybookTools {
   constructor(
     private readonly mcp: McpCallService,
     private readonly sources: RoomSources,
+    private readonly permissions: RoomPermissionsService,
   ) {}
 
   output(playbook: Playbook, name: string): PlaybookSafeOutput | undefined {
@@ -90,8 +92,14 @@ export class RoomPlaybookTools {
     return { argv: Array.isArray(payload['argv']) ? payload['argv'].map(String) : [] };
   }
 
-  async run(cwd: string, call: ToolCall): Promise<ToolRun> {
-    if (call.mcp) return await this.mcp.call(cwd, call.mcp.server, call.mcp.tool, call.mcp.args);
+  async run(roomId: string, cwd: string, call: ToolCall): Promise<ToolRun> {
+    if (call.mcp) {
+      const { server, tool, args } = call.mcp;
+      // Playbooks have their own grants but no live wrapper schema to disambiguate nested denies.
+      if (await this.permissions.blocked(roomId, server, tool, []))
+        return { ok: false, output: 'Blocked by room policy: ' + tool };
+      return this.mcp.call(cwd, server, tool, args);
+    }
     if (call.mail) return await this.sources.mail(call.mail);
     if (call.calendar) return await this.sources.calendar(cwd, call.calendar);
     const [command, ...args] = call.argv ?? [];

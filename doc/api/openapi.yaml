@@ -11133,6 +11133,155 @@ paths:
       tags:
         - instances
       x-remote: true
+  /api/rooms/{roomId}/permissions:
+    get:
+      description: Returns operation names and available servers without connection URLs, arguments or credentials.
+      operationId: RoomPermissions_list
+      parameters:
+        - name: roomId
+          required: true
+          in: path
+          description: The hosted room id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomPermissions'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Rooms are off on this environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: List the approved reads and blocked operations in this room
+      tags:
+        - rooms
+      x-remote: true
+    put:
+      description: Changes a single permission for manual and unattended turns of this room’s lead.
+      operationId: RoomPermissions_change
+      parameters:
+        - name: roomId
+          required: true
+          in: path
+          description: The hosted room id.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomPermissionChange'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomPermissions'
+        '400':
+          description: Invalid read operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Only the owner can change approvals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Rooms are off on this environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Room permissions changed. Reload and try again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Preapprove a read, block an operation or remove a rule in this room
+      tags:
+        - rooms
+      x-remote: true
+  /api/rooms/{roomId}/permissions/preview:
+    post:
+      description: Uses the signed-in MCP server to describe the operation and its fields. Does not execute it or save a grant.
+      operationId: RoomPermissions_preview
+      parameters:
+        - name: roomId
+          required: true
+          in: path
+          description: The hosted room id.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomOperation'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomOperationPreview'
+        '400':
+          description: This operation cannot be preapproved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Only the owner can review operations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Rooms are off on this environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: Could not retrieve the operation schema.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Review one operation before granting room access
+      tags:
+        - rooms
+      x-remote: true
   /api/rooms:
     get:
       description: 'Returns hosted rooms, newest first. Peer callers must advertise Accept: application/vnd.pi-kit.rooms+json; personal=1 to include personal rooms. Older peers receive repository rooms only; local owners always receive all rooms.'
@@ -24875,7 +25024,7 @@ components:
         dailyRunLimit:
           type: integer
           minimum: 1
-          maximum: 100
+          maximum: 9007199254740991
       required:
         - enabled
         - timezone
@@ -25677,6 +25826,49 @@ components:
       enum:
         - supervised
         - assisted
+    RoomOperation:
+      type: object
+      properties:
+        server:
+          anyOf:
+            - type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+            - type: 'null'
+        tool:
+          type: string
+          pattern: ^[A-Za-z0-9_.-]{1,128}$
+        operation:
+          type: string
+          pattern: ^[A-Za-z0-9_.-]{1,160}$
+      required:
+        - server
+        - tool
+      additionalProperties: false
+    RoomOperationPreview:
+      type: object
+      properties:
+        operation:
+          type: string
+        group:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        fields:
+          type: array
+          items:
+            type: string
+        revision:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      required:
+        - operation
+        - group
+        - description
+        - fields
+        - revision
+      additionalProperties: false
     RoomParticipant:
       type: object
       properties:
@@ -25799,6 +25991,71 @@ components:
       required:
         - machines
         - agents
+      additionalProperties: false
+    RoomPermissionChange:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - allow
+            - block
+            - revoke
+            - unblock
+        reviewed:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        read:
+          $ref: '#/components/schemas/RoomOperation'
+      required:
+        - action
+        - read
+      additionalProperties: false
+    RoomPermissions:
+      type: object
+      properties:
+        servers:
+          type: array
+          items:
+            type: string
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              server:
+                type: string
+              tool:
+                type: string
+                pattern: ^[A-Za-z0-9_.-]{1,128}$
+              group:
+                type: string
+              label:
+                type: string
+            required:
+              - server
+              - tool
+              - group
+              - label
+            additionalProperties: false
+        reads:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomOperation'
+        blocked:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomOperation'
+        titles:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: string
+      required:
+        - servers
+        - sources
+        - reads
       additionalProperties: false
     RoomPhoneConfig:
       type: object

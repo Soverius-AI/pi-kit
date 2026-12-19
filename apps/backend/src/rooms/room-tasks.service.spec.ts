@@ -25,6 +25,7 @@ import { DatabaseService } from '../db/database.service';
 import { InstanceRepository } from '../db/instance.repository';
 import { MetaRepository } from '../db/meta.repository';
 import { RoomsRepository } from '../db/rooms.repository';
+import { RunPolicyScope } from '../pi/run-policy';
 import { ThreadsRepository } from '../db/threads.repository';
 import type { PeerProxy } from '../peers/peer-proxy';
 import type { PeersService } from '../peers/peers.service';
@@ -823,6 +824,26 @@ describe('the A2A agent', () => {
     });
   });
 
+  it('lets the Cloud owner decline a host proposal and prevents redirecting it to a peer', async () => {
+    await RunPolicyScope.run({ keys: {}, roomHostOnly: true }, async () => {
+      const task = await propose();
+      expect(task.environmentId).toBe(host.id);
+      await expect(host.tasks.approveTask(roomId, task.id, desktop.id)).rejects.toThrow('limited to this computer');
+      expect((await host.tasks.decline(roomId, task.id)).state).toBe('declined');
+    });
+  });
+  it('refuses Cloud control of an existing task on a different computer before changing its state', async () => {
+    const task = await propose();
+    const questions = [{ id: 'q', method: 'confirm' as const, title: 'Proceed?' }];
+    await host.rooms.updateTask(task.id, { state: 'running', environmentId: desktop.id, questions });
+    await RunPolicyScope.run({ keys: {}, roomHostOnly: true }, async () => {
+      await expect(host.tasks.stop(roomId, task.id)).rejects.toThrow('limited to this computer');
+      await expect(host.tasks.answer(roomId, task.id, { answers: [{ id: 'q', confirmed: true }] })).rejects.toThrow(
+        'limited to this computer',
+      );
+    });
+    expect(await host.rooms.task(task.id)).toMatchObject({ state: 'running', questions });
+  });
   it('runs a room task sent as an A2A message, and shows it only to its host', async () => {
     work = () => new Promise<HeadlessRun>(() => undefined) as unknown as HeadlessRun;
     const task = await propose();

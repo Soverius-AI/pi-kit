@@ -20,6 +20,8 @@ export interface RunCredentials {
 }
 
 export interface RunPolicy extends RunCredentials {
+  /** A workbench room request is authorized for its enrolled host only. */
+  roomHostOnly?: true;
   skillContext?: string;
   adoptDefaultModel?: boolean;
   /** A server-owned callback. A request body can never supply an executable or a grant. */
@@ -34,6 +36,11 @@ export interface RunPolicySource {
 export class RunPolicyScope {
   // The trusted loopback proxies stamp this independently of forwardedProps or the team's model policy.
   static readonly relayed = new AsyncLocalStorage<boolean>();
+
+  static assertRoomTarget(local: boolean): void {
+    if (!local && this.current()?.roomHostOnly)
+      throw new ForbiddenException('Cloud room work is limited to this computer.');
+  }
 
   static assertLocal(config: BackendConfig): void {
     if (this.relayed.getStore() || this.current())

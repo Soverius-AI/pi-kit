@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoomAssistantStatusSchema, ROOMS_SETTING_KEY, type RoomAssistantPolicy } from '@pi-kit/protocol';
 import { DatabaseService } from '../db/database.service';
 import { RoomAssistantRepository } from '../db/room-assistant.repository';
+import { RoomRunsRepository } from '../db/room-runs.repository';
 import { RoomsRepository } from '../db/rooms.repository';
 import { RoomPlaybooksRepository } from '../db/room-playbooks.repository';
 import { MetaRepository } from '../db/meta.repository';
@@ -425,19 +426,57 @@ describe('personal room assistant persistence', () => {
     expect(forgotten).not.toContain('Coffee');
   });
 
-  it('uses actual start time for per-day autonomous limits and respects the global Rooms switch', async () => {
-    await assistant.policy(roomId, { ...policy, dailyRunLimit: 2 });
-    for (let n = 0; n < 2; n++) {
-      const id = await rooms.enqueueWake(roomId, 'Check', { kind: 'schedule', title: 'Check' }, `run:${n}`);
-      await rooms.claimWake(id);
-      await rooms.finishWake(id, 'done');
+  async function recordRun(cause: 'owner' | 'schedule' | 'poll', state: 'done' | 'failed' = 'done') {
+    const runs = new RoomRunsRepository(db);
+    const id = crypto.randomUUID();
+    await runs.insert({ id, roomId, cause, trigger: null, title: 'Check', playbook: null, stage: null });
+    await runs.end(id, state, null, null);
+  }
+
+  it.each(['schedule', 'poll'] as const)(
+    'counts every %s attempt on a retried wake and respects the global Rooms switch',
+    async (kind) => {
+      await assistant.policy(roomId, { ...policy, dailyRunLimit: 2 });
+      await recordRun('owner');
+      const id = await rooms.enqueueWake(roomId, 'Check', { kind, title: 'Check' });
+      await db.db.prepare('UPDATE room_wakeups SET created_at=1').run();
+      for (let n = 0; n < 2; n++) {
+        expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(true);
+        expect(await rooms.claimWake(id)).toBe(true);
+        await recordRun(kind, 'failed');
+        await rooms.finishWake(id, 'failed');
+        await assistant.work(roomId, id, true);
+      }
+      expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(false);
+      await assistant.policy(roomId, { ...policy, dailyRunLimit: 3 });
+      expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(true);
+      await new MetaRepository(db).setSetting(ROOMS_SETTING_KEY, false);
+      expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(false);
+    },
+  );
+
+  it('can budget 288 starts or keep checking every five minutes through a 25-hour day', async () => {
+    const found = (await rooms.get(roomId))!;
+    const start = Date.parse('2026-10-25T00:00:00+02:00'); // Vienna switches to standard time.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      await assistant.policy(roomId, { ...policy, dailyRunLimit: 288 });
+      for (let n = 0; n < 300; n++) {
+        clock.mockReturnValue(start + n * 300_000);
+        if (n === 288) {
+          expect(await assistant.canWake(found)).toBe(false);
+          await assistant.policy(roomId, { ...policy, dailyRunLimit: undefined });
+          expect((await store.policy(roomId)).dailyRunLimit).toBeUndefined();
+        }
+        expect(await assistant.canWake(found)).toBe(true);
+        await recordRun('schedule');
+      }
+      clock.mockReturnValue(start + 25 * 3600_000);
+      await assistant.policy(roomId, { ...policy, dailyRunLimit: 288 });
+      expect(await assistant.canWake(found)).toBe(true);
+    } finally {
+      clock.mockRestore();
     }
-    await db.db.prepare('UPDATE room_wakeups SET created_at=1').run();
-    expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(false);
-    await assistant.policy(roomId, { ...policy, dailyRunLimit: 3 });
-    expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(true);
-    await new MetaRepository(db).setSetting(ROOMS_SETTING_KEY, false);
-    expect(await assistant.canWake((await rooms.get(roomId))!)).toBe(false);
   });
 
   it('does no autonomous room work when a settings overlay turns Rooms off over a local true', async () => {

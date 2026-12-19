@@ -334,6 +334,39 @@ describe('open session ownership', () => {
     for (const id of ids.slice(0, limit)) (lifecycle.threads.get(id) as OpenThread).prompting = undefined;
   }, 60_000);
 
+  it('does not open a disposed thread after an asynchronous role lookup', async () => {
+    const id = randomUUID();
+    sessions.bindToolGate({
+      mode: async () => 'ask-owner',
+      scope: () => undefined,
+      stopped: () => false,
+      decide: async () => ({ kind: 'block' }),
+    });
+    const opening = sessions.open(id, { cwd: base });
+    sessions.dispose(id);
+    await expect(opening).rejects.toThrow('closed or changed its protection');
+    expect(started(starts, id)).toBe(0);
+  });
+
+  it('rebuilds the protected session when a normal thread becomes a lead or a consultant', async () => {
+    const id = randomUUID();
+    let role: 'ask-owner' | 'refuse' | undefined;
+    sessions.bindToolGate({
+      mode: async () => role,
+      scope: () => undefined,
+      stopped: () => false,
+      decide: async () => ({ kind: 'block' }),
+    });
+    await sessions.open(id, { cwd: base });
+    role = 'ask-owner';
+    await sessions.open(id, { cwd: base });
+    await sessions.open(id, { cwd: base });
+    expect(started(starts, id)).toBe(2);
+    role = 'refuse';
+    await sessions.open(id, { cwd: base });
+    expect(started(starts, id)).toBe(3);
+  });
+
   it('shares concurrent opens, disposes one session independently and initializes it again on reopen', async () => {
     const id = randomUUID();
     const other = randomUUID();

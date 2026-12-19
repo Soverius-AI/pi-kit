@@ -2866,6 +2866,21 @@ export type RoomMemoryEntry = {
 
 export type RoomMode = 'supervised' | 'assisted';
 
+export type RoomOperation = {
+    server: string | null;
+    tool: string;
+    operation?: string;
+};
+
+export type RoomOperationPreview = {
+    operation: string;
+    group: string;
+    title?: string;
+    description: string;
+    fields: Array<string>;
+    revision: string;
+};
+
 export type RoomParticipant = {
     /**
      * A short role name, such as security or skeptic.
@@ -2910,6 +2925,27 @@ export type RoomParticipants = {
 export type RoomParticipantTargets = {
     machines: Array<RoomWorkerCandidate>;
     agents: Array<A2aAgent>;
+};
+
+export type RoomPermissionChange = {
+    action: 'allow' | 'block' | 'revoke' | 'unblock';
+    reviewed?: string;
+    read: RoomOperation;
+};
+
+export type RoomPermissions = {
+    servers: Array<string>;
+    sources: Array<{
+        server: string;
+        tool: string;
+        group: string;
+        label: string;
+    }>;
+    reads: Array<RoomOperation>;
+    blocked?: Array<RoomOperation>;
+    titles?: {
+        [key: string]: string;
+    };
 };
 
 export type RoomPhoneConfig = {
@@ -14186,6 +14222,132 @@ export type ProjectFoldersListResponses = {
 };
 
 export type ProjectFoldersListResponse = ProjectFoldersListResponses[keyof ProjectFoldersListResponses];
+
+export type RoomPermissionsListData = {
+    body?: never;
+    path: {
+        /**
+         * The hosted room id.
+         */
+        roomId: string;
+    };
+    query?: never;
+    url: '/api/rooms/{roomId}/permissions';
+};
+
+export type RoomPermissionsListErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Rooms are off on this environment.
+     */
+    404: Problem;
+};
+
+export type RoomPermissionsListError = RoomPermissionsListErrors[keyof RoomPermissionsListErrors];
+
+export type RoomPermissionsListResponses = {
+    /**
+     * OK
+     */
+    200: RoomPermissions;
+};
+
+export type RoomPermissionsListResponse = RoomPermissionsListResponses[keyof RoomPermissionsListResponses];
+
+export type RoomPermissionsChangeData = {
+    body: RoomPermissionChange;
+    path: {
+        /**
+         * The hosted room id.
+         */
+        roomId: string;
+    };
+    query?: never;
+    url: '/api/rooms/{roomId}/permissions';
+};
+
+export type RoomPermissionsChangeErrors = {
+    /**
+     * Invalid read operation.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Only the owner can change approvals.
+     */
+    403: Problem;
+    /**
+     * Rooms are off on this environment.
+     */
+    404: Problem;
+    /**
+     * Room permissions changed. Reload and try again.
+     */
+    409: Problem;
+};
+
+export type RoomPermissionsChangeError = RoomPermissionsChangeErrors[keyof RoomPermissionsChangeErrors];
+
+export type RoomPermissionsChangeResponses = {
+    /**
+     * OK
+     */
+    200: RoomPermissions;
+};
+
+export type RoomPermissionsChangeResponse = RoomPermissionsChangeResponses[keyof RoomPermissionsChangeResponses];
+
+export type RoomPermissionsPreviewData = {
+    body: RoomOperation;
+    path: {
+        /**
+         * The hosted room id.
+         */
+        roomId: string;
+    };
+    query?: never;
+    url: '/api/rooms/{roomId}/permissions/preview';
+};
+
+export type RoomPermissionsPreviewErrors = {
+    /**
+     * This operation cannot be preapproved.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * Only the owner can review operations.
+     */
+    403: Problem;
+    /**
+     * Rooms are off on this environment.
+     */
+    404: Problem;
+    /**
+     * Could not retrieve the operation schema.
+     */
+    502: Problem;
+};
+
+export type RoomPermissionsPreviewError = RoomPermissionsPreviewErrors[keyof RoomPermissionsPreviewErrors];
+
+export type RoomPermissionsPreviewResponses = {
+    /**
+     * OK
+     */
+    200: RoomOperationPreview;
+};
+
+export type RoomPermissionsPreviewResponse = RoomPermissionsPreviewResponses[keyof RoomPermissionsPreviewResponses];
 
 export type RoomsHostedData = {
     body?: never;
