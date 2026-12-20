@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "*.ts",
+    "../stories/**/*.ts",
+    "../../ui/stories/**/*.ts",
+    "../../../chat/ui/stories/**/*.ts",
+    "../src/**/*.ts"
+  ],
+  "exclude": ["../src/**/*.spec.ts", "../src/test-setup.ts"]
+}

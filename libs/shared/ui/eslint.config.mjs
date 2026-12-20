@@ -15,6 +15,7 @@ export default [
             '{projectRoot}/eslint.config.{js,cjs,mjs,ts,cts,mts}',
             '{projectRoot}/vitest.config.{js,cjs,mjs,ts,cts,mts}',
             '{projectRoot}/src/**/*.spec.ts',
+            '{projectRoot}/stories/**/*.stories.ts',
           ],
         },
       ],
