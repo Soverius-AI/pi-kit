@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { appSettingsSettings, provideMockApi } from '@pi-kit/api';
 import type { RemoteAccessStatus } from '@pi-kit/protocol';
 import { searchSettings, settingsSections } from '@pi-kit/ui';
 import { SettingsStore } from '@pi-kit/settings/data';
@@ -28,12 +29,18 @@ describe('Settings › Remote access', () => {
     devices: [{ id: 'device-1', name: 'Approved iPhone', createdAt: Date.now(), lastSeenAt: Date.now() }],
   });
 
+  const savedSettings = vi.fn(async (): Promise<Record<string, unknown>> => ({}));
+
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [{ provide: SettingsStore, useValue: { matches: () => new Set(['remote-access-port']) } }],
+      providers: [
+        { provide: SettingsStore, useValue: { matches: () => new Set(['remote-access-port']) } },
+        ...provideMockApi([[appSettingsSettings, savedSettings, () => []]]),
+      ],
     });
     localStorage.removeItem('pi-kit.remoteAccess.port');
     vi.resetAllMocks();
+    savedSettings.mockResolvedValue({});
     vi.mocked(toDataURL as (text: string) => Promise<string>).mockResolvedValue('data:image/png;base64,cXI=');
     pair.mockImplementation(async () => paired());
     approve.mockResolvedValue(serving);
@@ -120,19 +127,24 @@ describe('Settings › Remote access', () => {
     await settle();
     const input = el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
     const form = input.form!;
+    const enter = (field: HTMLInputElement, value: string) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    };
     for (const invalid of [
       'http://cloud.example.com',
       'https://user@cloud.example.com',
       'https://cloud.example.com/#',
     ]) {
-      input.value = invalid;
+      enter(input, invalid);
       form.requestSubmit();
       await settle();
       expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(el.querySelector('[data-testid="desktop-cloud-error"]')?.textContent).toContain('HTTPS address');
     }
     expect(open).not.toHaveBeenCalled();
     expect(localStorage.getItem('pi-kit.cloud.origin')).toBeNull();
-    input.value = 'https://Cloud.Example.com:8443/';
+    enter(input, 'https://Cloud.Example.com:8443/');
     form.requestSubmit();
     await settle();
     expect(open).toHaveBeenCalledExactlyOnceWith('https://cloud.example.com:8443');
@@ -142,10 +154,105 @@ describe('Settings › Remote access', () => {
     const saved = reopened.el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
     expect(saved.value).toBe('https://cloud.example.com:8443');
     open.mockRejectedValueOnce(new Error('Unavailable'));
-    saved.value = 'https://unavailable.example.com';
+    enter(saved, 'https://unavailable.example.com');
     saved.form!.requestSubmit();
-    await reopened.fixture.whenStable();
+    await reopened.settle();
     expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://cloud.example.com:8443');
+    expect(reopened.el.querySelector('[data-testid="desktop-cloud-error"]')?.textContent).toContain(
+      'Could not open pi-kit Cloud',
+    );
+  });
+
+  it('opens the Cloud this computer is linked to, not a saved address, and shows no address field while linked', async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    const link = { origin: 'https://cloud.example.com:8443', id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f' };
+    const getCloudLink = vi.fn().mockResolvedValue(link);
+    Object.assign(window.piKit!, { openCloudWorkspace: open, getCloudLink, connectCloudLink: vi.fn() });
+    localStorage.setItem('pi-kit.cloud.origin', 'https://other.example.com');
+    const { el, fixture, settle } = await render();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="cloud-link-status"]')?.textContent).toContain(
+        'Linked to cloud.example.com:8443',
+      );
+    });
+    expect(el.querySelector('#desktop-cloud-url')).toBeNull();
+    expect(el.querySelector('[data-testid="desktop-cloud-help"]')?.textContent).toContain('cloud.example.com:8443');
+    el.querySelector<HTMLButtonElement>('[data-testid="desktop-cloud-open"]')!.click();
+    await settle();
+    expect(open).toHaveBeenCalledExactlyOnceWith(link.origin);
+    // The saved address is neither used nor overwritten by the linked Cloud.
+    expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://other.example.com');
+  });
+
+  it('hides Open while the link check is pending, offers the saved address once it fails, and uses the linked Cloud after Retry', async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    const link = { origin: 'https://cloud.example.com:8443', id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f' };
+    let fail!: (error: Error) => void;
+    const getCloudLink = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+      )
+      .mockResolvedValue(link);
+    Object.assign(window.piKit!, { openCloudWorkspace: open, getCloudLink, connectCloudLink: vi.fn() });
+    localStorage.setItem('pi-kit.cloud.origin', 'https://other.example.com');
+    const { el, fixture, settle } = await render();
+    // Pending: no address, no Open.
+    expect(el.querySelector('[data-testid="desktop-cloud"]')).toBeNull();
+    fail(new Error('Service unavailable'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="cloud-link-error"]')?.textContent).toContain('Service unavailable');
+    });
+    // Failed: the error and Retry stay, the saved address is shown for review, and Connect is not offered.
+    expect(el.querySelector('[data-testid="cloud-link-retry"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="cloud-link-connect"]')).toBeNull();
+    const input = el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
+    expect(input.value).toBe('https://other.example.com');
+    expect(open).not.toHaveBeenCalled();
+    el.querySelector<HTMLButtonElement>('[data-testid="desktop-cloud-open"]')!.click();
+    await settle();
+    expect(open).toHaveBeenCalledExactlyOnceWith('https://other.example.com');
+    // Retry answers with a link: that Cloud is used, the address field goes away, and storage is untouched.
+    el.querySelector<HTMLButtonElement>('[data-testid="cloud-link-retry"]')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="cloud-link-status"]')?.textContent).toContain(
+        'Linked to cloud.example.com:8443',
+      );
+    });
+    expect(getCloudLink).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('#desktop-cloud-url')).toBeNull();
+    expect(el.querySelector('[data-testid="desktop-cloud-help"]')?.textContent).toContain('cloud.example.com:8443');
+    el.querySelector<HTMLButtonElement>('[data-testid="desktop-cloud-open"]')!.click();
+    await settle();
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith(link.origin);
+    expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://other.example.com');
+  });
+
+  it('opens the connection dialog only when Connect is pressed in Settings', async () => {
+    const getCloudLink = vi.fn().mockResolvedValue(null);
+    const connectCloudLink = vi.fn();
+    Object.assign(window.piKit!, { getCloudLink, connectCloudLink });
+    const { el, settle } = await render();
+    const tab = [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((item) =>
+      item.textContent.includes('pi-kit Cloud'),
+    );
+    tab!.click();
+    await settle();
+    expect(el.querySelector('[data-testid="cloud-link-dialog"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-testid="cloud-link-connect"]')!.click();
+    await settle();
+    const selected = el.querySelector('[role="tab"][aria-selected="true"]');
+    expect(selected?.textContent).toContain('pi-kit Cloud');
+    expect(el.querySelector('[data-testid="cloud-link-dialog"]')).not.toBeNull();
+    expect(getCloudLink).toHaveBeenCalledOnce();
+    expect(connectCloudLink).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('checks on open, shows stopped and version, and never starts automatically', async () => {

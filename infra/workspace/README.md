@@ -4,32 +4,51 @@ Run several interactive pi-kit workspaces on one Docker machine. Each appears as
 
 ## Set up the first workspace
 
-1. In pi-kit Cloud, open **Team settings → Remotes → Connect a computer**. Select **Docker workspace**, **Desktop app with a UI**, or **Headless background service** before creating the setup code.
-2. Run the command on a machine with Docker and Docker Compose. Paste the setup code when prompted. The code expires after 30 minutes.
-3. When the workspace connects, open it from Fleet. **Add project** supports an empty project or a GitHub checkout. Choose **Providers** to connect a subscription or choose a default model. Team-managed skills are available in **Team settings → Policy → Workspace setup**.
+1. As a team owner, choose **Set up a computer** in Cloud. For another computer, open the account menu and choose **Connect a computer**.
+2. Select **Desktop app**, **Terminal or SSH (CLI)**, or **Docker**. Keep the suggested computer name or edit it, then choose **Continue**.
+
+**Desktop**
+
+In pi-kit Desktop, choose **Connect to pi-kit Cloud** on the welcome screen or open **Settings → Remote access → pi-kit Cloud → Connect**. Paste the code or full setup link, or scan the QR code. Check the Cloud address before connecting. Return to your original Cloud tab after Desktop confirms the connection.
+
+**CLI or Docker**
+
+Copy the install command and run it on the computer. If pi-kit is already running, expand **Already have the pi-kit CLI?** and use the connect command instead. Wait for the prompt, then copy and paste the setup code. Keep the code out of shell commands. A code lasts 30 minutes. Refreshing the same tab keeps the computer ID and discards the displayed code. **Get a new code** replaces the old code.
+
+**Continue in Cloud**
+
+When the computer is online, choose **Continue**. Select your AI and project, then choose **Start chat**. Use **Name this chat** if you want to change the title. **Set up later** lets you skip the AI step and finish from Fleet.
+
+## Terminal setup
 
 ```sh
 curl -fsSL https://cloud.example.com/install-workspace.sh | sh -s -- https://cloud.example.com
 ```
 
-Replace both addresses with your Cloud HTTPS origin, or copy the command from the setup dialog. The installer requires the origin as its first argument. For a private CA, set `CURL_CA_BUNDLE` for curl and `PI_KIT_WORKSPACE_CA_FILE` for the workspace. The installer stores files in `~/.config/pi-kit/workspaces/` and keeps each workspace in a separate Docker volume. Use `PI_KIT_SETUP_CODE_FILE` to read the code from a private file during unattended setup.
+Replace both addresses with your Cloud HTTPS origin, or copy the command from the setup dialog. The installer requires the origin as its first argument. For a private CA, set `CURL_CA_BUNDLE` for curl, `NODE_EXTRA_CA_CERTS` for the CLI or `PI_KIT_WORKSPACE_CA_FILE` for a Docker workspace. The Docker installer stores files in `~/.config/pi-kit/workspaces/` and keeps each workspace in a separate Docker volume. Use `PI_KIT_SETUP_CODE_FILE` to read the code from a private file during unattended setup.
 
-The command above asks how pi-kit should run. To choose without a menu, pass `docker`, `desktop`, or `headless` after the Cloud origin. On macOS, desktop setup opens the installed app or the release download page. Connect through **Settings → Remote access → pi-kit Cloud**. Headless setup uses the installed pi-kit CLI or installs the official npm package, starts the user-level service, and redeems the setup code. Native Cloud projects live in a dedicated directory for the enrollment. They run as the user running pi-kit. Docker supplies container isolation.
+The command above asks how pi-kit should run. To choose without a menu, pass `docker`, `desktop` or `headless` after the Cloud origin. Docker needs Docker Compose. On macOS, desktop setup opens the installed app or the release download page.
+
+The headless installer reuses a running host or starts the user service. It installs the official npm CLI if needed. On Linux without a systemd user session it runs pi-kit in the foreground. Keep that terminal open or run `pi-kit serve` under your own supervisor to stay online after signing out.
+
+If the CLI is already running, use `pi-kit remote cloud connect --url https://cloud.example.com` and paste the code at the prompt. The CLI also accepts a full setup link for that same Cloud address. Native projects use a dedicated directory and run as the user running pi-kit. Docker supplies container isolation.
+
+## Choose a model
 
 In **Providers**, use **Connect ChatGPT / Codex** on OpenAI or **Connect token plan** on the Qwen Token Plan edition and region matching your key. Choose **Choose default model** after connecting. Credentials are saved by the selected workspace. Existing team provider restrictions still apply.
 
 For a custom Chat Completions server, open **Add provider → OpenAI-compatible endpoint** as the team owner. Enter a name, the API base URL, one model ID per line and an optional API key. The workspace stores the connection. Cloud shows the saved provider name and never displays the saved key. If the option is disabled, update pi-kit on the connected computer. Changing the base URL requires re-entering the key or selecting no authentication.
 
-### Manual setup
+## Manual setup
 
-Choose **Docker workspace · manual setup** to use an organization's image or a local build. Build the image from the repository root, or set `PI_KIT_WORKSPACE_IMAGE` in the workspace's environment file to an image supplied by your organization.
+Choose **Docker container, manual setup** to use an organization's image or a local build. Build the image from the repository root, or set `PI_KIT_WORKSPACE_IMAGE` in the workspace's environment file to an image supplied by your organization.
 
 ```sh
 pnpm exec nx run-many -t build -p backend remote-connector
 docker build --target workspace -f infra/runner/Dockerfile -t pikit-workspace:local dist/apps
 ```
 
-1. In pi-kit Cloud, open **Team settings → Remotes**, select **Enroll remote**, and choose **Docker workspace · manual setup**. Name it for the team or project it serves.
+1. In Cloud, choose **Connect a computer**, expand the advanced options and choose **Docker container, manual setup**. Name it for the team or project it serves.
 2. Save the environment and connector key separately using the paths in the dialog. Keep the key outside the repository in a private directory. The container runs as UID 1000 and needs read access to that file.
 3. Use the command from the dialog to start the workspace. Each workspace needs its own enrollment, environment file, and Compose project name. Set control to `0` for view-only access. With `1`, Cloud owners and operators can start and control sessions according to team policy.
 

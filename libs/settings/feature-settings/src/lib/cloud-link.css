@@ -24,6 +24,17 @@
   display: grid;
   gap: 4px;
 }
+/* The setup field and "Scan QR code" share a line; below about 320 px the button drops under the field. */
+.setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.setup-row .input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .note {
   display: flex;
   align-items: flex-start;
@@ -31,4 +42,60 @@
 }
 .note p {
   margin: 0;
+}
+/* Embedded (the onboarding's Cloud step): the card body stacks its pieces; the labels and hints that the dialog gets from `.pk-wf` are set here. */
+.pk-cloud-connect {
+  display: grid;
+  gap: 16px;
+}
+.pk-cloud-connect .box {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-base-100);
+  border: 1px solid var(--pk-outline);
+}
+.pk-cloud-connect .lbl {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.pk-cloud-connect .hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pk-muted);
+  margin: 0;
+}
+.pk-cloud-connect .sub.err {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-error);
+  margin: 0;
+}
+.pk-cloud-connect .origin > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--pk-muted);
+  list-style: none;
+}
+.pk-cloud-connect .origin > summary::-webkit-details-marker {
+  display: none;
+}
+.pk-cloud-connect .origin > summary pk-icon {
+  transition: transform 120ms ease;
+}
+.pk-cloud-connect .origin[open] > summary pk-icon {
+  transform: rotate(90deg);
+}
+.pk-cloud-connect .origin > .field {
+  margin-top: 8px;
+}
+.pk-cloud-connect .foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
 }

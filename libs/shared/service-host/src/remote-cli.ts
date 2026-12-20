@@ -1,12 +1,12 @@
 import type { RemoteAccessRequest, RemoteAccessStatus } from '@pi-kit/protocol';
-import { parseCloudOrigin, RemoteCapabilityTokenSchema } from '@pi-kit/remote-protocol';
+import { CloudHostSetupLink, parseCloudOrigin, RemoteCapabilityTokenSchema } from '@pi-kit/remote-protocol';
 import { readFile } from 'node:fs/promises';
 import { toString as qrCode } from 'qrcode';
 import { callHost } from './cli-host';
 import type { CliContext, CliIo } from './service-cli';
 
 export const REMOTE_USAGE = `Cloud, phone, and tailnet commands:
-  pi-kit remote cloud connect --url <origin> [--code-file <path>]   Link this computer to a Cloud team
+  pi-kit remote cloud connect --url <origin> [--code-file <path>]   Connect this computer using a setup code or link
   pi-kit remote cloud disconnect               Disconnect this computer from Cloud
   pi-kit remote status              Whether this pi-kit is reachable on your tailnet (exit code 3: it is not)
   pi-kit remote enable [--port N]   Publish it on your tailnet with Tailscale Serve (the HTTPS port it used last, else 8443)
@@ -36,9 +36,12 @@ export async function runRemoteCli(args: string[], io: CliIo, ctx: CliContext): 
       ? await readFile(codeFile, 'utf8').catch(() => {
           throw new Error('Could not read the Cloud setup code file.');
         })
-      : await io.readSecret?.('Cloud setup code: ');
-    const code = RemoteCapabilityTokenSchema.safeParse(secret?.trim());
-    if (!code.success) throw new Error('Paste the setup code from your Cloud team.');
+      : await io.readSecret?.(`Cloud setup code or link for ${origin}: `);
+    const link = CloudHostSetupLink.parse(secret ?? '');
+    if (link && link.origin !== origin)
+      throw new Error('The setup link belongs to a different Cloud server. Check --url.');
+    const code = RemoteCapabilityTokenSchema.safeParse(link?.code ?? secret?.trim());
+    if (!code.success) throw new Error('Paste the setup code or link from your Cloud team.');
     await callHost(ctx, 'remote.cloud.connect', { origin, code: code.data });
     io.out('Cloud enrollment saved. This computer is connecting to pi-kit Cloud.\n');
     return 0;

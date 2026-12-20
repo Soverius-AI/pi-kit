@@ -156,6 +156,10 @@
   border-radius: 10px;
   background: var(--color-base-100);
 }
+/* Opt-in (`progressLabel`): the rail of a narrow window becomes the brand, one line of progress and a thin bar. Wide windows keep the rail. */
+.pk-wizard-progress {
+  display: none;
+}
 @media (max-width: 1023px) {
   .pk-wizard {
     grid-template-columns: minmax(0, 1fr);
@@ -207,6 +211,52 @@
   }
   .pk-wizard-frame > h1 {
     margin-right: 40px;
+  }
+  .pk-wizard-rail-compact {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 10px;
+    align-items: baseline;
+    overflow: visible;
+  }
+  .pk-wizard-rail-compact .pk-wizard-brand {
+    margin: 0;
+  }
+  .pk-wizard-rail-compact .pk-wizard-steps,
+  .pk-wizard-rail-compact .pk-wizard-grow {
+    display: none;
+  }
+  .pk-wizard-rail-compact .pk-wizard-progress {
+    display: contents;
+  }
+  .pk-wizard-progress-label {
+    min-width: 0;
+    text-align: right;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--color-base-content);
+  }
+  .pk-wizard-bar {
+    grid-column: 1 / -1;
+    display: block;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--pk-hair);
+  }
+  .pk-wizard-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    transition: width 200ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-wizard-bar > span {
+    transition: none;
   }
 }
 @media (max-width: 600px) {

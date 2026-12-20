@@ -8,6 +8,17 @@
   "targets": {
     "lint": {
       "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "options": {
+        "tsConfig": "libs/remote-workspace/feature-thread/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/remote-workspace/feature-thread/src/**/*.spec.ts"]
+      }
     }
   }
 }

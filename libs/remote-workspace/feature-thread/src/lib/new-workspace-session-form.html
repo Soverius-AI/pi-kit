@@ -2,14 +2,21 @@
   <pk-notice tone="error" [text]="error() | cloudText" />
 }
 <form class="dialog-fields" (submit)="submit($event)">
-  <label class="field-group">
-    {{ 'cloud.common.project' | transloco }}
-    <select class="select" [value]="project()" [disabled]="busy()" (change)="select($event)">
-      @for (name of projects(); track name) {
-        <option [value]="name">{{ name }}</option>
-      }
-    </select>
-  </label>
+  @if (singleProject()) {
+    <p class="field-group" data-testid="session-project">
+      <span>{{ 'cloud.common.project' | transloco }}</span>
+      <strong>{{ project() }}</strong>
+    </p>
+  } @else {
+    <label class="field-group">
+      {{ 'cloud.common.project' | transloco }}
+      <select class="select" [value]="project()" [disabled]="busy()" (change)="select($event)">
+        @for (name of projects(); track name) {
+          <option [value]="name">{{ name }}</option>
+        }
+      </select>
+    </label>
+  }
   @if (agents().length || agentId()) {
     <label class="field-group">
       {{ 'cloud.workspace.setup.acp.engine' | transloco }}
@@ -43,16 +50,34 @@
           </button>
         }
       </div>
+    } @else if (embedded()) {
+      <p role="status" data-testid="session-ready">{{ 'cloud.workspace.newSession.chatReady' | transloco }}</p>
     } @else {
       <p role="status">{{ 'cloud.workspace.newSession.ready' | transloco: { model: result.model } }}</p>
     }
   } @else if (busy()) {
     <p role="status">{{ 'cloud.workspace.newSession.checking' | transloco }}</p>
   }
-  <label class="field-group">
-    {{ 'cloud.workspace.newSession.title' | transloco }}
-    <input class="input" name="title" maxlength="120" required [readOnly]="busy()" />
-  </label>
+  @if (embedded()) {
+    <details data-testid="session-name">
+      <summary>{{ 'cloud.workspace.newSession.nameChat' | transloco }}</summary>
+      <label class="field-group">
+        {{ 'cloud.workspace.newSession.optionalTitle' | transloco }}
+        <input
+          class="input"
+          name="title"
+          maxlength="120"
+          [placeholder]="'cloud.workspace.newSession.firstChat' | transloco"
+          [readOnly]="busy()"
+        />
+      </label>
+    </details>
+  } @else {
+    <label class="field-group">
+      {{ 'cloud.workspace.newSession.title' | transloco }}
+      <input class="input" name="title" maxlength="120" required [readOnly]="busy()" />
+    </label>
+  }
   <div class="dialog-actions">
     @if (!embedded()) {
       <button class="btn" type="button" [disabled]="busy()" (click)="closed.emit()">
@@ -64,8 +89,8 @@
         {{ 'cloud.workspace.newSession.recheck' | transloco }}
       </button>
     }
-    <button class="btn btn-primary" type="submit" [disabled]="busy() || !ready()">
-      {{ 'cloud.workspace.newSession.start' | transloco }}
+    <button class="btn btn-primary" type="submit" data-testid="session-start" [disabled]="busy() || !ready()">
+      {{ (embedded() ? 'cloud.workspace.newSession.startChat' : 'cloud.workspace.newSession.start') | transloco }}
     </button>
   </div>
 </form>

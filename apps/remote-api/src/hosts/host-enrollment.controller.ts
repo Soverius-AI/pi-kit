@@ -7,7 +7,13 @@ import { CloudAuthorization, type CloudCredentials } from '../identity/cloud-cre
 import { RemotePrincipalService } from '../identity/remote-principal.service';
 import { HostEnrollmentService } from './host-enrollment.service';
 
-const RequestGrant = z.object({ name: RemoteNameSchema, renew: z.uuid().optional() }).strict();
+const RequestGrant = z
+  .object({
+    name: RemoteNameSchema,
+    renew: z.uuid().optional(),
+    mode: z.enum(['desktop', 'headless', 'docker']).optional(),
+  })
+  .strict();
 const RedeemGrant = z.object({ connectorKey: RemoteCapabilityTokenSchema }).strict();
 
 @Controller('api/remote/cloud')
@@ -24,7 +30,7 @@ export class HostEnrollmentController {
     const id = RemoteTeamIdSchema.safeParse(team);
     const request = RequestGrant.safeParse(input);
     if (!id.success || !request.success) throw CloudProblem.badRequest('host.enrollment-invalid');
-    return this.enrollments.issue(id.data, subject, request.data.name, request.data.renew);
+    return this.enrollments.issue(id.data, subject, request.data.name, request.data.renew, request.data.mode);
   }
 
   @Post('workspace-enrollments/redeem')

@@ -346,8 +346,8 @@
     },
     "restoreFailed": "保存されたセッションを復元できませんでした。",
     "desktopSetup": {
-      "heading": "このコンピュータを pi-kit アプリに接続する",
-      "help": "このリンクはコンピュータを設定します。そのコンピューターで pi-kit を開いて、設定、そして Cloud にアクセスし、リンクを挿入したり、その QR コードをスキャンしたりします。",
+      "heading": "このコンピューターを pi-kit Desktop で接続する",
+      "help": "アドレスバーのリンクをコピーします。pi-kit Desktop でようこそ画面の「pi-kit Cloud に接続」を選ぶか、設定 → リモートアクセス → pi-kit Cloud → 接続を開きます。リンクを貼り付け、Cloud のアドレスを確認して「接続」を選びます。",
       "open": "pi-kit Cloud を開く"
     },
     "language": {
@@ -454,7 +454,7 @@
       "joinOnly": "チームに加わるための招待状を用意します。",
       "label": "チーム Onboarding",
       "firstTeam": "初のチームを構築",
-      "firstTeamHelp": "コンピュータを接続して、pi-kitセッションをチームと共有してください。",
+      "firstTeamHelp": "チームを作成して、コンピューターとプロジェクトをまとめて管理しましょう。一人で作業する場合でも同じです。次に、コンピューターを接続します。",
       "joinHelp": "チームオーナーに招待状をメールで送信してください. このアカウントを使用してリンクを開いて参加してください.",
       "useLink": "招待リンク 利用",
       "memberHelp": "セッションは、チームオーナーがコンピュータに接続したときに表示されます。",
@@ -474,7 +474,7 @@
       "help": "このチームに利用できる pi-kit コンピュータを管理します。",
       "none": "パソコンがついていない",
       "connect": "コンピュータを接続",
-      "connectFirstHelp": "pi-kit を実行しているコンピュータを接続して、そのセッションを {{team}} で開く。",
+      "connectFirstHelp": "pi-kit はお使いのコンピューター上で動作します。{{team}} に接続すると、Cloud でセッションを開けます。Desktop、CLI、Docker のセットアップをご案内します。",
       "removeBody": "「{{name}}」は、接続を切断し、チームの艦隊を離れ、そのファイルとセッションはコンピュータに残ります。",
       "removed": "{{name}}は、Cloudから削除されました。",
       "removeFailed": "雲はこのコンピュータを削除できませんでした。"
@@ -934,7 +934,12 @@
       "start": "セッション開始",
       "noResponse": "パソコンは反応しなかった。",
       "help": "{{computer}} で承認されたプロジェクトを開始します。",
-      "ready": "初心者で{{model}}を試す準備が整いました。"
+      "ready": "初心者で{{model}}を試す準備が整いました。",
+      "chatReady": "チャットの準備ができました",
+      "startChat": "チャットを開始",
+      "firstChat": "最初のチャット",
+      "nameChat": "このチャットに名前を付ける",
+      "optionalTitle": "チャットのタイトル（任意）"
     },
     "approval": {
       "approve": "承認",
@@ -945,27 +950,21 @@
     "setup": {
       "connect": {
         "desktop": {
-          "open": "パソコンで、オープン",
-          "path": "リモートアクセス リモットアクセス pi-kit Cloud",
-          "choose": "pi-kit Desktop で、選択してください。",
-          "connect": "コネクタ",
-          "then": "次に",
-          "scan": "スキャンセットアップ QR"
+          "open": "pi-kit Desktop を開き、「pi-kit Cloud に接続」を選びます。",
+          "qrToggle": "QR コード",
+          "qrHelp": "コンピューターで pi-kit Desktop を開き、「pi-kit Cloud に接続」を選んでから「QR コードをスキャン」を選びます。カメラをここに向けてください。",
+          "paste": "コードを貼り付けるか、QR コードをスキャンします。アドレスが {{origin}} であることを確認して、「接続」を選んでください。",
+          "openAgain": "設定済みですか？設定 → リモートアクセス → pi-kit Cloud → 接続 に進んでください。"
         },
         "qr": "コンピュータのQRコード",
-        "qrFailed": "コードをQRに変換できないで、下のコードを用いて設定します。",
-        "download": "pi-kit Desktopのダウンロード",
-        "command": "設置コマンド",
-        "installerHelp": "インストーラは、pi-kitをバックグラウンドサービスとして開始します。既存のインストールは、そのローカルpi-kitコマンドを使用することができます。",
+        "qrFailed": "QR コードを生成できませんでした。代わりにセットアップコードを使用してください。",
+        "download": "pi-kit Desktop をまだお持ちではありませんか？ダウンロード",
         "code": "コード設定",
-        "manualBefore": "マニュアル設定、使用",
-        "manualAfter": "そして、このコード。",
-        "pasteCode": "インストーラーが要求するときにこのコードを貼り付けます。",
         "copyCode": "コピーコードの設定",
         "copyCommand": "コピーインストールコマンド",
         "codeCopied": "コードコピーをコピーする",
         "commandCopied": "コピーコマンドの設定",
-        "copyFailed": "設定値を開いて、手動でコピーします。",
+        "copyFailed": "このブラウザーはコピーをブロックしました。値を選択して手動でコピーしてください。",
         "docker": {
           "image": "pi-kit チェックアウトから、管理者から提供されたコンテナイメージを使用するか、ローカルイメージを作成します。",
           "build": "コンテナイメージを現地で構築する",
@@ -973,7 +972,8 @@
           "start": "コンテナを起動し、クラウドに接続するのを待つ。",
           "files": "ファイルとコマンドの設定",
           "copyEnv": "Docker環境のコピー",
-          "envCopied": "Docker環境をコピーする"
+          "envCopied": "Docker環境をコピーする",
+          "run": "Docker を起動し、コンピューターでこのコマンドを実行してください。"
         },
         "connector": {
           "help": "このオプションを使用して、すでに使用している pi-kit バックエンドのコンピュータを使用します。",
@@ -988,32 +988,54 @@
           "keyCopied": "コネクタキーコピー"
         },
         "heading": "接続{{name}}",
-        "lead": "{{team}} に接続したいコンピュータで設定を実行します. このページは接続した後、独自に実行されます。",
-        "waiting": "パソコンが接続するのを待つ。",
-        "connected": "コンピュータ接続",
-        "connectedWithProject": "コンピュータが接続されている. 承認されたプロジェクトが利用可能です。",
-        "offline": "{{name}} がオフラインです。そのコンピュータで pi-kit を起動します; このステップは接続した後で実行されます。",
+        "waiting": "{{name}} の接続を待っています…",
+        "connected": "{{name}} はオンラインです。「続行」を選んで AI を設定してください。",
+        "connectedWithProject": "{{name}} はオンラインで、承認済みのプロジェクトがあります。「続行」を選びます。",
+        "offline": "{{name}} はオフラインです。そのコンピューターで pi-kit を起動してから、フリートで「セットアップを完了」を選択してください。",
         "failed": "クラウドは設定を準備できなかったので、もう一度試してみてください。",
         "tooManyCodes": "複数のコードが更新され、コードが終了した後も再度試行してください。",
-        "expires": "コードは{{time}}で終了します。",
-        "expired": "コードが更新されました 続けるための新しいコードを取得します。",
+        "expires": "{{time}} に期限切れになります。",
+        "expired": "セットアップコードの期限が切れました。新しいコードを取得して、コンピューターをもう一度接続してください。",
         "newCode": "新しいコードを取得",
         "finishLater": "閉じ、後で終了",
         "manualNote": "Cloud では、手動で構成されたコネクタがいつ準備ができているかを表示できません。このセットアップを起動するときに閉じます。コンピュータは、接続した直後に「Flot」に表示され、セットアップの順に「Finish」が表示されます。",
         "keyOnce": "コピーしてコネクタキーを今保存します. Cloud は一度表示します。",
-        "dockerRun": "Docker を実行しているコンピュータでコマンドを実行します。",
-        "headlessRun": "サーバー上の端末でコマンドを実行します。"
+        "here": "このブラウザーで",
+        "there": "お使いのコンピューターで",
+        "thereDocker": "Docker を実行するコンピューターで",
+        "codeHelp": "非公開です。接続したいコンピューターでのみ使用してください。",
+        "copyConnect": "接続コマンドをコピー",
+        "connectCopied": "接続コマンドをコピーしました。",
+        "headless": {
+          "existing": "すでに pi-kit CLI をお持ちですか？",
+          "existingHelp": "pi-kit が実行中の場合は接続コマンドのみを使用してください。そうでない場合は両方を順番に実行してください。",
+          "noService": "Linux に systemd ユーザーセッションがありませんか？ これを 1 つのターミナルで実行し、接続コマンドを別のターミナルで実行します。最初のターミナルは開いたままにしてください。",
+          "run": "このコマンドをコンピューター上または SSH 経由で実行してください。",
+          "keepOpen": "pi-kit をバックグラウンドで実行できない場合は、ターミナルを開いたままにしてください。"
+        },
+        "waitingHelp": "このページは自動で更新されます。閉じて、後でフリートから完了することもできます。",
+        "restored": "コードをすでにコピーしましたか？有効期限が切れる前に、そのコンピューターで使用してください。新しいコードを取得すると、古いコードは無効になります。",
+        "keyMissing": "保存したコネクターキーを使用してください。保存していない場合は、戻って新しいコネクターを設定してください。",
+        "trouble": {
+          "summary": "まだ待機中ですか？確認事項",
+          "address": "Cloud のアドレスが {{origin}} であることを確認してください。",
+          "running": "そのコンピューターで pi-kit Desktop、サービス、またはターミナルを実行したままにしてください。",
+          "code": "コードの有効期限が切れた場合は、新しいコードを取得してやり直してください。",
+          "later": "コンピューターがすでにオンラインの場合は、フリートで「セットアップを完了」を選んでください。"
+        },
+        "prompt": "求められたらセットアップコードを貼り付けて Enter を押してください。入力中、ターミナルには表示されません。",
+        "downloadHelp": "接続したいコンピューターにインストールしてから開いてください。"
       },
       "title": "コンピューターを追加",
       "finish": "完成セット",
       "finishFor": "{{name}}の設定を終了",
       "finishHelp": "このコンピュータにはまだモデルやプロジェクトが必要です。",
       "stepsLabel": "ステップ設定",
-      "skip": "船 現時点",
+      "skip": "後で設定",
       "notConfigurable": "このコンピュータは、クラウドから設定できません: オフラインまたはリモートコントロールがオフになっています。",
       "empty": {
         "heading": "初のコンピュータを接続",
-        "owner": "pi-kit を実行しているコンピュータを追加して、セッションを開くためにここに設定します。",
+        "owner": "コンピューターは pi-kit を実行し、プロジェクトファイルを保持します。接続すると Cloud からセッションにアクセスできます。最初のセッションまでご案内します。",
         "member": "まだコンピューターが接続されていません。チームの所有者に追加を依頼してください。"
       },
       "extend": {
@@ -1026,49 +1048,44 @@
       },
       "steps": {
         "where": {
-          "title": "pi-kit が走る場所",
-          "sub": "デスクトップ、サーバー、Docker"
+          "title": "接続方法"
         },
         "connect": {
-          "title": "コネクタ",
-          "sub": "コードまたはコマンド"
+          "title": "コネクタ"
         },
         "models": {
-          "title": "モデルを取得",
-          "sub": "ログインするか、キーを追加するか、ローカルで実行します"
+          "title": "AI を選ぶ"
         },
         "project": {
-          "title": "プロジェクトを追加",
-          "sub": "piが働く場所"
+          "title": "プロジェクトを選ぶ"
         },
         "start": {
-          "title": "初セッション",
-          "sub": "見て答え"
+          "title": "チャットを始める"
         }
       },
       "where": {
-        "heading": "pi-kitはどこで走るの?",
-        "lead": "このコンピュータが pi-kit をどのように動かしているかを選択します。接続後の各ステップは後で省略して完了することができます。",
+        "heading": "どのように接続しますか？",
+        "lead": "接続したいコンピューターで pi-kit を実行する方法を選んでください。",
         "choices": "pi-kit を実行する方法",
         "advanced": "タグ: マニュアルコネクタ コネクター",
         "name": "パソコン名",
-        "nameHelp": "チームが認識できる名前を使用する、例えば MacBook やオフィスワークステーション。",
+        "nameHelp": "「Anna の MacBook」など、チームがわかる名前。",
         "codeGone": "このページには、そのコンピュータの設定コードが表示されていません。"
       },
       "modes": {
         "desktop": {
-          "title": "デスクトップアプリのコンピュータ",
-          "help": "pi-kit Desktop を開いて QR コードをスキャンしたり、セットアップコードを挿入したりします。",
+          "title": "デスクトップアプリ",
+          "help": "pi-kit Desktop でセットアップコードを貼り付けるか、QR コードをスキャンします。",
           "name": "デスクトップコンピュータ"
         },
         "headless": {
-          "title": "スクリーンなしのサーバー",
-          "help": "You run one command in its terminal; the installer starts pi-kit 背景サービスとして.",
+          "title": "ターミナルまたは SSH（CLI）",
+          "help": "デスクトップアプリなしで、コマンドを 1 つ実行して pi-kit をインストールし接続します。",
           "name": "サーバー"
         },
         "docker": {
-          "title": "Dockerコンテナ",
-          "help": "You run one command on a computer with Docker 走る; pi-kit コンテナで始まる.",
+          "title": "Docker",
+          "help": "Docker があるコンピューターのコンテナーで pi-kit を実行します。",
           "name": "Dockerコンテナ"
         },
         "connector": {
@@ -1077,35 +1094,33 @@
           "name": "pi-kitコンピュータ"
         },
         "dockerManual": {
-          "title": "Dockerコンテナ、マニュアル設定",
+          "title": "Docker、手動セットアップ",
           "help": "環境とキーファイルを保存し、Docker Compose でコンテナを起動します。",
           "name": "Dockerコンテナ"
         }
       },
       "models": {
-        "heading": "piはモデルにどのように接するべきですか?",
-        "lead": "まずは、{{computer}}を選択し、後で追加できます。",
+        "heading": "AI を選ぶ",
+        "lead": "{{computer}} での AI の使い方を選びます。後で変更できます。",
         "available": "このコンピュータが使えるもの",
         "teamKeys": "チームプロバイダーキー",
         "teamKeysHelp": "{{providers}}:クラウドでチームのすべてのコンピュータに送信される。",
         "nothingToDo": "何もしないこと",
         "hasDefault": "デフォルトモデルを提供",
-        "noDefault": "まだ選択されていません. Sessions には、デフォルトのモデルが必要です。",
-        "how": "どうやってサインしたいの?",
-        "howHelp": "Cloud は API キーをこのコンピューターに転送します。キーは今後のセッションのためにこのコンピューターに保存されます。",
-        "ways": "サインする方法",
-        "subscription": "プロバイダーのアカウント",
-        "subscriptionHelp": "ブラウザーで ChatGPT や GitHub Copilot などにログインします。Anthropic には API キーを使用してください。",
-        "apiKey": "APIキー",
-        "apiKeyHelp": "OpenRouter、OpenAI、Anthropic、Google、Azure、Bedrockなど、キーはpiによってコンピュータに保存され、二度と表示されません。",
-        "local": "地元モデル",
-        "localHelp": "Ollama、llama-swap、LM Studio、またはそのコンピュータまたはそのネットワーク上の OpenAI 対応サーバー。",
-        "whichSubscription": "どのプロバイダーのアカウントを使いますか？",
+        "noDefault": "まだ選ばれていません。セッションを開始できるように、1 つ選んでください。",
+        "ways": "AI のオプション",
+        "subscription": "アカウントでサインイン",
+        "subscriptionHelp": "ChatGPT、GitHub Copilot など。",
+        "apiKey": "API キーを使う",
+        "apiKeyHelp": "すでに利用しているプロバイダーを接続します。",
+        "local": "接続したコンピューターで実行",
+        "localHelp": "コンピューターまたはそのネットワーク上のモデルを使用します。",
+        "whichSubscription": "どのアカウントですか？",
         "whichSubscriptionHelp": "サプライヤーがそれを必要とする場合、piはページが表示するコードを挿入するように要求します。",
         "whichKey": "どのプロバイダーが鍵なのか?",
         "updateForEndpoints": "カスタムエンドポイントを追加するには、このコンピューターの pi-kit を更新してください。",
-        "whichKeyHelp": "プロバイダーのアカウントと API キーは異なります。ChatGPT などの対応サービスでは「プロバイダーのアカウント」を選択してください。",
-        "whichLocal": "サーバーはどこで動くのか。",
+        "whichKeyHelp": "Cloud がキーをこのコンピューターに送信し、pi-kit が今後のセッションのために保存します。",
+        "whichLocal": "ローカルモデルはどこで実行しますか？",
         "searchProviders": "検索プロバイダー",
         "providers": "プロバイダー",
         "noProvider": "プロバイダーが「{{query}}」と一致しない",
@@ -1114,28 +1129,29 @@
         "signedIn": "登録済み!プロバイダーのモデルは現在利用可能。",
         "connectedTo": "{{provider}}は{{computer}}に接続されている。",
         "connectedHelp": "モデルは現在ピクラーにあります. 新しいセッションのためのデフォルトモデルを選択します。",
-        "another": "別のプロバイダーを追加"
+        "another": "別のプロバイダーを追加",
+        "advanced": "詳細オプション",
+        "advancedHelp": "カスタムの OpenAI 互換エンドポイントと ACP エージェント。",
+        "advancedWays": "AI の詳細オプション"
       },
       "project": {
-        "heading": "piはどこで働くのか?",
-        "lead": "pi reads and changes files in one project folder on {{computer}}. レポジトリをクローンまたは空のスタート.",
+        "heading": "プロジェクトを選ぶ",
+        "lead": "{{computer}} 上で、pi がファイルを読み取り、変更できるフォルダーを選びます。",
         "choices": "プロジェクトを追加する方法",
-        "clone": "クローン レポーター",
-        "cloneHelp": "GitHub リポジトリ、プライベートな場合のトークン。",
-        "empty": "空のプロジェクトを開始",
-        "emptyHelp": "新しい箱が、何も入っていない。",
+        "clone": "GitHub からインポート",
+        "cloneHelp": "既存の GitHub リポジトリを開きます。",
+        "empty": "新規に始める",
+        "emptyHelp": "空のプロジェクトフォルダーを作成します。",
         "ready": "コンピュータで準備中:{{projects}}",
         "unavailable": "このコンピュータは、Cloud から新しいプロジェクトを受け入れません。",
         "existing": "既存のフォルダーを使用",
         "existingHelp": "このコンピュータで既に Cloud で承認されているプロジェクトを選択します。"
       },
       "start": {
-        "heading": "初セッション開始",
-        "lead": "{{computer}} が接続されている場合、セッションを開始してその回答を確認するか、次のコンピュータを追加します。",
-        "first": "初セッション",
-        "noProject": "セッションには、このコンピュータ上のプロジェクトが必要です。",
-        "another": "別のパソコンを追加",
-        "anotherHelp": "{{team}} と同じ設定で、次の名前で、再び Connect から始まります。"
+        "heading": "チャットを始める",
+        "lead": "{{computer}} でチャットします。",
+        "noProject": "このコンピューター上のプロジェクトを選んでチャットを開始してください。",
+        "another": "別のパソコンを追加"
       },
       "skills": {
         "lead": "エージェントプロフィールの{{computer}}のスキル"
@@ -1147,7 +1163,8 @@
         "engine": "エンジン",
         "policy": "ACP エージェントを許可",
         "policyHelp": "コンピュータ上で承認されたエージェントのみが実行できます. They use their own credentials and permissions."
-      }
+      },
+      "progress": "ステップ {{step}} / {{total}}"
     },
     "localModels": {
       "badge": "ローカル",

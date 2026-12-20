@@ -136,10 +136,8 @@
       "done": "färdig",
       "skipSetupIKnowPi": "Hoppa över setup, jag vet pi",
       "welcomeToPiKit": "Välkommen till pi-kit",
-      "piKitIsADesktopWindowFor": "pi-kit är ett skrivbordsfönster för pi kodning agent. pi gör arbetet på denna maskin; pi-kit visar det, håller dina trådar och låter dig granska vad som ändrats.",
       "whatPiKitFound": "Vad pi-kit hittade",
       "lookingAtThisMachine": "Tittar på den här maskinen",
-      "found": "Hittade: ",
       "couldNotLookAtThisMachine": "Kunde inte titta på denna maskin: {{value1}}",
       "yourPiSetupAlreadyWorks": "Din pi-konfiguration fungerar redan.",
       "provider": "leverantör",
@@ -147,12 +145,8 @@
       "session": "session",
       "sessions": "sessioner",
       "piKitFoundWithAModelAnd": "pi-kit hittade {{value1}} {{value2}} med en modell och {{value3}} {{value4}} i {{value5}}. Att använda det ändrar ingenting i den mappen.",
-      "aModelIsReadyYouCanAdd": "En modell är klar. Du kan lägga till fler nu eller gå rakt på.",
-      "piHasNoModelToTalkTo": "pi har ingen modell att prata med ännu. Nästa kort får en: logga in, lägg till en nyckel eller använd en modell på den här maskinen. Det tar en minut.",
       "throughTheProxy": ". genom proxy {{value1}}",
-      "setUpAnotherModel": "Sätt upp en annan modell",
       "useMyExistingPiSetup": "Använda min befintliga pi-konfiguration",
-      "getStarted": "Kom igång",
       "howShouldPiReachAModel": "Hur ska pi nå en modell?",
       "pickOneToStartYouCanAdd": "Välj en att starta. Lägg till fler senare i Inställningar. Leverantörer. Nycklar och inloggningar stannar i pi privata filer som standard; skyddad API-nyckellagring är opt-in i Inställningar, aldrig i pi-kit databas.",
       "back": "Tillbaka",
@@ -192,7 +186,21 @@
       "opening": "Öppnar",
       "scratchFolder": "skrapa mapp",
       "opened": "öppnas",
-      "skipTakeMeToTheApp": "Hoppa, ta mig till appen"
+      "skipTakeMeToTheApp": "Hoppa, ta mig till appen",
+      "connectToPiKitCloud": "Anslut till pi-kit Cloud",
+      "howWouldYouLikeToGetStarted": "Hur vill du komma igång?",
+      "waysToGetStarted": "Sätt att komma igång",
+      "iHaveASetupCodeOrQrCode": "Jag har en inställningskod eller QR-kod",
+      "setUpOnThisComputer": "Konfigurera på den här datorn",
+      "getStartedLocally": "Kom igång lokalt",
+      "technicalDetails": "Tekniska detaljer",
+      "youReConnected": "Du är ansluten!",
+      "thisComputerIsLinkedTo": "Den här datorn är länkad till {{value1}}.",
+      "thisComputerIsLinkedToPiKitCloud": "Den här datorn är länkad till pi-kit Cloud.",
+      "returnToYourBrowser": "Gå tillbaka till webbläsaren",
+      "finished": "Klar",
+      "returnToYourCloudTabAndChooseContinue": "Gå tillbaka till din Cloud-flik och välj Fortsätt.",
+      "lostTheTabOpenPiKitCloud": "Tappade du bort fliken? Öppna pi-kit Cloud"
     },
     "onboardingStrip": {
       "setupLastStep": "Inställning, sista steget",
@@ -211,7 +219,8 @@
     },
     "onboardingStore": {
       "couldNotOpenAThread": "Kunde inte öppna en tråd: {{value1}}",
-      "noDefaultModelIsChosenYet": "Ingen standardmodell är vald ännu."
+      "noDefaultModelIsChosenYet": "Ingen standardmodell är vald ännu.",
+      "couldNotOpenPiKitCloud": "Det gick inte att öppna pi-kit Cloud. Du kan öppna det senare från Inställningar › Fjärråtkomst."
     }
   },
   "session-tree": {
@@ -4515,7 +4524,8 @@
         "urlHelp": "Ändra detta endast om ditt team är värd för sitt eget moln.",
         "open": "Öppna pi-kit Cloud",
         "invalid": "Enter en HTTPS adress med bara värd och valfri port.",
-        "unavailable": "Kunde inte öppna pi-kit Cloud. Kontrollera URL och försök igen."
+        "unavailable": "Kunde inte öppna pi-kit Cloud. Kontrollera URL och försök igen.",
+        "opensLinked": "Öppnar {{value1}}, det Cloud som den här datorn är länkad till."
       },
       "cloudLink": {
         "title": "pi-kit Cloud",
@@ -4532,8 +4542,8 @@
         "retry": "Försök igen",
         "connect": "Anslut",
         "connectTitle": "Anslut till pi-kit Cloud",
-        "connectHelp": "Skanna inställningen QR eller ange engångsinstallationskoden. Kontrollera Cloud-adressen innan du ansluter. Avsluta eventuellt aktivt arbete först eftersom backend startas om för att tillämpa lagprincip.",
-        "scanQr": "Skanna inställning QR",
+        "connectHelp": "När du ansluter tillämpas teamets inställningar. Ditt team kan kräva inloggning i Cloud.",
+        "scanQr": "Skanna QR-kod",
         "invalidQr": "Använd datorns inställning QR kod från pi-kit Cloud.",
         "camera": {
           "preview": "Kameraförhandsgranskning",
@@ -4545,21 +4555,29 @@
           "blocked": "Kunde inte öppna kameran. Använd det andra inställningsalternativet."
         },
         "manualSetup": "Enter setup kod istället",
-        "teamSignIn": "Fjärråtkomst kräver Cloud Team-inloggning medan datorn är länkad.",
+        "teamSignIn": "Ditt team kan kräva Cloud-inloggning för fjärråtkomst.",
         "origin": "Molnadress",
         "originHint": "HTTPS adressen till din pi-kit Cloud.",
         "originInvalid": "Enter en HTTPS adress med bara värd och valfri port.",
-        "code": "Inställningskod",
-        "codeHint": "Klistra in inställningskoden som visas i pi-kit Cloud.",
-        "codeInvalid": "Klistra in hela inställningskoden från pi-kit Cloud.",
+        "code": "Installationskod eller länk",
+        "codeHint": "Klistra in engångskoden eller hela installationslänken från Cloud.",
+        "codeInvalid": "Klistra in hela installationskoden eller installationslänken från pi-kit Cloud.",
         "submit": "Anslut",
         "connecting": "Ansluter",
         "cancel": "Avbryt",
         "close": "Stäng",
         "disconnect": "Koppla från",
         "disconnectTitle": "Från pi-kit Cloud?",
-        "disconnectBody": "Detta startar om pi-kit-motorn med dina lokala inställningar och avslutar Cloud-åtkomst från {{value1}}. Återanslutning kräver en ny installationskod.",
-        "disconnectConfirm": "Koppla från"
+        "disconnectBody": "Detta avslutar Cloud-åtkomsten från {{value1}} och återställer dina lokala inställningar. Du behöver en ny kod för att ansluta igen.",
+        "disconnectConfirm": "Koppla från",
+        "linkInvalid": "Kontrollera att du kopierade hela HTTPS-installationslänken, eller klistra bara in koden.",
+        "fromLink": "Adress och kod ifyllda från länken.",
+        "fromQr": "Adress och kod ifyllda från QR-koden.",
+        "destination": "Du ansluter till {{value1}}.",
+        "destinationCustom": "Anslut bara till {{value1}} om du känner igen den här servern.",
+        "changeOrigin": "Ändra Cloud-adress",
+        "alreadyLinkedHelp": "För att länka den till ett annat Cloud måste du först koppla från den i Inställningar › Fjärråtkomst › pi-kit Cloud.",
+        "back": "Tillbaka"
       },
       "explanation": "Anslut Tailscale på din Mac och iPhone, med samma svansnät.",
       "safety": "En godkänd enhet kan styra agenten, filerna och terminalen med ditt konto på den här datorn.",

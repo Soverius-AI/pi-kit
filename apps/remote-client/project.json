@@ -8,7 +8,12 @@
   "targets": {
     "build": {
       "executor": "@angular/build:application",
-      "inputs": ["production", "^production", "{workspaceRoot}/infra/workspace/install-workspace.sh"],
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/infra/workspace/install-workspace.sh",
+        "{workspaceRoot}/package.json"
+      ],
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
       "options": {

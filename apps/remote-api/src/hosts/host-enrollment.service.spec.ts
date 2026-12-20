@@ -66,6 +66,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Setup codes', () => {
     expect(await enrollments.redeem(renewed.code, key())).toEqual({ id: first.id });
     expect(await hosts()).toEqual([{ id: first.id, name: 'Laptop' }]);
     expect(await audit()).toEqual([
+      { actor: 'owner-a', action: 'host.setup-code.issued', target: first.id },
       { actor: 'owner-a', action: 'host.setup-code.renewed', target: first.id },
       { actor: 'owner-a', action: 'host.enrolled', target: first.id },
     ]);
@@ -76,6 +77,11 @@ describe.skipIf(!SchemaTestDatabase.url)('Setup codes', () => {
     const later = Date.now() + 31 * 60_000;
     vi.spyOn(Date, 'now').mockReturnValue(later);
     await expect(enrollments.redeem(first.code, key())).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(enrollments.redeem(first.code, key())).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(await audit()).toEqual([
+      { actor: 'owner-a', action: 'host.setup-code.issued', target: first.id },
+      { actor: 'owner-a', action: 'host.setup-code.expired', target: first.id },
+    ]);
     const renewed = await enrollments.issue(team, 'owner-a', 'Laptop', first.id);
     expect(renewed).toMatchObject({ id: first.id, expiresAt: later + 30 * 60_000 });
     expect(await enrollments.redeem(renewed.code, key())).toEqual({ id: first.id });
@@ -97,7 +103,10 @@ describe.skipIf(!SchemaTestDatabase.url)('Setup codes', () => {
     expect(await refusal(restarted().issue(team, 'owner-a', 'Laptop', first.id))).toBe('host.setup-code-used');
     expect(await enrollments.redeem(first.code, connectorKey)).toEqual({ id: first.id });
     expect(await hosts()).toEqual([{ id: first.id, name: 'Laptop' }]);
-    expect(await audit()).toEqual([{ actor: 'owner-a', action: 'host.enrolled', target: first.id }]);
+    expect(await audit()).toEqual([
+      { actor: 'owner-a', action: 'host.setup-code.issued', target: first.id },
+      { actor: 'owner-a', action: 'host.enrolled', target: first.id },
+    ]);
   });
 
   it('refuses to renew a code it does not know or that belongs to another team', async () => {
@@ -119,7 +128,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Setup codes', () => {
       (sql) => sql`update remote_team_member set role='operator' where team_id=${team} and subject='owner-a'`,
     );
     expect(raced).toMatchObject({ status: 'rejected', reason: expect.any(ForbiddenException) });
-    expect(await audit()).toEqual([]);
+    expect(await audit()).toEqual([{ actor: 'owner-a', action: 'host.setup-code.issued', target: first.id }]);
     await fixture.seed`update remote_team_member set role='owner' where team_id=${team} and subject='owner-a'`;
     expect(await enrollments.redeem(first.code, key())).toEqual({ id: first.id });
   });
@@ -130,7 +139,9 @@ describe.skipIf(!SchemaTestDatabase.url)('Setup codes', () => {
       enrollments,
     );
     const auth = { cookies: 'session', origin: 'https://cloud.example.test' };
-    const first = await api.issue(team, auth, { name: 'Laptop' });
+    const first = await api.issue(team, auth, { name: 'Laptop', mode: 'headless' });
+    expect(await audit()).toEqual([{ actor: 'owner-a', action: 'host.setup-code.issued.headless', target: first.id }]);
+    expect(() => api.issue(team, auth, { name: 'Laptop', mode: 'other' })).toThrow(BadRequestException);
     expect(await api.issue(team, auth, { name: 'Desk', renew: first.id })).toMatchObject({ id: first.id });
     expect(() => api.issue(team, auth, { name: 'Laptop', renew: 'first' })).toThrow(BadRequestException);
     expect(() => api.issue(team, auth, { name: 'Laptop', other: true })).toThrow(BadRequestException);

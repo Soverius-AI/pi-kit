@@ -44,7 +44,10 @@ interface UiState {
   panel: SidePanel | null;
   /** ⌘⇧F: the Files panel focuses its filter box when this changes. */
   filesFilter: number;
-  /** The settings dialog: which tab it opens on, or `null` when closed; `login` names a provider whose sign-in starts at once; `project` is the folder of the project whose own page opens. */
+  /**
+   * The settings dialog: which tab it opens on, or `null` when closed; `login` names a provider whose sign-in starts at once; `project` is the folder of the
+   * project whose own page opens.
+   */
   settings: { tab: SettingsTab; login?: string; project?: string; acp?: boolean } | null;
   /** The first-run flow is showing: its full-window cards, or at the last step the strip above the chat page. `OnboardingStore` holds the rest. */
   onboarding: boolean;

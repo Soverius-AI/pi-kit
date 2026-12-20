@@ -68,8 +68,8 @@ export class Workspaces {
       if (fromBrowser) {
         await owner.page.getByLabel('Workspace team', { exact: true }).selectOption(team.id);
         await owner.page.getByRole('button', { name: 'Set up a computer', exact: true }).click();
-        await wizard.getByRole('heading', { name: 'Where does pi-kit run?', exact: true }).waitFor();
-        await wizard.getByRole('button', { name: /^A Docker container/ }).click();
+        await wizard.getByRole('heading', { name: 'How will you connect?', exact: true }).waitFor();
+        await wizard.getByRole('button', { name: /^Docker\b/ }).click();
         await Poll.until(
           'the suggested name to follow the chosen setup',
           async () => (await wizard.getByLabel('Computer name').inputValue()) === 'Docker container',
@@ -97,6 +97,12 @@ export class Workspaces {
             headers: { Authorization: 'Bearer ' + setupCode },
             data: { connectorKey: key },
           });
+        // A refresh must keep waiting for this id without persisting the setup secret.
+        assert.deepEqual(response.request().postDataJSON(), { name, mode: 'docker' });
+        await owner.page.reload();
+        await wizard.getByRole('heading', { name: 'Connect ' + name, exact: true }).waitFor();
+        assert.equal(await wizard.locator('input[type="password"]').count(), 0);
+        assert(!(await owner.page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).includes(code));
         const renewed = owner.page.waitForResponse(
           (response) =>
             response.request().method() === 'POST' && response.url().endsWith(teamPath + '/workspace-enrollments'),
@@ -301,7 +307,8 @@ export class Workspaces {
       }
 
       await wizard.locator('[data-testid="connect-state"][data-connected="true"]').waitFor();
-      await wizard.getByText('Computer connected.').waitFor();
+      await wizard.getByText('Online', { exact: true }).waitFor();
+      assert(await wizardNext.isEnabled());
       const badToken = {
         project: 'project',
         operationId: randomUUID(),
@@ -355,8 +362,11 @@ export class Workspaces {
         409,
       );
       await wizardNext.click();
-      await wizard.getByRole('heading', { name: 'How should pi reach a model?', exact: true }).waitFor();
-      await wizardModels.locator('[data-testid="default-model"]').getByText('Not chosen yet.').waitFor();
+      await wizard.getByRole('heading', { name: 'Choose your AI', exact: true }).waitFor();
+      await wizardModels.getByRole('button', { name: /^Sign in with an account/ }).waitFor();
+      assert.equal(await wizardModels.getByTestId('default-model').count(), 0);
+      assert(!(await wizardModels.getByTestId('choose-endpoint').isVisible()));
+      await wizardModels.getByText('Advanced options', { exact: true }).click();
       // A manual provider needs no discovery service. The setup request is the only time the key leaves the form.
       const manualKey = 'pi-kit-manual-fixture-key';
       const endpointPath = workspace(first) + '/configuration';
@@ -394,10 +404,10 @@ export class Workspaces {
       await wizardModels.getByTestId('edit-endpoint').waitFor({ state: 'detached' });
       assert(!(await cloud(endpointPath, 'POST', { action: 'overview' })).providers.some((p) => p.id === manualId));
       console.info('Verified creating, renaming and removing an authenticated single-model Cloud endpoint.');
-      await wizardModels.getByRole('button', { name: /^Your provider account/ }).click();
+      await wizardModels.getByRole('button', { name: /^Sign in with an account/ }).click();
       await wizardModels.locator('button[data-provider="openai"]').waitFor();
       await wizardModels.getByRole('button', { name: 'Go back', exact: true }).click();
-      await wizardModels.getByRole('button', { name: /^An API key/ }).click();
+      await wizardModels.getByRole('button', { name: /^Use an API key/ }).click();
       const qwenPlan = wizardModels.locator('button[data-provider="qwen-token-plan-individual"]');
       await qwenPlan.getByText('Qwen Token Plan Individual', { exact: true }).waitFor();
       await qwenPlan.getByText('International', { exact: true }).waitFor();
@@ -416,9 +426,9 @@ export class Workspaces {
       await cloud(qwenConfigurationPath, 'POST', { action: 'signOut', provider: 'qwen-token-plan-individual' });
       console.info('Verified Cloud workspace provider setup, including the Qwen Token Plan key prompt.');
 
-      await wizard.getByRole('button', { name: 'Skip for now', exact: true }).click();
-      await wizard.getByRole('heading', { name: 'Where may pi work?', exact: true }).waitFor();
-      await wizard.getByRole('button', { name: /^Clone a repository/ }).click();
+      await wizard.getByRole('button', { name: 'Set up later', exact: true }).click();
+      await wizard.getByRole('heading', { name: 'Choose a project', exact: true }).waitFor();
+      await wizard.getByRole('button', { name: /^Import from GitHub/ }).click();
       const clone = wizard.locator('pk-workspace-checkout-form');
       await clone.getByLabel('GitHub repository').fill(`https://github.com/${workspaceRepository}.git`);
       await clone.getByRole('checkbox', { name: 'Use saved repository token' }).check();
@@ -450,16 +460,16 @@ export class Workspaces {
       assert.deepEqual(await cloud(checkout(first), 'POST', original, 202), { state: 'ready' });
       execNode(second, "require('node:fs').mkdirSync('/var/lib/pi-kit/projects/project', { recursive: true });");
       await wizardNext.click();
-      await wizard.getByRole('heading', { name: 'Start the first session', exact: true }).waitFor();
+      await wizard.getByRole('heading', { name: 'Start chatting', exact: true }).waitFor();
       const newSession = wizard.locator('pk-new-workspace-session-form');
       await newSession.getByText('Set a default model in the workspace configuration.').waitFor();
-      assert(await newSession.getByRole('button', { name: 'Start session' }).isDisabled());
+      assert(await newSession.getByRole('button', { name: 'Start chat' }).isDisabled());
 
       await cloud(teamPath + '/keys/openai', 'PUT', { value: 'sk-pikit-workspace-team-fixture' }, 204);
       assert.deepEqual((await cloud(teamPath)).providers, ['openai']);
       await newSession.getByRole('button', { name: 'Configure providers and model' }).click();
-      await wizard.getByRole('heading', { name: 'How should pi reach a model?', exact: true }).waitFor();
-      await wizardModels.getByRole('button', { name: /^A local model/ }).click();
+      await wizard.getByRole('heading', { name: 'Choose your AI', exact: true }).waitFor();
+      await wizardModels.getByRole('button', { name: /^Run on the connected computer/ }).click();
       await wizardModels.getByRole('radio', { name: 'Existing server', exact: true, checked: true }).waitFor();
       const address = wizardModels.getByLabel('Server address', { exact: true });
       for (const [preset, baseUrl] of [
@@ -519,20 +529,20 @@ export class Workspaces {
         return setup.localProviders?.length === 1 && setup.localProviders[0] === localProvider;
       });
       await wizardNext.click();
-      await wizard.getByRole('heading', { name: 'Where may pi work?', exact: true }).waitFor();
+      await wizard.getByRole('heading', { name: 'Choose a project', exact: true }).waitFor();
       await wizard.locator('[data-testid="ready-projects"]', { hasText: 'project' }).waitFor();
       await wizardNext.click();
-      await newSession
-        .getByText(`Ready to start with ${localProvider}/${localModel}. Required skills checked.`)
-        .waitFor();
-      await newSession.getByLabel('Session title').fill('Release checklist');
+      await newSession.getByText('Ready to chat', { exact: true }).waitFor();
+      assert(!(await newSession.innerText()).includes(`${localProvider}/${localModel}`));
+      await newSession.getByText('Name this chat', { exact: true }).click();
+      await newSession.getByLabel('Chat title (optional)').fill('Release checklist');
       console.info(
         'Verified a model server added by address through the wizard beside a team key for another provider.',
       );
       const created = owner.page.waitForResponse(
         (response) => response.request().method() === 'POST' && response.url().endsWith(workspace(first) + '/sessions'),
       );
-      await newSession.getByRole('button', { name: 'Start session' }).click();
+      await newSession.getByRole('button', { name: 'Start chat' }).click();
       const creation = await created;
       assert.equal(creation.status(), 200);
       await wizard.waitFor({ state: 'hidden' });
@@ -745,7 +755,7 @@ export class Workspaces {
       assert.deepEqual(settings.defaultModel, { provider: localProvider, modelId: localModel });
       assert(settings.providers.some(({ id }) => id === 'openai'));
       await providerSetup.getByText('openai: sent to every team computer by Cloud.', { exact: true }).waitFor();
-      await providerSetup.getByRole('button', { name: /^An API key/ }).click();
+      await providerSetup.getByRole('button', { name: /^Use an API key/ }).click();
       await providerSetup.locator('button[data-provider="openai"]').waitFor();
       assert.equal(await providerSetup.locator('button[data-provider="openai"]').count(), 1);
       await request(member.context, configuration, 'POST', { action: 'overview' }, 404);
@@ -816,7 +826,7 @@ export class Workspaces {
         await providerSetup.locator('[data-testid="local-models-off"]').innerText(),
         'The team has turned local models off.',
       );
-      assert.equal(await providerSetup.getByRole('button', { name: /^A local model/ }).count(), 0);
+      assert.equal(await providerSetup.getByRole('button', { name: /^Run on the connected computer/ }).count(), 0);
       const providerSummary = providerSetup.getByRole('region', { name: 'What this computer can use', exact: true });
       await providerSummary.getByRole('button', { name: 'Choose default model', exact: true }).click();
       const picker = providerSetup.locator('select[name="model"]');
@@ -829,7 +839,7 @@ export class Workspaces {
       await Poll.until('the local model to return to the picker', localModelListed);
       assert.deepEqual((await cloud(workspace(first) + '/check', 'POST', { project: 'project' })).issues, []);
       await addProvider.click();
-      await providerSetup.getByRole('button', { name: /^A local model/ }).waitFor();
+      await providerSetup.getByRole('button', { name: /^Run on the connected computer/ }).waitFor();
       assert.equal(await providerSetup.locator('[data-testid="local-models-off"]').count(), 0);
       await providerSummary.getByRole('button', { name: 'Choose default model', exact: true }).click();
       assert((await optionText(picker.locator('option', { hasText: localModel }))).endsWith('· local'));
@@ -889,8 +899,8 @@ export class Workspaces {
       await owner.page.getByRole('button', { name: 'Account and workspace', exact: true }).click();
       await owner.page.getByRole('button', { name: 'Connect a computer', exact: true }).click();
       const desktopEnrollment = wizard;
-      await desktopEnrollment.getByRole('heading', { name: 'Where does pi-kit run?', exact: true }).waitFor();
-      await desktopEnrollment.getByRole('button', { name: /^A computer with the desktop app/ }).click();
+      await desktopEnrollment.getByRole('heading', { name: 'How will you connect?', exact: true }).waitFor();
+      await desktopEnrollment.getByRole('button', { name: /^Desktop app/ }).click();
       await desktopEnrollment.getByLabel('Computer name').fill('Desktop QR fixture');
       const issued = owner.page.waitForResponse(
         (response) =>

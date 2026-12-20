@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, input, model, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, input, linkedSignal, model, signal } from '@angular/core';
 import { PkChoice, PkIcon, PkNotice, PkSegmented, type PkSegmentOption } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { isOpenAiEndpoint, type OpenAiEndpoint, providerConnectionFamily } from '@pi-kit/protocol';
@@ -95,6 +95,23 @@ type Saved = { kind: 'provider'; name: string } | ({ kind: 'server' } & LocalSer
       align-items: center;
       gap: 0.5rem;
     }
+    details.more > summary {
+      cursor: pointer;
+      color: var(--pk-muted);
+      font-weight: 500;
+    }
+    details.more > summary:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+    details.more > :not(summary) {
+      margin-top: 0.6rem;
+    }
+    details.more > p {
+      margin-bottom: 0;
+      font-size: 0.85rem;
+    }
   `,
 })
 export class ComputerModels implements OnInit, OnDestroy {
@@ -147,6 +164,19 @@ export class ComputerModels implements OnInit, OnDestroy {
     return this.setup.overview()?.providers.find((provider) => provider.id === id);
   });
   protected readonly canContinue = computed(() => addProvider.canContinue(this.state()));
+  /** Whether the computer already has somewhere to get a model from: a connected provider, team keys or a saved default.
+   * Only then does the summary with the default model make sense; a first-time user sees the ways to choose from instead. */
+  protected readonly hasSource = computed(() => {
+    const overview = this.setup.overview();
+    if (!overview) return false;
+    return this.teamProviders().length > 0 || this.setup.connected().length > 0 || overview.defaultModel !== null;
+  });
+  /** The "Advanced options" disclosure: it opens by itself when an advanced way is in use (a custom endpoint is being
+   * edited, an ACP agent is picked) and otherwise follows what the person toggles. It never closes on its own. */
+  protected readonly advancedOpen = linkedSignal<boolean, boolean>({
+    source: () => this.state().method === 'endpoint' || !!this.agent(),
+    computation: (inUse, previous) => inUse || (previous?.value ?? false),
+  });
 
   ngOnInit(): void {
     void this.setup.read();
@@ -173,9 +203,11 @@ export class ComputerModels implements OnInit, OnDestroy {
     if (addProvider.canContinue(this.state())) this.state.set(addProvider.next(this.state()));
   }
 
+  /** One step back. Back from the first step of a way clears it, so no tile stays pressed with nothing open. */
   protected back(): void {
     this.setup.problem.set(null);
-    this.state.set(addProvider.back(this.state()));
+    const state = addProvider.back(this.state());
+    this.state.set(state.step === 'how' ? addProvider.startAddProvider() : state);
   }
 
   protected pick(provider: string): void {

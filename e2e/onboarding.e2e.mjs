@@ -93,6 +93,10 @@ describe('first-run onboarding', () => {
 
   it('opens by itself with the Welcome card, what it found, and no fast path (there is nothing to reuse)', async () => {
     await flow().waitFor();
+    const details = flow().getByText('Technical details', { exact: true });
+    await details.waitFor();
+    assert(!(await flow().getByTestId('found').isVisible()));
+    await details.click();
     await flow().getByTestId('found').getByText('bundled').waitFor();
     assert.match(await flow().getByTestId('found').innerText(), /llama-swap|local server/);
     assert.equal(await flow().getByTestId('use-existing').count(), 0);

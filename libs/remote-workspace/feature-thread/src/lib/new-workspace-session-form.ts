@@ -1,6 +1,6 @@
-import { Component, computed, input, OnDestroy, OnInit, output, signal } from '@angular/core';
+import { Component, computed, inject, input, OnDestroy, OnInit, output, signal } from '@angular/core';
 import type { RemoteWorkspaceCheck, RemoteWorkspaceReceipt } from '@pi-kit/remote-protocol';
-import { TranslocoPipe } from '@pi-kit/i18n';
+import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { CloudProblem, type CloudMessage } from '@pi-kit/remote-cloud-http';
 import { PkNotice } from '@pi-kit/design-system';
 import { CloudTextPipe } from '@pi-kit/remote-ui';
@@ -22,6 +22,7 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
   protected readonly agentId = signal('');
   readonly canAddProject = input(false);
   readonly canConfigure = input(false);
+  /** Inside the add-computer wizard: one project reads as a summary, the title is optional and defaults to "First chat". */
   readonly embedded = input(false);
   readonly addProject = output();
   readonly configure = output();
@@ -37,6 +38,9 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
       this.check()?.issues.length === 0 &&
       this.projects().includes(this.project()),
   );
+  /** The wizard shows the only approved project as text; a picker only makes sense with a choice. */
+  protected readonly singleProject = computed(() => this.embedded() && this.projects().length === 1);
+  private readonly language = inject(Language);
   private readonly scope = new AbortController();
   private api?: WorkspaceSessionApi;
   private attempt?: { agentId?: string; project: string; title: string; operationId: string };
@@ -77,7 +81,7 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
     event.preventDefault();
     const api = this.api;
     if (!api || this.busy() || !this.ready() || !(event.target instanceof HTMLFormElement)) return;
-    const title = String(new FormData(event.target).get('title') ?? '').trim();
+    const title = this.titleFrom(event.target);
     if (!title) return;
     const project = this.project();
     const agentId = this.agentId() || undefined;
@@ -88,6 +92,13 @@ export class NewWorkspaceSessionForm implements OnInit, OnDestroy {
       const receipt = await api.create(attempt, this.scope.signal);
       if (!this.scope.signal.aborted) this.created.emit(receipt);
     });
+  }
+
+  /** The API requires a title; the wizard fills in a localized default so a blank field still starts the chat. */
+  private titleFrom(form: HTMLFormElement): string {
+    const typed = String(new FormData(form).get('title') ?? '').trim();
+    if (typed || !this.embedded()) return typed;
+    return this.language.t('cloud.workspace.newSession.firstChat');
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

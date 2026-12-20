@@ -413,68 +413,83 @@
         @if (canLinkCloud) {
           <pk-cloud-link (changed)="refresh()" />
         }
-        @if (canOpenCloud) {
+        @if (canOpenCloud && !checkingLink()) {
           <form
             class="pk-group"
             aria-labelledby="desktop-cloud-title"
             novalidate
-            (submit)="$event.preventDefault(); openCloud(cloudUrl.value)"
+            data-testid="desktop-cloud"
+            (submit)="$event.preventDefault(); openCloud()"
           >
             <header>
               <div>
                 <h4 id="desktop-cloud-title">{{ 'settings.remoteAccessSection.cloud.workspaceTitle' | transloco }}</h4>
-                <p>{{ 'settings.remoteAccessSection.cloud.help' | transloco }}</p>
+                <p data-testid="desktop-cloud-help">
+                  {{
+                    linkedOrigin()
+                      ? ('settings.remoteAccessSection.cloud.opensLinked' | transloco: { value1: linkedHost() })
+                      : ('settings.remoteAccessSection.cloud.help' | transloco)
+                  }}
+                </p>
               </div>
-              <button type="submit" class="actions btn btn-sm btn-primary" [disabled]="cloudPending()">
+              <button
+                type="submit"
+                class="actions btn btn-sm btn-primary"
+                data-testid="desktop-cloud-open"
+                [disabled]="cloudPending()"
+              >
                 <pk-icon name="globe" />
                 {{ 'settings.remoteAccessSection.cloud.open' | transloco }}
               </button>
             </header>
-            <div class="row">
-              <div class="min-w-0">
-                <div class="lbl">
-                  <label for="desktop-cloud-url">{{ 'settings.remoteAccessSection.cloud.url' | transloco }}</label>
-                  @if (cloudOrigin() !== hostedCloud) {
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-ghost"
-                      [disabled]="cloudPending()"
-                      (click)="editCloudOrigin(hostedCloud); cloudUrl.focus()"
-                    >
-                      {{ 'settings.remoteAccessSection.cloud.useDefault' | transloco }}
-                    </button>
-                  }
-                </div>
-                <p class="hint" id="desktop-cloud-url-hint">
-                  {{ 'settings.remoteAccessSection.cloud.urlHelp' | transloco }}
-                </p>
-              </div>
-              <div class="ctl ctl-w wrap cloud-control">
-                <input
-                  #cloudUrl
-                  id="desktop-cloud-url"
-                  type="url"
-                  class="input input-sm"
-                  required
-                  maxlength="2048"
-                  autocomplete="off"
-                  autocapitalize="none"
-                  spellcheck="false"
-                  [value]="cloudOrigin()"
-                  [disabled]="cloudPending()"
-                  [attr.aria-invalid]="cloudError() === 'invalid' ? 'true' : null"
-                  [attr.aria-describedby]="
-                    cloudError() ? 'desktop-cloud-url-hint desktop-cloud-error' : 'desktop-cloud-url-hint'
-                  "
-                  (input)="editCloudOrigin(cloudUrl.value)"
-                />
-                @if (cloudError(); as error) {
-                  <p class="sub err" id="desktop-cloud-error" role="alert">
-                    {{ 'settings.remoteAccessSection.cloud.' + error | transloco }}
+            <!-- A linked computer opens its own Cloud; the address field would only name another one, so it is not shown. -->
+            @if (!linkedOrigin()) {
+              <div class="row">
+                <div class="min-w-0">
+                  <div class="lbl">
+                    <label for="desktop-cloud-url">{{ 'settings.remoteAccessSection.cloud.url' | transloco }}</label>
+                    @if (cloudOrigin() !== hostedCloud) {
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-ghost"
+                        [disabled]="cloudPending()"
+                        (click)="editCloudOrigin(hostedCloud); cloudUrl.focus()"
+                      >
+                        {{ 'settings.remoteAccessSection.cloud.useDefault' | transloco }}
+                      </button>
+                    }
+                  </div>
+                  <p class="hint" id="desktop-cloud-url-hint">
+                    {{ 'settings.remoteAccessSection.cloud.urlHelp' | transloco }}
                   </p>
-                }
+                </div>
+                <div class="ctl ctl-w wrap cloud-control">
+                  <input
+                    #cloudUrl
+                    id="desktop-cloud-url"
+                    type="url"
+                    class="input input-sm"
+                    required
+                    maxlength="2048"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    [value]="cloudOrigin()"
+                    [disabled]="cloudPending()"
+                    [attr.aria-invalid]="cloudError() === 'invalid' ? 'true' : null"
+                    [attr.aria-describedby]="
+                      cloudError() ? 'desktop-cloud-url-hint desktop-cloud-error' : 'desktop-cloud-url-hint'
+                    "
+                    (input)="editCloudOrigin(cloudUrl.value)"
+                  />
+                </div>
               </div>
-            </div>
+            }
+            @if (cloudError(); as error) {
+              <p class="row hint text-error" id="desktop-cloud-error" role="alert" data-testid="desktop-cloud-error">
+                {{ 'settings.remoteAccessSection.cloud.' + error | transloco }}
+              </p>
+            }
           </form>
         }
       </div>
