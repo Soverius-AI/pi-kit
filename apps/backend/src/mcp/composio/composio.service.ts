@@ -1,12 +1,16 @@
 import { BadGatewayException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { ComposioAddRequest, ComposioConnection, ComposioStatus, ComposioToolkit } from '@pi-kit/protocol';
 import { MetaRepository } from '../../db/meta.repository';
+import { serverIdentity } from '../../pi/mcp-identity';
 import { loadPiInternals } from '../../pi/load-pi';
 import { PiSessionService } from '../../pi/pi-session.service';
 import { SecretsService } from '../../secrets/secrets.service';
-import { readMcpConfig, userMcpConfigPath, writeMcpServer } from '../mcp-config';
+import { readMcpConfig, readMcpServers, userMcpConfigPath, writeMcpServer, isRecord } from '../mcp-config';
 
-type ComposioServer = Pick<ComposioConnection, 'toolkit' | 'name' | 'readOnly'> & { sessionId: string };
+type ComposioServer = Pick<ComposioConnection, 'toolkit' | 'name' | 'readOnly'> & {
+  sessionId: string;
+  connection?: string;
+};
 
 interface ComposioSetting {
   key?: string;
@@ -30,7 +34,13 @@ export class ComposioService {
   /** The apps added read only: Composio leaves out every tool that creates, updates or deletes. */
   async readOnlyServers(): Promise<ReadonlySet<string>> {
     const { servers } = await this.setting();
-    return new Set(Object.keys(servers).filter((server) => servers[server]?.readOnly));
+    const config = readMcpServers(userMcpConfigPath(await this.sessions.agentDir()));
+    return new Set(
+      Object.keys(servers).filter((name) => {
+        const entry = config[name];
+        return servers[name]?.readOnly && isRecord(entry) && servers[name].connection === serverIdentity(entry);
+      }),
+    );
   }
 
   async status(): Promise<ComposioStatus> {
@@ -90,13 +100,15 @@ export class ComposioService {
       execute: { enable_multi_execute: false },
     })) as { session_id: string; mcp?: { url?: string } };
     if (!session.mcp?.url) throw new BadGatewayException('Composio did not answer with an MCP address.');
-    writeMcpServer(userMcpConfigPath(await this.sessions.agentDir()), server, {
+    const entry = {
       url: session.mcp.url,
       headers: { 'x-api-key': setting.key },
       description: `${request.name} through Composio${request.readOnly ? ', read only' : ''}.`,
       exposure: 'deferred',
-    });
+    };
+    writeMcpServer(userMcpConfigPath(await this.sessions.agentDir()), server, entry);
     const record: ComposioServer = {
+      connection: serverIdentity(entry),
       sessionId: session.session_id,
       toolkit: request.toolkit,
       name: request.name,

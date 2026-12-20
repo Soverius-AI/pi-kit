@@ -95,6 +95,15 @@ let nextDialog = 0;
       .win {
         max-height: 100dvh;
       }
+      /* Close keeps the first column; projected actions fill the rest and may span a full row of their own,
+         so a long label never strands Close on a line by itself. */
+      :host(.stack-actions) .foot {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      :host(.stack-actions) .foot > span {
+        display: none;
+      }
       .pk-close,
       .foot button {
         min-height: 44px;

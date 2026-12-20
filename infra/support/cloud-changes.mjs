@@ -5,7 +5,10 @@ export class CloudChanges {
   static paths = [
     /^apps\/remote-[^/]+\//,
     /^apps\/renderer\//,
-    /^apps\/backend\/src\/(cloud-host|cloud-workspace|session-transfer|runner-work|pi|db|agui)\//,
+    /^apps\/backend\/src\/(cloud-host|cloud-workspace|session-transfer|runner-work|pi|db|agui|rooms|mcp)\//,
+    /^apps\/desktop\/src\/linux-sandbox-setup\.ts$/,
+    /^libs\/rooms\//,
+    /^libs\/shared\/protocol\/src\/(cloud-workbench|cloud-rooms|room-|rooms\.)/,
     /^libs\/remote-[^/]+\//,
     /^libs\/shared\/remote-[^/]+\//,
     /^libs\/shared\/(runner-agent|hardened-git|service-host)\//,
@@ -13,7 +16,7 @@ export class CloudChanges {
     /^infra\//,
     /^e2e\/support\//,
     /^pnpm-lock\.yaml$/,
-    /^\.github\/workflows\/cloud\.yml$/,
+    /^\.github\/workflows\/cloud(-release)?\.yml$/,
   ];
 
   static touched(files) {

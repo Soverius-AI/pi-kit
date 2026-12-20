@@ -20,7 +20,7 @@ export const RoomAssistantPolicySchema = z
     quietStart: time.nullable(),
     quietEnd: time.nullable(),
     dailyLimit: z.number().int().min(1).max(100),
-    dailyRunLimit: z.number().int().min(1).max(100).optional(),
+    dailyRunLimit: z.number().int().min(1).optional(),
   })
   .strict()
   .meta({ id: 'RoomAssistantPolicy' });

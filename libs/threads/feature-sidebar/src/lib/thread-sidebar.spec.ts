@@ -1301,10 +1301,13 @@ describe('ThreadSidebar', () => {
       { environmentId: 'desktop', name: 'Desktop', local: false, ready: true, reason: null },
     ]);
     const openRoomStore = { roomId: signal<string | undefined>(undefined), open: vi.fn(), close: vi.fn() };
-    const useRooms = (rooms: Room[], enabled = true) =>
+    const useRooms = (rooms: Room[], enabled = true, error?: 'unavailable') =>
       TestBed.overrideProvider(OpenRoomStore, { useValue: openRoomStore }).overrideProvider(RoomsStore, {
         useValue: {
           enabled: signal(enabled),
+          error: signal(error),
+          loading: signal(false),
+          refresh: vi.fn(),
           rooms: signal(rooms),
           entries: signal(
             rooms.map((value) => ({
@@ -1381,6 +1384,17 @@ describe('ThreadSidebar', () => {
       const fixture = render();
       expect(el(fixture).querySelector('[data-testid=sidebar-mode]')).toBeNull();
       expect(el(fixture).querySelectorAll('.pk-project')).toHaveLength(2);
+    });
+
+    it('offers retry instead of a first-room welcome when the directory failed', async () => {
+      two();
+      useRooms([], true, 'unavailable');
+      const fixture = render();
+      el(fixture).querySelector<HTMLButtonElement>('[data-testid=mode-rooms]')?.click();
+      await flush(fixture);
+      expect(el(fixture).querySelector('[data-testid=rooms-welcome]')).toBeNull();
+      el(fixture).querySelector<HTMLButtonElement>('[data-testid=rooms-unavailable] button')?.click();
+      expect(TestBed.inject(RoomsStore).refresh).toHaveBeenCalledOnce();
     });
 
     it('shows the switch as soon as Rooms (preview) is on, and a welcome that starts a room while there is none', async () => {

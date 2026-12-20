@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,9 +20,12 @@ import type { AguiService, HeadlessRun } from '../agui/agui.service';
 import { DatabaseService } from '../db/database.service';
 import { InstanceRepository } from '../db/instance.repository';
 import { MetaRepository } from '../db/meta.repository';
-import type { ComposioConnectService } from '../mcp/composio/composio-connect.service';
 import { RoomsRepository } from '../db/rooms.repository';
 import { ThreadsRepository } from '../db/threads.repository';
+import { RunPolicyScope } from '../pi/run-policy';
+import { RoomToolGate } from './room-tool-gate';
+import { RoomOperationRegistry } from '../mcp/room-operations';
+import { RoomPermissionsService } from './room-permissions.service';
 import type { PiSessionService } from '../pi/pi-session.service';
 import type { ThreadsService } from '../threads/threads.service';
 import { RoomAgents } from './room-agents';
@@ -43,6 +47,7 @@ let db: DatabaseService;
 let rows: ThreadsRepository;
 let rooms: RoomsRepository;
 let lead: RoomLeadService;
+let permissions: RoomPermissionsService;
 let bus: RoomBus;
 let roomId: string;
 let runs: RoomRuns;
@@ -56,8 +61,10 @@ let dialogs: { id: string; request: { method: string; title: string; message?: s
 let resumed: HeadlessRun;
 const resumeHeadless = vi.fn(async (): Promise<HeadlessRun> => resumed);
 const pendingDialogs = vi.fn(() => dialogs);
-let readOnly: ((threadId: string) => Promise<string | undefined>) | undefined;
-const setReadOnlyThreads = vi.fn((hook: typeof readOnly) => (readOnly = hook));
+let gate: RoomToolGate;
+const bindToolGate = (value: RoomToolGate) => {
+  gate = value;
+};
 
 const settle = () => vi.waitFor(() => expect(lead.state(roomId)).not.toBe('working'), { timeout: 5000 });
 
@@ -128,14 +135,18 @@ beforeEach(async () => {
     rooms,
     threads,
     { runHeadless, resumeHeadless } as unknown as AguiService,
-    { abort, setReadOnlyThreads, pendingDialogs } as unknown as PiSessionService,
+    { abort, bindToolGate, pendingDialogs } as unknown as PiSessionService,
     bus,
     new RoomAgents(rows, threads, { mcpAppLookup: () => undefined } as never, new MetaRepository(db)),
     new RoomQuestions(),
     new RoomPlaybooksRepository(db),
     new RoomPlaybookFiles(new RoomFolders({ dataDir: join(base, 'data') } as BackendConfig)),
-    { forRooms: async () => undefined } as unknown as ComposioConnectService,
     new RoomLive(bus),
+    (permissions = new RoomPermissionsService(
+      rooms,
+      { agentDir: async () => base } as unknown as PiSessionService,
+      new RoomOperationRegistry([], []),
+    )),
     (runs = new RoomRuns(new RoomRunsRepository(db), bus)),
   );
   const room = await new RoomsService(
@@ -171,6 +182,196 @@ describe('the room lead', () => {
     expect(runHeadless).not.toHaveBeenCalled();
   });
 
+  it('keeps Cloud policy with the queued message and out of later headless checks', async () => {
+    const cloud = { keys: { test: 'private-test-credential' } };
+    const seen: unknown[] = [];
+    const inspect = async (): Promise<HeadlessRun> => {
+      seen.push(RunPolicyScope.current());
+      return { status: 'finished' };
+    };
+    runHeadless.mockImplementationOnce(inspect).mockImplementationOnce(inspect);
+    await rooms.setPaused(roomId, true);
+    await RunPolicyScope.run(cloud, () => lead.post(roomId, { route: 'lead', text: 'Cloud request' }));
+    await lead.nudge(roomId, 'Local check', { kind: 'schedule', title: 'Local check' });
+    const wake = (await rooms.nextWake(roomId))!;
+    expect(JSON.stringify(wake)).not.toContain('private-test-credential');
+    await rooms.setPaused(roomId, false);
+    await RunPolicyScope.run({ keys: { other: 'other' } }, () => lead.resumePending());
+    await vi.waitFor(() => expect(seen).toHaveLength(2));
+    await settle();
+    expect(seen).toEqual([cloud, undefined]);
+    expect(rooms.wakePolicy(wake.id)).toBeUndefined();
+  });
+
+  it('requires review and fresh credentials for a queued Cloud turn after restart', async () => {
+    const id = await RunPolicyScope.run({ keys: { a: 'before' } }, () =>
+      rooms.enqueueWake(roomId, 'Queued', { kind: 'owner', title: 'Queued' }),
+    );
+    const restarted = new RoomsRepository(db);
+    await restarted.recoverWakes();
+    expect(await restarted.nextWake(roomId)).toBeUndefined();
+    expect(await RunPolicyScope.relayed.run(true, () => restarted.retryWake(roomId, id))).toBe(false);
+    expect(await restarted.retryWake(roomId, id)).toBe(false);
+    expect(await restarted.nextWake(roomId)).toBeUndefined();
+    expect(await RunPolicyScope.run({ keys: {} }, () => restarted.retryWake(roomId, id))).toBe(false);
+    const policy = { keys: { a: 'after' }, roomHostOnly: true as const };
+    expect(await RunPolicyScope.run(policy, () => restarted.retryWake(roomId, id))).toBe(true);
+    expect(restarted.wakePolicy(id)).toBe(policy);
+    await restarted.dismissWake(roomId, id);
+    expect(restarted.wakePolicy(id)).toBeUndefined();
+  });
+
+  it('uses the same room approval for manual and scheduled turns and rechecks on resume', async () => {
+    const threadId = await lead.prepare(roomId);
+    const read = { server: null, tool: 'list_documents' };
+    await permissions.change(roomId, { action: 'allow', read });
+    const tool = {
+      name: read.tool,
+      parameters: {},
+      annotations: { readOnlyHint: true },
+      sourceInfo: { scope: 'user', path: 'docs' },
+    } as never;
+    const session = { threadId, resolve: () => undefined };
+    const decision = async () => (await gate.decide(session, 'ask-owner', tool, {})).kind;
+    const outcomes: string[] = [];
+    runHeadless.mockImplementationOnce(async () => {
+      outcomes.push(await decision());
+      return { status: 'finished' };
+    });
+    await lead.nudge(roomId, 'Scheduled', { kind: 'schedule', title: 'Check' });
+    await settle();
+    let suspended!: () => Promise<string>;
+    runHeadless.mockImplementationOnce(async () => {
+      suspended = AsyncLocalStorage.bind(decision);
+      outcomes.push(await decision());
+      return { status: 'interrupted' };
+    });
+    resumeHeadless.mockImplementationOnce(async () => {
+      outcomes.push(await suspended());
+      return { status: 'finished' };
+    });
+    dialogs = [{ id: 'd1', request: { method: 'confirm', title: 'Continue?' } }];
+    await lead.post(roomId, { text: 'Check again', route: 'lead' });
+    await vi.waitFor(async () => expect((await lead.detail(roomId)).leadQuestions).toHaveLength(1));
+    await permissions.change(roomId, { action: 'revoke', read });
+    await lead.answerQuestions(roomId, { answers: [{ id: 'd1', confirmed: false }] });
+    await settle();
+    expect(outcomes).toEqual(['allow', 'allow', 'ask']);
+    expect(await suspended()).toBe('block');
+  });
+
+  it.each(['schedule', 'poll'] as const)(
+    'ends an unapproved %s turn without waiting, then drains the next owner request once',
+    async (kind) => {
+      const threadId = await lead.prepare(roomId);
+      const session = { threadId, resolve: () => undefined };
+      const tool = {
+        name: 'report_read',
+        parameters: {},
+        annotations: { readOnlyHint: true },
+        sourceInfo: { scope: 'user' },
+      } as never;
+      const history = new RoomRunsRepository(db);
+      const store = new RoomAssistantRepository(db);
+      const decisions: string[] = [];
+      runHeadless.mockImplementationOnce(async () => {
+        await lead.post(roomId, { text: 'Owner follow-up', route: 'lead' });
+        decisions.push((await gate.decide(session, 'ask-owner', tool, {})).kind);
+        decisions.push((await gate.decide(session, 'ask-owner', tool, {})).kind);
+        return { status: 'aborted' };
+      });
+      await lead.nudge(roomId, 'Check', { kind, title: 'Check' });
+      await vi.waitFor(() => expect(runHeadless).toHaveBeenCalledTimes(2));
+      await settle();
+      expect(decisions).toEqual(['review', 'block']);
+      expect(abort).toHaveBeenCalledTimes(1);
+      expect((await lead.detail(roomId)).leadQuestions).toEqual([]);
+      expect(resumeHeadless).not.toHaveBeenCalled();
+      expect((await history.list(roomId)).find((r) => r.cause === kind)).toMatchObject({
+        state: 'stopped',
+        summary: expect.stringContaining('report_read'),
+      });
+      const work = await store.work(roomId);
+      expect(work.find((w) => w.kind === kind)?.state).toBe('review');
+      expect(work.find((w) => w.kind === 'owner')?.state).toBe('done');
+      await permissions.change(roomId, { action: 'allow', read: { tool: 'report_read', server: null } });
+      await lead.resumePending();
+      expect(runHeadless).toHaveBeenCalledTimes(2);
+      expect(await rooms.retryWake(roomId, work.find((w) => w.kind === kind)!.id)).toBe(true);
+      await lead.resumePending();
+      await settle();
+      expect(runHeadless).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it('records an unavailable verification as failed without asking for permission or blocking the next check', async () => {
+    const threadId = await lead.prepare(roomId);
+    const tool = {
+      name: 'report_read',
+      parameters: {},
+      annotations: { readOnlyHint: true },
+      sourceInfo: { scope: 'user' },
+    } as never;
+    vi.spyOn(permissions, 'check').mockResolvedValueOnce('unavailable');
+    runHeadless.mockImplementationOnce(async () => {
+      await gate.decide({ threadId, resolve: () => undefined }, 'ask-owner', tool, {});
+      return { status: 'interrupted' };
+    });
+    const cause = { kind: 'schedule', title: 'Check' } as const;
+    await lead.nudge(roomId, 'Check', cause);
+    await settle();
+    expect((await runs.list(roomId))[0]).toMatchObject({
+      state: 'failed',
+      summary: expect.stringContaining('Could not verify'),
+    });
+    expect((await new RoomAssistantRepository(db).work(roomId))[0].state).toBe('failed');
+    expect((await lead.detail(roomId)).leadQuestions).toEqual([]);
+    await lead.nudge(roomId, 'Check again', cause);
+    await settle();
+    expect((await runs.list(roomId))[0].state).toBe('done');
+  });
+
+  it('declines unattended extension dialogs and leaves review instead of blocking the room', async () => {
+    runHeadless.mockResolvedValueOnce({ status: 'interrupted' });
+    dialogs = [{ id: 'd', request: { method: 'confirm', title: 'Continue?' } }];
+    await lead.nudge(roomId, 'Check', { kind: 'schedule', title: 'Check' });
+    await settle();
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect((await lead.detail(roomId)).leadQuestions).toEqual([]);
+    expect((await new RoomAssistantRepository(db).work(roomId))[0].state).toBe('review');
+  });
+
+  it('binds a one-use choice to the live turn and unchanged input, and blocks an archived lead', async () => {
+    const threadId = await lead.prepare(roomId);
+    const session = { threadId, resolve: () => undefined };
+    const tool = {
+      name: 'report_read',
+      parameters: {},
+      annotations: { readOnlyHint: true },
+      sourceInfo: { scope: 'user' },
+    } as never;
+    const input = { query: 'first' };
+    const choice = async () => {
+      const decision = await gate.decide(session, 'ask-owner', tool, input);
+      if (decision.kind !== 'ask') throw Error('Expected challenge');
+      return decision.accept;
+    };
+    const stale = await gate.run(roomId, threadId, choice);
+    await gate.run(roomId, threadId, async () => {
+      expect(await stale(true)).toBe(false);
+      const altered = await choice();
+      input.query = 'other';
+      expect(await altered(true)).toBe(false);
+      const once = await choice();
+      expect(await once(false)).toBe(true);
+      expect(await once(true)).toBe(false);
+      expect((await permissions.list(roomId)).reads).toEqual([]);
+      const late = await choice();
+      await rooms.archive(roomId, Date.now());
+      expect(await late(true)).toBe(false);
+      expect((await gate.decide(session, 'ask-owner', tool, input)).kind).toBe('block');
+    });
+  });
   it('continues an owner-approved worker result ahead of a disabled proactive wake', async () => {
     lead.setAssistant({
       enabled: async () => true,
@@ -241,8 +442,8 @@ describe('the room lead', () => {
   it('makes every room lead a read-only session that asks its owner, and only leads', async () => {
     await lead.onModuleInit();
     const leadId = await lead.prepare(roomId);
-    expect(await readOnly?.(leadId)).toBe('ask-owner');
-    expect(await readOnly?.('source')).toBeUndefined();
+    expect(await gate.mode(leadId)).toBe('ask-owner');
+    expect(await gate.mode('source')).toBeUndefined();
   });
 
   it.each(['room chat', 'messaging channel'] as const)(
@@ -634,10 +835,33 @@ describe('the room’s playbook', () => {
     playbook('triage', 'collect, decide');
     playbook('release', 'freeze, ship');
     lead.setPlaybooks({
+      refreshSchedules: async () => ({ queued: false }),
       briefing: async (found) => (found.playbook ? `Briefing of ${found.playbook}.` : undefined),
       extras: async () => ({ stages: [], actions: [], memory: [] }),
       settings: async () => undefined,
     });
+  });
+
+  it('refreshes recovered timers before claiming work even when the lead wakes first', async () => {
+    await rooms.setPlaybook(roomId, 'triage', 'collect');
+    const cause = { kind: 'schedule', trigger: 'check', title: 'Check' } as const;
+    const old = await rooms.enqueueWake(roomId, 'Obsolete', cause, 'schedule:check:1');
+    await rooms.recoverWakes();
+    lead.setPlaybooks({
+      briefing: async () => undefined,
+      extras: async () => ({ stages: [], actions: [], memory: [] }),
+      settings: async () => undefined,
+      refreshSchedules: async () => {
+        await rooms.enqueueWake(roomId, 'Current', cause, 'schedule:check:2');
+        return { queued: true };
+      },
+    });
+    await lead.resumePending();
+    await settle();
+    expect(await rooms.claimWake(old)).toBe(false);
+    expect(runHeadless).toHaveBeenCalledTimes(1);
+    expect((await rooms.wakeBySource(roomId, 'schedule:check:2'))?.state).toBe('done');
+    expect(await rooms.pendingWakes(roomId)).toBe(0);
   });
 
   it('lists the playbooks of the room’s own folder', async () => {

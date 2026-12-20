@@ -1,17 +1,13 @@
 import { Language } from '@pi-kit/i18n';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { ChatStore, VoiceStore } from '@pi-kit/chat/data';
+import { ChangeDetectionStrategy, Component, effect, inject, input, viewChild } from '@angular/core';
+import { CopilotChatAudioRecorder } from '@copilotkit/angular';
+import { VoiceStore } from '@pi-kit/chat/data';
 import { PkIcon } from '@pi-kit/design-system';
 
-/**
- * The microphone of the composer toolbar: a round 32px ghost button beside the context ring. A click starts dictating and a
- * second click finishes it (the push-to-talk key does the same while held); the recording itself is CopilotKit's `CopilotChatAudioRecorder`, which
- * the well's input mounts in transcribe mode, and the states (listening, transcribing, errors) are drawn in the hint row. The button shows the state by colour:
- * red while it listens, a spinner while Whistle works.
- */
+/** Chat mounts the recorder in its input. Plain text editors mount it here and keep their draft visible. */
 @Component({
   selector: 'pk-voice-button',
-  imports: [PkIcon],
+  imports: [PkIcon, CopilotChatAudioRecorder],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
   template: `
@@ -23,7 +19,7 @@ import { PkIcon } from '@pi-kit/design-system';
       [attr.aria-pressed]="voice.phase() === 'listening' || voice.phase() === 'starting'"
       [attr.aria-label]="label()"
       [title]="title()"
-      [disabled]="!chat.threadId() || voice.phase() === 'transcribing'"
+      [disabled]="!voice.available() || voice.phase() === 'transcribing'"
       (click)="voice.toggle()"
     >
       @if (voice.phase() === 'transcribing') {
@@ -32,12 +28,27 @@ import { PkIcon } from '@pi-kit/design-system';
         <pk-icon name="mic" />
       }
     </button>
+    @if (standalone() && voice.showRecorder()) {
+      <copilot-chat-audio-recorder hidden />
+    }
   `,
 })
 export class VoiceButton {
   protected readonly i18n = inject(Language);
-  protected readonly chat = inject(ChatStore);
   protected readonly voice = inject(VoiceStore);
+  /** Plain textareas have no CopilotChatInput to mount and start the recorder. */
+  readonly standalone = input(false);
+  private readonly recorder = viewChild(CopilotChatAudioRecorder);
+
+  constructor() {
+    effect((cleanup) => {
+      const recorder = this.recorder();
+      if (!recorder) return;
+      cleanup(this.voice.attachRecorder(recorder));
+      // VoiceStore handles errors through the recorder's error output.
+      void recorder.start().catch(() => undefined);
+    });
+  }
 
   protected label(): string {
     switch (this.voice.phase()) {

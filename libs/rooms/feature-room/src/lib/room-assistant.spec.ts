@@ -58,7 +58,7 @@ describe('compact room assistant', () => {
             return { forOwner };
           },
         },
-        { provide: OpenRoomStore, useValue: { memory } },
+        { provide: OpenRoomStore, useValue: { memory, canApproveReads: signal(true) } },
         { provide: WORKBENCH, useValue: { entryId, remote: false } },
       ],
     });
@@ -203,13 +203,48 @@ describe('compact room assistant', () => {
     await fixture.whenStable();
     expect(store.memory).toHaveBeenCalledWith({ key: 'working-hours', text: '' });
   });
-  it('preserves unlimited legacy run policy when saving other settings', async () => {
+  it('accepts a full day of five-minute checks as a room budget and rejects partial runs', async () => {
+    const { fixture, store, click, fill } = setup();
+    await fixture.whenStable();
+    click('room-proactive-settings');
+    await fixture.whenStable();
+    click('room-policy-limit-runs');
+    await fixture.whenStable();
+    await fill('room-policy-run-limit', '100.5');
+    click('room-policy-save');
+    await fixture.whenStable();
+    expect(store.policy).not.toHaveBeenCalled();
+    await fill('room-policy-run-limit', '288');
+    click('room-policy-save');
+    await fixture.whenStable();
+    expect(store.policy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ dailyRunLimit: 288 }));
+  });
+  it('preserves unlimited run policy when saving other settings', async () => {
     const { fixture, root, store, click } = setup();
     await fixture.whenStable();
     click('room-proactive-settings');
     await fixture.whenStable();
     expect(root.querySelector<HTMLInputElement>('[data-testid=room-policy-limit-runs]')?.checked).toBe(false);
     expect(root.querySelector('[data-testid=room-policy-run-limit]')).toBeNull();
+    expect(root.querySelector('[data-testid=room-policy-runs-unlimited]')?.textContent).toBeTruthy();
+    click('room-policy-limit-runs');
+    await fixture.whenStable();
+    expect(root.querySelector('[data-testid=room-policy-runs-unlimited]')).toBeNull();
+    const runs = root.querySelector<HTMLInputElement>('[data-testid=room-policy-run-limit]');
+    expect(runs?.getAttribute('inputmode')).toBe('numeric');
+    expect(runs?.getAttribute('aria-label')).toBe('Runs per day');
+    expect(runs?.closest('.limit')).toBe(root.querySelector('[data-testid=room-policy-limit-runs]')?.closest('.limit'));
+    expect(root.querySelector('[data-testid=room-policy-limit-runs]')?.closest('label')?.textContent?.trim()).toBe(
+      'Limit runs per day',
+    );
+    expect(runs?.closest('fieldset')?.textContent).toContain('24');
+    const phone = root.querySelector('[data-testid=room-policy-daily-limit]');
+    expect(phone?.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Phone updates');
+    expect(root.querySelector('label[for=room-dailyLimit]')?.textContent).toBe('Updates per day');
+    expect(phone?.getAttribute('aria-describedby')).toBeNull();
+    expect(phone?.closest('fieldset')?.textContent).not.toContain('only affects');
+    click('room-policy-limit-runs');
+    await fixture.whenStable();
     click('room-policy-save');
     await fixture.whenStable();
     expect(store.policy).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, dailyRunLimit: undefined }));

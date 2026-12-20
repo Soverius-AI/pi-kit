@@ -30,6 +30,37 @@ function connect() {
 }
 
 describe('McpTap', () => {
+  it('resolves only unambiguous original names on the current, fully listed connection', async () => {
+    const tap = new McpTap();
+    const resolve = () => tap.resolveTool('issues', 'get_item', (_server, name) => name.replaceAll('-', '_'));
+    const open = (identity: string) => {
+      const inner = new FakeTransport();
+      const wrapped = tap.wrap('issues', inner as never, identity) as unknown as FakeTransport;
+      wrapped.onMessage(() => undefined);
+      return { inner, wrapped };
+    };
+    const first = open('first');
+    await first.wrapped.send({ id: 1, method: 'tools/list' });
+    first.inner.receive({ id: 1, result: { tools: [{ name: 'get-item' }], nextCursor: 'more' } });
+    expect(resolve()).toBeUndefined();
+    await first.wrapped.send({ id: 2, method: 'tools/list', params: { cursor: 'more' } });
+    first.inner.receive({ id: 2, result: { tools: [{ name: 'get_item' }] } });
+    expect(resolve()).toBeUndefined();
+    await first.wrapped.send({ id: 3, method: 'tools/list' });
+    const next = open('next');
+    first.inner.receive({ id: 3, result: { tools: [{ name: 'get_item' }] } });
+    expect(resolve()).toBeUndefined();
+    await next.wrapped.send({ id: 4, method: 'tools/list' });
+    next.inner.receive({ id: 4, result: { tools: [{ name: 'get-item' }] } });
+    expect(resolve()).toEqual({ name: 'get-item', connection: 'next' });
+    tap.forget('issues');
+    expect(resolve()).toBeUndefined();
+    await next.wrapped.send({ id: 5, method: 'tools/list' });
+    next.inner.receive({ id: 5, result: { tools: [{ name: 'get-item' }] } });
+    expect(tap.knows('issues')).toBe(true);
+    expect(resolve()).toBeUndefined();
+  });
+
   it('announces the MCP Apps extension in initialize and leaves other requests alone', async () => {
     const { inner, wrapped } = connect();
     await wrapped.send({
@@ -176,6 +207,38 @@ describe('McpTap', () => {
       { name: 'bare' },
     ]);
     expect(tap.toolList('other')).toEqual([]);
+  });
+
+  it('resolves a tool with the safe display title its server listed, from title or annotations.title', async () => {
+    const tap = new McpTap();
+    const inner = new FakeTransport();
+    const wrapped = tap.wrap('issues', inner as never, 'live') as unknown as FakeTransport;
+    wrapped.onMessage(() => undefined);
+    await wrapped.send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    inner.receive({
+      jsonrpc: '2.0',
+      id: 1,
+      result: {
+        tools: [
+          { name: 'titled', title: 'Open the form', annotations: { title: 'Older name' } },
+          { name: 'annotated', annotations: { readOnlyHint: true, title: '  Search   issues ' } },
+          { name: 'multiline', title: 'Search\nissues' },
+          { name: 'numeric', title: 7 },
+          { name: 'long', title: 'x'.repeat(81) },
+          { name: 'bare' },
+        ],
+      },
+    });
+    const resolve = (name: string) => tap.resolveTool('issues', name, (_server, listed) => listed);
+    expect(resolve('titled')).toEqual({ name: 'titled', connection: 'live', title: 'Open the form' });
+    expect(resolve('annotated')).toEqual({ name: 'annotated', connection: 'live', title: 'Search issues' });
+    for (const name of ['multiline', 'numeric', 'long', 'bare'])
+      expect(resolve(name)).toEqual({ name, connection: 'live' });
+    // The card keeps its first-line text; the title is a separate, display-only field.
+    expect(tap.toolList('issues').find((t) => t.name === 'titled')).toEqual({
+      name: 'titled',
+      description: 'Open the form',
+    });
   });
 
   it('keeps the _meta of a resource that was read', async () => {

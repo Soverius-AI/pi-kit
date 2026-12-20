@@ -49,22 +49,24 @@
   }
   /* The tools are 44px tiles, like the microphone and send on the same row. */
   .pk-toolbar.compact .pk-tools .btn,
-  .pk-room-well .row > :is(.btn-square, .btn-circle) {
+  .pk-room-well :is(.row > .btn-square, .row > .btn-circle, .pk-mic) {
     width: 44px;
     height: 44px;
     min-height: 44px;
   }
-  .pk-room-well :is(.pk-chip > .btn, .pk-room-lock) {
-    min-height: 44px;
+  .pk-room-well {
+    --room-control: 44px;
   }
+  .pk-room-well .pk-segmented > .pk-seg,
   .pk-room-well .pk-chip > .btn {
     height: 44px;
+    min-height: 44px;
   }
   .pk-toolbar.compact .pk-composer-settings .pk-chip > .btn .chev {
     margin-left: auto;
   }
   .pk-toolbar.compact :is(.pk-ghost, .pk-send, .pk-tools .btn) :is(.pk-icon, copilot-icon, copilot-icon svg),
-  .pk-room-well .row > :is(.btn-square, .btn-circle) .pk-icon {
+  .pk-room-well :is(.row > .btn-square, .row > .btn-circle, .pk-mic) .pk-icon {
     --pk-icon-size: 20px !important;
     width: 20px;
     height: 20px;
@@ -125,6 +127,44 @@
   }
   .pk-follow-up-ghost {
     font-size: 16px !important;
+  }
+  .pk-room-composer {
+    padding-block: 4px 8px;
+  }
+  .pk-room-well {
+    --room-lines: min(6lh, round(down, 25dvh, 1lh));
+    padding: 6px;
+  }
+  .pk-room-well .pk-room-actions,
+  .pk-room-well .pk-room-tools > .row {
+    gap: 4px;
+  }
+}
+/* Phones with both model and effort controls need a separate tool row to keep full touch targets. */
+@media (max-width: 400px) and (pointer: coarse) {
+  .pk-room-actions:has(.pk-chip + .pk-chip) {
+    flex-wrap: wrap;
+  }
+  .pk-room-actions:has(.pk-chip + .pk-chip) .pk-room-tools {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .pk-room-actions .pk-mic {
+    margin-inline-start: auto;
+  }
+}
+@media (max-width: 360px) {
+  .pk-room-composer:not(.expanded) {
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 380px) {
+  .pk-room-scroll:has(~ .pk-room-composer .hint:not(:empty)) {
+    flex-basis: 4px;
+  }
+  .pk-room-composer,
+  .pk-room-well {
+    padding-block: 4px;
   }
 }
 @media (max-width: 359px) and (pointer: coarse) {

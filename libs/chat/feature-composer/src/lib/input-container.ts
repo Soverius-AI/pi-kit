@@ -84,7 +84,7 @@ import { VoiceHint } from './voice-hint';
             [textAreaComponent]="field"
             [toolbarComponent]="toolbar"
             [autoFocus]="false"
-            [mode]="voice.recorderWanted() ? 'transcribe' : 'input'"
+            [mode]="voice.showRecorder() ? 'transcribe' : 'input'"
           />
         </pk-chat-composer-frame>
 
@@ -151,6 +151,10 @@ export class InputContainer {
         void this.newThreadLoader().then((slots) => this.newThread.set(slots));
     });
     // CopilotKit starts recording on mount. The voice store observes the recorder and finishes the turn.
-    effect(() => this.voice.attachRecorder(this.input()?.audioRecorderRef()));
+    effect((cleanup) => {
+      const recorder = this.input()?.audioRecorderRef();
+      if (!recorder) return;
+      cleanup(this.voice.attachRecorder(recorder));
+    });
   }
 }

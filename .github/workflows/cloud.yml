@@ -64,5 +64,7 @@ jobs:
           PI_KIT_CLOUD_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
       - name: Check the Cloud stack end to end on the Cloud image
         run: pnpm exec nx run remote-api:verify-local --output-style=static
+      - name: Set up the Linux sandbox for personal room leads
+        run: bash infra/remote/setup-workbench-sandbox.sh
       - name: Check the hosted workbench end to end on the Cloud image
         run: pnpm exec nx run remote-api:verify-workbench --output-style=static

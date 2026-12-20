@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MetaRepository } from '../../db/meta.repository';
 import type { PiSessionService } from '../../pi/pi-session.service';
 import { ComposioConnectService } from './composio-connect.service';
+import { composioRoomOperations } from './room-reads';
 import type { McpCallService } from '../mcp-call.service';
 
 // Shapes of COMPOSIO_MANAGE_CONNECTIONS answers as Composio Connect sent them on 2026-11-20.
@@ -65,7 +66,73 @@ describe('ComposioConnectService', () => {
       ['gmail', true, null],
       ['notion', false, null],
     ]);
-    expect(await service.forRooms()).toEqual({ server: 'composio', apps: ['Gmail', 'Notion'] });
+    expect(await service.forRooms()).toEqual({
+      server: 'composio',
+      apps: [
+        { toolkit: 'gmail', name: 'Gmail' },
+        { toolkit: 'notion', name: 'Notion' },
+      ],
+    });
+  });
+
+  it('looks up exact schemas through the existing Connect session and checks the chosen apps', async () => {
+    await service.wire({ toolkit: 'sample', name: 'Sample' });
+    call.mockClear();
+    const provider = composioRoomOperations(service, { call } as unknown as McpCallService);
+    expect(await provider.describe('other', ['SAMPLE_READ'])).toBeUndefined();
+    const schema = {
+      toolkit: 'SAMPLE',
+      tool_slug: 'SAMPLE_READ',
+      description: 'Read one item',
+      input_schema: { type: 'object', properties: {} },
+    };
+    const reply = (overrides: object) =>
+      call.mockResolvedValueOnce({
+        ok: true,
+        output: JSON.stringify({ data: { tool_schemas: { SAMPLE_READ: { ...schema, ...overrides } } } }),
+      });
+    const accounts = () =>
+      call.mockResolvedValueOnce({
+        ok: true,
+        output: answer({ sample: { accounts: [{ id: 'sample1', status: 'ACTIVE' }] } }),
+      });
+    reply({ title: 'Read one', annotations: { readOnlyHint: true, destructiveHint: false, title: 'Older name' } });
+    accounts();
+    expect((await provider.describe('composio', ['SAMPLE_READ']))?.get('SAMPLE_READ')).toMatchObject({
+      group: 'sample',
+      title: 'Read one',
+    });
+    expect(call).toHaveBeenNthCalledWith(1, expect.any(String), 'composio', 'COMPOSIO_GET_TOOL_SCHEMAS', {
+      tool_slugs: ['SAMPLE_READ'],
+    });
+    expect(call).toHaveBeenNthCalledWith(2, expect.any(String), 'composio', 'COMPOSIO_MANAGE_CONNECTIONS', {
+      toolkits: [{ name: 'sample', action: 'list' }],
+    });
+    for (const override of [
+      { toolkit: 'OTHER' },
+      { tool_slug: 'SAMPLE_OTHER' },
+      { annotations: { readOnlyHint: false } },
+      { destructiveHint: true },
+      { readOnlyHint: false },
+      { tags: ['destructiveHint'] },
+      { input_schema: null },
+    ]) {
+      reply(override);
+      expect(await provider.describe('composio', ['SAMPLE_READ'])).toBeUndefined();
+    }
+    // A title is presentation only: the older spelling still counts, and a malformed one changes nothing else.
+    for (const [override, title] of [
+      [{ annotations: { title: '  Read  one  ' } }, 'Read one'],
+      [{ title: 42 }, undefined],
+      [{ title: 'Read\u0000one' }, undefined],
+      [{ title: 'x'.repeat(81) }, undefined],
+    ] as const) {
+      reply(override);
+      accounts();
+      const described = (await provider.describe('composio', ['SAMPLE_READ']))?.get('SAMPLE_READ');
+      expect(described?.group).toBe('sample');
+      expect(described?.title).toBe(title);
+    }
   });
 
   it('makes a page to connect an app only when asked', async () => {

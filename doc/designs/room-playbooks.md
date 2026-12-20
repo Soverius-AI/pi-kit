@@ -39,7 +39,13 @@ A playbook written for one room lives in that room's own folder instead: `<dataD
 
 Drafts and gated stages are `room_actions` the owner approves or discards (`POST /api/rooms/:id/actions/:actionId`); the result goes back to the lead. Nothing outbound runs without that click unless the playbook's author set `auto`.
 
-Triggers run on the 15 s tick while the room is not paused. `on.schedule` wakes the lead every interval or at matching cron minutes (local time). `on.poll` runs a tool when due (at least 30 s); its output must be JSON (an array of items); an item is new when its `key` was not seen (`room_trigger_seen`), so `[number, headRefOid]` re-triggers on a new push. New items (at most five per firing) wake the lead and reset its agent-turn counter.
+The host checks triggers every 15 seconds while the room is active. An `on.schedule` trigger uses either an interval or a cron expression in local time. If you change the interval, the new interval starts from the last scheduled time. For example, changing a five-minute timer to hourly after a 07:10 check makes the next checks due at 08:10 and 09:10.
+
+Each room keeps only the newest unstarted check for each schedule ID. Before claiming a queued check, the lead checks the current playbook and accounts for time offline or paused. Removing or renaming a schedule drops its old unstarted checks. Active runs, explicit retries, commitments and manual requests keep their place. To cover missed intervals, read from the last successful checkpoint.
+
+If the host cannot verify a connector operation, the unattended run fails and the saved grant stays in place. The next scheduled check verifies it again. A missing approval or a blocked operation still requires owner review.
+
+`on.poll` runs a tool when due (at least 30 s). Its output must be a JSON array of items. An item is new when its `key` was not seen (`room_trigger_seen`), so `[number, headRefOid]` re-triggers on a new push. New items (at most five per firing) wake the lead and reset its agent-turn counter. Each poll batch stays in the queue independently.
 
 Consultant answers are room events with actor `consultant`, a `role` and the machine that answered. Consultant threads stay out of the thread list, as lead and worker threads do.
 

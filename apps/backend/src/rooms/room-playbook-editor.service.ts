@@ -214,7 +214,7 @@ export class RoomPlaybookEditor {
     }
     const shown = this.tools.describe(call);
     if (this.tools.output(playbook, input.tool)) return { ran: false, ok: true, call: shown, output: '' };
-    const result = await this.tools.run(folder, call);
+    const result = await this.tools.run(found.room.id, folder, call);
     return {
       ran: true,
       ok: result.ok,

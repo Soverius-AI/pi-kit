@@ -4,6 +4,14 @@ import type { AutocompleteProviderFactory } from './autocomplete';
 import { UiBridge } from './ui-bridge';
 
 describe('UiBridge', () => {
+  it('immediately dismisses a lead dialog when no room turn can answer it', async () => {
+    const ui = new UiBridge();
+    ui.answerScope = () => undefined;
+    const result = ui.confirm('Continue?', '');
+    expect(ui.size).toBe(0);
+    expect(await result).toBe(false);
+  });
+
   it('holds a confirm dialog as a pending promise until it is answered', async () => {
     const ui = new UiBridge();
     const seen: string[] = [];

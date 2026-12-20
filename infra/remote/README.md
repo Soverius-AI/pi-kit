@@ -16,7 +16,7 @@ pnpm exec nx run remote-api:verify-local
 
 The target builds the Cloud image from [Dockerfile](Dockerfile) and runs the relay and the migration job from it, beside Keycloak in production mode, its database and a separate team database in Docker. Keycloak and PostgreSQL run the image digests pinned in [compose.coolify.yaml](compose.coolify.yaml). Set `PI_KIT_CLOUD_IMAGE` to verify an image you have already built. A local scratch pi-kit backend uses a deterministic model fixture. The suite applies the Drizzle migrations to an empty team database and verifies TLS, runtime permissions, and relay ownership. It also covers Keycloak admission, personal pairing, cross-team denial, key rotation, policy enforcement, command audit, session activity and transfer, owner handover and operator recovery, direct access with the relay stopped, the mobile Keycloak handoff and team isolation, and browser sessions and sign-out across a graceful stop and a killed relay. The stack and scratch data are removed at the end.
 
-Run `pnpm exec nx run remote-api:verify-workbench` to check the hosted workbench on the same stack: the desktop workbench opened through Cloud, an image attachment, workspace-scoped access, opt-in session recording and the one-time native workbench handoff. The `cloud` workflow runs both targets on pull requests that change Cloud code.
+Run `pnpm exec nx run remote-api:verify-workbench` to check the hosted workbench on the same stack: the desktop workbench opened through Cloud, an image attachment, owner-only Rooms with live replies and reload, workspace-scoped access, opt-in session recording and the one-time native workbench handoff. The `cloud` workflow runs both targets on pull requests that change Cloud code.
 
 Run `pnpm exec nx run remote-api:verify-desktop` with a graphical session to exercise desktop sign-in and Unified view against local Keycloak and two enrolled team computers. It verifies the browser sidebar across both hosts, switching between threads, pinning and the saved view preference. It mounts the pi-kit theme, verifies the Google broker redirect without contacting Google, then uses a fixture account to open the remote thread inside the desktop window.
 
@@ -37,6 +37,11 @@ Cloud workspaces running the current connector can open the same pi-kit workbenc
 membership for reads, role and host control for writes, and supplies the effective team policy for each agent
 run. The browser and app receive session data over the relay without receiving the backend credential or team
 provider keys.
+
+Update the relay, workbench bundle, connector and backend together for Rooms. The relay limits room access to
+team owners. The connector lists only rooms hosted on the enrolled computer. Host settings and team policy
+must allow Rooms. Queued Cloud prompts keep their model policy in memory. After a backend restart, review and
+retry them to authorize a fresh run.
 
 In a signed-in browser, the Cloud workbench turns on **Unified view** when the account lists more than one computer.
 Change it from the thread filter or the computer switcher. The browser remembers the choice. Opening a thread

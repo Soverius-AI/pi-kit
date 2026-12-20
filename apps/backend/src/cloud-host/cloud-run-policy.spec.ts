@@ -16,6 +16,7 @@ import { AguiService } from '../agui/agui.service';
 import type { ChipResources } from '../agui/chip-expansion';
 import type { PiSessionService } from '../pi/pi-session.service';
 import { type RunPolicy, RunPolicyScope } from '../pi/run-policy';
+import { ThreadsRepository } from '../db/threads.repository';
 import { DesktopBridge } from '../desktop/desktop-bridge';
 import type { CloudHostPolicy } from './cloud-host-policy.service';
 import { CloudLink } from './cloud-link';
@@ -86,6 +87,7 @@ describe('CloudRunPolicy', () => {
     expect(none.admitted).toEqual({ ...none.active, skillContext: undefined });
     const own = await run(['engineering']);
     expect(own.admitted).toEqual({ ...own.active, skillContext: expect.stringContaining('Write tests first.') });
+    expect(await host.admit(own.admitted)).toEqual(own.admitted);
     expect(own.admitted?.keys).toEqual({ anthropic: 'team-key' });
   });
 
@@ -256,9 +258,9 @@ describe('CloudRunPolicyMiddleware on the routes that ask a model', () => {
 
   async function answer(path: string, body: unknown, key?: string): Promise<{ status: number; body: unknown }> {
     const host = new Host();
-    @Controller('threads/:id')
+    @Controller(['threads/:id', 'rooms/:id'])
     class Threads {
-      @Post(['compact', 'navigate', 'seen'])
+      @Post(['compact', 'navigate', 'seen', 'messages'])
       write(@Body() body: unknown): { ok: true } {
         seen.push({ policy: RunPolicyScope.current(), body, connector: null });
         return { ok: true };
@@ -285,15 +287,17 @@ describe('CloudRunPolicyMiddleware on the routes that ask a model', () => {
           useValue: new ConnectorKey({ current: { host: { origin: '', id: '', key: Host.key } } }),
         },
         { provide: CloudRunPolicy, useValue: host.policies },
+        { provide: ThreadsRepository, useValue: { isRoomThread: async (id: string) => id === 'room-lead' } },
         CloudRunPolicyMiddleware,
       ],
     })
     class Bridge implements NestModule {
       configure(consumer: MiddlewareConsumer): void {
-        consumer.apply(CloudRunPolicyMiddleware).forRoutes(...CloudRunPolicyMiddleware.ROUTES, 'threads/:id/seen');
+        consumer.apply(CloudRunPolicyMiddleware).forRoutes(...CloudRunPolicyMiddleware.ROUTES);
       }
     }
     app = (await Test.createTestingModule({ imports: [Bridge] }).compile()).createNestApplication({ logger: false });
+    app.use((_req: unknown, _res: unknown, next: () => void) => RunPolicyScope.relayed.run(true, next));
     app.setGlobalPrefix('api');
     await app.listen(0, '127.0.0.1');
     const { port } = app.getHttpServer().address() as AddressInfo;
@@ -304,6 +308,16 @@ describe('CloudRunPolicyMiddleware on the routes that ask a model', () => {
     });
     return { status: response.status, body: await response.json().catch(() => undefined) };
   }
+
+  it.each([
+    '/api/threads/room-lead/seen',
+    '/api/copilotkit/agent/pi/connect',
+    '/api/copilotkit/agent/pi/run',
+    '/api/copilotkit/agent/pi/stop/room-lead',
+  ])('keeps room threads off the generic relay at %s', async (path) => {
+    expect(await post(path, { threadId: 'room-lead' })).toBe(404);
+    expect(seen).toEqual([]);
+  });
 
   const teamPolicy = { requiredSkills: [], keys: { anthropic: 'team-key' } };
 
@@ -324,12 +338,22 @@ describe('CloudRunPolicyMiddleware on the routes that ask a model', () => {
   });
 
   it.each([
+    ['a room message', '/api/rooms/8a474c1d-39d5-48a5-b80e-31185c6f90df/messages', { text: 'Read', route: 'lead' }],
     ['a compaction', '/api/threads/t1/compact', { instructions: 'Keep the plan.' }],
     ['a branch summary', '/api/threads/t1/navigate', { targetId: 'e1', summarize: true }],
   ])('runs %s the connector sends under the team policy, without the policy in its body', async (_, path, body) => {
     await expect(post(path, { ...body, piKitRemoteTeamPolicy: teamPolicy }, Host.key)).resolves.toBeLessThan(300);
     expect(seen).toEqual([
-      { policy: { keys: teamPolicy.keys, refusals: Host.refusals, adoptDefaultModel: false }, body, connector: null },
+      {
+        policy: {
+          keys: teamPolicy.keys,
+          refusals: Host.refusals,
+          adoptDefaultModel: false,
+          ...(path.includes('/rooms/') ? { roomHostOnly: true } : {}),
+        },
+        body,
+        connector: null,
+      },
     ]);
   });
 

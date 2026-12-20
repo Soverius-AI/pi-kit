@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, inject, input, linkedSignal, output, viewChild } from '@angular/core';
-import { disabled, form, FormField, max, maxLength, min, pattern, required } from '@angular/forms/signals';
+import { disabled, form, FormField, max, maxLength, min, pattern, required, validate } from '@angular/forms/signals';
 import { isLocalExecution, WORKBENCH } from '@pi-kit/api';
 import { PkIcon } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
@@ -61,7 +61,7 @@ export type AssistantEditorSelection =
               </article>
             }
             @if (!(store.status()?.memory?.length || playbookMemory().length)) {
-              <p class="muted">{{ 'rooms.assistant.noMemory' | transloco }}</p>
+              <p class="hint">{{ 'rooms.assistant.noMemory' | transloco }}</p>
             }
           }
           @case ('reminder') {
@@ -109,11 +109,13 @@ export type AssistantEditorSelection =
                   >{{ 'rooms.assistant.task' | transloco
                   }}<input [formField]="reminders.title" data-testid="room-commitment-title"
                 /></label>
-                <label
-                  >{{ 'rooms.assistant.due' | transloco
-                  }}<input type="datetime-local" [formField]="reminders.due" data-testid="room-commitment-due"
-                /></label>
-                <p class="muted">{{ 'rooms.assistant.timesIn' | transloco: { timezone: settings().timezone } }}</p>
+                <div class="field">
+                  <label
+                    >{{ 'rooms.assistant.due' | transloco
+                    }}<input type="datetime-local" [formField]="reminders.due" data-testid="room-commitment-due"
+                  /></label>
+                  <p class="hint">{{ 'rooms.assistant.timesIn' | transloco: { timezone: settings().timezone } }}</p>
+                </div>
                 <label
                   >{{ 'rooms.assistant.daily' | transloco }}<input type="time" [formField]="reminders.daily"
                 /></label>
@@ -139,7 +141,7 @@ export type AssistantEditorSelection =
                 >
               </button>
             } @empty {
-              <p class="muted">{{ 'rooms.assistant.noReminders' | transloco }}</p>
+              <p class="hint">{{ 'rooms.assistant.noReminders' | transloco }}</p>
             }
           }
           @case ('folder') {
@@ -202,7 +204,7 @@ export type AssistantEditorSelection =
                     </button>
                   </div>
                 </div>
-                <p class="muted">{{ 'rooms.assistant.folderAccess' | transloco }}</p>
+                <p class="hint">{{ 'rooms.assistant.folderAccess' | transloco }}</p>
               </form>
             }
           }
@@ -216,7 +218,7 @@ export type AssistantEditorSelection =
                 }}</span>
               </button>
             } @empty {
-              <p class="muted">{{ 'rooms.assistant.noFolders' | transloco }}</p>
+              <p class="hint">{{ 'rooms.assistant.noFolders' | transloco }}</p>
             }
           }
           @case ('policy') {
@@ -230,31 +232,59 @@ export type AssistantEditorSelection =
                 >{{ 'rooms.assistant.timezone' | transloco
                 }}<input [formField]="policy.timezone" data-testid="room-policy-timezone"
               /></label>
-              <div class="columns">
-                <label
-                  >{{ 'rooms.assistant.quietStart' | transloco
-                  }}<input type="time" [formField]="policy.quietStart" data-testid="room-policy-quiet-start" /></label
-                ><label
-                  >{{ 'rooms.assistant.quietEnd' | transloco
-                  }}<input type="time" [formField]="policy.quietEnd" data-testid="room-policy-quiet-end"
-                /></label>
-              </div>
-              <p class="muted">{{ 'rooms.assistant.quietHelp' | transloco }}</p>
-              <label
-                >{{ 'rooms.assistant.dailyLimit' | transloco
-                }}<input type="number" [formField]="policy.dailyLimit" data-testid="room-policy-daily-limit"
-              /></label>
-              <label class="check"
-                ><input type="checkbox" [formField]="policy.limitRuns" data-testid="room-policy-limit-runs" />{{
-                  'rooms.assistant.limitRuns' | transloco
-                }}</label
-              >
-              @if (settings().limitRuns) {
-                <label
-                  >{{ 'rooms.assistant.runLimit' | transloco
-                  }}<input type="number" [formField]="policy.dailyRunLimit" data-testid="room-policy-run-limit"
-                /></label>
-              }
+              <fieldset>
+                <legend>{{ 'rooms.assistant.runsGroup' | transloco }}</legend>
+                <div class="limit">
+                  <label class="check"
+                    ><input type="checkbox" [formField]="policy.limitRuns" data-testid="room-policy-limit-runs" />{{
+                      'rooms.assistant.limitRuns' | transloco
+                    }}</label
+                  >
+                  @if (settings().limitRuns) {
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      aria-describedby="room-runHelp"
+                      [attr.aria-label]="'rooms.assistant.runLimit' | transloco"
+                      [formField]="policy.dailyRunLimit"
+                      data-testid="room-policy-run-limit"
+                    />
+                    <p class="hint" id="room-runHelp">{{ 'rooms.assistant.runHelp' | transloco }}</p>
+                  } @else {
+                    <p class="hint" data-testid="room-policy-runs-unlimited">
+                      {{ 'rooms.assistant.runsUnlimited' | transloco }}
+                    </p>
+                  }
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>{{ 'rooms.assistant.phoneGroup' | transloco }}</legend>
+                <div class="limit">
+                  <label for="room-dailyLimit">{{ 'rooms.assistant.dailyLimit' | transloco }}</label>
+                  <input
+                    id="room-dailyLimit"
+                    type="number"
+                    inputmode="numeric"
+                    [formField]="policy.dailyLimit"
+                    data-testid="room-policy-daily-limit"
+                  />
+                </div>
+                <div class="field">
+                  <div class="columns">
+                    <label
+                      >{{ 'rooms.assistant.quietStart' | transloco
+                      }}<input
+                        type="time"
+                        [formField]="policy.quietStart"
+                        data-testid="room-policy-quiet-start" /></label
+                    ><label
+                      >{{ 'rooms.assistant.quietEnd' | transloco
+                      }}<input type="time" [formField]="policy.quietEnd" data-testid="room-policy-quiet-end"
+                    /></label>
+                  </div>
+                  <p class="hint">{{ 'rooms.assistant.quietHelp' | transloco }}</p>
+                </div>
+              </fieldset>
             </form>
           }
           @case ('work') {
@@ -284,7 +314,7 @@ export type AssistantEditorSelection =
                 }
               </article>
             } @empty {
-              <p class="muted">{{ 'rooms.assistant.noWork' | transloco }}</p>
+              <p class="hint">{{ 'rooms.assistant.noWork' | transloco }}</p>
             }
           }
         }
@@ -391,6 +421,8 @@ export type AssistantEditorSelection =
   `,
   styles: `
     form,
+    .field,
+    fieldset,
     label {
       display: flex;
       flex-direction: column;
@@ -400,6 +432,33 @@ export type AssistantEditorSelection =
     form {
       gap: 16px;
     }
+    fieldset {
+      gap: 12px;
+      padding: 12px 0 0;
+      border: 0;
+      border-top: 1px solid var(--pk-hair);
+      margin: 0;
+    }
+    legend {
+      padding-inline-end: 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .limit {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px 16px;
+    }
+    .limit > input {
+      grid-column: 2;
+      grid-row: 1;
+      width: 10ch;
+      text-align: end;
+    }
+    .limit .hint {
+      grid-column: 1 / -1;
+    }
     input,
     textarea {
       width: 100%;
@@ -408,6 +467,9 @@ export type AssistantEditorSelection =
       border: 1px solid var(--color-base-300);
       border-radius: 6px;
       background: var(--color-base-100);
+    }
+    .hint {
+      margin: 0;
     }
     .folder-path-field {
       display: flex;
@@ -446,6 +508,8 @@ export type AssistantEditorSelection =
       gap: 8px;
     }
     .check input {
+      flex: none;
+      accent-color: var(--color-primary);
       width: 18px;
       height: 18px;
     }
@@ -504,6 +568,8 @@ export type AssistantEditorSelection =
       min-height: 36px;
     }
     @media (max-width: 767px) {
+      .check,
+      input:not([type='checkbox']),
       button {
         min-height: 44px;
       }
@@ -632,7 +698,7 @@ export class RoomAssistantEditor {
     min(path.dailyLimit, 1);
     max(path.dailyLimit, 100);
     min(path.dailyRunLimit, 1);
-    max(path.dailyRunLimit, 100);
+    validate(path.dailyRunLimit, ({ value }) => (Number.isSafeInteger(value()) ? null : { kind: 'integer' }));
   });
   protected readonly canPickFolder = computed(
     () =>

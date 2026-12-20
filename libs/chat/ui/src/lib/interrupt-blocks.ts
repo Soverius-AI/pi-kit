@@ -13,8 +13,17 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { PkApproval } from '@pi-kit/design-system';
+import { PkApproval, type PkApprovalMore } from '@pi-kit/design-system';
 import type { PiDialogAnswer, PiDialogRequest } from '@pi-kit/protocol';
+
+// Presentation only. Always answer with the original option, even when its label is localized.
+type SelectDetails = PkApprovalMore & {
+  optionLabels?: readonly string[];
+  /**
+   * Room approvals have an explicit decline option and keep attribution in the request details.
+   */
+  toolPrompt?: boolean;
+};
 
 /** Who asked, in the muted line of every block: "Asked by an extension · git-guard · while running bash", or "Question from agent reviewer". */
 export function askedBy(translate: Translate, request: PiDialogRequest): string {
@@ -114,22 +123,38 @@ export class ConfirmBlock extends DialogBlock {
   imports: [PkApproval, TranslocoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents', 'data-dialog': 'select' },
+  styles: `
+    .tool-choices button {
+      height: auto;
+      min-height: 36px;
+      text-align: start;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    @media (hover: none), (max-width: 700px) {
+      .tool-choices button {
+        min-height: 44px;
+      }
+    }
+  `,
   template: `
     <pk-approval
       tabindex="-1"
       [question]="request().title"
       [detail]="request().message"
-      [from]="from()"
+      [more]="fold()"
+      [from]="toolPrompt() ? undefined : from()"
       [hint]="hint()"
+      [keyboardHint]="toolPrompt() && !timeout()"
       [stacked]="true"
       (keydown)="onKey($event)"
     >
-      <div controls class="flex flex-col gap-1 w-full">
+      <div controls class="flex flex-col gap-1 w-full" [class.tool-choices]="toolPrompt()">
         @for (option of options(); track $index) {
           <button
             type="button"
             class="btn btn-sm justify-start gap-3 font-normal"
-            [class.btn-warning]="$index === active()"
+            [class.btn-warning]="!toolPrompt() && $index === active()"
             [attr.data-option]="option"
             [attr.aria-keyshortcuts]="$index < 9 ? $index + 1 : null"
             (click)="answered.emit({ value: option })"
@@ -137,31 +162,45 @@ export class ConfirmBlock extends DialogBlock {
             (mousemove)="hover($event, $index)"
           >
             <kbd class="kbd kbd-xs" aria-hidden="true">{{ $index < 9 ? $index + 1 : '·' }}</kbd>
-            <span class="truncate">{{ option }}</span>
+            <span [class.truncate]="!toolPrompt()">{{ more()?.optionLabels?.[$index] ?? option }}</span>
           </button>
         } @empty {
           <p class="text-sm muted">{{ 'chat.interruptBlocks.theExtensionOfferedNoOptions' | transloco }}</p>
         }
-        <div class="flex justify-end pt-1">
-          <button type="button" class="btn btn-sm btn-ghost" (click)="dismissed.emit()">
-            {{ 'chat.interruptBlocks.cancel' | transloco }}
-          </button>
-        </div>
+        @if (!toolPrompt()) {
+          <div class="flex justify-end pt-1">
+            <button type="button" class="btn btn-sm btn-ghost" (click)="dismissed.emit()">
+              {{ 'chat.interruptBlocks.cancel' | transloco }}
+            </button>
+          </div>
+        }
       </div>
     </pk-approval>
   `,
 })
 export class SelectBlock extends DialogBlock {
+  readonly more = input<SelectDetails>();
   protected get keys() {
     return this.i18n.t('chat.interruptBlocks.moveEnterOrANumberPicksEsc');
   }
   protected readonly options = computed(() => this.request().options ?? []);
+  protected readonly toolPrompt = computed(() => this.more()?.toolPrompt === true);
+  /** A tool prompt's fold ends with who asked and what was running; the line above the choices is for the decision alone. */
+  protected readonly fold = computed<PkApprovalMore | undefined>(() => {
+    const more = this.more();
+    return more?.toolPrompt ? { label: more.label, text: `${more.text}\n\n${this.from()}` } : more;
+  });
   /** The highlighted option: the first one until the user moves (pi's `select` names no default). */
   protected readonly active = signal(0);
 
   constructor() {
     super();
     this.focusOnDraw('[data-option]');
+    // The room can finish scrolling before the lazy dialog mounts. Focus alone reveals only the first option.
+    afterNextRender(() => {
+      if (this.toolPrompt())
+        this.host.nativeElement.querySelector('pk-approval')?.scrollIntoView?.({ block: 'nearest' });
+    });
   }
 
   /** The highlight and the focus are one thing (Enter picks the focused option), so pointing at an option focuses it. */
@@ -170,6 +209,8 @@ export class SelectBlock extends DialogBlock {
   }
 
   protected onKey(event: KeyboardEvent): void {
+    // Leave scrolling keys with the open details and ignore choice shortcuts while reading.
+    if (event.key !== 'Escape' && event.target instanceof Element && event.target.closest('details')) return;
     const count = this.options().length;
     const move = (to: number): void => {
       event.preventDefault();
@@ -353,6 +394,7 @@ export class EditorBlock extends DialogBlock {
       }
       @case ('select') {
         <pk-select-block
+          [more]="more()"
           [request]="request()"
           [timeout]="timeout()"
           (answered)="answered.emit($event)"
@@ -379,6 +421,7 @@ export class EditorBlock extends DialogBlock {
   `,
 })
 export class PiDialog {
+  readonly more = input<SelectDetails>();
   readonly request = input.required<PiDialogRequest>();
   readonly timeout = input<string | undefined>(undefined);
   readonly answered = output<PiDialogAnswer>();

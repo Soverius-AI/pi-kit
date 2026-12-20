@@ -1,3 +1,4 @@
+import { serverIdentity } from '../pi/mcp-identity';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { MCP_EXPOSURES, type McpExposure } from '@pi-kit/protocol';
@@ -11,6 +12,12 @@ import { MCP_EXPOSURES, type McpExposure } from '@pi-kit/protocol';
  * validation is as lenient as the panel needs: pi remains the judge of what connects, and what it rejects it
  * reports (`config: ...`), which the panel shows next to our own file errors.
  */
+
+export function configuredServerIdentity(agentDir: string, server: string): string | undefined {
+  const entry = readMcpEntry(userMcpConfigPath(agentDir), server);
+  if (!entry || entry['enabled'] === false || (!entry['url'] && !entry['command'])) return;
+  return serverIdentity(entry);
+}
 
 export interface McpConfigEntry {
   name: string;

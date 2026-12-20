@@ -17,7 +17,7 @@ type WiredApp = Pick<ComposioApp, 'toolkit' | 'name'>;
 /** Composio Connect (browser sign-in): Composio keeps the connections; pi-kit only remembers which apps the person chose. */
 @Injectable()
 export class ComposioConnectService {
-  private static readonly HOST = 'connect.composio.dev';
+  static readonly HOST = 'connect.composio.dev';
   private static readonly SETTING = 'composio.connect';
   private static readonly MANAGE = 'COMPOSIO_MANAGE_CONNECTIONS';
   private static readonly SEARCH = 'COMPOSIO_SEARCH_TOOLS';
@@ -28,12 +28,13 @@ export class ComposioConnectService {
     private readonly mcp: McpCallService,
   ) {}
 
-  private async server(): Promise<string | undefined> {
+  private async server(forRoom = false): Promise<string | undefined> {
     const config = readMcpConfig({ agentDir: await this.sessions.agentDir(), projectTrusted: false });
     return config.servers.find((server) => {
       if (server.transport !== 'http' || !server.enabled) return false;
       try {
-        return new URL(server.target).host === ComposioConnectService.HOST;
+        const url = new URL(server.target);
+        return url.host === ComposioConnectService.HOST && (!forRoom || url.protocol === 'https:');
       } catch {
         return false;
       }
@@ -102,11 +103,11 @@ export class ComposioConnectService {
     );
   }
 
-  /** What a room lead is told: the server and the apps the owner chose, unchecked so a room never waits on Composio. */
-  async forRooms(): Promise<{ server: string; apps: string[] } | undefined> {
-    const server = await this.server();
+  /** Owner-selected apps. Do not query the network when briefing the lead. */
+  async forRooms(): Promise<{ server: string; apps: WiredApp[] } | undefined> {
+    const server = await this.server(true);
     const apps = await this.wired();
-    return server && apps.length ? { server, apps: apps.map((app) => app.name) } : undefined;
+    return server && apps.length ? { server, apps } : undefined;
   }
 
   private async wired(): Promise<WiredApp[]> {
@@ -149,10 +150,10 @@ export class ComposioConnectService {
     const problem = await this.mcp.problem(server);
     if (problem) return { server, signedIn: false, problem, apps: unchecked(null) };
     if (!apps.length) return { server, signedIn: true, problem: null, apps: unchecked(null) };
-    const result = await this.mcp.call(homedir(), server, ComposioConnectService.MANAGE, {
-      toolkits: apps.map((app) => ({ name: app.toolkit, action: 'list' })),
-    });
-    const results = result.ok ? ComposioConnectService.parse(result.output) : undefined;
+    const { result, results } = await this.accounts(
+      server,
+      apps.map((app) => app.toolkit),
+    );
     if (!results) return { server, signedIn: true, problem: result.output.slice(0, 500), apps: unchecked(null) };
     return {
       server,
@@ -168,6 +169,29 @@ export class ComposioConnectService {
         };
       }),
     };
+  }
+
+  private async accounts(server: string, groups: string[]) {
+    const result = await this.mcp.call(homedir(), server, ComposioConnectService.MANAGE, {
+      toolkits: groups.map((name) => ({ name, action: 'list' })),
+    });
+    return { result, results: result.ok ? ComposioConnectService.parse(result.output) : undefined };
+  }
+
+  /** Never choose among multiple active accounts or silently follow a changed default. */
+  async roomAccounts(server: string, groups: string[]) {
+    const { results } = await this.accounts(server, groups);
+    if (!results) throw new Error('Could not verify connected accounts.');
+    const ids = new Map<string, string>();
+    for (const group of groups) {
+      const entry = ComposioConnectService.entry(results, group);
+      const accounts = entry?.['accounts'];
+      if (!Array.isArray(accounts) || accounts.some((a) => typeof a?.status !== 'string')) return;
+      const active = accounts.filter((a) => a.status.toUpperCase() === 'ACTIVE');
+      if (active.length !== 1 || typeof active[0].id !== 'string' || !active[0].id.trim()) return;
+      ids.set(group, active[0].id);
+    }
+    return ids;
   }
 
   /** `data.results` of a COMPOSIO_MANAGE_CONNECTIONS answer: one entry per toolkit, `{ status, redirect_url?, accounts: [{ id, status }] }`. */

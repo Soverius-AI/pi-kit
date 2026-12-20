@@ -24,7 +24,14 @@ import {
 } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { PlaybookProposalSchema, type RoomAction, type RoomImage } from '@pi-kit/protocol';
-import { OpenRoomStore, ROOM_LEAD_CONTROLS, ROOM_MCP_APP, ROOM_PROSE, type RoomRoute } from '@pi-kit/rooms/data';
+import {
+  OpenRoomStore,
+  ROOM_LEAD_CONTROLS,
+  ROOM_MCP_APP,
+  ROOM_PROSE,
+  ROOM_VOICE,
+  type RoomRoute,
+} from '@pi-kit/rooms/data';
 import { RoomAsk } from './room-ask';
 import { RoomPlaybook, RoomProposal } from './room-playbook';
 import { RoomRuns } from './room-runs';
@@ -482,7 +489,7 @@ import { RoomSide } from './room-side';
                   </div>
                 </li>
               }
-              @for (speaker of store.live(); track speaker.id) {
+              @for (speaker of liveSpeakers(); track speaker.id) {
                 <li
                   class="pk-room-msg"
                   data-testid="room-live"
@@ -587,125 +594,167 @@ import { RoomSide } from './room-side';
           </div>
         </div>
 
-        <div class="pk-room-composer">
-          <div class="pk-room-column">
-            @if (store.error(); as message) {
-              <pk-notice class="mt-0 mb-2" tone="error" [text]="message" />
+        <div
+          class="pk-room-column pk-room-composer"
+          tabindex="-1"
+          [class.expanded]="expanded()"
+          [attr.role]="expanded() ? 'dialog' : null"
+          [attr.aria-modal]="expanded() || null"
+          [attr.aria-label]="expanded() ? room.title : null"
+          [cdkTrapFocus]="expanded()"
+          (keydown.escape)="closeEditor($event)"
+        >
+          @if (store.error(); as message) {
+            <pk-notice class="mt-0 mb-2" tone="error" [text]="message" />
+          }
+          <div class="pk-room-well">
+            @if (expanded()) {
+              <h2 class="truncate">{{ room.title }}</h2>
             }
-            <div class="pk-room-well">
-              <div class="row">
-                <pk-segmented
-                  data-testid="room-route"
-                  size="xs"
-                  [label]="'rooms.view.route' | transloco"
-                  [options]="routeSegments()"
-                  [value]="route()"
-                  (valueChange)="route.set($event === 'none' ? 'none' : 'lead')"
-                />
-                @if (controls(); as picker) {
-                  @if (store.leadThreadId(); as leadThreadId) {
-                    <ng-container
-                      *ngComponentOutlet="picker; inputs: { threadId: leadThreadId, ownerId: room.hostInstanceId }"
-                    />
-                  }
+            @let toggleLabel = (expanded() ? 'rooms.view.exitFullscreen' : 'rooms.view.fullscreen') | transloco;
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm btn-square pk-room-expand"
+              data-testid="room-expand"
+              [pkTip]="toggleLabel"
+              [attr.aria-label]="toggleLabel"
+              [attr.aria-expanded]="expanded()"
+              (click)="toggleEditor()"
+            >
+              <pk-icon [name]="expanded() ? 'minimize' : 'maximize'" size="16" />
+            </button>
+            @if (images().length) {
+              <ul class="pk-room-attachments" data-testid="room-attachments">
+                @for (image of images(); track $index) {
+                  <li>
+                    <img [src]="'data:' + image.mimeType + ';base64,' + image.data" alt="" />
+                    <button
+                      type="button"
+                      class="remove"
+                      [attr.aria-label]="
+                        $count > 1
+                          ? ('rooms.view.removeImageN' | transloco: { value1: $index + 1, value2: $count })
+                          : ('rooms.view.removeImage' | transloco)
+                      "
+                      (click)="removeImage($index)"
+                    >
+                      <pk-icon name="close" size="14" />
+                    </button>
+                  </li>
                 }
-                <button
-                  type="button"
-                  class="pk-room-lock"
-                  data-testid="room-lead-lock"
-                  [pkTip]="protectionTip()"
-                  [attr.data-mode]="store.protection()?.mode ?? 'unknown'"
-                  [attr.data-protection-state]="store.protection()?.state ?? 'unknown'"
-                  [attr.aria-pressed]="store.protection() ? sandboxed() : null"
-                  [attr.aria-busy]="store.protectionBusy()"
-                  [disabled]="protectionDisabled()"
-                  (click)="store.setSandboxed(!sandboxed())"
-                >
-                  @if (store.protection(); as protection) {
-                    <pk-protection-badge
-                      [mode]="protection.mode"
-                      [active]="sandboxActive()"
-                      [attention]="protectionAttention()"
-                      [busy]="store.protectionBusy()"
-                    />
-                  } @else {
-                    <pk-icon name="lock" size="16" />
-                  }
-                  {{ protectionLabel() }}
-                </button>
-              </div>
-              @if (images().length) {
-                <ul class="pk-room-attachments" data-testid="room-attachments">
-                  @for (image of images(); track $index) {
-                    <li>
-                      <img [src]="'data:' + image.mimeType + ';base64,' + image.data" alt="" />
-                      <button
-                        type="button"
-                        class="remove"
-                        [attr.aria-label]="'rooms.view.removeImage' | transloco"
-                        (click)="removeImage($index)"
-                      >
-                        <pk-icon name="close" size="14" />
-                      </button>
-                    </li>
-                  }
-                </ul>
+              </ul>
+            }
+            <textarea
+              #field
+              rows="1"
+              data-testid="room-draft"
+              [attr.aria-label]="'rooms.view.message' | transloco"
+              [placeholder]="
+                (route() === 'lead' ? 'rooms.view.messagePlaceholder' : 'rooms.view.postPlaceholder') | transloco
+              "
+              [value]="draft()"
+              (input)="draft.set(field.value)"
+              (keydown)="onDraftKeydown($event)"
+              (paste)="paste($event)"
+            ></textarea>
+            @if (voice) {
+              <ng-container *ngComponentOutlet="voice.hint" />
+            }
+            <span class="hint" aria-live="polite">
+              @if (hintKey(); as key) {
+                {{ key | transloco }}
               }
-              <textarea
-                #field
-                rows="2"
-                data-testid="room-draft"
-                [attr.aria-label]="'rooms.view.message' | transloco"
-                [placeholder]="'rooms.view.messagePlaceholder' | transloco"
-                [value]="draft()"
-                (input)="draft.set($any($event.target).value)"
-                (keydown.enter)="enter($any($event))"
-                (paste)="paste($event)"
-              ></textarea>
-              <div class="row">
-                <input
-                  #picker
-                  type="file"
-                  hidden
-                  multiple
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  data-testid="room-image-input"
-                  (change)="pick(picker)"
-                />
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm btn-square"
-                  data-testid="room-attach"
-                  [pkTip]="(route() === 'lead' ? 'rooms.view.attachImages' : 'rooms.view.attachOnlyLead') | transloco"
-                  [attr.aria-label]="'rooms.view.attachImages' | transloco"
-                  [disabled]="route() !== 'lead' || images().length >= maxImages"
-                  (click)="picker.click()"
-                >
-                  <pk-icon name="plus" />
-                </button>
-                <span class="hint" aria-live="polite">
-                  {{
-                    (route() === 'lead'
-                      ? store.leadQuestions().length
-                        ? 'rooms.view.hintWaits'
-                        : store.lead() === 'working'
-                          ? 'rooms.view.hintBusy'
-                          : 'rooms.view.hintLead'
-                      : 'rooms.view.hintNone'
-                    ) | transloco
-                  }}
-                </span>
-                <button
-                  type="button"
-                  class="btn btn-primary btn-sm btn-circle"
-                  data-testid="room-send"
-                  [attr.aria-label]="'rooms.view.send' | transloco"
-                  [disabled]="!canSend()"
-                  (click)="send()"
-                >
-                  <pk-icon name="arrow-up" />
-                </button>
+            </span>
+            <div class="row pk-room-actions">
+              <input
+                #picker
+                type="file"
+                hidden
+                multiple
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                data-testid="room-image-input"
+                (change)="pick(picker)"
+              />
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm btn-square"
+                data-testid="room-attach"
+                [pkTip]="(route() === 'lead' ? 'rooms.view.attachImages' : 'rooms.view.attachOnlyLead') | transloco"
+                [attr.aria-label]="'rooms.view.attachImages' | transloco"
+                [disabled]="route() !== 'lead' || !imageSlots()"
+                (click)="picker.click()"
+              >
+                <pk-icon name="plus" />
+              </button>
+              <div class="pk-room-tools">
+                <div class="row">
+                  <pk-segmented
+                    data-testid="room-route"
+                    size="xs"
+                    [label]="'rooms.view.route' | transloco"
+                    [options]="routeSegments()"
+                    [value]="route()"
+                    (valueChange)="route.set($event === 'none' ? 'none' : 'lead')"
+                  />
+                  <select
+                    #compactRoute
+                    class="pk-room-route-select"
+                    data-testid="room-route-select"
+                    [attr.aria-label]="'rooms.view.route' | transloco"
+                    (change)="route.set(compactRoute.value === 'none' ? 'none' : 'lead')"
+                  >
+                    @for (option of routeSegments(); track option.value) {
+                      <option [value]="option.value" [selected]="route() === option.value">{{ option.label }}</option>
+                    }
+                  </select>
+                  @if (controls(); as picker) {
+                    @if (store.leadThreadId(); as leadThreadId) {
+                      <ng-container
+                        *ngComponentOutlet="picker; inputs: { threadId: leadThreadId, ownerId: room.hostInstanceId }"
+                      />
+                    }
+                  }
+                  <button
+                    type="button"
+                    class="pk-room-lock btn-square"
+                    data-testid="room-lead-lock"
+                    [pkTip]="protectionTip()"
+                    [attr.aria-label]="protectionLabel()"
+                    [attr.aria-description]="'rooms.view.readOnlyTip' | transloco"
+                    [attr.data-mode]="store.protection()?.mode ?? 'unknown'"
+                    [attr.data-protection-state]="store.protection()?.state ?? 'unknown'"
+                    [attr.aria-pressed]="store.protection() ? sandboxed() : null"
+                    [attr.aria-busy]="store.protectionBusy()"
+                    [disabled]="protectionDisabled()"
+                    (click)="store.setSandboxed(!sandboxed())"
+                  >
+                    @if (store.protection(); as protection) {
+                      <pk-protection-badge
+                        [mode]="protection.mode"
+                        [active]="sandboxActive()"
+                        [attention]="protectionAttention()"
+                        [busy]="store.protectionBusy()"
+                      />
+                    } @else {
+                      <pk-icon name="lock" size="16" />
+                    }
+                  </button>
+                </div>
               </div>
+              @if (voice) {
+                <ng-container *ngComponentOutlet="voice.button; inputs: { standalone: true }" />
+              }
+              <button
+                type="button"
+                class="btn btn-primary btn-sm btn-circle"
+                data-testid="room-send"
+                [attr.aria-label]="'rooms.view.send' | transloco"
+                [attr.aria-keyshortcuts]="expanded() ? 'Control+Enter Meta+Enter' : 'Enter'"
+                [disabled]="!canSend()"
+                (click)="send()"
+              >
+                <pk-icon name="arrow-up" />
+              </button>
             </div>
           </div>
         </div>
@@ -830,7 +879,10 @@ export class RoomView {
   protected readonly store = inject(OpenRoomStore);
   protected readonly route = signal<RoomRoute>('lead');
   protected readonly draft = signal('');
+  protected readonly expanded = signal(false);
   protected readonly images = signal<RoomImage[]>([]);
+  private readonly readingImages = signal(0);
+  protected readonly imageSlots = computed(() => 6 - this.images().length - this.readingImages());
   protected readonly choosing = signal<string | undefined>(undefined);
   protected readonly taskById = computed(() => new Map(this.store.tasks().map((task) => [task.id, task] as const)));
   protected readonly firstTaskEvents = computed(() => {
@@ -843,7 +895,16 @@ export class RoomView {
       }
     return first;
   });
-  protected readonly maxImages = 6;
+  // The pending question already identifies its tool. Keep streamed prose and unrelated activity visible.
+  protected readonly liveSpeakers = computed(() => {
+    const live = this.store.live();
+    const questions = this.store.leadQuestions();
+    if (!questions.length) return live;
+    return live.filter(
+      (speaker) =>
+        speaker.actor !== 'lead' || speaker.text || !questions.some((q) => q.tool && q.tool === speaker.activity),
+    );
+  });
   protected readonly leadSpeaking = computed(() => this.store.live().some((speaker) => speaker.actor === 'lead'));
   protected readonly hostName = computed(() => this.store.machineName(this.store.room()?.hostInstanceId));
   protected readonly hostLook = computed(() => this.store.machineLook(this.store.room()?.hostInstanceId));
@@ -995,6 +1056,8 @@ export class RoomView {
     setTimeout(() => card?.classList.remove('flash'), 1600);
   }
   private static readonly TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+  protected readonly voice = inject(ROOM_VOICE, { optional: true });
+  private readonly roomId = computed(() => this.store.room()?.id);
   private readonly controlsLoader = inject(ROOM_LEAD_CONTROLS, { optional: true });
   private readonly proseLoader = inject(ROOM_PROSE, { optional: true });
   private readonly mcpAppLoader = inject(ROOM_MCP_APP, { optional: true });
@@ -1013,6 +1076,7 @@ export class RoomView {
   );
   protected readonly protectionDisabled = computed(
     () =>
+      this.store.cloud ||
       !this.store.leadThreadId() ||
       !this.store.protection() ||
       this.store.protectionBusy() ||
@@ -1038,18 +1102,58 @@ export class RoomView {
   });
   protected readonly protectionTip = computed(() => {
     const protection = this.store.protection();
-    const status = this.translate(
-      protection ? 'chat.threadProtection.status.' + protection.state : 'chat.threadProtection.unknown',
-    );
+    const status =
+      protection && this.protectionAttention()
+        ? this.translate('chat.threadProtection.status.' + protection.state)
+        : undefined;
     const action = this.protectionDisabled()
-      ? ''
+      ? undefined
       : this.translate(this.sandboxed() ? 'rooms.view.sandboxOffTip' : 'rooms.view.sandboxOnTip');
-    return [this.translate('rooms.view.readOnlyTip'), status, protection?.reason, action].filter(Boolean).join(' ');
+    return [this.protectionLabel(), status, protection?.reason, action]
+      .filter((part): part is string => !!part)
+      .map((part) => (/[.!?…。！？]$/u.test(part) ? part : part + '.'))
+      .join(' ');
+  });
+  // Idle has no hint: the placeholder already names the route.
+  protected readonly hintKey = computed(() => {
+    if (this.route() !== 'lead') return this.images().length ? 'rooms.view.hintImages' : undefined;
+    if (this.store.leadQuestions().length) return 'rooms.view.hintWaits';
+    return this.store.lead() === 'working' ? 'rooms.view.hintBusy' : undefined;
   });
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
 
   constructor() {
+    effect((cleanup) => {
+      const roomId = this.roomId();
+      if (!this.voice || !roomId) return;
+      cleanup(
+        this.voice.bindComposer((text, send) => {
+          if (this.roomId() !== roomId) return;
+          return this.insertDictation(text, send);
+        }),
+      );
+    });
     void this.proseLoader?.().then((type) => this.prose.set(type));
+    // On phones the keyboard can shrink and pan the visual viewport without resizing the page.
+    effect((cleanup) => {
+      const viewport = window.visualViewport;
+      if (!this.expanded() || !viewport) return;
+      const style = this.host.nativeElement.style;
+      const fit = () => {
+        if (viewport.scale !== 1) return;
+        style.setProperty('--room-editor-top', `${viewport.offsetTop}px`);
+        style.setProperty('--room-editor-height', `${viewport.height}px`);
+      };
+      fit();
+      viewport.addEventListener('resize', fit);
+      viewport.addEventListener('scroll', fit);
+      cleanup(() => {
+        viewport.removeEventListener('resize', fit);
+        viewport.removeEventListener('scroll', fit);
+        style.removeProperty('--room-editor-top');
+        style.removeProperty('--room-editor-height');
+      });
+    });
     effect(() => {
       if (this.store.leadThreadId() && !this.controls() && this.controlsLoader)
         untracked(() => void this.controlsLoader?.().then((type) => this.controls.set(type)));
@@ -1071,23 +1175,56 @@ export class RoomView {
     });
   }
 
-  protected canSend(): boolean {
-    if (!this.draft().trim() || this.store.sending()) return false;
-    return this.route() !== 'lead' || this.store.leadQuestions().length === 0;
+  private insertDictation(text: string, send: boolean): void | Promise<void> {
+    const field = this.field()?.nativeElement;
+    if (!field) return;
+    const { value, selectionStart: start, selectionEnd: end } = field;
+    const left = start && !/\s/.test(value[start - 1]) ? ' ' : '';
+    const right = end < value.length && !/\s/.test(value[end]) ? ' ' : '';
+    field.setRangeText(left + text.trim() + right, start, end, 'end');
+    this.draft.set(field.value);
+    field.focus({ preventScroll: true });
+    if (send) return this.send();
   }
 
-  protected enter(event: KeyboardEvent): void {
-    if (event.shiftKey || event.isComposing) return;
+  // Images only go to the lead: a plain post waits until they are removed or the route returns to Lead.
+  protected canSend(): boolean {
+    if (!this.draft().trim() || this.store.sending() || this.readingImages() || this.voice?.active()) return false;
+    if (this.route() !== 'lead') return this.images().length === 0;
+    return this.store.leadQuestions().length === 0;
+  }
+
+  protected toggleEditor(): void {
+    this.expanded.update((open) => !open);
+    this.field()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  protected closeEditor(event: Event): void {
+    if (!this.expanded() || event.defaultPrevented || (event instanceof KeyboardEvent && event.isComposing)) return;
+    event.stopPropagation();
+    if (this.voice?.active()) return void this.voice.cancel();
+    this.toggleEditor();
+  }
+
+  protected onDraftKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    if (this.expanded() && !event.metaKey && !event.ctrlKey) return;
     event.preventDefault();
     void this.send();
   }
 
   protected async send(): Promise<void> {
     if (!this.canSend()) return;
-    if (await this.store.post(this.draft(), this.route(), this.route() === 'lead' ? this.images() : [])) {
+    const draft = this.draft();
+    const route = this.route();
+    const images = this.images();
+    if (!(await this.store.post(draft, route, images))) return;
+    // Keep edits and attachments added while the request was in flight.
+    this.images.update((current) => current.filter((image) => !images.includes(image)));
+    if (this.draft() === draft) {
       this.draft.set('');
-      this.images.set([]);
-      this.route.set('lead');
+      if (this.expanded() && !this.images().length) this.toggleEditor();
+      if (this.route() === route) this.route.set('lead');
     }
   }
 
@@ -1109,10 +1246,15 @@ export class RoomView {
   }
 
   private async addImages(files: readonly File[]): Promise<void> {
-    const room = this.maxImages - this.images().length;
-    const accepted = files.filter((file) => RoomView.TYPES.has(file.type)).slice(0, Math.max(room, 0));
-    const read = await Promise.all(accepted.map((file) => this.read(file)));
-    this.images.update((images) => [...images, ...read.filter((image): image is RoomImage => !!image)]);
+    const accepted = files.filter((file) => RoomView.TYPES.has(file.type)).slice(0, this.imageSlots());
+    if (!accepted.length) return;
+    this.readingImages.update((count) => count + accepted.length);
+    try {
+      const read = await Promise.all(accepted.map((file) => this.read(file)));
+      this.images.update((images) => [...images, ...read.filter((image): image is RoomImage => !!image)]);
+    } finally {
+      this.readingImages.update((count) => count - accepted.length);
+    }
   }
 
   private read(file: File): Promise<RoomImage | undefined> {

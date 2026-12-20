@@ -102,11 +102,10 @@ export class RoomAssistantRepository {
       .run(roomId, roomId, id);
   }
   async startedRuns(roomId: string, since: number): Promise<number[]> {
+    // Each attempt has its own run. Retrying a wake overwrites its started_at.
     return (
       await this.db
-        .prepare(
-          "SELECT started_at FROM room_wakeups WHERE room_id=? AND started_at>=? AND json_extract(cause_json,'$.kind') IN ('schedule','poll')",
-        )
+        .prepare("SELECT started_at FROM room_runs WHERE room_id=? AND started_at>=? AND cause IN ('schedule','poll')")
         .all<{ started_at: number }>(roomId, since)
     ).map((row) => row.started_at);
   }
@@ -202,21 +201,6 @@ export class RoomAssistantRepository {
         "SELECT id,title,state,json_extract(cause_json,'$.kind') AS kind,created_at AS createdAt FROM room_wakeups WHERE room_id=? ORDER BY created_at DESC,rowid DESC LIMIT 100",
       )
       .all<RoomAssistantStatus['work'][number]>(roomId);
-  }
-  async retry(roomId: string, id: string): Promise<boolean> {
-    const result = await this.db
-      .prepare(
-        "UPDATE room_wakeups SET state='queued', updated_at=? WHERE room_id=? AND id=? AND state IN ('review','failed') AND NOT EXISTS (SELECT 1 FROM room_commitments c WHERE c.room_id=room_wakeups.room_id AND c.id=json_extract(room_wakeups.cause_json,'$.trigger') AND (c.state<>'open' OR c.revision<>room_wakeups.commitment_revision))",
-      )
-      .run(Date.now(), roomId, id);
-    return Number(result.changes) === 1;
-  }
-  async dismiss(roomId: string, id: string): Promise<void> {
-    await this.db
-      .prepare(
-        "UPDATE room_wakeups SET state='done', updated_at=? WHERE room_id=? AND id=? AND state IN ('review','failed','queued')",
-      )
-      .run(Date.now(), roomId, id);
   }
 }
 interface CommitmentRow {

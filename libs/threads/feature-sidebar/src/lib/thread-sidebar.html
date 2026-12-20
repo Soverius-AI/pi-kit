@@ -795,7 +795,16 @@
             }
           </button>
         } @empty {
-          @if (query().trim()) {
+          @if (rooms.error()) {
+            <div class="pk-rooms-empty" role="alert" data-testid="rooms-unavailable">
+              <p>{{ 'threads.threadSidebar.roomsUnavailable' | transloco }}</p>
+              <button type="button" class="btn btn-sm" [disabled]="rooms.loading()" (click)="rooms.refresh()">
+                {{ 'rooms.agents.retry' | transloco }}
+              </button>
+            </div>
+          } @else if (rooms.loading()) {
+            <p class="pk-rooms-empty" role="status">{{ 'rooms.view.loading' | transloco }}</p>
+          } @else if (query().trim()) {
             <p class="pk-rooms-empty" data-testid="rooms-empty">
               {{ 'threads.threadSidebar.noRoomsMatch' | transloco }}
             </p>
@@ -844,10 +853,12 @@
   </div>
 
   @if (roomsMode()) {
-    <div class="pk-rooms-note" data-testid="rooms-note">
-      <pk-icon name="globe" size="16" />
-      <span>{{ 'threads.threadSidebar.roomsSpanAllPairedEnvironments' | transloco }}</span>
-    </div>
+    @if (!cloud) {
+      <div class="pk-rooms-note" data-testid="rooms-note">
+        <pk-icon name="globe" size="16" />
+        <span>{{ 'threads.threadSidebar.roomsSpanAllPairedEnvironments' | transloco }}</span>
+      </div>
+    }
   } @else if (machines.available() || environments.context.remote) {
     <div class="pk-quick pk-env-switch" data-testid="environment-switch">
       <details pkViewportMenu class="dropdown" (toggle)="onEnvironmentMenu($event)">
@@ -1350,7 +1361,7 @@
                     {{ 'threads.threadSidebar.clone' | transloco }}
                   </button>
                 </li>
-                @if (!remote && prefs.roomsPreview()) {
+                @if (!remote && prefs.roomsPreview() && rooms.enabled()) {
                   <li>
                     <button type="button" data-testid="start-room" (click)="startRoom($event, thread)">
                       {{ 'threads.startRoom.startARoomFromThisThread' | transloco }}

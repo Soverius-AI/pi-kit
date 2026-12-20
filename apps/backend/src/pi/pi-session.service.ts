@@ -1,5 +1,5 @@
 import { join, resolve } from 'node:path';
-import type { ReadOnlyMode } from './read-only-tools';
+import type { ToolGate } from './tool-gate';
 import type { RoomToolsHook } from './room-tools';
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import type { PendingDialog, PiSessionEntry, PiUiEvent } from '@pi-kit/pi-adapter';
@@ -148,8 +148,7 @@ export class PiSessionService implements OnModuleDestroy {
   private readonly unattachedUi = new Listeners<[threadId: string, event: PiUiEvent]>('unattached UI');
   private readonly skillsUsed = new Listeners<[threadId: string, uses: SkillUse[]]>('skill use');
 
-  private readOnlyThreads: ((threadId: string) => Promise<ReadOnlyMode | undefined>) | undefined;
-  private readOnlyServers: (() => Promise<ReadonlySet<string>>) | undefined;
+  private toolGate?: ToolGate;
   private roomTools: RoomToolsHook | undefined;
 
   constructor(
@@ -168,8 +167,7 @@ export class PiSessionService implements OnModuleDestroy {
         agents: () => this.agents,
         ui: (id, cwd) => this.uiHooks(id, cwd),
         opened: (thread) => this.followTurns(thread),
-        readOnly: async (id) => await this.readOnlyThreads?.(id),
-        readOnlyServers: async () => (await this.readOnlyServers?.()) ?? new Set(),
+        gate: () => this.toolGate,
         room: () => this.roomTools,
       },
       protection,
@@ -181,12 +179,9 @@ export class PiSessionService implements OnModuleDestroy {
     this.coordination = hook;
   }
 
-  setReadOnlyThreads(hook: ((threadId: string) => Promise<ReadOnlyMode | undefined>) | undefined): void {
-    this.readOnlyThreads = hook;
-  }
-
-  setReadOnlyServers(hook: (() => Promise<ReadonlySet<string>>) | undefined): void {
-    this.readOnlyServers = hook;
+  bindToolGate(gate: ToolGate): void {
+    if (this.toolGate && this.toolGate !== gate) throw new Error('A tool gate is already bound.');
+    this.toolGate = gate;
   }
 
   setRoomTools(hook: RoomToolsHook | undefined): void {

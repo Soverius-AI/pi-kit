@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   EntryApiClient,
+  cloudWorkbenchHost,
   roomsClones,
   roomsCreate,
   roomsDirectory,
@@ -30,7 +31,9 @@ export class RoomsStore {
   private readonly open = inject(OpenRoomStore);
   private generation = 0;
 
-  readonly enabled = computed(() => this.prefs.roomsPreview());
+  private readonly allowed =
+    !cloudWorkbenchHost() || !!document.querySelector('meta[name="pi-kit-cloud-rooms"][content="owner"]');
+  readonly enabled = computed(() => this.allowed && this.prefs.roomsPreview());
   readonly entries = signal<RoomDirectoryEntry[]>([]);
   readonly rooms = computed<Room[]>(() => this.entries().map((entry) => entry.room));
   readonly waiting = computed(() =>
@@ -61,9 +64,17 @@ export class RoomsStore {
     const generation = ++this.generation;
     this.loading.set(true);
     try {
-      const entries = await unwrap(roomsDirectory({ client: this.api.client }));
+      const result = await roomsDirectory({ client: this.api.client });
       if (generation !== this.generation) return;
-      this.entries.set(entries);
+      if (!result.response?.ok || !result.data) {
+        if (cloudWorkbenchHost() && [401, 403, 404].includes(result.response?.status ?? 0)) {
+          this.entries.set([]);
+          this.open.close();
+        }
+        this.error.set('unavailable');
+        return;
+      }
+      this.entries.set(result.data);
       this.error.set(undefined);
     } catch {
       if (generation === this.generation) this.error.set('unavailable');
@@ -95,6 +106,7 @@ export class RoomsStore {
   }
 
   hosts(): Promise<RoomWorkerCandidate[]> {
+    if (cloudWorkbenchHost()) return Promise.resolve([]);
     return unwrap(roomsHosts({ client: this.api.client }));
   }
 

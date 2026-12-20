@@ -23,9 +23,11 @@ import type {
 import { AguiService } from '../agui/agui.service';
 import { RoomPlaybooksRepository } from '../db/room-playbooks.repository';
 import { type FoundRoom, RoomsRepository } from '../db/rooms.repository';
+import { RunPolicyScope } from '../pi/run-policy';
+import { RoomToolGate } from './room-tool-gate';
+import { RoomPermissionsService } from './room-permissions.service';
 import { PiSessionService } from '../pi/pi-session.service';
 import { ThreadsService } from '../threads/threads.service';
-import { ComposioConnectService } from '../mcp/composio/composio-connect.service';
 import { RoomAgents } from './room-agents';
 import { RoomBus } from './room-bus';
 import { RoomPlaybookFiles } from './room-playbook-files.service';
@@ -40,6 +42,7 @@ export const LEAD_WAITS = 'The lead waits for your answer to its question first.
 export const NO_LEAD_QUESTION = 'The lead asks nothing with this id.';
 
 export interface LeadPlaybooks {
+  refreshSchedules(found: FoundRoom): Promise<{ queued: boolean } | undefined>;
   briefing(found: FoundRoom): Promise<string | undefined>;
   extras(found: FoundRoom): Promise<Pick<RoomDetail, 'stages' | 'actions' | 'memory'>>;
   settings(found: FoundRoom, who: 'lead'): Promise<PlaybookAgentSettings | undefined>;
@@ -69,6 +72,7 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(RoomLeadService.name);
   private readonly states = new Map<string, RoomLeadState>();
   private playbooks: LeadPlaybooks | undefined;
+  private readonly gate: RoomToolGate;
 
   constructor(
     private readonly rooms: RoomsRepository,
@@ -78,12 +82,16 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
     private readonly bus: RoomBus,
     private readonly agents: RoomAgents,
     private readonly questions: RoomQuestions,
-    private readonly consults: RoomPlaybooksRepository,
+    consults: RoomPlaybooksRepository,
     private readonly files: RoomPlaybookFiles,
-    private readonly composio: ComposioConnectService,
     private readonly live: RoomLive,
+    private readonly permissions: RoomPermissionsService,
     @Optional() private readonly runs?: RoomRuns,
-  ) {}
+  ) {
+    // Bind during construction, before any module's startup timer can open a session.
+    this.gate = new RoomToolGate(rooms, consults, permissions);
+    sessions.bindToolGate(this.gate);
+  }
 
   setPlaybooks(playbooks: LeadPlaybooks): void {
     this.playbooks = playbooks;
@@ -91,13 +99,6 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
 
   async onModuleInit(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
-    this.sessions.setReadOnlyThreads(async (threadId) =>
-      (await this.rooms.isLead(threadId))
-        ? 'ask-owner'
-        : (await this.consults.isConsultThread(threadId))
-          ? 'refuse'
-          : undefined,
-    );
     await this.rooms.clearLeadQuestions();
     await this.rooms.recoverWakes();
     this.timer = setInterval(() => {
@@ -288,9 +289,15 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
       const found = await this.rooms.get(roomId);
       if (!found || found.paused || found.leadQuestions.length || this.state(roomId) === 'working') return;
       if (this.assistant && !(await this.assistant.enabled())) return;
-      const next = await this.rooms.nextWake(roomId);
+      let next = await this.rooms.nextWake(roomId);
       if (!next) return;
       if (['schedule', 'poll'].includes(next.cause.kind) && !(await this.proactive(roomId))) return;
+      // The lead can wake before the first scheduler tick after a restart or pause.
+      if (next.timer && next.cause.kind === 'schedule') {
+        if (!(await this.playbooks?.refreshSchedules(found))) return;
+        next = await this.rooms.nextWake(roomId);
+        if (!next) return;
+      }
       if (next.cause.kind === 'agent' && found.agentTurns >= RoomLeadService.AGENT_TURN_LIMIT) {
         await this.rooms.setPaused(roomId, true);
         await this.bus.record(roomId, {
@@ -302,9 +309,16 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
         return;
       }
       if (!(await this.rooms.claimWake(next.id))) return;
+      const policy = this.rooms.wakePolicy(next.id);
+      if (next.cause.cloud && !policy) {
+        await this.rooms.finishWake(next.id, 'review');
+        return;
+      }
       await this.rooms.setAgentTurns(roomId, next.cause.kind === 'agent' ? found.agentTurns + 1 : 0);
       this.activeWake.set(roomId, next.id);
-      this.prompt(roomId, next.text, next.images, next.cause);
+      const prompt = () => this.prompt(roomId, next.text, next.images, next.cause);
+      if (policy) RunPolicyScope.run(policy, prompt);
+      else RunPolicyScope.outside(prompt);
     } finally {
       this.draining.delete(roomId);
     }
@@ -331,6 +345,7 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
   async answerQuestions(roomId: string, body: RoomTaskAnswer): Promise<RoomDetail> {
     const found = await this.rooms.get(roomId);
     if (!found) throw new NotFoundException(NO_ROOM);
+    RoomPermissionsService.assertOwner();
     const open = new Set(found.leadQuestions.map((question) => question.id));
     if (open.size === 0 || body.answers.some((answer) => !open.has(answer.id)))
       throw new ConflictException(NO_LEAD_QUESTION);
@@ -363,6 +378,8 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
     let resultSeq: number | undefined;
     const wakeId = this.activeWake.get(roomId);
     let requeued = false;
+    let interruption: { reason: string; state: 'review' | 'failed' } | undefined;
+    let cancellation: Promise<void> | undefined;
     const speaking = this.live.turn({ roomId, actor: 'lead' });
     try {
       const found = await this.rooms.get(roomId);
@@ -378,15 +395,9 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
       const rebrief = (changed || !known) && !first;
       const briefing = first || rebrief ? await this.playbooks?.briefing(found) : undefined;
       if (first || rebrief) await this.agents.configure(leadId, await this.playbooks?.settings(found, 'lead'));
+      const instructions = await this.permissions.instructions(roomId, first).catch(() => undefined);
       const prompt = first
-        ? this.firstPrompt(
-            found.room.title,
-            found.room.repository,
-            found.summary,
-            text,
-            briefing,
-            await this.composioLine(),
-          )
+        ? this.firstPrompt(found.room.title, found.room.repository, found.summary, text, briefing)
         : rebrief
           ? [
               briefing ??
@@ -408,31 +419,63 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
         outcome = { state: 'done', summary: 'The commitment changed before its turn started.' };
         return;
       }
-      let run = await this.agui.runHeadless(
+      const unattended = cause.kind === 'schedule' || cause.kind === 'poll';
+      const stopUnattended = (reason: string, state: 'review' | 'failed' = 'review') => {
+        if (interruption) return;
+        interruption = { reason, state };
+        // abort waits for the current tool hook to return. Join it outside the hook.
+        cancellation = this.sessions.abort(leadId).catch(() => undefined);
+      };
+      const run = await this.gate.run(
+        roomId,
         leadId,
-        [assistantContext, ...(this.assistant ? [`Current time: ${new Date().toISOString()}.`] : []), prompt]
-          .filter(Boolean)
-          .join('\n\n'),
-        {
-          cwd,
-          images,
-          observe: speaking.observe,
+        async () => {
+          let step = await this.agui.runHeadless(
+            leadId,
+            [
+              assistantContext,
+              instructions,
+              ...(this.assistant ? [`Current time: ${new Date().toISOString()}.`] : []),
+              prompt,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+            {
+              cwd,
+              images,
+              observe: speaking.observe,
+            },
+          );
+          while (step.status === 'interrupted') {
+            if (unattended) {
+              stopUnattended('Needs review: this unattended run requested an answer.');
+              return;
+            }
+            const questions = RoomQuestions.fromDialogs(this.sessions.pendingDialogs(leadId));
+            if (questions.length === 0) break;
+            const answers = await this.ask(roomId, questions);
+            if (!answers) {
+              await this.sessions.abort(leadId).catch(() => undefined);
+              await this.bus.record(roomId, {
+                kind: 'note',
+                actor: 'coordinator',
+                text: 'The lead’s turn was stopped.',
+              });
+              return;
+            }
+            step = await this.agui.resumeHeadless(leadId, RoomQuestions.toResume(answers), {
+              cwd,
+              observe: speaking.observe,
+            });
+          }
+          return step;
         },
+        unattended ? stopUnattended : undefined,
       );
-      while (run.status === 'interrupted') {
-        const questions = RoomQuestions.fromDialogs(this.sessions.pendingDialogs(leadId));
-        if (questions.length === 0) break;
-        const answers = await this.ask(roomId, questions);
-        if (!answers) {
-          await this.sessions.abort(leadId).catch(() => undefined);
-          await this.bus.record(roomId, { kind: 'note', actor: 'coordinator', text: 'The lead’s turn was stopped.' });
-          outcome = { state: 'stopped', summary: null };
-          return;
-        }
-        run = await this.agui.resumeHeadless(leadId, RoomQuestions.toResume(answers), {
-          cwd,
-          observe: speaking.observe,
-        });
+      if (interruption) return;
+      if (!run) {
+        outcome = { state: 'stopped', summary: null };
+        return;
       }
       if (run.status === 'interrupted') {
         await this.sessions.abort(leadId).catch(() => undefined);
@@ -470,6 +513,7 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
       resultSeq = result.seq;
       outcome = { state: 'done', summary: reply ?? null };
     } catch (error) {
+      if (interruption) return;
       outcome = { state: 'failed', summary: error instanceof Error ? error.message : String(error) };
       this.logger.warn(`The lead of room ${roomId} failed: ${error instanceof Error ? error.message : String(error)}`);
       await this.bus
@@ -480,10 +524,25 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
         })
         .catch(() => undefined);
     } finally {
+      if (interruption) {
+        await cancellation;
+        const { reason, state } = interruption;
+        const failed = state === 'failed';
+        outcome = { state: failed ? 'failed' : 'stopped', summary: reason };
+        await this.runs
+          ?.step(roomId, {
+            kind: 'tool',
+            name: failed ? 'Verification failed' : 'Needs review',
+            detail: reason,
+            state: failed ? 'failed' : 'discarded',
+          })
+          .catch(() => undefined);
+        await this.bus.record(roomId, { kind: 'note', actor: 'coordinator', text: reason }).catch(() => undefined);
+      }
       if (this.activeWake.get(roomId) === wakeId) this.activeWake.delete(roomId);
       if (wakeId && !requeued)
         await this.rooms
-          .finishWake(wakeId, outcome.state === 'done' ? 'done' : 'failed', resultSeq)
+          .finishWake(wakeId, interruption?.state ?? (outcome.state === 'done' ? 'done' : 'failed'), resultSeq)
           .catch(() => undefined);
       speaking.end();
       if (runId) {
@@ -531,20 +590,7 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
     return detail.id;
   }
 
-  private async composioLine(): Promise<string | undefined> {
-    const reach = await this.composio.forRooms().catch(() => undefined);
-    if (!reach) return undefined;
-    return `Through Composio (the MCP server ${reach.server}) the owner chose these apps: ${reach.apps.join(', ')}. Load COMPOSIO_SEARCH_TOOLS with tool_search, search for what you need, then run the tools it names with COMPOSIO_MULTI_EXECUTE_TOOL; each run asks the owner first.`;
-  }
-
-  private firstPrompt(
-    title: string,
-    repository: string,
-    summary: string,
-    text: string,
-    briefing?: string,
-    composio?: string,
-  ): string {
+  private firstPrompt(title: string, repository: string, summary: string, text: string, briefing?: string): string {
     return [
       repository
         ? `You are the lead of the pi-kit room “${title}” for the repository ${repository}.`
@@ -555,8 +601,7 @@ export class RoomLeadService implements OnModuleInit, OnApplicationShutdown {
         : 'Help the owner with their goal, preferences and commitments using room_assistant. This room has no coding workers and needs no repository or source thread.',
       'Host reference files are read-only: do not edit them or run commands that change them. You may save generated reports and other room-owned files with room_assistant action="output"; it writes only to this room’s outputs folder.',
       'Playbooks are optional. To write or change one, read room_playbook_guide, then send both whole files with room_playbook_propose; the owner applies them.',
-      'You can use the owner’s connected apps: find their MCP tools with tool_search. Tools that only read run at once; one that may change something (signing an app in, running an action) first asks the owner. A tool with an MCP App shows that app to the owner in the room.',
-      composio ?? '',
+      'Find connected apps with tool_search. The owner can preapprove reads in this room’s Tool permissions or choose “Always allow in this room” when prompted. Saving a preference in memory grants no permissions. Other calls may pause for approval. A tool with an MCP App shows that app to the owner in the room.',
       ROOM_MEMORY_INSTRUCTIONS,
       briefing ?? '',
       summary ? `The owner shared this purpose and context:\n\n${summary}` : 'The owner shared no summary yet.',

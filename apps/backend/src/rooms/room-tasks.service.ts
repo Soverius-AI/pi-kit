@@ -35,6 +35,7 @@ import { A2A_PUSH_PATH, RoomA2a } from './room-a2a';
 import { RoomA2aClient } from './room-a2a.client';
 import { RoomA2aAgents } from './room-a2a-agents';
 import type { A2aAgentRow } from '../db/a2a-agents.repository';
+import { RunPolicyScope } from '../pi/run-policy';
 import { RoomAgents } from './room-agents';
 import { RoomBus } from './room-bus';
 import { type LiveRelay, RoomLive } from './room-live';
@@ -194,6 +195,7 @@ export class RoomTasksService implements OnModuleInit, OnApplicationShutdown {
     const found = await this.rooms.get(roomId);
     if (!found) throw new NotFoundException(NO_ROOM);
     const target = environmentId ?? this.instance.instanceId;
+    RunPolicyScope.assertRoomTarget(target === this.instance.instanceId);
     if (target === this.instance.instanceId) {
       await this.rooms.updateTask(task.id, { state: 'running', environmentId: target });
       const running = await this.changed(task, `You approved “${task.title}”. A worker starts on this computer.`);
@@ -535,6 +537,7 @@ export class RoomTasksService implements OnModuleInit, OnApplicationShutdown {
     const roomId = await this.rooms.roomOfLead(leadThreadId);
     const task = await this.rooms.task(taskId);
     if (!roomId || !task || task.roomId !== roomId) throw new Error('No task with this id in your room.');
+    RunPolicyScope.assertRoomTarget(task.environmentId === this.instance.instanceId);
     return task;
   }
 
@@ -976,6 +979,7 @@ export class RoomTasksService implements OnModuleInit, OnApplicationShutdown {
   private async require(roomId: string, taskId: string, states: readonly RoomTask['state'][]): Promise<StoredTask> {
     const task = await this.rooms.task(taskId);
     if (!task || task.roomId !== roomId) throw new NotFoundException(NO_TASK);
+    RunPolicyScope.assertRoomTarget(task.environmentId === this.instance.instanceId);
     if (!states.includes(task.state)) throw new ConflictException(TASK_STATE);
     return task;
   }

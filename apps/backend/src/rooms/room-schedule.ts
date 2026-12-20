@@ -1,3 +1,5 @@
+import type { PlaybookSchedule } from '@pi-kit/protocol';
+
 export class RoomSchedule {
   private static readonly RANGES: readonly (readonly [number, number])[] = [
     [0, 59],
@@ -15,6 +17,18 @@ export class RoomSchedule {
       30_000,
       value * (unit === 'd' ? 86_400_000 : unit === 'h' ? 3_600_000 : unit === 'm' ? 60_000 : 1000),
     );
+  }
+
+  /** Skip missed intervals without shifting the schedule to a wall-clock boundary. */
+  static dueAt(schedule: PlaybookSchedule, last: number | undefined, now: number): number | undefined {
+    if (schedule.cron) {
+      const minute = Math.floor(now / 60_000) * 60_000;
+      return minute !== last && RoomSchedule.matches(schedule.cron, new Date(now)) ? minute : undefined;
+    }
+    if (last === undefined) return now;
+    const interval = RoomSchedule.duration(schedule.every ?? '1h');
+    const elapsed = Math.floor((now - last) / interval);
+    return elapsed > 0 ? last + elapsed * interval : undefined;
   }
 
   static valid(cron: string): boolean {

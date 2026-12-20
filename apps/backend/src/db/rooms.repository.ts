@@ -11,6 +11,7 @@ import {
   type RoomEvent,
   type RoomTask,
 } from '@pi-kit/protocol';
+import { type RunPolicy, RunPolicyScope } from '../pi/run-policy';
 import { DatabaseService } from './database.service';
 import { defaultRoomAssistantPolicy } from './room-assistant-policy';
 
@@ -106,10 +107,33 @@ const WAITING =
 
 @Injectable()
 export class RoomsRepository {
+  // A queued turn can start under another request or a timer. Only the fact that
+  // a policy is required goes to SQLite. Provider keys stay in this process.
+  private readonly wakePolicies = new Map<string, { roomId: string; policy: RunPolicy }>();
+
+  wakePolicy(id: string): RunPolicy | undefined {
+    return this.wakePolicies.get(id)?.policy;
+  }
+
   constructor(private readonly database: DatabaseService) {}
 
   private get db() {
     return this.database.db;
+  }
+
+  async approvedReads(id: string): Promise<string | undefined> {
+    const row = await this.db
+      .prepare('SELECT approved_reads FROM rooms WHERE id=? AND archived_at IS NULL')
+      .get<{ approved_reads: string }>(id);
+    return row?.approved_reads;
+  }
+
+  /** A revoke or archive wins over a decision made against a stale list. */
+  async replaceApprovedReads(id: string, before: string, after: string): Promise<boolean> {
+    const result = await this.db
+      .prepare('UPDATE rooms SET approved_reads=? WHERE id=? AND archived_at IS NULL AND approved_reads=?')
+      .run(after, id, before);
+    return Number(result.changes) === 1;
   }
 
   private toRoom(row: RoomRow): Room {
@@ -216,6 +240,7 @@ export class RoomsRepository {
 
   async archive(id: string, at: number): Promise<void> {
     await this.db.prepare('UPDATE rooms SET archived_at = ? WHERE id = ? AND archived_at IS NULL').run(at, id);
+    for (const [wake, entry] of this.wakePolicies) if (entry.roomId === id) this.wakePolicies.delete(wake);
   }
 
   async setMode(id: string, mode: 'supervised' | 'assisted'): Promise<void> {
@@ -223,7 +248,10 @@ export class RoomsRepository {
   }
 
   async setPlaybook(id: string, playbook: string | null, stage: string | null): Promise<void> {
-    await this.db.prepare('UPDATE rooms SET playbook = ?, stage = ? WHERE id = ?').run(playbook, stage, id);
+    await this.inTransaction(async () => {
+      await this.discardRemovedSchedules(id, []);
+      await this.db.prepare('UPDATE rooms SET playbook = ?, stage = ? WHERE id = ?').run(playbook, stage, id);
+    });
   }
 
   async setStage(id: string, stage: string | null): Promise<void> {
@@ -659,7 +687,8 @@ export class RoomsRepository {
     commitmentRevision: number | null = null,
   ): Promise<string> {
     const id = randomUUID();
-    await this.db
+    const policy = cause.kind === 'schedule' || cause.kind === 'poll' ? undefined : RunPolicyScope.current();
+    const inserted = await this.db
       .prepare(
         `INSERT INTO room_wakeups(id, room_id, source_key, title, text, cause_json, images_json, owner_seq, created_at, updated_at, commitment_revision)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(room_id, source_key) DO NOTHING`,
@@ -670,13 +699,18 @@ export class RoomsRepository {
         sourceKey,
         redact(cause.title) as string,
         redact(text) as string,
-        JSON.stringify(cause),
+        JSON.stringify(policy ? { ...cause, cloud: true } : cause),
         JSON.stringify(images),
         ownerSeq,
         Date.now(),
         Date.now(),
         commitmentRevision,
       );
+    if (Number(inserted.changes)) {
+      if (cause.kind === 'schedule' && sourceKey.startsWith('schedule:')) await this.coalesceSchedules(roomId);
+      if (policy) this.wakePolicies.set(id, { roomId, policy });
+      return id;
+    }
     const saved = await this.db
       .prepare('SELECT id FROM room_wakeups WHERE room_id=? AND source_key=?')
       .get<{ id: string }>(roomId, sourceKey);
@@ -732,9 +766,22 @@ export class RoomsRepository {
       .prepare(
         "SELECT * FROM room_wakeups WHERE room_id = ? AND state = 'queued' ORDER BY CASE WHEN json_extract(cause_json,'$.kind') IN ('owner','approval') THEN 0 WHEN json_extract(cause_json,'$.kind') IN ('schedule','poll') THEN 2 ELSE 1 END, created_at, rowid LIMIT 1",
       )
-      .get<{ id: string; text: string; cause_json: string; images_json: string }>(roomId);
+      .get<{
+        id: string;
+        text: string;
+        cause_json: string;
+        images_json: string;
+        source_key: string;
+        started_at: number | null;
+      }>(roomId);
     return row
-      ? { id: row.id, text: row.text, cause: JSON.parse(row.cause_json), images: JSON.parse(row.images_json) }
+      ? {
+          id: row.id,
+          text: row.text,
+          cause: JSON.parse(row.cause_json),
+          images: JSON.parse(row.images_json),
+          timer: row.started_at === null && row.source_key.startsWith('schedule:'),
+        }
       : undefined;
   }
   async pendingWakes(roomId: string): Promise<number> {
@@ -774,11 +821,63 @@ export class RoomsRepository {
         "UPDATE room_wakeups SET state = ?, result_seq = ?, images_json = CASE WHEN ? = 'done' THEN '[]' ELSE images_json END, updated_at = ? WHERE id = ?",
       )
       .run(state, resultSeq ?? null, state, Date.now(), id);
+    this.wakePolicies.delete(id);
+  }
+  async retryWake(roomId: string, id: string): Promise<boolean> {
+    const policy = RunPolicyScope.current();
+    const result = await this.db
+      .prepare(
+        "UPDATE room_wakeups SET state='queued', cause_json=json_set(cause_json,'$.cloud',json(?)), updated_at=? WHERE room_id=? AND id=? AND state IN ('review','failed') AND (COALESCE(json_extract(cause_json,'$.cloud'),0)=0 OR ?=1) AND NOT EXISTS (SELECT 1 FROM room_commitments c WHERE c.room_id=room_wakeups.room_id AND c.id=json_extract(room_wakeups.cause_json,'$.trigger') AND (c.state<>'open' OR c.revision<>room_wakeups.commitment_revision))",
+      )
+      .run(JSON.stringify(!!policy), Date.now(), roomId, id, Number(!!policy?.roomHostOnly));
+    if (!Number(result.changes)) return false;
+    if (policy) this.wakePolicies.set(id, { roomId, policy });
+    return true;
+  }
+  async dismissWake(roomId: string, id: string): Promise<void> {
+    const result = await this.db
+      .prepare(
+        "UPDATE room_wakeups SET state='done', updated_at=? WHERE room_id=? AND id=? AND state IN ('review','failed','queued')",
+      )
+      .run(Date.now(), roomId, id);
+    if (Number(result.changes)) this.wakePolicies.delete(id);
   }
   async recoverWakes(): Promise<void> {
     await this.db
-      .prepare("UPDATE room_wakeups SET state = 'review', updated_at = ? WHERE state = 'running'")
+      .prepare(
+        "UPDATE room_wakeups SET state = 'review', updated_at = ? WHERE state = 'running' OR (state = 'queued' AND json_extract(cause_json,'$.cloud')=1)",
+      )
       .run(Date.now());
+    await this.coalesceSchedules();
+  }
+
+  async discardRemovedSchedules(roomId: string, triggers: string[]): Promise<void> {
+    await this.db
+      .prepare(
+        `DELETE FROM room_wakeups WHERE room_id=? AND state='queued' AND started_at IS NULL
+       AND source_key GLOB 'schedule:*' AND json_extract(cause_json,'$.kind')='schedule'
+       AND json_extract(cause_json,'$.trigger') NOT IN (SELECT value FROM json_each(?))`,
+      )
+      .run(roomId, JSON.stringify(triggers));
+  }
+
+  // A timer asks for a fresh check. Keep distinct poll events, commitments and explicit retries.
+  private async coalesceSchedules(roomId?: string): Promise<void> {
+    await this.db
+      .prepare(
+        `DELETE FROM room_wakeups WHERE rowid IN (
+          SELECT wake FROM (
+            SELECT rowid AS wake, row_number() OVER (
+              PARTITION BY room_id, json_extract(cause_json,'$.trigger')
+              ORDER BY created_at DESC, rowid DESC
+            ) AS position
+            FROM room_wakeups
+            WHERE ${roomId ? 'room_id = ? AND' : ''} state='queued' AND started_at IS NULL
+              AND source_key GLOB 'schedule:*' AND json_extract(cause_json,'$.kind')='schedule'
+          ) WHERE position > 1
+        )`,
+      )
+      .run(...(roomId ? [roomId] : []));
   }
   async queuedRooms(): Promise<string[]> {
     return (
@@ -821,7 +920,8 @@ export interface WakeCause {
 }
 export interface RoomWake {
   id: string;
+  timer: boolean;
   text: string;
-  cause: WakeCause;
+  cause: WakeCause & { cloud?: boolean };
   images: RoomImage[];
 }

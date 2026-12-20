@@ -1,3 +1,5 @@
+import { RoomPermissionsController } from './room-permissions.controller';
+import { RoomPermissionsService } from './room-permissions.service';
 import { RoomParticipants } from './room-participants.service';
 import { RoomParticipantsController } from './room-participants.controller';
 import { Module } from '@nestjs/common';
@@ -54,6 +56,7 @@ import { TranscribeModule } from '../transcribe/transcribe.module';
 @Module({
   imports: [DbModule, PiModule, ThreadsModule, AguiModule, PeersModule, McpModule, TranscribeModule],
   providers: [
+    RoomPermissionsService,
     RoomsService,
     RoomBus,
     RoomAgents,
@@ -95,6 +98,7 @@ import { TranscribeModule } from '../transcribe/transcribe.module';
     RoomParticipants,
   ],
   controllers: [
+    RoomPermissionsController,
     RoomsController,
     RoomParticipantsController,
     RoomPhoneController,

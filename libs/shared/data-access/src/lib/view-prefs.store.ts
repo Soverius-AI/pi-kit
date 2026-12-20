@@ -1,5 +1,6 @@
 import { computed, effect, inject, InjectionToken } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
+import { cloudWorkbenchHost } from '@pi-kit/api';
 import { Language, isLanguage, type LanguageCode } from '@pi-kit/i18n';
 import { resolveShortcuts } from '@pi-kit/ui';
 import {
@@ -283,6 +284,11 @@ export const ViewPrefs = signalStore(
       load: (): Promise<void> => store.loadPersisted(),
       /** Changes one preference: the page follows at once, the backend is told; false when it could not be saved. */
       set<K extends keyof ViewPrefsState>(key: K, value: ViewPrefsState[K]): Promise<boolean> {
+        // The Cloud sidebar belongs to this workbench. Changing tabs must not edit host settings.
+        if (key === 'sidebarMode' && cloudWorkbenchHost()) {
+          patchState(store, { sidebarMode: value as SidebarMode });
+          return Promise.resolve(true);
+        }
         return store.persist({ [key]: value } as Partial<ViewPrefsState>);
       },
       /** The command palette's and the usage dialog's switch. */

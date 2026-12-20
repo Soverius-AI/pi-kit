@@ -130,10 +130,12 @@ export class RoomAssistant implements OnModuleInit, OnApplicationShutdown {
   async work(roomId: string, id: string, retry: boolean): Promise<RoomAssistantStatus> {
     await this.lead.found(roomId);
     if (retry) {
-      if (!(await this.store.retry(roomId, id)))
-        throw new ConflictException('Only failed or interrupted work can be retried.');
+      if (!(await this.rooms.retryWake(roomId, id)))
+        throw new ConflictException(
+          'Only failed or interrupted work can be retried. Retry Cloud work from the Cloud workbench.',
+        );
       await this.lead.resumePending();
-    } else await this.store.dismiss(roomId, id);
+    } else await this.rooms.dismissWake(roomId, id);
     return this.status(roomId);
   }
   async initialCwd(found: FoundRoom): Promise<string> {

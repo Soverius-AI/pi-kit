@@ -15,6 +15,7 @@ import { extensionNameFromStack } from './caller';
 export type DialogAnswer = { status: 'resolved'; confirmed?: boolean; value?: string } | { status: 'cancelled' };
 
 interface Pending {
+  scope?: object;
   id: string;
   request: PiDialogRequest;
   /** Delivered to a client in an interrupt already (the next `list()` only returns what is new). */
@@ -51,6 +52,8 @@ export class UiBridge {
   /** Latest value of each status key and widget, so a late listener can be brought up to date. */
   readonly statuses = new Map<string, string>();
   private abortedWhileWaiting = false;
+  /** Set by sessions whose dialogs may only resume through their owning loop. */
+  answerScope?: () => object | undefined;
   /** The tool call that is running now (`session-ui.ts` keeps it from the session's events), so a dialog opened by a `tool_call` hook can say which tool. */
   activeTool: () => string | undefined = () => undefined;
   activeToolCallId: () => string | undefined = () => undefined;
@@ -128,7 +131,8 @@ export class UiBridge {
     parse: (answer: DialogAnswer) => T,
     dismissed: T,
   ): Promise<T> {
-    if (opts?.signal?.aborted) return Promise.resolve(dismissed);
+    const scope = this.answerScope?.();
+    if (opts?.signal?.aborted || (this.answerScope && !scope)) return Promise.resolve(dismissed);
     const id = randomUUID();
     request = { ...request, ...this.originOf(opts?.timeout) };
     return new Promise<T>((resolve) => {
@@ -140,7 +144,7 @@ export class UiBridge {
         this.notifyChange();
       };
       opts?.signal?.addEventListener('abort', onAbort, { once: true });
-      this.pending.set(id, { id, request, reported: false, settle: finish });
+      this.pending.set(id, { id, request, scope, reported: false, settle: finish });
       for (const listener of [...this.dialogListeners]) listener();
       this.notifyChange();
     });
@@ -187,7 +191,7 @@ export class UiBridge {
   /** Delivers an answer; false if the dialog is gone (already answered, or pi gave up on it). */
   answer(id: string, answer: DialogAnswer): boolean {
     const p = this.pending.get(id);
-    if (!p) return false;
+    if (!p || (this.answerScope && (!p.scope || p.scope !== this.answerScope()))) return false;
     p.settle(answer);
     return true;
   }

@@ -66,7 +66,9 @@ export class WorkbenchService {
       );
     // A mobile workbench ticket is valid for one host only.
     const directory = access.session.mode === 'browser' ? '<meta name="pi-kit-cloud-directory" content="account">' : '';
-    const meta = `<meta name="pi-kit-connection" content="device"><meta name="pi-kit-cloud-host" content="${host}">${directory}`;
+    // A room may contain the owner's private assistant, mailbox and pending approvals.
+    const rooms = access.grant.role === 'owner' ? '<meta name="pi-kit-cloud-rooms" content="owner">' : '';
+    const meta = `<meta name="pi-kit-connection" content="device"><meta name="pi-kit-cloud-host" content="${host}">${directory}${rooms}`;
     return index
       .replace(/<base\s+href="[^"]*"\s*\/?\s*>/, `<base href="${WorkbenchService.ASSETS}">`)
       .replace('<head>', '<head>' + meta);
@@ -86,7 +88,7 @@ export class WorkbenchService {
       throw CloudProblem.forbidden('identity.origin-mismatch');
     if (call.method === 'DELETE' && !overview.canDeleteThreads) throw CloudProblem.forbidden('thread.not-permitted');
     if (!route.readOnly && !overview.canControl) throw CloudProblem.forbidden('thread.not-permitted');
-    this.dispatch.authorize(access, { role: route.readOnly ? 'viewer' : 'operator' });
+    this.dispatch.authorize(access, { role: route.room ? 'owner' : route.readOnly ? 'viewer' : 'operator' });
     const parsed = WorkbenchRequestSchema.omit({ id: true }).safeParse({
       type: 'workbench',
       method: call.method,
@@ -149,6 +151,11 @@ export class WorkbenchService {
   ): AuditMark | undefined {
     if (run) return { action: 'workbench.run', target: `${host}/${run.threadId}/${run.runId}` };
     const segments = address.split('?')[0].split('/');
+    if (segments[2] === 'rooms') {
+      const room = segments[3];
+      const operation = segments[4] ?? (room ? 'update' : 'create');
+      return { action: 'workbench.room.' + operation, target: room ? host + '/' + room : host };
+    }
     if (segments[2] !== 'threads') return { action: 'workbench.stop', target: `${host}/${segments.at(-1)}` };
     const operation = segments.length > 4 ? segments.slice(4) : [method === 'DELETE' ? 'delete' : 'update'];
     if (WorkbenchService.UNAUDITED.includes(operation[0])) return undefined;

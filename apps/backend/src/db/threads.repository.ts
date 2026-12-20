@@ -199,7 +199,7 @@ export interface SessionFacts {
  * One row per conversation records the current engine, its Pi session if any, sidebar metadata,
  * worktree and base commit. Reconciliation updates only Pi bindings.
  */
-const NOT_A_ROOM_LEAD =
+const NOT_A_ROOM_THREAD =
   'id NOT IN (SELECT lead_thread_id FROM rooms WHERE lead_thread_id IS NOT NULL) AND id NOT IN (SELECT worker_thread_id FROM room_tasks WHERE worker_thread_id IS NOT NULL) AND id NOT IN (SELECT worker_thread_id FROM room_worker_tasks WHERE worker_thread_id IS NOT NULL) AND id NOT IN (SELECT thread_id FROM room_consult_threads)';
 
 @Injectable()
@@ -210,10 +210,17 @@ export class ThreadsRepository {
     return this.database.db;
   }
 
-  async get(id: string): Promise<ThreadRow | undefined> {
+  async isRoomThread(id: string, background = false): Promise<boolean> {
+    const target = background ? '(SELECT thread_id FROM bg_agents WHERE id = ?)' : '?';
+    return !!(await this.db
+      .prepare(`SELECT 1 FROM threads WHERE id = ${target} AND NOT (${NOT_A_ROOM_THREAD})`)
+      .get(id));
+  }
+
+  async get(id: string, visibleOnly = false): Promise<ThreadRow | undefined> {
     const row = (await this.db
       .prepare(
-        'SELECT *, EXISTS (SELECT 1 FROM copy_publications WHERE thread_id = threads.id AND session_path IS NOT NULL) AS publishing_copy FROM threads WHERE id = ?',
+        `SELECT *, EXISTS (SELECT 1 FROM copy_publications WHERE thread_id = threads.id AND session_path IS NOT NULL) AS publishing_copy FROM threads WHERE id = ?${visibleOnly ? ' AND ' + NOT_A_ROOM_THREAD : ''}`,
       )
       .get(id)) as RawThread | undefined;
     return row && toRow(row);
@@ -233,7 +240,7 @@ export class ThreadsRepository {
       args.push(options.cwd);
     }
     if (!options.includeArchived) where.push('archived = 0');
-    where.push(NOT_A_ROOM_LEAD);
+    where.push(NOT_A_ROOM_THREAD);
     const sql = `SELECT * FROM threads ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY pinned DESC, updated_at DESC`;
     return ((await this.db.prepare(sql).all(...args)) as RawThread[]).map(toRow);
   }
@@ -243,7 +250,9 @@ export class ThreadsRepository {
   }
 
   async visible(): Promise<ThreadRow[]> {
-    return ((await this.db.prepare(`SELECT * FROM threads WHERE ${NOT_A_ROOM_LEAD}`).all()) as RawThread[]).map(toRow);
+    return ((await this.db.prepare(`SELECT * FROM threads WHERE ${NOT_A_ROOM_THREAD}`).all()) as RawThread[]).map(
+      toRow,
+    );
   }
 
   /** A thread the app creates: no session file yet, so counts are zero. */
@@ -459,7 +468,7 @@ export class ThreadsRepository {
        WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ? AND deleting IS NULL
          AND NOT EXISTS (SELECT 1 FROM bg_agents WHERE thread_id = threads.id AND status IN ('active', 'blocked'))
          AND session_path IS ? AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running')
-         AND ${NOT_A_ROOM_LEAD}`,
+         AND ${NOT_A_ROOM_THREAD}`,
           )
           .run(
             path ? null : (row.sessionPath ?? row.parkedSessionPath ?? null),

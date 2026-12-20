@@ -1,5 +1,13 @@
 import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { OpenRoomStore, ROOM_DIALOG, ROOM_LEAD_CONTROLS, ROOM_MCP_APP, ROOM_PROSE } from '@pi-kit/rooms/api';
+import {
+  OpenRoomStore,
+  ROOM_DIALOG,
+  ROOM_LEAD_CONTROLS,
+  ROOM_MCP_APP,
+  ROOM_PROSE,
+  ROOM_VOICE,
+  type RoomVoice,
+} from '@pi-kit/rooms/api';
 import { provideCopilotKit, ɵCOPILOTKIT_INSPECTOR_DEVELOPMENT_MODE } from '@copilotkit/angular';
 import { provideGenerativeUI, standardUI } from '@copilotkit/angular/generative-ui';
 import { provideGenerativeUIChart } from '@copilotkit/angular/generative-ui/chart';
@@ -15,9 +23,10 @@ import {
   ThreadReplayAgent,
   TRANSCRIPT_VIEW,
   AGENT_INPUT_VIEW,
+  VoiceStore,
 } from '@pi-kit/chat/api';
 import { Transcript } from '@pi-kit/chat/feature-chat';
-import { AgentInputContainer, ThreadModelPicker } from '@pi-kit/chat/feature-composer';
+import { AgentInputContainer, ThreadModelPicker, VoiceButton, VoiceHint } from '@pi-kit/chat/feature-composer';
 import { piKitGenerativeUITheme, PkGenUiCard, PkRoomMcpApp, provideOpenUiSandbox } from '@pi-kit/chat/feature-genui';
 import { COPILOT_INSPECTOR_AT_START, readInspectorPreference, readStorage, ViewPrefs } from '@pi-kit/data-access';
 import { PK_THINKING_OPEN } from '@pi-kit/design-system';
@@ -121,6 +130,13 @@ export function buildAppConfig(
                 import('@pi-kit/threads/feature-new-thread').then((m) => ({ row: m.WhereRow, hint: m.WhereHint })),
             },
           ]),
+      {
+        provide: ROOM_VOICE,
+        useFactory: (): RoomVoice => {
+          const { active, bindComposer, cancel } = inject(VoiceStore);
+          return { button: VoiceButton, hint: VoiceHint, active, bindComposer, cancel };
+        },
+      },
       {
         provide: ROOM_LEAD_CONTROLS,
         useValue: () => Promise.resolve(ThreadModelPicker),

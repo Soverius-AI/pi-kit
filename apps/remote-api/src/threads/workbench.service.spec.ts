@@ -242,6 +242,29 @@ describe('workbench requests', () => {
     }
   });
 
+  it('protects personal rooms from other members and audits owner actions without message content', async () => {
+    const id = randomUUID();
+    const path = '/api/rooms/' + id + '/messages';
+    const body = { text: 'private', route: 'lead' };
+    const relay = new Relay();
+    for (const role of ['viewer', 'operator'] as const) {
+      relay.roles = [role];
+      await expect(relay.call('GET', '/api/rooms/directory')).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(relay.call('POST', path, body)).rejects.toBeInstanceOf(ForbiddenException);
+    }
+    expect(relay.policies).toEqual([]);
+    relay.roles = ['owner'];
+    await relay.call('POST', path, body);
+    relay.frames(relay.headers(201));
+    expect(relay.policies).toEqual([{ requiredSkills: [], keys: {} }]);
+    expect(relay.audited).toEqual(
+      ['requested', 'accepted'].map((state) => ({
+        action: 'workbench.room.messages.' + state,
+        target: relay.host + '/' + id,
+      })),
+    );
+  });
+
   it('leaves reads out of the audit', async () => {
     const relay = new Relay();
     relay.roles = ['viewer'];

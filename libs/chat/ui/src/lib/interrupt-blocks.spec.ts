@@ -138,6 +138,68 @@ describe('the dialog blocks', () => {
     expect(dismissed()).toBe(1);
   });
 
+  it('leaves navigation with the details and submits the original value for a relabeled choice', () => {
+    const { el, fixture, answers } = draw(SelectBlock, {
+      method: 'select',
+      title: 'Review operation',
+      options: ['Allow', 'Decline'],
+    });
+    fixture.componentRef.setInput('more', { label: 'Arguments', text: '{}', optionLabels: ['Allow once'] });
+    fixture.detectChanges();
+    find(el, 'summary').click();
+    const text = find(el, 'details pre');
+    expect(text.tabIndex).toBe(0);
+    expect(key(text, 'End').defaultPrevented).toBe(false);
+    key(text, '1');
+    expect(answers).toEqual([]);
+    const first = find(el, '[data-option]');
+    expect(first.textContent).toContain('Allow once');
+    first.click();
+    expect(answers).toEqual([{ value: 'Allow' }]);
+    // A plain select keeps its Cancel button and the line naming who asked.
+    expect(buttonNamed(el, 'Cancel')).toBeDefined();
+    expect(find(el, '.from').textContent).toContain('Asked by an extension');
+  });
+
+  it('a tool prompt: three labeled keys, no Cancel button, who asked inside the fold, Esc still cancels', () => {
+    const { el, fixture, answers, dismissed } = draw(SelectBlock, {
+      method: 'select',
+      title: 'Allow this Notes action?',
+      message: 'apps · NOTES_LIST',
+      options: ['Allow', 'Always allow in this room', 'Decline'],
+      tool: 'mcp__apps__MULTI_EXECUTE',
+    });
+    expect(buttonNamed(el, 'Cancel')).toBeDefined();
+    fixture.componentRef.setInput('more', {
+      label: 'View request',
+      text: 'Arguments\n{}',
+      optionLabels: ['Allow once', 'Always allow in this room', 'Don’t allow'],
+      toolPrompt: true,
+    });
+    fixture.detectChanges();
+    expect(Array.from(el.querySelectorAll('[data-option] span')).map((o) => o.textContent)).toEqual([
+      'Allow once',
+      'Always allow in this room',
+      'Don’t allow',
+    ]);
+    expect(el.querySelectorAll('button')).toHaveLength(3);
+    expect(el.querySelector('.from')).toBeNull();
+    const details = find<HTMLDetailsElement>(el, 'details');
+    expect(details.open).toBe(false);
+    expect(find(details, 'summary').textContent?.trim()).toBe('View request');
+    expect(find(details, 'pre').textContent).toBe(
+      'Arguments\n{}\n\nAsked by an extension · while running mcp__apps__MULTI_EXECUTE',
+    );
+    expect(find(el, '.hint').classList.contains('keys')).toBe(true);
+    expect(find(el, '.hint').textContent).toContain('Esc cancels');
+    const first = find(el, '[data-option]');
+    key(first, '3');
+    key(first, '2');
+    expect(answers).toEqual([{ value: 'Decline' }, { value: 'Always allow in this room' }]);
+    key(first, 'Escape');
+    expect(dismissed()).toBe(1);
+  });
+
   it('input: an empty answer shows a message and is not sent; a typed one is', () => {
     const { el, answers, dismissed } = draw(InputBlock, { method: 'input', title: 'Name?', placeholder: 'e.g. v1' });
     const field = find<HTMLInputElement>(el, 'input');

@@ -250,6 +250,64 @@ describe('VoiceStore', () => {
     expect(voice.recorderWanted()).toBe(false);
   });
 
+  it('dictates to a mounted composer even without a chat thread and respects send when done', async () => {
+    chat.threadId.set(undefined);
+    const voice = await make();
+    const receive = vi.fn();
+    const detach = voice.bindComposer(receive);
+    await voice.set('live', false);
+    await voice.set('sendWhenDone', true);
+    expect(voice.available()).toBe(true);
+    const started = voice.start(false);
+    await vi.advanceTimersByTimeAsync(0);
+    mountRecorder(voice);
+    await started;
+    await vi.advanceTimersByTimeAsync(1500);
+    await voice.stop();
+    expect(receive).toHaveBeenCalledWith('please add a test', true);
+    expect(chat.insertText).not.toHaveBeenCalled();
+    expect(chat.submit).not.toHaveBeenCalled();
+    detach();
+    expect(voice.available()).toBe(false);
+  });
+
+  it('cancels while waiting for a room recorder without starting the next composer', async () => {
+    const voice = await make();
+    const detach = voice.bindComposer(vi.fn());
+    const starting = voice.start(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(voice.showRecorder()).toBe(true);
+    detach();
+    expect(voice.showRecorder()).toBe(false);
+    TestBed.tick();
+    await starting;
+    expect(voice.phase()).toBe('idle');
+    expect(recorder.start).not.toHaveBeenCalled();
+  });
+
+  it('discards pending dictation when a different room takes over', async () => {
+    const voice = await make();
+    await voice.set('live', false);
+    await voice.set('sendWhenDone', true);
+    const first = vi.fn();
+    const next = vi.fn();
+    const detach = voice.bindComposer(first);
+    const started = voice.start(false);
+    await vi.advanceTimersByTimeAsync(0);
+    mountRecorder(voice);
+    await started;
+    await vi.advanceTimersByTimeAsync(1500);
+    const stopped = voice.stop();
+    detach();
+    voice.bindComposer(next);
+    await stopped;
+    expect(voice.phase()).toBe('idle');
+    expect(first).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(chat.insertText).not.toHaveBeenCalled();
+    expect(chat.submit).not.toHaveBeenCalled();
+  });
+
   it('discards a recording on navigation, even with automatic send enabled', async () => {
     const voice = await make();
     await voice.set('live', false);

@@ -2,6 +2,8 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import {
   ApiClient,
   EntryApiClient,
+  cloudWorkbenchHost,
+  canRunLocalEngines,
   roomsApprove,
   roomsArchive,
   roomsDecide,
@@ -54,6 +56,7 @@ export type RoomTaskAction = 'approve' | 'decline' | 'stop' | 'integrate';
 
 @Injectable({ providedIn: 'root' })
 export class OpenRoomStore {
+  readonly cloud = !!cloudWorkbenchHost();
   private readonly entry = inject(EntryApiClient);
   private readonly api = inject(ApiClient);
   private readonly workbench = inject(WORKBENCH);
@@ -96,6 +99,10 @@ export class OpenRoomStore {
   readonly pendingActions = computed(() => this.actions().filter((action) => action.state === 'pending'));
   readonly protection = signal<ThreadProtection | undefined>(undefined);
   readonly protectionBusy = signal(false);
+  readonly canApproveReads = computed(() => {
+    const here = this.workbench.ownerId ?? this.workbench.entryId;
+    return this.cloud || (canRunLocalEngines() && (!here || this.room()?.hostInstanceId === here));
+  });
   /** The lead's thread when the room runs on the backend this window works on, where its pi session lives. */
   readonly localLeadThreadId = computed(() => {
     const room = this.room();
@@ -173,7 +180,7 @@ export class OpenRoomStore {
   async post(text: string, route: RoomRoute, images: readonly RoomImage[] = []): Promise<boolean> {
     const room = this.room();
     const trimmed = text.trim();
-    if (!room || !trimmed) return false;
+    if (!room || !trimmed || (route !== 'lead' && images.length)) return false;
     this.sending.set(true);
     this.error.set(undefined);
     try {
@@ -181,7 +188,7 @@ export class OpenRoomStore {
         roomsPost({
           client: this.client(room),
           path: { roomId: room.id },
-          body: { text: trimmed, route, ...(route === 'lead' && images.length ? { images: [...images] } : {}) },
+          body: { text: trimmed, route, ...(images.length ? { images: [...images] } : {}) },
         }),
       );
       if (this.room()?.id === room.id) this.add(event);
@@ -255,6 +262,7 @@ export class OpenRoomStore {
   }
 
   async loadWorkers(): Promise<void> {
+    if (this.cloud) return; // Cloud approvals run here, never on a paired machine.
     const room = this.room();
     if (!room) return;
     this.workersLoading.set(true);

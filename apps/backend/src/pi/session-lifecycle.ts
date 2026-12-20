@@ -11,6 +11,8 @@ import type {
 } from '@earendil-works/pi-coding-agent' with {
   'resolution-mode': 'import',
 };
+import type { ToolGate, ReadOnlyMode } from './tool-gate';
+import { serverIdentity } from './mcp-identity';
 import type { SessionDiagnostic } from '@pi-kit/protocol';
 import { type AgentsHook, createAgentTools } from './agent-tools';
 import { McpTap } from './mcp-tap';
@@ -30,7 +32,7 @@ import { createSessionUi, type SessionUiHooks } from './session-ui';
 import type { TrustService } from './trust.service';
 import type { UiBridge } from './ui-bridge';
 import type { ThreadProtectionService } from './thread-protection.service';
-import { type ReadOnlyMode, ReadOnlyTools } from './read-only-tools';
+import { ReadOnlyTools } from './read-only-tools';
 import { RoomTools, type RoomToolsHook } from './room-tools';
 import { ThreadProtectionExtension } from './thread-protection-extension';
 
@@ -58,6 +60,7 @@ export interface PiThreadInfo {
 }
 
 export interface OpenThread {
+  readOnly?: ReadOnlyMode;
   compactionPercent?: number;
   session: AgentSession;
   /** What pi's MCP connections of this session told us. */
@@ -83,9 +86,7 @@ interface LifecycleHooks {
   ui(threadId: string, cwd: string): SessionUiHooks;
   /** A thread that is about to be registered: the facade follows its session's turns from here, before anyone can reach it. */
   opened(thread: OpenThread): void;
-  readOnly(threadId: string): Promise<ReadOnlyMode | undefined>;
-  /** MCP servers set up to offer only tools that read, which read-only threads may call in full. */
-  readOnlyServers(): Promise<ReadonlySet<string>>;
+  gate(): ToolGate | undefined;
   room(): RoomToolsHook | undefined;
 }
 
@@ -120,10 +121,16 @@ export class SessionLifecycle {
 
   async ensure(threadId: string, target: OpenTarget): Promise<OpenThread> {
     if (this.destroyed) return Promise.reject(new Error('The backend is shutting down.'));
+    const gate = this.hooks.gate();
+    const epoch = this.epochs.get(threadId);
+    const mode = gate ? await gate.mode(threadId) : undefined;
+    if (this.destroyed) throw new Error('The backend is shutting down.');
+    if (this.epochs.get(threadId) !== epoch)
+      throw new ConflictException('The thread was closed or changed its protection while checking its role.');
     const open = this.opened.get(threadId);
-    if (open && target.requireFile && open.info.sessionFile !== target.sessionPath) {
+    if (open && (open.readOnly !== mode || (target.requireFile && open.info.sessionFile !== target.sessionPath))) {
       if (open.session.isStreaming || open.session.isBashRunning || open.prompting)
-        throw new ConflictException('The session file changed during an active run.');
+        throw new ConflictException('The session file or role changed during an active run.');
       this.dispose(threadId);
     } else if (open) {
       this.used.set(threadId, ++this.uses);
@@ -132,7 +139,7 @@ export class SessionLifecycle {
     let pending = this.opening.get(threadId);
     if (!pending) {
       // A failed open leaves no plugin binding behind: `create` binds the session before pi sets it up.
-      pending = this.create(threadId, target)
+      pending = this.create(threadId, target, gate, mode)
         .catch((error: unknown) => {
           this.plugins.unbind(threadId);
           throw error;
@@ -141,6 +148,8 @@ export class SessionLifecycle {
       this.opening.set(threadId, pending);
     }
     const resolved = await pending;
+    if (resolved.readOnly !== mode)
+      throw new ConflictException('The thread role changed while opening. Reopen the thread.');
     if (target.requireFile && resolved.info.sessionFile !== target.sessionPath)
       throw new ConflictException('The session file changed while opening. Reopen the thread.');
     return resolved;
@@ -178,7 +187,12 @@ export class SessionLifecycle {
       .catch((error: unknown) => this.logger.error(`Sandbox cleanup failed: ${String(error)}`));
   }
 
-  private async create(threadId: string, target: OpenTarget): Promise<OpenThread> {
+  private async create(
+    threadId: string,
+    target: OpenTarget,
+    gate?: ToolGate,
+    readOnly?: ReadOnlyMode,
+  ): Promise<OpenThread> {
     const startedAt = performance.now();
     let phaseStartedAt = startedAt;
     const timings: string[] = [];
@@ -220,8 +234,6 @@ export class SessionLifecycle {
     finishPhase('history');
     // A dispose during loadPi released the sandbox already; one started now would never be released.
     assertCurrent();
-    const readOnly = await this.hooks.readOnly(threadId);
-    const readOnlyServers = () => this.hooks.readOnlyServers();
     const sandbox = await this.protection.prepare(threadId, cwd);
     const sandboxed = sandbox
       ? await ThreadProtectionExtension.create(pi, {
@@ -241,6 +253,8 @@ export class SessionLifecycle {
     const mcp = await loadPiMcp();
     const sessionUi = createSessionUi(pi, threadId, this.hooks.ui(threadId, cwd));
     const { ui, bus } = sessionUi;
+    // A generic chat resume must not settle an owner prompt by thread and dialog id.
+    if (readOnly === 'ask-owner') ui.answerScope = () => gate?.scope(threadId);
     this.plugins.bind(threadId, bus);
     const resourceLoaderOptions: CreateAgentSessionServicesOptions['resourceLoaderOptions'] = {
       additionalSkillPaths: [
@@ -259,6 +273,7 @@ export class SessionLifecycle {
             return tap.wrap(
               entry.name,
               createMcpTransport(mcp as never, entry as never, transportCwd, authProvider) as never,
+              readOnly && entry.scope === 'global' ? serverIdentity(entry.config) : undefined,
             );
           },
         }),
@@ -282,8 +297,17 @@ export class SessionLifecycle {
         createAskUserExtension(),
         RunPolicyScope.extension,
         ...(sandboxed ? [{ name: ThreadProtectionExtension.NAME, factory: sandboxed.factory, hidden: true }] : []),
-        ...(readOnly
-          ? [{ name: ReadOnlyTools.NAME, factory: ReadOnlyTools.factory(readOnlyServers, readOnly), hidden: true }]
+        ...(readOnly && gate
+          ? [
+              {
+                name: ReadOnlyTools.NAME,
+                factory: ReadOnlyTools.factory(gate, readOnly, {
+                  threadId,
+                  resolve: (server, registered) => tap.resolveTool(server, registered, mcp.createMcpToolName),
+                }),
+                hidden: true,
+              },
+            ]
           : []),
         ...(readOnly
           ? [{ name: RoomTools.NAME, factory: RoomTools.factory(threadId, () => this.hooks.room()), hidden: true }]
@@ -358,6 +382,8 @@ export class SessionLifecycle {
     await sessionUi.bind(session);
     finishPhase('sessionUiBind');
     try {
+      if (gate !== this.hooks.gate() || readOnly !== (await gate?.mode(threadId)))
+        throw new ConflictException('The thread role changed while opening. Reopen the thread.');
       await this.protection.assertGeneration(threadId, generation);
       // After the await: a dispose while SQLite answered bumps the epoch without changing the generation.
       assertCurrent();
@@ -366,6 +392,7 @@ export class SessionLifecycle {
       throw error;
     }
     const thread: OpenThread = {
+      readOnly,
       compactionPercent: target.compactionPercent,
       ui,
       bus,

@@ -29,6 +29,109 @@ export class BrowserSignIn {
     return jsQR(new Uint8ClampedArray(code.data), code.width, code.height)?.data;
   }
 
+  static async verifyRooms(child, request, member, prefix, hostSettings) {
+    const rooms = prefix + '/api/rooms';
+    const owner = child.context();
+    await request(owner, rooms + '/directory', 'GET', undefined, 404);
+    assert.equal(
+      (
+        await hostSettings('/settings/collaboration.rooms', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: true }),
+        })
+      ).status,
+      204,
+    );
+    await request(member, rooms + '/directory', 'GET', undefined, 403);
+    await request(owner, rooms, 'POST', { title: 'Denied', summary: '', projectFolder: '/tmp' }, 404);
+    await child.reload();
+    await child.getByTestId('mode-rooms').click();
+    await child.getByTestId('rooms-welcome-start').click();
+    await child.getByTestId('new-room-name').fill('Cloud check');
+    await child.getByTestId('new-room-create').click();
+    await child.getByTestId('room-draft').waitFor();
+    const [entry] = await request(owner, rooms + '/directory');
+    assert.equal(entry.room.title, 'Cloud check');
+    assert.equal(entry.local, true);
+    const room = rooms + '/' + entry.room.id;
+    await request(member, room, 'GET', undefined, 403);
+    await request(owner, room + '/phone', 'GET', undefined, 404);
+    const permissions = room + '/permissions';
+    await request(member, permissions, 'GET', undefined, 403);
+    const read = { server: null, tool: 'list_documents' };
+    await request(member, permissions, 'PUT', { action: 'allow', read }, 403);
+    assert.deepEqual((await request(owner, permissions)).reads, []);
+    await child.getByTestId('room-permissions').click();
+    await child.getByTestId('room-read-name').fill(read.tool);
+    await child.getByTestId('room-read-approve').click();
+    await child.getByTestId('room-approved-read').filter({ hasText: read.tool }).waitFor();
+    assert.deepEqual((await request(owner, permissions)).reads, [read]);
+    const blocked = { server: null, tool: 'another_operation' };
+    await request(member, permissions, 'PUT', { action: 'block', read: blocked }, 403);
+    await child.getByTestId('room-read-name').fill(blocked.tool);
+    await child.getByTestId('room-block').click();
+    await child.getByTestId('room-blocked').filter({ hasText: blocked.tool }).waitFor();
+    assert.deepEqual((await request(owner, permissions)).blocked, [blocked]);
+    await child.getByTestId('room-dialog-close').click();
+
+    const settings = child.getByTestId('room-proactive-settings');
+    const runLimit = child.getByTestId('room-policy-run-limit');
+    const savePolicy = child.getByTestId('room-policy-save');
+    const policy = async () => (await request(owner, room + '/assistant')).policy;
+    const initial = await policy();
+    await request(member, room + '/assistant/policy', 'PUT', { ...initial, enabled: true }, 403);
+    await settings.click();
+    await child.getByTestId('room-policy-enabled').check();
+    await child.getByTestId('room-policy-limit-runs').check();
+    await runLimit.fill('288');
+    await savePolicy.click();
+    await savePolicy.waitFor({ state: 'detached' });
+    assert.deepEqual(await policy(), { ...initial, enabled: true, dailyRunLimit: 288 });
+
+    await child.getByTestId('room-draft').fill('Check the Cloud room.');
+    await child.getByTestId('room-send').click();
+    const answer = child
+      .locator('[data-testid="room-message"][data-actor="lead"]')
+      .filter({ hasText: 'Cloud model answered.' });
+    const failure = child.getByTestId('room-note').filter({ hasText: 'The lead could not answer:' });
+    await answer.or(failure).first().waitFor();
+    if (await failure.isVisible()) assert.fail(await failure.innerText());
+    assert.equal((await request(owner, room + '/protection')).mode, 'sandboxed');
+    await child.reload();
+    await child.getByTestId('mode-rooms').click();
+    await child.getByTestId('room-row').filter({ hasText: 'Cloud check' }).click();
+    await answer.waitFor();
+    await child.getByTestId('room-memory-overview').waitFor();
+    assert.equal((await request(owner, room + '/runs'))[0].state, 'done');
+    await settings.click();
+    assert.equal(await runLimit.inputValue(), '288');
+    await child.getByTestId('room-policy-limit-runs').uncheck();
+    await savePolicy.click();
+    await savePolicy.waitFor({ state: 'detached' });
+    const unlimited = await policy();
+    assert.equal(unlimited.enabled, true);
+    assert.equal(unlimited.dailyRunLimit, undefined);
+    assert.equal(unlimited.dailyLimit, initial.dailyLimit);
+    console.info('Verified owner-only room run limits above 100, persistence after reload and switching to unlimited.');
+
+    const { leadThreadId } = await request(owner, room);
+    assert.ok(leadThreadId);
+    await request(member, prefix + '/api/threads/' + leadThreadId, 'GET', undefined, 404);
+    await request(member, prefix + '/api/copilotkit/agent/pi/connect', 'POST', { threadId: leadThreadId }, 404);
+    await child.getByTestId('room-permissions').click();
+    await child.getByTestId('room-blocked').filter({ hasText: blocked.tool }).getByRole('button').click();
+    await child.getByTestId('room-blocked').waitFor({ state: 'detached' });
+    assert.deepEqual((await request(owner, permissions)).blocked, []);
+    await child.getByTestId('room-approved-read').filter({ hasText: read.tool }).getByRole('button').click();
+    await child.getByTestId('room-approved-read').waitFor({ state: 'detached' });
+    assert.deepEqual((await request(owner, permissions)).reads, []);
+    await child.getByTestId('room-dialog-close').click();
+    console.info(
+      'Verified Cloud room creation, live replies, owner-only preapproval and blocking, persistence after reload and revocation.',
+    );
+  }
+
   static async verifyUnifiedView(page, request, managed, builder, threadId, other) {
     await page.setViewportSize({ width: 2526, height: 964 });
     await page.reload();
@@ -417,6 +520,8 @@ export class BrowserSignIn {
       await enrollDialog.locator('[data-testid="connect-state"][data-connected="false"]').waitFor();
       await enrollDialog.getByRole('button', { name: 'Close and finish later', exact: true }).click();
       await enrollDialog.waitFor({ state: 'hidden' });
+      // The team page selects its first computer after refreshing the inventory. Let that navigation finish first.
+      await owner.page.waitForURL((url) => url.pathname === `/teams/${teamA.id}/computers/${managed.id}`);
       await owner.page.getByRole('button', { name: 'Team settings', exact: true }).click();
       await owner.page.getByRole('tab', { name: 'Computers', exact: true }).press('ArrowRight');
       await owner.page.getByRole('tab', { name: 'Members', exact: true, selected: true }).waitFor();
@@ -695,6 +800,7 @@ export class BrowserSignIn {
         await request(owner.context, archive, 'DELETE', undefined, 204);
         assert.deepEqual((await request(owner.context, archive)).sessions, []);
         assert.equal((await request(owner.context, threadPath)).id, threadId);
+        await BrowserSignIn.verifyRooms(child, request, member.context, prefix, hostSettings);
         await child.close();
         await MobileSignIn.verify({
           browser,
