@@ -5,19 +5,19 @@ Run several interactive pi-kit workspaces on one Docker machine. Each appears as
 ## Set up the first workspace
 
 1. As a team owner, choose **Set up a computer** in Cloud. For another computer, open the account menu and choose **Connect a computer**.
-2. Select **Desktop app**, **CLI only · Terminal or SSH**, or **Docker**. Give the computer a recognizable name and continue.
+2. Select **Desktop app**, **Terminal or SSH (CLI)**, or **Docker**. Keep the suggested computer name or edit it, then choose **Continue**.
 
 **Desktop**
 
-In pi-kit Desktop, choose **Connect to pi-kit Cloud** on the welcome screen or open **Settings → Remote access → pi-kit Cloud → Connect**. Paste the code or full setup link, or scan the QR code. Check the Cloud address before connecting.
+In pi-kit Desktop, choose **Connect to pi-kit Cloud** on the welcome screen or open **Settings → Remote access → pi-kit Cloud → Connect**. Paste the code or full setup link, or scan the QR code. Check the Cloud address before connecting. Return to your original Cloud tab after Desktop confirms the connection.
 
 **CLI or Docker**
 
-Copy the install command and run it on the computer. Wait for the prompt, then copy and paste the setup code. Keep the code out of shell commands. A code lasts 30 minutes. Refreshing the same tab keeps the computer ID and discards the displayed code. **Get a new code** replaces the old code.
+Copy the install command and run it on the computer. If pi-kit is already running, expand **Already have the pi-kit CLI?** and use the connect command instead. Wait for the prompt, then copy and paste the setup code. Keep the code out of shell commands. A code lasts 30 minutes. Refreshing the same tab keeps the computer ID and discards the displayed code. **Get a new code** replaces the old code.
 
 **Continue in Cloud**
 
-When Cloud shows **Online**, choose **Continue** to choose your AI, add a project and start chatting. **Set up later** lets you skip the AI step and finish from Fleet.
+When the computer is online, choose **Continue**. Select your AI and project, then choose **Start chat**. Use **Name this chat** if you want to change the title. **Set up later** lets you skip the AI step and finish from Fleet.
 
 ## Terminal setup
 

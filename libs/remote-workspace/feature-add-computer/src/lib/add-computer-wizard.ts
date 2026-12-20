@@ -184,7 +184,7 @@ export class AddComputerWizard implements OnInit, OnDestroy {
       title: this.language.t(AddComputerWizard.titles[id]),
     }));
   });
-  /** "Step 2 of 5 · Connect": what a narrow window shows instead of the rail. */
+  /** The current step heading already names the step on narrow screens. */
   protected readonly progressLabel = computed(() => {
     const rail = this.rail();
     const now = rail.findIndex(({ state }) => state === 'now');
@@ -192,7 +192,6 @@ export class AddComputerWizard implements OnInit, OnDestroy {
     return this.language.t('cloud.workspace.setup.progress', {
       step: now + 1,
       total: rail.length,
-      title: rail[now].title,
     });
   });
 

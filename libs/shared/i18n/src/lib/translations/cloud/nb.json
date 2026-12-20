@@ -934,7 +934,12 @@
       "start": "Start økt",
       "noResponse": "Datamaskinen svarte ikke.",
       "help": "Start i et godkjent prosjekt på {{computer}}.",
-      "ready": "Klar til å starte med {{model}}. Nødvendige ferdigheter sjekket."
+      "ready": "Klar til å starte med {{model}}. Nødvendige ferdigheter sjekket.",
+      "chatReady": "Klar til å chatte",
+      "startChat": "Start chat",
+      "firstChat": "Første chat",
+      "nameChat": "Gi chatten et navn",
+      "optionalTitle": "Chattittel (valgfritt)"
     },
     "approval": {
       "approve": "Godkjenn",
@@ -946,9 +951,8 @@
       "connect": {
         "desktop": {
           "open": "Åpne pi-kit Desktop og velg Koble til pi-kit Cloud.",
-          "copy": "Kopier oppsettskoden din.",
-          "qrToggle": "På en telefon eller en annen skjerm? Vis en QR-kode",
-          "qrHelp": "Åpne pi-kit Desktop på datamaskinen, velg Koble til pi-kit Cloud og deretter Skann oppsetts-QR. Pek kameraet mot denne skjermen.",
+          "qrToggle": "QR-kode",
+          "qrHelp": "Åpne pi-kit Desktop på datamaskinen, velg Koble til pi-kit Cloud og deretter Skann QR-kode. Rett kameraet hit.",
           "paste": "Lim inn koden eller skann QR-koden. Kontroller at adressen er {{origin}}, og velg deretter Koble til.",
           "openAgain": "Allerede satt opp? Gå til Innstillinger → Fjerntilgang → pi-kit Cloud → Koble til."
         },
@@ -969,8 +973,7 @@
           "files": "Konfigurer filer og kommandoer",
           "copyEnv": "Kopier Docker miljø",
           "envCopied": "Docker miljø kopiert.",
-          "command": "Kopier denne kommandoen først. Den klargjør pi-kit i sin egen container.",
-          "run": "Start Docker, lim deretter inn kommandoen i en terminal på den datamaskinen og trykk Enter."
+          "run": "Start Docker og kjør denne kommandoen på datamaskinen."
         },
         "connector": {
           "help": "Bruk dette alternativet for en datamaskin med en pi-kit-motor du allerede bruker.",
@@ -986,7 +989,7 @@
         },
         "heading": "Koble til {{name}}",
         "waiting": "Venter på at {{name}} skal koble til …",
-        "connected": "{{name}} er tilkoblet. Velg Fortsett for å sette opp en modell.",
+        "connected": "{{name}} er på nett. Velg Fortsett for å sette opp AI-en din.",
         "connectedWithProject": "{{name}} er tilkoblet og har et godkjent prosjekt. Velg Fortsett.",
         "offline": "{{name}} er frakoblet. Start pi-kit på den datamaskinen, og velg deretter Fullfør oppsett i Flåte.",
         "failed": "Cloud klarte ikke å forberede oppsettet. Prøv igjen.",
@@ -1004,12 +1007,11 @@
         "copyConnect": "Kopier tilkoblingskommando",
         "connectCopied": "Tilkoblingskommando kopiert.",
         "headless": {
-          "command": "Kopier denne kommandoen først. Den installerer pi-kit om nødvendig og starter det.",
           "existing": "Har du allerede pi-kit CLI?",
-          "existingHelp": "Hvis pi-kit kjører, bruker du bare den andre kommandoen. Ellers kjører du begge i rekkefølge.",
+          "existingHelp": "Hvis pi-kit kjører, bruker du bare tilkoblingskommandoen. Ellers kjører du begge i rekkefølge.",
           "noService": "Ingen systemd-brukerøkt på Linux? Kjør dette i én terminal og tilkoblingskommandoen i en annen. Hold den første terminalen åpen.",
-          "run": "Lim inn kommandoen i en terminal på datamaskinen, eller over SSH, og trykk Enter.",
-          "keepOpen": "La terminalen stå åpen hvis tjenesten ikke kan kjøre i bakgrunnen."
+          "run": "Kjør denne kommandoen på datamaskinen eller over SSH.",
+          "keepOpen": "Hold terminalen åpen hvis pi-kit ikke kan kjøre i bakgrunnen."
         },
         "waitingHelp": "Denne siden oppdateres av seg selv. Du kan også lukke den og fullføre senere fra Flåte.",
         "restored": "Har du allerede kopiert koden? Bruk den på datamaskinen før den utløper. Henter du en ny kode, erstatter den den gamle.",
@@ -1021,8 +1023,7 @@
           "code": "Hvis koden din er utløpt, henter du en ny og prøver igjen.",
           "later": "Hvis datamaskinen allerede er tilkoblet, velger du Fullfør oppsett i Flåte."
         },
-        "codeWhenAsked": "Når terminalen ber om en oppsettskode, kopierer du den herfra.",
-        "prompt": "Når den ber om en oppsettskode, limer du inn koden og trykker Enter. Terminalen skjuler den mens du skriver.",
+        "prompt": "Når du blir bedt om det, limer du inn oppsettskoden og trykker Enter. Terminalen skjuler den mens du skriver.",
         "downloadHelp": "Installer det på datamaskinen du vil koble til, og åpne det."
       },
       "title": "Legg til datamaskin",
@@ -1047,7 +1048,7 @@
       },
       "steps": {
         "where": {
-          "title": "Velg datamaskin"
+          "title": "Tilkoblingsmetode"
         },
         "connect": {
           "title": "Koble til"
@@ -1063,8 +1064,8 @@
         }
       },
       "where": {
-        "heading": "Velg datamaskin",
-        "lead": "Hvilken datamaskin skal kjøre pi-kit? Du må ha tilgang til den. AI og prosjekt kommer etterpå.",
+        "heading": "Hvordan vil du koble til?",
+        "lead": "Velg hvordan pi-kit skal kjøres på datamaskinen du vil koble til.",
         "choices": "Måter å løpe på pi-kit",
         "advanced": "Avansert: manuell konfigurasjon av koblingen",
         "name": "Datamaskinnavn",
@@ -1074,17 +1075,17 @@
       "modes": {
         "desktop": {
           "title": "Skrivebordsapp",
-          "help": "Den enkleste måten. Lim inn en kode eller skann en QR-kode i pi-kit Desktop, på denne eller en annen datamaskin.",
+          "help": "Lim inn en oppsettskode eller skann en QR-kode i pi-kit Desktop.",
           "name": "Skrivebordsmaskin"
         },
         "headless": {
-          "title": "Bare CLI · Terminal eller SSH",
-          "help": "Ingen skrivebordsapp. Kjør én kommando i en terminal; den installerer pi-kit om nødvendig.",
+          "title": "Terminal eller SSH (CLI)",
+          "help": "Kjør én kommando for å installere og koble til pi-kit uten skrivebordsappen.",
           "name": "Tjener"
         },
         "docker": {
           "title": "Docker",
-          "help": "Én kommando på en datamaskin med Docker. pi-kit kjører i sin egen container.",
+          "help": "Kjør pi-kit i en container på en datamaskin med Docker.",
           "name": "Docker beholder"
         },
         "connector": {
@@ -1112,8 +1113,8 @@
         "subscriptionHelp": "ChatGPT, GitHub Copilot og flere.",
         "apiKey": "Bruk en API-nøkkel",
         "apiKeyHelp": "Koble til en leverandør du allerede bruker.",
-        "local": "Kjør AI lokalt",
-        "localHelp": "Bruk en modell på denne datamaskinen eller i nettverket ditt.",
+        "local": "Kjør på den tilkoblede datamaskinen",
+        "localHelp": "Bruk en modell på datamaskinen eller i nettverket dens.",
         "whichSubscription": "Hvilken konto?",
         "whichSubscriptionHelp": "Logg inn åpnes i nettleseren din. Der leverandøren trenger det, ber pi deg om å lime inn koden siden viser.",
         "whichKey": "Hvilken leverandør er nøkkelen?",
@@ -1137,10 +1138,10 @@
         "heading": "Velg et prosjekt",
         "lead": "Velg en mappe på {{computer}} der pi kan lese og endre filer.",
         "choices": "Måter å legge til et prosjekt på",
-        "clone": "Klone et depot",
-        "cloneHelp": "Et GitHub-lager, med et token når det er privat.",
-        "empty": "Start et tomt prosjekt",
-        "emptyHelp": "En ny mappe med ingenting i.",
+        "clone": "Importer fra GitHub",
+        "cloneHelp": "Åpne et eksisterende GitHub-repositorium.",
+        "empty": "Start på nytt",
+        "emptyHelp": "Opprett en tom prosjektmappe.",
         "ready": "Klar på denne datamaskinen: {{projects}}.",
         "unavailable": "Denne datamaskinen godtar ikke nye prosjekter fra Cloud. Legg til en på selve datamaskinen.",
         "existing": "Bruk en eksisterende mappe",
@@ -1148,11 +1149,9 @@
       },
       "start": {
         "heading": "Begynn å chatte",
-        "lead": "Start en økt på {{computer}} for å sende den første meldingen din.",
-        "first": "Første økt",
-        "noProject": "En økt trenger et prosjekt på denne datamaskinen.",
-        "another": "Legge til en annen datamaskin",
-        "anotherHelp": "Samme oppsett igjen for {{team}}, med neste navn. Det starter ved Koble til."
+        "lead": "Chat på {{computer}}.",
+        "noProject": "Velg et prosjekt på denne datamaskinen for å starte en chat.",
+        "another": "Legge til en annen datamaskin"
       },
       "skills": {
         "lead": "Ferdigheter i agentprofilen til {{computer}}."
@@ -1165,7 +1164,7 @@
         "policy": "Tillat ACP-agenter",
         "policyHelp": "Kun agenter som er godkjent på datamaskinen, kan kjøre. De bruker sine egne legitimasjonsopplysninger og tillatelser."
       },
-      "progress": "Trinn {{step}} av {{total}} · {{title}}"
+      "progress": "Trinn {{step}} av {{total}}"
     },
     "localModels": {
       "badge": "lokal",

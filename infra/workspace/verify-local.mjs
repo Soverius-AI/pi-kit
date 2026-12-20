@@ -68,7 +68,7 @@ export class Workspaces {
       if (fromBrowser) {
         await owner.page.getByLabel('Workspace team', { exact: true }).selectOption(team.id);
         await owner.page.getByRole('button', { name: 'Set up a computer', exact: true }).click();
-        await wizard.getByRole('heading', { name: 'Choose your computer', exact: true }).waitFor();
+        await wizard.getByRole('heading', { name: 'How will you connect?', exact: true }).waitFor();
         await wizard.getByRole('button', { name: /^Docker\b/ }).click();
         await Poll.until(
           'the suggested name to follow the chosen setup',
@@ -428,7 +428,7 @@ export class Workspaces {
 
       await wizard.getByRole('button', { name: 'Set up later', exact: true }).click();
       await wizard.getByRole('heading', { name: 'Choose a project', exact: true }).waitFor();
-      await wizard.getByRole('button', { name: /^Clone a repository/ }).click();
+      await wizard.getByRole('button', { name: /^Import from GitHub/ }).click();
       const clone = wizard.locator('pk-workspace-checkout-form');
       await clone.getByLabel('GitHub repository').fill(`https://github.com/${workspaceRepository}.git`);
       await clone.getByRole('checkbox', { name: 'Use saved repository token' }).check();
@@ -463,13 +463,13 @@ export class Workspaces {
       await wizard.getByRole('heading', { name: 'Start chatting', exact: true }).waitFor();
       const newSession = wizard.locator('pk-new-workspace-session-form');
       await newSession.getByText('Set a default model in the workspace configuration.').waitFor();
-      assert(await newSession.getByRole('button', { name: 'Start session' }).isDisabled());
+      assert(await newSession.getByRole('button', { name: 'Start chat' }).isDisabled());
 
       await cloud(teamPath + '/keys/openai', 'PUT', { value: 'sk-pikit-workspace-team-fixture' }, 204);
       assert.deepEqual((await cloud(teamPath)).providers, ['openai']);
       await newSession.getByRole('button', { name: 'Configure providers and model' }).click();
       await wizard.getByRole('heading', { name: 'Choose your AI', exact: true }).waitFor();
-      await wizardModels.getByRole('button', { name: /^Run AI locally/ }).click();
+      await wizardModels.getByRole('button', { name: /^Run on the connected computer/ }).click();
       await wizardModels.getByRole('radio', { name: 'Existing server', exact: true, checked: true }).waitFor();
       const address = wizardModels.getByLabel('Server address', { exact: true });
       for (const [preset, baseUrl] of [
@@ -532,17 +532,17 @@ export class Workspaces {
       await wizard.getByRole('heading', { name: 'Choose a project', exact: true }).waitFor();
       await wizard.locator('[data-testid="ready-projects"]', { hasText: 'project' }).waitFor();
       await wizardNext.click();
-      await newSession
-        .getByText(`Ready to start with ${localProvider}/${localModel}. Required skills checked.`)
-        .waitFor();
-      await newSession.getByLabel('Session title').fill('Release checklist');
+      await newSession.getByText('Ready to chat', { exact: true }).waitFor();
+      assert(!(await newSession.innerText()).includes(`${localProvider}/${localModel}`));
+      await newSession.getByText('Name this chat', { exact: true }).click();
+      await newSession.getByLabel('Chat title (optional)').fill('Release checklist');
       console.info(
         'Verified a model server added by address through the wizard beside a team key for another provider.',
       );
       const created = owner.page.waitForResponse(
         (response) => response.request().method() === 'POST' && response.url().endsWith(workspace(first) + '/sessions'),
       );
-      await newSession.getByRole('button', { name: 'Start session' }).click();
+      await newSession.getByRole('button', { name: 'Start chat' }).click();
       const creation = await created;
       assert.equal(creation.status(), 200);
       await wizard.waitFor({ state: 'hidden' });
@@ -826,7 +826,7 @@ export class Workspaces {
         await providerSetup.locator('[data-testid="local-models-off"]').innerText(),
         'The team has turned local models off.',
       );
-      assert.equal(await providerSetup.getByRole('button', { name: /^Run AI locally/ }).count(), 0);
+      assert.equal(await providerSetup.getByRole('button', { name: /^Run on the connected computer/ }).count(), 0);
       const providerSummary = providerSetup.getByRole('region', { name: 'What this computer can use', exact: true });
       await providerSummary.getByRole('button', { name: 'Choose default model', exact: true }).click();
       const picker = providerSetup.locator('select[name="model"]');
@@ -839,7 +839,7 @@ export class Workspaces {
       await Poll.until('the local model to return to the picker', localModelListed);
       assert.deepEqual((await cloud(workspace(first) + '/check', 'POST', { project: 'project' })).issues, []);
       await addProvider.click();
-      await providerSetup.getByRole('button', { name: /^Run AI locally/ }).waitFor();
+      await providerSetup.getByRole('button', { name: /^Run on the connected computer/ }).waitFor();
       assert.equal(await providerSetup.locator('[data-testid="local-models-off"]').count(), 0);
       await providerSummary.getByRole('button', { name: 'Choose default model', exact: true }).click();
       assert((await optionText(picker.locator('option', { hasText: localModel }))).endsWith('· local'));
@@ -899,7 +899,7 @@ export class Workspaces {
       await owner.page.getByRole('button', { name: 'Account and workspace', exact: true }).click();
       await owner.page.getByRole('button', { name: 'Connect a computer', exact: true }).click();
       const desktopEnrollment = wizard;
-      await desktopEnrollment.getByRole('heading', { name: 'Choose your computer', exact: true }).waitFor();
+      await desktopEnrollment.getByRole('heading', { name: 'How will you connect?', exact: true }).waitFor();
       await desktopEnrollment.getByRole('button', { name: /^Desktop app/ }).click();
       await desktopEnrollment.getByLabel('Computer name').fill('Desktop QR fixture');
       const issued = owner.page.waitForResponse(

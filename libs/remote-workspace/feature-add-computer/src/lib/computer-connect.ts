@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, OnDestroy, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { PkIcon, PkNotice } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
@@ -8,15 +8,16 @@ import type { PendingEnrollment } from '@pi-kit/remote-workspace/data';
 import { DesktopDownload } from './desktop-download';
 
 /**
- * The Connect step: two places, "In this browser" and "On your computer", each a card with what to do there, for the chosen way of
- * running pi-kit. No numbers: the rail already counts the steps. Guided modes (desktop, CLI only, Docker) work with a one-time setup code
- * that the computer asks for; it never goes into a command. The code card carries its expiry and the renew button; the QR code of the
- * desktop path sits behind a toggle (open on a phone) with the way into the app and the camera instruction above the image.
+ * The Connect step. Guided modes work with a one-time setup code that the computer asks for; it never goes into a command.
+ * Desktop: two places, "In this browser" and "On your computer". On a phone the QR code leads the browser card (the person is on a
+ * second device) and the setup code follows as the fallback; on a larger screen the masked code with its copy action comes first and the
+ * QR code stays behind a toggle. CLI only and Docker: one card in the order things happen, run the install command, then answer its
+ * prompt with the setup code. The code block carries the privacy note, the expiry and the renew button and is rendered once per mode.
  * Manual modes show the connector values once. The live line at the end says whether the computer has arrived.
  */
 @Component({
   selector: 'pk-computer-connect',
-  imports: [DatePipe, PkIcon, PkNotice, QrImage, TranslocoPipe, CloudTextPipe, DesktopDownload],
+  imports: [DatePipe, NgTemplateOutlet, PkIcon, PkNotice, QrImage, TranslocoPipe, CloudTextPipe, DesktopDownload],
   templateUrl: './computer-connect.html',
   styles: `
     :host {
@@ -99,10 +100,30 @@ import { DesktopDownload } from './desktop-download';
     .code-field {
       display: grid;
       gap: 0.5rem;
-      max-width: 28rem;
+      max-width: 32rem;
     }
-    .code-field input {
-      width: 100%;
+    .code-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .code-row input {
+      flex: 1 1 12rem;
+      min-width: 0;
+    }
+    ol.steps {
+      display: grid;
+      gap: 1rem;
+      margin: 0;
+      padding-inline-start: 1.5rem;
+      list-style: decimal;
+    }
+    ol.steps > li {
+      min-width: 0;
+    }
+    ol.steps > li::marker {
+      font-weight: 500;
     }
     details.more > summary {
       cursor: pointer;
@@ -164,9 +185,15 @@ import { DesktopDownload } from './desktop-download';
       }
       /* The copy buttons are the actions of this step on a phone: thumb-sized. */
       .actions .btn-sm,
+      .code-row .btn-sm,
       .expiry .btn-sm {
         height: auto;
         min-height: 2.5rem;
+      }
+      /* The QR code is the thing to scan: centered and large enough for a camera, still within a 320px screen. */
+      details.qr pk-qr-image {
+        justify-self: center;
+        max-width: 100%;
       }
     }
   `,
@@ -184,8 +211,12 @@ export class ComputerConnect implements OnDestroy {
     source: this.pending,
     computation: () => null,
   });
-  /** On a phone-sized screen the person is most likely on a second device: the QR code starts open, the setup code stays one tap away. */
-  protected readonly qrOpen = signal(typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches);
+  /** Phone-sized screen: the person is most likely on a second device, so the QR code leads and starts open; the code follows. */
+  private readonly media = typeof matchMedia === 'function' ? matchMedia('(max-width: 600px)') : undefined;
+  protected readonly phone = signal(this.media?.matches ?? false);
+  private readonly onMedia = (event: MediaQueryListEvent) => this.phone.set(event.matches);
+  protected readonly qrOpen = linkedSignal(() => this.phone());
+  protected readonly codeId = 'pk-connect-setup-code';
   private readonly now = signal(Date.now());
   private readonly clock = setInterval(() => this.now.set(Date.now()), 15_000);
   protected readonly expired = computed(() => {
@@ -216,8 +247,13 @@ export class ComputerConnect implements OnDestroy {
   protected readonly serviceCommand = 'pi-kit service install';
   protected readonly serveCommand = 'pi-kit serve';
 
+  constructor() {
+    this.media?.addEventListener?.('change', this.onMedia);
+  }
+
   ngOnDestroy(): void {
     clearInterval(this.clock);
+    this.media?.removeEventListener?.('change', this.onMedia);
   }
 
   protected toggleQr(details: HTMLDetailsElement): void {

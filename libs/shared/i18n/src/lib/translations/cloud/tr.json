@@ -934,7 +934,12 @@
       "start": "Oturumu başlat",
       "noResponse": "Bilgisayar cevap vermedi.",
       "help": "{{computer}}'te onaylanmış bir projeyle başlayın.",
-      "ready": "{{model}} ile başlamaya hazır. Gerekli beceriler kontrol edildi."
+      "ready": "{{model}} ile başlamaya hazır. Gerekli beceriler kontrol edildi.",
+      "chatReady": "Sohbete hazır",
+      "startChat": "Sohbeti başlat",
+      "firstChat": "İlk sohbet",
+      "nameChat": "Bu sohbete ad verin",
+      "optionalTitle": "Sohbet başlığı (isteğe bağlı)"
     },
     "approval": {
       "approve": "Onayla",
@@ -946,9 +951,8 @@
       "connect": {
         "desktop": {
           "open": "pi-kit Desktop’ı açın ve pi-kit Cloud’a bağlan’ı seçin.",
-          "copy": "Kurulum kodunuzu kopyalayın.",
-          "qrToggle": "Telefonda veya başka bir ekranda mısınız? QR kodu göster",
-          "qrHelp": "Bilgisayarda pi-kit Desktop’ı açın, pi-kit Cloud’a bağlan’ı ve ardından Kurulum QR kodunu tara’yı seçin. Kamerayı bu ekrana doğrultun.",
+          "qrToggle": "QR kodu",
+          "qrHelp": "Bilgisayarınızda pi-kit Desktop'ı açın, pi-kit Cloud'a Bağlan'ı, ardından QR kodu tara'yı seçin. Kamerayı buraya doğrultun.",
           "paste": "Kodu yapıştırın veya QR kodu tarayın. Adresin {{origin}} olduğunu doğrulayın, ardından Bağlan’ı seçin.",
           "openAgain": "Zaten kurulu mu? Ayarlar → Uzaktan erişim → pi-kit Cloud → Bağlan yolunu izleyin."
         },
@@ -969,8 +973,7 @@
           "files": "Dosyaları ve komutları ayarla",
           "copyEnv": "Docker ortamını kopyala",
           "envCopied": "Docker ortam kopyalandı.",
-          "command": "Önce bu komutu kopyalayın. pi-kit’i kendi konteynerinde hazırlar.",
-          "run": "Docker’ı başlatın, ardından komutu o bilgisayardaki bir terminale yapıştırıp Enter’a basın."
+          "run": "Docker'ı başlatın ve bu komutu bilgisayarda çalıştırın."
         },
         "connector": {
           "help": "Bu seçeneği, zaten çalıştırdığınız pi-kit arka ucu olan bir bilgisayar için kullanın.",
@@ -986,7 +989,7 @@
         },
         "heading": "Bağlan {{name}}",
         "waiting": "{{name}} bağlantısı bekleniyor…",
-        "connected": "{{name}} çevrimiçi. Bir model ayarlamak için Devam'ı seçin.",
+        "connected": "{{name}} çevrimiçi. Yapay zekânızı ayarlamak için Devam'ı seçin.",
         "connectedWithProject": "{{name}} çevrimiçi ve onaylı bir projesi var. Devam'ı seçin.",
         "offline": "{{name}} çevrimdışı. O bilgisayarda pi-kit'i başlatın, ardından Filo'da Kurulumu tamamla'yı seçin.",
         "failed": "Bulut kurulumu hazırlayamadı. Tekrar deneyin.",
@@ -1004,12 +1007,11 @@
         "copyConnect": "Bağlantı komutunu kopyala",
         "connectCopied": "Bağlantı komutu kopyalandı.",
         "headless": {
-          "command": "Önce bu komutu kopyalayın. Gerekirse pi-kit’i kurar ve başlatır.",
           "existing": "pi-kit CLI zaten kurulu mu?",
-          "existingHelp": "pi-kit çalışıyorsa yalnızca ikinci komutu kullanın. Aksi halde ikisini sırayla çalıştırın.",
+          "existingHelp": "pi-kit çalışıyorsa yalnızca bağlanma komutunu kullanın. Aksi halde ikisini de sırayla çalıştırın.",
           "noService": "Linux'ta systemd kullanıcı oturumu yok mu? Bunu bir terminalde, bağlantı komutunu başka bir terminalde çalıştırın. İlk terminali açık tutun.",
-          "run": "Komutu bilgisayardaki bir terminale veya SSH üzerinden yapıştırıp Enter’a basın.",
-          "keepOpen": "Servis arka planda çalışamıyorsa terminali açık tutun."
+          "run": "Bu komutu bilgisayarda veya SSH üzerinden çalıştırın.",
+          "keepOpen": "pi-kit arka planda çalışamıyorsa terminali açık tutun."
         },
         "waitingHelp": "Bu sayfa kendiliğinden güncellenir. İsterseniz kapatıp daha sonra Filo üzerinden tamamlayabilirsiniz.",
         "restored": "Kodunuzu zaten kopyaladınız mı? Süresi dolmadan önce bilgisayarda kullanın. Yeni bir kod almak eskisinin yerini alır.",
@@ -1021,8 +1023,7 @@
           "code": "Kodunuzun süresi dolduysa yeni bir kod alın ve yeniden deneyin.",
           "later": "Bilgisayar zaten çevrimiçiyse Filo'da Kurulumu tamamla'yı seçin."
         },
-        "codeWhenAsked": "Ardından terminal bir kurulum kodu istediğinde kodu buradan kopyalayın.",
-        "prompt": "Kurulum kodu istendiğinde kodu yapıştırıp Enter’a basın. Terminal, yazarken kodu gizler.",
+        "prompt": "İstendiğinde kurulum kodunu yapıştırıp Enter'a basın. Terminal, yazarken kodu gizler.",
         "downloadHelp": "Bağlamak istediğiniz bilgisayara kurun, ardından açın."
       },
       "title": "Bilgisayar ekle",
@@ -1047,7 +1048,7 @@
       },
       "steps": {
         "where": {
-          "title": "Bilgisayarınızı seçin"
+          "title": "Bağlantı yöntemi"
         },
         "connect": {
           "title": "Bağlan"
@@ -1063,8 +1064,8 @@
         }
       },
       "where": {
-        "heading": "Bilgisayarınızı seçin",
-        "lead": "pi-kit hangi bilgisayarda çalışsın? O bilgisayara erişiminiz olmalı. Sırada yapay zekânız ve projeniz var.",
+        "heading": "Nasıl bağlanacaksınız?",
+        "lead": "Bağlamak istediğiniz bilgisayarda pi-kit'i nasıl çalıştıracağınızı seçin.",
         "choices": "pi-kit Çalıştırma Yolları",
         "advanced": "Gelişmiş: manuel konektör kurulumu",
         "name": "Bilgisayar adı",
@@ -1074,17 +1075,17 @@
       "modes": {
         "desktop": {
           "title": "Masaüstü uygulaması",
-          "help": "En kolay yol. Bu bilgisayarda veya başka birinde pi-kit Desktop’ta bir kod yapıştırın ya da QR kod tarayın.",
+          "help": "pi-kit Desktop'ta bir kurulum kodu yapıştırın veya bir QR kodu tarayın.",
           "name": "Masaüstü bilgisayar"
         },
         "headless": {
-          "title": "Yalnızca CLI · Terminal veya SSH",
-          "help": "Masaüstü uygulaması gerekmez. Terminalde tek bir komut çalıştırın; gerekirse pi-kit’i kurar.",
+          "title": "Terminal veya SSH (CLI)",
+          "help": "Masaüstü uygulaması olmadan pi-kit'i kurup bağlamak için tek bir komut çalıştırın.",
           "name": "Sunucu"
         },
         "docker": {
           "title": "Docker",
-          "help": "Docker kurulu bir bilgisayarda tek komut. pi-kit kendi konteynerinde çalışır.",
+          "help": "pi-kit'i Docker bulunan bir bilgisayarda bir kapsayıcı içinde çalıştırın.",
           "name": "Docker konteyner"
         },
         "connector": {
@@ -1112,8 +1113,8 @@
         "subscriptionHelp": "ChatGPT, GitHub Copilot ve daha fazlası.",
         "apiKey": "API anahtarı kullanın",
         "apiKeyHelp": "Zaten kullandığınız bir sağlayıcıyı bağlayın.",
-        "local": "Yapay zekâyı yerel olarak çalıştırın",
-        "localHelp": "Bu bilgisayardaki veya ağınızdaki bir modeli kullanın.",
+        "local": "Bağlı bilgisayarda çalıştır",
+        "localHelp": "Bilgisayardaki veya ağındaki bir modeli kullanın.",
         "whichSubscription": "Hangi hesap?",
         "whichSubscriptionHelp": "Tarayıcınızda oturum açma açılır. Sağlayıcının ihtiyaç duyduğu yerde, pi sayfanın gösterdiği kodu yapıştırmanızı ister.",
         "whichKey": "Hangi tedarikçinin anahtarı?",
@@ -1137,10 +1138,10 @@
         "heading": "Bir proje seçin",
         "lead": "{{computer}} üzerinde pi’nin dosyaları okuyup değiştirebileceği bir klasör seçin.",
         "choices": "Proje eklemenin yolları",
-        "clone": "Bir depoyu klonla",
-        "cloneHelp": "GitHub depo, özel olduğunda bir jeton ile.",
-        "empty": "Boş bir proje başlat",
-        "emptyHelp": "İçinde hiçbir şey olmayan yeni bir klasör.",
+        "clone": "GitHub'dan içe aktar",
+        "cloneHelp": "Mevcut bir GitHub deposunu açın.",
+        "empty": "Sıfırdan başla",
+        "emptyHelp": "Boş bir proje klasörü oluşturun.",
         "ready": "Bu bilgisayarda hazır: {{projects}}.",
         "unavailable": "Bu bilgisayar Cloud'dan yeni projeleri kabul etmez. Bilgisayarın kendisine bir tane ekleyin.",
         "existing": "Mevcut klasörü kullan",
@@ -1148,11 +1149,9 @@
       },
       "start": {
         "heading": "Sohbete başlayın",
-        "lead": "İlk mesajınızı göndermek için {{computer}} üzerinde bir oturum başlatın.",
-        "first": "İlk oturum",
-        "noProject": "Bir oturum bu bilgisayarda bir projeye ihtiyaç duyar.",
-        "another": "Başka bir bilgisayar ekle",
-        "anotherHelp": "{{team}} için aynı kurulum, bir sonraki isimle. Connect'ten başlıyor."
+        "lead": "{{computer}} üzerinde sohbet edin.",
+        "noProject": "Sohbete başlamak için bu bilgisayarda bir proje seçin.",
+        "another": "Başka bir bilgisayar ekle"
       },
       "skills": {
         "lead": "{{computer}} ajan profilindeki yetenekler."
@@ -1165,7 +1164,7 @@
         "policy": "ACP aracılarına izin ver",
         "policyHelp": "Sadece bilgisayarda onaylanmış ajanlar çalıştırabilir. Kendi kimlik bilgilerini ve izinlerini kullanırlar."
       },
-      "progress": "Adım {{step}} / {{total}} · {{title}}"
+      "progress": "Adım {{step}} / {{total}}"
     },
     "localModels": {
       "badge": "yerel",

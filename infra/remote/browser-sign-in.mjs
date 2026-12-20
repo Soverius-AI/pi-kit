@@ -494,7 +494,7 @@ export class BrowserSignIn {
       await request(member.context, a, 'GET', undefined, 404);
 
       const enrollDialog = owner.page.getByRole('dialog', { name: 'Add a computer', exact: true });
-      await enrollDialog.getByRole('heading', { name: 'Choose your computer', exact: true }).waitFor();
+      await enrollDialog.getByRole('heading', { name: 'How will you connect?', exact: true }).waitFor();
       assert(await enrollDialog.evaluate((dialog) => dialog.matches(':modal')));
       assert.equal(await enrollDialog.getByLabel('Computer name').inputValue(), 'Desktop computer');
       await enrollDialog.getByText('Advanced: manual connector setup', { exact: true }).click();

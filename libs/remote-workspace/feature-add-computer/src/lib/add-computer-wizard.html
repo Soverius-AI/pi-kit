@@ -197,52 +197,50 @@
           [heading]="'cloud.workspace.setup.start.heading' | transloco"
           [lead]="'cloud.workspace.setup.start.lead' | transloco: { computer: hostName() }"
         >
-          <div class="add-computer-stack">
-            @if (remote()?.workspace?.projects?.length && remote()?.canControl !== false) {
-              <section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.setup.start.first' | transloco">
-                <strong>{{ 'cloud.workspace.setup.start.first' | transloco }}</strong>
-                <pk-new-workspace-session-form
-                  [host]="hostId()"
-                  [hostName]="hostName()"
-                  [projects]="remote()?.workspace?.projects ?? []"
-                  [agents]="remote()?.workspace?.acpAgents ?? []"
-                  [initialAgent]="agentId()"
-                  [initialProject]="selectedProject()"
-                  [canConfigure]="configurable()"
-                  [embedded]="true"
-                  (configure)="go('models')"
-                  (created)="started($event)"
-                />
-              </section>
-            } @else if (remote()?.hasWorkbenchProjects) {
-              <button type="button" class="btn btn-primary" (click)="openComputer()">
-                {{ 'cloud.common.openComputer' | transloco }}
-              </button>
-            } @else {
-              <section class="pk-wizard-box">
-                <p>{{ 'cloud.workspace.setup.start.noProject' | transloco }}</p>
-                <div>
-                  <button type="button" class="btn btn-sm" (click)="go('project')">
-                    {{ 'cloud.workspace.setup.extend.addProject' | transloco }}
-                  </button>
-                </div>
-              </section>
-            }
-            <section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.setup.start.another' | transloco">
-              <strong>{{ 'cloud.workspace.setup.start.another' | transloco }}</strong>
-              <p>{{ 'cloud.workspace.setup.start.anotherHelp' | transloco: { team: teamName() } }}</p>
+          @let canChat = !!remote()?.workspace?.projects?.length && remote()?.canControl !== false;
+          @if (canChat) {
+            <pk-new-workspace-session-form
+              [host]="hostId()"
+              [hostName]="hostName()"
+              [projects]="remote()?.workspace?.projects ?? []"
+              [agents]="remote()?.workspace?.acpAgents ?? []"
+              [initialAgent]="agentId()"
+              [initialProject]="selectedProject()"
+              [canConfigure]="configurable()"
+              [embedded]="true"
+              (configure)="go('models')"
+              (created)="started($event)"
+            />
+          } @else if (!remote()?.hasWorkbenchProjects) {
+            <section class="pk-wizard-box">
+              <p>{{ 'cloud.workspace.setup.start.noProject' | transloco }}</p>
               <div>
-                <button type="button" class="btn btn-sm" [disabled]="enrollment.busy()" (click)="addAnother()">
-                  {{ 'cloud.workspace.setup.start.another' | transloco }}
+                <button type="button" class="btn btn-sm" (click)="go('project')">
+                  {{ 'cloud.workspace.setup.extend.addProject' | transloco }}
                 </button>
               </div>
             </section>
-          </div>
+          }
           <ng-container foot>
-            <button type="button" class="btn btn-sm btn-ghost" (click)="go('project')">
+            <button type="button" class="btn btn-sm btn-ghost px-1" (click)="go('project')">
               {{ 'cloud.common.back' | transloco }}
             </button>
-            <button type="button" class="btn btn-sm ml-auto" (click)="openComputer()">
+            <button
+              type="button"
+              class="link link-hover t-sm muted min-h-10"
+              data-testid="start-add-another"
+              [disabled]="enrollment.busy()"
+              (click)="addAnother()"
+            >
+              {{ 'cloud.workspace.setup.start.another' | transloco }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm ml-auto"
+              [class.btn-primary]="!canChat && remote()?.hasWorkbenchProjects"
+              data-testid="start-open-computer"
+              (click)="openComputer()"
+            >
               {{ 'cloud.common.openComputer' | transloco }}
             </button>
           </ng-container>

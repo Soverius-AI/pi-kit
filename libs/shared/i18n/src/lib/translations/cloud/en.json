@@ -934,7 +934,12 @@
       "start": "Start session",
       "noResponse": "The computer did not respond.",
       "help": "Start in an approved project on {{computer}}.",
-      "ready": "Ready to start with {{model}}. Required skills checked."
+      "ready": "Ready to start with {{model}}. Required skills checked.",
+      "chatReady": "Ready to chat",
+      "startChat": "Start chat",
+      "firstChat": "First chat",
+      "nameChat": "Name this chat",
+      "optionalTitle": "Chat title (optional)"
     },
     "approval": {
       "approve": "Approve",
@@ -952,32 +957,28 @@
         "codeHelp": "Private. Use it only on the computer you want to connect.",
         "copyCode": "Copy setup code",
         "codeCopied": "Setup code copied.",
-        "codeWhenAsked": "Then, when the terminal asks for a setup code, copy it from here.",
         "copyCommand": "Copy install command",
         "commandCopied": "Installation command copied.",
         "copyConnect": "Copy connect command",
         "connectCopied": "Connect command copied.",
         "copyFailed": "This browser blocked copying. Select the value and copy it by hand.",
-        "prompt": "When it asks for a setup code, paste the code and press Enter. The terminal hides it as you type.",
+        "prompt": "When prompted, paste the setup code and press Enter. The terminal hides it as you type.",
         "desktop": {
-          "copy": "Copy your setup code.",
-          "qrToggle": "On a phone or another screen? Show a QR code",
-          "qrHelp": "On the computer, open pi-kit Desktop, choose Connect to pi-kit Cloud, then Scan setup QR. Point its camera at this screen.",
+          "qrToggle": "QR code",
+          "qrHelp": "On your computer, open pi-kit Desktop, choose Connect to pi-kit Cloud, then Scan QR code. Point the camera here.",
           "open": "Open pi-kit Desktop and choose Connect to pi-kit Cloud.",
           "openAgain": "Already set up? Go to Settings → Remote access → pi-kit Cloud → Connect.",
           "paste": "Paste the code or scan the QR code. Check that the address is {{origin}}, then choose Connect."
         },
         "headless": {
-          "command": "Copy this command first. It installs pi-kit if needed and starts it.",
           "existing": "Already have the pi-kit CLI?",
-          "existingHelp": "If pi-kit is running, use just the second command. Otherwise run both in order.",
+          "existingHelp": "If pi-kit is running, use only the connect command. Otherwise run both in order.",
           "noService": "No systemd user session on Linux? Run this in one terminal and the connect command in another. Keep the first terminal open.",
-          "run": "Paste the command in a terminal on the computer, or over SSH, and press Enter.",
-          "keepOpen": "Keep the terminal open if the service can’t run in the background."
+          "run": "Run this command on the computer or over SSH.",
+          "keepOpen": "Keep the terminal open if pi-kit can’t run in the background."
         },
         "docker": {
-          "command": "Copy this command first. It prepares pi-kit in its own container.",
-          "run": "Start Docker, then paste the command in a terminal on that computer and press Enter.",
+          "run": "Start Docker and run this command on the computer.",
           "image": "From the pi-kit checkout, use the container image supplied by your administrator or build the local image.",
           "build": "Build the container image locally",
           "saveFiles": "On the Docker machine, save the environment and key files under",
@@ -1004,7 +1005,7 @@
         },
         "waiting": "Waiting for {{name}} to connect…",
         "waitingHelp": "This page updates by itself. You can also close it and finish later from Fleet.",
-        "connected": "{{name}} is online. Choose Continue to set up a model.",
+        "connected": "{{name}} is online. Choose Continue to set up your AI.",
         "connectedWithProject": "{{name}} is online and has an approved project. Choose Continue.",
         "offline": "{{name}} is offline. Start pi-kit on that computer, then select Finish setup in Fleet.",
         "failed": "Cloud could not prepare the setup. Try again.",
@@ -1030,7 +1031,7 @@
       "finishFor": "Finish setup of {{name}}",
       "finishHelp": "This computer still needs a model or a project.",
       "stepsLabel": "Setup steps",
-      "progress": "Step {{step}} of {{total}} · {{title}}",
+      "progress": "Step {{step}} of {{total}}",
       "skip": "Set up later",
       "notConfigurable": "This computer cannot be set up from Cloud: it is offline, or remote control is off on it.",
       "empty": {
@@ -1048,7 +1049,7 @@
       },
       "steps": {
         "where": {
-          "title": "Choose your computer"
+          "title": "Connection method"
         },
         "connect": {
           "title": "Connect"
@@ -1064,8 +1065,8 @@
         }
       },
       "where": {
-        "heading": "Choose your computer",
-        "lead": "Which computer should run pi-kit? You need access to it. Your AI and project come next.",
+        "heading": "How will you connect?",
+        "lead": "Choose how to run pi-kit on the computer you want to connect.",
         "choices": "Ways to run pi-kit",
         "advanced": "Advanced: manual connector setup",
         "name": "Computer name",
@@ -1075,17 +1076,17 @@
       "modes": {
         "desktop": {
           "title": "Desktop app",
-          "help": "The easiest way. Paste a code or scan a QR code in pi-kit Desktop, on this computer or another one.",
+          "help": "Paste a setup code or scan a QR code in pi-kit Desktop.",
           "name": "Desktop computer"
         },
         "headless": {
-          "title": "CLI only · Terminal or SSH",
-          "help": "No desktop app. Run one command in a terminal; it installs pi-kit if needed.",
+          "title": "Terminal or SSH (CLI)",
+          "help": "Run one command to install and connect pi-kit without the desktop app.",
           "name": "Server"
         },
         "docker": {
           "title": "Docker",
-          "help": "One command on a computer with Docker. pi-kit runs in its own container.",
+          "help": "Run pi-kit in a container on a computer with Docker.",
           "name": "Docker container"
         },
         "connector": {
@@ -1113,8 +1114,8 @@
         "subscriptionHelp": "ChatGPT, GitHub Copilot and more.",
         "apiKey": "Use an API key",
         "apiKeyHelp": "Connect a provider you already use.",
-        "local": "Run AI locally",
-        "localHelp": "Use a model on this computer or your network.",
+        "local": "Run on the connected computer",
+        "localHelp": "Use a model on the computer or its network.",
         "advanced": "Advanced options",
         "advancedHelp": "Custom OpenAI-compatible endpoints and ACP agents.",
         "advancedWays": "Advanced AI options",
@@ -1138,10 +1139,10 @@
         "heading": "Choose a project",
         "lead": "Choose a folder on {{computer}} where pi can read and change files.",
         "choices": "Ways to add a project",
-        "clone": "Clone a repository",
-        "cloneHelp": "A GitHub repository, with a token when it is private.",
-        "empty": "Start an empty project",
-        "emptyHelp": "A new folder with nothing in it.",
+        "clone": "Import from GitHub",
+        "cloneHelp": "Open an existing GitHub repository.",
+        "empty": "Start fresh",
+        "emptyHelp": "Create an empty project folder.",
         "ready": "Ready on this computer: {{projects}}.",
         "unavailable": "This computer does not accept new projects from Cloud. Add one on the computer itself.",
         "existing": "Use an existing folder",
@@ -1149,11 +1150,9 @@
       },
       "start": {
         "heading": "Start chatting",
-        "lead": "Start a session on {{computer}} to send your first message.",
-        "first": "First session",
-        "noProject": "A session needs a project on this computer.",
-        "another": "Add another computer",
-        "anotherHelp": "Same setup again for {{team}}, with the next name. It starts at Connect."
+        "lead": "Chat on {{computer}}.",
+        "noProject": "Choose a project on this computer to start a chat.",
+        "another": "Add another computer"
       },
       "skills": {
         "lead": "Skills in the agent profile of {{computer}}."

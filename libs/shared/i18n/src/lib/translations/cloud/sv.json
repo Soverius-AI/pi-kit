@@ -934,7 +934,12 @@
       "start": "Starta session",
       "noResponse": "Datorn svarade inte.",
       "help": "Start i ett godkänt projekt på {{computer}}.",
-      "ready": "Redo att börja med {{model}}. Behövs kompetens kontrolleras."
+      "ready": "Redo att börja med {{model}}. Behövs kompetens kontrolleras.",
+      "chatReady": "Redo att chatta",
+      "startChat": "Starta chatt",
+      "firstChat": "Första chatten",
+      "nameChat": "Namnge chatten",
+      "optionalTitle": "Chattitel (valfritt)"
     },
     "approval": {
       "approve": "Godkänn",
@@ -946,9 +951,8 @@
       "connect": {
         "desktop": {
           "open": "Öppna pi-kit Desktop och välj Anslut till pi-kit Cloud.",
-          "copy": "Kopiera din installationskod.",
-          "qrToggle": "På en telefon eller en annan skärm? Visa en QR-kod",
-          "qrHelp": "Öppna pi-kit Desktop på datorn, välj Anslut till pi-kit Cloud och sedan Skanna installations-QR. Rikta kameran mot den här skärmen.",
+          "qrToggle": "QR-kod",
+          "qrHelp": "Öppna pi-kit Desktop på din dator, välj Anslut till pi-kit Cloud och sedan Skanna QR-kod. Rikta kameran hit.",
           "paste": "Klistra in koden eller skanna QR-koden. Kontrollera att adressen är {{origin}} och välj sedan Anslut.",
           "openAgain": "Redan konfigurerad? Gå till Inställningar → Fjärråtkomst → pi-kit Cloud → Anslut."
         },
@@ -969,8 +973,7 @@
           "files": "Ställa in filer och kommandon",
           "copyEnv": "Kopiera Docker miljö",
           "envCopied": "Docker miljö kopierad.",
-          "command": "Kopiera det här kommandot först. Det förbereder pi-kit i en egen container.",
-          "run": "Starta Docker, klistra sedan in kommandot i en terminal på den datorn och tryck på Enter."
+          "run": "Starta Docker och kör det här kommandot på datorn."
         },
         "connector": {
           "help": "Använd det här alternativet för en dator med ett pi-kit-gränssnitt som du redan använder.",
@@ -986,7 +989,7 @@
         },
         "heading": "Anslut {{name}}",
         "waiting": "Väntar på att {{name}} ska ansluta…",
-        "connected": "{{name}} är online. Välj Fortsätt för att konfigurera en modell.",
+        "connected": "{{name}} är online. Välj Fortsätt för att konfigurera din AI.",
         "connectedWithProject": "{{name}} är online och har ett godkänt projekt. Välj Fortsätt.",
         "offline": "{{name}} är offline. Starta pi-kit på den datorn och välj sedan Slutför installation i Flottan.",
         "failed": "Molnet kunde inte förbereda installationen. Försök igen.",
@@ -1004,12 +1007,11 @@
         "copyConnect": "Kopiera anslutningskommando",
         "connectCopied": "Anslutningskommandot kopierades.",
         "headless": {
-          "command": "Kopiera det här kommandot först. Det installerar pi-kit vid behov och startar det.",
           "existing": "Har du redan pi-kit CLI?",
-          "existingHelp": "Om pi-kit redan körs använder du bara det andra kommandot. Annars kör du båda i ordning.",
+          "existingHelp": "Om pi-kit körs, använd bara anslutningskommandot. Kör annars båda i ordning.",
           "noService": "Ingen systemd-användarsession på Linux? Kör det här i en terminal och anslutningskommandot i en annan. Håll den första terminalen öppen.",
-          "run": "Klistra in kommandot i en terminal på datorn, eller via SSH, och tryck på Enter.",
-          "keepOpen": "Låt terminalen vara öppen om tjänsten inte kan köras i bakgrunden."
+          "run": "Kör det här kommandot på datorn eller via SSH.",
+          "keepOpen": "Håll terminalen öppen om pi-kit inte kan köras i bakgrunden."
         },
         "waitingHelp": "Den här sidan uppdateras av sig själv. Du kan också stänga den och slutföra senare från Flottan.",
         "restored": "Har du redan kopierat koden? Använd den på datorn innan den går ut. Hämtar du en ny kod ersätts den gamla.",
@@ -1021,8 +1023,7 @@
           "code": "Om koden har gått ut hämtar du en ny och försöker igen.",
           "later": "Om datorn redan är online väljer du Slutför installation i Flottan."
         },
-        "codeWhenAsked": "Kopiera sedan installationskoden härifrån när terminalen frågar efter den.",
-        "prompt": "När den frågar efter en installationskod, klistra in koden och tryck på Enter. Terminalen döljer den medan du skriver.",
+        "prompt": "När du uppmanas, klistra in installationskoden och tryck på Enter. Terminalen döljer den medan du skriver.",
         "downloadHelp": "Installera det på den dator du vill ansluta och öppna det sedan."
       },
       "title": "Lägg till dator",
@@ -1047,7 +1048,7 @@
       },
       "steps": {
         "where": {
-          "title": "Välj din dator"
+          "title": "Anslutningsmetod"
         },
         "connect": {
           "title": "Anslut"
@@ -1063,8 +1064,8 @@
         }
       },
       "where": {
-        "heading": "Välj din dator",
-        "lead": "Vilken dator ska köra pi-kit? Du behöver åtkomst till den. Din AI och ditt projekt kommer härnäst.",
+        "heading": "Hur vill du ansluta?",
+        "lead": "Välj hur pi-kit ska köras på datorn du vill ansluta.",
         "choices": "Sätt att springa pi-kit",
         "advanced": "Avancerat: manuell anslutning",
         "name": "Datornamn",
@@ -1074,17 +1075,17 @@
       "modes": {
         "desktop": {
           "title": "Skrivbordsapp",
-          "help": "Det enklaste sättet. Klistra in en kod eller skanna en QR-kod i pi-kit Desktop, på den här datorn eller en annan.",
+          "help": "Klistra in en installationskod eller skanna en QR-kod i pi-kit Desktop.",
           "name": "Skrivbordsdator"
         },
         "headless": {
-          "title": "Endast CLI · Terminal eller SSH",
-          "help": "Ingen skrivbordsapp. Kör ett kommando i en terminal; det installerar pi-kit vid behov.",
+          "title": "Terminal eller SSH (CLI)",
+          "help": "Kör ett kommando för att installera och ansluta pi-kit utan skrivbordsappen.",
           "name": "Server"
         },
         "docker": {
           "title": "Docker",
-          "help": "Ett kommando på en dator med Docker. pi-kit körs i en egen container.",
+          "help": "Kör pi-kit i en container på en dator med Docker.",
           "name": "Docker behållare"
         },
         "connector": {
@@ -1112,8 +1113,8 @@
         "subscriptionHelp": "ChatGPT, GitHub Copilot med flera.",
         "apiKey": "Använd en API-nyckel",
         "apiKeyHelp": "Anslut en leverantör du redan använder.",
-        "local": "Kör AI lokalt",
-        "localHelp": "Använd en modell på den här datorn eller i ditt nätverk.",
+        "local": "Kör på den anslutna datorn",
+        "localHelp": "Använd en modell på datorn eller i dess nätverk.",
         "whichSubscription": "Vilket konto?",
         "whichSubscriptionHelp": "Logga in öppnas i din webbläsare. Där leverantören behöver det, ber pi dig att klistra in koden sidan visar.",
         "whichKey": "Vilken leverantör är nyckeln till?",
@@ -1137,10 +1138,10 @@
         "heading": "Välj ett projekt",
         "lead": "Välj en mapp på {{computer}} där pi kan läsa och ändra filer.",
         "choices": "Sätt att lägga till ett projekt",
-        "clone": "Klona ett arkiv",
-        "cloneHelp": "En GitHub-lagringsplats, med en token när den är privat.",
-        "empty": "Starta ett tomt projekt",
-        "emptyHelp": "En ny mapp med ingenting i.",
+        "clone": "Importera från GitHub",
+        "cloneHelp": "Öppna ett befintligt GitHub-repo.",
+        "empty": "Börja från början",
+        "emptyHelp": "Skapa en tom projektmapp.",
         "ready": "Redo på den här datorn: {{projects}}.",
         "unavailable": "Den här datorn accepterar inte nya projekt från Cloud. Lägg till ett på själva datorn.",
         "existing": "Använd en befintlig mapp",
@@ -1148,11 +1149,9 @@
       },
       "start": {
         "heading": "Börja chatta",
-        "lead": "Starta en session på {{computer}} för att skicka ditt första meddelande.",
-        "first": "Första sessionen",
-        "noProject": "En session behöver ett projekt på den här datorn.",
-        "another": "Lägga till en annan dator",
-        "anotherHelp": "Samma inställning igen för {{team}}, med nästa namn. Det börjar vid Connect."
+        "lead": "Chatta på {{computer}}.",
+        "noProject": "Välj ett projekt på den här datorn för att starta en chatt.",
+        "another": "Lägga till en annan dator"
       },
       "skills": {
         "lead": "Färdigheter i agentprofilen för {{computer}}."
@@ -1165,7 +1164,7 @@
         "policy": "Tillåt ACP-agenter",
         "policyHelp": "Endast agenter som godkänts på datorn kan köra. De använder sina egna autentiseringsuppgifter och behörigheter."
       },
-      "progress": "Steg {{step}} av {{total}} · {{title}}"
+      "progress": "Steg {{step}} av {{total}}"
     },
     "localModels": {
       "badge": "lokal",

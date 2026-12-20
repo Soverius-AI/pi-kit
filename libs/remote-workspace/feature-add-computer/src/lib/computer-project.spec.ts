@@ -28,21 +28,23 @@ describe('ComputerProject', () => {
     fixture.componentRef.setInput('workspace', workspace);
     await fixture.whenStable();
     const element: HTMLElement = fixture.nativeElement;
-    const choose = async (name: RegExp) => {
-      [...element.querySelectorAll<HTMLButtonElement>('button')]
-        .find((item) => name.test(item.textContent ?? ''))
-        ?.click();
+    const sources = () =>
+      [...element.querySelectorAll<HTMLElement>('[data-testid^="project-source-"]')].map((item) =>
+        item.dataset['testid']?.replace('project-source-', ''),
+      );
+    const choose = async (source: string) => {
+      element.querySelector<HTMLButtonElement>(`[data-testid="project-source-${source}"]`)?.click();
       await fixture.whenStable();
       return element.querySelector<HTMLSelectElement>('select[name="source"]');
     };
-    return { element, choose, fixture };
+    return { element, choose, sources, fixture };
   }
 
   it('offers only the approved folders in a dialog and closes it on selection', async () => {
     const { element, choose, fixture } = await mount({ ...fresh, projects: ['approved'] });
     const completed = vi.fn();
     fixture.componentInstance.completed.subscribe(completed);
-    await choose(/Use an existing folder/);
+    await choose('existing');
     const dialog = element.querySelector('dialog[open]');
     expect(dialog?.querySelector('input')).toBeNull();
     Array.from(dialog!.querySelectorAll('button'))
@@ -53,13 +55,25 @@ describe('ComputerProject', () => {
     expect(element.querySelector('dialog')).toBeNull();
   });
 
-  it('starts the project form with the repository when the person chose to clone one', async () => {
-    const { choose } = await mount(fresh);
-    expect((await choose(/^\s*Clone a repository/))?.value).toBe('repository');
+  it('puts starting fresh before importing from GitHub and lists approved folders only when there are some', async () => {
+    const { sources } = await mount(fresh);
+    expect(sources()).toEqual(['empty', 'repository']);
+    const approved = await mount({ ...fresh, projects: ['approved'] });
+    expect(approved.sources()).toEqual(['empty', 'repository', 'existing']);
   });
 
-  it('starts the project form empty when the person chose an empty project', async () => {
+  it('does not offer approved folders when the computer has none, even if it accepts new projects', async () => {
+    const { sources } = await mount({ ...fresh, canCreateEmptyProjects: undefined });
+    expect(sources()).toEqual(['repository']);
+  });
+
+  it('starts the project form with the repository when the person chose to import one', async () => {
     const { choose } = await mount(fresh);
-    expect((await choose(/^\s*Start an empty project/))?.value).toBe('empty');
+    expect((await choose('repository'))?.value).toBe('repository');
+  });
+
+  it('starts the project form empty when the person chose to start fresh', async () => {
+    const { choose } = await mount(fresh);
+    expect((await choose('empty'))?.value).toBe('empty');
   });
 });

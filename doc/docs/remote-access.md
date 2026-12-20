@@ -18,15 +18,15 @@ open enrolled computers through a relay. A computer can use both at once.
 
 ## Connect an existing computer to Cloud
 
-As a team owner, choose **Set up a computer** in Cloud. For another computer, open **Account and workspace → Connect a computer**. Name the computer and choose how it runs pi-kit.
+As a team owner, choose **Set up a computer** in Cloud. For another computer, open **Account and workspace → Connect a computer**. Choose how to connect. Cloud suggests an unused computer name that you can edit.
 
-- **Desktop**. Copy your setup code in Cloud. In pi-kit Desktop, choose **Connect to pi-kit Cloud** on the welcome screen or open **Settings → Remote access → pi-kit Cloud → Connect**. Paste the code or setup link. If Cloud is open on your phone, you can scan the QR code with the computer’s camera instead. Check the Cloud address, then choose **Connect**.
-- **Terminal or SSH**. Run the install command on the computer. When the terminal asks for a setup code, copy it from Cloud and paste it at the prompt. If the CLI is already running, expand the existing CLI instructions for the direct connection command. On Linux without a systemd user session, keep the terminal open while you use the computer.
+- **Desktop**. Copy your setup code in Cloud. In pi-kit Desktop, choose **Connect to pi-kit Cloud** on the welcome screen or open **Settings → Remote access → pi-kit Cloud → Connect**. Paste the code or setup link. If Cloud is open on your phone, choose **Scan QR code** in Desktop and point the computer’s camera at the phone. Check the Cloud address, then choose **Connect**.
+- **Terminal or SSH (CLI)**. Run the install command on the computer. When the terminal asks for a setup code, copy it from Cloud and paste it at the prompt. If the CLI is already running, expand the existing CLI instructions for the direct connection command. On Linux without a systemd user session, keep the terminal open while you use the computer.
 - **Docker**. Start Docker on the computer, run the command shown in Cloud and paste the setup code when prompted.
 
 Keep the code private. If you refresh the same browser tab, Cloud keeps waiting for the computer. You can still use a code you copied before refreshing, or choose **Get a new code** to replace it.
 
-Return to Cloud when the computer is online. Choose **Continue** to select your AI, add a project and start chatting. You can also finish setup later from Fleet.
+Return to Cloud when the computer is online. Choose **Continue** to select your AI. Choose **Start fresh**, **Import from GitHub**, or a folder already approved for Cloud. Choose **Start chat** to begin with the suggested title, or open **Name this chat** to enter your own. You can also finish setup later from Fleet.
 
 Connecting does not restart the backend: running threads keep running, and the team's policy applies as soon as Cloud delivers it. Disconnecting does not restart it either; a run that is in flight finishes, and Rooms and the attendant return to your own settings. Direct access over Tailscale keeps working while the computer is linked, with the devices and instances the owner approved. A team owner can turn on **Require Cloud sign-in for remote access** under **Team settings → Host settings**; direct pairing is then suspended on the team's computers, including for previously approved devices, until the owner turns it off or the computer is disconnected from Cloud. Local desktop access can continue under the saved team policy when Cloud is unavailable. Keep pi-kit or its background service running to keep the computer available in Fleet. You can disconnect from the same settings tab and reconnect with a new code. A terminal on the computer can use `pi-kit remote cloud connect --url https://cloud.pi-kit.dev` and paste the code at the prompt.
 

@@ -23,25 +23,26 @@ import { WorkspaceCheckoutForm } from '@pi-kit/remote-workspace/feature-setup';
       <p>{{ 'cloud.workspace.setup.project.unavailable' | transloco }}</p>
     } @else {
       <div class="pk-choices" role="group" [attr.aria-label]="'cloud.workspace.setup.project.choices' | transloco">
-        @if (setup?.projects?.length) {
-          <button pkChoice (click)="source.set('existing')">
-            <ng-container tile><pk-icon name="folder" /></ng-container>
-            <ng-container t>{{ 'cloud.workspace.setup.project.existing' | transloco }}</ng-container>
-            <ng-container d>{{ 'cloud.workspace.setup.project.existingHelp' | transloco }}</ng-container>
+        @if (canCreateEmpty()) {
+          <button pkChoice data-testid="project-source-empty" (click)="source.set('empty')">
+            <ng-container tile><pk-icon name="folder-plus" /></ng-container>
+            <ng-container t>{{ 'cloud.workspace.setup.project.empty' | transloco }}</ng-container>
+            <ng-container d>{{ 'cloud.workspace.setup.project.emptyHelp' | transloco }}</ng-container>
           </button>
         }
         @if (canClone()) {
-          <button pkChoice (click)="source.set('repository')">
+          <button pkChoice data-testid="project-source-repository" (click)="source.set('repository')">
             <ng-container tile><pk-icon name="git-branch" /></ng-container>
             <ng-container t>{{ 'cloud.workspace.setup.project.clone' | transloco }}</ng-container>
             <ng-container d>{{ 'cloud.workspace.setup.project.cloneHelp' | transloco }}</ng-container>
           </button>
         }
-        @if (canCreateEmpty()) {
-          <button pkChoice (click)="source.set('empty')">
-            <ng-container tile><pk-icon name="folder-plus" /></ng-container>
-            <ng-container t>{{ 'cloud.workspace.setup.project.empty' | transloco }}</ng-container>
-            <ng-container d>{{ 'cloud.workspace.setup.project.emptyHelp' | transloco }}</ng-container>
+        <!-- Only folders already approved for Cloud on the computer; this never widens what Cloud may open. -->
+        @if (setup?.projects?.length) {
+          <button pkChoice data-testid="project-source-existing" (click)="source.set('existing')">
+            <ng-container tile><pk-icon name="folder" /></ng-container>
+            <ng-container t>{{ 'cloud.workspace.setup.project.existing' | transloco }}</ng-container>
+            <ng-container d>{{ 'cloud.workspace.setup.project.existingHelp' | transloco }}</ng-container>
           </button>
         }
       </div>

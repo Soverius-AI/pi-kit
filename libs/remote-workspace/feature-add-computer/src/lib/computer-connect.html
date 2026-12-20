@@ -4,140 +4,100 @@
   @if (enrollment.grant; as grant) {
     @let desktop = enrollment.mode === 'desktop';
     @let docker = enrollment.mode === 'docker';
-    <div class="places">
-      <section
-        class="place"
-        data-testid="connect-here"
-        [attr.aria-label]="'cloud.workspace.setup.connect.here' | transloco"
-      >
-        <h2 class="place-head">
-          <pk-icon name="browser" />
-          {{ 'cloud.workspace.setup.connect.here' | transloco }}
-        </h2>
-        @if (!desktop) {
-          <div class="task">
-            <p>
-              {{
-                (docker
-                  ? 'cloud.workspace.setup.connect.docker.command'
-                  : 'cloud.workspace.setup.connect.headless.command'
-                ) | transloco
-              }}
-            </p>
-            <code class="cmd" data-testid="install-command">{{ installCommand() }}</code>
-            <div class="actions">
-              <button
-                type="button"
-                class="btn btn-sm btn-primary"
-                (click)="copy(installCommand(), 'cloud.workspace.setup.connect.commandCopied')"
-              >
-                {{ 'cloud.workspace.setup.connect.copyCommand' | transloco }}
-              </button>
-              @if (copied()?.key === 'cloud.workspace.setup.connect.commandCopied') {
-                <span role="status">{{ copied() | cloudText }}</span>
-              }
-            </div>
-            @if (!docker) {
-              <details class="more">
-                <summary>{{ 'cloud.workspace.setup.connect.headless.existing' | transloco }}</summary>
-                <p>{{ 'cloud.workspace.setup.connect.headless.existingHelp' | transloco }}</p>
-                <code class="cmd">{{ serviceCommand }}</code>
-                <code class="cmd">{{ connectCommand() }}</code>
-                <div class="actions">
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    (click)="copy(connectCommand(), 'cloud.workspace.setup.connect.connectCopied')"
-                  >
-                    {{ 'cloud.workspace.setup.connect.copyConnect' | transloco }}
-                  </button>
-                  @if (copied()?.key === 'cloud.workspace.setup.connect.connectCopied') {
-                    <span role="status">{{ copied() | cloudText }}</span>
-                  }
-                </div>
-                <p>{{ 'cloud.workspace.setup.connect.headless.noService' | transloco }}</p>
-                <code class="cmd">{{ serveCommand }}</code>
-              </details>
-            }
-          </div>
-        }
-        <div class="task" data-testid="connect-code">
-          <p>
-            {{
-              (desktop ? 'cloud.workspace.setup.connect.desktop.copy' : 'cloud.workspace.setup.connect.codeWhenAsked')
-                | transloco
-            }}
-          </p>
-          <div class="actions">
+
+    <!-- Shared blocks, rendered once each. The setup code: masked field with the copy action beside it, privacy note, expiry and renewal. -->
+    <ng-template #codeBlock let-primary="primary">
+      <div class="task" data-testid="connect-code">
+        <div class="code-field field-group">
+          <label [for]="codeId">{{ 'cloud.workspace.setup.connect.code' | transloco }}</label>
+          <div class="code-row">
+            <input class="input input-sm mono" readonly type="password" [id]="codeId" [value]="grant.code" />
             <button
               type="button"
-              class="btn btn-sm btn-primary"
+              class="btn btn-sm"
+              [class.btn-primary]="primary"
               data-testid="copy-code"
               (click)="copy(grant.code, 'cloud.workspace.setup.connect.codeCopied')"
             >
               {{ 'cloud.workspace.setup.connect.copyCode' | transloco }}
             </button>
-            @if (copied()?.key === 'cloud.workspace.setup.connect.codeCopied') {
-              <span role="status">{{ copied() | cloudText }}</span>
-            }
           </div>
-          <label class="code-field field-group">
-            {{ 'cloud.workspace.setup.connect.code' | transloco }}
-            <input class="input input-sm mono" readonly type="password" [value]="grant.code" />
-            <span>{{ 'cloud.workspace.setup.connect.codeHelp' | transloco }}</span>
-          </label>
-          <div class="expiry" data-testid="connect-expiry">
-            @if (expired()) {
-              <pk-notice tone="warning" [text]="'cloud.workspace.setup.connect.expired' | transloco" />
-            } @else {
-              <span class="muted">{{
-                'cloud.workspace.setup.connect.expires'
-                  | transloco: { time: grant.expiresAt | date: 'shortTime' : undefined : locale() }
-              }}</span>
-            }
-            <button
-              type="button"
-              class="btn btn-sm"
-              [class.btn-ghost]="!expired()"
-              [class.btn-primary]="expired()"
-              [disabled]="busy()"
-              (click)="renew.emit()"
-            >
-              {{ 'cloud.workspace.setup.connect.newCode' | transloco }}
-            </button>
-          </div>
+          <span class="hint">{{ 'cloud.workspace.setup.connect.codeHelp' | transloco }}</span>
+          @if (copied()?.key === 'cloud.workspace.setup.connect.codeCopied') {
+            <span role="status">{{ copied() | cloudText }}</span>
+          }
         </div>
-        @if (qr(); as link) {
-          <details #qrDetails class="more qr" data-testid="connect-qr" [open]="qrOpen()" (toggle)="toggleQr(qrDetails)">
-            <summary>{{ 'cloud.workspace.setup.connect.desktop.qrToggle' | transloco }}</summary>
-            <!-- The way into the app and the camera instruction come first: on a phone they must be on screen before the code itself. -->
-            <p class="qr-help">{{ 'cloud.workspace.setup.connect.desktop.qrHelp' | transloco }}</p>
-            @defer {
-              <pk-qr-image
-                [value]="link"
-                [size]="184"
-                [label]="'cloud.workspace.setup.connect.qr' | transloco"
-                [fallback]="'cloud.workspace.setup.connect.qrFailed' | transloco"
-                [pending]="'cloud.common.qr.creating' | transloco"
-              />
-            }
-          </details>
-        }
-      </section>
-      <section
-        class="place there"
-        data-testid="connect-there"
-        [attr.aria-label]="
-          (docker ? 'cloud.workspace.setup.connect.thereDocker' : 'cloud.workspace.setup.connect.there') | transloco
-        "
-      >
-        <h2 class="place-head">
-          <pk-icon [name]="desktop ? 'monitor' : docker ? 'square' : 'terminal'" />
-          {{
-            (docker ? 'cloud.workspace.setup.connect.thereDocker' : 'cloud.workspace.setup.connect.there') | transloco
-          }}
-        </h2>
-        @if (desktop) {
+        <div class="expiry" data-testid="connect-expiry">
+          @if (expired()) {
+            <pk-notice tone="warning" [text]="'cloud.workspace.setup.connect.expired' | transloco" />
+          } @else {
+            <span class="muted">{{
+              'cloud.workspace.setup.connect.expires'
+                | transloco: { time: grant.expiresAt | date: 'shortTime' : undefined : locale() }
+            }}</span>
+          }
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class.btn-ghost]="!expired()"
+            [class.btn-primary]="expired()"
+            [disabled]="busy()"
+            (click)="renew.emit()"
+          >
+            {{ 'cloud.workspace.setup.connect.newCode' | transloco }}
+          </button>
+        </div>
+      </div>
+    </ng-template>
+
+    <!-- The QR code of the desktop path: the way into the app and the camera instruction come before the image. -->
+    <ng-template #qrBlock>
+      @if (qr(); as link) {
+        <details #qrDetails class="more qr" data-testid="connect-qr" [open]="qrOpen()" (toggle)="toggleQr(qrDetails)">
+          <summary>{{ 'cloud.workspace.setup.connect.desktop.qrToggle' | transloco }}</summary>
+          <p class="qr-help">{{ 'cloud.workspace.setup.connect.desktop.qrHelp' | transloco }}</p>
+          @defer {
+            <pk-qr-image
+              [value]="link"
+              [size]="phone() ? 224 : 184"
+              [label]="'cloud.workspace.setup.connect.qr' | transloco"
+              [fallback]="'cloud.workspace.setup.connect.qrFailed' | transloco"
+              [pending]="'cloud.common.qr.creating' | transloco"
+            />
+          }
+        </details>
+      }
+    </ng-template>
+
+    @if (desktop) {
+      <div class="places">
+        <section
+          class="place"
+          data-testid="connect-here"
+          [attr.aria-label]="'cloud.workspace.setup.connect.here' | transloco"
+        >
+          <h2 class="place-head">
+            <pk-icon name="browser" />
+            {{ 'cloud.workspace.setup.connect.here' | transloco }}
+          </h2>
+          @if (phone()) {
+            <!-- On a phone the person is most likely on a second device: the QR code leads, the setup code is the fallback. -->
+            <ng-container *ngTemplateOutlet="qrBlock" />
+            <ng-container *ngTemplateOutlet="codeBlock; context: { primary: false }" />
+          } @else {
+            <ng-container *ngTemplateOutlet="codeBlock; context: { primary: true }" />
+            <ng-container *ngTemplateOutlet="qrBlock" />
+          }
+        </section>
+        <section
+          class="place there"
+          data-testid="connect-there"
+          [attr.aria-label]="'cloud.workspace.setup.connect.there' | transloco"
+        >
+          <h2 class="place-head">
+            <pk-icon name="monitor" />
+            {{ 'cloud.workspace.setup.connect.there' | transloco }}
+          </h2>
           <div class="task">
             <p>{{ 'cloud.workspace.setup.connect.desktop.open' | transloco }}</p>
             <span class="hint">{{ 'cloud.workspace.setup.connect.desktop.openAgain' | transloco }}</span>
@@ -146,24 +106,79 @@
           <div class="task">
             <p>{{ 'cloud.workspace.setup.connect.desktop.paste' | transloco: { origin: origin() } }}</p>
           </div>
-        } @else {
-          <div class="task">
-            <p>
-              {{
-                (docker ? 'cloud.workspace.setup.connect.docker.run' : 'cloud.workspace.setup.connect.headless.run')
-                  | transloco
-              }}
-            </p>
-            @if (!docker) {
-              <span class="hint">{{ 'cloud.workspace.setup.connect.headless.keepOpen' | transloco }}</span>
-            }
-          </div>
-          <div class="task">
-            <p>{{ 'cloud.workspace.setup.connect.prompt' | transloco }}</p>
-          </div>
-        }
+        </section>
+      </div>
+    } @else {
+      <!-- CLI only and Docker: one card in the order things happen. Run the command there, then answer its prompt with the code from here. -->
+      <section
+        class="place there"
+        data-testid="connect-steps"
+        [attr.aria-label]="
+          (docker ? 'cloud.workspace.setup.connect.thereDocker' : 'cloud.workspace.setup.connect.there') | transloco
+        "
+      >
+        <h2 class="place-head">
+          <pk-icon [name]="docker ? 'square' : 'terminal'" />
+          {{
+            (docker ? 'cloud.workspace.setup.connect.thereDocker' : 'cloud.workspace.setup.connect.there') | transloco
+          }}
+        </h2>
+        <ol class="steps">
+          <li>
+            <div class="task">
+              <p>
+                {{
+                  (docker ? 'cloud.workspace.setup.connect.docker.run' : 'cloud.workspace.setup.connect.headless.run')
+                    | transloco
+                }}
+              </p>
+              <code class="cmd" data-testid="install-command">{{ installCommand() }}</code>
+              <div class="actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  (click)="copy(installCommand(), 'cloud.workspace.setup.connect.commandCopied')"
+                >
+                  {{ 'cloud.workspace.setup.connect.copyCommand' | transloco }}
+                </button>
+                @if (copied()?.key === 'cloud.workspace.setup.connect.commandCopied') {
+                  <span role="status">{{ copied() | cloudText }}</span>
+                }
+              </div>
+              @if (!docker) {
+                <span class="hint">{{ 'cloud.workspace.setup.connect.headless.keepOpen' | transloco }}</span>
+                <details class="more">
+                  <summary>{{ 'cloud.workspace.setup.connect.headless.existing' | transloco }}</summary>
+                  <p>{{ 'cloud.workspace.setup.connect.headless.existingHelp' | transloco }}</p>
+                  <code class="cmd">{{ serviceCommand }}</code>
+                  <code class="cmd">{{ connectCommand() }}</code>
+                  <div class="actions">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      (click)="copy(connectCommand(), 'cloud.workspace.setup.connect.connectCopied')"
+                    >
+                      {{ 'cloud.workspace.setup.connect.copyConnect' | transloco }}
+                    </button>
+                    @if (copied()?.key === 'cloud.workspace.setup.connect.connectCopied') {
+                      <span role="status">{{ copied() | cloudText }}</span>
+                    }
+                  </div>
+                  <p>{{ 'cloud.workspace.setup.connect.headless.noService' | transloco }}</p>
+                  <code class="cmd">{{ serveCommand }}</code>
+                </details>
+              }
+            </div>
+          </li>
+          <li>
+            <div class="task">
+              <p>{{ 'cloud.workspace.setup.connect.prompt' | transloco }}</p>
+              <ng-container *ngTemplateOutlet="codeBlock; context: { primary: false }" />
+            </div>
+          </li>
+        </ol>
       </section>
-    </div>
+    }
     <details class="more">
       <summary>{{ 'cloud.workspace.setup.connect.trouble.summary' | transloco }}</summary>
       <ul>

@@ -934,7 +934,12 @@
       "start": "Sitzung starten",
       "noResponse": "Der Computer hat nicht geantwortet.",
       "help": "Starte in einem freigegebenen Projekt auf {{computer}}.",
-      "ready": "Bereit zum Start mit {{model}}. Erforderliche Skills geprüft."
+      "ready": "Bereit zum Start mit {{model}}. Erforderliche Skills geprüft.",
+      "chatReady": "Bereit zum Chatten",
+      "startChat": "Chat starten",
+      "firstChat": "Erster Chat",
+      "nameChat": "Chat benennen",
+      "optionalTitle": "Chat-Titel (optional)"
     },
     "approval": {
       "approve": "Genehmigen",
@@ -946,9 +951,8 @@
       "connect": {
         "desktop": {
           "open": "Öffne pi-kit Desktop und wähle „Mit pi-kit Cloud verbinden“.",
-          "copy": "Kopiere deinen Einrichtungscode.",
-          "qrToggle": "Auf einem Smartphone oder einem anderen Bildschirm? QR-Code anzeigen",
-          "qrHelp": "Öffne auf dem Computer pi-kit Desktop, wähle „Mit pi-kit Cloud verbinden“ und dann „Einrichtungs-QR scannen“. Richte die Kamera auf diesen Bildschirm.",
+          "qrToggle": "QR-Code",
+          "qrHelp": "Öffne auf deinem Computer pi-kit Desktop, wähle „Mit pi-kit Cloud verbinden“ und dann „QR-Code scannen“. Richte die Kamera hierher.",
           "paste": "Füge den Code ein oder scanne den QR-Code. Prüfe, ob die Adresse {{origin}} lautet, und wähle dann „Verbinden“.",
           "openAgain": "Bereits eingerichtet? Gehe zu Einstellungen → Fernzugriff → pi-kit Cloud → Verbinden."
         },
@@ -969,8 +973,7 @@
           "files": "Einrichtungsdateien und Befehle",
           "copyEnv": "Docker-Umgebung kopieren",
           "envCopied": "Docker-Umgebung kopiert.",
-          "command": "Kopiere zuerst diesen Befehl. Er bereitet pi-kit in einem eigenen Container vor.",
-          "run": "Starte Docker, füge den Befehl dann in ein Terminal auf diesem Computer ein und drücke die Eingabetaste."
+          "run": "Starte Docker und führe diesen Befehl auf dem Computer aus."
         },
         "connector": {
           "help": "Verwende diese Option für einen Computer mit einem pi-kit-Backend, das du bereits betreibst.",
@@ -986,7 +989,7 @@
         },
         "heading": "{{name}} verbinden",
         "waiting": "Warte auf Verbindung von {{name}} …",
-        "connected": "{{name}} ist online. Wähle „Weiter“, um ein Modell einzurichten.",
+        "connected": "{{name}} ist online. Wähle „Weiter“, um deine KI einzurichten.",
         "connectedWithProject": "{{name}} ist online und hat ein genehmigtes Projekt. Wähle „Weiter“.",
         "offline": "{{name}} ist offline. Starte pi-kit auf diesem Computer und wähle dann in der Flotte „Einrichtung abschließen“.",
         "failed": "Cloud konnte die Einrichtung nicht vorbereiten. Versuche es erneut.",
@@ -1004,12 +1007,11 @@
         "copyConnect": "Verbindungsbefehl kopieren",
         "connectCopied": "Verbindungsbefehl kopiert.",
         "headless": {
-          "command": "Kopiere zuerst diesen Befehl. Er installiert pi-kit bei Bedarf und startet es.",
           "existing": "Hast du die pi-kit CLI bereits?",
-          "existingHelp": "Wenn pi-kit läuft, verwende nur den zweiten Befehl. Andernfalls führe beide der Reihe nach aus.",
+          "existingHelp": "Wenn pi-kit läuft, verwende nur den Verbindungsbefehl. Andernfalls führe beide der Reihe nach aus.",
           "noService": "Keine systemd-Benutzersitzung unter Linux? Führe dies in einem Terminal aus und den Verbindungsbefehl in einem anderen. Lass das erste Terminal geöffnet.",
-          "run": "Füge den Befehl in ein Terminal auf dem Computer oder per SSH ein und drücke die Eingabetaste.",
-          "keepOpen": "Lass das Terminal geöffnet, falls der Dienst nicht im Hintergrund laufen kann."
+          "run": "Führe diesen Befehl auf dem Computer oder über SSH aus.",
+          "keepOpen": "Lass das Terminal geöffnet, wenn pi-kit nicht im Hintergrund laufen kann."
         },
         "waitingHelp": "Diese Seite aktualisiert sich von selbst. Du kannst sie auch schließen und später über die Flotte fortfahren.",
         "restored": "Code bereits kopiert? Verwende ihn auf dem Computer, bevor er abläuft. Ein neuer Code ersetzt den alten.",
@@ -1021,8 +1023,7 @@
           "code": "Wenn dein Code abgelaufen ist, hole einen neuen und versuche es erneut.",
           "later": "Wenn der Computer bereits online ist, wähle in der Flotte „Einrichtung abschließen“."
         },
-        "codeWhenAsked": "Wenn das Terminal dann nach einem Einrichtungscode fragt, kopiere ihn von hier.",
-        "prompt": "Wenn nach einem Einrichtungscode gefragt wird, füge den Code ein und drücke die Eingabetaste. Das Terminal blendet ihn beim Tippen aus.",
+        "prompt": "Füge bei Aufforderung den Einrichtungscode ein und drücke die Eingabetaste. Das Terminal blendet ihn beim Tippen aus.",
         "downloadHelp": "Installiere es auf dem Computer, den du verbinden möchtest, und öffne es dann."
       },
       "title": "Computer hinzufügen",
@@ -1047,7 +1048,7 @@
       },
       "steps": {
         "where": {
-          "title": "Computer wählen"
+          "title": "Verbindungsmethode"
         },
         "connect": {
           "title": "Verbinden"
@@ -1063,8 +1064,8 @@
         }
       },
       "where": {
-        "heading": "Computer wählen",
-        "lead": "Welcher Computer soll pi-kit ausführen? Du brauchst Zugriff darauf. KI und Projekt folgen danach.",
+        "heading": "Wie möchtest du dich verbinden?",
+        "lead": "Wähle, wie pi-kit auf dem Computer laufen soll, den du verbinden möchtest.",
         "choices": "Möglichkeiten, pi-kit zu betreiben",
         "advanced": "Erweitert: manuelle Connector-Einrichtung",
         "name": "Computername",
@@ -1074,17 +1075,17 @@
       "modes": {
         "desktop": {
           "title": "Desktop-App",
-          "help": "Der einfachste Weg. Füge in pi-kit Desktop einen Code ein oder scanne einen QR-Code – auf diesem oder einem anderen Computer.",
+          "help": "Füge einen Einrichtungscode ein oder scanne einen QR-Code in pi-kit Desktop.",
           "name": "Desktop-Computer"
         },
         "headless": {
-          "title": "Nur CLI · Terminal oder SSH",
-          "help": "Ohne Desktop-App. Führe einen Befehl im Terminal aus; er installiert pi-kit bei Bedarf.",
+          "title": "Terminal oder SSH (CLI)",
+          "help": "Führe einen Befehl aus, um pi-kit ohne die Desktop-App zu installieren und zu verbinden.",
           "name": "Server"
         },
         "docker": {
           "title": "Docker",
-          "help": "Ein Befehl auf einem Computer mit Docker. pi-kit läuft in einem eigenen Container.",
+          "help": "Führe pi-kit in einem Container auf einem Computer mit Docker aus.",
           "name": "Docker-Container"
         },
         "connector": {
@@ -1112,8 +1113,8 @@
         "subscriptionHelp": "ChatGPT, GitHub Copilot und mehr.",
         "apiKey": "API-Schlüssel verwenden",
         "apiKeyHelp": "Verbinde einen Anbieter, den du bereits nutzt.",
-        "local": "KI lokal ausführen",
-        "localHelp": "Nutze ein Modell auf diesem Computer oder in deinem Netzwerk.",
+        "local": "Auf dem verbundenen Computer ausführen",
+        "localHelp": "Verwende ein Modell auf dem Computer oder in dessen Netzwerk.",
         "whichSubscription": "Welches Konto?",
         "whichSubscriptionHelp": "Die Anmeldung öffnet sich in deinem Browser. Wo der Anbieter es verlangt, bittet dich pi, den Code einzufügen, den die Seite anzeigt.",
         "whichKey": "Für welchen Anbieter ist der Schlüssel?",
@@ -1137,10 +1138,10 @@
         "heading": "Projekt wählen",
         "lead": "Wähle einen Ordner auf {{computer}}, in dem pi Dateien lesen und ändern darf.",
         "choices": "Möglichkeiten, ein Projekt hinzuzufügen",
-        "clone": "Ein Repository klonen",
-        "cloneHelp": "Ein GitHub-Repository, bei einem privaten mit Token.",
-        "empty": "Ein leeres Projekt starten",
-        "emptyHelp": "Ein neuer Ordner ohne Inhalt.",
+        "clone": "Aus GitHub importieren",
+        "cloneHelp": "Öffne ein bestehendes GitHub-Repository.",
+        "empty": "Neu beginnen",
+        "emptyHelp": "Erstelle einen leeren Projektordner.",
         "ready": "Auf diesem Computer bereit: {{projects}}.",
         "unavailable": "Dieser Computer nimmt keine neuen Projekte aus Cloud an. Füge eines direkt auf dem Computer hinzu.",
         "existing": "Vorhandenen Ordner verwenden",
@@ -1148,11 +1149,9 @@
       },
       "start": {
         "heading": "Chat starten",
-        "lead": "Starte eine Sitzung auf {{computer}}, um deine erste Nachricht zu senden.",
-        "first": "Erste Sitzung",
-        "noProject": "Eine Sitzung braucht ein Projekt auf diesem Computer.",
-        "another": "Weiteren Computer hinzufügen",
-        "anotherHelp": "Dieselbe Einrichtung noch einmal für {{team}}, mit dem nächsten Namen. Sie beginnt bei „Verbinden“."
+        "lead": "Chat auf {{computer}}.",
+        "noProject": "Wähle ein Projekt auf diesem Computer, um einen Chat zu starten.",
+        "another": "Weiteren Computer hinzufügen"
       },
       "skills": {
         "lead": "Skills im Agentenprofil von {{computer}}."
@@ -1165,7 +1164,7 @@
         "policy": "ACP-Agenten erlauben",
         "policyHelp": "Nur auf dem Computer freigegebene Agenten können gestartet werden. Sie verwenden eigene Zugangsdaten und Berechtigungen."
       },
-      "progress": "Schritt {{step}} von {{total}} · {{title}}"
+      "progress": "Schritt {{step}} von {{total}}"
     },
     "localModels": {
       "badge": "lokal",

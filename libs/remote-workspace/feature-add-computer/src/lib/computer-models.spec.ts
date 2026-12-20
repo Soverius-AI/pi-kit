@@ -62,7 +62,7 @@ describe('ComputerModels', () => {
 
     const primary = element.querySelector('.pk-choices[aria-label="AI options"]')!;
     const titles = [...primary.querySelectorAll('button .t')].map((item) => item.textContent?.trim());
-    expect(titles).toEqual(['Sign in with an account', 'Use an API key', 'Run AI locally']);
+    expect(titles).toEqual(['Sign in with an account', 'Use an API key', 'Run on the connected computer']);
     expect(test('choose-account')?.textContent).toContain('ChatGPT, GitHub Copilot and more');
 
     expect(advanced()?.open).toBe(false);
