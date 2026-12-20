@@ -13,6 +13,7 @@ type Grant = {
   actor: string;
   name: string;
   expiresAt: number;
+  rejected?: boolean;
   claim?: { key: string; done: Promise<void> };
 };
 
@@ -31,11 +32,17 @@ export class HostEnrollmentService {
     @Inject(CloudDatabase) private readonly database: CloudDatabase,
   ) {}
 
-  async issue(team: string, actor: string, name: string, renew?: string) {
+  async issue(team: string, actor: string, name: string, renew?: string, mode?: 'desktop' | 'headless' | 'docker') {
     await this.access.requireOwnership(team, actor);
-    if (!renew) return this.grant(randomUUID(), team, actor, name);
     return this.database.transaction(async (tx) => {
       await this.access.requireOwner(tx, team, actor);
+      if (!renew) {
+        const id = randomUUID();
+        // Keep only the enrollment ID and the selected setup path, never a secret or device name.
+        const action = mode ? 'host.setup-code.issued.' + mode : 'host.setup-code.issued';
+        await this.audit.record(team, actor, action, id, tx);
+        return this.grant(id, team, actor, name);
+      }
       const connected = (await this.access.hostAccess(renew, actor))?.teamId === team;
       await this.audit.record(team, actor, 'host.setup-code.renewed', renew, tx);
       const [code, previous] = [...this.grants].find(([, grant]) => grant.id === renew) ?? [];
@@ -51,8 +58,10 @@ export class HostEnrollmentService {
 
   async redeem(code: string, connectorKey: string): Promise<{ id: string }> {
     const grant = this.grants.get(Digest.sha256(code));
-    if (!grant || grant.expiresAt <= Date.now())
+    if (!grant || grant.expiresAt <= Date.now()) {
+      if (grant) await this.rejected(grant, 'expired');
       throw CloudProblem.unauthorized('host.setup-code-expired', 'The setup code expired.');
+    }
     const key = Digest.sha256(connectorKey);
     if (!grant.claim) {
       const done = this.hosts.claim(grant.team, grant.actor, grant.name, grant.id, connectorKey);
@@ -63,9 +72,21 @@ export class HostEnrollmentService {
     }
     const claim = grant.claim;
     if (claim.key !== key) throw CloudProblem.unauthorized('host.setup-code-used', 'The setup code was already used.');
-    await claim.done;
+    try {
+      await claim.done;
+    } catch (error) {
+      await this.rejected(grant, 'failed');
+      throw error;
+    }
     if (!(await this.hosts.authenticate(grant.id, connectorKey))) throw CloudProblem.unauthorized('host.key-invalid');
     return { id: grant.id };
+  }
+
+  // Unknown codes have no team. Bound repeated failures for a known code to one audit entry.
+  private async rejected(grant: Grant, reason: 'expired' | 'failed') {
+    if (grant.rejected) return;
+    grant.rejected = true;
+    await this.audit.record(grant.team, grant.actor, 'host.setup-code.' + reason, grant.id).catch(() => undefined);
   }
 
   private grant(id: string, team: string, actor: string, name: string) {
