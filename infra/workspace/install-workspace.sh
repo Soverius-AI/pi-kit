@@ -52,11 +52,40 @@ install_workspace() {
       if ! "$cli" remote --help 2>&1 | grep -q 'pi-kit remote cloud connect'; then
         fail "This pi-kit release cannot enroll with Cloud. Update it from $releases and run setup again."
       fi
-      "$cli" service install
+      # Reuse a running CLI, including one managed by a container or another supervisor.
+      serving=
+      if ! "$cli" service status --json >/dev/null 2>&1; then
+        if [ "$(uname -s)" = Linux ] && ! systemctl --user show-environment >/dev/null 2>&1; then
+          printf '%s\n' 'No systemd user session. Running pi-kit in this terminal. Keep it open to stay connected.' >&2
+          "$cli" serve </dev/null >/dev/null &
+          serving=$!
+          trap 'kill "$serving" 2>/dev/null || true' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+        else
+          "$cli" service install
+        fi
+      fi
+      # Discovery answers while the backend is still starting. Only "running" can accept the code.
+      polls=0
+      until "$cli" service status --json 2>/dev/null | grep -q '"state":"running"'; do
+        if [ -n "$serving" ]; then
+          kill -0 "$serving" 2>/dev/null || fail 'pi-kit stopped before it could connect.'
+        fi
+        polls=$((polls + 1))
+        [ "$polls" -lt 30 ] || fail 'Timed out waiting for pi-kit. Check pi-kit service status.'
+        sleep 1
+      done
       if [ -n "${PI_KIT_SETUP_CODE_FILE:-}" ]; then
         "$cli" remote cloud connect --url "$origin" --code-file "$PI_KIT_SETUP_CODE_FILE"
       else
         "$cli" remote cloud connect --url "$origin" </dev/tty
+      fi
+      printf '%s\n' 'Return to Cloud. When your computer appears online, choose Continue.'
+      if [ -n "$serving" ]; then
+        printf 'To restart later, run "%s" serve\n' "$cli"
+        wait "$serving"
+        trap - EXIT INT TERM
       fi
       return
       ;;

@@ -44,6 +44,27 @@ function terminal(answer?: string) {
 const request = { id: 'r1', name: 'Phone', confirmationCode: '123456', expiresAt: Date.now() + 60_000 };
 
 describe('pi-kit remote, pair and devices', () => {
+  it.each(['', 'https://cloud.example/setup/desktop#'])(
+    'connects from the CLI with a code or link (%s)',
+    async (prefix) => {
+      const { ctx, calls } = host({ 'remote.cloud.connect': () => undefined });
+      const origin = 'https://cloud.example';
+      const code = 'x'.repeat(43);
+      const { io, out } = terminal();
+      const input = { ...io, readSecret: async () => ' ' + prefix + code + ' ' };
+      expect(await runCli(['remote', 'cloud', 'connect', '--url', origin], input, ctx)).toBe(0);
+      expect(calls).toEqual([['remote.cloud.connect', { origin, code }]]);
+      expect(out.join('')).not.toContain(code);
+    },
+  );
+
+  it('rejects links for other servers before sending anything to the host', async () => {
+    const { ctx, calls } = host({});
+    const input = { ...terminal().io, readSecret: async () => 'https://other.example/setup/desktop#' + 'x'.repeat(43) };
+    expect(await runCli(['remote', 'cloud', 'connect', '--url', 'https://cloud.example'], input, ctx)).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
   it('reports serving, or hands over the Tailscale approval link when Serve needs one', async () => {
     const serving = host({ 'remote.start': () => ({ state: 'serving', url: 'https://box.tail0.ts.net:8443' }) });
     const ok = terminal();

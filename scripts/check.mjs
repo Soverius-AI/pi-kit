@@ -26,6 +26,7 @@ const groups = {
         'scripts/release-targets.spec.mjs',
         'scripts/dev-builder.spec.mjs',
         'scripts/e2e-world.spec.mjs',
+        'infra/workspace/install-workspace.spec.mjs',
       ],
     ],
     ['pnpm', ['run', 'lint:tooling']],
