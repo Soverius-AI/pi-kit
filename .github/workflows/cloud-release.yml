@@ -128,6 +128,8 @@ jobs:
           echo "PI_KIT_CLOUD_IMAGE=$IMAGE:$VERSION" >> "$GITHUB_ENV"
       - name: Check the Cloud stack end to end on this image
         run: pnpm exec nx run remote-api:verify-local --output-style=static
+      - name: Set up the Linux sandbox for personal room leads
+        run: bash infra/remote/setup-workbench-sandbox.sh
       - name: Check the hosted workbench end to end on this image
         run: pnpm exec nx run remote-api:verify-workbench --output-style=static
       - id: publish
