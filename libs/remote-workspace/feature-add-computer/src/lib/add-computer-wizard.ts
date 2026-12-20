@@ -79,12 +79,13 @@ export class AddComputerWizard implements OnInit, OnDestroy {
   readonly requireSkill = output<AddComputerSkill>();
   readonly located = output<AddComputerPlace>();
 
-  private static readonly titles: Record<ComputerSetupStep, { title: string; sub: string }> = {
-    where: { title: 'cloud.workspace.setup.steps.where.title', sub: 'cloud.workspace.setup.steps.where.sub' },
-    connect: { title: 'cloud.workspace.setup.steps.connect.title', sub: 'cloud.workspace.setup.steps.connect.sub' },
-    models: { title: 'cloud.workspace.setup.steps.models.title', sub: 'cloud.workspace.setup.steps.models.sub' },
-    project: { title: 'cloud.workspace.setup.steps.project.title', sub: 'cloud.workspace.setup.steps.project.sub' },
-    start: { title: 'cloud.workspace.setup.steps.start.title', sub: 'cloud.workspace.setup.steps.start.sub' },
+  /** The rail names the five steps and nothing more: the card of each step carries its own explanation. */
+  private static readonly titles: Record<ComputerSetupStep, string> = {
+    where: 'cloud.workspace.setup.steps.where.title',
+    connect: 'cloud.workspace.setup.steps.connect.title',
+    models: 'cloud.workspace.setup.steps.models.title',
+    project: 'cloud.workspace.setup.steps.project.title',
+    start: 'cloud.workspace.setup.steps.start.title',
   };
   private static readonly names: Record<ComputerMode, string> = {
     desktop: 'cloud.workspace.setup.modes.desktop.name',
@@ -180,9 +181,19 @@ export class AddComputerWizard implements OnInit, OnDestroy {
       id,
       state,
       reachable,
-      title: this.language.t(AddComputerWizard.titles[id].title),
-      sub: this.language.t(AddComputerWizard.titles[id].sub),
+      title: this.language.t(AddComputerWizard.titles[id]),
     }));
+  });
+  /** "Step 2 of 5 · Connect": what a narrow window shows instead of the rail. */
+  protected readonly progressLabel = computed(() => {
+    const rail = this.rail();
+    const now = rail.findIndex(({ state }) => state === 'now');
+    if (now < 0) return '';
+    return this.language.t('cloud.workspace.setup.progress', {
+      step: now + 1,
+      total: rail.length,
+      title: rail[now].title,
+    });
   });
 
   constructor() {

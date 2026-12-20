@@ -10,6 +10,7 @@ import { PkWizard, PkWizardFrame, type PkWizardStep } from './wizard';
       stepsLabel="Setup steps"
       doneLabel="Done"
       closeLabel="Close"
+      [progressLabel]="progress()"
       (stepSelected)="selected.set($event)"
       (closed)="closed.set(true)"
     >
@@ -28,6 +29,7 @@ class Host {
     { id: 'models', title: 'Models', state: 'todo' },
   ]);
   readonly lead = signal('Run the setup.');
+  readonly progress = signal('');
   readonly selected = signal('');
   readonly closed = signal(false);
 }
@@ -74,6 +76,21 @@ describe('PkWizard', () => {
     expect(root.querySelector('nav')).toBeNull();
     expect(root.querySelector('pk-wizard')?.classList.contains('pk-wizard-single')).toBe(true);
     expect(root.querySelector('.pk-wizard-card .content')?.textContent).toBe('Waiting');
+  });
+
+  it('adds the one-line progress and its bar only when the caller opts in with a label', () => {
+    const { fixture, root } = render();
+    expect(root.querySelector('.pk-wizard-progress')).toBeNull();
+    expect(root.querySelector('nav')?.classList.contains('pk-wizard-rail-compact')).toBe(false);
+
+    fixture.componentInstance.progress.set('Step 2 of 3 · Connect');
+    fixture.detectChanges();
+    expect(root.querySelector('nav')?.classList.contains('pk-wizard-rail-compact')).toBe(true);
+    expect(root.querySelector('.pk-wizard-progress-label')?.textContent).toBe('Step 2 of 3 · Connect');
+    const bar = root.querySelector<HTMLElement>('.pk-wizard-bar > span');
+    expect(bar?.style.width.startsWith('66.6')).toBe(true);
+    // The row of steps is still in the markup: a wide window keeps the rail, only the narrow layout swaps it for the line.
+    expect(root.querySelectorAll('.pk-wizard-step')).toHaveLength(3);
   });
 
   it('frames a step with its heading, lead, content and foot', () => {

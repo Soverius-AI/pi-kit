@@ -8,8 +8,10 @@ import type { PendingEnrollment } from '@pi-kit/remote-workspace/data';
 import { DesktopDownload } from './desktop-download';
 
 /**
- * The Connect step: what to do in this browser and what to do on the computer, in order, for the chosen way of running pi-kit.
- * Guided modes (desktop, CLI only, Docker) work with a one-time setup code that the computer asks for; it never goes into a command.
+ * The Connect step: two places, "In this browser" and "On your computer", each a card with what to do there, for the chosen way of
+ * running pi-kit. No numbers: the rail already counts the steps. Guided modes (desktop, CLI only, Docker) work with a one-time setup code
+ * that the computer asks for; it never goes into a command. The code card carries its expiry and the renew button; the QR code of the
+ * desktop path sits behind a toggle (open on a phone) with the way into the app and the camera instruction above the image.
  * Manual modes show the connector values once. The live line at the end says whether the computer has arrived.
  */
 @Component({
@@ -22,48 +24,50 @@ import { DesktopDownload } from './desktop-download';
       gap: 1rem;
       overflow-wrap: anywhere;
     }
-    .guide {
+    .places {
       display: grid;
       gap: 1rem;
+    }
+    .place {
+      display: grid;
+      gap: 1rem;
+      min-width: 0;
+      padding: 1rem;
+      border: 1px solid var(--pk-outline);
+      border-radius: 12px;
+      background: var(--color-base-100);
+    }
+    .place-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
       margin: 0;
-      padding: 0;
-      list-style: none;
-      counter-reset: guide;
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 500;
     }
-    .guide > li {
-      display: grid;
-      grid-template-columns: 24px minmax(0, 1fr);
-      column-gap: 12px;
-      align-items: start;
-    }
-    .guide > li::before {
-      counter-increment: guide;
-      content: counter(guide);
-      display: grid;
-      place-items: center;
-      width: 24px;
-      height: 24px;
-      border: 1.5px solid var(--pk-outline);
-      border-radius: 9999px;
-      font-size: 12px;
-      line-height: 1;
+    .place-head .pk-icon {
+      width: 18px;
+      height: 18px;
       color: var(--pk-muted);
     }
-    .guide .body {
+    .there .place-head .pk-icon {
+      color: var(--color-info);
+    }
+    .task {
       display: grid;
       gap: 0.5rem;
       min-width: 0;
-      padding-top: 2px;
     }
-    .guide .body > p {
+    .task > p {
       margin: 0;
       color: var(--color-base-content);
     }
-    .where {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      justify-self: start;
+    .hint,
+    .muted {
+      color: var(--pk-muted);
+      font-size: 13px;
+      line-height: 18px;
     }
     .cmd {
       display: block;
@@ -72,7 +76,7 @@ import { DesktopDownload } from './desktop-download';
       overflow-x: auto;
       border: 1px solid var(--pk-hair);
       border-radius: 8px;
-      background: var(--color-base-100);
+      background: var(--color-base-200);
       font-size: 12px;
       line-height: 18px;
       white-space: pre-wrap;
@@ -113,16 +117,24 @@ import { DesktopDownload } from './desktop-download';
       padding-left: 1.1rem;
       list-style: disc;
     }
-    .qr {
-      display: grid;
-      gap: 0.5rem;
-      justify-items: start;
+    details.qr > :not(summary) {
+      margin-top: 0.75rem;
+    }
+    details.qr > .qr-help {
+      color: var(--color-base-content);
+    }
+    details.qr pk-qr-image {
+      display: block;
+      justify-self: start;
     }
     .expiry {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 0.5rem 0.75rem;
+    }
+    .expiry pk-notice {
+      flex-basis: 100%;
     }
     .live {
       display: flex;
@@ -145,6 +157,17 @@ import { DesktopDownload } from './desktop-download';
       gap: 0.4rem;
       padding-left: 1.25rem;
       list-style: decimal;
+    }
+    @media (max-width: 600px) {
+      .place {
+        padding: 0.875rem;
+      }
+      /* The copy buttons are the actions of this step on a phone: thumb-sized. */
+      .actions .btn-sm,
+      .expiry .btn-sm {
+        height: auto;
+        min-height: 2.5rem;
+      }
     }
   `,
 })

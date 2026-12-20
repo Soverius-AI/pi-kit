@@ -5,7 +5,7 @@ Run several interactive pi-kit workspaces on one Docker machine. Each appears as
 ## Set up the first workspace
 
 1. As a team owner, choose **Set up a computer** in Cloud. For another computer, open the account menu and choose **Connect a computer**.
-2. Select **A computer with the desktop app**, **CLI only · Terminal or SSH**, or **A Docker container**. Give the computer a recognizable name and continue.
+2. Select **Desktop app**, **CLI only · Terminal or SSH**, or **Docker**. Give the computer a recognizable name and continue.
 
 **Desktop**
 
@@ -17,7 +17,7 @@ Copy the install command and run it on the computer. Wait for the prompt, then c
 
 **Continue in Cloud**
 
-When Cloud shows **Online**, choose **Continue** to select a model, add a project and start a session. You can also finish later in Fleet.
+When Cloud shows **Online**, choose **Continue** to choose your AI, add a project and start chatting. **Set up later** lets you skip the AI step and finish from Fleet.
 
 ## Terminal setup
 

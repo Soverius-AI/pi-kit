@@ -1,87 +1,93 @@
 @if (setup.overview(); as settings) {
-  <section class="pk-wizard-box" [attr.aria-label]="'cloud.workspace.setup.models.available' | transloco">
-    @if (teamProviders().length) {
+  @if (hasSource()) {
+    <section
+      class="pk-wizard-box"
+      data-testid="model-summary"
+      [attr.aria-label]="'cloud.workspace.setup.models.available' | transloco"
+    >
+      @if (teamProviders().length) {
+        <div class="summary-row">
+          <span class="summary-copy">
+            <strong>{{ 'cloud.workspace.setup.models.teamKeys' | transloco }}</strong>
+            <small class="muted">{{
+              'cloud.workspace.setup.models.teamKeysHelp' | transloco: { providers: teamProviders().join(', ') }
+            }}</small>
+          </span>
+          <span class="badge badge-sm badge-soft badge-success">{{
+            'cloud.workspace.setup.models.nothingToDo' | transloco
+          }}</span>
+        </div>
+      }
+      @for (provider of setup.connected(); track provider.id) {
+        <div class="summary-row">
+          <span class="summary-copy">
+            <strong>{{ provider.name }}</strong>
+            @if (settings.defaultModel?.provider === provider.id) {
+              <small class="muted">{{ 'cloud.workspace.setup.models.hasDefault' | transloco }}</small>
+            }
+          </span>
+          <span class="badge badge-sm badge-soft badge-success">{{
+            'cloud.workspace.configuration.connectedBadge' | transloco
+          }}</span>
+          @if (settings.canSetUpEndpoints && isEndpoint(provider.id)) {
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              data-testid="edit-endpoint"
+              [disabled]="setup.busy()"
+              (click)="editEndpoint(provider.id)"
+            >
+              {{ 'cloud.common.edit' | transloco }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              data-testid="remove-endpoint"
+              [disabled]="setup.busy()"
+              (click)="setup.clear(); removeTarget.set(provider)"
+            >
+              {{ 'settings.providersSection.removeProvider' | transloco }}
+            </button>
+          } @else if (provider.stored) {
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              [disabled]="setup.busy()"
+              [attr.aria-label]="'cloud.workspace.configuration.signOutOf' | transloco: { provider: provider.name }"
+              (click)="signOutTarget.set(provider.id)"
+            >
+              {{ 'cloud.common.signOut' | transloco }}
+            </button>
+            @if (signOutTarget() === provider.id) {
+              <pk-cloud-confirmation
+                [heading]="'cloud.workspace.configuration.signOutOf' | transloco: { provider: provider.name }"
+                [cancelLabel]="'cloud.common.cancel' | transloco"
+                [description]="'cloud.workspace.configuration.signOutBody' | transloco: { provider: provider.name }"
+                [action]="'cloud.common.signOut' | transloco"
+                [busyAction]="'cloud.common.signingOut' | transloco"
+                [destructive]="true"
+                [busy]="setup.busy()"
+                [problem]="setup.problem() | cloudText"
+                (dismissed)="signOutTarget.set('')"
+                (confirmed)="signOut(provider)"
+              />
+            }
+          }
+        </div>
+      }
       <div class="summary-row">
         <span class="summary-copy">
-          <strong>{{ 'cloud.workspace.setup.models.teamKeys' | transloco }}</strong>
-          <small class="muted">{{
-            'cloud.workspace.setup.models.teamKeysHelp' | transloco: { providers: teamProviders().join(', ') }
+          <strong>{{ 'cloud.workspace.configuration.defaultModel' | transloco }}</strong>
+          <small class="muted" data-testid="default-model">{{
+            setup.defaultName() || ('cloud.workspace.setup.models.noDefault' | transloco)
           }}</small>
         </span>
-        <span class="badge badge-sm badge-soft badge-success">{{
-          'cloud.workspace.setup.models.nothingToDo' | transloco
-        }}</span>
+        <button type="button" class="btn btn-sm btn-outline" [disabled]="setup.busy()" (click)="chooseDefault()">
+          {{ 'cloud.workspace.configuration.chooseDefault' | transloco }}
+        </button>
       </div>
-    }
-    @for (provider of setup.connected(); track provider.id) {
-      <div class="summary-row">
-        <span class="summary-copy">
-          <strong>{{ provider.name }}</strong>
-          @if (settings.defaultModel?.provider === provider.id) {
-            <small class="muted">{{ 'cloud.workspace.setup.models.hasDefault' | transloco }}</small>
-          }
-        </span>
-        <span class="badge badge-sm badge-soft badge-success">{{
-          'cloud.workspace.configuration.connectedBadge' | transloco
-        }}</span>
-        @if (settings.canSetUpEndpoints && isEndpoint(provider.id)) {
-          <button
-            type="button"
-            class="btn btn-sm btn-ghost"
-            data-testid="edit-endpoint"
-            [disabled]="setup.busy()"
-            (click)="editEndpoint(provider.id)"
-          >
-            {{ 'cloud.common.edit' | transloco }}
-          </button>
-          <button
-            type="button"
-            class="btn btn-sm btn-ghost"
-            data-testid="remove-endpoint"
-            [disabled]="setup.busy()"
-            (click)="setup.clear(); removeTarget.set(provider)"
-          >
-            {{ 'settings.providersSection.removeProvider' | transloco }}
-          </button>
-        } @else if (provider.stored) {
-          <button
-            type="button"
-            class="btn btn-sm btn-ghost"
-            [disabled]="setup.busy()"
-            [attr.aria-label]="'cloud.workspace.configuration.signOutOf' | transloco: { provider: provider.name }"
-            (click)="signOutTarget.set(provider.id)"
-          >
-            {{ 'cloud.common.signOut' | transloco }}
-          </button>
-          @if (signOutTarget() === provider.id) {
-            <pk-cloud-confirmation
-              [heading]="'cloud.workspace.configuration.signOutOf' | transloco: { provider: provider.name }"
-              [cancelLabel]="'cloud.common.cancel' | transloco"
-              [description]="'cloud.workspace.configuration.signOutBody' | transloco: { provider: provider.name }"
-              [action]="'cloud.common.signOut' | transloco"
-              [busyAction]="'cloud.common.signingOut' | transloco"
-              [destructive]="true"
-              [busy]="setup.busy()"
-              [problem]="setup.problem() | cloudText"
-              (dismissed)="signOutTarget.set('')"
-              (confirmed)="signOut(provider)"
-            />
-          }
-        }
-      </div>
-    }
-    <div class="summary-row">
-      <span class="summary-copy">
-        <strong>{{ 'cloud.workspace.configuration.defaultModel' | transloco }}</strong>
-        <small class="muted" data-testid="default-model">{{
-          setup.defaultName() || ('cloud.workspace.setup.models.noDefault' | transloco)
-        }}</small>
-      </span>
-      <button type="button" class="btn btn-sm btn-outline" [disabled]="setup.busy()" (click)="chooseDefault()">
-        {{ 'cloud.workspace.configuration.chooseDefault' | transloco }}
-      </button>
-    </div>
-  </section>
+    </section>
+  }
 
   @if (setup.problem() && !choosingDefault() && !signOutTarget() && !removeTarget()) {
     <pk-notice tone="error" [text]="setup.problem() | cloudText" />
@@ -90,41 +96,30 @@
     <p role="status">{{ setup.notice() | cloudText }}</p>
   }
 
-  <div>
-    <h2>{{ 'cloud.workspace.setup.models.how' | transloco }}</h2>
-    <p>{{ 'cloud.workspace.setup.models.howHelp' | transloco }}</p>
-  </div>
+  @if (hasSource()) {
+    <h2>{{ 'cloud.workspace.setup.models.another' | transloco }}</h2>
+  }
   <div class="pk-choices" role="group" [attr.aria-label]="'cloud.workspace.setup.models.ways' | transloco">
-    <button pkChoice [pressed]="state().method === 'subscription'" (click)="choose('subscription')">
-      <ng-container tile><pk-icon name="switch" /></ng-container>
+    <button
+      pkChoice
+      [pressed]="state().method === 'subscription'"
+      data-testid="choose-account"
+      (click)="choose('subscription')"
+    >
+      <ng-container tile><pk-icon name="sign-in" /></ng-container>
       <ng-container t>{{ 'cloud.workspace.setup.models.subscription' | transloco }}</ng-container>
       <ng-container d>{{ 'cloud.workspace.setup.models.subscriptionHelp' | transloco }}</ng-container>
     </button>
-    <button pkChoice [pressed]="state().method === 'api_key'" (click)="choose('api_key')">
+    <button pkChoice [pressed]="state().method === 'api_key'" data-testid="choose-key" (click)="choose('api_key')">
       <ng-container tile><pk-icon name="key-round" /></ng-container>
       <ng-container t>{{ 'cloud.workspace.setup.models.apiKey' | transloco }}</ng-container>
       <ng-container d>{{ 'cloud.workspace.setup.models.apiKeyHelp' | transloco }}</ng-container>
-    </button>
-    <button
-      pkChoice
-      [pressed]="state().method === 'endpoint'"
-      data-testid="choose-endpoint"
-      [disabled]="!settings.canSetUpEndpoints"
-      (click)="choose('endpoint')"
-    >
-      <ng-container tile><pk-icon name="globe" /></ng-container>
-      <ng-container t>{{ 'settings.openAiEndpoint.title' | transloco }}</ng-container>
-      <ng-container d>{{
-        (settings.canSetUpEndpoints
-          ? 'settings.openAiEndpoint.description'
-          : 'cloud.workspace.setup.models.updateForEndpoints'
-        ) | transloco
-      }}</ng-container>
     </button>
     @if (!localModelsOff()) {
       <button
         pkChoice
         [pressed]="state().method === 'local'"
+        data-testid="choose-local"
         [disabled]="!canSetUpLocalModels()"
         (click)="choose('local')"
       >
@@ -138,12 +133,43 @@
         }}</ng-container>
       </button>
     }
-    <button pkChoice [pressed]="!!agent()" data-testid="choose-acp" (click)="pickingAgent.set(true)">
-      <ng-container tile><pk-icon name="code" /></ng-container>
-      <ng-container t>{{ agent()?.name ?? ('cloud.workspace.setup.acp.title' | transloco) }}</ng-container>
-      <ng-container d>{{ 'cloud.workspace.setup.acp.description' | transloco }}</ng-container>
-    </button>
   </div>
+  @if (localModelsOff()) {
+    <p data-testid="local-models-off">{{ 'cloud.workspace.localModels.policyOff' | transloco }}</p>
+  }
+  <details
+    #advanced
+    class="more"
+    data-testid="advanced-options"
+    [open]="advancedOpen()"
+    (toggle)="advancedOpen.set(advanced.open)"
+  >
+    <summary>{{ 'cloud.workspace.setup.models.advanced' | transloco }}</summary>
+    <p class="muted">{{ 'cloud.workspace.setup.models.advancedHelp' | transloco }}</p>
+    <div class="pk-choices" role="group" [attr.aria-label]="'cloud.workspace.setup.models.advancedWays' | transloco">
+      <button
+        pkChoice
+        [pressed]="state().method === 'endpoint'"
+        data-testid="choose-endpoint"
+        [disabled]="!settings.canSetUpEndpoints"
+        (click)="choose('endpoint')"
+      >
+        <ng-container tile><pk-icon name="globe" /></ng-container>
+        <ng-container t>{{ 'settings.openAiEndpoint.title' | transloco }}</ng-container>
+        <ng-container d>{{
+          (settings.canSetUpEndpoints
+            ? 'settings.openAiEndpoint.description'
+            : 'cloud.workspace.setup.models.updateForEndpoints'
+          ) | transloco
+        }}</ng-container>
+      </button>
+      <button pkChoice [pressed]="!!agent()" data-testid="choose-acp" (click)="pickingAgent.set(true)">
+        <ng-container tile><pk-icon name="code" /></ng-container>
+        <ng-container t>{{ agent()?.name ?? ('cloud.workspace.setup.acp.title' | transloco) }}</ng-container>
+        <ng-container d>{{ 'cloud.workspace.setup.acp.description' | transloco }}</ng-container>
+      </button>
+    </div>
+  </details>
   @if (pickingAgent()) {
     <pk-cloud-dialog
       [heading]="'cloud.workspace.setup.acp.title' | transloco"
@@ -168,10 +194,12 @@
           </button>
         }
       </div>
+      <div class="step-foot">
+        <button type="button" class="btn btn-sm btn-ghost" (click)="pickingAgent.set(false)">
+          <pk-icon name="chevron-left" size="16" />{{ 'cloud.common.back' | transloco }}
+        </button>
+      </div>
     </pk-cloud-dialog>
-  }
-  @if (localModelsOff()) {
-    <p data-testid="local-models-off">{{ 'cloud.workspace.localModels.policyOff' | transloco }}</p>
   }
   @if (removeTarget(); as target) {
     <pk-cloud-confirmation
@@ -237,12 +265,19 @@
       [closeLabel]="'cloud.common.close' | transloco"
       (dismissed)="another()"
     >
-      <pk-openai-endpoint
-        [connection]="setup"
-        [provider]="state().provider"
-        [formatError]="endpointError"
-        (saved)="endpointSaved($event)"
-      />
+      <div class="setup-flow">
+        <pk-openai-endpoint
+          [connection]="setup"
+          [provider]="state().provider"
+          [formatError]="endpointError"
+          (saved)="endpointSaved($event)"
+        />
+        <div class="step-foot">
+          <button type="button" class="btn btn-sm btn-ghost" data-testid="endpoint-back" (click)="another()">
+            <pk-icon name="chevron-left" size="16" />{{ 'cloud.common.back' | transloco }}
+          </button>
+        </div>
+      </div>
     </pk-cloud-dialog>
   } @else if (state().step === 'which' || state().step === 'sign-in') {
     @let local = state().method === 'local';
@@ -328,7 +363,7 @@
             </div>
           }
           <div class="step-foot">
-            <button type="button" class="btn btn-sm btn-ghost" (click)="back()">
+            <button type="button" class="btn btn-sm btn-ghost" data-testid="way-back" (click)="back()">
               <pk-icon name="chevron-left" size="16" />{{ 'cloud.common.back' | transloco }}
             </button>
             @if (state().method !== 'local') {

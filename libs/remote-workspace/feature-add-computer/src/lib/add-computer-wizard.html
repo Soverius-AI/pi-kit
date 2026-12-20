@@ -10,6 +10,7 @@
     [stepsLabel]="'cloud.workspace.setup.stepsLabel' | transloco"
     [doneLabel]="'cloud.common.done' | transloco"
     [closeLabel]="'cloud.common.close' | transloco"
+    [progressLabel]="progressLabel()"
     (stepSelected)="go($event)"
     (closed)="close()"
   >
@@ -48,10 +49,7 @@
         </pk-wizard-step>
       }
       @case ('connect') {
-        <pk-wizard-step
-          [heading]="'cloud.workspace.setup.connect.heading' | transloco: { name: hostName() }"
-          [lead]="'cloud.workspace.setup.connect.lead' | transloco: { team: teamName() }"
-        >
+        <pk-wizard-step [heading]="'cloud.workspace.setup.connect.heading' | transloco: { name: hostName() }">
           @if (pending(); as enrolled) {
             <pk-computer-connect
               [pending]="enrolled"
@@ -78,7 +76,7 @@
           <ng-container foot>
             @let guided = !!pending() && !manual();
             @if (pending() && !connected()) {
-              <button type="button" class="btn btn-sm btn-ghost" (click)="go('where')">
+              <button type="button" class="btn btn-sm btn-ghost" data-testid="connect-back" (click)="go('where')">
                 {{ 'cloud.common.back' | transloco }}
               </button>
             }

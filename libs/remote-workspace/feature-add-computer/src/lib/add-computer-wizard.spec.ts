@@ -176,7 +176,7 @@ describe('AddComputerWizard', () => {
 
   it('returns to Where with a notice when the address names a computer it has no setup code for', async () => {
     const { element, places, heading } = await mount({ team, host }, [], 'connect');
-    expect(heading()).toBe('Where does pi-kit run?');
+    expect(heading()).toBe('Choose your computer');
     expect(element.textContent).toContain('The setup code for that computer is no longer on this page.');
     expect(places.at(-1)).toEqual({ team, host: '', step: 'where' });
   });
@@ -192,7 +192,7 @@ describe('AddComputerWizard', () => {
 
   it('opens the first missing step of a connected computer whatever step the address asks for', async () => {
     const { heading } = await mount({ team, host }, [remote()], 'connect');
-    await vi.waitFor(() => expect(heading()).toBe('How should pi reach a model?'));
+    await vi.waitFor(() => expect(heading()).toBe('Choose your AI'));
   });
 
   it('keeps the waiting enrollment when the address carries its computer id', async () => {
@@ -259,7 +259,7 @@ describe('AddComputerWizard', () => {
       const { fixture, element, button, heading } = await mount({ team, host }, [], 'connect');
       button('Go back')?.click();
       await fixture.whenStable();
-      expect(heading()).toBe('Where does pi-kit run?');
+      expect(heading()).toBe('Choose your computer');
       expect(element.querySelector('pk-notice')).toBeNull();
 
       button('Continue')?.click();
@@ -297,7 +297,7 @@ describe('AddComputerWizard', () => {
     it('goes on with the setup when the computer connected before the reload', async () => {
       await enrolledBeforeReload();
       const { heading } = await mount({ team, host }, [remote({ name: 'Desktop computer' })], 'connect');
-      await vi.waitFor(() => expect(heading()).toBe('How should pi reach a model?'));
+      await vi.waitFor(() => expect(heading()).toBe('Choose your AI'));
       expect(TestBed.inject(ComputerEnrollmentStore).pending()).toBeNull();
     });
 
@@ -313,7 +313,7 @@ describe('AddComputerWizard', () => {
     it('takes nothing back for another computer id and starts at Where as before', async () => {
       await enrolledBeforeReload();
       const { heading, element, places } = await mount({ team, host: other }, [], 'connect');
-      expect(heading()).toBe('Where does pi-kit run?');
+      expect(heading()).toBe('Choose your computer');
       expect(notice(element, 'info')).not.toBeNull();
       expect(places.at(-1)).toEqual({ team, host: '', step: 'where' });
       expect(TestBed.inject(ComputerEnrollmentStore).pending()).toBeNull();
@@ -322,7 +322,7 @@ describe('AddComputerWizard', () => {
     it('takes nothing back for a team the person does not own', async () => {
       await enrolledBeforeReload();
       const { heading } = await mount({ team, host }, [], 'connect', account([], 'viewer'));
-      expect(heading()).toBe('Where does pi-kit run?');
+      expect(heading()).toBe('Choose your computer');
       expect(TestBed.inject(ComputerEnrollmentStore).pending()).toBeNull();
     });
 
@@ -339,28 +339,84 @@ describe('AddComputerWizard', () => {
     const first = await mount({ team });
     first.button('Continue')?.click();
     await vi.waitFor(() => expect(first.element.textContent).toContain('Too many recent setup codes.'));
-    expect(first.heading()).toBe('Where does pi-kit run?');
+    expect(first.heading()).toBe('Choose your computer');
     first.fixture.destroy();
 
     const second = await mount({ team });
-    expect(second.heading()).toBe('Where does pi-kit run?');
+    expect(second.heading()).toBe('Choose your computer');
     expect(second.element.textContent).not.toContain('Too many recent setup codes.');
   });
 
-  it('guides the desktop setup: copy the code here, open the app on the computer, continue once it is online', async () => {
+  it('names the five steps in the rail without subtitles and sums them up as one line for a narrow window', async () => {
+    const { element, button, heading } = await mount({ team });
+    const rail = [...element.querySelectorAll('.pk-wizard-step .name')];
+    expect(rail.map((name) => name.textContent?.trim())).toEqual([
+      'Choose your computer',
+      'Connect',
+      'Choose your AI',
+      'Choose a project',
+      'Start chatting',
+    ]);
+    expect(rail.every((name) => !name.querySelector('small')?.textContent)).toBe(true);
+    const progress = () => element.querySelector('.pk-wizard-progress-label')?.textContent?.trim();
+    expect(progress()).toBe('Step 1 of 5 · Choose your computer');
+    expect(element.querySelector('.pk-wizard-rail')?.classList.contains('pk-wizard-rail-compact')).toBe(true);
+
+    button('Continue')?.click();
+    await vi.waitFor(() => expect(heading()).toBe('Connect Desktop computer'));
+    expect(progress()).toBe('Step 2 of 5 · Connect');
+    expect(element.querySelector<HTMLElement>('.pk-wizard-bar > span')?.style.width).toBe('40%');
+  });
+
+  it('shortens the first choice to Desktop app, CLI only and Docker, with the manual connectors behind Advanced', async () => {
+    const { element } = await mount({ team });
+    const titles = [...element.querySelectorAll('.pk-choices button .t')].map((title) => title.textContent?.trim());
+    expect(titles).toEqual([
+      'Desktop app',
+      'CLI only · Terminal or SSH',
+      'Docker',
+      'Existing pi-kit computer',
+      'Docker, manual setup',
+    ]);
+    const advanced = element.querySelector<HTMLDetailsElement>('pk-computer-location details');
+    expect(advanced?.open).toBe(false);
+    expect(advanced?.querySelector('summary')?.textContent).toContain('Advanced');
+  });
+
+  it('guides the desktop setup in two places: the code here, the app on the computer, continue once it is online', async () => {
     const { fixture, element, button, heading } = await mount({ team });
     button('Continue')?.click();
     await vi.waitFor(() => expect(heading()).toBe('Connect Desktop computer'));
     const text = element.textContent ?? '';
-    const steps = element.querySelectorAll('.guide > li');
-    expect(steps.length).toBe(4);
-    expect(steps[0].contains(button('Copy setup code') ?? null)).toBe(true);
-    expect(steps[1].querySelector('pk-desktop-download')).not.toBeNull();
-    expect(text).toContain('https://cloud.example.com');
+    const here = element.querySelector('[data-testid="connect-here"]')!;
+    const there = element.querySelector('[data-testid="connect-there"]')!;
+    // No lead under the heading and no numbered guide: the rail already counts, the two cards say where each thing happens.
+    expect(element.querySelector('.pk-wizard-frame > .lead')).toBeNull();
+    expect(element.querySelector('pk-computer-connect ol')).toBeNull();
+    expect(here.querySelector('h2')?.textContent).toContain('In this browser');
+    expect(there.querySelector('h2')?.textContent).toContain('On your computer');
+    expect(here.compareDocumentPosition(there) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const copyCode = button('Copy setup code')!;
+    expect(here.contains(copyCode)).toBe(true);
+    expect(copyCode.classList.contains('btn-primary')).toBe(true);
+    expect(here.querySelector('input.mono')?.getAttribute('type')).toBe('password');
+    // Expiry and renewal sit with the code, not at the end of the page.
+    const expiry = here.querySelector('[data-testid="connect-expiry"]')!;
+    expect(expiry.textContent).toContain('Expires at');
+    expect(expiry.contains(button('Get a new code') ?? null)).toBe(true);
+    expect(here.querySelector('[data-testid="connect-code"]')!.contains(expiry)).toBe(true);
+
+    expect(there.textContent).toContain('Open pi-kit Desktop and choose Connect to pi-kit Cloud.');
+    expect(there.textContent).toContain('Settings → Remote access → pi-kit Cloud → Connect');
+    expect(there.querySelector('pk-desktop-download')).not.toBeNull();
+    expect(there.textContent).toContain('https://cloud.example.com');
     expect(text).toContain('Desktop computer');
     expect(text).not.toContain('c'.repeat(43));
     expect(element.querySelector('[data-testid="install-command"]')).toBeNull();
     expect(element.querySelector<HTMLDetailsElement>('[data-testid="connect-qr"]')?.open).toBe(false);
+    const toggles = [...element.querySelectorAll('pk-computer-connect details > summary')].map((s) => s.textContent);
+    expect(toggles.some((toggle) => toggle?.includes('Still waiting?'))).toBe(true);
     expect(element.querySelector('[data-testid="connect-state"][data-connected="false"]')).not.toBeNull();
     const foot = element.querySelector('.pk-wizard-frame > .foot')!;
     expect(foot.querySelector<HTMLButtonElement>('.btn-primary')?.disabled).toBe(true);
@@ -372,12 +428,21 @@ describe('AddComputerWizard', () => {
     expect(TestBed.inject(ComputerEnrollmentStore).pending()).not.toBeNull();
   });
 
-  it('opens the QR code by default on a phone-sized screen', async () => {
+  it('opens the QR code by default on a phone-sized screen, with the way into the app above the image', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width') }));
     const { element, button, heading } = await mount({ team });
     button('Continue')?.click();
     await vi.waitFor(() => expect(heading()).toBe('Connect Desktop computer'));
-    expect(element.querySelector<HTMLDetailsElement>('[data-testid="connect-qr"]')?.open).toBe(true);
+    const qr = element.querySelector<HTMLDetailsElement>('[data-testid="connect-qr"]')!;
+    expect(qr.open).toBe(true);
+    expect(qr.querySelector('summary')?.textContent).toContain('Show a QR code');
+    const help = qr.querySelector('summary + p')!;
+    expect(help.textContent).toContain('open pi-kit Desktop');
+    expect(help.textContent).toContain('Scan setup QR');
+    expect(help.textContent).toContain('camera');
+    // The instruction comes before the image, so it is on screen without scrolling past the code.
+    expect([...qr.children].indexOf(help)).toBe(1);
+    expect(element.querySelector('[data-testid="connect-here"]')!.contains(qr)).toBe(true);
   });
 
   it('offers the CLI-only path: the install command first, then the code, with plain commands for an installed pi-kit', async () => {
@@ -390,20 +455,46 @@ describe('AddComputerWizard', () => {
     await vi.waitFor(() => expect(heading()).toBe('Connect Server'));
     const text = element.textContent ?? '';
     const origin = 'https://cloud.example.com';
-    const steps = element.querySelectorAll('.guide > li');
-    expect(steps.length).toBe(4);
-    expect(steps[0].querySelector('[data-testid="install-command"]')?.textContent).toBe(
-      `curl -fsSL ${origin}/install-workspace.sh | sh -s -- ${origin} headless`,
-    );
-    expect(steps[0].contains(button('Copy install command') ?? null)).toBe(true);
-    expect(steps[1].contains(button('Copy setup code') ?? null)).toBe(true);
-    expect(steps[0].textContent).toContain('pi-kit service install');
-    expect(steps[0].textContent).toContain(`pi-kit remote cloud connect --url ${origin}`);
-    expect(steps[0].textContent).toContain('pi-kit serve');
+    const here = element.querySelector('[data-testid="connect-here"]')!;
+    const there = element.querySelector('[data-testid="connect-there"]')!;
+    const command = here.querySelector('[data-testid="install-command"]')!;
+    expect(command.textContent).toBe(`curl -fsSL ${origin}/install-workspace.sh | sh -s -- ${origin} headless`);
+    const copyCommand = button('Copy install command')!;
+    const copyCode = button('Copy setup code')!;
+    expect(here.contains(copyCommand)).toBe(true);
+    expect(here.contains(copyCode)).toBe(true);
+    // The command comes first; the code follows, for when the terminal asks for it.
+    expect(copyCommand.compareDocumentPosition(copyCode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(copyCommand.classList.contains('btn-primary')).toBe(true);
+    expect(copyCode.classList.contains('btn-primary')).toBe(true);
+    expect(here.textContent).toContain('when the terminal asks for a setup code');
+    expect(here.textContent).toContain('pi-kit service install');
+    expect(here.textContent).toContain(`pi-kit remote cloud connect --url ${origin}`);
+    expect(here.textContent).toContain('pi-kit serve');
     expect(button('Copy connect command')).toBeDefined();
+    expect(there.textContent).toContain('terminal on the computer, or over SSH');
+    expect(there.textContent).toContain('When it asks for a setup code, paste the code');
     expect(text).not.toContain('c'.repeat(43));
     expect(element.querySelector('pk-desktop-download')).toBeNull();
     expect(element.querySelector('[data-testid="connect-qr"]')).toBeNull();
+  });
+
+  it('offers the Docker path with the same two places and a plain Copy setup code, without the CLI extras', async () => {
+    const { fixture, element, button, heading } = await mount({ team });
+    const choices = [...element.querySelectorAll<HTMLButtonElement>('.pk-choices button')];
+    choices.find((choice) => choice.textContent?.trim().startsWith('Docker'))?.click();
+    await fixture.whenStable();
+    button('Continue')?.click();
+    await vi.waitFor(() => expect(heading()).toBe('Connect Docker container'));
+    const here = element.querySelector('[data-testid="connect-here"]')!;
+    const there = element.querySelector('[data-testid="connect-there"]')!;
+    expect(here.querySelector('[data-testid="install-command"]')?.textContent).toContain(' docker');
+    expect(button('Copy setup code')?.classList.contains('btn-primary')).toBe(true);
+    expect(here.textContent).not.toContain('Already have the pi-kit CLI?');
+    expect(there.querySelector('h2')?.textContent).toContain('On the Docker computer');
+    expect(there.textContent).toContain('Start Docker');
+    expect(element.textContent).not.toContain('c'.repeat(43));
+    expect(enrollments).toEqual([{ name: 'Docker container', mode: 'docker' }]);
   });
 
   it('enrolls once when going back from Connect and continuing with the same choice', async () => {
@@ -412,7 +503,7 @@ describe('AddComputerWizard', () => {
     await vi.waitFor(() => expect(heading()).toBe('Connect Desktop computer'));
     button('Go back')?.click();
     await fixture.whenStable();
-    expect(heading()).toBe('Where does pi-kit run?');
+    expect(heading()).toBe('Choose your computer');
     button('Continue')?.click();
     await vi.waitFor(() => expect(heading()).toBe('Connect Desktop computer'));
     expect(requests.filter((request) => request.endsWith('/workspace-enrollments'))).toHaveLength(1);
@@ -436,10 +527,10 @@ describe('AddComputerWizard', () => {
 
     element.querySelector<HTMLButtonElement>('[data-step-id="project"] button')?.click();
     await fixture.whenStable();
-    expect(heading()).toBe('Where may pi work?');
+    expect(heading()).toBe('Choose a project');
     held = false;
     release();
     await fixture.whenStable();
-    await vi.waitFor(() => expect(heading()).toBe('Where may pi work?'));
+    await vi.waitFor(() => expect(heading()).toBe('Choose a project'));
   });
 });

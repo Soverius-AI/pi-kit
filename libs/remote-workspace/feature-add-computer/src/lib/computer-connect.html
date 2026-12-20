@@ -4,23 +4,18 @@
   @if (enrollment.grant; as grant) {
     @let desktop = enrollment.mode === 'desktop';
     @let docker = enrollment.mode === 'docker';
-    <p>
-      {{
-        (desktop
-          ? 'cloud.workspace.setup.connect.desktop.intro'
-          : docker
-            ? 'cloud.workspace.setup.connect.docker.intro'
-            : 'cloud.workspace.setup.connect.headless.intro'
-        ) | transloco
-      }}
-    </p>
-    <ol class="guide" [attr.aria-label]="'cloud.workspace.setup.connect.stepsLabel' | transloco">
-      @if (!desktop) {
-        <li>
-          <div class="body">
-            <span class="where badge badge-sm badge-soft">
-              <pk-icon name="browser" />{{ 'cloud.workspace.setup.connect.here' | transloco }}
-            </span>
+    <div class="places">
+      <section
+        class="place"
+        data-testid="connect-here"
+        [attr.aria-label]="'cloud.workspace.setup.connect.here' | transloco"
+      >
+        <h2 class="place-head">
+          <pk-icon name="browser" />
+          {{ 'cloud.workspace.setup.connect.here' | transloco }}
+        </h2>
+        @if (!desktop) {
+          <div class="task">
             <p>
               {{
                 (docker
@@ -29,10 +24,7 @@
                 ) | transloco
               }}
             </p>
-            <div class="field-group">
-              {{ 'cloud.workspace.setup.connect.command' | transloco }}
-              <code class="cmd" data-testid="install-command">{{ installCommand() }}</code>
-            </div>
+            <code class="cmd" data-testid="install-command">{{ installCommand() }}</code>
             <div class="actions">
               <button
                 type="button"
@@ -68,24 +60,19 @@
               </details>
             }
           </div>
-        </li>
-      }
-      <li>
-        <div class="body">
-          <span class="where badge badge-sm badge-soft">
-            <pk-icon name="browser" />{{ 'cloud.workspace.setup.connect.here' | transloco }}
-          </span>
+        }
+        <div class="task" data-testid="connect-code">
           <p>
             {{
-              (desktop ? 'cloud.workspace.setup.connect.desktop.copy' : 'cloud.workspace.setup.connect.copyCodeStep')
+              (desktop ? 'cloud.workspace.setup.connect.desktop.copy' : 'cloud.workspace.setup.connect.codeWhenAsked')
                 | transloco
             }}
           </p>
           <div class="actions">
             <button
               type="button"
-              class="btn btn-sm"
-              [class.btn-primary]="desktop"
+              class="btn btn-sm btn-primary"
+              data-testid="copy-code"
               (click)="copy(grant.code, 'cloud.workspace.setup.connect.codeCopied')"
             >
               {{ 'cloud.workspace.setup.connect.copyCode' | transloco }}
@@ -99,89 +86,83 @@
             <input class="input input-sm mono" readonly type="password" [value]="grant.code" />
             <span>{{ 'cloud.workspace.setup.connect.codeHelp' | transloco }}</span>
           </label>
-          @if (qr(); as link) {
-            <details #qrDetails class="more" data-testid="connect-qr" [open]="qrOpen()" (toggle)="toggleQr(qrDetails)">
-              <summary>{{ 'cloud.workspace.setup.connect.desktop.qrToggle' | transloco }}</summary>
-              <div class="qr">
-                <p>{{ 'cloud.workspace.setup.connect.desktop.qrHelp' | transloco }}</p>
-                @defer {
-                  <pk-qr-image
-                    [value]="link"
-                    [size]="184"
-                    [label]="'cloud.workspace.setup.connect.qr' | transloco"
-                    [fallback]="'cloud.workspace.setup.connect.qrFailed' | transloco"
-                    [pending]="'cloud.common.qr.creating' | transloco"
-                  />
-                }
-              </div>
-            </details>
-          }
+          <div class="expiry" data-testid="connect-expiry">
+            @if (expired()) {
+              <pk-notice tone="warning" [text]="'cloud.workspace.setup.connect.expired' | transloco" />
+            } @else {
+              <span class="muted">{{
+                'cloud.workspace.setup.connect.expires'
+                  | transloco: { time: grant.expiresAt | date: 'shortTime' : undefined : locale() }
+              }}</span>
+            }
+            <button
+              type="button"
+              class="btn btn-sm"
+              [class.btn-ghost]="!expired()"
+              [class.btn-primary]="expired()"
+              [disabled]="busy()"
+              (click)="renew.emit()"
+            >
+              {{ 'cloud.workspace.setup.connect.newCode' | transloco }}
+            </button>
+          </div>
         </div>
-      </li>
-      @if (desktop) {
-        <li>
-          <div class="body">
-            <span class="where badge badge-sm badge-soft badge-info">
-              <pk-icon name="monitor" />{{ 'cloud.workspace.setup.connect.there' | transloco }}
-            </span>
+        @if (qr(); as link) {
+          <details #qrDetails class="more qr" data-testid="connect-qr" [open]="qrOpen()" (toggle)="toggleQr(qrDetails)">
+            <summary>{{ 'cloud.workspace.setup.connect.desktop.qrToggle' | transloco }}</summary>
+            <!-- The way into the app and the camera instruction come first: on a phone they must be on screen before the code itself. -->
+            <p class="qr-help">{{ 'cloud.workspace.setup.connect.desktop.qrHelp' | transloco }}</p>
+            @defer {
+              <pk-qr-image
+                [value]="link"
+                [size]="184"
+                [label]="'cloud.workspace.setup.connect.qr' | transloco"
+                [fallback]="'cloud.workspace.setup.connect.qrFailed' | transloco"
+                [pending]="'cloud.common.qr.creating' | transloco"
+              />
+            }
+          </details>
+        }
+      </section>
+      <section
+        class="place there"
+        data-testid="connect-there"
+        [attr.aria-label]="
+          (docker ? 'cloud.workspace.setup.connect.thereDocker' : 'cloud.workspace.setup.connect.there') | transloco
+        "
+      >
+        <h2 class="place-head">
+          <pk-icon [name]="desktop ? 'monitor' : docker ? 'square' : 'terminal'" />
+          {{
+            (docker ? 'cloud.workspace.setup.connect.thereDocker' : 'cloud.workspace.setup.connect.there') | transloco
+          }}
+        </h2>
+        @if (desktop) {
+          <div class="task">
             <p>{{ 'cloud.workspace.setup.connect.desktop.open' | transloco }}</p>
+            <span class="hint">{{ 'cloud.workspace.setup.connect.desktop.openAgain' | transloco }}</span>
             <pk-desktop-download />
           </div>
-        </li>
-        <li>
-          <div class="body">
-            <span class="where badge badge-sm badge-soft badge-info">
-              <pk-icon name="monitor" />{{ 'cloud.workspace.setup.connect.there' | transloco }}
-            </span>
+          <div class="task">
             <p>{{ 'cloud.workspace.setup.connect.desktop.paste' | transloco: { origin: origin() } }}</p>
           </div>
-        </li>
-      } @else {
-        <li>
-          <div class="body">
-            <span class="where badge badge-sm badge-soft badge-info">
-              <pk-icon [name]="docker ? 'square' : 'terminal'" />{{
-                (docker ? 'cloud.workspace.setup.connect.thereDocker' : 'cloud.workspace.setup.connect.there')
-                  | transloco
-              }}
-            </span>
+        } @else {
+          <div class="task">
             <p>
               {{
                 (docker ? 'cloud.workspace.setup.connect.docker.run' : 'cloud.workspace.setup.connect.headless.run')
                   | transloco
               }}
             </p>
+            @if (!docker) {
+              <span class="hint">{{ 'cloud.workspace.setup.connect.headless.keepOpen' | transloco }}</span>
+            }
           </div>
-        </li>
-      }
-      <li>
-        <div class="body">
-          <span class="where badge badge-sm badge-soft">
-            <pk-icon name="browser" />{{ 'cloud.workspace.setup.connect.here' | transloco }}
-          </span>
-          <p>{{ 'cloud.workspace.setup.connect.finish' | transloco: { name: name } }}</p>
-        </div>
-      </li>
-    </ol>
-    <div class="expiry">
-      @if (expired()) {
-        <pk-notice tone="warning" [text]="'cloud.workspace.setup.connect.expired' | transloco" />
-      } @else {
-        <span>{{
-          'cloud.workspace.setup.connect.expires'
-            | transloco: { time: grant.expiresAt | date: 'shortTime' : undefined : locale() }
-        }}</span>
-      }
-      <button
-        type="button"
-        class="btn btn-sm"
-        [class.btn-ghost]="!expired()"
-        [class.btn-primary]="expired()"
-        [disabled]="busy()"
-        (click)="renew.emit()"
-      >
-        {{ 'cloud.workspace.setup.connect.newCode' | transloco }}
-      </button>
+          <div class="task">
+            <p>{{ 'cloud.workspace.setup.connect.prompt' | transloco }}</p>
+          </div>
+        }
+      </section>
     </div>
     <details class="more">
       <summary>{{ 'cloud.workspace.setup.connect.trouble.summary' | transloco }}</summary>

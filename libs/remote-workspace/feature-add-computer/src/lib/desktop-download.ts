@@ -3,12 +3,14 @@ import { TranslocoPipe } from '@pi-kit/i18n';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- The workspace manifest defines the Desktop release used for installer URLs.
 import { version } from '../../../../../package.json';
 
+/** The installer links of pi-kit Desktop behind one line, for a computer that does not have the app yet; an installed app needs nothing here. */
 @Component({
   selector: 'pk-desktop-download',
   imports: [TranslocoPipe],
   template: `
-    <details>
+    <details class="download">
       <summary class="cursor-pointer link">{{ 'cloud.workspace.setup.connect.download' | transloco }}</summary>
+      <p class="mt-2 text-sm">{{ 'cloud.workspace.setup.connect.downloadHelp' | transloco }}</p>
       @for (platform of platforms; track platform.os) {
         <div class="mt-2 flex flex-wrap items-baseline gap-x-4">
           <strong class="min-w-20">{{ platform.os }}</strong>
@@ -25,6 +27,13 @@ import { version } from '../../../../../package.json';
         </div>
       }
     </details>
+  `,
+  styles: `
+    :host {
+      display: block;
+      font-size: 13px;
+      line-height: 18px;
+    }
   `,
 })
 export class DesktopDownload {

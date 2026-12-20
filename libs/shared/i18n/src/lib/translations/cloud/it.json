@@ -945,17 +945,16 @@
     "setup": {
       "connect": {
         "desktop": {
-          "open": "Apri pi-kit Desktop e scegli Connetti a pi-kit Cloud nella schermata di benvenuto. Già configurato? Vai su Impostazioni → Accesso remoto → pi-kit Cloud → Connetti.",
-          "intro": "Usa un codice su questo computer o scansiona un codice QR da un altro schermo.",
-          "copy": "Copia il tuo codice monouso.",
-          "qrToggle": "Usa un codice QR",
-          "qrHelp": "In pi-kit Desktop, scegli Scansiona QR di configurazione e inquadra questo schermo con la fotocamera del computer.",
-          "paste": "Incolla il codice o scansiona il QR. Verifica che l’indirizzo sia {{origin}}, poi scegli Connetti."
+          "open": "Apri pi-kit Desktop e scegli Connetti a pi-kit Cloud.",
+          "copy": "Copia il tuo codice di configurazione.",
+          "qrToggle": "Sei su un telefono o su un altro schermo? Mostra un codice QR",
+          "qrHelp": "Sul computer, apri pi-kit Desktop, scegli Connetti a pi-kit Cloud, poi Scansiona QR di configurazione. Inquadra questo schermo con la fotocamera.",
+          "paste": "Incolla il codice o scansiona il codice QR. Verifica che l’indirizzo sia {{origin}}, poi scegli Connetti.",
+          "openAgain": "Già configurato? Vai a Impostazioni → Accesso remoto → pi-kit Cloud → Connetti."
         },
         "qr": "Configurazione del computer QR codice",
         "qrFailed": "Impossibile generare il codice QR. Usa invece il codice di configurazione.",
-        "download": "Scarica pi-kit Desktop",
-        "command": "Comando di installazione",
+        "download": "Non hai ancora pi-kit Desktop? Scaricalo",
         "code": "Codice di configurazione",
         "copyCode": "Copia il codice di configurazione",
         "copyCommand": "Copia comando di installazione",
@@ -970,9 +969,8 @@
           "files": "Impostazione di file e comandi",
           "copyEnv": "Copia Docker ambiente",
           "envCopied": "Docker ambiente copiato.",
-          "intro": "Avvia Docker sul computer prima di iniziare.",
-          "command": "Copia ed esegui questo comando in un terminale sul computer Docker. Prepara l’area di lavoro e chiede un codice di configurazione.",
-          "run": "Incolla il codice al prompt e premi Invio. Il terminale lo nasconde mentre digiti."
+          "command": "Copia prima questo comando. Prepara pi-kit nel suo container.",
+          "run": "Avvia Docker, poi incolla il comando in un terminale su quel computer e premi Invio."
         },
         "connector": {
           "help": "Usa questa opzione per un computer con un backend pi-kit che già utilizzi.",
@@ -987,53 +985,52 @@
           "keyCopied": "Chiave del connettore copiata."
         },
         "heading": "Collegare {{name}}",
-        "lead": "Tieni aperta questa pagina mentre colleghi il computer a {{team}}.",
         "waiting": "In attesa che {{name}} si colleghi…",
         "connected": "{{name}} è online. Scegli Continua per configurare un modello.",
         "connectedWithProject": "{{name}} è online e ha un progetto approvato. Scegli Continua.",
         "offline": "{{name}} è offline. Avvia pi-kit su quel computer, poi seleziona Completa configurazione in Flotta.",
         "failed": "Cloud non è riuscito a preparare la configurazione. Riprova.",
         "tooManyCodes": "Troppi codici di configurazione recenti. Riprova dopo la scadenza di un codice.",
-        "expires": "Il codice scade a {{time}}.",
-        "expired": "Il codice di configurazione è scaduto. Richiedi un nuovo codice, poi collega di nuovo il computer.",
+        "expires": "Scade alle {{time}}.",
+        "expired": "Il codice di configurazione è scaduto. Ottienine uno nuovo, poi collega di nuovo il computer.",
         "newCode": "Ottieni un nuovo codice",
         "finishLater": "Chiudere e terminare più tardi",
         "manualNote": "Cloud non è in grado di capire quando un connettore configurato manualmente è pronto. Chiudere questa configurazione quando viene eseguita; il computer viene visualizzato in Fleet non appena si connette, con Finish setup sulla sua riga.",
         "keyOnce": "Copia e salva la chiave del connettore ora. Cloud lo mostra una volta.",
-        "stepsLabel": "Passaggi per la connessione",
         "here": "In questo browser",
-        "there": "Sul computer",
-        "thereDocker": "Sulla macchina Docker",
-        "codeHelp": "Questo codice è privato. Usalo solo sul computer che vuoi collegare.",
-        "copyCodeStep": "Quando il terminale chiede un codice di configurazione, copialo da qui.",
+        "there": "Sul tuo computer",
+        "thereDocker": "Sul computer con Docker",
+        "codeHelp": "Privato. Usalo solo sul computer che vuoi collegare.",
         "copyConnect": "Copia comando di connessione",
         "connectCopied": "Comando di connessione copiato.",
         "headless": {
-          "intro": "Usa un terminale sul computer o collegati tramite SSH.",
-          "command": "Copia ed esegui questo comando nel terminale. Installa la CLI se necessario e avvia pi-kit. Tieni aperto il terminale se il servizio non può funzionare in background.",
+          "command": "Copia prima questo comando. Installa pi-kit se necessario e lo avvia.",
           "existing": "Hai già la CLI di pi-kit?",
           "existingHelp": "Se pi-kit è in esecuzione, usa solo il secondo comando. Altrimenti eseguili entrambi in ordine.",
           "noService": "Nessuna sessione utente systemd su Linux? Esegui questo comando in un terminale e il comando di connessione in un altro. Tieni aperto il primo terminale.",
-          "run": "Incolla il codice al prompt e premi Invio. Il terminale lo nasconde mentre digiti."
+          "run": "Incolla il comando in un terminale sul computer, o via SSH, e premi Invio.",
+          "keepOpen": "Tieni aperto il terminale se il servizio non può funzionare in background."
         },
-        "finish": "Torna qui quando {{name}} è online e scegli Continua.",
-        "waitingHelp": "Puoi anche completare la configurazione più tardi in Flotta.",
+        "waitingHelp": "Questa pagina si aggiorna da sola. Puoi anche chiuderla e finire più tardi dalla Flotta.",
         "restored": "Hai già copiato il codice? Usalo sul computer prima che scada. Richiedere un nuovo codice sostituisce quello vecchio.",
         "keyMissing": "Usa la chiave del connettore che hai salvato. Se non l’hai salvata, torna indietro e configura un nuovo connettore.",
         "trouble": {
-          "summary": "Ancora in attesa?",
+          "summary": "Ancora in attesa? Cose da controllare",
           "address": "Verifica che l’indirizzo Cloud sia {{origin}}.",
-          "running": "Tieni in esecuzione l’app, il servizio o il terminale sul computer.",
+          "running": "Tieni in esecuzione pi-kit Desktop, il servizio o il terminale sul computer.",
           "code": "Se il codice è scaduto, richiedine uno nuovo e riprova.",
           "later": "Se il computer è già online, scegli Completa configurazione in Flotta."
-        }
+        },
+        "codeWhenAsked": "Poi, quando il terminale chiede un codice di configurazione, copialo da qui.",
+        "prompt": "Quando chiede un codice di configurazione, incolla il codice e premi Invio. Il terminale lo nasconde mentre digiti.",
+        "downloadHelp": "Installalo sul computer che vuoi collegare, poi aprilo."
       },
       "title": "Aggiungi computer",
       "finish": "Finisci la configurazione",
       "finishFor": "Fine di installazione di {{name}}",
       "finishHelp": "Questo computer ha ancora bisogno di un modello o di un progetto.",
       "stepsLabel": "Procedura di installazione",
-      "skip": "Salta per ora",
+      "skip": "Configura più tardi",
       "notConfigurable": "Questo computer non può essere configurato da Cloud: è offline o il telecomando è spento.",
       "empty": {
         "heading": "Collega il tuo primo computer",
@@ -1050,49 +1047,44 @@
       },
       "steps": {
         "where": {
-          "title": "Dove corre pi-kit",
-          "sub": "App Desktop, solo CLI o Docker"
+          "title": "Scegli il computer"
         },
         "connect": {
-          "title": "Connetti",
-          "sub": "Codice di configurazione sul computer"
+          "title": "Connetti"
         },
         "models": {
-          "title": "Ottieni un modello",
-          "sub": "Accedi, aggiungi una chiave o eseguine una localmente"
+          "title": "Scegli la tua AI"
         },
         "project": {
-          "title": "Aggiungi progetto",
-          "sub": "Dove pi possono funzionare"
+          "title": "Scegli un progetto"
         },
         "start": {
-          "title": "Prima sessione",
-          "sub": "Vedi risposta"
+          "title": "Inizia a chattare"
         }
       },
       "where": {
-        "heading": "Dove si trova il pi-kit?",
-        "lead": "Scegli come vuoi eseguire pi-kit. Ti servirà l’accesso a quel computer. Potrai configurare un modello e un progetto più tardi.",
+        "heading": "Scegli il computer",
+        "lead": "Quale computer deve eseguire pi-kit? Devi avere accesso a quel computer. La tua AI e il progetto vengono dopo.",
         "choices": "Come eseguire pi-kit",
         "advanced": "Avanzato: configurazione manuale del connettore",
         "name": "Nome del computer",
-        "nameHelp": "Usa un nome che il tuo team riconoscerà, come il tuo MacBook o la tua postazione di lavoro.",
+        "nameHelp": "Un nome che il tuo team riconosca, ad esempio “MacBook di Anna”.",
         "codeGone": "Il codice di installazione per quel computer non è più in questa pagina. Aggiungere nuovamente il computer per ottenere un nuovo codice."
       },
       "modes": {
         "desktop": {
-          "title": "Un computer con l'app desktop",
-          "help": "Usa pi-kit Desktop su questo computer o su un altro. Incolla un codice o scansiona un codice QR.",
+          "title": "App desktop",
+          "help": "Il modo più semplice. Incolla un codice o scansiona un codice QR in pi-kit Desktop, su questo computer o su un altro.",
           "name": "Computer desktop"
         },
         "headless": {
           "title": "Solo CLI · Terminale o SSH",
-          "help": "Collega un computer senza l’app desktop. Usa una CLI di pi-kit esistente o installala con un solo comando.",
+          "help": "Nessuna app desktop. Esegui un comando in un terminale; installa pi-kit se necessario.",
           "name": "Server"
         },
         "docker": {
-          "title": "Un contenitore Docker",
-          "help": "Si esegue un comando su un computer con Docker in esecuzione; pi-kit inizia nel proprio contenitore.",
+          "title": "Docker",
+          "help": "Un comando su un computer con Docker. pi-kit funziona nel suo container.",
           "name": "Docker contenitore"
         },
         "connector": {
@@ -1101,35 +1093,33 @@
           "name": "pi-kit computer"
         },
         "dockerManual": {
-          "title": "Docker contenitore, installazione manuale",
+          "title": "Docker, configurazione manuale",
           "help": "Salvare l'ambiente e i file chiave e avviare il contenitore con Docker Compose.",
           "name": "Docker contenitore"
         }
       },
       "models": {
-        "heading": "Come dovrebbe raggiungere un modello pi?",
-        "lead": "Cosa può usare {{computer}}. Scegline uno per iniziare; puoi aggiungerne di più in seguito.",
+        "heading": "Scegli la tua AI",
+        "lead": "Scegli come usare l’AI su {{computer}}. Puoi cambiarlo più tardi.",
         "available": "Cosa può usare questo computer",
         "teamKeys": "Chiavi del fornitore del team",
         "teamKeysHelp": "{{providers}}: inviato a ogni team computer da Cloud.",
         "nothingToDo": "Niente da fare",
         "hasDefault": "Fornisce il modello predefinito",
-        "noDefault": "Non ancora scelto. Le sessioni hanno bisogno di un modello predefinito.",
-        "how": "Come vuoi entrare?",
-        "howHelp": "Cloud inoltra la chiave API a questo computer, che la salva per le sessioni future.",
-        "ways": "Modi per accedere",
-        "subscription": "Il tuo account del provider",
-        "subscriptionHelp": "Accedi a ChatGPT, GitHub Copilot e altri servizi dal browser. Per Anthropic usa una chiave API.",
-        "apiKey": "Una chiave API",
-        "apiKeyHelp": "OpenRouter, OpenAI, Anthropic, Google, Azure, Bedrock e altro ancora. La chiave viene memorizzata da pi sul computer e non viene mai mostrata di nuovo.",
-        "local": "Un modello locale",
-        "localHelp": "Ollama, llama-swap, LM Studio o qualsiasi server OpenAI compatibile su quel computer o sulla sua rete.",
-        "whichSubscription": "Quale account del provider?",
+        "noDefault": "Non ancora scelto. Scegline una perché le sessioni possano partire.",
+        "ways": "Opzioni AI",
+        "subscription": "Accedi con un account",
+        "subscriptionHelp": "ChatGPT, GitHub Copilot e altri.",
+        "apiKey": "Usa una chiave API",
+        "apiKeyHelp": "Collega un provider che usi già.",
+        "local": "Esegui l’AI in locale",
+        "localHelp": "Usa un modello su questo computer o sulla tua rete.",
+        "whichSubscription": "Quale account?",
         "whichSubscriptionHelp": "Il login si apre nel browser. Dove il provider ne ha bisogno, pi ti chiede di incollare il codice visualizzato nella pagina.",
         "whichKey": "A quale fornitore è la chiave?",
         "updateForEndpoints": "Aggiorna pi-kit su questo computer per aggiungere endpoint personalizzati.",
-        "whichKeyHelp": "Un account del provider è diverso da una chiave API. Per i provider supportati come ChatGPT, scegli «Il tuo account del provider».",
-        "whichLocal": "Dove funziona il server?",
+        "whichKeyHelp": "Cloud invia la chiave a questo computer, dove pi-kit la salva per le sessioni future.",
+        "whichLocal": "Dove viene eseguito il modello locale?",
         "searchProviders": "Fornitori di ricerca",
         "providers": "Fornitori",
         "noProvider": "Nessun fornitore corrisponde “ {{query}} ”.",
@@ -1138,11 +1128,14 @@
         "signedIn": "I modelli del provider sono ora disponibili.",
         "connectedTo": "{{provider}} è collegato a {{computer}}",
         "connectedHelp": "I suoi modelli sono ora nel picker. Scegli il modello predefinito per le nuove sessioni.",
-        "another": "Aggiungi un altro provider"
+        "another": "Aggiungi un altro provider",
+        "advanced": "Opzioni avanzate",
+        "advancedHelp": "Endpoint personalizzati compatibili con OpenAI e agenti ACP.",
+        "advancedWays": "Opzioni AI avanzate"
       },
       "project": {
-        "heading": "Dove può funzionare il pi?",
-        "lead": "pi legge e modifica i file in una cartella di progetto su {{computer}}. Clona un repository o avvia vuoto.",
+        "heading": "Scegli un progetto",
+        "lead": "Scegli una cartella su {{computer}} in cui pi può leggere e modificare i file.",
         "choices": "Modi per aggiungere un progetto",
         "clone": "Clone un repository",
         "cloneHelp": "Un repository GitHub, con un token quando è privato.",
@@ -1154,8 +1147,8 @@
         "existingHelp": "Scegliere un progetto già approvato per Cloud su questo computer."
       },
       "start": {
-        "heading": "Inizia la prima sessione",
-        "lead": "{{computer}} è collegato. Avvia una sessione per vedere la risposta, o aggiungere il computer successivo.",
+        "heading": "Inizia a chattare",
+        "lead": "Avvia una sessione su {{computer}} per inviare il tuo primo messaggio.",
         "first": "Prima sessione",
         "noProject": "Una sessione ha bisogno di un progetto su questo computer.",
         "another": "Aggiungere un altro computer",
@@ -1171,7 +1164,8 @@
         "engine": "Motore",
         "policy": "Consenti agenti ACP",
         "policyHelp": "Solo gli agenti approvati sul computer possono essere eseguiti. Usano le proprie credenziali e autorizzazioni."
-      }
+      },
+      "progress": "Passaggio {{step}} di {{total}} · {{title}}"
     },
     "localModels": {
       "badge": "locale",

@@ -66,4 +66,12 @@
   .add-computer :is(.input, .select, .textarea) {
     font-size: 1rem;
   }
+  /* Thumb-sized buttons in the foot of a step on a phone; they wrap in source order so the keyboard order stays the visual one. */
+  .add-computer .pk-wizard-frame > .foot {
+    gap: 8px 12px;
+  }
+  .add-computer .pk-wizard-frame > .foot .btn-sm {
+    height: auto;
+    min-height: 2.5rem;
+  }
 }
