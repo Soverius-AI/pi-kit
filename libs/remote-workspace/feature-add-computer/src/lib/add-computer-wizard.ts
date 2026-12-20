@@ -31,6 +31,7 @@ import {
   type ComputerExtension,
   type ComputerMode,
   type ComputerSetupStep,
+  type PendingEnrollment,
 } from '@pi-kit/remote-workspace/data';
 import { NewWorkspaceSessionForm } from '@pi-kit/remote-workspace/feature-thread';
 import { ComputerConnect } from './computer-connect';
@@ -204,10 +205,10 @@ export class AddComputerWizard implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     const request = this.request();
-    const stored = this.enrollment.pending();
+    const stored = this.enrollment.pending() ?? this.recover(request);
     const hosts = stored ? ComputerEnrollment.hosts(stored) : [];
     const own = !!stored && stored.team === request.team && (!request.host || hosts.includes(request.host));
-    const waiting = own && !this.account().remotes.some(({ id, connected }) => connected && hosts.includes(id));
+    const waiting = own && !!stored && ComputerEnrollment.waiting(stored, this.account().remotes);
     this.teamId.set(request.team);
     if (stored && waiting) {
       this.mode.set(stored.mode);
@@ -215,7 +216,7 @@ export class AddComputerWizard implements OnInit, OnDestroy {
       this.step.set('connect');
     } else if (request.host) {
       if (own) this.enrollment.dismiss();
-      this.target.set(request.host);
+      this.target.set(own && stored ? ComputerEnrollment.host(stored, this.teamRemotes()) : request.host);
       if (request.only) this.step.set(request.only);
       else void this.resume(ComputerSetup.steps.find((step) => step === this.initialStep()));
     } else {
@@ -239,7 +240,7 @@ export class AddComputerWizard implements OnInit, OnDestroy {
   }
 
   protected close(): void {
-    if (this.connected() && this.pending()) this.enrollment.dismiss();
+    if (this.connected()) this.finishEnrollment();
     this.closed.emit();
   }
 
@@ -301,18 +302,31 @@ export class AddComputerWizard implements OnInit, OnDestroy {
 
   protected started(receipt: RemoteWorkspaceReceipt): void {
     const address = { team: this.teamId(), host: this.hostId() };
-    if (this.pending()) this.enrollment.dismiss();
+    this.finishEnrollment();
     this.sessionStarted.emit({ ...address, receipt });
   }
 
   protected openComputer(): void {
     const address = { team: this.teamId(), host: this.hostId() };
-    if (this.pending()) this.enrollment.dismiss();
+    this.finishEnrollment();
     this.computerOpened.emit(address);
   }
 
   protected require(install: RemoteSkillInstall): void {
     this.requireSkill.emit({ team: this.teamId(), install });
+  }
+
+  private finishEnrollment(): void {
+    if (!this.pending()) return;
+    // Keep the address stable. Clearing the host here would navigate back to Add a computer as the session opens.
+    this.target.set(this.hostId());
+    this.enrollment.dismiss();
+  }
+
+  /** Resume only the owner's setup for the computer in this tab's address. */
+  private recover(request: AddComputerRequest): PendingEnrollment | null {
+    if (!request.host || request.only || !this.ownedTeams().some(({ id }) => id === request.team)) return null;
+    return this.enrollment.resume(request.team, request.host);
   }
 
   private async resume(requested?: ComputerSetupStep): Promise<void> {

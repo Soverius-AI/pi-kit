@@ -346,8 +346,8 @@
     },
     "restoreFailed": "无法恢复已保存的会话. 再次登录。",
     "desktopSetup": {
-      "heading": "在 pi-kit 应用程序中连接此计算机",
-      "help": "打开 pi-kit 在该计算机上,进入设置,然后到云,然后粘贴链接或扫描其QR代码。",
+      "heading": "在 pi-kit Desktop 中连接这台电脑",
+      "help": "复制地址栏中的链接。在 pi-kit Desktop 中，于欢迎界面选择“连接到 pi-kit Cloud”，或打开“设置 → 远程访问 → pi-kit Cloud → 连接”。粘贴链接，确认 Cloud 地址，然后选择“连接”。",
       "open": "打开 pi-kit Cloud"
     },
     "language": {
@@ -454,7 +454,7 @@
       "joinOnly": "使用邀请加入一个团队。",
       "label": "团队登机",
       "firstTeam": "建立你的第一支团队",
-      "firstTeamHelp": "连接一台计算机,并与您的团队共享其pi-kit会话。",
+      "firstTeamHelp": "创建一个团队，把你的电脑和项目集中管理，即使你独自工作也一样。接下来，你将连接一台电脑。",
       "joinHelp": "请团队所有者发送邀请电子邮件给您。 使用此帐户打开链接加入。",
       "useLink": "使用邀请链接",
       "memberHelp": "会话将在团队所有者连接计算机时显示。",
@@ -474,7 +474,7 @@
       "help": "管理这个团队可用的pi-kit计算机。",
       "none": "没有电脑被录制",
       "connect": "连接一个计算机",
-      "connectFirstHelp": "连接运行 pi-kit 的计算机以在 {{team}} 中打开其会话。",
+      "connectFirstHelp": "pi-kit 在你的电脑上运行。将它连接到 {{team}}，即可在 Cloud 中打开会话。我们会引导你完成 Desktop、CLI 或 Docker 的设置。",
       "removeBody": "“{{name}}” 被切断连接,离开这个团队的舰队. 它的文件和会话留在计算机上. 要将其带回来,请重新注册。",
       "removed": "{{name}} 已从云中删除。",
       "removeFailed": "云无法删除这个计算机。"
@@ -945,27 +945,23 @@
     "setup": {
       "connect": {
         "desktop": {
-          "open": "在电脑上,打开",
-          "path": "设置 → 远程访问 → pi-kit Cloud",
-          "choose": "桌面pi-kit 选择",
-          "connect": "连接",
-          "then": "然后",
-          "scan": "扫描设置 QR"
+          "open": "打开 pi-kit Desktop，在欢迎界面选择“连接到 pi-kit Cloud”。已经完成设置？前往“设置 → 远程访问 → pi-kit Cloud → 连接”。",
+          "intro": "在这台电脑上使用代码，或从另一块屏幕扫描二维码。",
+          "copy": "复制你的一次性代码。",
+          "qrToggle": "使用二维码",
+          "qrHelp": "在 pi-kit Desktop 中选择“扫描设置二维码”，并将电脑的摄像头对准此屏幕。",
+          "paste": "粘贴代码或扫描二维码。确认地址为 {{origin}}，然后选择“连接”。"
         },
         "qr": "计算机设置 QR 代码",
-        "qrFailed": "无法生成QR代码,请使用下面的设置代码。",
+        "qrFailed": "无法生成二维码。请改用设置代码。",
         "download": "点击下载pi-kit Desktop",
         "command": "安装指令",
-        "installerHelp": "安装程序将 pi-kit 启动为背景服务,现有安装可以使用其本地 pi-kit 命令。",
         "code": "编码 编码",
-        "manualBefore": "手动设置,使用",
-        "manualAfter": "这个代码。",
-        "pasteCode": "将此代码插入安装程序要求时。",
         "copyCode": "复制代码",
         "copyCommand": "安装命令 复制",
         "codeCopied": "代码被复制。",
         "commandCopied": "安装指令复制。",
-        "copyFailed": "打开设置值并手动复制它们。",
+        "copyFailed": "此浏览器阻止了复制。请选中该值并手动复制。",
         "docker": {
           "image": "在 pi-kit 源码的检出目录中，使用管理员提供的容器镜像，或在本地构建镜像。",
           "build": "构建集装箱图像本地",
@@ -973,7 +969,10 @@
           "start": "启动容器,等待它连接到云。",
           "files": "设置文件和命令",
           "copyEnv": "复制Docker环境",
-          "envCopied": "环境Docker 复制。"
+          "envCopied": "环境Docker 复制。",
+          "intro": "开始之前，请先在电脑上启动 Docker。",
+          "command": "复制此命令并在 Docker 电脑的终端中运行。它会准备工作区并要求输入设置代码。",
+          "run": "在提示处粘贴代码并按回车键。终端会在输入时隐藏代码。"
         },
         "connector": {
           "help": "使用此选项在您已经使用的 pi-kit 备份端的计算机上。",
@@ -988,21 +987,46 @@
           "keyCopied": "连接器密钥复制。"
         },
         "heading": "连接{{name}}",
-        "lead": "在您要连接到 {{team}} 的计算机上运行设置,此页面一旦连接,就会自动运行。",
-        "waiting": "等待电脑连接。",
-        "connected": "电脑连接",
-        "connectedWithProject": "计算机连接. 已批准的项目可用。",
-        "offline": "{{name}} 已离线. 在该计算机上启动 pi-kit;此步骤在连接后立即执行。",
+        "lead": "将电脑连接到 {{team}} 期间，请保持此页面打开。",
+        "waiting": "正在等待 {{name}} 连接…",
+        "connected": "{{name}} 已上线。选择“继续”以设置模型。",
+        "connectedWithProject": "{{name}} 已上线并有一个已批准的项目。请选择“继续”。",
+        "offline": "{{name}} 已离线。请在该电脑上启动 pi-kit，然后在设备群中选择“完成设置”。",
         "failed": "云无法准备设置,请再次尝试。",
         "tooManyCodes": "太多的最近的设置代码. 代码过期后再试一次。",
         "expires": "代码在{{time}}中到期。",
-        "expired": "安装代码过期. 获取新代码以继续。",
+        "expired": "设置代码已过期。请获取新代码，然后重新连接电脑。",
         "newCode": "获得新代码",
         "finishLater": "关闭和结束后",
         "manualNote": "云无法告诉你手动配置的连接器什么时候准备好。在运行时关闭此设置;计算机在连接后,即将显示在“舰队”,并在行列上显示“完成设置”。",
         "keyOnce": "现在复制并存储连接器密钥,云显示一次。",
-        "dockerRun": "在运行 Docker 的计算机上运行该命令。",
-        "headlessRun": "在服务器上的终端中运行命令。"
+        "stepsLabel": "连接步骤",
+        "here": "在此浏览器中",
+        "there": "在电脑上",
+        "thereDocker": "在 Docker 机器上",
+        "codeHelp": "此代码为私密信息。请仅在你要连接的电脑上使用。",
+        "copyCodeStep": "当终端要求输入设置代码时，请在此处复制。",
+        "copyConnect": "复制连接命令",
+        "connectCopied": "已复制连接命令。",
+        "headless": {
+          "intro": "在电脑上使用终端，或通过 SSH 连接到它。",
+          "command": "复制此命令并在终端中运行。它会在需要时安装 CLI 并启动 pi-kit。如果服务无法在后台运行，请保持终端打开。",
+          "existing": "已经安装了 pi-kit CLI？",
+          "existingHelp": "如果 pi-kit 正在运行，只需使用第二条命令。否则请按顺序运行两条命令。",
+          "noService": "Linux 上没有 systemd 用户会话？在一个终端中运行此命令，在另一个终端中运行连接命令。请保持第一个终端打开。",
+          "run": "在提示处粘贴代码并按回车键。终端会在输入时隐藏代码。"
+        },
+        "finish": "当 {{name}} 上线后返回此处，然后选择“继续”。",
+        "waitingHelp": "你也可以稍后在设备群中完成设置。",
+        "restored": "已经复制了代码？请在过期前在电脑上使用它。获取新代码会替换旧代码。",
+        "keyMissing": "使用你保存的连接器密钥。如果没有保存，请返回并设置一个新的连接器。",
+        "trouble": {
+          "summary": "仍在等待？",
+          "address": "确认 Cloud 地址为 {{origin}}。",
+          "running": "请保持电脑上的应用、服务或终端处于运行状态。",
+          "code": "如果代码已过期，请获取新代码并重试。",
+          "later": "如果电脑已经在线，请在设备群中选择“完成设置”。"
+        }
       },
       "title": "添加计算机",
       "finish": "完成设置",
@@ -1013,7 +1037,7 @@
       "notConfigurable": "此计算机无法从云中设置:它离线,或者远程控制在它上关闭。",
       "empty": {
         "heading": "连接你的第一台电脑",
-        "owner": "添加运行 pi-kit 的计算机来打开其会话,设置将您从连接到第一个会话。",
+        "owner": "你的电脑运行 pi-kit 并保存你的项目文件。连接它即可从 Cloud 访问你的会话。我们会引导你完成第一个会话。",
         "member": "没有计算机连接到,请团队所有者添加一个。"
       },
       "extend": {
@@ -1027,11 +1051,11 @@
       "steps": {
         "where": {
           "title": "pi-kit 运行的地方",
-          "sub": "桌面、服务器或Docker"
+          "sub": "桌面应用、仅 CLI 或 Docker"
         },
         "connect": {
           "title": "连接",
-          "sub": "设置代码或命令"
+          "sub": "电脑上的设置代码"
         },
         "models": {
           "title": "找个模特",
@@ -1048,7 +1072,7 @@
       },
       "where": {
         "heading": "pi-kit在哪里运行?",
-        "lead": "选择这个计算机如何运行pi-kit,连接后每一步都可以跳过,然后完成。",
+        "lead": "选择你想要运行 pi-kit 的方式。你需要能够访问那台电脑。模型和项目可以稍后设置。",
         "choices": "如何运行pi-kit",
         "advanced": "标签: 手动连接器",
         "name": "计算机名称",
@@ -1058,12 +1082,12 @@
       "modes": {
         "desktop": {
           "title": "一个电脑与桌面应用程序",
-          "help": "您可以打开 pi-kit 桌面,扫描一个 QR 代码或粘贴一个设置代码。",
+          "help": "在这台或另一台电脑上使用 pi-kit Desktop。粘贴代码或扫描二维码。",
           "name": "台式计算机"
         },
         "headless": {
-          "title": "没有屏幕的服务器",
-          "help": "您在终端中运行一个命令;安装程序将启动 pi-kit 作为背景服务。",
+          "title": "仅 CLI · 终端或 SSH",
+          "help": "无需桌面应用即可连接电脑。使用现有的 pi-kit CLI，或用一条命令安装它。",
           "name": "服务器"
         },
         "docker": {

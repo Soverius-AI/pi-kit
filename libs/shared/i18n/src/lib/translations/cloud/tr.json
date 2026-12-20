@@ -346,8 +346,8 @@
     },
     "restoreFailed": "Kaydedilen oturum yeniden yüklenemedi. Tekrar oturum açın.",
     "desktopSetup": {
-      "heading": "pi-kit uygulamasında bu bilgisayarı bağlayın",
-      "help": "Bu bağlantı bir bilgisayar kurar. Bu bilgisayarda pi-kit'ü açın, Ayarlar'a gidin, ardından Bulut'a gidin ve bağlantıyı yapıştırın veya QR kodunu orada tarayın.",
+      "heading": "Bu bilgisayarı pi-kit Desktop ile bağlayın",
+      "help": "Adres çubuğundaki bağlantıyı kopyalayın. pi-kit Desktop'ta karşılama ekranında pi-kit Cloud'a bağlan'ı seçin veya Ayarlar → Uzaktan erişim → pi-kit Cloud → Bağlan yolunu açın. Bağlantıyı yapıştırın, Cloud adresini kontrol edin ve Bağlan'ı seçin.",
       "open": "pi-kit Cloud’u aç"
     },
     "language": {
@@ -454,7 +454,7 @@
       "joinOnly": "Bir takıma katılmak için davetiye kullanın.",
       "label": "Takım onboarding",
       "firstTeam": "İlk takımınızı kurun",
-      "firstTeamHelp": "Bir bilgisayarı bağlayın ve pi-kit oturumlarını takımınızla paylaşın.",
+      "firstTeamHelp": "Bilgisayarlarınızı ve projelerinizi bir arada tutmak için bir ekip oluşturun; tek başınıza çalışsanız bile. Ardından bir bilgisayar bağlayacaksınız.",
       "joinHelp": "Bir takım sahibinden size bir davetiye e-postası göndermesini isteyin. Katılmak için bu hesabı kullanarak bağlantıyı açın.",
       "useLink": "Davet linkini kullan",
       "memberHelp": "Bir takım sahibi bir bilgisayarı bağladığında oturumlar burada görünecektir.",
@@ -474,7 +474,7 @@
       "help": "Bu takıma sunulan pi-kit bilgisayarı yönetin.",
       "none": "Bilgisayar kaydı yok.",
       "connect": "Bir bilgisayarı bağlayın",
-      "connectFirstHelp": "pi-kit çalıştıran bir bilgisayarı {{team}}'de oturumlarını açmak için bağlayın.",
+      "connectFirstHelp": "pi-kit bilgisayarınızda çalışır. Cloud’da oturum açabilmek için {{team}} ekibine bağlayın. Desktop, CLI veya Docker için kurulumda size rehberlik edeceğiz.",
       "removeBody": "\"{{name}}\" bağlantısı kesildi ve bu takımın Filosu'nu terk etti. Dosyaları ve oturumları bilgisayarda kalıyor. Geri getirmek için tekrar kaydedin.",
       "removed": "{{name}} Bulut'tan kaldırıldı.",
       "removeFailed": "Bulut bu bilgisayarı kaldıramadı."
@@ -945,27 +945,23 @@
     "setup": {
       "connect": {
         "desktop": {
-          "open": "Bilgisayarda, aç",
-          "path": "Ayarlar. Uzaktan erişim. pi-kit Cloud",
-          "choose": "pi-kit Masaüstünde. Seçin",
-          "connect": "Bağlan",
-          "then": ", sonra",
-          "scan": "Tarama kurulumu QR"
+          "open": "pi-kit Desktop'ı açın ve karşılama ekranında pi-kit Cloud'a bağlan'ı seçin. Kurulum zaten yapıldı mı? Ayarlar → Uzaktan erişim → pi-kit Cloud → Bağlan yoluna gidin.",
+          "intro": "Bu bilgisayarda bir kod kullanın veya başka bir ekrandan QR kodu tarayın.",
+          "copy": "Tek kullanımlık kodunuzu kopyalayın.",
+          "qrToggle": "QR kodu kullan",
+          "qrHelp": "pi-kit Desktop'ta Kurulum QR'ını tara'yı seçin ve bilgisayarın kamerasını bu ekrana doğrultun.",
+          "paste": "Kodu yapıştırın veya QR'ı tarayın. Adresin {{origin}} olduğunu kontrol edin, ardından Bağlan'ı seçin."
         },
         "qr": "Bilgisayar kurulumu QR kod",
-        "qrFailed": "QR kodu oluşturulamadı. Aşağıdaki kurulum kodunu kullanın.",
+        "qrFailed": "QR kodu oluşturulamadı. Bunun yerine kurulum kodunu kullanın.",
         "download": "pi-kit Masaüstünü İndir",
         "command": "Kurulum komutu",
-        "installerHelp": "Yükleyici pi-kit'ü arka plan hizmeti olarak başlatır. Mevcut bir kurulum yerel pi-kit komutunu kullanabilir.",
         "code": "Kodu ayarla",
-        "manualBefore": "Manuel kurulum için, kullanın",
-        "manualAfter": "ve bu kod.",
-        "pasteCode": "Yükleyici istediğinde bu kodu yapıştırın.",
         "copyCode": "Kurulum kodunu kopyala",
         "copyCommand": "Yükleme komutunu kopyala",
         "codeCopied": "Kod kopyalandı.",
         "commandCopied": "Kurulum komutu kopyalandı.",
-        "copyFailed": "Kurulum değerlerini açın ve manuel olarak kopyalayın.",
+        "copyFailed": "Bu tarayıcı kopyalamayı engelledi. Değeri seçip elle kopyalayın.",
         "docker": {
           "image": "pi-kit çıkıştan itibaren yöneticiniz tarafından sağlanan konteyner görüntüsünü kullanın veya yerel görüntüyü oluşturun.",
           "build": "Konteyner görüntüsünü yerel olarak oluşturun",
@@ -973,7 +969,10 @@
           "start": "Konteyneri başlatın ve Bulut'a bağlanmasını bekleyin.",
           "files": "Dosyaları ve komutları ayarla",
           "copyEnv": "Docker ortamını kopyala",
-          "envCopied": "Docker ortam kopyalandı."
+          "envCopied": "Docker ortam kopyalandı.",
+          "intro": "Başlamadan önce bilgisayarda Docker'ı başlatın.",
+          "command": "Bu komutu kopyalayıp Docker bilgisayarındaki bir terminalde çalıştırın. Çalışma alanını hazırlar ve bir kurulum kodu ister.",
+          "run": "Kodu istemde yapıştırın ve Enter'a basın. Terminal yazarken kodu gizler."
         },
         "connector": {
           "help": "Bu seçeneği, zaten çalıştırdığınız pi-kit arka ucu olan bir bilgisayar için kullanın.",
@@ -988,21 +987,46 @@
           "keyCopied": "Bağlayıcı anahtarı kopyalandı."
         },
         "heading": "Bağlan {{name}}",
-        "lead": "{{team}}'e bağlanmak istediğiniz bilgisayarda kurulumu çalıştırın. Bu sayfa bağlandıktan sonra kendi başına devam eder.",
-        "waiting": "Bilgisayarın bağlanmasını bekliyorum.",
-        "connected": "Bilgisayar bağlı.",
-        "connectedWithProject": "Bilgisayar bağlı. Onaylanmış bir proje mevcuttur.",
-        "offline": "{{name}} çevrimdışı. pi-kit'i o bilgisayarda başlatın; bu adım bağlanır bağlanmaz devam eder.",
+        "lead": "Bilgisayarı {{team}} ekibine bağlarken bu sayfayı açık tutun.",
+        "waiting": "{{name}} bağlantısı bekleniyor…",
+        "connected": "{{name}} çevrimiçi. Bir model ayarlamak için Devam'ı seçin.",
+        "connectedWithProject": "{{name}} çevrimiçi ve onaylı bir projesi var. Devam'ı seçin.",
+        "offline": "{{name}} çevrimdışı. O bilgisayarda pi-kit'i başlatın, ardından Filo'da Kurulumu tamamla'yı seçin.",
         "failed": "Bulut kurulumu hazırlayamadı. Tekrar deneyin.",
         "tooManyCodes": "Çok fazla yeni kurulum kodu. Bir kod sona erdikten sonra tekrar deneyin.",
         "expires": "Kod {{time}}'te sona eriyor.",
-        "expired": "Kurulum kodu sona erdi. Devam etmek için yeni bir kod edinin.",
+        "expired": "Kurulum kodunun süresi doldu. Yeni bir kod alın, ardından bilgisayarı yeniden bağlayın.",
         "newCode": "Yeni bir kod al",
         "finishLater": "Daha sonra kapat ve bitir",
         "manualNote": "Bulut, elle yapılandırılmış bir konektörün ne zaman hazır olduğunu söyleyemez. Bu kurulumu çalıştığında kapatın; bilgisayar, Fleet'e bağlanır bağlanmaz, satırındaki Finish kurulumuyla birlikte görünür.",
         "keyOnce": "Bağlayıcı anahtarını kopyalayıp saklayın. Bulut bir kez gösterir.",
-        "dockerRun": "Komutu Docker çalışan bir bilgisayarda çalıştırın.",
-        "headlessRun": "Komutu sunucudaki bir terminalde çalıştır."
+        "stepsLabel": "Bağlantı adımları",
+        "here": "Bu tarayıcıda",
+        "there": "Bilgisayarda",
+        "thereDocker": "Docker makinesinde",
+        "codeHelp": "Bu kod gizlidir. Yalnızca bağlamak istediğiniz bilgisayarda kullanın.",
+        "copyCodeStep": "Terminal bir kurulum kodu istediğinde buradan kopyalayın.",
+        "copyConnect": "Bağlantı komutunu kopyala",
+        "connectCopied": "Bağlantı komutu kopyalandı.",
+        "headless": {
+          "intro": "Bilgisayarda bir terminal kullanın veya SSH ile bağlanın.",
+          "command": "Bu komutu kopyalayıp terminalde çalıştırın. Gerekirse CLI'yı kurar ve pi-kit'i başlatır. Hizmet arka planda çalışamıyorsa terminali açık tutun.",
+          "existing": "pi-kit CLI zaten kurulu mu?",
+          "existingHelp": "pi-kit çalışıyorsa yalnızca ikinci komutu kullanın. Aksi halde ikisini sırayla çalıştırın.",
+          "noService": "Linux'ta systemd kullanıcı oturumu yok mu? Bunu bir terminalde, bağlantı komutunu başka bir terminalde çalıştırın. İlk terminali açık tutun.",
+          "run": "Kodu istemde yapıştırın ve Enter'a basın. Terminal yazarken kodu gizler."
+        },
+        "finish": "{{name}} çevrimiçi olduğunda buraya dönün ve Devam'ı seçin.",
+        "waitingHelp": "Kurulumu daha sonra Filo'da da tamamlayabilirsiniz.",
+        "restored": "Kodunuzu zaten kopyaladınız mı? Süresi dolmadan önce bilgisayarda kullanın. Yeni bir kod almak eskisinin yerini alır.",
+        "keyMissing": "Kaydettiğiniz bağlayıcı anahtarını kullanın. Kaydetmediyseniz geri dönüp yeni bir bağlayıcı kurun.",
+        "trouble": {
+          "summary": "Hâlâ bekliyor musunuz?",
+          "address": "Cloud adresinin {{origin}} olduğunu kontrol edin.",
+          "running": "Bilgisayarda uygulamayı, hizmeti veya terminali çalışır durumda tutun.",
+          "code": "Kodunuzun süresi dolduysa yeni bir kod alın ve yeniden deneyin.",
+          "later": "Bilgisayar zaten çevrimiçiyse Filo'da Kurulumu tamamla'yı seçin."
+        }
       },
       "title": "Bilgisayar ekle",
       "finish": "Bitirme kurulumu",
@@ -1013,7 +1037,7 @@
       "notConfigurable": "Bu bilgisayar Cloud'dan kurulamaz: çevrimdışıdır veya uzaktan kumanda kapalıdır.",
       "empty": {
         "heading": "İlk bilgisayarınızı bağlayın",
-        "owner": "Burada oturumlarını açmak için pi-kit çalıştıran bir bilgisayar ekleyin. Kurulum, ilk oturuma bağlamanızı sağlar.",
+        "owner": "Bilgisayarınız pi-kit'i çalıştırır ve proje dosyalarınızı tutar. Oturumlarınıza Cloud'dan ulaşmak için bağlayın. İlk oturumunuzda size yol göstereceğiz.",
         "member": "Henüz bir bilgisayar bağlı değil. Bir ekip sahibine bir tane eklemesini isteyin."
       },
       "extend": {
@@ -1027,11 +1051,11 @@
       "steps": {
         "where": {
           "title": "pi-kit Koştuğu Yer",
-          "sub": "Masaüstü, sunucu veya Docker"
+          "sub": "Masaüstü uygulaması, yalnızca CLI veya Docker"
         },
         "connect": {
           "title": "Bağlan",
-          "sub": "Kod veya komut ayarlama"
+          "sub": "Bilgisayarda kurulum kodu"
         },
         "models": {
           "title": "Model al",
@@ -1048,7 +1072,7 @@
       },
       "where": {
         "heading": "pi-kit Nereye Koşuyor?",
-        "lead": "Bu bilgisayarın pi-kit. nasıl çalıştığını seçin. Bağlandıktan sonra her adım atlanabilir ve daha sonra bitirilebilir.",
+        "lead": "pi-kit'i nasıl çalıştırmak istediğinizi seçin. O bilgisayara erişiminiz olmalı. Model ve projeyi daha sonra ayarlayabilirsiniz.",
         "choices": "pi-kit Çalıştırma Yolları",
         "advanced": "Gelişmiş: manuel konektör kurulumu",
         "name": "Bilgisayar adı",
@@ -1058,12 +1082,12 @@
       "modes": {
         "desktop": {
           "title": "Masaüstü uygulaması olan bir bilgisayar",
-          "help": "Üzerinde pi-kit Masaüstünü açar ve QR kodunu tarar veya bir kurulum kodunu yapıştırırsınız.",
+          "help": "Bu veya başka bir bilgisayarda pi-kit Desktop kullanın. Bir kod yapıştırın veya QR kodu tarayın.",
           "name": "Masaüstü bilgisayar"
         },
         "headless": {
-          "title": "Ekransız bir sunucu",
-          "help": "Terminalinde bir komut çalıştırıyorsunuz; yükleyici pi-kit'ü arka plan hizmeti olarak başlatıyor.",
+          "title": "Yalnızca CLI · Terminal veya SSH",
+          "help": "Masaüstü uygulaması olmadan bir bilgisayar bağlayın. Mevcut pi-kit CLI'yı kullanın veya tek komutla kurun.",
           "name": "Sunucu"
         },
         "docker": {

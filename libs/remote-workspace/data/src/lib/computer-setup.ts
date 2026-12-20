@@ -8,6 +8,7 @@ export type ComputerStepState = { id: ComputerSetupStep; state: 'done' | 'now' |
 
 export class ComputerSetup {
   static readonly steps: readonly ComputerSetupStep[] = ['where', 'connect', 'models', 'project', 'start'];
+  static readonly modes: readonly ComputerMode[] = ['desktop', 'headless', 'docker', 'connector', 'docker-manual'];
   static readonly guidedModes: readonly ComputerMode[] = ['desktop', 'headless', 'docker'];
 
   static usesSetupCode(mode: ComputerMode): boolean {

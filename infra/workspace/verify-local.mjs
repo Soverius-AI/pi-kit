@@ -97,6 +97,12 @@ export class Workspaces {
             headers: { Authorization: 'Bearer ' + setupCode },
             data: { connectorKey: key },
           });
+        // A refresh must keep waiting for this id without persisting the setup secret.
+        assert.deepEqual(response.request().postDataJSON(), { name, mode: 'docker' });
+        await owner.page.reload();
+        await wizard.getByRole('heading', { name: 'Connect ' + name, exact: true }).waitFor();
+        assert.equal(await wizard.locator('input[type="password"]').count(), 0);
+        assert(!(await owner.page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).includes(code));
         const renewed = owner.page.waitForResponse(
           (response) =>
             response.request().method() === 'POST' && response.url().endsWith(teamPath + '/workspace-enrollments'),
@@ -301,7 +307,8 @@ export class Workspaces {
       }
 
       await wizard.locator('[data-testid="connect-state"][data-connected="true"]').waitFor();
-      await wizard.getByText('Computer connected.').waitFor();
+      await wizard.getByText('Online', { exact: true }).waitFor();
+      assert(await wizardNext.isEnabled());
       const badToken = {
         project: 'project',
         operationId: randomUUID(),

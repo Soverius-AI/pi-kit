@@ -63,7 +63,7 @@
             />
           } @else if (connected()) {
             <p role="status" data-testid="connect-state" data-connected="true">
-              {{ 'cloud.workspace.setup.connect.connected' | transloco }}
+              {{ 'cloud.workspace.setup.connect.connected' | transloco: { name: hostName() } }}
             </p>
           } @else {
             <pk-notice
@@ -76,16 +76,24 @@
             <pk-notice tone="error" [text]="problem() | cloudText" />
           }
           <ng-container foot>
+            @let guided = !!pending() && !manual();
             @if (pending() && !connected()) {
               <button type="button" class="btn btn-sm btn-ghost" (click)="go('where')">
                 {{ 'cloud.common.back' | transloco }}
               </button>
             }
-            @if ((manual() || !pending()) && !connected()) {
-              <button type="button" class="btn btn-sm ml-auto" (click)="close()">
+            @if (!connected()) {
+              <button
+                type="button"
+                class="btn btn-sm"
+                [class.btn-ghost]="guided"
+                [class.ml-auto]="!guided"
+                (click)="close()"
+              >
                 {{ 'cloud.workspace.setup.connect.finishLater' | transloco }}
               </button>
-            } @else {
+            }
+            @if (guided || connected()) {
               <button
                 type="button"
                 class="btn btn-sm btn-primary ml-auto"

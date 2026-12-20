@@ -346,8 +346,8 @@
     },
     "restoreFailed": "Impossibile ripristinare la sessione salvata. Accedi di nuovo.",
     "desktopSetup": {
-      "heading": "Collegare questo computer nell'app pi-kit",
-      "help": "Questo collegamento imposta un computer. Apri pi-kit su quel computer, vai su Impostazioni, quindi su Cloud e incolla il collegamento o esegui la scansione del codice QR lì.",
+      "heading": "Collega questo computer in pi-kit Desktop",
+      "help": "Copia il link dalla barra degli indirizzi. In pi-kit Desktop, scegli Connetti a pi-kit Cloud nella schermata di benvenuto oppure apri Impostazioni → Accesso remoto → pi-kit Cloud → Connetti. Incolla il link, verifica l’indirizzo Cloud e scegli Connetti.",
       "open": "Apri pi-kit Cloud"
     },
     "language": {
@@ -454,7 +454,7 @@
       "joinOnly": "Usa un invito per entrare in una squadra.",
       "label": "Onboarding del team",
       "firstTeam": "Crea la tua prima squadra",
-      "firstTeamHelp": "Collega un computer e condividi le sue pi-kit sessioni con il tuo team.",
+      "firstTeamHelp": "Crea un team per tenere insieme i tuoi computer e progetti, anche se lavori da solo. Poi collegherai un computer.",
       "joinHelp": "Chiedi a un proprietario del team di inviarti un invito via email. Apri il link utilizzando questo account per iscriverti.",
       "useLink": "Usa il link di invito",
       "memberHelp": "Le sessioni verranno visualizzate qui quando un proprietario del team collega un computer.",
@@ -474,7 +474,7 @@
       "help": "Gestire i pi-kit computer disponibili per questo team.",
       "none": "Nessun computer iscritto.",
       "connect": "Collegare un computer",
-      "connectFirstHelp": "Collegare un computer con pi-kit per aprire le sessioni in {{team}}.",
+      "connectFirstHelp": "pi-kit funziona sul tuo computer. Collegalo a {{team}} per aprire sessioni in Cloud. Ti guideremo nella configurazione per Desktop, CLI o Docker.",
       "removeBody": "“ {{name}} ” è disconnesso e lascia la flotta di questo team. I suoi file e le sessioni rimangono sul computer. Per riportarlo indietro, iscrivilo di nuovo.",
       "removed": "{{name}} è stato rimosso da Cloud.",
       "removeFailed": "Cloud non è riuscito a rimuovere questo computer."
@@ -945,27 +945,23 @@
     "setup": {
       "connect": {
         "desktop": {
-          "open": "Sul computer, aperto",
-          "path": "Impostazioni  * Accesso remoto * pi-kit Cloud",
-          "choose": "in pi-kit Desktop. Scegliere",
-          "connect": "Connetti",
-          "then": ", allora",
-          "scan": "Configurazione scansione QR"
+          "open": "Apri pi-kit Desktop e scegli Connetti a pi-kit Cloud nella schermata di benvenuto. Già configurato? Vai su Impostazioni → Accesso remoto → pi-kit Cloud → Connetti.",
+          "intro": "Usa un codice su questo computer o scansiona un codice QR da un altro schermo.",
+          "copy": "Copia il tuo codice monouso.",
+          "qrToggle": "Usa un codice QR",
+          "qrHelp": "In pi-kit Desktop, scegli Scansiona QR di configurazione e inquadra questo schermo con la fotocamera del computer.",
+          "paste": "Incolla il codice o scansiona il QR. Verifica che l’indirizzo sia {{origin}}, poi scegli Connetti."
         },
         "qr": "Configurazione del computer QR codice",
-        "qrFailed": "Impossibile generare il codice QR. Utilizzare il codice di installazione qui sotto.",
+        "qrFailed": "Impossibile generare il codice QR. Usa invece il codice di configurazione.",
         "download": "Scarica pi-kit Desktop",
         "command": "Comando di installazione",
-        "installerHelp": "Il programma di installazione avvia pi-kit come servizio di background. Un'installazione esistente può utilizzare il comando locale pi-kit.",
         "code": "Codice di configurazione",
-        "manualBefore": "Per la configurazione manuale, utilizzare",
-        "manualAfter": "e questo codice.",
-        "pasteCode": "Incolla questo codice quando l'installatore lo richiede.",
         "copyCode": "Copia il codice di configurazione",
         "copyCommand": "Copia comando di installazione",
         "codeCopied": "Codice di installazione copiato.",
         "commandCopied": "Comando di installazione copiato.",
-        "copyFailed": "Aprire i valori di configurazione e copiarli manualmente.",
+        "copyFailed": "Il browser ha bloccato la copia. Seleziona il valore e copialo manualmente.",
         "docker": {
           "image": "Dalla cassa pi-kit, utilizzare l'immagine del contenitore fornita dall'amministratore o costruire l'immagine locale.",
           "build": "Crea l'immagine del contenitore localmente",
@@ -973,7 +969,10 @@
           "start": "Avviare il contenitore e attendere che si connetta a Cloud.",
           "files": "Impostazione di file e comandi",
           "copyEnv": "Copia Docker ambiente",
-          "envCopied": "Docker ambiente copiato."
+          "envCopied": "Docker ambiente copiato.",
+          "intro": "Avvia Docker sul computer prima di iniziare.",
+          "command": "Copia ed esegui questo comando in un terminale sul computer Docker. Prepara l’area di lavoro e chiede un codice di configurazione.",
+          "run": "Incolla il codice al prompt e premi Invio. Il terminale lo nasconde mentre digiti."
         },
         "connector": {
           "help": "Usa questa opzione per un computer con un backend pi-kit che già utilizzi.",
@@ -988,21 +987,46 @@
           "keyCopied": "Chiave del connettore copiata."
         },
         "heading": "Collegare {{name}}",
-        "lead": "Eseguire la configurazione sul computer che si desidera collegare a {{team}}. Questa pagina continua da sola una volta che si connette.",
-        "waiting": "Aspettando che il computer si connetta.",
-        "connected": "Computer collegato.",
-        "connectedWithProject": "Computer collegato. È disponibile un progetto approvato.",
-        "offline": "{{name}} è offline. Avviare pi-kit su quel computer; questo passaggio continua non appena si connette.",
+        "lead": "Tieni aperta questa pagina mentre colleghi il computer a {{team}}.",
+        "waiting": "In attesa che {{name}} si colleghi…",
+        "connected": "{{name}} è online. Scegli Continua per configurare un modello.",
+        "connectedWithProject": "{{name}} è online e ha un progetto approvato. Scegli Continua.",
+        "offline": "{{name}} è offline. Avvia pi-kit su quel computer, poi seleziona Completa configurazione in Flotta.",
         "failed": "Cloud non è riuscito a preparare la configurazione. Riprova.",
         "tooManyCodes": "Troppi codici di configurazione recenti. Riprova dopo la scadenza di un codice.",
         "expires": "Il codice scade a {{time}}.",
-        "expired": "Il codice di configurazione è scaduto. Ottenere un nuovo codice per continuare.",
+        "expired": "Il codice di configurazione è scaduto. Richiedi un nuovo codice, poi collega di nuovo il computer.",
         "newCode": "Ottieni un nuovo codice",
         "finishLater": "Chiudere e terminare più tardi",
         "manualNote": "Cloud non è in grado di capire quando un connettore configurato manualmente è pronto. Chiudere questa configurazione quando viene eseguita; il computer viene visualizzato in Fleet non appena si connette, con Finish setup sulla sua riga.",
         "keyOnce": "Copia e salva la chiave del connettore ora. Cloud lo mostra una volta.",
-        "dockerRun": "Eseguire il comando su un computer con Docker in esecuzione.",
-        "headlessRun": "Eseguire il comando in un terminale sul server."
+        "stepsLabel": "Passaggi per la connessione",
+        "here": "In questo browser",
+        "there": "Sul computer",
+        "thereDocker": "Sulla macchina Docker",
+        "codeHelp": "Questo codice è privato. Usalo solo sul computer che vuoi collegare.",
+        "copyCodeStep": "Quando il terminale chiede un codice di configurazione, copialo da qui.",
+        "copyConnect": "Copia comando di connessione",
+        "connectCopied": "Comando di connessione copiato.",
+        "headless": {
+          "intro": "Usa un terminale sul computer o collegati tramite SSH.",
+          "command": "Copia ed esegui questo comando nel terminale. Installa la CLI se necessario e avvia pi-kit. Tieni aperto il terminale se il servizio non può funzionare in background.",
+          "existing": "Hai già la CLI di pi-kit?",
+          "existingHelp": "Se pi-kit è in esecuzione, usa solo il secondo comando. Altrimenti eseguili entrambi in ordine.",
+          "noService": "Nessuna sessione utente systemd su Linux? Esegui questo comando in un terminale e il comando di connessione in un altro. Tieni aperto il primo terminale.",
+          "run": "Incolla il codice al prompt e premi Invio. Il terminale lo nasconde mentre digiti."
+        },
+        "finish": "Torna qui quando {{name}} è online e scegli Continua.",
+        "waitingHelp": "Puoi anche completare la configurazione più tardi in Flotta.",
+        "restored": "Hai già copiato il codice? Usalo sul computer prima che scada. Richiedere un nuovo codice sostituisce quello vecchio.",
+        "keyMissing": "Usa la chiave del connettore che hai salvato. Se non l’hai salvata, torna indietro e configura un nuovo connettore.",
+        "trouble": {
+          "summary": "Ancora in attesa?",
+          "address": "Verifica che l’indirizzo Cloud sia {{origin}}.",
+          "running": "Tieni in esecuzione l’app, il servizio o il terminale sul computer.",
+          "code": "Se il codice è scaduto, richiedine uno nuovo e riprova.",
+          "later": "Se il computer è già online, scegli Completa configurazione in Flotta."
+        }
       },
       "title": "Aggiungi computer",
       "finish": "Finisci la configurazione",
@@ -1013,7 +1037,7 @@
       "notConfigurable": "Questo computer non può essere configurato da Cloud: è offline o il telecomando è spento.",
       "empty": {
         "heading": "Collega il tuo primo computer",
-        "owner": "Aggiungere un computer con pi-kit per aprire le sessioni qui. La configurazione ti porta dal collegarlo alla prima sessione.",
+        "owner": "Il tuo computer esegue pi-kit e conserva i file dei tuoi progetti. Collegalo per raggiungere le tue sessioni da Cloud. Ti guideremo nella tua prima sessione.",
         "member": "Non è ancora collegato nessun computer. Chiedi al proprietario del team di aggiungerne uno."
       },
       "extend": {
@@ -1027,11 +1051,11 @@
       "steps": {
         "where": {
           "title": "Dove corre pi-kit",
-          "sub": "Desktop, server o Docker"
+          "sub": "App Desktop, solo CLI o Docker"
         },
         "connect": {
           "title": "Connetti",
-          "sub": "Codice di installazione o comando"
+          "sub": "Codice di configurazione sul computer"
         },
         "models": {
           "title": "Ottieni un modello",
@@ -1048,7 +1072,7 @@
       },
       "where": {
         "heading": "Dove si trova il pi-kit?",
-        "lead": "Scegli come funziona questo computer pi-kit. Ogni passo dopo la connessione può essere saltato e finito in seguito.",
+        "lead": "Scegli come vuoi eseguire pi-kit. Ti servirà l’accesso a quel computer. Potrai configurare un modello e un progetto più tardi.",
         "choices": "Come eseguire pi-kit",
         "advanced": "Avanzato: configurazione manuale del connettore",
         "name": "Nome del computer",
@@ -1058,12 +1082,12 @@
       "modes": {
         "desktop": {
           "title": "Un computer con l'app desktop",
-          "help": "Aprite pi-kit Desktop ed eseguite la scansione di un codice QR o incollate un codice di installazione.",
+          "help": "Usa pi-kit Desktop su questo computer o su un altro. Incolla un codice o scansiona un codice QR.",
           "name": "Computer desktop"
         },
         "headless": {
-          "title": "Un server senza schermo",
-          "help": "Si esegue un comando nel suo terminale; l'installatore avvia pi-kit come servizio di sfondo.",
+          "title": "Solo CLI · Terminale o SSH",
+          "help": "Collega un computer senza l’app desktop. Usa una CLI di pi-kit esistente o installala con un solo comando.",
           "name": "Server"
         },
         "docker": {

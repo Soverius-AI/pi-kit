@@ -346,8 +346,8 @@
     },
     "restoreFailed": "Could not restore your saved session. Sign in again.",
     "desktopSetup": {
-      "heading": "Connect this computer in the pi-kit app",
-      "help": "This link sets up a computer. Open pi-kit on that computer, go to Settings, then Cloud, and paste the link or scan its QR code there.",
+      "heading": "Connect this computer in pi-kit Desktop",
+      "help": "Copy the link in your address bar. In pi-kit Desktop, choose Connect to pi-kit Cloud on the welcome screen or open Settings → Remote access → pi-kit Cloud → Connect. Paste the link, check the Cloud address and choose Connect.",
       "open": "Open pi-kit Cloud"
     },
     "language": {
@@ -454,7 +454,7 @@
       "joinOnly": "Use an invitation to join a team.",
       "label": "Team onboarding",
       "firstTeam": "Set up your first team",
-      "firstTeamHelp": "Connect a computer and share its pi-kit sessions with your team.",
+      "firstTeamHelp": "Create a team to keep your computers and projects together, even if you work alone. Next, you’ll connect a computer.",
       "joinHelp": "Ask a team owner to email you an invitation. Open the link using this account to join.",
       "useLink": "Use invitation link",
       "memberHelp": "Sessions will appear here when a team owner connects a computer.",
@@ -474,7 +474,7 @@
       "help": "Manage the pi-kit computers available to this team.",
       "none": "No computers enrolled.",
       "connect": "Connect a computer",
-      "connectFirstHelp": "Connect a computer running pi-kit to open its sessions in {{team}}.",
+      "connectFirstHelp": "pi-kit runs on your computer. Connect it to {{team}} to open sessions in Cloud. We’ll guide you through setup for Desktop, the CLI or Docker.",
       "removeBody": "“{{name}}” is disconnected and leaves this team’s Fleet. Its files and sessions stay on the computer. To bring it back, enroll it again.",
       "removed": "{{name}} was removed from Cloud.",
       "removeFailed": "Cloud could not remove this computer."
@@ -944,29 +944,43 @@
     },
     "setup": {
       "connect": {
-        "desktop": {
-          "open": "On the computer, open",
-          "path": "Settings → Remote access → pi-kit Cloud",
-          "choose": "in pi-kit Desktop. Choose",
-          "connect": "Connect",
-          "then": ", then",
-          "scan": "Scan setup QR"
-        },
-        "qr": "Computer setup QR code",
-        "qrFailed": "Could not generate the QR code. Use the setup code below.",
-        "download": "Download pi-kit Desktop",
-        "command": "Installation command",
-        "installerHelp": "The installer starts pi-kit as a background service. An existing installation can use its local pi-kit command.",
+        "heading": "Connect {{name}}",
+        "lead": "Keep this page open while you link the computer to {{team}}.",
+        "stepsLabel": "Connection steps",
+        "here": "In this browser",
+        "there": "On the computer",
+        "thereDocker": "On the Docker machine",
         "code": "Setup code",
-        "manualBefore": "For manual setup, use",
-        "manualAfter": "and this code.",
-        "pasteCode": "Paste this code when the installer asks for it.",
+        "codeHelp": "This code is private. Use it only on the computer you want to connect.",
         "copyCode": "Copy setup code",
-        "copyCommand": "Copy install command",
         "codeCopied": "Setup code copied.",
+        "copyCodeStep": "When the terminal asks for a setup code, copy it here.",
+        "command": "Installation command",
+        "copyCommand": "Copy install command",
         "commandCopied": "Installation command copied.",
-        "copyFailed": "Open the setup values and copy them manually.",
+        "copyConnect": "Copy connect command",
+        "connectCopied": "Connect command copied.",
+        "copyFailed": "This browser blocked copying. Select the value and copy it by hand.",
+        "desktop": {
+          "intro": "Use a code on this computer or scan a QR code from another screen.",
+          "copy": "Copy your one-time code.",
+          "qrToggle": "Use a QR code",
+          "qrHelp": "In pi-kit Desktop, choose Scan setup QR and point the computer’s camera at this screen.",
+          "open": "Open pi-kit Desktop and choose Connect to pi-kit Cloud on the welcome screen. Already set up? Go to Settings → Remote access → pi-kit Cloud → Connect.",
+          "paste": "Paste the code or scan the QR. Check that the address is {{origin}}, then choose Connect."
+        },
+        "headless": {
+          "intro": "Use a terminal on the computer or connect to it over SSH.",
+          "command": "Copy and run this command in the terminal. It installs the CLI if needed and starts pi-kit. Keep the terminal open if the service can’t run in the background.",
+          "existing": "Already have the pi-kit CLI?",
+          "existingHelp": "If pi-kit is running, use just the second command. Otherwise run both in order.",
+          "noService": "No systemd user session on Linux? Run this in one terminal and the connect command in another. Keep the first terminal open.",
+          "run": "Paste the code at the prompt and press Enter. The terminal hides it as you type."
+        },
         "docker": {
+          "intro": "Start Docker on the computer before you begin.",
+          "command": "Copy and run this command in a terminal on the Docker computer. It prepares the workspace and asks for a setup code.",
+          "run": "Paste the code at the prompt and press Enter. The terminal hides it as you type.",
           "image": "From the pi-kit checkout, use the container image supplied by your administrator or build the local image.",
           "build": "Build the container image locally",
           "saveFiles": "On the Docker machine, save the environment and key files under",
@@ -975,6 +989,10 @@
           "copyEnv": "Copy Docker environment",
           "envCopied": "Docker environment copied."
         },
+        "finish": "Return here when {{name}} is online and choose Continue.",
+        "qr": "Computer setup QR code",
+        "qrFailed": "Could not generate the QR code. Use the setup code instead.",
+        "download": "Download pi-kit Desktop",
         "connector": {
           "help": "Use this option for a computer with a pi-kit backend you already operate.",
           "copyValues": "Copy the relay address, computer ID, and connector key into the connector environment.",
@@ -987,22 +1005,28 @@
           "copyKey": "Copy connector key",
           "keyCopied": "Connector key copied."
         },
-        "heading": "Connect {{name}}",
-        "lead": "Run the setup on the computer you want to connect to {{team}}. This page carries on by itself once it connects.",
-        "waiting": "Waiting for the computer to connect.",
-        "connected": "Computer connected.",
-        "connectedWithProject": "Computer connected. An approved project is available.",
-        "offline": "{{name}} is offline. Start pi-kit on that computer; this step carries on as soon as it connects.",
+        "waiting": "Waiting for {{name}} to connect…",
+        "waitingHelp": "You can also finish setup later in Fleet.",
+        "connected": "{{name}} is online. Choose Continue to set up a model.",
+        "connectedWithProject": "{{name}} is online and has an approved project. Choose Continue.",
+        "offline": "{{name}} is offline. Start pi-kit on that computer, then select Finish setup in Fleet.",
         "failed": "Cloud could not prepare the setup. Try again.",
         "tooManyCodes": "Too many recent setup codes. Try again after a code expires.",
+        "restored": "Already copied your code? Use it on the computer before it expires. Getting a new code replaces the old one.",
+        "keyMissing": "Use the connector key you saved. If you didn’t save it, go back and set up a new connector.",
         "expires": "The code expires at {{time}}.",
-        "expired": "The setup code expired. Get a new code to continue.",
+        "expired": "The setup code expired. Get a new code, then connect the computer again.",
         "newCode": "Get a new code",
         "finishLater": "Close and finish later",
+        "trouble": {
+          "summary": "Still waiting?",
+          "address": "Check that the Cloud address is {{origin}}.",
+          "running": "Keep the app, service or terminal running on the computer.",
+          "code": "If your code expired, get a new one and try again.",
+          "later": "If the computer is already online, choose Finish setup in Fleet."
+        },
         "manualNote": "Cloud cannot tell when a manually configured connector is ready. Close this setup when it runs; the computer shows up in Fleet as soon as it connects, with Finish setup on its row.",
-        "keyOnce": "Copy and store the connector key now. Cloud shows it once.",
-        "dockerRun": "Run the command on a computer with Docker running.",
-        "headlessRun": "Run the command in a terminal on the server."
+        "keyOnce": "Copy and store the connector key now. Cloud shows it once."
       },
       "title": "Add a computer",
       "finish": "Finish setup",
@@ -1013,7 +1037,7 @@
       "notConfigurable": "This computer cannot be set up from Cloud: it is offline, or remote control is off on it.",
       "empty": {
         "heading": "Connect your first computer",
-        "owner": "Add a computer running pi-kit to open its sessions here. The setup takes you from connecting it to the first session.",
+        "owner": "Your computer runs pi-kit and keeps your project files. Connect it to reach your sessions from Cloud. We’ll guide you through your first session.",
         "member": "No computer is connected yet. Ask a team owner to add one."
       },
       "extend": {
@@ -1027,11 +1051,11 @@
       "steps": {
         "where": {
           "title": "Where pi-kit runs",
-          "sub": "Desktop, server or Docker"
+          "sub": "Desktop app, CLI only or Docker"
         },
         "connect": {
           "title": "Connect",
-          "sub": "Setup code or command"
+          "sub": "Setup code on the computer"
         },
         "models": {
           "title": "Get a model",
@@ -1048,7 +1072,7 @@
       },
       "where": {
         "heading": "Where does pi-kit run?",
-        "lead": "Pick how this computer runs pi-kit. Every step after connecting can be skipped and finished later.",
+        "lead": "Choose how you want to run pi-kit. You’ll need access to that computer. You can set up a model and project later.",
         "choices": "Ways to run pi-kit",
         "advanced": "Advanced: manual connector setup",
         "name": "Computer name",
@@ -1058,12 +1082,12 @@
       "modes": {
         "desktop": {
           "title": "A computer with the desktop app",
-          "help": "You open pi-kit Desktop on it and scan a QR code or paste a setup code.",
+          "help": "Use pi-kit Desktop on this computer or another one. Paste a code or scan a QR code.",
           "name": "Desktop computer"
         },
         "headless": {
-          "title": "A server without a screen",
-          "help": "You run one command in its terminal; the installer starts pi-kit as a background service.",
+          "title": "CLI only · Terminal or SSH",
+          "help": "Connect a computer without the desktop app. Use an existing pi-kit CLI or install it with one command.",
           "name": "Server"
         },
         "docker": {
