@@ -52,6 +52,10 @@ export class WorkspaceGit {
         '-d',
         '--name',
         name,
+        // Linux bind mounts retain the host UID. Serve as the owner so Git can verify both repositories.
+        ...(process.platform === 'linux' && process.getuid() !== 0
+          ? ['--user', `${process.getuid()}:${process.getgid()}`]
+          : []),
         '--network',
         `${project}_identity`,
         '--network-alias',
@@ -63,7 +67,9 @@ export class WorkspaceGit {
         '-v',
         `${repositories}:/repositories:ro`,
         '-v',
-        `${tls}:/tls:ro`,
+        `${join(tls, 'cert.pem')}:/tls/cert.pem:ro`,
+        '-v',
+        `${join(tls, 'key.pem')}:/tls/key.pem:ro`,
         '--entrypoint',
         'node',
         'pikit-workspace:local',
