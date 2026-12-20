@@ -185,6 +185,55 @@ describe('Settings › Remote access', () => {
     expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://other.example.com');
   });
 
+  it('hides Open while the link check is pending, offers the saved address once it fails, and uses the linked Cloud after Retry', async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    const link = { origin: 'https://cloud.example.com:8443', id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f' };
+    let fail!: (error: Error) => void;
+    const getCloudLink = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+      )
+      .mockResolvedValue(link);
+    Object.assign(window.piKit!, { openCloudWorkspace: open, getCloudLink, connectCloudLink: vi.fn() });
+    localStorage.setItem('pi-kit.cloud.origin', 'https://other.example.com');
+    const { el, fixture, settle } = await render();
+    // Pending: no address, no Open.
+    expect(el.querySelector('[data-testid="desktop-cloud"]')).toBeNull();
+    fail(new Error('Service unavailable'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="cloud-link-error"]')?.textContent).toContain('Service unavailable');
+    });
+    // Failed: the error and Retry stay, the saved address is shown for review, and Connect is not offered.
+    expect(el.querySelector('[data-testid="cloud-link-retry"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="cloud-link-connect"]')).toBeNull();
+    const input = el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
+    expect(input.value).toBe('https://other.example.com');
+    expect(open).not.toHaveBeenCalled();
+    el.querySelector<HTMLButtonElement>('[data-testid="desktop-cloud-open"]')!.click();
+    await settle();
+    expect(open).toHaveBeenCalledExactlyOnceWith('https://other.example.com');
+    // Retry answers with a link: that Cloud is used, the address field goes away, and storage is untouched.
+    el.querySelector<HTMLButtonElement>('[data-testid="cloud-link-retry"]')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="cloud-link-status"]')?.textContent).toContain(
+        'Linked to cloud.example.com:8443',
+      );
+    });
+    expect(getCloudLink).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('#desktop-cloud-url')).toBeNull();
+    expect(el.querySelector('[data-testid="desktop-cloud-help"]')?.textContent).toContain('cloud.example.com:8443');
+    el.querySelector<HTMLButtonElement>('[data-testid="desktop-cloud-open"]')!.click();
+    await settle();
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith(link.origin);
+    expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://other.example.com');
+  });
+
   it('opens the connection dialog only when Connect is pressed in Settings', async () => {
     const getCloudLink = vi.fn().mockResolvedValue(null);
     const connectCloudLink = vi.fn();

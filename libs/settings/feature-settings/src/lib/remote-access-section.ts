@@ -38,8 +38,8 @@ export class RemoteAccessSection implements OnInit {
   protected readonly cloudPending = signal(false);
   protected readonly cloudError = signal<'invalid' | 'unavailable' | undefined>(undefined);
   private readonly cloudLink = viewChild(CloudLinkPanel);
-  /** Only offer a saved address after the desktop has confirmed that it has no link. */
-  protected readonly checkingLink = computed(() => this.canLinkCloud && this.cloudLink()?.link() === undefined);
+  /** Wait for the initial lookup or retry before offering a saved address. */
+  protected readonly checkingLink = computed(() => this.canLinkCloud && (this.cloudLink()?.linkPending() ?? true));
   protected readonly linkedOrigin = computed(() => this.cloudLink()?.link()?.origin);
   protected readonly linkedHost = computed(() => {
     const origin = this.linkedOrigin();

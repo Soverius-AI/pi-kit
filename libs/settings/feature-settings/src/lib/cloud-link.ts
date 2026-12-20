@@ -50,6 +50,8 @@ export class CloudLinkPanel implements OnInit {
   });
   protected readonly busy = signal(false);
   protected readonly loadError = signal<string | undefined>(undefined);
+  /** A failed lookup allows manual opening but cannot authorize a new connection. */
+  readonly linkPending = computed(() => this.link() === undefined && this.loadError() === undefined);
   protected readonly dialog = signal<'connect' | 'disconnect' | undefined>(undefined);
   protected readonly dialogError = signal<string | undefined>(undefined);
   protected readonly origin = signal(CloudOrigin.hosted);
