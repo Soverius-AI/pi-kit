@@ -136,10 +136,8 @@
       "done": "做",
       "skipSetupIKnowPi": "跳槽设置,我知道pi",
       "welcomeToPiKit": "欢迎来到pi-kit",
-      "piKitIsADesktopWindowFor": "pi-kit 是 pi 编码代理的桌面窗口. pi 对这个机器做出了工作; pi-kit 显示它,保留你的线程,并允许你查看发生了什么变化。",
       "whatPiKitFound": "pi-kit 发现的",
       "lookingAtThisMachine": "看着这台机器......",
-      "found": "发现 : ",
       "couldNotLookAtThisMachine": "不能看这个机器: {{value1}}",
       "yourPiSetupAlreadyWorks": "你的pi设置已经起作用。",
       "provider": "提供者",
@@ -147,12 +145,8 @@
       "session": "会议",
       "sessions": "会议",
       "piKitFoundWithAModelAnd": "pi-kit 发现 {{value1}} {{value2}} 与模型和 {{value3}} {{value4}} 在 {{value5}} 中 . 使用它不会改变任何在该文件夹。",
-      "aModelIsReadyYouCanAdd": "一个模型已经准备好了,现在可以添加更多,或者直接继续。",
-      "piHasNoModelToTalkTo": "pi 还没有一个模型可以谈谈,接下来的卡片得到一个:登录,添加一个密钥,或在这个机器上使用一个模型。",
       "throughTheProxy": "通过{{value1}}代理商",
-      "setUpAnotherModel": "创建另一个模型",
       "useMyExistingPiSetup": "使用我的现有 pi 设置",
-      "getStarted": "开始吧",
       "howShouldPiReachAModel": "pi应该如何达到一个模型?",
       "pickOneToStartYouCanAdd": "选择一个开始 再在“设置”中添加更多。 密钥和登录在pi的私人文件中默认保持; 受保护的API -key存储在“设置”,而不是在pi-kit的数据库中选择。",
       "back": "返回",
@@ -193,9 +187,22 @@
       "scratchFolder": "切割文件夹",
       "opened": "开启",
       "skipTakeMeToTheApp": "跳跃,带我去app",
-      "cloudTitle": "有 Cloud 设置代码？",
-      "cloudHelp": "立即连接这台电脑。模型可以稍后选择。",
-      "connectToPiKitCloud": "连接到 pi-kit Cloud…"
+      "connectToPiKitCloud": "连接到 pi-kit Cloud",
+      "howWouldYouLikeToGetStarted": "您想如何开始？",
+      "waysToGetStarted": "开始方式",
+      "iHaveASetupCodeOrQrCode": "我有设置码或二维码",
+      "setUpOnThisComputer": "在这台电脑上设置",
+      "getStartedLocally": "在本地开始",
+      "technicalDetails": "技术详情",
+      "scanTheQrCodeOrPaste": "使用来自 pi-kit Cloud 的二维码或设置码。",
+      "youReConnected": "已成功连接！",
+      "thisComputerIsLinkedTo": "这台电脑已链接到 {{value1}}。",
+      "thisComputerIsLinkedToPiKitCloud": "这台电脑已链接到 pi-kit Cloud。",
+      "returnToYourBrowser": "返回您的浏览器。",
+      "theCloudPageYouTookTheSetupCode": "在您开始时所在的 Cloud 标签页中，选择“继续”以完成设置。",
+      "youCanManageThisLinkAnyTime": "可在“设置 → 远程访问 → pi-kit Cloud”中管理此连接。",
+      "openPiKitCloud": "打开 pi-kit Cloud",
+      "finished": "完成"
     },
     "onboardingStrip": {
       "setupLastStep": "安装,最后一步",
@@ -214,7 +221,8 @@
     },
     "onboardingStore": {
       "couldNotOpenAThread": "无法打开一个线程:{{value1}}",
-      "noDefaultModelIsChosenYet": "尚未选择默认模型。"
+      "noDefaultModelIsChosenYet": "尚未选择默认模型。",
+      "couldNotOpenPiKitCloud": "无法打开 pi-kit Cloud。您稍后可以在“设置 › 远程访问”中打开。"
     }
   },
   "session-tree": {
@@ -4518,7 +4526,8 @@
         "urlHelp": "只有在您的团队主机拥有自己的云时才会更改此功能。",
         "open": "打开 pi-kit Cloud",
         "invalid": "请输入 HTTPS 地址，只填写主机名，可选填端口。",
-        "unavailable": "无法打开 pi-kit Cloud 检查 URL 并再次尝试。"
+        "unavailable": "无法打开 pi-kit Cloud 检查 URL 并再次尝试。",
+        "opensLinked": "打开 {{value1}}，即这台电脑所链接的 Cloud。"
       },
       "cloudLink": {
         "title": "pi-kit Cloud",
@@ -4535,7 +4544,7 @@
         "retry": "重试",
         "connect": "连接...",
         "connectTitle": "连接到 pi-kit Cloud",
-        "connectHelp": "请先完成所有进行中的工作。连接时会重启 pi-kit 以应用团队设置。",
+        "connectHelp": "连接后，您团队的设置将应用到这台电脑。",
         "scanQr": "扫描设置 QR",
         "invalidQr": "使用计算机设置QR代码从pi-kit Cloud。",
         "camera": {
@@ -4548,7 +4557,7 @@
           "blocked": "无法打开相机,使用其他设置选项。"
         },
         "manualSetup": "代替Enter设置代码",
-        "teamSignIn": "远程访问需要在该计算机连接时登录云团队。",
+        "teamSignIn": "您的团队可以要求通过 Cloud 登录才能进行远程访问。",
         "origin": "云地址",
         "originHint": "你的pi-kit Cloud的HTTPS地址。",
         "originInvalid": "请输入 HTTPS 地址，只填写主机名，可选填端口。",
@@ -4561,13 +4570,16 @@
         "close": "关闭",
         "disconnect": "断开连接...",
         "disconnectTitle": "离线pi-kit Cloud的?",
-        "disconnectBody": "此方法将 pi-kit 后端与本地设置重新启动,并终止从 {{value1}} 访问云端。",
+        "disconnectBody": "这将终止来自 {{value1}} 的 Cloud 访问，并恢复您的本地设置。重新连接时需要新代码。",
         "disconnectConfirm": "脱离",
         "linkInvalid": "请确认已复制完整的 HTTPS 设置链接，或只粘贴代码。",
         "fromLink": "已根据链接填入地址和代码。",
         "fromQr": "已根据二维码填入地址和代码。",
         "destination": "你正在连接到 {{value1}}。",
-        "destinationCustom": "仅在你认识此服务器时才连接到 {{value1}}。"
+        "destinationCustom": "仅在你认识此服务器时才连接到 {{value1}}。",
+        "changeOrigin": "更改 Cloud 地址",
+        "alreadyLinkedHelp": "若要将其链接到其他 Cloud，请先在“设置 › 远程访问 › pi-kit Cloud”中断开连接。",
+        "back": "返回"
       },
       "explanation": "在 Mac 上和 iPhone 上连接 Tailscale,使用相同的尾网。",
       "safety": "经过批准的设备可以使用该计算机上的帐户来控制代理、文件和终端。",

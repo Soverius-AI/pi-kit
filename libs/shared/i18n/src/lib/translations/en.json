@@ -136,10 +136,14 @@
       "done": "done",
       "skipSetupIKnowPi": "Skip setup, I know pi",
       "welcomeToPiKit": "Welcome to pi-kit",
-      "piKitIsADesktopWindowFor": "pi-kit is a desktop window for the pi coding agent. pi does the work on this machine; pi-kit shows it, keeps your threads and lets you review what changed.",
+      "howWouldYouLikeToGetStarted": "How would you like to get started?",
+      "waysToGetStarted": "Ways to get started",
+      "iHaveASetupCodeOrQrCode": "I have a setup code or QR code",
+      "setUpOnThisComputer": "Set up on this computer",
+      "getStartedLocally": "Get started locally",
+      "technicalDetails": "Technical details",
       "whatPiKitFound": "What pi-kit found",
       "lookingAtThisMachine": "Looking at this machine…",
-      "found": "Found: ",
       "couldNotLookAtThisMachine": "Could not look at this machine: {{value1}}",
       "yourPiSetupAlreadyWorks": "Your pi setup already works.",
       "provider": "provider",
@@ -147,12 +151,8 @@
       "session": "session",
       "sessions": "sessions",
       "piKitFoundWithAModelAnd": "pi-kit found {{value1}} {{value2}} with a model and {{value3}} {{value4}} in {{value5}}. Using it changes nothing in that folder.",
-      "aModelIsReadyYouCanAdd": "A model is ready. You can add more now or go straight on.",
-      "piHasNoModelToTalkTo": "pi has no model to talk to yet. The next card gets one: sign in, add a key, or use a model on this machine. It takes a minute.",
       "throughTheProxy": "· through the proxy {{value1}}",
-      "setUpAnotherModel": "Set up another model",
       "useMyExistingPiSetup": "Use my existing pi setup",
-      "getStarted": "Get started",
       "howShouldPiReachAModel": "How should pi reach a model?",
       "pickOneToStartYouCanAdd": "Pick one to start. Add more later in Settings › Providers. Keys and sign-ins stay in pi’s private files by default; protected API-key storage is opt-in in Settings, never in pi-kit’s database.",
       "back": "Back",
@@ -193,9 +193,16 @@
       "scratchFolder": "scratch folder",
       "opened": "opened",
       "skipTakeMeToTheApp": "Skip, take me to the app",
-      "cloudTitle": "Have a Cloud setup code?",
-      "cloudHelp": "Connect this computer now. You can choose a model later.",
-      "connectToPiKitCloud": "Connect to pi-kit Cloud…"
+      "connectToPiKitCloud": "Connect to pi-kit Cloud",
+      "scanTheQrCodeOrPaste": "Use the QR code or setup code from pi-kit Cloud.",
+      "youReConnected": "You’re connected!",
+      "thisComputerIsLinkedTo": "This computer is linked to {{value1}}.",
+      "thisComputerIsLinkedToPiKitCloud": "This computer is linked to pi-kit Cloud.",
+      "returnToYourBrowser": "Return to your browser.",
+      "theCloudPageYouTookTheSetupCode": "In the Cloud tab where you started, choose Continue to finish setup.",
+      "youCanManageThisLinkAnyTime": "Manage this connection in Settings → Remote access → pi-kit Cloud.",
+      "openPiKitCloud": "Open pi-kit Cloud",
+      "finished": "Done"
     },
     "onboardingStrip": {
       "setupLastStep": "Setup, last step",
@@ -214,7 +221,8 @@
     },
     "onboardingStore": {
       "couldNotOpenAThread": "Could not open a thread: {{value1}}",
-      "noDefaultModelIsChosenYet": "No default model is chosen yet."
+      "noDefaultModelIsChosenYet": "No default model is chosen yet.",
+      "couldNotOpenPiKitCloud": "Could not open pi-kit Cloud. You can open it later from Settings › Remote access."
     }
   },
   "session-tree": {
@@ -4517,6 +4525,7 @@
         "useDefault": "Use default",
         "urlHelp": "Change this only if your team hosts its own Cloud.",
         "open": "Open pi-kit Cloud",
+        "opensLinked": "Opens {{value1}}, the Cloud this computer is linked to.",
         "invalid": "Enter an HTTPS address with just the host and optional port.",
         "unavailable": "Could not open pi-kit Cloud. Check the URL and try again."
       },
@@ -4535,7 +4544,7 @@
         "retry": "Retry",
         "connect": "Connect…",
         "connectTitle": "Connect to pi-kit Cloud",
-        "connectHelp": "Finish any active work first. Connecting restarts pi-kit to apply your team’s settings.",
+        "connectHelp": "Connecting applies your team’s settings to this computer.",
         "scanQr": "Scan setup QR",
         "invalidQr": "Use the computer setup QR code from pi-kit Cloud.",
         "camera": {
@@ -4548,7 +4557,7 @@
           "blocked": "Could not open the camera. Use the other setup option."
         },
         "manualSetup": "Enter setup code instead",
-        "teamSignIn": "Remote access requires Cloud team sign-in while this computer is linked.",
+        "teamSignIn": "Your team can require Cloud sign-in for remote access.",
         "origin": "Cloud address",
         "originHint": "The HTTPS address of your pi-kit Cloud.",
         "originInvalid": "Enter an HTTPS address with just the host and optional port.",
@@ -4560,13 +4569,16 @@
         "fromQr": "Address and code filled from the QR code.",
         "destination": "You’re connecting to {{value1}}.",
         "destinationCustom": "Only connect to {{value1}} if you recognize this server.",
+        "changeOrigin": "Change Cloud address",
+        "alreadyLinkedHelp": "To link it to another Cloud, disconnect it first in Settings › Remote access › pi-kit Cloud.",
+        "back": "Back",
         "submit": "Connect",
         "connecting": "Connecting…",
         "cancel": "Cancel",
         "close": "Close",
         "disconnect": "Disconnect…",
         "disconnectTitle": "Disconnect from pi-kit Cloud?",
-        "disconnectBody": "This restarts the pi-kit backend with your local settings and ends Cloud access from {{value1}}. Reconnecting requires a new setup code.",
+        "disconnectBody": "This ends Cloud access from {{value1}} and restores your local settings. You’ll need a new code to reconnect.",
         "disconnectConfirm": "Disconnect"
       },
       "explanation": "Connect Tailscale on your Mac and iPhone, using the same tailnet.",

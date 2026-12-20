@@ -18,8 +18,18 @@ import {
 export type ReadyState =
   { phase: 'idle' } | { phase: 'checking'; model: string } | { phase: 'done'; result: ReadyResult };
 
+/**
+ * The desktop's Cloud path, a branch off the Welcome card: the Cloud step (Settings' Cloud link panel, rendered inline), then the success screen.
+ * `origin` is the Cloud this computer is actually linked to, read from the bridge once linked; it is absent until that answer arrives.
+ */
+export type CloudPath = { phase: 'connect' } | { phase: 'connected'; origin?: string };
+
+/** The current card in the local or Cloud setup path. */
+export type OnboardingCard = OnboardingStepId | 'cloud' | 'cloud-done';
+
 interface OnboardingState {
   step: OnboardingStepId;
+  cloud: CloudPath | undefined;
   /** The folder card. */
   folderPath: string;
   folder: { phase: 'idle' | 'opening'; opened?: string; scratch: boolean; error?: string };
@@ -35,12 +45,14 @@ interface OnboardingState {
  * `SettingsStore` (the same calls as Settings › Providers); this store keeps pi's settings for the defaults and what is only the flow's: the step, the folder,
  * the readiness check. What detection found, the providers and models, the subscription picker and the local-server card are `ProviderCardsStore` (the `settings` domain: Settings › Providers
  * shows the same cards), which this store passes through so the flow's components read one store. The last step is not a card: the flow docks into a strip above the
- * real chat page, so the first prompt is typed into the real composer.
+ * real chat page, so the first prompt is typed into the real composer. On the desktop the Welcome card also branches into the Cloud path (`CloudPath`): Settings' Cloud
+ * link panel inline, then a success screen whose Done ends the flow.
  */
 export const OnboardingStore = signalStore(
   { providedIn: 'root' },
   withState<OnboardingState>({
     step: 'welcome',
+    cloud: undefined,
     folderPath: '',
     folder: { phase: 'idle', scratch: false },
     ready: { phase: 'idle' },
@@ -53,12 +65,26 @@ export const OnboardingStore = signalStore(
     const cards = inject(ProviderCardsStore);
     const ui = inject(UiStore);
     const models = computed(() => cards.models() ?? []);
-    const current = computed(() => stepIndex(translate, store.step()));
+    const card = computed((): OnboardingCard => {
+      const cloud = store.cloud();
+      return cloud?.phase === 'connected' ? 'cloud-done' : cloud ? 'cloud' : store.step();
+    });
+    const path = computed(() => {
+      const [welcome, ...local] = onboardingSteps(translate);
+      const start = { ...welcome, sub: translate('onboarding.onboardingWindow.waysToGetStarted') };
+      if (!store.cloud()) return [start, ...local];
+      return [
+        start,
+        { id: 'cloud', title: translate('onboarding.onboardingWindow.connectToPiKitCloud'), sub: '' },
+        { id: 'cloud-done', title: translate('onboarding.onboardingWindow.returnToYourBrowser'), sub: '' },
+      ];
+    });
+    const current = computed(() => path().findIndex((step) => step.id === card()));
     return {
       /** The flow is showing (the full-window cards, or at the last step the strip above the real chat page); `UiStore` is the switch, the first-run check and `/setup` flip it. */
       open: computed(() => ui.onboarding()),
       steps: computed(() =>
-        onboardingSteps(translate).map((s, i) => ({
+        path().map((s, i) => ({
           ...s,
           state: i < current() ? ('done' as const) : i === current() ? ('now' as const) : ('todo' as const),
         })),
@@ -66,6 +92,12 @@ export const OnboardingStore = signalStore(
       stepNumber: computed(() => current() + 1),
       /** The last step is shown as a strip over the real chat page, not as a card. */
       docked: computed(() => ui.onboarding() && store.step() === 'prompt'),
+      card,
+      /** The host of the Cloud this computer got linked to (`cloud.pi-kit.dev`), for the success screen; empty until the bridge answered. */
+      cloudHost: computed(() => {
+        const cloud = store.cloud();
+        return cloud?.phase === 'connected' && cloud.origin ? new URL(cloud.origin).host : '';
+      }),
       providers: cards.providers,
       models,
       /** A model can be used right now: the cards' work is done. */
@@ -118,6 +150,7 @@ export const OnboardingStore = signalStore(
       async begin(): Promise<void> {
         patchState(store, {
           step: 'welcome',
+          cloud: undefined,
           folder: { phase: 'idle', scratch: false },
           firstThread: undefined,
           ready: { phase: 'idle' },
@@ -147,12 +180,40 @@ export const OnboardingStore = signalStore(
       },
       async finish(): Promise<void> {
         ui.closeOnboarding();
-        patchState(store, { step: 'welcome' });
+        patchState(store, { step: 'welcome', cloud: undefined });
         await unwrap(setupState({ client: api.client, body: { state: 'completed' } })).catch(() => undefined);
       },
       /** "Use my existing pi setup": the model step is done, so the flow goes on with the defaults, the folder and the first prompt; Skip ends it. */
       useExisting(): void {
         methods.go('defaults');
+      },
+
+      // ---- Connect to pi-kit Cloud (the desktop's Welcome card)
+
+      /** "Connect to pi-kit Cloud": the Welcome card gives way to the Cloud step, which renders Settings' Cloud link panel inline. Nothing is linked yet. */
+      startCloud(): void {
+        patchState(store, { cloud: { phase: 'connect' } });
+      },
+      /** Back from the Cloud step: the Welcome card again, nothing linked. */
+      leaveCloud(): void {
+        patchState(store, { cloud: undefined });
+      },
+      /** The panel linked this computer: the success screen at once, then the Cloud it is actually linked to, from the bridge (never a saved address). */
+      async cloudLinked(): Promise<void> {
+        patchState(store, { cloud: { phase: 'connected' } });
+        const link = await window.piKit?.getCloudLink?.()?.catch(() => null);
+        if (store.cloud()?.phase === 'connected')
+          patchState(store, { cloud: { phase: 'connected', origin: link?.origin } });
+      },
+      /** "Open pi-kit Cloud" on the success screen: the linked Cloud, in the desktop's separate Cloud session. */
+      async openCloud(): Promise<void> {
+        const cloud = store.cloud();
+        if (cloud?.phase !== 'connected' || !cloud.origin) return;
+        try {
+          await window.piKit?.openCloudWorkspace?.(cloud.origin);
+        } catch {
+          toasts.show('error', translate('onboarding.onboardingStore.couldNotOpenPiKitCloud'));
+        }
       },
 
       // ---- Get a model

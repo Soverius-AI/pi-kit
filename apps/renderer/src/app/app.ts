@@ -35,7 +35,7 @@ import { OnboardingStrip, OnboardingWindow } from '@pi-kit/onboarding/feature-on
 import { ChangesStore } from '@pi-kit/review/api';
 import { ChangesPanel, ReviewToolbar, ReviewTray, ReviewView } from '@pi-kit/review/feature-review';
 import { SessionPanel } from '@pi-kit/session-tree/feature-tree';
-import { SettingsDialog } from '@pi-kit/settings/feature-settings';
+import { CloudSetup, SettingsDialog } from '@pi-kit/settings/feature-settings';
 import { TerminalPanel } from '@pi-kit/terminal/feature-terminal';
 import {
   LearnStore,
@@ -93,6 +93,7 @@ import { RoomView } from '@pi-kit/rooms/feature-room';
     ReviewView,
     SessionPanel,
     SettingsDialog,
+    CloudSetup,
     SkillReviewDialog,
     TerminalPanel,
     ThreadSidebar,

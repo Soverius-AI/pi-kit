@@ -4,7 +4,7 @@ import { PkSetting } from '@pi-kit/settings/api';
 import { readStorage, writeStorage } from '@pi-kit/data-access';
 import { DatePipe } from '@angular/common';
 import { toDataURL } from 'qrcode';
-import { Component, DestroyRef, OnInit, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import type { RemoteAccessStatus, RemoteAccessSetupAction } from '@pi-kit/protocol';
 import { CloudOrigin, parseCloudOrigin } from '@pi-kit/remote-protocol';
@@ -37,11 +37,15 @@ export class RemoteAccessSection implements OnInit {
   );
   protected readonly cloudPending = signal(false);
   protected readonly cloudError = signal<'invalid' | 'unavailable' | undefined>(undefined);
-  /** The welcome screen's "Connect to pi-kit Cloud": open on the Cloud tab with the Connect dialog instead of the Tailscale connection. */
-  readonly connectCloud = input(false);
-  protected readonly tab = linkedSignal(() =>
-    this.connectCloud() && this.canLinkCloud ? 'cloud' : this.desktop ? 'connection' : 'environments',
-  );
+  private readonly cloudLink = viewChild(CloudLinkPanel);
+  /** Only offer a saved address after the desktop has confirmed that it has no link. */
+  protected readonly checkingLink = computed(() => this.canLinkCloud && this.cloudLink()?.link() === undefined);
+  protected readonly linkedOrigin = computed(() => this.cloudLink()?.link()?.origin);
+  protected readonly linkedHost = computed(() => {
+    const origin = this.linkedOrigin();
+    return origin ? new URL(origin).host : '';
+  });
+  protected readonly tab = signal<string>(this.desktop ? 'connection' : 'environments');
   private readonly destroyRef = inject(DestroyRef);
   private generation = 0;
   private pollPending = false;
@@ -127,18 +131,21 @@ export class RemoteAccessSection implements OnInit {
     this.cloudError.set(undefined);
   }
 
-  protected async openCloud(value: string): Promise<void> {
-    if (!this.bridge?.openCloudWorkspace || this.cloudPending()) return;
-    const origin = parseCloudOrigin(value);
+  /** Opens the linked Cloud, or, while this computer is not linked, the address in the field (saved once it opened). */
+  protected async openCloud(): Promise<void> {
+    if (!this.bridge?.openCloudWorkspace || this.cloudPending() || this.checkingLink()) return;
+    const linked = this.linkedOrigin();
+    const origin = linked ?? parseCloudOrigin(this.cloudOrigin());
     if (!origin) {
       this.cloudError.set('invalid');
       return;
     }
-    this.editCloudOrigin(origin);
+    if (!linked) this.editCloudOrigin(origin);
+    this.cloudError.set(undefined);
     this.cloudPending.set(true);
     try {
       await this.bridge.openCloudWorkspace(origin);
-      writeStorage(CLOUD_ORIGIN_KEY, origin, 'controller');
+      if (!linked) writeStorage(CLOUD_ORIGIN_KEY, origin, 'controller');
     } catch {
       this.cloudError.set('unavailable');
     } finally {

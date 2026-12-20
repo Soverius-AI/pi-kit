@@ -136,10 +136,8 @@
       "done": "yapıldı",
       "skipSetupIKnowPi": "Skip setup, biliyorum pi",
       "welcomeToPiKit": "Hoş Geldiniz pi-kit",
-      "piKitIsADesktopWindowFor": "pi-kit, pi kodlama aracı için bir masaüstü penceresidir. pi, bu makinedeki işi yapar; pi-kit bunu gösterir, iş parçacığınızı tutar ve neyin değiştiğini gözden geçirmenizi sağlar.",
       "whatPiKitFound": "pi-kit ne buldu",
       "lookingAtThisMachine": "Bu makineye bakınca",
-      "found": "Bulunan: ",
       "couldNotLookAtThisMachine": "Bu makineye bakılamadı: {{value1}}",
       "yourPiSetupAlreadyWorks": "pi kurulumunuz zaten çalışıyor.",
       "provider": "sağlayıcı",
@@ -147,12 +145,8 @@
       "session": "oturum",
       "sessions": "oturumlar",
       "piKitFoundWithAModelAnd": "pi-kit {{value5}}'da {{value1}} {{value2}}'i modelle ve {{value3}} {{value4}}'yi buldu. Bu klasörde hiçbir şey değiştirmez.",
-      "aModelIsReadyYouCanAdd": "Bir model hazır. Şimdi daha fazlasını ekleyebilir veya düz devam edebilirsiniz.",
-      "piHasNoModelToTalkTo": "pi'ün henüz konuşacak bir modeli yok. Bir sonraki kart bir tane alır: oturum açın, bir anahtar ekleyin veya bu makinede bir model kullanın. Bir dakika sürer.",
       "throughTheProxy": "..vekil {{value1}} aracılığıyla",
-      "setUpAnotherModel": "Başka bir model oluştur",
       "useMyExistingPiSetup": "Mevcut pi kurulumumu kullanın",
-      "getStarted": "Başla",
       "howShouldPiReachAModel": "pi Bir Modele Nasıl Ulaşılır?",
       "pickOneToStartYouCanAdd": "Başlamak için birini seçin. Ayarlar. Sağlayıcılar'a daha sonra ekleyin. Anahtarlar ve oturum açmalar varsayılan olarak pi'ün özel dosyalarında kalır; korumalı API anahtar depolama, Ayarlar'da tercih edilir, asla pi-kit'in veritabanında değil.",
       "back": "Geri",
@@ -193,9 +187,22 @@
       "scratchFolder": "klasörü çiz",
       "opened": "açıldı",
       "skipTakeMeToTheApp": "Skip, beni uygulamaya götür",
-      "cloudTitle": "Cloud kurulum kodunuz var mı?",
-      "cloudHelp": "Bu bilgisayarı şimdi bağlayın. Modeli daha sonra seçebilirsiniz.",
-      "connectToPiKitCloud": "pi-kit Cloud'a bağlan…"
+      "connectToPiKitCloud": "pi-kit Cloud’a bağlan",
+      "howWouldYouLikeToGetStarted": "Nasıl başlamak istersiniz?",
+      "waysToGetStarted": "Başlama yolları",
+      "iHaveASetupCodeOrQrCode": "Bir kurulum kodum veya QR kodum var",
+      "setUpOnThisComputer": "Bu bilgisayarda kur",
+      "getStartedLocally": "Yerel olarak başlayın",
+      "technicalDetails": "Teknik ayrıntılar",
+      "scanTheQrCodeOrPaste": "pi-kit Cloud’daki QR kodunu veya kurulum kodunu kullanın.",
+      "youReConnected": "Bağlandınız!",
+      "thisComputerIsLinkedTo": "Bu bilgisayar {{value1}} ile bağlantılı.",
+      "thisComputerIsLinkedToPiKitCloud": "Bu bilgisayar pi-kit Cloud ile bağlantılı.",
+      "returnToYourBrowser": "Tarayıcınıza dönün.",
+      "theCloudPageYouTookTheSetupCode": "Başladığınız Cloud sekmesinde kurulumu tamamlamak için Devam’ı seçin.",
+      "youCanManageThisLinkAnyTime": "Bu bağlantıyı Ayarlar → Uzaktan erişim → pi-kit Cloud bölümünden yönetin.",
+      "openPiKitCloud": "pi-kit Cloud’u aç",
+      "finished": "Bitti"
     },
     "onboardingStrip": {
       "setupLastStep": "Kurulum, son adım",
@@ -214,7 +221,8 @@
     },
     "onboardingStore": {
       "couldNotOpenAThread": "Bir iplik açılamadı: {{value1}}",
-      "noDefaultModelIsChosenYet": "Henüz varsayılan model seçilmedi."
+      "noDefaultModelIsChosenYet": "Henüz varsayılan model seçilmedi.",
+      "couldNotOpenPiKitCloud": "pi-kit Cloud açılamadı. Daha sonra Ayarlar › Uzaktan erişim bölümünden açabilirsiniz."
     }
   },
   "session-tree": {
@@ -4518,7 +4526,8 @@
         "urlHelp": "Bunu yalnızca takımınız kendi Bulutuna ev sahipliği yaptığında değiştirin.",
         "open": "pi-kit Cloud’u aç",
         "invalid": "Enter sadece ana bilgisayar ve isteğe bağlı bağlantı noktası ile HTTPS adres.",
-        "unavailable": "pi-kit Cloud açılamadı. URL'i kontrol edin ve tekrar deneyin."
+        "unavailable": "pi-kit Cloud açılamadı. URL'i kontrol edin ve tekrar deneyin.",
+        "opensLinked": "Bu bilgisayarın bağlı olduğu Cloud olan {{value1}} adresini açar."
       },
       "cloudLink": {
         "title": "pi-kit Cloud",
@@ -4535,7 +4544,7 @@
         "retry": "Yeniden dene",
         "connect": "Bağlan",
         "connectTitle": "pi-kit Cloud'e bağlan",
-        "connectHelp": "Önce devam eden işlerinizi bitirin. Bağlanmak, ekibinizin ayarlarını uygulamak için pi-kit'i yeniden başlatır.",
+        "connectHelp": "Bağlanmak, ekibinizin ayarlarını bu bilgisayara uygular.",
         "scanQr": "Tarama kurulumu QR",
         "invalidQr": "pi-kit Cloud. den QR kod bilgisayar kurulumunu kullanın.",
         "camera": {
@@ -4548,7 +4557,7 @@
           "blocked": "Kamera açılamadı. Diğer kurulum seçeneğini kullanın."
         },
         "manualSetup": "Enter kurulum kodu yerine",
-        "teamSignIn": "Uzaktan erişim, bu bilgisayar bağlıyken Bulut ekibi oturum açmasını gerektirir.",
+        "teamSignIn": "Ekibiniz uzaktan erişim için Cloud oturumu açmayı zorunlu kılabilir.",
         "origin": "Bulut adresi",
         "originHint": "pi-kit Cloud numaranın HTTPS adresi.",
         "originInvalid": "Enter sadece ana bilgisayar ve isteğe bağlı bağlantı noktası ile HTTPS adres.",
@@ -4561,13 +4570,16 @@
         "close": "Kapat",
         "disconnect": "Bağlantıyı kes",
         "disconnectTitle": "pi-kit Cloud'ten bağlantı koptu mu?",
-        "disconnectBody": "Bu, pi-kit arka ucunu yerel ayarlarınız ile yeniden başlatır ve {{value1}}'den itibaren Bulut erişimini sona erdirir. Yeniden bağlanma yeni bir kurulum kodu gerektirir.",
+        "disconnectBody": "Bu işlem {{value1}} üzerinden Cloud erişimini sonlandırır ve yerel ayarlarınızı geri yükler. Yeniden bağlanmak için yeni bir koda ihtiyacınız olacak.",
         "disconnectConfirm": "Bağlantıyı kes",
         "linkInvalid": "HTTPS kurulum bağlantısının tamamını kopyaladığınızı kontrol edin veya yalnızca kodu yapıştırın.",
         "fromLink": "Adres ve kod bağlantıdan dolduruldu.",
         "fromQr": "Adres ve kod QR kodundan dolduruldu.",
         "destination": "{{value1}} adresine bağlanıyorsunuz.",
-        "destinationCustom": "{{value1}} adresine yalnızca bu sunucuyu tanıyorsanız bağlanın."
+        "destinationCustom": "{{value1}} adresine yalnızca bu sunucuyu tanıyorsanız bağlanın.",
+        "changeOrigin": "Cloud adresini değiştir",
+        "alreadyLinkedHelp": "Başka bir Cloud’a bağlamak için önce Ayarlar › Uzaktan erişim › pi-kit Cloud bölümünden bağlantısını kesin.",
+        "back": "Geri"
       },
       "explanation": "Aynı tailnet kullanarak Mac'inizde Tailscale ve iPhone'i bağlayın.",
       "safety": "Onaylanmış bir cihaz, bu bilgisayardaki hesabınızı kullanarak aracıyı, dosyaları ve terminali kontrol edebilir.",

@@ -1,4 +1,5 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { ApiClient } from '@pi-kit/api';
 import { PkIcon, PkLogo } from '@pi-kit/design-system';
@@ -15,19 +16,19 @@ import { QrCamera, type QrCameraLabels } from '@pi-kit/remote-ui';
 import { MachineDirectory } from '@pi-kit/threads/api';
 import { CloudHostPolicy } from '@pi-kit/settings/data';
 
+/** The Cloud connection form is embedded in Welcome and opens as a dialog in Settings. */
 @Component({
   selector: 'pk-cloud-link',
-  imports: [TranslocoPipe, PkIcon, PkLogo, CdkTrapFocus, QrCamera],
+  imports: [TranslocoPipe, PkIcon, PkLogo, CdkTrapFocus, QrCamera, NgTemplateOutlet],
   templateUrl: './cloud-link.html',
   styleUrl: './cloud-link.css',
 })
 export class CloudLinkPanel implements OnInit {
   readonly changed = output();
-  /**
-   * Opens the Connect dialog as soon as the status check says this computer is not linked (the welcome screen's shortcut). It only opens the
-   * dialog: the person still reads the destination and presses Connect.
-   */
-  readonly startConnect = input(false);
+  /** Embedded only: the person pressed Back without connecting. */
+  readonly dismissed = output();
+  /** Renders the connect form as a card body (the onboarding's Cloud step) instead of the settings section with its dialogs. */
+  readonly embedded = input(false);
   private static message(error: unknown): string {
     const text = error instanceof Error ? error.message : String(error);
     return text.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
@@ -41,7 +42,8 @@ export class CloudLinkPanel implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly policy = CloudHostPolicy.held(inject(ApiClient).client);
   protected readonly teamPolicy = this.policy.status;
-  protected readonly link = signal<CloudHostLink | null | undefined>(undefined);
+  /** This computer's link: `null` when it has none, `undefined` until the status check answered. The section around reads it ("Open pi-kit Cloud" goes to the linked Cloud). */
+  readonly link = signal<CloudHostLink | null | undefined>(undefined);
   protected readonly host = computed(() => {
     const link = this.link();
     return link ? new URL(link.origin).host : '';
@@ -60,7 +62,8 @@ export class CloudLinkPanel implements OnInit {
     return origin ? { host: new URL(origin).host, custom: origin !== CloudOrigin.hosted } : undefined;
   });
   protected readonly scanning = signal(false);
-  private connectStarted = false;
+  /** Embedded: "Change Cloud address" is open (it also opens by itself while the address is invalid). */
+  protected readonly originOpen = signal(false);
   protected readonly acceptsSetupQr = (value: string): boolean => !!CloudHostSetupLink.parse(value);
   private readonly language = inject(Language);
   protected readonly cameraLabels = computed<QrCameraLabels>(() => ({
@@ -95,10 +98,6 @@ export class CloudLinkPanel implements OnInit {
       this.usageSharing.set(undefined);
       this.link.set(link);
       this.policy.link(!!link);
-      if (link === null && this.startConnect() && !this.connectStarted) {
-        this.connectStarted = true;
-        this.openConnect();
-      }
       this.usageSharing.set(link && this.bridge.cloudUsage ? await this.bridge.cloudUsage(link.id) : undefined);
       this.agents.set(link && this.bridge.cloudAcp ? await this.bridge.cloudAcp(link.id) : []);
     } catch (error) {
@@ -169,6 +168,11 @@ export class CloudLinkPanel implements OnInit {
     this.setupSource.set(undefined);
   }
 
+  /** Embedded: Enter in a field does not connect; only the Connect button does. The dialog keeps the usual form behaviour. */
+  protected guardEnter(event: Event): void {
+    if (this.embedded()) event.preventDefault();
+  }
+
   /**
    * The setup field takes the bare setup code or the full setup link copied from the browser page. A link fills the Cloud address too, so a
    * custom Cloud is visible before Connect; a link that is not a desktop setup link is kept as typed and marked invalid at once. Nothing connects here.
@@ -196,7 +200,7 @@ export class CloudLinkPanel implements OnInit {
   }
 
   protected async connect(): Promise<void> {
-    if (!this.bridge?.connectCloudLink || this.busy() || this.scanning()) return;
+    if (!this.bridge?.connectCloudLink || this.link() !== null || this.busy() || this.scanning()) return;
     this.checked.set(true);
     const origin = parseCloudOrigin(this.origin());
     const code = this.code().trim();
@@ -243,6 +247,7 @@ export class CloudLinkPanel implements OnInit {
     this.code.set('');
     this.setupSource.set(undefined);
     this.checked.set(false);
+    this.originOpen.set(false);
     this.dialogError.set(undefined);
   }
 }

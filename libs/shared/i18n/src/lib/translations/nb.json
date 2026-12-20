@@ -136,10 +136,8 @@
       "done": "ferdig",
       "skipSetupIKnowPi": "Hopp over oppsett, jeg vet pi",
       "welcomeToPiKit": "Velkommen til pi-kit",
-      "piKitIsADesktopWindowFor": "pi-kit er et skrivebordsvindu for pi-kodingsagenten. pi gjør arbeidet på denne maskinen; pi-kit viser det, holder trådene dine og lar deg gjennomgå hva som er endret.",
       "whatPiKitFound": "Hva pi-kit fant",
       "lookingAtThisMachine": "Ser på denne maskinen",
-      "found": "Fant: ",
       "couldNotLookAtThisMachine": "Kunne ikke se på denne maskinen: {{value1}}",
       "yourPiSetupAlreadyWorks": "pi-oppsettet fungerer allerede.",
       "provider": "leverandør",
@@ -147,12 +145,8 @@
       "session": "økt",
       "sessions": "Sessions",
       "piKitFoundWithAModelAnd": "pi-kit funnet {{value1}} {{value2}} med en modell og {{value3}} {{value4}} i {{value5}}. Bruke det endrer ingenting i den mappen.",
-      "aModelIsReadyYouCanAdd": "En modell er klar. Du kan legge til flere nå eller gå rett på.",
-      "piHasNoModelToTalkTo": "pi har ingen modell å snakke med ennå. Det neste kortet får en: Logg på, legg til en nøkkel, eller bruk en modell på denne maskinen. Det tar et minutt.",
       "throughTheProxy": "? gjennom proxy {{value1}}",
-      "setUpAnotherModel": "Sett opp en annen modell",
       "useMyExistingPiSetup": "Bruke min eksisterende pi oppsett",
-      "getStarted": "Kom i gang",
       "howShouldPiReachAModel": "Hvordan skal pi nå en modell?",
       "pickOneToStartYouCanAdd": "Velg en å starte. Legg til flere senere i Innstillinger. Leverandører. Nøkler og pålogginger forblir i pi private filer som standard; beskyttet API-nøkkellagring er opt-in i Innstillinger, aldri i pi-kits database.",
       "back": "Tilbake",
@@ -193,9 +187,22 @@
       "scratchFolder": "skrapemappe",
       "opened": "åpnet",
       "skipTakeMeToTheApp": "Hopp, ta meg til appen",
-      "cloudTitle": "Har du en oppsettskode fra Cloud?",
-      "cloudHelp": "Koble til denne datamaskinen nå. Du kan velge modell senere.",
-      "connectToPiKitCloud": "Koble til pi-kit Cloud …"
+      "connectToPiKitCloud": "Koble til pi-kit Cloud",
+      "howWouldYouLikeToGetStarted": "Hvordan vil du komme i gang?",
+      "waysToGetStarted": "Måter å komme i gang på",
+      "iHaveASetupCodeOrQrCode": "Jeg har en oppsettskode eller QR-kode",
+      "setUpOnThisComputer": "Sett opp på denne datamaskinen",
+      "getStartedLocally": "Kom i gang lokalt",
+      "technicalDetails": "Tekniske detaljer",
+      "scanTheQrCodeOrPaste": "Bruk QR-koden eller oppsettskoden fra pi-kit Cloud.",
+      "youReConnected": "Du er tilkoblet!",
+      "thisComputerIsLinkedTo": "Denne datamaskinen er koblet til {{value1}}.",
+      "thisComputerIsLinkedToPiKitCloud": "Denne datamaskinen er koblet til pi-kit Cloud.",
+      "returnToYourBrowser": "Gå tilbake til nettleseren din.",
+      "theCloudPageYouTookTheSetupCode": "I Cloud-fanen der du startet, velg Fortsett for å fullføre oppsettet.",
+      "youCanManageThisLinkAnyTime": "Administrer denne tilkoblingen i Innstillinger → Fjerntilgang → pi-kit Cloud.",
+      "openPiKitCloud": "Åpne pi-kit Cloud",
+      "finished": "Ferdig"
     },
     "onboardingStrip": {
       "setupLastStep": "Oppsett, siste trinn",
@@ -214,7 +221,8 @@
     },
     "onboardingStore": {
       "couldNotOpenAThread": "Kunne ikke åpne en tråd: {{value1}}",
-      "noDefaultModelIsChosenYet": "Ingen standardmodell er valgt ennå."
+      "noDefaultModelIsChosenYet": "Ingen standardmodell er valgt ennå.",
+      "couldNotOpenPiKitCloud": "Kunne ikke åpne pi-kit Cloud. Du kan åpne den senere fra Innstillinger › Fjerntilgang."
     }
   },
   "session-tree": {
@@ -4518,7 +4526,8 @@
         "urlHelp": "Endre dette bare hvis teamet ditt er vert for sin egen sky.",
         "open": "Åpne pi-kit Cloud",
         "invalid": "Enter en HTTPS adresse med bare verten og valgfri port.",
-        "unavailable": "Kunne ikke åpne pi-kit Cloud. Sjekk URL og prøv igjen."
+        "unavailable": "Kunne ikke åpne pi-kit Cloud. Sjekk URL og prøv igjen.",
+        "opensLinked": "Åpner {{value1}}, Cloud-en denne datamaskinen er koblet til."
       },
       "cloudLink": {
         "title": "pi-kit Cloud",
@@ -4535,7 +4544,7 @@
         "retry": "Prøv igjen",
         "connect": "Koble til",
         "connectTitle": "Koble til pi-kit Cloud",
-        "connectHelp": "Avslutt pågående arbeid først. Tilkobling starter pi-kit på nytt for å ta i bruk teamets innstillinger.",
+        "connectHelp": "Når du kobler til, brukes teamets innstillinger på denne datamaskinen.",
         "scanQr": "Skanneoppsett QR",
         "invalidQr": "Bruk datamaskinens oppsett QR-kode fra pi-kit Cloud.",
         "camera": {
@@ -4548,7 +4557,7 @@
           "blocked": "Klarte ikke åpne kameraet. Bruk det andre oppsettet."
         },
         "manualSetup": "Enter oppsettskode i stedet",
-        "teamSignIn": "Fjerntilgang krever Cloud team pålogging mens denne datamaskinen er koblet.",
+        "teamSignIn": "Teamet ditt kan kreve Cloud-innlogging for fjerntilgang.",
         "origin": "Skyadresse",
         "originHint": "HTTPS adressen til din pi-kit Cloud.",
         "originInvalid": "Enter en HTTPS adresse med bare verten og valgfri port.",
@@ -4561,13 +4570,16 @@
         "close": "Lukk",
         "disconnect": "Koble fra",
         "disconnectTitle": "Frakobling fra pi-kit Cloud?",
-        "disconnectBody": "Dette starter pi-kit-motoren på nytt med lokale innstillinger og avslutter Cloud-tilgang fra {{value1}}. Gjenoppkobling krever en ny oppsettskode.",
+        "disconnectBody": "Dette avslutter Cloud-tilgang fra {{value1}} og gjenoppretter de lokale innstillingene dine. Du trenger en ny kode for å koble til igjen.",
         "disconnectConfirm": "Koble fra",
         "linkInvalid": "Kontroller at du kopierte hele HTTPS-oppsettslenken, eller lim inn bare koden.",
         "fromLink": "Adresse og kode fylt ut fra lenken.",
         "fromQr": "Adresse og kode fylt ut fra QR-koden.",
         "destination": "Du kobler til {{value1}}.",
-        "destinationCustom": "Koble bare til {{value1}} hvis du kjenner igjen denne serveren."
+        "destinationCustom": "Koble bare til {{value1}} hvis du kjenner igjen denne serveren.",
+        "changeOrigin": "Endre Cloud-adresse",
+        "alreadyLinkedHelp": "For å koble den til en annen Cloud må du først koble den fra i Innstillinger › Fjerntilgang › pi-kit Cloud.",
+        "back": "Tilbake"
       },
       "explanation": "Koble Tailscale på Mac og iPhone, ved hjelp av samme tailnet.",
       "safety": "En godkjent enhet kan kontrollere agenten, filene og terminalen ved hjelp av kontoen din på denne datamaskinen.",

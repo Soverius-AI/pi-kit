@@ -241,7 +241,7 @@ import { RoomsSection } from './rooms-section';
                     <pk-voice-section />
                   }
                   @case ('remote-access') {
-                    <pk-remote-access-section [connectCloud]="!!bus.settings()?.cloudLink">
+                    <pk-remote-access-section>
                       <pk-environment-section />
                       <pk-environment-peers-section />
                     </pk-remote-access-section>

@@ -210,8 +210,8 @@ describe('UiStore', () => {
     expect(ui.settings()).toEqual({ tab: 'providers', login: 'anthropic' });
     ui.openMcpPanel();
     expect(ui.settings()?.tab).toBe('mcp');
-    ui.openCloudLinkSettings();
-    expect(ui.settings()).toEqual({ tab: 'remote-access', cloudLink: true });
+    ui.openSettings('remote-access');
+    expect(ui.settings()).toEqual({ tab: 'remote-access' });
     ui.closeSettings();
     expect(ui.settings()).toBeNull();
   });

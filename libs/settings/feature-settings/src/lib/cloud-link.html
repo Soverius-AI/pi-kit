@@ -1,301 +1,200 @@
-<section
-  class="pk-group"
-  [attr.aria-label]="'settings.remoteAccessSection.cloudLink.title' | transloco"
-  data-testid="cloud-link"
-  [attr.aria-busy]="busy()"
->
-  <header>
-    <div class="brand">
-      <span class="mark"><pk-logo [size]="28" tone="gold" /></span>
-      <div class="min-w-0">
-        <p>{{ 'settings.remoteAccessSection.cloudLink.help' | transloco }}</p>
-      </div>
-    </div>
-    @if (link()) {
-      <span class="chip ok actions"
-        ><pk-icon name="check" size="14" />{{ 'settings.remoteAccessSection.cloudLink.linked' | transloco }}</span
-      >
+<!-- Welcome and Settings use the same setup fields and camera. -->
+<ng-template #originField>
+  <div class="field">
+    <label class="lbl" for="cloud-link-origin">{{ 'settings.remoteAccessSection.cloudLink.origin' | transloco }}</label>
+    <input
+      id="cloud-link-origin"
+      type="url"
+      class="input input-sm w-full"
+      data-testid="cloud-link-origin"
+      required
+      maxlength="2048"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      [value]="origin()"
+      [disabled]="busy()"
+      [attr.aria-invalid]="originInvalid() ? 'true' : null"
+      [attr.aria-describedby]="originInvalid() ? 'cloud-link-origin-error' : 'cloud-link-origin-hint'"
+      (input)="enterOrigin($any($event.target).value)"
+      (keydown.enter)="guardEnter($event)"
+    />
+    @if (originInvalid()) {
+      <p class="sub err" id="cloud-link-origin-error" role="alert" data-testid="cloud-link-origin-error">
+        {{ 'settings.remoteAccessSection.cloudLink.originInvalid' | transloco }}
+      </p>
+    } @else {
+      <p class="hint" id="cloud-link-origin-hint">
+        {{ 'settings.remoteAccessSection.cloudLink.originHint' | transloco }}
+      </p>
     }
-  </header>
-  <div class="row" role="status" aria-live="polite" data-testid="cloud-link-status">
-    <div class="min-w-0">
-      @if (link()) {
-        <div class="lbl">
-          {{ 'settings.remoteAccessSection.cloudLink.linkedTo' | transloco: { value1: host() } }}
-        </div>
-        <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.teamSignIn' | transloco }}</p>
-        <div class="hint" data-testid="cloud-link-lifetime">
-          {{ 'settings.remoteAccessSection.cloudLink.lifetime' | transloco }}
-        </div>
-        @if (teamPolicy(); as policy) {
-          @if (policy.requiredSkills === undefined) {
-            <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.policyPending' | transloco }}</p>
-          } @else if (policy.sync === 'cached') {
-            <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.policyCached' | transloco }}</p>
-          }
-        }
-      } @else if (link() === null) {
-        <div class="lbl">{{ 'settings.remoteAccessSection.cloudLink.notLinked' | transloco }}</div>
-        <div class="hint">{{ 'settings.remoteAccessSection.cloudLink.notLinkedHelp' | transloco }}</div>
-      } @else if (loadError(); as error) {
-        <div class="lbl">{{ 'settings.remoteAccessSection.cloudLink.statusFailed' | transloco }}</div>
-        <div class="sub err" role="alert" data-testid="cloud-link-error">{{ error }}</div>
-      } @else {
-        <div class="lbl">
-          <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
-          {{ 'settings.remoteAccessSection.cloudLink.checking' | transloco }}
-        </div>
-      }
-    </div>
-    <div class="ctl ctl-w wrap">
-      @if (link()) {
-        @if (directory?.signIn()) {
-          <button
-            type="button"
-            class="btn btn-sm btn-primary"
-            data-testid="cloud-link-sign-in"
-            [disabled]="busy()"
-            (click)="directory?.open()"
-          >
-            {{ 'environments.switch.cloudSignIn' | transloco }}
-          </button>
-        }
-        <button
-          type="button"
-          class="btn btn-sm"
-          data-testid="cloud-link-disconnect"
-          [disabled]="busy()"
-          (click)="openDisconnect()"
-        >
-          {{ 'settings.remoteAccessSection.cloudLink.disconnect' | transloco }}
-        </button>
-      } @else if (link() === null) {
-        <button
-          type="button"
-          class="btn btn-sm btn-primary"
-          data-testid="cloud-link-connect"
-          [disabled]="busy()"
-          (click)="openConnect()"
-        >
-          {{ 'settings.remoteAccessSection.cloudLink.connect' | transloco }}
-        </button>
-      } @else if (loadError()) {
-        <button type="button" class="btn btn-sm" data-testid="cloud-link-retry" [disabled]="busy()" (click)="refresh()">
-          {{ 'settings.remoteAccessSection.cloudLink.retry' | transloco }}
-        </button>
-      }
-    </div>
   </div>
-  @if (link() && loadError(); as error) {
-    <div class="sub err" role="alert">{{ error }}</div>
-  }
-  @if (link() && usageSharing() !== undefined) {
-    <label class="row">
-      <span class="min-w-0">
-        <span class="lbl" id="cloud-usage-label">{{ 'environments.switch.cloudUsage' | transloco }}</span>
-        <span class="hint block" id="cloud-usage-help">{{ 'environments.switch.cloudUsageHelp' | transloco }}</span>
-      </span>
-      <input
-        #usageSwitch
-        type="checkbox"
-        class="toggle toggle-sm"
-        role="switch"
-        aria-labelledby="cloud-usage-label"
-        aria-describedby="cloud-usage-help"
-        [checked]="usageSharing()"
-        [disabled]="busy()"
-        (change)="toggleUsage(usageSwitch)"
+</ng-template>
+<ng-template #setupFields>
+  @if (scanning()) {
+    @defer {
+      <pk-qr-camera
+        [accepts]="acceptsSetupQr"
+        [labels]="cameraLabels()"
+        [allowImage]="true"
+        (scanned)="useSetupQr($event)"
+        (dismissed)="scanning.set(false)"
       />
-    </label>
-  }
-</section>
-
-@if (link() && agents().length) {
-  <details class="py-2">
-    <summary class="cursor-pointer font-medium">{{ 'environments.switch.cloudAcp' | transloco }}</summary>
-    <p class="hint">{{ 'environments.switch.cloudAcpHelp' | transloco }}</p>
-    @for (agent of agents(); track agent.id) {
-      <label class="flex items-center justify-between gap-2 py-2"
-        >{{ agent.name }}
-        <input
-          type="checkbox"
-          class="toggle toggle-sm"
-          role="switch"
-          [checked]="agent.enabled"
-          [disabled]="busy()"
-          (change)="toggleAgent(agent.id)"
-        />
-      </label>
     }
-  </details>
-}
-@if (dialog() === 'connect') {
-  <div class="pk-wf" data-testid="cloud-link-dialog">
+    <button type="button" class="btn btn-sm self-start" (click)="scanning.set(false)">
+      {{ 'settings.remoteAccessSection.cloudLink.manualSetup' | transloco }}
+    </button>
+  } @else {
+    @if (!embedded()) {
+      <ng-container *ngTemplateOutlet="originField" />
+    }
+    <div class="field">
+      <label class="lbl" for="cloud-link-code">{{ 'settings.remoteAccessSection.cloudLink.code' | transloco }}</label>
+      <input
+        id="cloud-link-code"
+        type="password"
+        class="input input-sm w-full mono"
+        data-testid="cloud-link-code"
+        required
+        maxlength="2048"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        [value]="code()"
+        [disabled]="busy()"
+        [attr.aria-invalid]="codeInvalid() ? 'true' : null"
+        [attr.aria-describedby]="codeInvalid() ? 'cloud-link-code-error' : 'cloud-link-code-hint'"
+        (input)="enterCode($any($event.target))"
+        (keydown.enter)="guardEnter($event)"
+      />
+      @if (codeInvalid()) {
+        <p class="sub err" id="cloud-link-code-error" role="alert" data-testid="cloud-link-code-error">
+          {{
+            (codeLooksLikeLink()
+              ? 'settings.remoteAccessSection.cloudLink.linkInvalid'
+              : 'settings.remoteAccessSection.cloudLink.codeInvalid'
+            ) | transloco
+          }}
+        </p>
+      } @else if (setupSource(); as source) {
+        <p class="hint" id="cloud-link-code-hint" data-testid="cloud-link-source">
+          {{
+            (source === 'qr'
+              ? 'settings.remoteAccessSection.cloudLink.fromQr'
+              : 'settings.remoteAccessSection.cloudLink.fromLink'
+            ) | transloco
+          }}
+        </p>
+      } @else {
+        <p class="hint" id="cloud-link-code-hint">
+          {{ 'settings.remoteAccessSection.cloudLink.codeHint' | transloco }}
+        </p>
+      }
+    </div>
     <button
       type="button"
-      class="pk-backdrop"
-      tabindex="-1"
+      class="btn btn-sm self-start"
+      data-testid="cloud-link-scan"
       [disabled]="busy()"
-      [attr.aria-label]="'settings.remoteAccessSection.cloudLink.cancel' | transloco"
-      (click)="close()"
-    ></button>
-    <form
-      class="win"
-      role="dialog"
-      aria-modal="true"
-      tabindex="-1"
-      aria-labelledby="cloud-link-dialog-title"
-      aria-describedby="cloud-link-dialog-help"
-      novalidate
-      cdkTrapFocus
-      [cdkTrapFocusAutoCapture]="true"
-      [attr.aria-busy]="busy()"
-      (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); close()"
-      (submit)="$event.preventDefault(); connect()"
+      (click)="scanning.set(true)"
     >
-      <div class="head">
-        <pk-logo [size]="24" tone="gold" />
-        <h2 id="cloud-link-dialog-title">{{ 'settings.remoteAccessSection.cloudLink.connectTitle' | transloco }}</h2>
-        <button
-          type="button"
-          class="pk-close ml-auto"
-          [disabled]="busy()"
-          [attr.aria-label]="'settings.remoteAccessSection.cloudLink.close' | transloco"
-          (click)="close()"
-        >
-          <pk-icon name="close" />
-        </button>
-      </div>
-      <div class="body">
-        <p id="cloud-link-dialog-help" class="hint">
-          {{ 'settings.remoteAccessSection.cloudLink.connectHelp' | transloco }}
+      <pk-icon name="camera" size="16" />{{ 'settings.remoteAccessSection.cloudLink.scanQr' | transloco }}
+    </button>
+    @if (destination(); as destination) {
+      <div
+        class="box note"
+        data-testid="cloud-link-destination"
+        [attr.data-custom]="destination.custom ? 'true' : null"
+      >
+        <pk-icon name="globe" />
+        <p class="t-sm">
+          {{
+            (destination.custom
+              ? 'settings.remoteAccessSection.cloudLink.destinationCustom'
+              : 'settings.remoteAccessSection.cloudLink.destination'
+            ) | transloco: { value1: destination.host }
+          }}
         </p>
-        @if (scanning()) {
-          @defer {
-            <pk-qr-camera
-              [accepts]="acceptsSetupQr"
-              [labels]="cameraLabels()"
-              [allowImage]="true"
-              (scanned)="useSetupQr($event)"
-              (dismissed)="scanning.set(false)"
-            />
-          }
-          <button type="button" class="btn btn-sm" (click)="scanning.set(false)">
-            {{ 'settings.remoteAccessSection.cloudLink.manualSetup' | transloco }}
-          </button>
-        } @else {
-          <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="scanning.set(true)">
-            {{ 'settings.remoteAccessSection.cloudLink.scanQr' | transloco }}
-          </button>
-          <div class="field">
-            <label class="lbl" for="cloud-link-origin">{{
-              'settings.remoteAccessSection.cloudLink.origin' | transloco
-            }}</label>
-            <input
-              id="cloud-link-origin"
-              type="url"
-              class="input input-sm w-full"
-              data-testid="cloud-link-origin"
-              required
-              maxlength="2048"
-              autocomplete="off"
-              autocapitalize="none"
-              spellcheck="false"
-              [value]="origin()"
-              [disabled]="busy()"
-              [attr.aria-invalid]="originInvalid() ? 'true' : null"
-              [attr.aria-describedby]="originInvalid() ? 'cloud-link-origin-error' : 'cloud-link-origin-hint'"
-              (input)="enterOrigin($any($event.target).value)"
-            />
-            @if (originInvalid()) {
-              <p class="sub err" id="cloud-link-origin-error" role="alert" data-testid="cloud-link-origin-error">
-                {{ 'settings.remoteAccessSection.cloudLink.originInvalid' | transloco }}
-              </p>
-            } @else {
-              <p class="hint" id="cloud-link-origin-hint">
-                {{ 'settings.remoteAccessSection.cloudLink.originHint' | transloco }}
-              </p>
-            }
-          </div>
-          <div class="field">
-            <label class="lbl" for="cloud-link-code">{{
-              'settings.remoteAccessSection.cloudLink.code' | transloco
-            }}</label>
-            <input
-              id="cloud-link-code"
-              type="password"
-              class="input input-sm w-full mono"
-              data-testid="cloud-link-code"
-              required
-              maxlength="2048"
-              autocomplete="off"
-              autocapitalize="none"
-              spellcheck="false"
-              [value]="code()"
-              [disabled]="busy()"
-              [attr.aria-invalid]="codeInvalid() ? 'true' : null"
-              [attr.aria-describedby]="codeInvalid() ? 'cloud-link-code-error' : 'cloud-link-code-hint'"
-              (input)="enterCode($any($event.target))"
-            />
-            @if (codeInvalid()) {
-              <p class="sub err" id="cloud-link-code-error" role="alert" data-testid="cloud-link-code-error">
-                {{
-                  (codeLooksLikeLink()
-                    ? 'settings.remoteAccessSection.cloudLink.linkInvalid'
-                    : 'settings.remoteAccessSection.cloudLink.codeInvalid'
-                  ) | transloco
-                }}
-              </p>
-            } @else if (setupSource(); as source) {
-              <p class="hint" id="cloud-link-code-hint" data-testid="cloud-link-source">
-                {{
-                  (source === 'qr'
-                    ? 'settings.remoteAccessSection.cloudLink.fromQr'
-                    : 'settings.remoteAccessSection.cloudLink.fromLink'
-                  ) | transloco
-                }}
-              </p>
-            } @else {
-              <p class="hint" id="cloud-link-code-hint">
-                {{ 'settings.remoteAccessSection.cloudLink.codeHint' | transloco }}
-              </p>
-            }
-          </div>
-          @if (destination(); as destination) {
-            <div
-              class="box note"
-              data-testid="cloud-link-destination"
-              [attr.data-custom]="destination.custom ? 'true' : null"
-            >
-              <pk-icon name="globe" />
-              <p class="t-sm">
-                {{
-                  (destination.custom
-                    ? 'settings.remoteAccessSection.cloudLink.destinationCustom'
-                    : 'settings.remoteAccessSection.cloudLink.destination'
-                  ) | transloco: { value1: destination.host }
-                }}
-              </p>
-            </div>
-          }
-        }
-        <div class="box note">
-          <pk-icon name="lock" />
-          <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.teamSignIn' | transloco }}</p>
-        </div>
-        @if (dialogError(); as error) {
-          <p class="sub err" role="alert" data-testid="cloud-link-dialog-error">{{ error }}</p>
-        }
       </div>
-      <div class="foot justify-end">
-        <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="close()">
-          {{ 'settings.remoteAccessSection.cloudLink.cancel' | transloco }}
-        </button>
+    }
+    @if (embedded()) {
+      <details
+        class="origin"
+        data-testid="cloud-link-change-origin"
+        [open]="originOpen() || originInvalid()"
+        #originDetails
+        (toggle)="originOpen.set(originDetails.open)"
+      >
+        <summary class="t-sm">
+          <pk-icon name="chevron-right-small" size="16" />{{
+            'settings.remoteAccessSection.cloudLink.changeOrigin' | transloco
+          }}
+        </summary>
+        <ng-container *ngTemplateOutlet="originField" />
+      </details>
+    }
+  }
+  <div class="box note">
+    <pk-icon name="lock" />
+    <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.teamSignIn' | transloco }}</p>
+  </div>
+  @if (dialogError(); as error) {
+    <p class="sub err" role="alert" data-testid="cloud-link-dialog-error">{{ error }}</p>
+  }
+</ng-template>
+
+@if (embedded()) {
+  <!-- The onboarding's Cloud step: the connect form as a card body. Nothing connects before the Connect button; Enter in a field does not submit. -->
+  <form
+    class="pk-cloud-connect"
+    novalidate
+    data-testid="cloud-link-inline"
+    [attr.aria-busy]="busy()"
+    (submit)="$event.preventDefault(); connect()"
+  >
+    @if (link()) {
+      <div class="box note" data-testid="cloud-link-already">
+        <pk-icon name="check" />
+        <div>
+          <p class="t-sm">
+            <b>{{ 'settings.remoteAccessSection.cloudLink.linkedTo' | transloco: { value1: host() } }}</b>
+          </p>
+          <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.alreadyLinkedHelp' | transloco }}</p>
+        </div>
+      </div>
+    } @else if (link() === null) {
+      <div class="box note" data-testid="cloud-link-policy">
+        <pk-icon name="warning" />
+        <p class="t-sm">{{ 'settings.remoteAccessSection.cloudLink.connectHelp' | transloco }}</p>
+      </div>
+      <ng-container *ngTemplateOutlet="setupFields" />
+    } @else if (loadError(); as error) {
+      <p class="sub err" role="alert" data-testid="cloud-link-error">{{ error }}</p>
+      <button type="button" class="btn btn-sm self-start" data-testid="cloud-link-retry" (click)="refresh()">
+        {{ 'settings.remoteAccessSection.cloudLink.retry' | transloco }}
+      </button>
+    } @else {
+      <p class="t-sm flex items-center gap-2" role="status">
+        <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+        {{ 'settings.remoteAccessSection.cloudLink.checking' | transloco }}
+      </p>
+    }
+    <div class="foot">
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        data-testid="cloud-link-back"
+        [disabled]="busy()"
+        (click)="dismissed.emit()"
+      >
+        <pk-icon name="chevron-left" size="16" />{{ 'settings.remoteAccessSection.cloudLink.back' | transloco }}
+      </button>
+      @if (link() === null) {
         <button
           type="submit"
-          class="btn btn-sm btn-primary"
+          class="btn btn-sm btn-primary ml-auto"
           data-testid="cloud-link-submit"
-          [disabled]="busy() || scanning()"
+          [disabled]="busy() || scanning() || !code().trim()"
         >
           @if (busy()) {
             <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
@@ -307,71 +206,276 @@
             ) | transloco
           }}
         </button>
+      }
+    </div>
+  </form>
+} @else {
+  <section
+    class="pk-group"
+    [attr.aria-label]="'settings.remoteAccessSection.cloudLink.title' | transloco"
+    data-testid="cloud-link"
+    [attr.aria-busy]="busy()"
+  >
+    <header>
+      <div class="brand">
+        <span class="mark"><pk-logo [size]="28" tone="gold" /></span>
+        <div class="min-w-0">
+          <p>{{ 'settings.remoteAccessSection.cloudLink.help' | transloco }}</p>
+        </div>
       </div>
-    </form>
-  </div>
-} @else if (dialog() === 'disconnect') {
-  <div class="pk-wf" data-testid="cloud-link-disconnect-dialog">
-    <button
-      type="button"
-      class="pk-backdrop"
-      tabindex="-1"
-      [disabled]="busy()"
-      [attr.aria-label]="'settings.remoteAccessSection.cloudLink.cancel' | transloco"
-      (click)="close()"
-    ></button>
-    <div
-      class="win"
-      role="alertdialog"
-      aria-modal="true"
-      tabindex="-1"
-      aria-labelledby="cloud-link-disconnect-title"
-      aria-describedby="cloud-link-disconnect-body"
-      cdkTrapFocus
-      [cdkTrapFocusAutoCapture]="true"
-      [attr.aria-busy]="busy()"
-      (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); close()"
-    >
-      <div class="head">
-        <pk-logo [size]="24" tone="gold" />
-        <h2 id="cloud-link-disconnect-title">
-          {{ 'settings.remoteAccessSection.cloudLink.disconnectTitle' | transloco }}
-        </h2>
-        <button
-          type="button"
-          class="pk-close ml-auto"
-          [disabled]="busy()"
-          [attr.aria-label]="'settings.remoteAccessSection.cloudLink.close' | transloco"
-          (click)="close()"
+      @if (link()) {
+        <span class="chip ok actions"
+          ><pk-icon name="check" size="14" />{{ 'settings.remoteAccessSection.cloudLink.linked' | transloco }}</span
         >
-          <pk-icon name="close" />
-        </button>
-      </div>
-      <div class="body">
-        <p id="cloud-link-disconnect-body" class="t-sm">
-          {{ 'settings.remoteAccessSection.cloudLink.disconnectBody' | transloco: { value1: host() } }}
-        </p>
-        @if (dialogError(); as error) {
-          <p class="sub err" role="alert" data-testid="cloud-link-dialog-error">{{ error }}</p>
+      }
+    </header>
+    <div class="row" role="status" aria-live="polite" data-testid="cloud-link-status">
+      <div class="min-w-0">
+        @if (link()) {
+          <div class="lbl">
+            {{ 'settings.remoteAccessSection.cloudLink.linkedTo' | transloco: { value1: host() } }}
+          </div>
+          <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.teamSignIn' | transloco }}</p>
+          <div class="hint" data-testid="cloud-link-lifetime">
+            {{ 'settings.remoteAccessSection.cloudLink.lifetime' | transloco }}
+          </div>
+          @if (teamPolicy(); as policy) {
+            @if (policy.requiredSkills === undefined) {
+              <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.policyPending' | transloco }}</p>
+            } @else if (policy.sync === 'cached') {
+              <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.policyCached' | transloco }}</p>
+            }
+          }
+        } @else if (link() === null) {
+          <div class="lbl">{{ 'settings.remoteAccessSection.cloudLink.notLinked' | transloco }}</div>
+          <div class="hint">{{ 'settings.remoteAccessSection.cloudLink.notLinkedHelp' | transloco }}</div>
+        } @else if (loadError(); as error) {
+          <div class="lbl">{{ 'settings.remoteAccessSection.cloudLink.statusFailed' | transloco }}</div>
+          <div class="sub err" role="alert" data-testid="cloud-link-error">{{ error }}</div>
+        } @else {
+          <div class="lbl">
+            <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+            {{ 'settings.remoteAccessSection.cloudLink.checking' | transloco }}
+          </div>
         }
       </div>
-      <div class="foot justify-end">
-        <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="close()">
-          {{ 'settings.remoteAccessSection.cloudLink.cancel' | transloco }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-sm btn-error"
-          data-testid="cloud-link-disconnect-confirm"
-          [disabled]="busy()"
-          (click)="disconnect()"
-        >
-          @if (busy()) {
-            <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+      <div class="ctl ctl-w wrap">
+        @if (link()) {
+          @if (directory?.signIn()) {
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              data-testid="cloud-link-sign-in"
+              [disabled]="busy()"
+              (click)="directory.open()"
+            >
+              {{ 'environments.switch.cloudSignIn' | transloco }}
+            </button>
           }
-          {{ 'settings.remoteAccessSection.cloudLink.disconnectConfirm' | transloco }}
-        </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-testid="cloud-link-disconnect"
+            [disabled]="busy()"
+            (click)="openDisconnect()"
+          >
+            {{ 'settings.remoteAccessSection.cloudLink.disconnect' | transloco }}
+          </button>
+        } @else if (link() === null) {
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            data-testid="cloud-link-connect"
+            [disabled]="busy()"
+            (click)="openConnect()"
+          >
+            {{ 'settings.remoteAccessSection.cloudLink.connect' | transloco }}
+          </button>
+        } @else if (loadError()) {
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-testid="cloud-link-retry"
+            [disabled]="busy()"
+            (click)="refresh()"
+          >
+            {{ 'settings.remoteAccessSection.cloudLink.retry' | transloco }}
+          </button>
+        }
       </div>
     </div>
-  </div>
+    @if (link() && loadError(); as error) {
+      <div class="sub err" role="alert">{{ error }}</div>
+    }
+    @if (link() && usageSharing() !== undefined) {
+      <label class="row">
+        <span class="min-w-0">
+          <span class="lbl" id="cloud-usage-label">{{ 'environments.switch.cloudUsage' | transloco }}</span>
+          <span class="hint block" id="cloud-usage-help">{{ 'environments.switch.cloudUsageHelp' | transloco }}</span>
+        </span>
+        <input
+          #usageSwitch
+          type="checkbox"
+          class="toggle toggle-sm"
+          role="switch"
+          aria-labelledby="cloud-usage-label"
+          aria-describedby="cloud-usage-help"
+          [checked]="usageSharing()"
+          [disabled]="busy()"
+          (change)="toggleUsage(usageSwitch)"
+        />
+      </label>
+    }
+  </section>
+
+  @if (link() && agents().length) {
+    <details class="py-2">
+      <summary class="cursor-pointer font-medium">{{ 'environments.switch.cloudAcp' | transloco }}</summary>
+      <p class="hint">{{ 'environments.switch.cloudAcpHelp' | transloco }}</p>
+      @for (agent of agents(); track agent.id) {
+        <label class="flex items-center justify-between gap-2 py-2"
+          >{{ agent.name }}
+          <input
+            type="checkbox"
+            class="toggle toggle-sm"
+            role="switch"
+            [checked]="agent.enabled"
+            [disabled]="busy()"
+            (change)="toggleAgent(agent.id)"
+          />
+        </label>
+      }
+    </details>
+  }
+  @if (dialog() === 'connect') {
+    <div class="pk-wf" data-testid="cloud-link-dialog">
+      <button
+        type="button"
+        class="pk-backdrop"
+        tabindex="-1"
+        [disabled]="busy()"
+        [attr.aria-label]="'settings.remoteAccessSection.cloudLink.cancel' | transloco"
+        (click)="close()"
+      ></button>
+      <form
+        class="win"
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+        aria-labelledby="cloud-link-dialog-title"
+        aria-describedby="cloud-link-dialog-help"
+        novalidate
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+        [attr.aria-busy]="busy()"
+        (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); close()"
+        (submit)="$event.preventDefault(); connect()"
+      >
+        <div class="head">
+          <pk-logo [size]="24" tone="gold" />
+          <h2 id="cloud-link-dialog-title">{{ 'settings.remoteAccessSection.cloudLink.connectTitle' | transloco }}</h2>
+          <button
+            type="button"
+            class="pk-close ml-auto"
+            [disabled]="busy()"
+            [attr.aria-label]="'settings.remoteAccessSection.cloudLink.close' | transloco"
+            (click)="close()"
+          >
+            <pk-icon name="close" />
+          </button>
+        </div>
+        <div class="body">
+          <p id="cloud-link-dialog-help" class="hint">
+            {{ 'settings.remoteAccessSection.cloudLink.connectHelp' | transloco }}
+          </p>
+          <ng-container *ngTemplateOutlet="setupFields" />
+        </div>
+        <div class="foot justify-end">
+          <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="close()">
+            {{ 'settings.remoteAccessSection.cloudLink.cancel' | transloco }}
+          </button>
+          <button
+            type="submit"
+            class="btn btn-sm btn-primary"
+            data-testid="cloud-link-submit"
+            [disabled]="busy() || scanning()"
+          >
+            @if (busy()) {
+              <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+            }
+            {{
+              (busy()
+                ? 'settings.remoteAccessSection.cloudLink.connecting'
+                : 'settings.remoteAccessSection.cloudLink.submit'
+              ) | transloco
+            }}
+          </button>
+        </div>
+      </form>
+    </div>
+  } @else if (dialog() === 'disconnect') {
+    <div class="pk-wf" data-testid="cloud-link-disconnect-dialog">
+      <button
+        type="button"
+        class="pk-backdrop"
+        tabindex="-1"
+        [disabled]="busy()"
+        [attr.aria-label]="'settings.remoteAccessSection.cloudLink.cancel' | transloco"
+        (click)="close()"
+      ></button>
+      <div
+        class="win"
+        role="alertdialog"
+        aria-modal="true"
+        tabindex="-1"
+        aria-labelledby="cloud-link-disconnect-title"
+        aria-describedby="cloud-link-disconnect-body"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+        [attr.aria-busy]="busy()"
+        (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); close()"
+      >
+        <div class="head">
+          <pk-logo [size]="24" tone="gold" />
+          <h2 id="cloud-link-disconnect-title">
+            {{ 'settings.remoteAccessSection.cloudLink.disconnectTitle' | transloco }}
+          </h2>
+          <button
+            type="button"
+            class="pk-close ml-auto"
+            [disabled]="busy()"
+            [attr.aria-label]="'settings.remoteAccessSection.cloudLink.close' | transloco"
+            (click)="close()"
+          >
+            <pk-icon name="close" />
+          </button>
+        </div>
+        <div class="body">
+          <p id="cloud-link-disconnect-body" class="t-sm">
+            {{ 'settings.remoteAccessSection.cloudLink.disconnectBody' | transloco: { value1: host() } }}
+          </p>
+          @if (dialogError(); as error) {
+            <p class="sub err" role="alert" data-testid="cloud-link-dialog-error">{{ error }}</p>
+          }
+        </div>
+        <div class="foot justify-end">
+          <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="close()">
+            {{ 'settings.remoteAccessSection.cloudLink.cancel' | transloco }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-error"
+            data-testid="cloud-link-disconnect-confirm"
+            [disabled]="busy()"
+            (click)="disconnect()"
+          >
+            @if (busy()) {
+              <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+            }
+            {{ 'settings.remoteAccessSection.cloudLink.disconnectConfirm' | transloco }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 }

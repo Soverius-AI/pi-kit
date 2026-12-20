@@ -136,10 +136,8 @@
       "done": "סיימתי",
       "skipSetupIKnowPi": "דלג על ההתקנה, אני יודע pi",
       "welcomeToPiKit": "ברוכים הבאים ל-pi-kit",
-      "piKitIsADesktopWindowFor": "pi-kit הוא חלון שולחן עבודה עבור סוכן הקידוד pi. pi עושה את העבודה על המכונה הזאת; pi-kit מראה אותה, שומר על החוטים שלך ומאפשר לך לבחון מה השתנה.",
       "whatPiKitFound": "מה pi-kit מצא",
       "lookingAtThisMachine": "מסתכל על המכונה הזאת",
-      "found": "נמצא: ",
       "couldNotLookAtThisMachine": "אין אפשרות להסתכל על המכונה: {{value1}}",
       "yourPiSetupAlreadyWorks": "המערך pi שלך כבר עובד.",
       "provider": "ספק",
@@ -147,12 +145,8 @@
       "session": "הפעלה",
       "sessions": "הפעל",
       "piKitFoundWithAModelAnd": "pi-kit נמצא {{value1}}-{{value2}} עם דגם ו-{{value3}} {{value4}} ב-{{value5}}. שימוש בו לא משנה דבר בתיקיה זו.",
-      "aModelIsReadyYouCanAdd": "המודל מוכן, אפשר להוסיף עוד עכשיו או להמשיך ישר.",
-      "piHasNoModelToTalkTo": "ל-pi אין עדיין מודל לדבר איתו הכרטיס הבא מקבל אחד:",
       "throughTheProxy": "דרך פרוקסי {{value1}}",
-      "setUpAnotherModel": "הגדר דגם אחר",
       "useMyExistingPiSetup": "השתמש בהתקנה הקיימת שלי pi",
-      "getStarted": "תתחיל",
       "howShouldPiReachAModel": "איך pi אמורים להגיע לדגם?",
       "pickOneToStartYouCanAdd": "בחר אחד בתור התחלה. הוסף עוד יותר מאוחר באפשרויות et. מפתחות וחתימות נשארים ב pi És קבצים פרטיים כברירת מחדל; מוגן API - key אחסון הוא אופ-in ב הגדרות, אף פעם לא ב pi-kit",
       "back": "חזרה",
@@ -193,9 +187,22 @@
       "scratchFolder": "& שריטה",
       "opened": "נפתח",
       "skipTakeMeToTheApp": "סקיפ, קח אותי לאפליקציה",
-      "cloudTitle": "יש לך קוד הגדרה של Cloud?",
-      "cloudHelp": "חבר את המחשב הזה עכשיו. אפשר לבחור מודל מאוחר יותר.",
-      "connectToPiKitCloud": "חיבור ל-pi-kit Cloud…"
+      "connectToPiKitCloud": "התחברות ל-pi-kit Cloud",
+      "howWouldYouLikeToGetStarted": "איך תרצו להתחיל?",
+      "waysToGetStarted": "דרכים להתחיל",
+      "iHaveASetupCodeOrQrCode": "יש לי קוד הגדרה או קוד QR",
+      "setUpOnThisComputer": "הגדרה במחשב הזה",
+      "getStartedLocally": "התחלה מקומית",
+      "technicalDetails": "פרטים טכניים",
+      "scanTheQrCodeOrPaste": "השתמשו בקוד ה-QR או בקוד ההגדרה מ-pi-kit Cloud.",
+      "youReConnected": "התחברתם!",
+      "thisComputerIsLinkedTo": "המחשב הזה מקושר אל {{value1}}.",
+      "thisComputerIsLinkedToPiKitCloud": "המחשב הזה מקושר ל-pi-kit Cloud.",
+      "returnToYourBrowser": "חזרו לדפדפן שלכם.",
+      "theCloudPageYouTookTheSetupCode": "בלשונית ה-Cloud שבה התחלתם, בחרו 'המשך' כדי לסיים את ההגדרה.",
+      "youCanManageThisLinkAnyTime": "ניהול החיבור הזה ב'הגדרות' → 'גישה מרחוק' → pi-kit Cloud.",
+      "openPiKitCloud": "פתיחת pi-kit Cloud",
+      "finished": "סיום"
     },
     "onboardingStrip": {
       "setupLastStep": "הגדרות, צעד אחרון",
@@ -214,7 +221,8 @@
     },
     "onboardingStore": {
       "couldNotOpenAThread": "אין אפשרות לפתוח את החוט: {{value1}}",
-      "noDefaultModelIsChosenYet": "עדיין לא נבחר מודל ברירת המחדל."
+      "noDefaultModelIsChosenYet": "עדיין לא נבחר מודל ברירת המחדל.",
+      "couldNotOpenPiKitCloud": "לא ניתן היה לפתוח את pi-kit Cloud. אפשר לפתוח אותו מאוחר יותר דרך 'הגדרות' › 'גישה מרחוק'."
     }
   },
   "session-tree": {
@@ -4518,7 +4526,8 @@
         "urlHelp": "שנה את זה רק אם הצוות שלך מארח את הענן שלו.",
         "open": "פתיחת pi-kit Cloud",
         "invalid": "Enter כתובת HTTPS עם רק המארח ויציאה אופציונלית.",
-        "unavailable": "אין אפשרות לפתוח את pi-kit Cloud. בדוק את ה-URL ונסה שוב."
+        "unavailable": "אין אפשרות לפתוח את pi-kit Cloud. בדוק את ה-URL ונסה שוב.",
+        "opensLinked": "פותח את {{value1}}, ה-Cloud שאליו מקושר המחשב הזה."
       },
       "cloudLink": {
         "title": "pi-kit Cloud",
@@ -4535,7 +4544,7 @@
         "retry": "ניסיון חוזר",
         "connect": "התחבר",
         "connectTitle": "התחבר ל-pi-kit Cloud",
-        "connectHelp": "סיים קודם כל עבודה פעילה. החיבור מפעיל מחדש את pi-kit כדי להחיל את הגדרות הצוות שלך.",
+        "connectHelp": "ההתחברות מחילה את הגדרות הצוות שלכם על המחשב הזה.",
         "scanQr": "סרוק את התקנה QR",
         "invalidQr": "השתמש בקוד מחשב QR מpi-kit Cloud.",
         "camera": {
@@ -4548,7 +4557,7 @@
           "blocked": "אין אפשרות לפתוח את המצלמה. השתמש באפשרות ההתקנה האחרת."
         },
         "manualSetup": "קוד התקנה Enter במקום",
-        "teamSignIn": "גישה מרחוק דורשת כניסה לצוות ענן בזמן שהמחשב הזה מחובר.",
+        "teamSignIn": "הצוות שלכם יכול לדרוש התחברות ל-Cloud לצורך גישה מרחוק.",
         "origin": "כתובת ענן",
         "originHint": "HTTPS הכתובת של pi-kit Cloud שלך.",
         "originInvalid": "Enter כתובת HTTPS עם רק המארח ויציאה אופציונלית.",
@@ -4561,13 +4570,16 @@
         "close": "סגירה",
         "disconnect": "נתק",
         "disconnectTitle": "התנתק מ-pi-kit Cloud?",
-        "disconnectBody": "זה מאתחל את ה-pi-kit עם ההגדרות המקומיות שלך ומסיים את הגישה לענן מ{{value1}}.",
+        "disconnectBody": "פעולה זו מסיימת את הגישה ל-Cloud מ-{{value1}} ומשחזרת את ההגדרות המקומיות שלכם. תצטרכו קוד חדש כדי להתחבר מחדש.",
         "disconnectConfirm": "נתק",
         "linkInvalid": "בדוק שהעתקת את קישור ההגדרה המלא ב-HTTPS, או הדבק רק את הקוד.",
         "fromLink": "הכתובת והקוד מולאו מהקישור.",
         "fromQr": "הכתובת והקוד מולאו מקוד ה-QR.",
         "destination": "אתה מתחבר אל {{value1}}.",
-        "destinationCustom": "התחבר אל {{value1}} רק אם אתה מזהה את השרת הזה."
+        "destinationCustom": "התחבר אל {{value1}} רק אם אתה מזהה את השרת הזה.",
+        "changeOrigin": "שינוי כתובת ה-Cloud",
+        "alreadyLinkedHelp": "כדי לקשר אותו ל-Cloud אחר, נתקו אותו קודם ב'הגדרות' › 'גישה מרחוק' › pi-kit Cloud.",
+        "back": "חזרה"
       },
       "explanation": "חבר Tailscale על Mac שלך וiPhone, באמצעות רשת הזנב אותו.",
       "safety": "מכשיר מאושר יכול לשלוט בסוכן, קבצים ומסוף באמצעות החשבון שלך במחשב זה.",

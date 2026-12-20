@@ -136,10 +136,8 @@
       "done": "やった",
       "skipSetupIKnowPi": "スキーセットアップ I Know pi",
       "welcomeToPiKit": "ようこそpi-kitへ",
-      "piKitIsADesktopWindowFor": "pi-kitはpiのコードエージェントのデスクトップウィンドウです piはこのマシンで作業を行い、pi-kitはそれを表示し、あなたのスレッドを保持し、変更したものをレビューすることができます。",
       "whatPiKitFound": "pi-kitが発見したもの",
       "lookingAtThisMachine": "この機械を見ると、",
-      "found": "発見: ",
       "couldNotLookAtThisMachine": "見ることができません: {{value1}}",
       "yourPiSetupAlreadyWorks": "piの設定はすでに機能しています。",
       "provider": "プロバイダー",
@@ -147,12 +145,8 @@
       "session": "セッション",
       "sessions": "セッション",
       "piKitFoundWithAModelAnd": "pi-kit は、{{value1}} {{value2}} をモデルと {{value3}} {{value4}} で {{value5}} で発見しました。",
-      "aModelIsReadyYouCanAdd": "もうすぐ! もうすぐ追加したり、直ぐに進めたりできます。",
-      "piHasNoModelToTalkTo": "pi にはまだモデルがありません。次の画面でログインするか、キーを追加するか、このコンピューターのモデルを選んでください。1 分ほどで完了します。",
       "throughTheProxy": "プロキシ {{value1}}",
-      "setUpAnotherModel": "もう一つのモデルを設定",
       "useMyExistingPiSetup": "既存のpiセットアップを使用する",
-      "getStarted": "スタートしろ",
       "howShouldPiReachAModel": "piはモデルにどのように接するべきですか?",
       "pickOneToStartYouCanAdd": "設定 > プロバイダ > キーとログインは、デフォルトで pi のプライベートファイルに留まります; 保護された API キーのストレージは、pi-kit のデータベースでは決して、設定でオプトインではありません。",
       "back": "戻る",
@@ -193,9 +187,22 @@
       "scratchFolder": "スラッチフォルダー",
       "opened": "オープン",
       "skipTakeMeToTheApp": "Skip, take me to the app をダウンロード",
-      "cloudTitle": "Cloud のセットアップコードをお持ちですか？",
-      "cloudHelp": "このコンピューターを今すぐ接続します。モデルは後で選べます。",
-      "connectToPiKitCloud": "pi-kit Cloud に接続…"
+      "connectToPiKitCloud": "pi-kit Cloud に接続",
+      "howWouldYouLikeToGetStarted": "どのように始めますか？",
+      "waysToGetStarted": "開始方法",
+      "iHaveASetupCodeOrQrCode": "セットアップコードまたはQRコードを持っています",
+      "setUpOnThisComputer": "このコンピューターでセットアップ",
+      "getStartedLocally": "ローカルで始める",
+      "technicalDetails": "技術的な詳細",
+      "scanTheQrCodeOrPaste": "pi-kit Cloud の QR コードまたはセットアップコードを使用します。",
+      "youReConnected": "接続しました！",
+      "thisComputerIsLinkedTo": "このコンピューターは {{value1}} にリンクされています。",
+      "thisComputerIsLinkedToPiKitCloud": "このコンピューターは pi-kit Cloud にリンクされています。",
+      "returnToYourBrowser": "ブラウザーに戻ってください。",
+      "theCloudPageYouTookTheSetupCode": "開始した Cloud タブで「続行」を選択してセットアップを完了します。",
+      "youCanManageThisLinkAnyTime": "この接続は「設定 → リモートアクセス → pi-kit Cloud」で管理できます。",
+      "openPiKitCloud": "pi-kit Cloud を開く",
+      "finished": "完了"
     },
     "onboardingStrip": {
       "setupLastStep": "ステップ、最後のステップ",
@@ -214,7 +221,8 @@
     },
     "onboardingStore": {
       "couldNotOpenAThread": "スレッドを開くことができません: {{value1}}",
-      "noDefaultModelIsChosenYet": "既定のモデルはまだ選択されていません。"
+      "noDefaultModelIsChosenYet": "既定のモデルはまだ選択されていません。",
+      "couldNotOpenPiKitCloud": "pi-kit Cloud を開けませんでした。後で「設定 › リモートアクセス」から開けます。"
     }
   },
   "session-tree": {
@@ -4518,7 +4526,8 @@
         "urlHelp": "チームが独自のクラウドをホストしている場合にのみ変更します。",
         "open": "pi-kit Cloud を開く",
         "invalid": "Enter はホストとオプションポートのみを含む HTTPS アドレスです。",
-        "unavailable": "オープンできないpi-kit Cloud. URLをチェックして、もう一度試してみてください。"
+        "unavailable": "オープンできないpi-kit Cloud. URLをチェックして、もう一度試してみてください。",
+        "opensLinked": "このコンピューターがリンクされている Cloud、{{value1}} を開きます。"
       },
       "cloudLink": {
         "title": "pi-kit Cloud",
@@ -4535,7 +4544,7 @@
         "retry": "再試行",
         "connect": "つながり...",
         "connectTitle": "pi-kit Cloud に接続する",
-        "connectHelp": "先に進行中の作業を終えてください。接続すると、チームの設定を適用するために pi-kit が再起動します。",
+        "connectHelp": "接続すると、チームの設定がこのコンピューターに適用されます。",
         "scanQr": "スキャンセットアップ QR",
         "invalidQr": "pi-kit CloudからQRコードをコンピュータで設定する。",
         "camera": {
@@ -4548,7 +4557,7 @@
           "blocked": "カメラを開けられなかったので、別の設定オプションを使用してください。"
         },
         "manualSetup": "Enter 代わりにコードを設定する",
-        "teamSignIn": "リモート アクセスには、このコンピュータが接続されている間、Cloud チームのログインが必要です。",
+        "teamSignIn": "チームは、リモートアクセスに Cloud サインインを必須にすることができます。",
         "origin": "クラウドアドレス",
         "originHint": "あなたのpi-kit CloudのHTTPSアドレス",
         "originInvalid": "Enter はホストとオプションポートのみを含む HTTPS アドレスです。",
@@ -4561,13 +4570,16 @@
         "close": "閉じる",
         "disconnect": "解約...",
         "disconnectTitle": "pi-kit Cloudから離脱する?",
-        "disconnectBody": "このようにして、pi-kit バックエンドをローカル設定で再起動し、{{value1}} から Cloud アクセスを終了します。",
+        "disconnectBody": "これにより {{value1}} からの Cloud アクセスが終了し、ローカル設定が復元されます。再接続には新しいコードが必要です。",
         "disconnectConfirm": "脱線",
         "linkInvalid": "完全な HTTPS セットアップリンクをコピーしたか確認するか、コードのみを貼り付けてください。",
         "fromLink": "リンクからアドレスとコードを入力しました。",
         "fromQr": "QR コードからアドレスとコードを入力しました。",
         "destination": "{{value1}} に接続しようとしています。",
-        "destinationCustom": "このサーバーに心当たりがある場合のみ {{value1}} に接続してください。"
+        "destinationCustom": "このサーバーに心当たりがある場合のみ {{value1}} に接続してください。",
+        "changeOrigin": "Cloud アドレスを変更",
+        "alreadyLinkedHelp": "別の Cloud にリンクするには、まず「設定 › リモートアクセス › pi-kit Cloud」で接続を解除してください。",
+        "back": "戻る"
       },
       "explanation": "Mac と iPhone で Tailscale を接続し、同じ tailnet を使用します。",
       "safety": "承認されたデバイスは、このコンピュータ上のアカウントを使用してエージェント、ファイル、および端末を制御できます。",

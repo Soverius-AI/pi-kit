@@ -36,9 +36,9 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     window.piKit = previous;
   });
 
-  const render = async (inputs: { startConnect?: boolean } = {}) => {
+  const render = async (inputs: { embedded?: boolean } = {}) => {
     const fixture = TestBed.createComponent(CloudLinkPanel);
-    if (inputs.startConnect !== undefined) fixture.componentRef.setInput('startConnect', inputs.startConnect);
+    if (inputs.embedded !== undefined) fixture.componentRef.setInput('embedded', inputs.embedded);
     const settle = async () => {
       for (let i = 0; i < 2; i++) {
         fixture.detectChanges();
@@ -201,22 +201,6 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     expect(q('dialog')).not.toBeNull();
   });
 
-  it('opens the Connect dialog by itself only when asked and this computer is not linked', async () => {
-    const asked = await render({ startConnect: true });
-    expect(asked.q('dialog')).not.toBeNull();
-    expect(asked.q<HTMLInputElement>('code')?.value).toBe('');
-    expect(connectCloudLink).not.toHaveBeenCalled();
-    asked.fixture.destroy();
-    getCloudLink.mockResolvedValue(link);
-    const linked = await render({ startConnect: true });
-    expect(linked.q('dialog')).toBeNull();
-    expect(linked.q('status')?.textContent).toContain('Linked to cloud.example.com');
-    linked.fixture.destroy();
-    getCloudLink.mockResolvedValue(null);
-    const plain = await render();
-    expect(plain.q('dialog')).toBeNull();
-  });
-
   it('accepts a desktop setup QR and waits for local confirmation before calling Cloud', async () => {
     const { fixture, q, settle } = await render();
     q('connect')!.click();
@@ -296,5 +280,116 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     q('retry')!.click();
     await settle();
     expect(q('status')?.textContent).toContain('Not linked');
+  });
+
+  describe('embedded in the onboarding', () => {
+    const enter = (field: HTMLElement) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    it('is a card body: setup code first, pi-kit Cloud named, the address folded away, Connect only by its button', async () => {
+      const { fixture, el, q, type, settle } = await render({ embedded: true });
+      const changed = vi.fn();
+      fixture.componentInstance.changed.subscribe(changed);
+      expect(q('inline')).not.toBeNull();
+      expect(el.querySelector('[data-testid="cloud-link"]')).toBeNull();
+      expect(q('dialog')).toBeNull();
+      expect(q('status')).toBeNull();
+      expect(q('policy')?.textContent).toContain('applies your team’s settings');
+      expect(q<HTMLInputElement>('code')?.type).toBe('password');
+      expect(q('back')).not.toBeNull();
+      // Nothing to connect with yet: the button waits for a code, and Enter in a field never submits.
+      expect(q<HTMLButtonElement>('submit')?.disabled).toBe(true);
+      expect(q('destination')?.textContent).toContain('cloud.pi-kit.dev');
+      expect(q('destination')?.getAttribute('data-custom')).toBeNull();
+      const details = q<HTMLDetailsElement>('change-origin')!;
+      expect(details.open).toBe(false);
+      expect(details.querySelector('summary')?.textContent).toContain('Change Cloud address');
+      expect(q<HTMLInputElement>('origin')?.value).toBe('https://cloud.pi-kit.dev');
+      type('code', code);
+      expect(enter(q('code')!)).toBe(true);
+      expect(enter(q('origin')!)).toBe(true);
+      await settle();
+      expect(connectCloudLink).not.toHaveBeenCalled();
+      expect(q<HTMLButtonElement>('submit')?.disabled).toBe(false);
+      getCloudLink.mockResolvedValue(link);
+      q('submit')!.click();
+      await settle();
+      expect(connectCloudLink).toHaveBeenCalledExactlyOnceWith({ origin: 'https://cloud.pi-kit.dev', code });
+      expect(changed).toHaveBeenCalledOnce();
+    });
+
+    it('names a custom Cloud from a pasted link with its warning in view, and lets the address be edited under the fold', async () => {
+      const setup = { origin: 'https://cloud.example.com:8443', code };
+      const { q, type, settle } = await render({ embedded: true });
+      type('code', CloudHostSetupLink.format(setup));
+      expect(q('destination')?.textContent).toContain(
+        'Only connect to cloud.example.com:8443 if you recognize this server',
+      );
+      expect(q('destination')?.getAttribute('data-custom')).toBe('true');
+      expect(q<HTMLDetailsElement>('change-origin')?.open).toBe(false);
+      expect(q<HTMLInputElement>('origin')?.value).toBe(setup.origin);
+      expect(q('source')?.textContent).toContain('filled from the link');
+      // An address that is not an HTTPS origin unfolds the field with its error; nothing connects.
+      type('origin', 'http://cloud.example.com');
+      q('submit')!.click();
+      await settle();
+      expect(q('origin-error')).not.toBeNull();
+      expect(q<HTMLDetailsElement>('change-origin')?.open).toBe(true);
+      expect(connectCloudLink).not.toHaveBeenCalled();
+      type('origin', 'https://other.example.com');
+      await settle();
+      expect(q('destination')?.textContent).toContain('other.example.com');
+      q('submit')!.click();
+      await settle();
+      expect(connectCloudLink).toHaveBeenCalledExactlyOnceWith({ origin: 'https://other.example.com', code });
+    });
+
+    it('keeps the host error in the card and Back fires dismissed without connecting', async () => {
+      connectCloudLink.mockRejectedValue(new Error('Cloud could not accept this setup code.'));
+      const { fixture, q, type, settle } = await render({ embedded: true });
+      const dismissed = vi.fn();
+      fixture.componentInstance.dismissed.subscribe(dismissed);
+      type('code', code);
+      q('submit')!.click();
+      await settle();
+      expect(q('dialog-error')?.textContent).toContain('Cloud could not accept this setup code.');
+      expect(q('inline')).not.toBeNull();
+      q('back')!.click();
+      expect(dismissed).toHaveBeenCalledOnce();
+      expect(connectCloudLink).toHaveBeenCalledOnce();
+    });
+
+    it('says so when this computer is already linked and offers only Back', async () => {
+      getCloudLink.mockResolvedValue(link);
+      const { q } = await render({ embedded: true });
+      expect(q('already')?.textContent).toContain('Linked to cloud.example.com');
+      expect(q('submit')).toBeNull();
+      expect(q('code')).toBeNull();
+      expect(q('back')).not.toBeNull();
+    });
+
+    it('shows a failed status check with Retry and Back', async () => {
+      getCloudLink.mockRejectedValue(new Error('Host unavailable'));
+      const { q, settle } = await render({ embedded: true });
+      expect(q('error')?.textContent).toContain('Host unavailable');
+      expect(q('submit')).toBeNull();
+      expect(q('back')).not.toBeNull();
+      getCloudLink.mockResolvedValue(null);
+      q('retry')!.click();
+      await settle();
+      expect(q('code')).not.toBeNull();
+    });
+  });
+
+  it('lets Enter submit the Connect dialog as any form does', async () => {
+    const { q, settle } = await render();
+    q('connect')!.click();
+    await settle();
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    q('code')!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
   });
 });

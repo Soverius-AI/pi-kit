@@ -13,7 +13,7 @@ import {
   setupState,
   setupTestLocal,
 } from '@pi-kit/api';
-import { UiStore } from '@pi-kit/data-access';
+import { ToastStore, UiStore } from '@pi-kit/data-access';
 import type { PiSettings, SettingsModel, SetupInfo } from '@pi-kit/protocol';
 import { SettingsStore } from '@pi-kit/settings/api';
 import { ThreadsStore } from '@pi-kit/threads/api';
@@ -211,6 +211,49 @@ describe('OnboardingStore', () => {
     await store.finish();
     expect(ui.onboarding()).toBe(false);
     expect(api.setState).toHaveBeenLastCalledWith('completed');
+  });
+
+  it('branches the Welcome card into the Cloud path, names the Cloud actually linked, opens it through the bridge and ends with Done', async () => {
+    const previous = window.piKit;
+    const link = { origin: 'https://cloud.example.com:8443', id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f' };
+    const getCloudLink = vi.fn().mockResolvedValue(link);
+    const openCloudWorkspace = vi.fn().mockResolvedValue(undefined);
+    window.piKit = { getBackendUrl: async () => '', getCloudLink, openCloudWorkspace };
+    try {
+      const store = make();
+      const ui = TestBed.inject(UiStore);
+      ui.openOnboarding();
+      expect(store.card()).toBe('welcome');
+      store.startCloud();
+      expect(store.card()).toBe('cloud');
+      expect(store.step()).toBe('welcome');
+      expect(store.steps().map((step) => step.id)).toEqual(['welcome', 'cloud', 'cloud-done']);
+      expect(store.steps().map((step) => step.state)).toEqual(['done', 'now', 'todo']);
+      store.leaveCloud();
+      expect(store.card()).toBe('welcome');
+      store.startCloud();
+      // Nothing opens before the bridge answered which Cloud this computer is linked to.
+      const linked = store.cloudLinked();
+      expect(store.card()).toBe('cloud-done');
+      expect(store.steps().map((step) => step.state)).toEqual(['done', 'done', 'now']);
+      expect(store.cloudHost()).toBe('');
+      await store.openCloud();
+      expect(openCloudWorkspace).not.toHaveBeenCalled();
+      await linked;
+      expect(store.cloudHost()).toBe('cloud.example.com:8443');
+      await store.openCloud();
+      expect(openCloudWorkspace).toHaveBeenCalledExactlyOnceWith(link.origin);
+      openCloudWorkspace.mockRejectedValueOnce(new Error('No window'));
+      await store.openCloud();
+      expect(TestBed.inject(ToastStore).items().at(-1)).toMatchObject({ level: 'error' });
+      await store.finish();
+      expect(ui.onboarding()).toBe(false);
+      expect(store.cloud()).toBeUndefined();
+      expect(store.card()).toBe('welcome');
+      expect(api.setState).toHaveBeenLastCalledWith('completed');
+    } finally {
+      window.piKit = previous;
+    }
   });
 
   it('adds a detected local server under the name of its product, with every model it lists, and reads pi’s models again', async () => {

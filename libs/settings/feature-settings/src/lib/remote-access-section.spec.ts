@@ -127,19 +127,24 @@ describe('Settings › Remote access', () => {
     await settle();
     const input = el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
     const form = input.form!;
+    const enter = (field: HTMLInputElement, value: string) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    };
     for (const invalid of [
       'http://cloud.example.com',
       'https://user@cloud.example.com',
       'https://cloud.example.com/#',
     ]) {
-      input.value = invalid;
+      enter(input, invalid);
       form.requestSubmit();
       await settle();
       expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(el.querySelector('[data-testid="desktop-cloud-error"]')?.textContent).toContain('HTTPS address');
     }
     expect(open).not.toHaveBeenCalled();
     expect(localStorage.getItem('pi-kit.cloud.origin')).toBeNull();
-    input.value = 'https://Cloud.Example.com:8443/';
+    enter(input, 'https://Cloud.Example.com:8443/');
     form.requestSubmit();
     await settle();
     expect(open).toHaveBeenCalledExactlyOnceWith('https://cloud.example.com:8443');
@@ -149,24 +154,50 @@ describe('Settings › Remote access', () => {
     const saved = reopened.el.querySelector<HTMLInputElement>('#desktop-cloud-url')!;
     expect(saved.value).toBe('https://cloud.example.com:8443');
     open.mockRejectedValueOnce(new Error('Unavailable'));
-    saved.value = 'https://unavailable.example.com';
+    enter(saved, 'https://unavailable.example.com');
     saved.form!.requestSubmit();
-    await reopened.fixture.whenStable();
+    await reopened.settle();
     expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://cloud.example.com:8443');
+    expect(reopened.el.querySelector('[data-testid="desktop-cloud-error"]')?.textContent).toContain(
+      'Could not open pi-kit Cloud',
+    );
   });
 
-  it('opens on the pi-kit Cloud tab with the Connect dialog when the welcome screen asks, linking nothing by itself', async () => {
+  it('opens the Cloud this computer is linked to, not a saved address, and shows no address field while linked', async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    const link = { origin: 'https://cloud.example.com:8443', id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f' };
+    const getCloudLink = vi.fn().mockResolvedValue(link);
+    Object.assign(window.piKit!, { openCloudWorkspace: open, getCloudLink, connectCloudLink: vi.fn() });
+    localStorage.setItem('pi-kit.cloud.origin', 'https://other.example.com');
+    const { el, fixture, settle } = await render();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="cloud-link-status"]')?.textContent).toContain(
+        'Linked to cloud.example.com:8443',
+      );
+    });
+    expect(el.querySelector('#desktop-cloud-url')).toBeNull();
+    expect(el.querySelector('[data-testid="desktop-cloud-help"]')?.textContent).toContain('cloud.example.com:8443');
+    el.querySelector<HTMLButtonElement>('[data-testid="desktop-cloud-open"]')!.click();
+    await settle();
+    expect(open).toHaveBeenCalledExactlyOnceWith(link.origin);
+    // The saved address is neither used nor overwritten by the linked Cloud.
+    expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://other.example.com');
+  });
+
+  it('opens the connection dialog only when Connect is pressed in Settings', async () => {
     const getCloudLink = vi.fn().mockResolvedValue(null);
     const connectCloudLink = vi.fn();
     Object.assign(window.piKit!, { getCloudLink, connectCloudLink });
-    const fixture = TestBed.createComponent(RemoteAccessSection);
-    fixture.componentRef.setInput('connectCloud', true);
-    for (let i = 0; i < 2; i++) {
-      fixture.detectChanges();
-      await fixture.whenStable();
-    }
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
+    const { el, settle } = await render();
+    const tab = [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((item) =>
+      item.textContent.includes('pi-kit Cloud'),
+    );
+    tab!.click();
+    await settle();
+    expect(el.querySelector('[data-testid="cloud-link-dialog"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-testid="cloud-link-connect"]')!.click();
+    await settle();
     const selected = el.querySelector('[role="tab"][aria-selected="true"]');
     expect(selected?.textContent).toContain('pi-kit Cloud');
     expect(el.querySelector('[data-testid="cloud-link-dialog"]')).not.toBeNull();

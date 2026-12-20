@@ -269,7 +269,11 @@
 }
 <pk-settings-dialog />
 @defer (when bus.onboarding(); prefetch on idle) {
-  <pk-onboarding />
+  <pk-onboarding #setup>
+    <ng-template>
+      <pk-cloud-setup (connected)="setup.ob.cloudLinked()" (dismissed)="setup.ob.leaveCloud()" />
+    </ng-template>
+  </pk-onboarding>
 }
 <pk-trust-dialog />
 <pk-outcome-menu />

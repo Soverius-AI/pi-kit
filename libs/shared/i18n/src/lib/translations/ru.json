@@ -136,10 +136,8 @@
       "done": "сделано",
       "skipSetupIKnowPi": "Пропустить установку, я знаю pi",
       "welcomeToPiKit": "Добро пожаловать pi-kit",
-      "piKitIsADesktopWindowFor": "pi-kit - это окно рабочего стола для агента кодирования pi. pi выполняет работу на этой машине; pi-kit показывает ее, сохраняет ваши потоки и позволяет вам просматривать, что изменилось.",
       "whatPiKitFound": "pi-kit Что мы нашли",
       "lookingAtThisMachine": "Глядя на эту машину",
-      "found": "Найдено: ",
       "couldNotLookAtThisMachine": "Не могу посмотреть на эту машину: {{value1}}",
       "yourPiSetupAlreadyWorks": "pi уже работает.",
       "provider": "провайдер",
@@ -147,12 +145,8 @@
       "session": "сессия",
       "sessions": "сессии",
       "piKitFoundWithAModelAnd": "pi-kit найдено {{value1}} {{value2}} с моделью и {{value3}} {{value4}} в {{value5}}. Использование его ничего не меняет в этой папке.",
-      "aModelIsReadyYouCanAdd": "Модель готова. Вы можете добавить больше сейчас или пойти прямо.",
-      "piHasNoModelToTalkTo": "pi еще не имеет модели для разговора. Следующая карта получает одну: войти, добавить ключ или использовать модель на этой машине. Это занимает минуту.",
       "throughTheProxy": "? через прокси {{value1}}",
-      "setUpAnotherModel": "Создайте другую модель",
       "useMyExistingPiSetup": "Использовать существующую настройку pi",
-      "getStarted": "Начать",
       "howShouldPiReachAModel": "Как pi-й должен достичь модели?",
       "pickOneToStartYouCanAdd": "Выберите один, чтобы начать. Добавьте больше позже в Настройки? Провайдеры. Ключи и входы остаются в личных файлах pi по умолчанию; защищенное хранилище API -ключей включено в Настройки, никогда в базе данных pi-kit.",
       "back": "Назад",
@@ -193,9 +187,22 @@
       "scratchFolder": "папка царапины",
       "opened": "открыт",
       "skipTakeMeToTheApp": "Скип, отведи меня в приложение",
-      "cloudTitle": "Есть код настройки Cloud?",
-      "cloudHelp": "Подключите этот компьютер сейчас. Модель можно выбрать позже.",
-      "connectToPiKitCloud": "Подключиться к pi-kit Cloud…"
+      "connectToPiKitCloud": "Подключиться к pi-kit Cloud",
+      "howWouldYouLikeToGetStarted": "Как вы хотите начать?",
+      "waysToGetStarted": "Способы начать",
+      "iHaveASetupCodeOrQrCode": "У меня есть код настройки или QR-код",
+      "setUpOnThisComputer": "Настроить на этом компьютере",
+      "getStartedLocally": "Начать локально",
+      "technicalDetails": "Технические детали",
+      "scanTheQrCodeOrPaste": "Используйте QR-код или код настройки из pi-kit Cloud.",
+      "youReConnected": "Вы подключены!",
+      "thisComputerIsLinkedTo": "Этот компьютер привязан к {{value1}}.",
+      "thisComputerIsLinkedToPiKitCloud": "Этот компьютер привязан к pi-kit Cloud.",
+      "returnToYourBrowser": "Вернитесь в браузер.",
+      "theCloudPageYouTookTheSetupCode": "На вкладке Cloud, с которой вы начали, нажмите «Продолжить», чтобы завершить настройку.",
+      "youCanManageThisLinkAnyTime": "Управляйте этим подключением в разделе «Настройки → Удалённый доступ → pi-kit Cloud».",
+      "openPiKitCloud": "Открыть pi-kit Cloud",
+      "finished": "Готово"
     },
     "onboardingStrip": {
       "setupLastStep": "Настройка, последний шаг",
@@ -214,7 +221,8 @@
     },
     "onboardingStore": {
       "couldNotOpenAThread": "Не удалось открыть нить: {{value1}}",
-      "noDefaultModelIsChosenYet": "Модель по умолчанию пока не выбрана."
+      "noDefaultModelIsChosenYet": "Модель по умолчанию пока не выбрана.",
+      "couldNotOpenPiKitCloud": "Не удалось открыть pi-kit Cloud. Вы можете открыть его позже в разделе «Настройки › Удалённый доступ»."
     }
   },
   "session-tree": {
@@ -4518,7 +4526,8 @@
         "urlHelp": "Изменить это только в том случае, если ваша команда размещает свое собственное облако.",
         "open": "Открыть pi-kit Cloud",
         "invalid": "Enter и HTTPS адрес только с хостом и дополнительным портом.",
-        "unavailable": "Не удалось открыть pi-kit Cloud. Проверьте URL и попробуйте снова."
+        "unavailable": "Не удалось открыть pi-kit Cloud. Проверьте URL и попробуйте снова.",
+        "opensLinked": "Открывает {{value1}} — Cloud, к которому привязан этот компьютер."
       },
       "cloudLink": {
         "title": "pi-kit Cloud",
@@ -4535,7 +4544,7 @@
         "retry": "Повторить",
         "connect": "Подключиться",
         "connectTitle": "Подключение к pi-kit Cloud",
-        "connectHelp": "Сначала завершите текущую работу. При подключении pi-kit перезапустится, чтобы применить настройки команды.",
+        "connectHelp": "При подключении к этому компьютеру применяются настройки вашей команды.",
         "scanQr": "Настройка сканирования QR",
         "invalidQr": "Используйте компьютерную настройку QR кода из pi-kit Cloud.",
         "camera": {
@@ -4548,7 +4557,7 @@
           "blocked": "Не удалось открыть камеру. Используйте другой параметр настройки."
         },
         "manualSetup": "Enter код установки вместо",
-        "teamSignIn": "Удаленный доступ требует входа в облачную команду, пока этот компьютер подключен.",
+        "teamSignIn": "Ваша команда может требовать вход в Cloud для удалённого доступа.",
         "origin": "Облачный адрес",
         "originHint": "HTTPS адрес вашего pi-kit Cloud.",
         "originInvalid": "Enter и HTTPS адрес только с хостом и дополнительным портом.",
@@ -4561,13 +4570,16 @@
         "close": "Закрыть",
         "disconnect": "Отключить",
         "disconnectTitle": "Отключите от pi-kit Cloud?",
-        "disconnectBody": "Это перезапускает бэкэнд pi-kit с вашими локальными настройками и заканчивает доступ к облаку с {{value1}}. Повторное подключение требует нового кода настройки.",
+        "disconnectBody": "Это завершит доступ к Cloud с {{value1}} и восстановит ваши локальные настройки. Для повторного подключения понадобится новый код.",
         "disconnectConfirm": "Отключить",
         "linkInvalid": "Убедитесь, что вы скопировали полную HTTPS-ссылку настройки, или вставьте только код.",
         "fromLink": "Адрес и код заполнены из ссылки.",
         "fromQr": "Адрес и код заполнены из QR-кода.",
         "destination": "Вы подключаетесь к {{value1}}.",
-        "destinationCustom": "Подключайтесь к {{value1}}, только если узнаёте этот сервер."
+        "destinationCustom": "Подключайтесь к {{value1}}, только если узнаёте этот сервер.",
+        "changeOrigin": "Изменить адрес Cloud",
+        "alreadyLinkedHelp": "Чтобы привязать его к другому Cloud, сначала отключите его в разделе «Настройки › Удалённый доступ › pi-kit Cloud».",
+        "back": "Назад"
       },
       "explanation": "Подключите Tailscale на вашем Mac и iPhone, используя ту же хвостовую сеть.",
       "safety": "Утвержденное устройство может управлять агентом, файлами и терминалом, используя вашу учетную запись на этом компьютере.",

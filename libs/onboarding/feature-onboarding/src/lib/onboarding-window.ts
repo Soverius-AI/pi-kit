@@ -1,7 +1,18 @@
 import { Language } from '@pi-kit/i18n';
+import { NgTemplateOutlet } from '@angular/common';
 import { isLocalExecution } from '@pi-kit/api';
 import { TranslocoPipe } from '@pi-kit/i18n';
-import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  TemplateRef,
+  contentChild,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { foundLines } from '@pi-kit/ui';
 import { UiStore } from '@pi-kit/data-access';
 import { PkIcon, PkLogo } from '@pi-kit/design-system';
@@ -12,12 +23,77 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
  * The first-run flow: a full-window overlay with a progress rail on the left (a dot strip above the card below 1024 px) and one card at a
  * time: Welcome, Get a model, Pick defaults, Open a folder. The fifth step is not a card here; the flow docks into `pk-onboarding-strip` over the real chat page. Every
  * step can be skipped and none of it differs by operating system. The component renders `OnboardingStore` and forwards clicks; sign-in and the API-key dialog are the
- * same ones Settings › Providers uses (`pk-get-model`, `pk-key-workflow`). On the desktop the Welcome card also offers "Connect to pi-kit Cloud", which opens
- * Settings › Remote access › pi-kit Cloud with its Connect dialog over the flow (`UiStore.openCloudLinkSettings`); the card stays underneath.
+ * same ones Settings › Providers uses (`pk-get-model`, `pk-key-workflow`).
+ *
+ * The Welcome card asks how to get started: "Connect to pi-kit Cloud" (the desktop only) or "Set up on this computer"; what detection found stays under
+ * "Technical details". The renderer supplies the Cloud form as a template. It is created only while the connection card is visible.
  */
 @Component({
   selector: 'pk-onboarding',
-  imports: [GetModel, KeyWorkflow, PkLogo, TranslocoPipe, PkIcon],
+  imports: [NgTemplateOutlet, GetModel, KeyWorkflow, PkLogo, TranslocoPipe, PkIcon],
+  styles: `
+    /* The two ways to get started: equal cards; the whole card is the button. */
+    .ob-choices {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin: 0 0 16px;
+    }
+    .ob-choice {
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1fr);
+      column-gap: 14px;
+      align-items: center;
+      text-align: start;
+      padding: 16px;
+      border: 1px solid var(--pk-outline);
+      border-radius: 10px;
+      background: var(--color-base-100);
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .ob-choice:hover:not(:disabled) {
+      border-color: var(--color-primary);
+    }
+    .ob-choice:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+    .ob-choice:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+    .ob-choice .ic {
+      display: inline-grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+    }
+    .ob-choice .ttl {
+      display: block;
+      font-weight: 500;
+    }
+    .ob-choice .sub {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--pk-muted);
+    }
+    .ob-tech {
+      margin-top: 16px;
+    }
+    .ob-tech > summary {
+      cursor: pointer;
+      width: fit-content;
+    }
+    .ob-tech .found {
+      margin: 8px 0 0;
+    }
+  `,
   template: `
     @if (ob.open() && !ob.docked()) {
       <div
@@ -28,7 +104,7 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
         [attr.aria-label]="'onboarding.onboardingWindow.setUpPiKit' | transloco"
         tabindex="-1"
         data-testid="onboarding"
-        [attr.data-step]="ob.step()"
+        [attr.data-step]="ob.card()"
       >
         <aside class="rail" [attr.aria-label]="'onboarding.onboardingWindow.setupSteps' | transloco">
           <div class="brand"><pk-logo tone="gold" [size]="28" [wordmark]="true" /></div>
@@ -48,52 +124,32 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
                     {{ $index + 1 }}
                   }
                 </span>
-                <span
-                  >{{ step.title }}<small>{{ step.sub }}</small></span
-                >
+                <span>
+                  {{ step.title }}
+                  @if (step.sub) {
+                    <small>{{ step.sub }}</small>
+                  }
+                </span>
               </li>
             }
           </ol>
           <div class="grow"></div>
-          <button type="button" class="link link-hover t-sm muted skip" data-testid="skip-setup" (click)="ob.skip()">
-            {{ 'onboarding.onboardingWindow.skipSetupIKnowPi' | transloco }}
-          </button>
+          @if (!ob.cloud()) {
+            <button type="button" class="link link-hover t-sm muted skip" data-testid="skip-setup" (click)="ob.skip()">
+              {{ 'onboarding.onboardingWindow.skipSetupIKnowPi' | transloco }}
+            </button>
+          }
         </aside>
 
         <main>
           <div class="ob-card">
-            @switch (ob.step()) {
+            @switch (ob.card()) {
               @case ('welcome') {
                 <h1>{{ 'onboarding.onboardingWindow.welcomeToPiKit' | transloco }}</h1>
-                <p class="lead">
-                  {{ 'onboarding.onboardingWindow.piKitIsADesktopWindowFor' | transloco }}
-                </p>
-                <div
-                  class="found"
-                  data-testid="found"
-                  [attr.aria-label]="'onboarding.onboardingWindow.whatPiKitFound' | transloco"
-                >
-                  @if (ob.detecting() && !ob.info()) {
-                    <span
-                      ><span class="loading loading-spinner loading-xs"></span>
-                      {{ 'onboarding.onboardingWindow.lookingAtThisMachine' | transloco }}</span
-                    >
-                  }
-                  @for (line of found(); track line.strong) {
-                    <span [class.muted]="line.tone === 'muted'"
-                      >{{ line.tone === 'muted' ? '' : ('onboarding.onboardingWindow.found' | transloco)
-                      }}<b>{{ line.strong }}</b> {{ line.text }}</span
-                    >
-                  }
-                </div>
-                @if (ob.detectError(); as error) {
-                  <p class="t-sm text-error" role="alert">
-                    {{ 'onboarding.onboardingWindow.couldNotLookAtThisMachine' | transloco: { value1: error } }}
-                  </p>
-                }
+                <p class="lead">{{ 'onboarding.onboardingWindow.howWouldYouLikeToGetStarted' | transloco }}</p>
                 @if (ob.info()?.existingSetupWorks) {
-                  <div class="box" data-testid="existing-setup">
-                    <div class="t-sm">
+                  <div class="box flex flex-wrap items-center gap-3 mb-4" data-testid="existing-setup">
+                    <div class="t-sm flex-1 min-w-0">
                       <b>{{ 'onboarding.onboardingWindow.yourPiSetupAlreadyWorks' | transloco }}</b>
                       {{
                         'onboarding.onboardingWindow.piKitFoundWithAModelAnd'
@@ -113,38 +169,6 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
                               }
                       }}
                     </div>
-                  </div>
-                } @else if (ob.info() && !ob.info()?.needsSetup) {
-                  <p class="t-sm muted">{{ 'onboarding.onboardingWindow.aModelIsReadyYouCanAdd' | transloco }}</p>
-                } @else if (ob.info()) {
-                  <p class="t-sm muted">
-                    {{ 'onboarding.onboardingWindow.piHasNoModelToTalkTo' | transloco }}
-                  </p>
-                }
-                @if (canLinkCloud) {
-                  <div class="box flex flex-wrap items-center gap-3 mt-3" data-testid="cloud-path">
-                    <div class="t-sm flex-1 min-w-0">
-                      <b>{{ 'onboarding.onboardingWindow.cloudTitle' | transloco }}</b>
-                      {{ 'onboarding.onboardingWindow.cloudHelp' | transloco }}
-                    </div>
-                    <button type="button" class="btn btn-sm" data-testid="connect-cloud" (click)="connectCloud()">
-                      <pk-icon name="globe" size="16" />{{
-                        'onboarding.onboardingWindow.connectToPiKitCloud' | transloco
-                      }}
-                    </button>
-                  </div>
-                }
-                <div class="foot">
-                  <span class="muted t-sm"
-                    >{{ ob.info()?.os?.platform }} {{ ob.info()?.os?.arch }}
-                    @if (ob.info()?.proxy; as proxy) {
-                      {{ 'onboarding.onboardingWindow.throughTheProxy' | transloco: { value1: proxy } }}
-                    }
-                  </span>
-                  @if (ob.info()?.existingSetupWorks) {
-                    <button type="button" class="btn btn-sm ml-auto" data-testid="set-up-another" (click)="ob.next()">
-                      {{ 'onboarding.onboardingWindow.setUpAnotherModel' | transloco }}
-                    </button>
                     <button
                       type="button"
                       class="btn btn-sm btn-primary"
@@ -153,17 +177,111 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
                     >
                       {{ 'onboarding.onboardingWindow.useMyExistingPiSetup' | transloco }}
                     </button>
-                  } @else {
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-primary ml-auto"
-                      data-testid="get-started"
-                      [disabled]="!ob.info()"
-                      (click)="ob.next()"
-                    >
-                      {{ 'onboarding.onboardingWindow.getStarted' | transloco }}
+                  </div>
+                }
+                <div
+                  class="ob-choices"
+                  role="group"
+                  [attr.aria-label]="'onboarding.onboardingWindow.waysToGetStarted' | transloco"
+                >
+                  @if (canLinkCloud()) {
+                    <button type="button" class="ob-choice" data-testid="connect-cloud" (click)="ob.startCloud()">
+                      <span class="ic"><pk-icon name="globe" size="20" /></span>
+                      <span>
+                        <span class="ttl">{{ 'onboarding.onboardingWindow.connectToPiKitCloud' | transloco }}</span>
+                        <span class="sub">{{ 'onboarding.onboardingWindow.iHaveASetupCodeOrQrCode' | transloco }}</span>
+                      </span>
                     </button>
                   }
+                  <button
+                    type="button"
+                    class="ob-choice"
+                    data-testid="get-started"
+                    [disabled]="!ob.info()"
+                    (click)="ob.next()"
+                  >
+                    <span class="ic"><pk-icon name="monitor" size="20" /></span>
+                    <span>
+                      <span class="ttl">{{ 'onboarding.onboardingWindow.setUpOnThisComputer' | transloco }}</span>
+                      <span class="sub">{{ 'onboarding.onboardingWindow.getStartedLocally' | transloco }}</span>
+                    </span>
+                  </button>
+                </div>
+                @if (ob.detecting() && !ob.info()) {
+                  <p class="t-sm muted flex items-center gap-2" role="status">
+                    <span class="loading loading-spinner loading-xs"></span>
+                    {{ 'onboarding.onboardingWindow.lookingAtThisMachine' | transloco }}
+                  </p>
+                }
+                @if (ob.detectError(); as error) {
+                  <p class="t-sm text-error" role="alert">
+                    {{ 'onboarding.onboardingWindow.couldNotLookAtThisMachine' | transloco: { value1: error } }}
+                  </p>
+                }
+                @if (ob.info(); as info) {
+                  <details class="ob-tech" data-testid="technical-details">
+                    <summary class="t-sm muted link-hover">
+                      {{ 'onboarding.onboardingWindow.technicalDetails' | transloco }}
+                    </summary>
+                    <div
+                      class="found"
+                      data-testid="found"
+                      [attr.aria-label]="'onboarding.onboardingWindow.whatPiKitFound' | transloco"
+                    >
+                      @for (line of found(); track line.strong) {
+                        <span [class.muted]="line.tone === 'muted'"
+                          ><b>{{ line.strong }}</b> {{ line.text }}</span
+                        >
+                      }
+                      <span class="muted"
+                        >{{ info.os.platform }} {{ info.os.arch }}
+                        @if (info.proxy; as proxy) {
+                          {{ 'onboarding.onboardingWindow.throughTheProxy' | transloco: { value1: proxy } }}
+                        }
+                      </span>
+                    </div>
+                  </details>
+                }
+              }
+
+              @case ('cloud') {
+                <h1>{{ 'onboarding.onboardingWindow.connectToPiKitCloud' | transloco }}</h1>
+                <p class="lead">{{ 'onboarding.onboardingWindow.scanTheQrCodeOrPaste' | transloco }}</p>
+                <ng-container [ngTemplateOutlet]="cloudPanel() ?? null" />
+              }
+
+              @case ('cloud-done') {
+                <h1>{{ 'onboarding.onboardingWindow.youReConnected' | transloco }}</h1>
+                <p class="lead" data-testid="cloud-done-lead">
+                  {{
+                    ob.cloudHost()
+                      ? ('onboarding.onboardingWindow.thisComputerIsLinkedTo' | transloco: { value1: ob.cloudHost() })
+                      : ('onboarding.onboardingWindow.thisComputerIsLinkedToPiKitCloud' | transloco)
+                  }}
+                </p>
+                <div class="box" data-testid="cloud-done">
+                  <div class="t-sm">
+                    <b>{{ 'onboarding.onboardingWindow.returnToYourBrowser' | transloco }}</b>
+                    {{ 'onboarding.onboardingWindow.theCloudPageYouTookTheSetupCode' | transloco }}
+                  </div>
+                </div>
+                <p class="t-sm muted mt-3">
+                  {{ 'onboarding.onboardingWindow.youCanManageThisLinkAnyTime' | transloco }}
+                </p>
+                <div class="foot">
+                  @if (canOpenCloud && ob.cloudHost()) {
+                    <button type="button" class="btn btn-sm" data-testid="open-cloud" (click)="ob.openCloud()">
+                      <pk-icon name="globe" size="16" />{{ 'onboarding.onboardingWindow.openPiKitCloud' | transloco }}
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary ml-auto"
+                    data-testid="cloud-done-finish"
+                    (click)="ob.finish()"
+                  >
+                    {{ 'onboarding.onboardingWindow.finished' | transloco }}
+                  </button>
                 </div>
               }
 
@@ -479,7 +597,8 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
 })
 export class OnboardingWindow {
   protected readonly i18n = inject(Language);
-  protected readonly ob = inject(OnboardingStore);
+  readonly ob = inject(OnboardingStore);
+  protected readonly cloudPanel = contentChild(TemplateRef);
   protected readonly ui = inject(UiStore);
   private readonly root = viewChild<ElementRef<HTMLElement>>('root');
   protected readonly found = computed(() =>
@@ -492,24 +611,17 @@ export class OnboardingWindow {
     return this.ob.defaults().options.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
   });
   protected readonly hasPicker = isLocalExecution() && typeof window !== 'undefined' && !!window.piKit?.showOpenDialog;
-  /**
-   * The Welcome card's "Connect to pi-kit Cloud": only the desktop app can link this computer (its bridge has the Cloud link calls). A browser, a
-   * paired phone and a remote workbench have no bridge and never see it.
-   */
-  protected readonly canLinkCloud =
-    isLocalExecution() &&
-    typeof window !== 'undefined' &&
-    typeof window.piKit?.getCloudLink === 'function' &&
-    typeof window.piKit?.connectCloudLink === 'function';
-
-  /**
-   * Opens Settings › Remote access › pi-kit Cloud with its Connect dialog on top of the flow. The flow stays open on this card underneath, so
-   * closing Settings comes back here with nothing lost; linking itself still takes the person's confirmation in that dialog.
-   */
-  protected connectCloud(): void {
-    this.ui.openCloudLinkSettings();
-  }
-
+  protected readonly canLinkCloud = computed(
+    () =>
+      isLocalExecution() &&
+      typeof window !== 'undefined' &&
+      typeof window.piKit?.getCloudLink === 'function' &&
+      typeof window.piKit?.connectCloudLink === 'function' &&
+      !!this.cloudPanel(),
+  );
+  /** The success screen's "Open pi-kit Cloud": the desktop opens the linked Cloud in its separate Cloud session. */
+  protected readonly canOpenCloud =
+    isLocalExecution() && typeof window !== 'undefined' && typeof window.piKit?.openCloudWorkspace === 'function';
   constructor() {
     // The flow takes the focus when it opens, so the keyboard starts in it.
     effect(() => {
