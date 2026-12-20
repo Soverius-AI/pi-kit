@@ -1,0 +1,29 @@
+@import '../src/preset.css';
+@import '../src/tokens.css';
+@import '../src/icons.css';
+@import '../src/layout.css';
+@import '../src/components.css';
+@import '../src/sign-in.css';
+@import '../src/wizard.css';
+@import '@angular/cdk/overlay-prebuilt.css';
+@source '../src';
+@source '../stories';
+@source '../../ui/stories';
+@source '../../ui/src/lib';
+@source '../../../chat/ui/stories';
+@source '../../../chat/ui/src/lib';
+
+/* The app shell fills one viewport. Long reference stories scroll as a document. */
+body.sb-show-main {
+  height: auto;
+  min-height: 100%;
+}
+#storybook-root {
+  max-width: 824px;
+  margin-inline: auto;
+  padding: clamp(16px, 4vw, 32px);
+}
+#storybook-root:has(.story-full) {
+  max-width: none;
+  padding: 0;
+}

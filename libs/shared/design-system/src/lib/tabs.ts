@@ -4,6 +4,7 @@ import {
   ElementRef,
   computed,
   contentChildren,
+  forwardRef,
   inject,
   input,
   model,
@@ -47,7 +48,7 @@ export class PkTabs {
   readonly label = input.required<string>();
   readonly value = model('');
   readonly id = `pk-tabs-${++nextTabsId}`;
-  readonly panels = contentChildren(PkTabPanel);
+  readonly panels = contentChildren<PkTabPanel>(forwardRef(() => PkTabPanel));
   readonly selected = computed(() => {
     const enabled = this.panels().filter((panel) => !panel.disabled());
     return (enabled.find((panel) => panel.value() === this.value()) ?? enabled[0])?.value();
