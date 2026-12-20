@@ -52,9 +52,11 @@ install_workspace() {
       if ! "$cli" remote --help 2>&1 | grep -q 'pi-kit remote cloud connect'; then
         fail "This pi-kit release cannot enroll with Cloud. Update it from $releases and run setup again."
       fi
-      # Reuse a running CLI, including one managed by a container or another supervisor.
+      # Only exit 3 means no host. Exit 1 can mean a discovered host is still starting.
       serving=
-      if ! "$cli" service status --json >/dev/null 2>&1; then
+      status=0
+      "$cli" service status --json >/dev/null 2>&1 || status=$?
+      if [ "$status" -eq 3 ]; then
         if [ "$(uname -s)" = Linux ] && ! systemctl --user show-environment >/dev/null 2>&1; then
           printf '%s\n' 'No systemd user session. Running pi-kit in this terminal. Keep it open to stay connected.' >&2
           "$cli" serve </dev/null >/dev/null &

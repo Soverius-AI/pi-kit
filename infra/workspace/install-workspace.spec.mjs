@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const installer = fileURLToPath(new URL('./install-workspace.sh', import.meta.url));
-for (const mode of ['running', 'service', 'foreground']) {
+for (const mode of ['running', 'discovered', 'service', 'foreground']) {
   test('CLI-only installation with ' + mode + ' host', { skip: process.platform === 'win32' }, (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'pi-kit-cli-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -21,6 +21,13 @@ for (const mode of ['running', 'service', 'foreground']) {
       case "$*" in
         'remote --help') echo 'pi-kit remote cloud connect' ;;
         'service status --json')
+          # A discovered host that does not answer yet exits 1 (not 3) a few times before it is running.
+          if [ "$MODE" = discovered ] && [ ! -f ready ]; then
+            attempts=$(( $(cat status-attempts 2>/dev/null || echo 0) + 1 ))
+            echo "$attempts" > status-attempts
+            [ "$attempts" -lt 3 ] || touch ready
+            exit 1
+          fi
           [ "$MODE" = running ] || [ -f ready ] || exit 3
           if [ "$MODE" = foreground ] && [ ! -f starting ]; then
             touch starting; echo '{"status":{"state":"starting"}}'
@@ -48,6 +55,7 @@ for (const mode of ['running', 'service', 'foreground']) {
     });
     assert.doesNotMatch(output, /fixture-code/);
     const calls = readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n');
-    assert.deepEqual(calls, mode === 'running' ? ['connect'] : [mode, 'connect']);
+    assert.deepEqual(calls, ['running', 'discovered'].includes(mode) ? ['connect'] : [mode, 'connect']);
+    if (mode === 'discovered') assert.equal(readFileSync(join(dir, 'status-attempts'), 'utf8').trim(), '3');
   });
 }
