@@ -194,15 +194,13 @@
       "setUpOnThisComputer": "Configurer sur cet ordinateur",
       "getStartedLocally": "Commencer en local",
       "technicalDetails": "Détails techniques",
-      "scanTheQrCodeOrPaste": "Utilisez le QR code ou le code de configuration de pi-kit Cloud.",
       "youReConnected": "Vous êtes connecté !",
       "thisComputerIsLinkedTo": "Cet ordinateur est lié à {{value1}}.",
       "thisComputerIsLinkedToPiKitCloud": "Cet ordinateur est lié à pi-kit Cloud.",
-      "returnToYourBrowser": "Retournez dans votre navigateur.",
-      "theCloudPageYouTookTheSetupCode": "Dans l’onglet Cloud où vous avez commencé, choisissez Continuer pour terminer la configuration.",
-      "youCanManageThisLinkAnyTime": "Gérez cette connexion dans Paramètres → Accès à distance → pi-kit Cloud.",
-      "openPiKitCloud": "Ouvrir pi-kit Cloud",
-      "finished": "Terminé"
+      "returnToYourBrowser": "Retournez dans votre navigateur",
+      "finished": "Terminé",
+      "returnToYourCloudTabAndChooseContinue": "Retournez dans votre onglet Cloud et choisissez Continuer.",
+      "lostTheTabOpenPiKitCloud": "Onglet perdu ? Ouvrir pi-kit Cloud"
     },
     "onboardingStrip": {
       "setupLastStep": "Configuration, dernière étape",
@@ -4544,8 +4542,8 @@
         "retry": "Réessayer",
         "connect": "Connecter",
         "connectTitle": "Connectez-vous à pi-kit Cloud",
-        "connectHelp": "La connexion applique les paramètres de votre équipe à cet ordinateur.",
-        "scanQr": "Scan setup QR",
+        "connectHelp": "La connexion applique les paramètres de votre équipe. Votre équipe peut exiger une connexion à Cloud.",
+        "scanQr": "Scanner le code QR",
         "invalidQr": "Utilisez le code de configuration de l'ordinateur QR à partir de pi-kit Cloud.",
         "camera": {
           "preview": "Aperçu de l'appareil photo",

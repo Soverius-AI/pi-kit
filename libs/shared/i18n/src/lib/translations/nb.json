@@ -194,15 +194,13 @@
       "setUpOnThisComputer": "Sett opp på denne datamaskinen",
       "getStartedLocally": "Kom i gang lokalt",
       "technicalDetails": "Tekniske detaljer",
-      "scanTheQrCodeOrPaste": "Bruk QR-koden eller oppsettskoden fra pi-kit Cloud.",
       "youReConnected": "Du er tilkoblet!",
       "thisComputerIsLinkedTo": "Denne datamaskinen er koblet til {{value1}}.",
       "thisComputerIsLinkedToPiKitCloud": "Denne datamaskinen er koblet til pi-kit Cloud.",
-      "returnToYourBrowser": "Gå tilbake til nettleseren din.",
-      "theCloudPageYouTookTheSetupCode": "I Cloud-fanen der du startet, velg Fortsett for å fullføre oppsettet.",
-      "youCanManageThisLinkAnyTime": "Administrer denne tilkoblingen i Innstillinger → Fjerntilgang → pi-kit Cloud.",
-      "openPiKitCloud": "Åpne pi-kit Cloud",
-      "finished": "Ferdig"
+      "returnToYourBrowser": "Gå tilbake til nettleseren",
+      "finished": "Ferdig",
+      "returnToYourCloudTabAndChooseContinue": "Gå tilbake til Cloud-fanen og velg Fortsett.",
+      "lostTheTabOpenPiKitCloud": "Mistet fanen? Åpne pi-kit Cloud"
     },
     "onboardingStrip": {
       "setupLastStep": "Oppsett, siste trinn",
@@ -4544,8 +4542,8 @@
         "retry": "Prøv igjen",
         "connect": "Koble til",
         "connectTitle": "Koble til pi-kit Cloud",
-        "connectHelp": "Når du kobler til, brukes teamets innstillinger på denne datamaskinen.",
-        "scanQr": "Skanneoppsett QR",
+        "connectHelp": "Tilkobling tar i bruk teamets innstillinger. Teamet ditt kan kreve Cloud-innlogging.",
+        "scanQr": "Skann QR-kode",
         "invalidQr": "Bruk datamaskinens oppsett QR-kode fra pi-kit Cloud.",
         "camera": {
           "preview": "Kamera forhåndsvisning",

@@ -194,14 +194,12 @@
       "opened": "opened",
       "skipTakeMeToTheApp": "Skip, take me to the app",
       "connectToPiKitCloud": "Connect to pi-kit Cloud",
-      "scanTheQrCodeOrPaste": "Use the QR code or setup code from pi-kit Cloud.",
       "youReConnected": "You’re connected!",
       "thisComputerIsLinkedTo": "This computer is linked to {{value1}}.",
       "thisComputerIsLinkedToPiKitCloud": "This computer is linked to pi-kit Cloud.",
-      "returnToYourBrowser": "Return to your browser.",
-      "theCloudPageYouTookTheSetupCode": "In the Cloud tab where you started, choose Continue to finish setup.",
-      "youCanManageThisLinkAnyTime": "Manage this connection in Settings → Remote access → pi-kit Cloud.",
-      "openPiKitCloud": "Open pi-kit Cloud",
+      "returnToYourBrowser": "Return to your browser",
+      "returnToYourCloudTabAndChooseContinue": "Return to your Cloud tab and choose Continue.",
+      "lostTheTabOpenPiKitCloud": "Lost the tab? Open pi-kit Cloud",
       "finished": "Done"
     },
     "onboardingStrip": {
@@ -4544,8 +4542,8 @@
         "retry": "Retry",
         "connect": "Connect…",
         "connectTitle": "Connect to pi-kit Cloud",
-        "connectHelp": "Connecting applies your team’s settings to this computer.",
-        "scanQr": "Scan setup QR",
+        "connectHelp": "Connecting applies your team’s settings. Your team may require Cloud sign-in.",
+        "scanQr": "Scan QR code",
         "invalidQr": "Use the computer setup QR code from pi-kit Cloud.",
         "camera": {
           "preview": "Camera preview",

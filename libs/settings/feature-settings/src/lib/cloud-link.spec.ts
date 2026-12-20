@@ -205,10 +205,11 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     const { fixture, q, settle } = await render();
     q('connect')!.click();
     await settle();
-    const scan = Array.from(q('dialog')!.querySelectorAll('button')).find(({ textContent }) =>
-      textContent?.includes('Scan setup QR'),
-    );
-    scan!.click();
+    const scan = q('scan')!;
+    expect(scan.textContent).toContain('Scan QR code');
+    // The scanner sits beside the masked field, in the same row.
+    expect(scan.parentElement).toBe(q('code')!.parentElement);
+    scan.click();
     await settle();
     const [camera] = await fixture.getDeferBlocks();
     await camera.render(DeferBlockState.Complete);
@@ -297,7 +298,14 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
       expect(el.querySelector('[data-testid="cloud-link"]')).toBeNull();
       expect(q('dialog')).toBeNull();
       expect(q('status')).toBeNull();
-      expect(q('policy')?.textContent).toContain('applies your team’s settings');
+      // One plain hint carries both policy notes; no boxed warning, no separate sign-in note.
+      const policy = q('policy')!;
+      expect(policy.textContent).toContain('applies your team’s settings');
+      expect(policy.textContent).toContain('may require Cloud sign-in');
+      expect(policy.classList.contains('hint')).toBe(true);
+      expect(policy.classList.contains('box')).toBe(false);
+      expect(el.querySelectorAll('[data-testid="cloud-link-inline"] .box')).toHaveLength(1);
+      expect(q('scan')?.parentElement).toBe(q('code')?.parentElement);
       expect(q<HTMLInputElement>('code')?.type).toBe('password');
       expect(q('back')).not.toBeNull();
       // Nothing to connect with yet: the button waits for a code, and Enter in a field never submits.

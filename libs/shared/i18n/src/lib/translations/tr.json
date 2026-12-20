@@ -194,15 +194,13 @@
       "setUpOnThisComputer": "Bu bilgisayarda kur",
       "getStartedLocally": "Yerel olarak başlayın",
       "technicalDetails": "Teknik ayrıntılar",
-      "scanTheQrCodeOrPaste": "pi-kit Cloud’daki QR kodunu veya kurulum kodunu kullanın.",
       "youReConnected": "Bağlandınız!",
       "thisComputerIsLinkedTo": "Bu bilgisayar {{value1}} ile bağlantılı.",
       "thisComputerIsLinkedToPiKitCloud": "Bu bilgisayar pi-kit Cloud ile bağlantılı.",
-      "returnToYourBrowser": "Tarayıcınıza dönün.",
-      "theCloudPageYouTookTheSetupCode": "Başladığınız Cloud sekmesinde kurulumu tamamlamak için Devam’ı seçin.",
-      "youCanManageThisLinkAnyTime": "Bu bağlantıyı Ayarlar → Uzaktan erişim → pi-kit Cloud bölümünden yönetin.",
-      "openPiKitCloud": "pi-kit Cloud’u aç",
-      "finished": "Bitti"
+      "returnToYourBrowser": "Tarayıcınıza dönün",
+      "finished": "Bitti",
+      "returnToYourCloudTabAndChooseContinue": "Cloud sekmenize dönüp Devam'ı seçin.",
+      "lostTheTabOpenPiKitCloud": "Sekmeyi mi kaybettiniz? pi-kit Cloud'u açın"
     },
     "onboardingStrip": {
       "setupLastStep": "Kurulum, son adım",
@@ -4544,8 +4542,8 @@
         "retry": "Yeniden dene",
         "connect": "Bağlan",
         "connectTitle": "pi-kit Cloud'e bağlan",
-        "connectHelp": "Bağlanmak, ekibinizin ayarlarını bu bilgisayara uygular.",
-        "scanQr": "Tarama kurulumu QR",
+        "connectHelp": "Bağlanmak, ekibinizin ayarlarını uygular. Ekibiniz Cloud'da oturum açmanızı gerektirebilir.",
+        "scanQr": "QR kodu tara",
         "invalidQr": "pi-kit Cloud. den QR kod bilgisayar kurulumunu kullanın.",
         "camera": {
           "preview": "Kamera önizlemesi",

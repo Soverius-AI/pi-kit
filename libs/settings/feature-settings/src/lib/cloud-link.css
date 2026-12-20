@@ -24,6 +24,17 @@
   display: grid;
   gap: 4px;
 }
+/* The setup field and "Scan QR code" share a line; below about 320 px the button drops under the field. */
+.setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.setup-row .input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .note {
   display: flex;
   align-items: flex-start;

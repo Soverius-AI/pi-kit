@@ -194,15 +194,13 @@
       "setUpOnThisComputer": "Auf diesem Computer einrichten",
       "getStartedLocally": "Lokal loslegen",
       "technicalDetails": "Technische Details",
-      "scanTheQrCodeOrPaste": "Verwenden Sie den QR-Code oder Einrichtungscode aus pi-kit Cloud.",
       "youReConnected": "Sie sind verbunden!",
       "thisComputerIsLinkedTo": "Dieser Computer ist mit {{value1}} verknüpft.",
       "thisComputerIsLinkedToPiKitCloud": "Dieser Computer ist mit pi-kit Cloud verknüpft.",
-      "returnToYourBrowser": "Kehren Sie zu Ihrem Browser zurück.",
-      "theCloudPageYouTookTheSetupCode": "Wählen Sie im Cloud-Tab, in dem Sie begonnen haben, „Weiter“, um die Einrichtung abzuschließen.",
-      "youCanManageThisLinkAnyTime": "Verwalten Sie diese Verbindung unter Einstellungen → Fernzugriff → pi-kit Cloud.",
-      "openPiKitCloud": "pi-kit Cloud öffnen",
-      "finished": "Fertig"
+      "returnToYourBrowser": "Zurück zu deinem Browser",
+      "finished": "Fertig",
+      "returnToYourCloudTabAndChooseContinue": "Kehre zu deinem Cloud-Tab zurück und wähle „Weiter“.",
+      "lostTheTabOpenPiKitCloud": "Tab verloren? pi-kit Cloud öffnen"
     },
     "onboardingStrip": {
       "setupLastStep": "Setup, letzter Schritt",
@@ -4544,8 +4542,8 @@
         "retry": "Erneut versuchen",
         "connect": "Verbinden…",
         "connectTitle": "Mit pi-kit Cloud verbinden",
-        "connectHelp": "Durch das Verbinden werden die Einstellungen deines Teams auf diesen Computer angewendet.",
-        "scanQr": "Einrichtungs-QR scannen",
+        "connectHelp": "Beim Verbinden werden die Einstellungen deines Teams übernommen. Dein Team kann eine Cloud-Anmeldung verlangen.",
+        "scanQr": "QR-Code scannen",
         "invalidQr": "Verwende den QR-Code zur Computereinrichtung aus pi-kit Cloud.",
         "camera": {
           "preview": "Kameravorschau",

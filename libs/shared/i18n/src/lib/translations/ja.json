@@ -194,15 +194,13 @@
       "setUpOnThisComputer": "このコンピューターでセットアップ",
       "getStartedLocally": "ローカルで始める",
       "technicalDetails": "技術的な詳細",
-      "scanTheQrCodeOrPaste": "pi-kit Cloud の QR コードまたはセットアップコードを使用します。",
       "youReConnected": "接続しました！",
       "thisComputerIsLinkedTo": "このコンピューターは {{value1}} にリンクされています。",
       "thisComputerIsLinkedToPiKitCloud": "このコンピューターは pi-kit Cloud にリンクされています。",
-      "returnToYourBrowser": "ブラウザーに戻ってください。",
-      "theCloudPageYouTookTheSetupCode": "開始した Cloud タブで「続行」を選択してセットアップを完了します。",
-      "youCanManageThisLinkAnyTime": "この接続は「設定 → リモートアクセス → pi-kit Cloud」で管理できます。",
-      "openPiKitCloud": "pi-kit Cloud を開く",
-      "finished": "完了"
+      "returnToYourBrowser": "ブラウザーに戻る",
+      "finished": "完了",
+      "returnToYourCloudTabAndChooseContinue": "Cloud のタブに戻り、「続行」を選んでください。",
+      "lostTheTabOpenPiKitCloud": "タブが見つからない場合は pi-kit Cloud を開く"
     },
     "onboardingStrip": {
       "setupLastStep": "ステップ、最後のステップ",
@@ -4544,8 +4542,8 @@
         "retry": "再試行",
         "connect": "つながり...",
         "connectTitle": "pi-kit Cloud に接続する",
-        "connectHelp": "接続すると、チームの設定がこのコンピューターに適用されます。",
-        "scanQr": "スキャンセットアップ QR",
+        "connectHelp": "接続するとチームの設定が適用されます。チームによっては Cloud へのサインインが必要な場合があります。",
+        "scanQr": "QR コードをスキャン",
         "invalidQr": "pi-kit CloudからQRコードをコンピュータで設定する。",
         "camera": {
           "preview": "カメラプレビュー",

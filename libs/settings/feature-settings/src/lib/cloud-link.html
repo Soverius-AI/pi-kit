@@ -50,23 +50,35 @@
     }
     <div class="field">
       <label class="lbl" for="cloud-link-code">{{ 'settings.remoteAccessSection.cloudLink.code' | transloco }}</label>
-      <input
-        id="cloud-link-code"
-        type="password"
-        class="input input-sm w-full mono"
-        data-testid="cloud-link-code"
-        required
-        maxlength="2048"
-        autocomplete="off"
-        autocapitalize="none"
-        spellcheck="false"
-        [value]="code()"
-        [disabled]="busy()"
-        [attr.aria-invalid]="codeInvalid() ? 'true' : null"
-        [attr.aria-describedby]="codeInvalid() ? 'cloud-link-code-error' : 'cloud-link-code-hint'"
-        (input)="enterCode($any($event.target))"
-        (keydown.enter)="guardEnter($event)"
-      />
+      <!-- The masked field and the QR scanner side by side; the pair wraps when the card is narrow. -->
+      <div class="setup-row">
+        <input
+          id="cloud-link-code"
+          type="password"
+          class="input input-sm mono"
+          data-testid="cloud-link-code"
+          required
+          maxlength="2048"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          [value]="code()"
+          [disabled]="busy()"
+          [attr.aria-invalid]="codeInvalid() ? 'true' : null"
+          [attr.aria-describedby]="codeInvalid() ? 'cloud-link-code-error' : 'cloud-link-code-hint'"
+          (input)="enterCode($any($event.target))"
+          (keydown.enter)="guardEnter($event)"
+        />
+        <button
+          type="button"
+          class="btn btn-sm"
+          data-testid="cloud-link-scan"
+          [disabled]="busy()"
+          (click)="scanning.set(true)"
+        >
+          <pk-icon name="camera" size="16" />{{ 'settings.remoteAccessSection.cloudLink.scanQr' | transloco }}
+        </button>
+      </div>
       @if (codeInvalid()) {
         <p class="sub err" id="cloud-link-code-error" role="alert" data-testid="cloud-link-code-error">
           {{
@@ -91,15 +103,6 @@
         </p>
       }
     </div>
-    <button
-      type="button"
-      class="btn btn-sm self-start"
-      data-testid="cloud-link-scan"
-      [disabled]="busy()"
-      (click)="scanning.set(true)"
-    >
-      <pk-icon name="camera" size="16" />{{ 'settings.remoteAccessSection.cloudLink.scanQr' | transloco }}
-    </button>
     @if (destination(); as destination) {
       <div
         class="box note"
@@ -134,10 +137,6 @@
       </details>
     }
   }
-  <div class="box note">
-    <pk-icon name="lock" />
-    <p class="hint">{{ 'settings.remoteAccessSection.cloudLink.teamSignIn' | transloco }}</p>
-  </div>
   @if (dialogError(); as error) {
     <p class="sub err" role="alert" data-testid="cloud-link-dialog-error">{{ error }}</p>
   }
@@ -163,11 +162,11 @@
         </div>
       </div>
     } @else if (link() === null) {
-      <div class="box note" data-testid="cloud-link-policy">
-        <pk-icon name="warning" />
-        <p class="t-sm">{{ 'settings.remoteAccessSection.cloudLink.connectHelp' | transloco }}</p>
-      </div>
       <ng-container *ngTemplateOutlet="setupFields" />
+      <!-- One plain line for the team policy; the destination box above stays the only emphasised notice. -->
+      <p class="hint" data-testid="cloud-link-policy">
+        {{ 'settings.remoteAccessSection.cloudLink.connectHelp' | transloco }}
+      </p>
     } @else if (loadError(); as error) {
       <p class="sub err" role="alert" data-testid="cloud-link-error">{{ error }}</p>
       <button type="button" class="btn btn-sm self-start" data-testid="cloud-link-retry" (click)="refresh()">

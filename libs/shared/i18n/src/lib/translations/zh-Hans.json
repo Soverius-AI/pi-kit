@@ -194,15 +194,13 @@
       "setUpOnThisComputer": "在这台电脑上设置",
       "getStartedLocally": "在本地开始",
       "technicalDetails": "技术详情",
-      "scanTheQrCodeOrPaste": "使用来自 pi-kit Cloud 的二维码或设置码。",
       "youReConnected": "已成功连接！",
       "thisComputerIsLinkedTo": "这台电脑已链接到 {{value1}}。",
       "thisComputerIsLinkedToPiKitCloud": "这台电脑已链接到 pi-kit Cloud。",
-      "returnToYourBrowser": "返回您的浏览器。",
-      "theCloudPageYouTookTheSetupCode": "在您开始时所在的 Cloud 标签页中，选择“继续”以完成设置。",
-      "youCanManageThisLinkAnyTime": "可在“设置 → 远程访问 → pi-kit Cloud”中管理此连接。",
-      "openPiKitCloud": "打开 pi-kit Cloud",
-      "finished": "完成"
+      "returnToYourBrowser": "返回浏览器",
+      "finished": "完成",
+      "returnToYourCloudTabAndChooseContinue": "返回你的 Cloud 标签页并选择“继续”。",
+      "lostTheTabOpenPiKitCloud": "找不到标签页？打开 pi-kit Cloud"
     },
     "onboardingStrip": {
       "setupLastStep": "安装,最后一步",
@@ -4544,8 +4542,8 @@
         "retry": "重试",
         "connect": "连接...",
         "connectTitle": "连接到 pi-kit Cloud",
-        "connectHelp": "连接后，您团队的设置将应用到这台电脑。",
-        "scanQr": "扫描设置 QR",
+        "connectHelp": "连接后将应用团队的设置。你的团队可能要求登录 Cloud。",
+        "scanQr": "扫描二维码",
         "invalidQr": "使用计算机设置QR代码从pi-kit Cloud。",
         "camera": {
           "preview": "摄像头预览",

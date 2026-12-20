@@ -194,15 +194,13 @@
       "setUpOnThisComputer": "Ρύθμιση σε αυτόν τον υπολογιστή",
       "getStartedLocally": "Ξεκινήστε τοπικά",
       "technicalDetails": "Τεχνικές λεπτομέρειες",
-      "scanTheQrCodeOrPaste": "Χρησιμοποιήστε τον κωδικό QR ή τον κωδικό ρύθμισης από το pi-kit Cloud.",
       "youReConnected": "Συνδεθήκατε!",
       "thisComputerIsLinkedTo": "Αυτός ο υπολογιστής είναι συνδεδεμένος με το {{value1}}.",
       "thisComputerIsLinkedToPiKitCloud": "Αυτός ο υπολογιστής είναι συνδεδεμένος με το pi-kit Cloud.",
-      "returnToYourBrowser": "Επιστρέψτε στο πρόγραμμα περιήγησής σας.",
-      "theCloudPageYouTookTheSetupCode": "Στην καρτέλα Cloud από όπου ξεκινήσατε, επιλέξτε Συνέχεια για να ολοκληρώσετε τη ρύθμιση.",
-      "youCanManageThisLinkAnyTime": "Διαχειριστείτε αυτή τη σύνδεση από Ρυθμίσεις → Απομακρυσμένη πρόσβαση → pi-kit Cloud.",
-      "openPiKitCloud": "Άνοιγμα pi-kit Cloud",
-      "finished": "Τέλος"
+      "returnToYourBrowser": "Επιστρέψτε στο πρόγραμμα περιήγησης",
+      "finished": "Τέλος",
+      "returnToYourCloudTabAndChooseContinue": "Επιστρέψτε στην καρτέλα Cloud και επιλέξτε Συνέχεια.",
+      "lostTheTabOpenPiKitCloud": "Χάσατε την καρτέλα; Ανοίξτε το pi-kit Cloud"
     },
     "onboardingStrip": {
       "setupLastStep": "Ρυθμίσεις, τελευταίο βήμα",
@@ -4544,8 +4542,8 @@
         "retry": "Νέα προσπάθεια",
         "connect": "Σύνδεση",
         "connectTitle": "Σύνδεση στο pi-kit Cloud",
-        "connectHelp": "Η σύνδεση εφαρμόζει τις ρυθμίσεις της ομάδας σας σε αυτόν τον υπολογιστή.",
-        "scanQr": "Σάρωση εγκατάστασης QR",
+        "connectHelp": "Η σύνδεση εφαρμόζει τις ρυθμίσεις της ομάδας σας. Η ομάδα σας μπορεί να απαιτεί σύνδεση στο Cloud.",
+        "scanQr": "Σάρωση κωδικού QR",
         "invalidQr": "Χρησιμοποιήστε τον κωδικό εγκατάστασης του υπολογιστή QR από το pi-kit Cloud.",
         "camera": {
           "preview": "Προεπισκόπηση κάμερας",

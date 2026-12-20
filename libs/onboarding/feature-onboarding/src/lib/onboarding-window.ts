@@ -246,7 +246,6 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
 
               @case ('cloud') {
                 <h1>{{ 'onboarding.onboardingWindow.connectToPiKitCloud' | transloco }}</h1>
-                <p class="lead">{{ 'onboarding.onboardingWindow.scanTheQrCodeOrPaste' | transloco }}</p>
                 <ng-container [ngTemplateOutlet]="cloudPanel() ?? null" />
               }
 
@@ -260,18 +259,19 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
                   }}
                 </p>
                 <div class="box" data-testid="cloud-done">
-                  <div class="t-sm">
-                    <b>{{ 'onboarding.onboardingWindow.returnToYourBrowser' | transloco }}</b>
-                    {{ 'onboarding.onboardingWindow.theCloudPageYouTookTheSetupCode' | transloco }}
-                  </div>
+                  <p class="t-sm m-0">
+                    <b>{{ 'onboarding.onboardingWindow.returnToYourCloudTabAndChooseContinue' | transloco }}</b>
+                  </p>
                 </div>
-                <p class="t-sm muted mt-3">
-                  {{ 'onboarding.onboardingWindow.youCanManageThisLinkAnyTime' | transloco }}
-                </p>
                 <div class="foot">
                   @if (canOpenCloud && ob.cloudHost()) {
-                    <button type="button" class="btn btn-sm" data-testid="open-cloud" (click)="ob.openCloud()">
-                      <pk-icon name="globe" size="16" />{{ 'onboarding.onboardingWindow.openPiKitCloud' | transloco }}
+                    <button
+                      type="button"
+                      class="link link-hover t-sm muted"
+                      data-testid="open-cloud"
+                      (click)="ob.openCloud()"
+                    >
+                      {{ 'onboarding.onboardingWindow.lostTheTabOpenPiKitCloud' | transloco }}
                     </button>
                   }
                   <button

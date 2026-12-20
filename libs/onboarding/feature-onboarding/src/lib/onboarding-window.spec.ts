@@ -194,6 +194,8 @@ describe('Onboarding › Welcome card', () => {
     expect(ui.onboarding()).toBe(true);
     await until('cloud-link-stub');
     expect(q('cloud-link-stub')?.textContent).toBe('embedded');
+    // The card has its title only; the panel carries the field hints, so nothing is said twice.
+    expect(fixture.nativeElement.querySelector('.ob-card .lead')).toBeNull();
     expect(q('get-started')).toBeNull();
     expect(window.piKit?.connectCloudLink).not.toHaveBeenCalled();
     expect(ob.next).not.toHaveBeenCalled();
@@ -219,9 +221,14 @@ describe('Onboarding › Welcome card', () => {
     expect(q('onboarding')?.getAttribute('data-step')).toBe('cloud-done');
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('You’re connected!');
     expect(q('cloud-done-lead')?.textContent).toContain('cloud.example.com:8443');
-    expect(q('cloud-done')?.textContent).toContain('Return to your browser.');
+    expect(q('cloud-done')?.textContent?.trim()).toBe('Return to your Cloud tab and choose Continue.');
     expect(q('cloud-link-stub')).toBeNull();
     expect(ui.settings()).toBeNull();
+    // Done is the only button; the way back to Cloud is a subtle text link for a lost tab.
+    expect(q('open-cloud')?.textContent).toContain('Lost the tab? Open pi-kit Cloud');
+    expect(q('open-cloud')?.classList.contains('btn')).toBe(false);
+    expect(q('open-cloud')?.classList.contains('link')).toBe(true);
+    expect(q('cloud-done-finish')?.classList.contains('btn-primary')).toBe(true);
     q('open-cloud')!.click();
     expect(ob.openCloud).toHaveBeenCalledOnce();
     q('cloud-done-finish')!.click();

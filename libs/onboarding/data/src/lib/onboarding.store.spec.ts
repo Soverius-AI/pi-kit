@@ -173,8 +173,12 @@ describe('OnboardingStore', () => {
 
   it('goes through the five steps and back, with the rail showing done, now and to do', () => {
     const store = make();
-    expect(store.steps().map((s) => s.state)).toEqual(['now', 'todo', 'todo', 'todo', 'todo']);
+    // Until a path is chosen the rail shows only Welcome; the local steps appear once the local path is taken.
+    expect(store.steps().map((s) => s.id)).toEqual(['welcome']);
+    expect(store.steps().map((s) => s.state)).toEqual(['now']);
     store.next();
+    expect(store.steps().map((s) => s.id)).toEqual(['welcome', 'model', 'defaults', 'folder', 'prompt']);
+    expect(store.steps().map((s) => s.state)).toEqual(['done', 'now', 'todo', 'todo', 'todo']);
     store.next();
     expect(store.step()).toBe('defaults');
     expect(store.steps().map((s) => s.state)).toEqual(['done', 'done', 'now', 'todo', 'todo']);
@@ -229,8 +233,10 @@ describe('OnboardingStore', () => {
       expect(store.step()).toBe('welcome');
       expect(store.steps().map((step) => step.id)).toEqual(['welcome', 'cloud', 'cloud-done']);
       expect(store.steps().map((step) => step.state)).toEqual(['done', 'now', 'todo']);
+      expect(store.steps()[2].title).toBe('Return to your browser');
       store.leaveCloud();
       expect(store.card()).toBe('welcome');
+      expect(store.steps().map((step) => step.id)).toEqual(['welcome']);
       store.startCloud();
       // Nothing opens before the bridge answered which Cloud this computer is linked to.
       const linked = store.cloudLinked();

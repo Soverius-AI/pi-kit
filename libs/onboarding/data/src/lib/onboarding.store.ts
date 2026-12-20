@@ -69,15 +69,17 @@ export const OnboardingStore = signalStore(
       const cloud = store.cloud();
       return cloud?.phase === 'connected' ? 'cloud-done' : cloud ? 'cloud' : store.step();
     });
+    // The rail: only Welcome until a path is chosen; then the local steps, or the Cloud step and its success screen.
     const path = computed(() => {
       const [welcome, ...local] = onboardingSteps(translate);
       const start = { ...welcome, sub: translate('onboarding.onboardingWindow.waysToGetStarted') };
-      if (!store.cloud()) return [start, ...local];
-      return [
-        start,
-        { id: 'cloud', title: translate('onboarding.onboardingWindow.connectToPiKitCloud'), sub: '' },
-        { id: 'cloud-done', title: translate('onboarding.onboardingWindow.returnToYourBrowser'), sub: '' },
-      ];
+      if (store.cloud())
+        return [
+          start,
+          { id: 'cloud', title: translate('onboarding.onboardingWindow.connectToPiKitCloud'), sub: '' },
+          { id: 'cloud-done', title: translate('onboarding.onboardingWindow.returnToYourBrowser'), sub: '' },
+        ];
+      return store.step() === 'welcome' ? [start] : [start, ...local];
     });
     const current = computed(() => path().findIndex((step) => step.id === card()));
     return {

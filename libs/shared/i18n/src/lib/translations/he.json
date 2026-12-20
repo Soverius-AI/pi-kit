@@ -194,15 +194,13 @@
       "setUpOnThisComputer": "הגדרה במחשב הזה",
       "getStartedLocally": "התחלה מקומית",
       "technicalDetails": "פרטים טכניים",
-      "scanTheQrCodeOrPaste": "השתמשו בקוד ה-QR או בקוד ההגדרה מ-pi-kit Cloud.",
       "youReConnected": "התחברתם!",
       "thisComputerIsLinkedTo": "המחשב הזה מקושר אל {{value1}}.",
       "thisComputerIsLinkedToPiKitCloud": "המחשב הזה מקושר ל-pi-kit Cloud.",
-      "returnToYourBrowser": "חזרו לדפדפן שלכם.",
-      "theCloudPageYouTookTheSetupCode": "בלשונית ה-Cloud שבה התחלתם, בחרו 'המשך' כדי לסיים את ההגדרה.",
-      "youCanManageThisLinkAnyTime": "ניהול החיבור הזה ב'הגדרות' → 'גישה מרחוק' → pi-kit Cloud.",
-      "openPiKitCloud": "פתיחת pi-kit Cloud",
-      "finished": "סיום"
+      "returnToYourBrowser": "חזרו לדפדפן",
+      "finished": "סיום",
+      "returnToYourCloudTabAndChooseContinue": "חזרו ללשונית Cloud ובחרו המשך.",
+      "lostTheTabOpenPiKitCloud": "איבדתם את הלשונית? פתחו את pi-kit Cloud"
     },
     "onboardingStrip": {
       "setupLastStep": "הגדרות, צעד אחרון",
@@ -4544,8 +4542,8 @@
         "retry": "ניסיון חוזר",
         "connect": "התחבר",
         "connectTitle": "התחבר ל-pi-kit Cloud",
-        "connectHelp": "ההתחברות מחילה את הגדרות הצוות שלכם על המחשב הזה.",
-        "scanQr": "סרוק את התקנה QR",
+        "connectHelp": "ההתחברות מחילה את הגדרות הצוות שלכם. ייתכן שהצוות ידרוש כניסה ל‑Cloud.",
+        "scanQr": "סריקת קוד QR",
         "invalidQr": "השתמש בקוד מחשב QR מpi-kit Cloud.",
         "camera": {
           "preview": "תצוגה מקדימה של מצלמה",
