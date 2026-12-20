@@ -192,7 +192,10 @@
       "opening": "Açılıyor",
       "scratchFolder": "klasörü çiz",
       "opened": "açıldı",
-      "skipTakeMeToTheApp": "Skip, beni uygulamaya götür"
+      "skipTakeMeToTheApp": "Skip, beni uygulamaya götür",
+      "cloudTitle": "Cloud kurulum kodunuz var mı?",
+      "cloudHelp": "Bu bilgisayarı şimdi bağlayın. Modeli daha sonra seçebilirsiniz.",
+      "connectToPiKitCloud": "pi-kit Cloud'a bağlan…"
     },
     "onboardingStrip": {
       "setupLastStep": "Kurulum, son adım",
@@ -4532,7 +4535,7 @@
         "retry": "Yeniden dene",
         "connect": "Bağlan",
         "connectTitle": "pi-kit Cloud'e bağlan",
-        "connectHelp": "Kurulum QR'ü tarayın veya tek seferlik kurulum kodunu girin. Bağlanmadan önce Bulut adresini kontrol edin. Herhangi bir aktif çalışmayı ilk önce bitirin, çünkü arka uç takım politikasını uygulamak için yeniden başlatılır.",
+        "connectHelp": "Önce devam eden işlerinizi bitirin. Bağlanmak, ekibinizin ayarlarını uygulamak için pi-kit'i yeniden başlatır.",
         "scanQr": "Tarama kurulumu QR",
         "invalidQr": "pi-kit Cloud. den QR kod bilgisayar kurulumunu kullanın.",
         "camera": {
@@ -4549,9 +4552,9 @@
         "origin": "Bulut adresi",
         "originHint": "pi-kit Cloud numaranın HTTPS adresi.",
         "originInvalid": "Enter sadece ana bilgisayar ve isteğe bağlı bağlantı noktası ile HTTPS adres.",
-        "code": "Kodu ayarla",
-        "codeHint": "pi-kit Cloud'te gösterilen kurulum kodunu yapıştırın.",
-        "codeInvalid": "pi-kit Cloud'ten tam kurulum kodunu yapıştırın.",
+        "code": "Kurulum kodu veya bağlantısı",
+        "codeHint": "Cloud'dan aldığınız tek kullanımlık kodu veya tam kurulum bağlantısını yapıştırın.",
+        "codeInvalid": "pi-kit Cloud'dan aldığınız kurulum kodunun veya bağlantısının tamamını yapıştırın.",
         "submit": "Bağlan",
         "connecting": "Bağlanıyor",
         "cancel": "İptal",
@@ -4559,7 +4562,12 @@
         "disconnect": "Bağlantıyı kes",
         "disconnectTitle": "pi-kit Cloud'ten bağlantı koptu mu?",
         "disconnectBody": "Bu, pi-kit arka ucunu yerel ayarlarınız ile yeniden başlatır ve {{value1}}'den itibaren Bulut erişimini sona erdirir. Yeniden bağlanma yeni bir kurulum kodu gerektirir.",
-        "disconnectConfirm": "Bağlantıyı kes"
+        "disconnectConfirm": "Bağlantıyı kes",
+        "linkInvalid": "HTTPS kurulum bağlantısının tamamını kopyaladığınızı kontrol edin veya yalnızca kodu yapıştırın.",
+        "fromLink": "Adres ve kod bağlantıdan dolduruldu.",
+        "fromQr": "Adres ve kod QR kodundan dolduruldu.",
+        "destination": "{{value1}} adresine bağlanıyorsunuz.",
+        "destinationCustom": "{{value1}} adresine yalnızca bu sunucuyu tanıyorsanız bağlanın."
       },
       "explanation": "Aynı tailnet kullanarak Mac'inizde Tailscale ve iPhone'i bağlayın.",
       "safety": "Onaylanmış bir cihaz, bu bilgisayardaki hesabınızı kullanarak aracıyı, dosyaları ve terminali kontrol edebilir.",

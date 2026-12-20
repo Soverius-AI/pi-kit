@@ -192,7 +192,10 @@
       "opening": "Åpner",
       "scratchFolder": "skrapemappe",
       "opened": "åpnet",
-      "skipTakeMeToTheApp": "Hopp, ta meg til appen"
+      "skipTakeMeToTheApp": "Hopp, ta meg til appen",
+      "cloudTitle": "Har du en oppsettskode fra Cloud?",
+      "cloudHelp": "Koble til denne datamaskinen nå. Du kan velge modell senere.",
+      "connectToPiKitCloud": "Koble til pi-kit Cloud …"
     },
     "onboardingStrip": {
       "setupLastStep": "Oppsett, siste trinn",
@@ -4532,7 +4535,7 @@
         "retry": "Prøv igjen",
         "connect": "Koble til",
         "connectTitle": "Koble til pi-kit Cloud",
-        "connectHelp": "Skann oppsettet QR eller skriv inn engangsoppsettkoden. Kontroller Cloud-adressen før du kobler til. Fullfør aktivt arbeid først fordi backend starter på nytt for å bruke teampolicy.",
+        "connectHelp": "Avslutt pågående arbeid først. Tilkobling starter pi-kit på nytt for å ta i bruk teamets innstillinger.",
         "scanQr": "Skanneoppsett QR",
         "invalidQr": "Bruk datamaskinens oppsett QR-kode fra pi-kit Cloud.",
         "camera": {
@@ -4549,9 +4552,9 @@
         "origin": "Skyadresse",
         "originHint": "HTTPS adressen til din pi-kit Cloud.",
         "originInvalid": "Enter en HTTPS adresse med bare verten og valgfri port.",
-        "code": "Oppsettkode",
-        "codeHint": "Lim inn oppsettskoden som vises i pi-kit Cloud.",
-        "codeInvalid": "Lim inn hele oppsettskoden fra pi-kit Cloud.",
+        "code": "Oppsettskode eller lenke",
+        "codeHint": "Lim inn engangskoden eller hele oppsettslenken fra Cloud.",
+        "codeInvalid": "Lim inn hele oppsettskoden eller oppsettslenken fra pi-kit Cloud.",
         "submit": "Koble til",
         "connecting": "Kobler til",
         "cancel": "Avbryt",
@@ -4559,7 +4562,12 @@
         "disconnect": "Koble fra",
         "disconnectTitle": "Frakobling fra pi-kit Cloud?",
         "disconnectBody": "Dette starter pi-kit-motoren på nytt med lokale innstillinger og avslutter Cloud-tilgang fra {{value1}}. Gjenoppkobling krever en ny oppsettskode.",
-        "disconnectConfirm": "Koble fra"
+        "disconnectConfirm": "Koble fra",
+        "linkInvalid": "Kontroller at du kopierte hele HTTPS-oppsettslenken, eller lim inn bare koden.",
+        "fromLink": "Adresse og kode fylt ut fra lenken.",
+        "fromQr": "Adresse og kode fylt ut fra QR-koden.",
+        "destination": "Du kobler til {{value1}}.",
+        "destinationCustom": "Koble bare til {{value1}} hvis du kjenner igjen denne serveren."
       },
       "explanation": "Koble Tailscale på Mac og iPhone, ved hjelp av samme tailnet.",
       "safety": "En godkjent enhet kan kontrollere agenten, filene og terminalen ved hjelp av kontoen din på denne datamaskinen.",

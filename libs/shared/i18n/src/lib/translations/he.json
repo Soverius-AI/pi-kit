@@ -192,7 +192,10 @@
       "opening": "פתיחה",
       "scratchFolder": "& שריטה",
       "opened": "נפתח",
-      "skipTakeMeToTheApp": "סקיפ, קח אותי לאפליקציה"
+      "skipTakeMeToTheApp": "סקיפ, קח אותי לאפליקציה",
+      "cloudTitle": "יש לך קוד הגדרה של Cloud?",
+      "cloudHelp": "חבר את המחשב הזה עכשיו. אפשר לבחור מודל מאוחר יותר.",
+      "connectToPiKitCloud": "חיבור ל-pi-kit Cloud…"
     },
     "onboardingStrip": {
       "setupLastStep": "הגדרות, צעד אחרון",
@@ -4532,7 +4535,7 @@
         "retry": "ניסיון חוזר",
         "connect": "התחבר",
         "connectTitle": "התחבר ל-pi-kit Cloud",
-        "connectHelp": "סרוק את ההתקנה QR או הכנס את קוד ההתקנה חד פעמי. בדוק את כתובת הענן לפני החיבור. סיים את כל העבודה הפעילה תחילה כי המסוף מתחיל מחדש כדי ליישם את מדיניות הצוות.",
+        "connectHelp": "סיים קודם כל עבודה פעילה. החיבור מפעיל מחדש את pi-kit כדי להחיל את הגדרות הצוות שלך.",
         "scanQr": "סרוק את התקנה QR",
         "invalidQr": "השתמש בקוד מחשב QR מpi-kit Cloud.",
         "camera": {
@@ -4549,9 +4552,9 @@
         "origin": "כתובת ענן",
         "originHint": "HTTPS הכתובת של pi-kit Cloud שלך.",
         "originInvalid": "Enter כתובת HTTPS עם רק המארח ויציאה אופציונלית.",
-        "code": "הגדרות קוד",
-        "codeHint": "הדבק את קוד ההתקנה המוצג ב-pi-kit Cloud.",
-        "codeInvalid": "הדבק את קוד ההתקנה המלא מ-pi-kit Cloud.",
+        "code": "קוד הגדרה או קישור",
+        "codeHint": "הדבק את הקוד החד-פעמי או את קישור ההגדרה המלא מ-Cloud.",
+        "codeInvalid": "הדבק את קוד ההגדרה המלא או את קישור ההגדרה מ-pi-kit Cloud.",
         "submit": "התחבר",
         "connecting": "מתחבר",
         "cancel": "ביטול",
@@ -4559,7 +4562,12 @@
         "disconnect": "נתק",
         "disconnectTitle": "התנתק מ-pi-kit Cloud?",
         "disconnectBody": "זה מאתחל את ה-pi-kit עם ההגדרות המקומיות שלך ומסיים את הגישה לענן מ{{value1}}.",
-        "disconnectConfirm": "נתק"
+        "disconnectConfirm": "נתק",
+        "linkInvalid": "בדוק שהעתקת את קישור ההגדרה המלא ב-HTTPS, או הדבק רק את הקוד.",
+        "fromLink": "הכתובת והקוד מולאו מהקישור.",
+        "fromQr": "הכתובת והקוד מולאו מקוד ה-QR.",
+        "destination": "אתה מתחבר אל {{value1}}.",
+        "destinationCustom": "התחבר אל {{value1}} רק אם אתה מזהה את השרת הזה."
       },
       "explanation": "חבר Tailscale על Mac שלך וiPhone, באמצעות רשת הזנב אותו.",
       "safety": "מכשיר מאושר יכול לשלוט בסוכן, קבצים ומסוף באמצעות החשבון שלך במחשב זה.",

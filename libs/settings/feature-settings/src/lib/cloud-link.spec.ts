@@ -36,8 +36,9 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     window.piKit = previous;
   });
 
-  const render = async () => {
+  const render = async (inputs: { startConnect?: boolean } = {}) => {
     const fixture = TestBed.createComponent(CloudLinkPanel);
+    if (inputs.startConnect !== undefined) fixture.componentRef.setInput('startConnect', inputs.startConnect);
     const settle = async () => {
       for (let i = 0; i < 2; i++) {
         fixture.detectChanges();
@@ -146,6 +147,76 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     expect(q('lifetime')?.textContent).toContain('only while pi-kit runs here');
   });
 
+  it('names the default pi-kit Cloud as the destination of a bare setup code', async () => {
+    const { q, type, settle } = await render();
+    q('connect')!.click();
+    await settle();
+    type('code', code);
+    expect(q('destination')?.textContent).toContain('cloud.pi-kit.dev');
+    expect(q('destination')?.getAttribute('data-custom')).toBeNull();
+    expect(q('source')).toBeNull();
+    expect(connectCloudLink).not.toHaveBeenCalled();
+  });
+
+  it('accepts a full setup link pasted into the setup field, shows its custom Cloud and still waits for Connect', async () => {
+    const setup = { origin: 'https://cloud.example.com:8443', code };
+    const { q, type, settle } = await render();
+    q('connect')!.click();
+    await settle();
+    type('code', `  ${CloudHostSetupLink.format(setup)}  `);
+    expect(q<HTMLInputElement>('origin')?.value).toBe(setup.origin);
+    expect(q<HTMLInputElement>('code')?.value).toBe(code);
+    expect(q<HTMLInputElement>('code')?.type).toBe('password');
+    expect(q('source')?.textContent).toContain('filled from the link');
+    expect(q('destination')?.textContent).toContain('cloud.example.com:8443');
+    expect(q('destination')?.getAttribute('data-custom')).toBe('true');
+    expect(q('code-error')).toBeNull();
+    expect(connectCloudLink).not.toHaveBeenCalled();
+    // Editing the address by hand ends the "from the link" note; the typed address is what Connect uses.
+    type('origin', 'https://other.example.com');
+    expect(q('source')).toBeNull();
+    expect(q('destination')?.textContent).toContain('other.example.com');
+    type('origin', setup.origin);
+    q('submit')!.click();
+    await settle();
+    expect(connectCloudLink).toHaveBeenCalledExactlyOnceWith(setup);
+  });
+
+  it.each([
+    ['an http link', `http://cloud.example.com/setup/desktop#${'A'.repeat(43)}`],
+    ['a link to another page', `https://cloud.example.com/invite#${'A'.repeat(43)}`],
+    ['a link with a query', `https://cloud.example.com/setup/desktop?code=${'A'.repeat(43)}`],
+    ['a link with a short code', 'https://cloud.example.com/setup/desktop#short'],
+  ])('rejects %s in the setup field at once and never connects', async (_name, value) => {
+    const { q, type, settle } = await render();
+    q('connect')!.click();
+    await settle();
+    type('code', value);
+    expect(q('code-error')?.textContent).toContain('full HTTPS setup link');
+    expect(q<HTMLInputElement>('code')?.getAttribute('aria-invalid')).toBe('true');
+    expect(q<HTMLInputElement>('origin')?.value).toBe('https://cloud.pi-kit.dev');
+    q('submit')!.click();
+    await settle();
+    expect(connectCloudLink).not.toHaveBeenCalled();
+    expect(q('dialog')).not.toBeNull();
+  });
+
+  it('opens the Connect dialog by itself only when asked and this computer is not linked', async () => {
+    const asked = await render({ startConnect: true });
+    expect(asked.q('dialog')).not.toBeNull();
+    expect(asked.q<HTMLInputElement>('code')?.value).toBe('');
+    expect(connectCloudLink).not.toHaveBeenCalled();
+    asked.fixture.destroy();
+    getCloudLink.mockResolvedValue(link);
+    const linked = await render({ startConnect: true });
+    expect(linked.q('dialog')).toBeNull();
+    expect(linked.q('status')?.textContent).toContain('Linked to cloud.example.com');
+    linked.fixture.destroy();
+    getCloudLink.mockResolvedValue(null);
+    const plain = await render();
+    expect(plain.q('dialog')).toBeNull();
+  });
+
   it('accepts a desktop setup QR and waits for local confirmation before calling Cloud', async () => {
     const { fixture, q, settle } = await render();
     q('connect')!.click();
@@ -168,6 +239,8 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     await settle();
     expect(q<HTMLInputElement>('origin')?.value).toBe(link.origin);
     expect(q<HTMLInputElement>('code')?.value).toBe(code);
+    expect(q('source')?.textContent).toContain('filled from the QR');
+    expect(q('destination')?.textContent).toContain('cloud.example.com');
     expect(connectCloudLink).not.toHaveBeenCalled();
     q('submit')!.click();
     await settle();

@@ -205,7 +205,7 @@
               [disabled]="busy()"
               [attr.aria-invalid]="originInvalid() ? 'true' : null"
               [attr.aria-describedby]="originInvalid() ? 'cloud-link-origin-error' : 'cloud-link-origin-hint'"
-              (input)="origin.set($any($event.target).value)"
+              (input)="enterOrigin($any($event.target).value)"
             />
             @if (originInvalid()) {
               <p class="sub err" id="cloud-link-origin-error" role="alert" data-testid="cloud-link-origin-error">
@@ -227,7 +227,7 @@
               class="input input-sm w-full mono"
               data-testid="cloud-link-code"
               required
-              maxlength="256"
+              maxlength="2048"
               autocomplete="off"
               autocapitalize="none"
               spellcheck="false"
@@ -235,11 +235,25 @@
               [disabled]="busy()"
               [attr.aria-invalid]="codeInvalid() ? 'true' : null"
               [attr.aria-describedby]="codeInvalid() ? 'cloud-link-code-error' : 'cloud-link-code-hint'"
-              (input)="code.set($any($event.target).value)"
+              (input)="enterCode($any($event.target))"
             />
             @if (codeInvalid()) {
               <p class="sub err" id="cloud-link-code-error" role="alert" data-testid="cloud-link-code-error">
-                {{ 'settings.remoteAccessSection.cloudLink.codeInvalid' | transloco }}
+                {{
+                  (codeLooksLikeLink()
+                    ? 'settings.remoteAccessSection.cloudLink.linkInvalid'
+                    : 'settings.remoteAccessSection.cloudLink.codeInvalid'
+                  ) | transloco
+                }}
+              </p>
+            } @else if (setupSource(); as source) {
+              <p class="hint" id="cloud-link-code-hint" data-testid="cloud-link-source">
+                {{
+                  (source === 'qr'
+                    ? 'settings.remoteAccessSection.cloudLink.fromQr'
+                    : 'settings.remoteAccessSection.cloudLink.fromLink'
+                  ) | transloco
+                }}
               </p>
             } @else {
               <p class="hint" id="cloud-link-code-hint">
@@ -247,6 +261,23 @@
               </p>
             }
           </div>
+          @if (destination(); as destination) {
+            <div
+              class="box note"
+              data-testid="cloud-link-destination"
+              [attr.data-custom]="destination.custom ? 'true' : null"
+            >
+              <pk-icon name="globe" />
+              <p class="t-sm">
+                {{
+                  (destination.custom
+                    ? 'settings.remoteAccessSection.cloudLink.destinationCustom'
+                    : 'settings.remoteAccessSection.cloudLink.destination'
+                  ) | transloco: { value1: destination.host }
+                }}
+              </p>
+            </div>
+          }
         }
         <div class="box note">
           <pk-icon name="lock" />

@@ -192,7 +192,10 @@
       "opening": "Opening…",
       "scratchFolder": "scratch folder",
       "opened": "opened",
-      "skipTakeMeToTheApp": "Skip, take me to the app"
+      "skipTakeMeToTheApp": "Skip, take me to the app",
+      "cloudTitle": "Have a Cloud setup code?",
+      "cloudHelp": "Connect this computer now. You can choose a model later.",
+      "connectToPiKitCloud": "Connect to pi-kit Cloud…"
     },
     "onboardingStrip": {
       "setupLastStep": "Setup, last step",
@@ -4532,7 +4535,7 @@
         "retry": "Retry",
         "connect": "Connect…",
         "connectTitle": "Connect to pi-kit Cloud",
-        "connectHelp": "Scan the setup QR or enter the one-time setup code. Check the Cloud address before connecting. Finish any active work first because the backend restarts to apply team policy.",
+        "connectHelp": "Finish any active work first. Connecting restarts pi-kit to apply your team’s settings.",
         "scanQr": "Scan setup QR",
         "invalidQr": "Use the computer setup QR code from pi-kit Cloud.",
         "camera": {
@@ -4549,9 +4552,14 @@
         "origin": "Cloud address",
         "originHint": "The HTTPS address of your pi-kit Cloud.",
         "originInvalid": "Enter an HTTPS address with just the host and optional port.",
-        "code": "Setup code",
-        "codeHint": "Paste the setup code shown in pi-kit Cloud.",
-        "codeInvalid": "Paste the complete setup code from pi-kit Cloud.",
+        "code": "Setup code or link",
+        "codeHint": "Paste the one-time code or full setup link from Cloud.",
+        "codeInvalid": "Paste the complete setup code or setup link from pi-kit Cloud.",
+        "linkInvalid": "Check that you copied the full HTTPS setup link, or paste just the code.",
+        "fromLink": "Address and code filled from the link.",
+        "fromQr": "Address and code filled from the QR code.",
+        "destination": "You’re connecting to {{value1}}.",
+        "destinationCustom": "Only connect to {{value1}} if you recognize this server.",
         "submit": "Connect",
         "connecting": "Connecting…",
         "cancel": "Cancel",

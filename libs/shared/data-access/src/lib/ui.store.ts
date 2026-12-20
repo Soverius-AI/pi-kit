@@ -44,8 +44,11 @@ interface UiState {
   panel: SidePanel | null;
   /** ⌘⇧F: the Files panel focuses its filter box when this changes. */
   filesFilter: number;
-  /** The settings dialog: which tab it opens on, or `null` when closed; `login` names a provider whose sign-in starts at once; `project` is the folder of the project whose own page opens. */
-  settings: { tab: SettingsTab; login?: string; project?: string; acp?: boolean } | null;
+  /**
+   * The settings dialog: which tab it opens on, or `null` when closed; `login` names a provider whose sign-in starts at once; `project` is the folder of the
+   * project whose own page opens; `cloudLink` opens Remote access on its pi-kit Cloud tab with the Connect dialog (the welcome screen's shortcut).
+   */
+  settings: { tab: SettingsTab; login?: string; project?: string; acp?: boolean; cloudLink?: boolean } | null;
   /** The first-run flow is showing: its full-window cards, or at the last step the strip above the chat page. `OnboardingStore` holds the rest. */
   onboarding: boolean;
   /** Bumped when pi announces a new entry or a leaf change (`pi.tree`); the tree view refetches. */
@@ -193,6 +196,10 @@ export const UiStore = signalStore(
       },
       openAcpSettings(): void {
         patchState(store, { settings: { tab: 'providers', acp: true } });
+      },
+      /** The desktop's "Connect to pi-kit Cloud": Settings › Remote access › pi-kit Cloud, with the Connect dialog open. It only opens the dialog; linking still takes the person's confirmation there. */
+      openCloudLinkSettings(): void {
+        patchState(store, { settings: { tab: 'remote-access', cloudLink: true } });
       },
       openSettings(tab: SettingsTab = 'general', login?: string, project?: string): void {
         patchState(store, { settings: { tab, ...(login ? { login } : {}), ...(project ? { project } : {}) } });

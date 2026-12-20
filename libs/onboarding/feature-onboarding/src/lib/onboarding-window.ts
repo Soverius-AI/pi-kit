@@ -12,7 +12,8 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
  * The first-run flow: a full-window overlay with a progress rail on the left (a dot strip above the card below 1024 px) and one card at a
  * time: Welcome, Get a model, Pick defaults, Open a folder. The fifth step is not a card here; the flow docks into `pk-onboarding-strip` over the real chat page. Every
  * step can be skipped and none of it differs by operating system. The component renders `OnboardingStore` and forwards clicks; sign-in and the API-key dialog are the
- * same ones Settings › Providers uses (`pk-get-model`, `pk-key-workflow`).
+ * same ones Settings › Providers uses (`pk-get-model`, `pk-key-workflow`). On the desktop the Welcome card also offers "Connect to pi-kit Cloud", which opens
+ * Settings › Remote access › pi-kit Cloud with its Connect dialog over the flow (`UiStore.openCloudLinkSettings`); the card stays underneath.
  */
 @Component({
   selector: 'pk-onboarding',
@@ -119,6 +120,19 @@ import { OnboardingStore } from '@pi-kit/onboarding/data';
                   <p class="t-sm muted">
                     {{ 'onboarding.onboardingWindow.piHasNoModelToTalkTo' | transloco }}
                   </p>
+                }
+                @if (canLinkCloud) {
+                  <div class="box flex flex-wrap items-center gap-3 mt-3" data-testid="cloud-path">
+                    <div class="t-sm flex-1 min-w-0">
+                      <b>{{ 'onboarding.onboardingWindow.cloudTitle' | transloco }}</b>
+                      {{ 'onboarding.onboardingWindow.cloudHelp' | transloco }}
+                    </div>
+                    <button type="button" class="btn btn-sm" data-testid="connect-cloud" (click)="connectCloud()">
+                      <pk-icon name="globe" size="16" />{{
+                        'onboarding.onboardingWindow.connectToPiKitCloud' | transloco
+                      }}
+                    </button>
+                  </div>
                 }
                 <div class="foot">
                   <span class="muted t-sm"
@@ -478,6 +492,23 @@ export class OnboardingWindow {
     return this.ob.defaults().options.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
   });
   protected readonly hasPicker = isLocalExecution() && typeof window !== 'undefined' && !!window.piKit?.showOpenDialog;
+  /**
+   * The Welcome card's "Connect to pi-kit Cloud": only the desktop app can link this computer (its bridge has the Cloud link calls). A browser, a
+   * paired phone and a remote workbench have no bridge and never see it.
+   */
+  protected readonly canLinkCloud =
+    isLocalExecution() &&
+    typeof window !== 'undefined' &&
+    typeof window.piKit?.getCloudLink === 'function' &&
+    typeof window.piKit?.connectCloudLink === 'function';
+
+  /**
+   * Opens Settings › Remote access › pi-kit Cloud with its Connect dialog on top of the flow. The flow stays open on this card underneath, so
+   * closing Settings comes back here with nothing lost; linking itself still takes the person's confirmation in that dialog.
+   */
+  protected connectCloud(): void {
+    this.ui.openCloudLinkSettings();
+  }
 
   constructor() {
     // The flow takes the focus when it opens, so the keyboard starts in it.

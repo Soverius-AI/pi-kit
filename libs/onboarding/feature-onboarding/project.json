@@ -8,6 +8,17 @@
   "targets": {
     "lint": {
       "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "cache": true,
+      "options": {
+        "tsConfig": "libs/onboarding/feature-onboarding/tsconfig.spec.json",
+        "buildTarget": "renderer:build:development",
+        "runner": "vitest",
+        "include": ["libs/onboarding/feature-onboarding/src/**/*.spec.ts"],
+        "setupFiles": ["libs/onboarding/feature-onboarding/src/test-setup.ts"]
+      }
     }
   }
 }

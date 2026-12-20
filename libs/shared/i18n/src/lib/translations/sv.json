@@ -192,7 +192,10 @@
       "opening": "Öppnar",
       "scratchFolder": "skrapa mapp",
       "opened": "öppnas",
-      "skipTakeMeToTheApp": "Hoppa, ta mig till appen"
+      "skipTakeMeToTheApp": "Hoppa, ta mig till appen",
+      "cloudTitle": "Har du en installationskod för Cloud?",
+      "cloudHelp": "Anslut den här datorn nu. Du kan välja modell senare.",
+      "connectToPiKitCloud": "Anslut till pi-kit Cloud…"
     },
     "onboardingStrip": {
       "setupLastStep": "Inställning, sista steget",
@@ -4532,7 +4535,7 @@
         "retry": "Försök igen",
         "connect": "Anslut",
         "connectTitle": "Anslut till pi-kit Cloud",
-        "connectHelp": "Skanna inställningen QR eller ange engångsinstallationskoden. Kontrollera Cloud-adressen innan du ansluter. Avsluta eventuellt aktivt arbete först eftersom backend startas om för att tillämpa lagprincip.",
+        "connectHelp": "Avsluta pågående arbete först. Anslutningen startar om pi-kit för att tillämpa teamets inställningar.",
         "scanQr": "Skanna inställning QR",
         "invalidQr": "Använd datorns inställning QR kod från pi-kit Cloud.",
         "camera": {
@@ -4549,9 +4552,9 @@
         "origin": "Molnadress",
         "originHint": "HTTPS adressen till din pi-kit Cloud.",
         "originInvalid": "Enter en HTTPS adress med bara värd och valfri port.",
-        "code": "Inställningskod",
-        "codeHint": "Klistra in inställningskoden som visas i pi-kit Cloud.",
-        "codeInvalid": "Klistra in hela inställningskoden från pi-kit Cloud.",
+        "code": "Installationskod eller länk",
+        "codeHint": "Klistra in engångskoden eller hela installationslänken från Cloud.",
+        "codeInvalid": "Klistra in hela installationskoden eller installationslänken från pi-kit Cloud.",
         "submit": "Anslut",
         "connecting": "Ansluter",
         "cancel": "Avbryt",
@@ -4559,7 +4562,12 @@
         "disconnect": "Koppla från",
         "disconnectTitle": "Från pi-kit Cloud?",
         "disconnectBody": "Detta startar om pi-kit-motorn med dina lokala inställningar och avslutar Cloud-åtkomst från {{value1}}. Återanslutning kräver en ny installationskod.",
-        "disconnectConfirm": "Koppla från"
+        "disconnectConfirm": "Koppla från",
+        "linkInvalid": "Kontrollera att du kopierade hela HTTPS-installationslänken, eller klistra bara in koden.",
+        "fromLink": "Adress och kod ifyllda från länken.",
+        "fromQr": "Adress och kod ifyllda från QR-koden.",
+        "destination": "Du ansluter till {{value1}}.",
+        "destinationCustom": "Anslut bara till {{value1}} om du känner igen den här servern."
       },
       "explanation": "Anslut Tailscale på din Mac och iPhone, med samma svansnät.",
       "safety": "En godkänd enhet kan styra agenten, filerna och terminalen med ditt konto på den här datorn.",

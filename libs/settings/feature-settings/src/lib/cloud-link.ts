@@ -1,5 +1,5 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, DestroyRef, OnInit, computed, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { ApiClient } from '@pi-kit/api';
 import { PkIcon, PkLogo } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
@@ -9,6 +9,7 @@ import {
   parseCloudOrigin,
   RemoteCapabilityTokenSchema,
   type CloudHostLink,
+  type CloudHostLinkSetup,
 } from '@pi-kit/remote-protocol';
 import { QrCamera, type QrCameraLabels } from '@pi-kit/remote-ui';
 import { MachineDirectory } from '@pi-kit/threads/api';
@@ -22,9 +23,18 @@ import { CloudHostPolicy } from '@pi-kit/settings/data';
 })
 export class CloudLinkPanel implements OnInit {
   readonly changed = output();
+  /**
+   * Opens the Connect dialog as soon as the status check says this computer is not linked (the welcome screen's shortcut). It only opens the
+   * dialog: the person still reads the destination and presses Connect.
+   */
+  readonly startConnect = input(false);
   private static message(error: unknown): string {
     const text = error instanceof Error ? error.message : String(error);
     return text.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
+  }
+  /** Whether a setup field entry was meant as a link (an address, or the setup path) rather than a bare code, so the error can say what is wrong with it. */
+  private static looksLikeLink(value: string): boolean {
+    return /:\/\/|\/setup\//.test(value);
   }
   private readonly bridge = window.piKit;
   protected readonly directory = this.bridge?.signInCloud ? inject(MachineDirectory) : undefined;
@@ -42,7 +52,15 @@ export class CloudLinkPanel implements OnInit {
   protected readonly dialogError = signal<string | undefined>(undefined);
   protected readonly origin = signal(CloudOrigin.hosted);
   protected readonly code = signal('');
+  /** Where the address and the code came from when they were not typed: the hint under the fields says so. */
+  protected readonly setupSource = signal<'qr' | 'link' | undefined>(undefined);
+  /** The Cloud this computer links to when Connect is pressed; `custom` marks any Cloud other than the hosted pi-kit Cloud. */
+  protected readonly destination = computed(() => {
+    const origin = parseCloudOrigin(this.origin());
+    return origin ? { host: new URL(origin).host, custom: origin !== CloudOrigin.hosted } : undefined;
+  });
   protected readonly scanning = signal(false);
+  private connectStarted = false;
   protected readonly acceptsSetupQr = (value: string): boolean => !!CloudHostSetupLink.parse(value);
   private readonly language = inject(Language);
   protected readonly cameraLabels = computed<QrCameraLabels>(() => ({
@@ -60,6 +78,7 @@ export class CloudLinkPanel implements OnInit {
   protected readonly codeInvalid = computed(
     () => this.checked() && !RemoteCapabilityTokenSchema.safeParse(this.code().trim()).success,
   );
+  protected readonly codeLooksLikeLink = computed(() => CloudLinkPanel.looksLikeLink(this.code()));
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => this.code.set(''));
@@ -76,6 +95,10 @@ export class CloudLinkPanel implements OnInit {
       this.usageSharing.set(undefined);
       this.link.set(link);
       this.policy.link(!!link);
+      if (link === null && this.startConnect() && !this.connectStarted) {
+        this.connectStarted = true;
+        this.openConnect();
+      }
       this.usageSharing.set(link && this.bridge.cloudUsage ? await this.bridge.cloudUsage(link.id) : undefined);
       this.agents.set(link && this.bridge.cloudAcp ? await this.bridge.cloudAcp(link.id) : []);
     } catch (error) {
@@ -137,11 +160,39 @@ export class CloudLinkPanel implements OnInit {
   protected useSetupQr(value: string): void {
     const setup = CloudHostSetupLink.parse(value);
     if (!setup || !this.scanning()) return;
+    this.applySetup(setup, 'qr');
+    this.scanning.set(false);
+  }
+
+  protected enterOrigin(value: string): void {
+    this.origin.set(value);
+    this.setupSource.set(undefined);
+  }
+
+  /**
+   * The setup field takes the bare setup code or the full setup link copied from the browser page. A link fills the Cloud address too, so a
+   * custom Cloud is visible before Connect; a link that is not a desktop setup link is kept as typed and marked invalid at once. Nothing connects here.
+   */
+  protected enterCode(field: HTMLInputElement): void {
+    const value = field.value;
+    const setup = CloudHostSetupLink.parse(value);
+    if (setup) {
+      this.applySetup(setup, 'link');
+      // The field keeps only the code (masked), also when the same link is pasted twice and the signal does not change.
+      field.value = setup.code;
+      return;
+    }
+    this.code.set(value);
+    this.setupSource.set(undefined);
+    if (CloudLinkPanel.looksLikeLink(value)) this.checked.set(true);
+  }
+
+  private applySetup(setup: CloudHostLinkSetup, source: 'qr' | 'link'): void {
     this.origin.set(setup.origin);
     this.code.set(setup.code);
+    this.setupSource.set(source);
     this.checked.set(false);
     this.dialogError.set(undefined);
-    this.scanning.set(false);
   }
 
   protected async connect(): Promise<void> {
@@ -190,6 +241,7 @@ export class CloudLinkPanel implements OnInit {
     this.scanning.set(false);
     this.origin.set(CloudOrigin.hosted);
     this.code.set('');
+    this.setupSource.set(undefined);
     this.checked.set(false);
     this.dialogError.set(undefined);
   }

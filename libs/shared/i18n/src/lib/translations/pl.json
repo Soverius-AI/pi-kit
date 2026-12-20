@@ -192,7 +192,10 @@
       "opening": "Otwieranie",
       "scratchFolder": "Skrać folder",
       "opened": "Otwarte",
-      "skipTakeMeToTheApp": "Skip, weź mnie do aplikacji"
+      "skipTakeMeToTheApp": "Skip, weź mnie do aplikacji",
+      "cloudTitle": "Masz kod konfiguracji Cloud?",
+      "cloudHelp": "Połącz ten komputer teraz. Model możesz wybrać później.",
+      "connectToPiKitCloud": "Połącz z pi-kit Cloud…"
     },
     "onboardingStrip": {
       "setupLastStep": "Wytwórnia, ostatni krok",
@@ -4532,7 +4535,7 @@
         "retry": "Ponów próbę",
         "connect": "Łącząc",
         "connectTitle": "Połącz się z pi-kit Cloud",
-        "connectHelp": "Skanuj ustawienie QR lub wprowadź jednorazowy kod instalacji. Przed podłączeniem sprawdź adres chmury. Zakończ najpierw każdą aktywną pracę, ponieważ backend ponownie uruchomi się, aby zastosować zasady zespołu.",
+        "connectHelp": "Najpierw zakończ bieżącą pracę. Połączenie uruchamia pi-kit ponownie, aby zastosować ustawienia zespołu.",
         "scanQr": "Skanowanie ustawień QR",
         "invalidQr": "Użyj komputera konfiguracji QR kod z pi-kit Cloud.",
         "camera": {
@@ -4549,9 +4552,9 @@
         "origin": "Adres w chmurze",
         "originHint": "Adres HTTPS Twojego pi-kit Cloud.",
         "originInvalid": "Enter adres HTTPS z tylko hostem i opcjonalnym portem.",
-        "code": "Wprowadź kod",
-        "codeHint": "Wstaw kod ustawień pokazany w pi-kit Cloud.",
-        "codeInvalid": "Wstaw pełny kod instalacyjny z pi-kit Cloud.",
+        "code": "Kod lub link konfiguracji",
+        "codeHint": "Wklej jednorazowy kod lub pełny link konfiguracji z Cloud.",
+        "codeInvalid": "Wklej pełny kod konfiguracji lub link konfiguracji z pi-kit Cloud.",
         "submit": "łączność",
         "connecting": "Łącząc",
         "cancel": "Anuluj",
@@ -4559,7 +4562,12 @@
         "disconnect": "Odłączenie",
         "disconnectTitle": "Odłączenie od pi-kit Cloud?",
         "disconnectBody": "Uruchamia się ponownie backend pi-kit z ustawieniami lokalnymi i kończy dostęp do chmury z {{value1}}.",
-        "disconnectConfirm": "Odłączenie"
+        "disconnectConfirm": "Odłączenie",
+        "linkInvalid": "Sprawdź, czy skopiowano pełny link konfiguracji HTTPS, lub wklej sam kod.",
+        "fromLink": "Adres i kod uzupełnione z linku.",
+        "fromQr": "Adres i kod uzupełnione z kodu QR.",
+        "destination": "Łączysz się z {{value1}}.",
+        "destinationCustom": "Połącz się z {{value1}} tylko wtedy, gdy rozpoznajesz ten serwer."
       },
       "explanation": "Podłącz Tailscale na komputerze Mac i iPhone za pomocą tej samej sieci.",
       "safety": "Zatwierdzone urządzenie może kontrolować agenta, pliki i terminal za pomocą konta na tym komputerze.",

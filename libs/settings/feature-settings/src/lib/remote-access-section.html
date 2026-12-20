@@ -411,7 +411,7 @@
     <pk-tab-panel value="cloud" [label]="'settings.remoteAccessSection.cloud.title' | transloco">
       <div class="tab">
         @if (canLinkCloud) {
-          <pk-cloud-link (changed)="refresh()" />
+          <pk-cloud-link [startConnect]="connectCloud()" (changed)="refresh()" />
         }
         @if (canOpenCloud) {
           <form

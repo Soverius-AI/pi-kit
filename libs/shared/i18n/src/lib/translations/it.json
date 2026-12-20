@@ -192,7 +192,10 @@
       "opening": "Apertura",
       "scratchFolder": "cartella graffi",
       "opened": "aperto",
-      "skipTakeMeToTheApp": "Salta, portami all'app"
+      "skipTakeMeToTheApp": "Salta, portami all'app",
+      "cloudTitle": "Hai un codice di configurazione Cloud?",
+      "cloudHelp": "Collega questo computer ora. Potrai scegliere un modello più tardi.",
+      "connectToPiKitCloud": "Connetti a pi-kit Cloud…"
     },
     "onboardingStrip": {
       "setupLastStep": "Impostazione, ultimo passo",
@@ -4532,7 +4535,7 @@
         "retry": "Riprova",
         "connect": "Connetti",
         "connectTitle": "Connessione a pi-kit Cloud",
-        "connectHelp": "Eseguire la scansione della configurazione QR o immettere il codice di configurazione una tantum. Controllare l'indirizzo Cloud prima della connessione. Terminare qualsiasi lavoro attivo prima perché il backend si riavvia per applicare i criteri del team.",
+        "connectHelp": "Completa prima qualsiasi lavoro in corso. La connessione riavvia pi-kit per applicare le impostazioni del tuo team.",
         "scanQr": "Configurazione scansione QR",
         "invalidQr": "Utilizzare il codice di installazione del computer QR da pi-kit Cloud.",
         "camera": {
@@ -4549,9 +4552,9 @@
         "origin": "Indirizzo cloud",
         "originHint": "L'indirizzo HTTPS del vostro pi-kit Cloud.",
         "originInvalid": "Enter un indirizzo HTTPS con solo l'host e porta opzionale.",
-        "code": "Codice di configurazione",
-        "codeHint": "Incolla il codice di configurazione mostrato in pi-kit Cloud.",
-        "codeInvalid": "Incolla il codice di configurazione completo da pi-kit Cloud.",
+        "code": "Codice o link di configurazione",
+        "codeHint": "Incolla il codice monouso o il link di configurazione completo da Cloud.",
+        "codeInvalid": "Incolla il codice di configurazione completo o il link di configurazione da pi-kit Cloud.",
         "submit": "Connetti",
         "connecting": "Connessione",
         "cancel": "Annulla",
@@ -4559,7 +4562,12 @@
         "disconnect": "Disconnetti",
         "disconnectTitle": "Scollegamento dal pi-kit Cloud?",
         "disconnectBody": "Questo riavvia il backend pi-kit con le impostazioni locali e termina l'accesso al cloud da {{value1}}. La riconnettività richiede un nuovo codice di configurazione.",
-        "disconnectConfirm": "Scollega"
+        "disconnectConfirm": "Scollega",
+        "linkInvalid": "Verifica di aver copiato il link di configurazione HTTPS completo oppure incolla solo il codice.",
+        "fromLink": "Indirizzo e codice compilati dal link.",
+        "fromQr": "Indirizzo e codice compilati dal codice QR.",
+        "destination": "Ti stai collegando a {{value1}}.",
+        "destinationCustom": "Collegati a {{value1}} solo se riconosci questo server."
       },
       "explanation": "Collegare Tailscale sul Mac e iPhone, utilizzando la stessa rete posteriore.",
       "safety": "Un dispositivo approvato può controllare l'agente, i file e il terminale utilizzando il tuo account su questo computer.",

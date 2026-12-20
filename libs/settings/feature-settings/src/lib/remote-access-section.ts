@@ -4,7 +4,7 @@ import { PkSetting } from '@pi-kit/settings/api';
 import { readStorage, writeStorage } from '@pi-kit/data-access';
 import { DatePipe } from '@angular/common';
 import { toDataURL } from 'qrcode';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import type { RemoteAccessStatus, RemoteAccessSetupAction } from '@pi-kit/protocol';
 import { CloudOrigin, parseCloudOrigin } from '@pi-kit/remote-protocol';
@@ -37,7 +37,11 @@ export class RemoteAccessSection implements OnInit {
   );
   protected readonly cloudPending = signal(false);
   protected readonly cloudError = signal<'invalid' | 'unavailable' | undefined>(undefined);
-  protected readonly tab = signal(this.desktop ? 'connection' : 'environments');
+  /** The welcome screen's "Connect to pi-kit Cloud": open on the Cloud tab with the Connect dialog instead of the Tailscale connection. */
+  readonly connectCloud = input(false);
+  protected readonly tab = linkedSignal(() =>
+    this.connectCloud() && this.canLinkCloud ? 'cloud' : this.desktop ? 'connection' : 'environments',
+  );
   private readonly destroyRef = inject(DestroyRef);
   private generation = 0;
   private pollPending = false;

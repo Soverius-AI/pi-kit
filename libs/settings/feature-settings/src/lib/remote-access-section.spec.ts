@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { appSettingsSettings, provideMockApi } from '@pi-kit/api';
 import type { RemoteAccessStatus } from '@pi-kit/protocol';
 import { searchSettings, settingsSections } from '@pi-kit/ui';
 import { SettingsStore } from '@pi-kit/settings/data';
@@ -28,12 +29,18 @@ describe('Settings › Remote access', () => {
     devices: [{ id: 'device-1', name: 'Approved iPhone', createdAt: Date.now(), lastSeenAt: Date.now() }],
   });
 
+  const savedSettings = vi.fn(async (): Promise<Record<string, unknown>> => ({}));
+
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [{ provide: SettingsStore, useValue: { matches: () => new Set(['remote-access-port']) } }],
+      providers: [
+        { provide: SettingsStore, useValue: { matches: () => new Set(['remote-access-port']) } },
+        ...provideMockApi([[appSettingsSettings, savedSettings, () => []]]),
+      ],
     });
     localStorage.removeItem('pi-kit.remoteAccess.port');
     vi.resetAllMocks();
+    savedSettings.mockResolvedValue({});
     vi.mocked(toDataURL as (text: string) => Promise<string>).mockResolvedValue('data:image/png;base64,cXI=');
     pair.mockImplementation(async () => paired());
     approve.mockResolvedValue(serving);
@@ -146,6 +153,26 @@ describe('Settings › Remote access', () => {
     saved.form!.requestSubmit();
     await reopened.fixture.whenStable();
     expect(localStorage.getItem('pi-kit.cloud.origin')).toBe('https://cloud.example.com:8443');
+  });
+
+  it('opens on the pi-kit Cloud tab with the Connect dialog when the welcome screen asks, linking nothing by itself', async () => {
+    const getCloudLink = vi.fn().mockResolvedValue(null);
+    const connectCloudLink = vi.fn();
+    Object.assign(window.piKit!, { getCloudLink, connectCloudLink });
+    const fixture = TestBed.createComponent(RemoteAccessSection);
+    fixture.componentRef.setInput('connectCloud', true);
+    for (let i = 0; i < 2; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const selected = el.querySelector('[role="tab"][aria-selected="true"]');
+    expect(selected?.textContent).toContain('pi-kit Cloud');
+    expect(el.querySelector('[data-testid="cloud-link-dialog"]')).not.toBeNull();
+    expect(getCloudLink).toHaveBeenCalledOnce();
+    expect(connectCloudLink).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('checks on open, shows stopped and version, and never starts automatically', async () => {

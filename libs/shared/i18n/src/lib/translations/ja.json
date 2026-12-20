@@ -192,7 +192,10 @@
       "opening": "オープン...",
       "scratchFolder": "スラッチフォルダー",
       "opened": "オープン",
-      "skipTakeMeToTheApp": "Skip, take me to the app をダウンロード"
+      "skipTakeMeToTheApp": "Skip, take me to the app をダウンロード",
+      "cloudTitle": "Cloud のセットアップコードをお持ちですか？",
+      "cloudHelp": "このコンピューターを今すぐ接続します。モデルは後で選べます。",
+      "connectToPiKitCloud": "pi-kit Cloud に接続…"
     },
     "onboardingStrip": {
       "setupLastStep": "ステップ、最後のステップ",
@@ -4532,7 +4535,7 @@
         "retry": "再試行",
         "connect": "つながり...",
         "connectTitle": "pi-kit Cloud に接続する",
-        "connectHelp": "インストール QR をスキャンするか、一度のインストールコードを入力します。接続する前にクラウドアドレスを確認してください。バックエンドがチーム ポリシーを適用するために再起動するため、最初にアクティブな作業を完了してください。",
+        "connectHelp": "先に進行中の作業を終えてください。接続すると、チームの設定を適用するために pi-kit が再起動します。",
         "scanQr": "スキャンセットアップ QR",
         "invalidQr": "pi-kit CloudからQRコードをコンピュータで設定する。",
         "camera": {
@@ -4549,9 +4552,9 @@
         "origin": "クラウドアドレス",
         "originHint": "あなたのpi-kit CloudのHTTPSアドレス",
         "originInvalid": "Enter はホストとオプションポートのみを含む HTTPS アドレスです。",
-        "code": "コード設定",
-        "codeHint": "pi-kit Cloud で示す設定コードを貼り付けます。",
-        "codeInvalid": "pi-kit Cloud から完全な設定コードを挿入します。",
+        "code": "セットアップコードまたはリンク",
+        "codeHint": "Cloud のワンタイムコードまたは完全なセットアップリンクを貼り付けます。",
+        "codeInvalid": "pi-kit Cloud の完全なセットアップコードまたはセットアップリンクを貼り付けてください。",
         "submit": "コネクタ",
         "connecting": "つながり...",
         "cancel": "キャンセル",
@@ -4559,7 +4562,12 @@
         "disconnect": "解約...",
         "disconnectTitle": "pi-kit Cloudから離脱する?",
         "disconnectBody": "このようにして、pi-kit バックエンドをローカル設定で再起動し、{{value1}} から Cloud アクセスを終了します。",
-        "disconnectConfirm": "脱線"
+        "disconnectConfirm": "脱線",
+        "linkInvalid": "完全な HTTPS セットアップリンクをコピーしたか確認するか、コードのみを貼り付けてください。",
+        "fromLink": "リンクからアドレスとコードを入力しました。",
+        "fromQr": "QR コードからアドレスとコードを入力しました。",
+        "destination": "{{value1}} に接続しようとしています。",
+        "destinationCustom": "このサーバーに心当たりがある場合のみ {{value1}} に接続してください。"
       },
       "explanation": "Mac と iPhone で Tailscale を接続し、同じ tailnet を使用します。",
       "safety": "承認されたデバイスは、このコンピュータ上のアカウントを使用してエージェント、ファイル、および端末を制御できます。",

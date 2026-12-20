@@ -192,7 +192,10 @@
       "opening": "开门...",
       "scratchFolder": "切割文件夹",
       "opened": "开启",
-      "skipTakeMeToTheApp": "跳跃,带我去app"
+      "skipTakeMeToTheApp": "跳跃,带我去app",
+      "cloudTitle": "有 Cloud 设置代码？",
+      "cloudHelp": "立即连接这台电脑。模型可以稍后选择。",
+      "connectToPiKitCloud": "连接到 pi-kit Cloud…"
     },
     "onboardingStrip": {
       "setupLastStep": "安装,最后一步",
@@ -4532,7 +4535,7 @@
         "retry": "重试",
         "connect": "连接...",
         "connectTitle": "连接到 pi-kit Cloud",
-        "connectHelp": "扫描 QR 设置或输入一次性设置代码。在连接之前检查云地址。 首先完成任何活跃的工作,因为后端重新启动以应用团队策略。",
+        "connectHelp": "请先完成所有进行中的工作。连接时会重启 pi-kit 以应用团队设置。",
         "scanQr": "扫描设置 QR",
         "invalidQr": "使用计算机设置QR代码从pi-kit Cloud。",
         "camera": {
@@ -4549,9 +4552,9 @@
         "origin": "云地址",
         "originHint": "你的pi-kit Cloud的HTTPS地址。",
         "originInvalid": "请输入 HTTPS 地址，只填写主机名，可选填端口。",
-        "code": "编码 编码",
-        "codeHint": "插入 pi-kit Cloud 中显示的设置代码。",
-        "codeInvalid": "将完整的设置代码从 pi-kit Cloud 插入。",
+        "code": "设置代码或链接",
+        "codeHint": "粘贴来自 Cloud 的一次性代码或完整设置链接。",
+        "codeInvalid": "请粘贴来自 pi-kit Cloud 的完整设置代码或设置链接。",
         "submit": "连接",
         "connecting": "连接...",
         "cancel": "取消",
@@ -4559,7 +4562,12 @@
         "disconnect": "断开连接...",
         "disconnectTitle": "离线pi-kit Cloud的?",
         "disconnectBody": "此方法将 pi-kit 后端与本地设置重新启动,并终止从 {{value1}} 访问云端。",
-        "disconnectConfirm": "脱离"
+        "disconnectConfirm": "脱离",
+        "linkInvalid": "请确认已复制完整的 HTTPS 设置链接，或只粘贴代码。",
+        "fromLink": "已根据链接填入地址和代码。",
+        "fromQr": "已根据二维码填入地址和代码。",
+        "destination": "你正在连接到 {{value1}}。",
+        "destinationCustom": "仅在你认识此服务器时才连接到 {{value1}}。"
       },
       "explanation": "在 Mac 上和 iPhone 上连接 Tailscale,使用相同的尾网。",
       "safety": "经过批准的设备可以使用该计算机上的帐户来控制代理、文件和终端。",
