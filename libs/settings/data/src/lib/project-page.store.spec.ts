@@ -238,12 +238,19 @@ describe('ProjectPageStore', () => {
     it('sends only the fields that differ, and nothing at all for a blur on an unchanged field', async () => {
       const store = make();
       await open(store);
-      await store.save({ branchPrefix: 'pi-kit/', root: '', start: 'local' });
+      expect(await store.save({ branchPrefix: 'pi-kit/', root: '', start: 'local' })).toBe(true);
       expect(threads.setWorktreeSettings).not.toHaveBeenCalled();
       expect(settings.save).not.toHaveBeenCalled();
-      await store.save({ branchPrefix: 'feat/', start: 'local', carryChanges: 'always' });
+      expect(await store.save({ branchPrefix: 'feat/', start: 'local', carryChanges: 'always' })).toBe(true);
       expect(threads.setWorktreeSettings).toHaveBeenCalledWith(CWD, { branchPrefix: 'feat/', carryChanges: 'always' });
       expect(settings.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('says when a save failed, so a dialog keeps its draft', async () => {
+      settings.save.mockImplementationOnce(async () => undefined);
+      const store = make();
+      await open(store);
+      expect(await store.save({ branchPrefix: 'feat/' })).toBe(false);
     });
 
     it('shows the project as hidden or shown through the sidebar flag, and not when it already is', async () => {
@@ -332,20 +339,56 @@ describe('ProjectPageStore', () => {
           { id: 'node', name: 'Node', command: 'npm ci' },
         ],
       });
+      store.askRemoveScript('node');
+      settings.save.mockImplementationOnce(async () => undefined);
+      await store.removeScript('node');
+      expect(store.confirming()).toEqual({ kind: 'script', id: 'node' });
       await store.removeScript('node');
       expect(threads.setWorktreeSettings).toHaveBeenLastCalledWith(CWD, {
         setupScripts: [{ id: 'full', name: 'Full', command: 'make full' }],
       });
+      expect(store.confirming()).toBeUndefined();
+    });
+
+    it('keeps the dialog open with its draft when the save fails', async () => {
+      settings.save.mockImplementationOnce(async () => undefined);
+      const store = make();
+      await open(store);
+      store.addScript();
+      store.setDraft({ name: 'Docs', command: 'make docs' });
+      expect(await store.saveScript()).toBe(false);
+      expect(store.editing()).toMatchObject({ name: 'Docs', command: 'make docs' });
     });
   });
 
   describe('the open worktrees', () => {
-    it('opens the thread menu’s dialogs from a row', async () => {
+    it('opens the thread menu’s dialogs from the Manage dialog, which closes first', async () => {
       const store = make();
+      await open(store);
+      store.manage('a');
+      expect(store.managing()).toBe('a');
       store.handoff('a');
+      expect(store.managing()).toBeUndefined();
+      store.manage('b');
       store.mergeBack('b');
       expect(worktreeStore.openDialog).toHaveBeenNthCalledWith(1, 'a', 'handoff');
       expect(worktreeStore.openDialog).toHaveBeenNthCalledWith(2, 'b', 'merge');
+      expect(store.managing()).toBeUndefined();
+      store.manage('nope');
+      expect(store.managing()).toBeUndefined();
+    });
+
+    it('drops a pending removal when the Manage dialog closes, and the dialog when the folder is gone', async () => {
+      const store = make();
+      await open(store);
+      store.manage('a');
+      store.askRemove('a');
+      store.closeManage();
+      expect(store.confirming()).toBeUndefined();
+      store.manage('a');
+      store.askRemove('a');
+      await store.removeFolder();
+      expect(store.managing()).toBeUndefined();
     });
 
     it('reads the rows again when a dialog closes', async () => {

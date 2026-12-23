@@ -48,11 +48,17 @@ interface ProjectPageState {
   threads: ThreadSummary[];
   status: Record<string, WorktreeStatus | undefined>;
   worktreesLoading: boolean;
-  /** The setup script being edited (a new one has `id: null`). */
+  /** The setup script being edited in its dialog (a new one has `id: null`). */
   editing: ScriptDraft | undefined;
   editError: string | undefined;
-  /** “Forget” and “Remove folder” ask once before they act; `message` is why a removal was refused (then it offers to force). */
-  confirming: { kind: 'forget' } | { kind: 'remove'; threadId: string; force: boolean; message?: string } | undefined;
+  /** The worktree whose Manage dialog is open (its thread id). */
+  managing: string | undefined;
+  /** “Forget”, “Remove script” and “Remove worktree” ask once before they act; `message` is why a removal was refused (then it offers to force). */
+  confirming:
+    | { kind: 'forget' }
+    | { kind: 'script'; id: string }
+    | { kind: 'remove'; threadId: string; force: boolean; message?: string }
+    | undefined;
 }
 
 const initial: ProjectPageState = {
@@ -64,6 +70,7 @@ const initial: ProjectPageState = {
   worktreesLoading: false,
   editing: undefined,
   editError: undefined,
+  managing: undefined,
   confirming: undefined,
 };
 
@@ -180,16 +187,17 @@ export const ProjectPageStore = signalStore(
 
       // ---- the project's settings
 
-      /** Saves the fields of `patch` that differ from the project's settings (nothing is sent when none does). */
-      async save(patch: PatchWorktreeSettings): Promise<void> {
+      /** Saves the fields of `patch` that differ from the project's settings in one request (nothing is sent when none does). `false` when the save failed (the toast says why), so a dialog keeps its draft. */
+      async save(patch: PatchWorktreeSettings): Promise<boolean> {
         const cwd = current();
-        if (!cwd) return;
+        if (!cwd) return false;
         const dirty = dirtyPatch(store.worktree(), patch);
-        if (Object.keys(dirty).length === 0) return;
-        await settings.save(
-          () => threads.setWorktreeSettings(cwd, dirty),
+        if (Object.keys(dirty).length === 0) return true;
+        const saved = await settings.save(
+          () => threads.setWorktreeSettings(cwd, dirty).then(() => true),
           translate('settings.projectPageStore.couldNotSaveTheProjectSettings'),
         );
+        return saved === true;
       },
 
       async setShown(shown: boolean): Promise<void> {
@@ -242,7 +250,7 @@ export const ProjectPageStore = signalStore(
       setDraft(part: Partial<Omit<ScriptDraft, 'id'>>): void {
         patchState(store, (s) => (s.editing ? { editing: { ...s.editing, ...part }, editError: undefined } : {}));
       },
-      /** Saves the draft into the list (a new script goes last); the list is saved whole, which also keeps the suggested one from being derived again. */
+      /** Saves the draft into the list (a new script goes last); the list is saved whole, which also keeps the suggested one from being derived again. The dialog stays open with its draft when the save fails. */
       async saveScript(): Promise<boolean> {
         const draft = store.editing();
         if (!draft) return false;
@@ -251,25 +259,45 @@ export const ProjectPageStore = signalStore(
           patchState(store, { editError: problem });
           return false;
         }
-        await methods.save({ setupScripts: withScript(store.scripts(), draft) });
-        patchState(store, { editing: undefined, editError: undefined });
-        return true;
+        const saved = await methods.save({ setupScripts: withScript(store.scripts(), draft) });
+        if (saved && store.editing() === draft) patchState(store, { editing: undefined, editError: undefined });
+        return saved;
       },
       async makeDefaultScript(id: string): Promise<void> {
         await methods.save({ setupScripts: withDefault(store.scripts(), id) });
       },
+      /** The trash button asks first; the confirmation dialog calls `removeScript`. */
+      askRemoveScript(id: string): void {
+        if (store.scripts().some((s) => s.id === id)) patchState(store, { confirming: { kind: 'script', id } });
+      },
       async removeScript(id: string): Promise<void> {
+        const asking = store.confirming();
+        const saved = await methods.save({ setupScripts: withoutScript(store.scripts(), id) });
+        if (!saved || asking !== store.confirming()) return;
         if (store.editing()?.id === id) patchState(store, { editing: undefined });
-        await methods.save({ setupScripts: withoutScript(store.scripts(), id) });
+        if (asking?.kind === 'script' && asking.id === id) patchState(store, { confirming: undefined });
       },
 
       // ---- open worktrees
 
-      /** Hand off to local, Merge back: the dialogs of the thread menu, opened from the row. The rows are read again when the dialog closes. */
+      /** The Manage dialog of a worktree row: hand off, merge back, remove. */
+      manage(threadId: string): void {
+        if (store.rows().some((r) => r.threadId === threadId))
+          patchState(store, { managing: threadId, confirming: undefined });
+      },
+      closeManage(): void {
+        patchState(store, (s) => ({
+          managing: undefined,
+          confirming: s.confirming?.kind === 'remove' ? undefined : s.confirming,
+        }));
+      },
+      /** Hand off to local, Merge back: the dialogs of the thread menu, opened from the Manage dialog (which closes first). The rows are read again when the dialog closes. */
       handoff(threadId: string): void {
+        methods.closeManage();
         void worktrees.openDialog(threadId, 'handoff');
       },
       mergeBack(threadId: string): void {
+        methods.closeManage();
         void worktrees.openDialog(threadId, 'merge');
       },
       askRemove(threadId: string): void {
@@ -283,11 +311,12 @@ export const ProjectPageStore = signalStore(
           await unwrap(
             worktreeRemove({ client: api.client, path: { id: asking.threadId }, body: { force: asking.force } }),
           );
-          patchState(store, { confirming: undefined });
+          if (store.confirming() === asking) patchState(store, { confirming: undefined, managing: undefined });
           toasts.show('success', translate('settings.projectPageStore.theWorktreeFolderIsRemovedTheThread'));
           await threads.refresh();
           await methods.loadWorktrees();
         } catch (error) {
+          if (store.confirming() !== asking) return;
           patchState(store, {
             confirming: { kind: 'remove', threadId: asking.threadId, force: true, message: errorMessage(error) },
           });

@@ -569,14 +569,17 @@ describe('a thread in a worktree', () => {
     );
     assert.ok(made.worktree.path.startsWith(env.server.PI_KIT_WORKTREE_ROOT));
     const dialog = await app.h.openSettings('Projects');
-    // The project's own page holds them: the folder, and the setup scripts, of which the first is the command typed into a new worktree's terminal.
+    // Worktrees shows the destination folder and the setup scripts run in new worktrees.
     await dialog.getByTestId(`project-${NAME}`).click();
-    await dialog.getByTestId('project-root').waitFor();
+    const projectPage = dialog.getByTestId('project-page');
+    await projectPage.getByRole('tab', { name: 'Worktrees', exact: true }).click();
+    await projectPage.getByTestId('summary-folder').waitFor();
     const SETUP = "printf 'setup:%s\\n' ok";
     await dialog.getByTestId('add-script').click();
     await dialog.getByTestId('script-name').fill('Printf');
     await dialog.getByTestId('script-command').fill(SETUP);
     await dialog.getByTestId('script-save').click();
+    await dialog.getByTestId('script-name').waitFor({ state: 'hidden' });
     await eventually(
       async () => (await api('/api/workspaces')).find((w) => w.name === NAME)?.worktree?.setup === SETUP,
       'the setup command to be saved',

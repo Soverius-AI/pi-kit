@@ -19,6 +19,7 @@ export function withSettingsState() {
     >({
       section: 'general',
       project: undefined,
+      initialProjectTab: 'general',
       search: '',
       providers: undefined,
       reloading: false,

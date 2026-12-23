@@ -13,12 +13,15 @@ import {
 
 let nextTabsId = 0;
 
+/** How the tab list is drawn: `segmented` (a pill track, the default) or `line` (an underline under the selected tab, for a page's own sections). */
+export type PkTabsVariant = 'segmented' | 'line';
+
 /** Segmented tabs with automatic keyboard activation. Project PkTabPanel children; their content
  * stays mounted so switching panels preserves form drafts and scroll positions. */
 @Component({
   selector: 'pk-tabs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'pk-tabs' },
+  host: { class: 'pk-tabs', '[class.pk-tabs-line]': "variant() === 'line'" },
   template: `
     <div class="pk-tab-list" role="tablist" [attr.aria-label]="label()">
       @for (panel of panels(); track panel.value()) {
@@ -46,6 +49,7 @@ let nextTabsId = 0;
 })
 export class PkTabs {
   readonly label = input.required<string>();
+  readonly variant = input<PkTabsVariant>('segmented');
   readonly value = model('');
   readonly id = `pk-tabs-${++nextTabsId}`;
   readonly panels = contentChildren<PkTabPanel>(forwardRef(() => PkTabPanel));
@@ -59,9 +63,11 @@ export class PkTabs {
     const enabled = this.panels().filter((panel) => !panel.disabled());
     const index = enabled.indexOf(current);
     let next: PkTabPanel | undefined;
-    if (event.key === 'ArrowRight') next = enabled[(index + 1) % enabled.length];
-    else if (event.key === 'ArrowLeft') next = enabled[(index - 1 + enabled.length) % enabled.length];
-    else if (event.key === 'Home') next = enabled[0];
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      const rtl = event.currentTarget instanceof HTMLElement && event.currentTarget.matches(':dir(rtl)');
+      const step = (event.key === 'ArrowRight') !== rtl ? 1 : -1;
+      next = enabled[(index + step + enabled.length) % enabled.length];
+    } else if (event.key === 'Home') next = enabled[0];
     else if (event.key === 'End') next = enabled.at(-1);
     if (!next) return;
     event.preventDefault();

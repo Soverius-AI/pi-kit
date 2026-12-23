@@ -1,5 +1,8 @@
 import type { Translate } from '@pi-kit/i18n';
 import type {
+  BranchMode,
+  CarryChanges,
+  ExternalSession,
   PatchWorktreeSettings,
   ProjectGit,
   RemoveFolder,
@@ -226,6 +229,77 @@ export function dirtyPatch(current: WorktreeSettings | undefined, patch: PatchWo
   return out as PatchWorktreeSettings;
 }
 
+// ---- the worktree defaults (the Edit defaults dialog)
+
+/** The defaults of new worktrees as the dialog edits them: a local draft, saved in one request with only what differs. */
+export interface DefaultsDraft {
+  /** The folder, blank for the default. */
+  root: string;
+  /** The base branch, blank for the checked-out one. */
+  base: string;
+  branchMode: BranchMode;
+  branchPrefix: string;
+  carryChanges: CarryChanges;
+  removeFolder: RemoveFolder;
+}
+
+export const defaultsDraftOf = (settings: WorktreeSettings): DefaultsDraft => ({
+  root: settings.root ?? '',
+  base: settings.base ?? '',
+  branchMode: settings.branchMode,
+  branchPrefix: settings.branchPrefix,
+  carryChanges: settings.carryChanges,
+  removeFolder: settings.removeFolder,
+});
+
+/** What the draft changes against the project's settings, as one patch (empty when nothing changed). */
+export function defaultsPatch(current: WorktreeSettings | undefined, draft: DefaultsDraft): PatchWorktreeSettings {
+  return dirtyPatch(current, {
+    root: draft.root.trim() || null,
+    base: draft.base.trim() || null,
+    branchMode: draft.branchMode,
+    branchPrefix: draft.branchPrefix,
+    carryChanges: draft.carryChanges,
+    removeFolder: draft.removeFolder,
+  });
+}
+
+/** The summary line of the folder cell: “Remove after 7 days”, “Ask before removing”… */
+export function removeSummary(translate: Translate, remove: RemoveFolder): string {
+  return {
+    ask: translate('settings.projects.removeAsk'),
+    now: translate('settings.projects.removeNow'),
+    'after-7-days': translate('settings.projects.removeAfter7Days'),
+    never: translate('settings.projects.removeNever'),
+  }[remove];
+}
+
+/** The summary line of the branch cell: “Ask before copying changes”, “Copies uncommitted changes”… */
+export function carrySummary(translate: Translate, carry: CarryChanges): string {
+  return {
+    ask: translate('settings.projects.carryAsk'),
+    always: translate('settings.projects.carryAlways'),
+    never: translate('settings.projects.carryNever'),
+  }[carry];
+}
+
+// ---- the imported sessions
+
+/** How many of the sessions found for a project are new, changed since their import, or already imported. */
+export function importCounts(sessions: readonly Pick<ExternalSession, 'status'>[]): {
+  fresh: number;
+  changed: number;
+  imported: number;
+} {
+  const counts = { fresh: 0, changed: 0, imported: 0 };
+  for (const session of sessions) {
+    if (session.status === 'new') counts.fresh++;
+    else if (session.status === 'changed') counts.changed++;
+    else counts.imported++;
+  }
+  return counts;
+}
+
 // ---- the open worktrees
 
 export interface OpenWorktreeRow {
@@ -255,7 +329,7 @@ export function worktreeState(
   if (thread.state.activity === 'waiting') return { text: translate('settings.projects.waiting'), tone: 'warn' };
   if (thread.state.outcome?.kind === 'merged') return { text: translate('settings.projects.merged'), tone: 'info' };
   if (thread.state.outcome?.kind === 'pr') return { text: translate('settings.projects.pullRequest'), tone: 'info' };
-  return { text: thread.archived ? 'archived' : 'idle', tone: 'off' };
+  return { text: translate(thread.archived ? 'settings.projects.archived' : 'settings.projects.idle'), tone: 'off' };
 }
 
 /** “14 commits ahead of main”, “merged: the folder can go”, or nothing when the status is unknown. */

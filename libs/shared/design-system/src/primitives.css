@@ -157,6 +157,35 @@ select.select:not([multiple], [size]):disabled {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
+/* The `line` variant: no track, a hairline under the list and a 2px underline under the selected tab (a page's own sections). */
+.pk-tabs-line > .pk-tab-list {
+  gap: 20px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 -1px var(--pk-hair);
+}
+.pk-tabs-line > .pk-tab-list [role='tab'] {
+  flex: 0 0 auto;
+  padding: 6px 3px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.pk-tabs-line > .pk-tab-list [role='tab']:hover:not(:disabled) {
+  background: none;
+}
+.pk-tabs-line > .pk-tab-list [role='tab'][aria-selected='true'] {
+  color: var(--color-base-content);
+  background: none;
+  box-shadow: none;
+  border-bottom-color: var(--color-primary);
+}
+.pk-tabs-line > .pk-tab-list [role='tab']:focus-visible {
+  border-radius: 4px;
+}
 @media (prefers-reduced-motion: reduce) {
   .pk-tab-list [role='tab'] {
     transition: none;

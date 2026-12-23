@@ -92,7 +92,7 @@ import { RoomsSection } from './rooms-section';
               type="search"
               class="input input-sm flex-1"
               [attr.aria-label]="'settings.settingsWindow.searchSettings' | transloco"
-              [placeholder]="'settings.settingsWindow.searchSettingsEGCompactionKeybindingTheme' | transloco"
+              [placeholder]="'settings.settingsWindow.searchSettings' | transloco"
               autocomplete="off"
               spellcheck="false"
               [value]="store.search()"

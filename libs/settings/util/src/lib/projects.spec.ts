@@ -12,11 +12,16 @@ import { describe, expect, it } from 'vitest';
 import {
   aheadText,
   baseOptions,
+  carrySummary,
+  defaultsDraftOf,
+  defaultsPatch,
   dirtyPatch,
   draftOf,
   draftProblem,
   dropBefore,
+  importCounts,
   neighbour,
+  removeSummary,
   newDraft,
   openWorktreeRows,
   parseCopy,
@@ -257,6 +262,50 @@ describe('the dirty save', () => {
 
   it('sends everything while the project is not known yet', () => {
     expect(dirtyPatch(undefined, { start: 'ask' })).toEqual({ start: 'ask' });
+  });
+});
+
+describe('the worktree defaults draft', () => {
+  const current = settings({ root: null, base: null, branchPrefix: 'pi-kit/', removeFolder: 'after-7-days' });
+
+  it('starts from the project’s settings with blanks for the defaults', () => {
+    expect(defaultsDraftOf(current)).toEqual({
+      root: '',
+      base: '',
+      branchMode: 'named',
+      branchPrefix: 'pi-kit/',
+      carryChanges: 'ask',
+      removeFolder: 'after-7-days',
+    });
+  });
+
+  it('patches only what the draft changed, with blanks as the default', () => {
+    const draft = defaultsDraftOf(current);
+    expect(defaultsPatch(current, draft)).toEqual({});
+    expect(defaultsPatch(current, { ...draft, root: '  ', base: 'develop', carryChanges: 'always' })).toEqual({
+      base: 'develop',
+      carryChanges: 'always',
+    });
+    expect(defaultsPatch(current, { ...draft, root: '/srv/wt', branchMode: 'detached' })).toEqual({
+      root: '/srv/wt',
+      branchMode: 'detached',
+    });
+  });
+
+  it('sums up the carry and remove rules in a line', () => {
+    expect(carrySummary(english, 'ask')).toBe('Ask before copying changes');
+    expect(carrySummary(english, 'never')).toBe('Leaves uncommitted changes behind');
+    expect(removeSummary(english, 'after-7-days')).toBe('Remove after 7 days');
+    expect(removeSummary(english, 'never')).toBe('Keep the folder');
+  });
+});
+
+describe('the imported sessions', () => {
+  it('counts the new, changed and imported ones', () => {
+    expect(importCounts([])).toEqual({ fresh: 0, changed: 0, imported: 0 });
+    expect(importCounts([{ status: 'new' }, { status: 'new' }, { status: 'changed' }, { status: 'imported' }])).toEqual(
+      { fresh: 2, changed: 1, imported: 1 },
+    );
   });
 });
 

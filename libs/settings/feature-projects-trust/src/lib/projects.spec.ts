@@ -2,6 +2,7 @@ import { english } from '@pi-kit/i18n/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type {
+  ExternalSession,
   ExternalSessions,
   ProjectGit,
   SetupScript,
@@ -10,10 +11,11 @@ import type {
   WorktreeSettings,
 } from '@pi-kit/protocol';
 import { provideMockApi, sessionCompact } from '@pi-kit/api';
+import { EnvironmentsStore } from '@pi-kit/data-access';
 import { ScoreStore, ThreadsStore } from '@pi-kit/threads/api';
 import { PiSettingsStore, ProjectPageStore, SettingsStore } from '@pi-kit/settings/data';
 import { settingsCatalog } from '@pi-kit/ui';
-import { type OpenWorktreeRow, baseOptions } from '@pi-kit/settings/util';
+import { type OpenWorktreeRow, baseOptions, draftOf } from '@pi-kit/settings/util';
 import { ProjectPage } from './project-page';
 import { ProjectsSection } from './projects-section';
 
@@ -59,6 +61,16 @@ const trust = (cwd: string, over: Partial<TrustState> = {}): TrustState => ({
   ],
   ...over,
 });
+const session = (over: Partial<ExternalSession> = {}): ExternalSession => ({
+  key: 'a'.repeat(64),
+  source: 'claude-code',
+  title: 'Existing conversation',
+  updatedAt: 1,
+  fingerprint: 'b'.repeat(64),
+  status: 'new',
+  importedThreadId: null,
+  ...over,
+});
 
 const KIT = '/home/me/pi-kit';
 const SPEC = '/home/me/form-api-spec';
@@ -74,6 +86,7 @@ describe('Settings › Projects', () => {
   const folders = signal<Record<string, TrustState>>({});
   const store = {
     project,
+    initialProjectTab: signal<'general' | 'sessions'>('general'),
     searching,
     workspaces,
     folders,
@@ -99,12 +112,20 @@ describe('Settings › Projects', () => {
   };
   const compactSession = vi.fn(async () => ({ summary: 'Context summary', tokensBefore: 1000 }));
   const score = { overview: signal(undefined), loadOverview: vi.fn(async () => undefined) };
+  const environments = {
+    hasPeers: signal(false),
+    context: { remote: false },
+    ownerName: signal<string | undefined>(undefined),
+    status: () => 'online',
+    ownerKind: () => 'environments.switch.thisComputer',
+  };
 
   // The page store as the components see it.
   const scripts = signal<SetupScript[]>([]);
   const rows = signal<OpenWorktreeRow[]>([]);
   const editing = signal<{ id: string | null; name: string; command: string; copy: string } | undefined>(undefined);
   const confirming = signal<unknown>(undefined);
+  const managing = signal<string | undefined>(undefined);
   const trustState = signal<TrustState | undefined>(undefined);
   const git: Pick<ProjectGit, 'branches' | 'remoteBranches'> = {
     branches: [
@@ -114,6 +135,7 @@ describe('Settings › Projects', () => {
     remoteBranches: ['origin/main'],
   };
   const page = {
+    cwd: project,
     defaults: signal({ root: null, defaultRoot: '/home/me/.pi-kit/worktrees', start: 'worktree' }),
     loadDefaults: vi.fn(async () => undefined),
     saveDefaults: vi.fn(),
@@ -127,35 +149,66 @@ describe('Settings › Projects', () => {
     editing,
     editError: signal<string | undefined>(undefined),
     confirming,
-    save: vi.fn(async () => undefined),
+    managing,
+    save: vi.fn(async () => true),
     setShown: vi.fn(),
     setTrusted: vi.fn(),
+    setAgents: vi.fn(),
     addScript: vi.fn(() => editing.set({ id: null, name: '', command: '', copy: '' })),
-    editScript: vi.fn(),
+    editScript: vi.fn((id: string) => {
+      const script = scripts().find((s) => s.id === id);
+      if (script) editing.set(draftOf(script));
+    }),
     cancelScript: vi.fn(() => editing.set(undefined)),
     setDraft: vi.fn(),
     saveScript: vi.fn(async () => true),
     makeDefaultScript: vi.fn(),
-    removeScript: vi.fn(),
-    handoff: vi.fn(),
-    mergeBack: vi.fn(),
-    askRemove: vi.fn(),
-    removeFolder: vi.fn(),
-    cancelConfirm: vi.fn(),
-    askForget: vi.fn(),
-    forget: vi.fn(),
+    askRemoveScript: vi.fn((id: string) => confirming.set({ kind: 'script', id })),
+    removeScript: vi.fn(async () => confirming.set(undefined)),
+    manage: vi.fn((id: string) => managing.set(id)),
+    closeManage: vi.fn(() => {
+      managing.set(undefined);
+      confirming.set(undefined);
+    }),
+    handoff: vi.fn(() => managing.set(undefined)),
+    mergeBack: vi.fn(() => managing.set(undefined)),
+    askRemove: vi.fn((threadId: string) => confirming.set({ kind: 'remove', threadId, force: false })),
+    removeFolder: vi.fn(async () => undefined),
+    cancelConfirm: vi.fn(() => confirming.set(undefined)),
+    askForget: vi.fn(() => confirming.set({ kind: 'forget' })),
+    forget: vi.fn(async () => undefined),
   };
 
   const el = (f: { nativeElement: unknown }): HTMLElement => f.nativeElement as HTMLElement;
-  const click = (root: HTMLElement, selector: string): void => (root.querySelector(selector) as HTMLElement).click();
+  const q = (root: HTMLElement, selector: string): HTMLElement => root.querySelector(selector) as HTMLElement;
+  const click = (root: HTMLElement, selector: string): void => q(root, selector).click();
+  const texts = (root: HTMLElement, selector: string): string[] =>
+    Array.from(root.querySelectorAll(selector)).map((n) => n.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+  const tabs = (root: HTMLElement): string[] => texts(root, '[data-testid=project-page] [role=tab]');
+  const selectTab = (f: { nativeElement: unknown; detectChanges: () => void }, name: string): void => {
+    const tab = Array.from(el(f).querySelectorAll<HTMLButtonElement>('[role=tab]')).find(
+      (b) => b.textContent?.trim() === name,
+    ) as HTMLButtonElement;
+    tab.click();
+    f.detectChanges();
+  };
+  const key = (target: Element, value: string): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
     threads.findExternalSessions.mockResolvedValue({ sessions: [], unavailable: [], skipped: 0 });
     compactSession.mockResolvedValue({ summary: 'Context summary', tokensBefore: 1000 });
+    page.save.mockResolvedValue(true);
     vi.useFakeTimers();
     project.set(undefined);
+    store.initialProjectTab.set('general');
     searching.set(false);
+    environments.hasPeers.set(false);
+    environments.ownerName.set(undefined);
     store.matches.set(new Set(PROJECT_IDS));
     workspaces.set([
       workspace(KIT, { threadCount: 31 }),
@@ -171,6 +224,7 @@ describe('Settings › Projects', () => {
     rows.set([]);
     editing.set(undefined);
     confirming.set(undefined);
+    managing.set(undefined);
     trustState.set(trust(KIT));
     page.workspace.set(workspace(KIT));
     page.worktree.set(settings());
@@ -181,6 +235,7 @@ describe('Settings › Projects', () => {
         { provide: ProjectPageStore, useValue: page },
         { provide: ThreadsStore, useValue: threads },
         { provide: ScoreStore, useValue: score },
+        { provide: EnvironmentsStore, useValue: environments },
         ...provideMockApi([[sessionCompact, compactSession, (options) => [options.path?.['id']]]]),
       ],
     });
@@ -201,26 +256,15 @@ describe('Settings › Projects', () => {
       const f = render();
       const items = Array.from(el(f).querySelectorAll('[data-testid=projects-list] .pk-item'));
       expect(items.map((i) => i.getAttribute('data-project'))).toEqual(['pi-kit', 'form-api-spec', 'notes']);
-      const kit = el(f).querySelector('[data-testid=project-pi-kit]') as HTMLElement;
-      expect(Array.from(kit.querySelectorAll('.nm .chip')).map((c) => c.textContent?.trim())).toEqual([
-        'trusted',
-        'main',
-      ]);
+      const kit = q(el(f), '[data-testid=project-pi-kit]');
+      expect(texts(kit, '.nm .chip')).toEqual(['trusted', 'main']);
       expect(kit.querySelector('.ds')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
         '~/pi-kit· 31 threads· 2 worktrees· starts in a worktree· setup Node',
       );
-      const spec = el(f).querySelector('[data-testid=project-form-api-spec]') as HTMLElement;
-      expect(Array.from(spec.querySelectorAll('.nm .chip')).map((c) => c.textContent?.trim())).toEqual([
-        'waiting',
-        'master',
-        'hidden',
-      ]);
+      const spec = q(el(f), '[data-testid=project-form-api-spec]');
+      expect(texts(spec, '.nm .chip')).toEqual(['waiting', 'master', 'hidden']);
       expect(spec.classList.contains('off')).toBe(true);
-      expect(
-        Array.from(
-          (el(f).querySelector('[data-testid=project-notes]') as HTMLElement).querySelectorAll('.nm .chip'),
-        ).map((c) => c.textContent?.trim()),
-      ).toEqual(['nothing to trust', 'not git']);
+      expect(texts(q(el(f), '[data-testid=project-notes]'), '.nm .chip')).toEqual(['nothing to trust', 'not git']);
     });
 
     it('opens a project’s page from its row, and from the chevron by keyboard', () => {
@@ -246,7 +290,7 @@ describe('Settings › Projects', () => {
 
     it('moves a project when a row is dropped on another, and one place with Alt+arrow', () => {
       const f = render();
-      const row = (name: string) => el(f).querySelector(`[data-testid=project-${name}]`) as HTMLElement;
+      const row = (name: string) => q(el(f), `[data-testid=project-${name}]`);
       row('notes').dispatchEvent(new Event('dragstart', { bubbles: true }));
       const over = new Event('dragover', { bubbles: true, cancelable: true });
       row('pi-kit').dispatchEvent(over);
@@ -254,12 +298,12 @@ describe('Settings › Projects', () => {
       row('pi-kit').dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
       expect(threads.moveProject).toHaveBeenCalledWith(NOTES, KIT);
       threads.moveProject.mockClear();
-      const key = new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true });
-      (el(f).querySelector('[data-testid=open-project-form-api-spec]') as HTMLElement).dispatchEvent(key);
+      const alt = new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true });
+      q(el(f), '[data-testid=open-project-form-api-spec]').dispatchEvent(alt);
       expect(threads.moveProject).toHaveBeenCalledWith(SPEC, KIT);
       // the first project cannot go up
       threads.moveProject.mockClear();
-      (el(f).querySelector('[data-testid=open-project-pi-kit]') as HTMLElement).dispatchEvent(
+      q(el(f), '[data-testid=open-project-pi-kit]').dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
       );
       expect(threads.moveProject).not.toHaveBeenCalled();
@@ -269,7 +313,7 @@ describe('Settings › Projects', () => {
       const f = render();
       click(el(f), '[data-testid=add-project]');
       f.detectChanges();
-      const input = el(f).querySelector('[data-testid=add-project-path]') as HTMLInputElement;
+      const input = q(el(f), '[data-testid=add-project-path]') as HTMLInputElement;
       expect(input).not.toBeNull();
       input.value = '/home/me/new';
       input.dispatchEvent(new Event('input'));
@@ -289,7 +333,7 @@ describe('Settings › Projects', () => {
 
     it('has the defaults for every project in the control column, and saves a change', () => {
       const f = render();
-      const group = el(f).querySelector('[data-testid=project-defaults]') as HTMLElement;
+      const group = q(el(f), '[data-testid=project-defaults]');
       expect(Array.from(group.querySelectorAll('.row > .ctl')).every((c) => c.classList.contains('ctl-w'))).toBe(true);
       const start = group.querySelector('[data-testid=default-start]') as HTMLSelectElement;
       expect(start.value).toBe('worktree');
@@ -323,225 +367,659 @@ describe('Settings › Projects', () => {
       return f;
     };
 
-    it('has the groups of the mockup, every row in the control column, and no control with a width of its own', () => {
-      rows.set([]);
+    it('has one back link, the project’s name, path, branch and trust, and the three tabs with General open', () => {
       const f = render();
-      expect(Array.from(el(f).querySelectorAll('section.pk-group')).map((s) => s.getAttribute('aria-label'))).toEqual([
-        'Trust',
-        'Import sessions',
-        'New threads',
-        'Worktrees',
-        'Setup scripts',
-        'Open worktrees',
-        'Sidebar',
-      ]);
-      expect(el(f).querySelector('.pk-path button')?.textContent?.trim()).toBe('Projects');
-      expect(el(f).querySelector('.pk-path [aria-current=page]')?.textContent).toBe('pi-kit');
-      const rowsOfGroups = Array.from(el(f).querySelectorAll('.pk-group .row'));
-      expect(rowsOfGroups.length).toBeGreaterThan(8);
-      for (const row of rowsOfGroups)
+      expect(texts(el(f), '[data-testid=project-back]')).toEqual(['Projects']);
+      expect(el(f).querySelector('.pk-project-heading h3')?.textContent).toBe('pi-kit');
+      expect(el(f).querySelector('.pk-project-heading .path')?.textContent).toBe('~/pi-kit');
+      expect(el(f).querySelector('[data-testid=project-branch-chip]')?.textContent?.trim()).toBe('main');
+      expect(el(f).querySelector('[data-testid=project-trust-chip]')?.textContent).toBe('trusted');
+      expect(tabs(el(f))).toEqual(['General', 'Worktrees', 'Sessions']);
+      expect(q(el(f), '[role=tab][aria-selected=true]').textContent?.trim()).toBe('General');
+      expect(q(el(f), '[data-testid=project-general]').closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(false);
+      expect(q(el(f), '[data-testid=project-worktrees]').closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(true);
+      // nothing of the page has a width of its own: every row's control is in the control column
+      const rowsWithControls = Array.from(el(f).querySelectorAll('[data-testid=project-general] .row')).filter(
+        (row) => row.querySelector(':scope > .ctl') !== null,
+      );
+      expect(rowsWithControls.length).toBeGreaterThan(3);
+      for (const row of rowsWithControls)
         expect(row.querySelector(':scope > .ctl.ctl-w'), row.textContent ?? '').not.toBeNull();
-      expect(
-        el(f).querySelector('[class*="w-36"], [class*="w-44"], [class*="w-56"], [class*="w-64"], [class*="w-72"]'),
-      ).toBeNull();
+      expect(el(f).querySelector('[data-testid=project-environment]')).toBeNull();
     });
 
-    it('Trust: the switch trusts and remembers, Review resources opens the existing dialog, a folder with nothing to trust has neither', () => {
+    it('keeps the environment the settings belong to as a quiet line when there are peers', () => {
+      environments.hasPeers.set(true);
+      environments.ownerName.set('MBP M5 Max');
       const f = render();
-      expect(el(f).querySelector('[data-testid=project-trust-hint]')?.textContent).toBe(
-        '2 resources: 1 skill, 1 extension. Saved answer.',
+      expect(el(f).querySelector('[data-testid=project-environment]')?.textContent?.trim()).toBe('MBP M5 Max');
+    });
+
+    it('starts on Sessions for the Review imports shortcut', () => {
+      store.initialProjectTab.set('sessions');
+      const f = render();
+      expect(q(el(f), '[role=tab][aria-selected=true]').textContent?.trim()).toBe('Sessions');
+      expect(threads.findExternalSessions).toHaveBeenCalledWith(KIT);
+    });
+
+    it('switches tabs by click and arrow keys, and starts a new project on General', () => {
+      const f = render();
+      selectTab(f, 'Worktrees');
+      expect(q(el(f), '[data-testid=project-worktrees]').closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(
+        false,
       );
-      const toggle = el(f).querySelector('[data-testid=project-trusted]') as HTMLInputElement;
-      expect(toggle.checked).toBe(true);
-      toggle.checked = false;
-      toggle.dispatchEvent(new Event('change'));
-      expect(page.setTrusted).toHaveBeenCalledWith(false);
-      click(el(f), '[data-testid=project-review]');
-      expect(store.reviewFolder).toHaveBeenCalledWith(KIT);
-
-      trustState.set(trust(KIT, { hasResources: false, resources: [] }));
+      key(q(el(f), '[role=tab][aria-selected=true]'), 'ArrowRight');
       f.detectChanges();
-      expect(el(f).querySelector('[data-testid=project-review]')).toBeNull();
-      expect((el(f).querySelector('[data-testid=project-trusted]') as HTMLInputElement).disabled).toBe(true);
+      expect(q(el(f), '[role=tab][aria-selected=true]').textContent?.trim()).toBe('Sessions');
+      project.set(SPEC);
+      page.workspace.set(workspace(SPEC));
+      f.detectChanges();
+      expect(q(el(f), '[role=tab][aria-selected=true]').textContent?.trim()).toBe('General');
     });
 
-    it('New threads and Worktrees: each control saves its own field', () => {
-      const f = render();
-      expect(el(f).querySelector('[data-testid=project-start-worktree]')?.getAttribute('aria-checked')).toBe('true');
-      (el(f).querySelector('[data-testid=project-start-ask]') as HTMLButtonElement).click();
-      expect(page.save).toHaveBeenLastCalledWith({ start: 'ask' });
-
-      const toggle = el(f).querySelector('[data-testid=project-switch]') as HTMLInputElement;
-      toggle.checked = false;
-      toggle.dispatchEvent(new Event('change'));
-      expect(page.save).toHaveBeenLastCalledWith({ allowBranchSwitch: false });
-
-      const base = el(f).querySelector('[data-testid=project-base]') as HTMLSelectElement;
-      expect(Array.from(base.options).map((o) => o.textContent?.trim())).toEqual([
-        'the checked-out branch',
-        'main',
-        'develop',
-        'origin/main (fetch first)',
-      ]);
-      base.value = 'develop';
-      base.dispatchEvent(new Event('change'));
-      expect(page.save).toHaveBeenLastCalledWith({ base: 'develop' });
-      base.value = '';
-      base.dispatchEvent(new Event('change'));
-      expect(page.save).toHaveBeenLastCalledWith({ base: null });
-
-      for (const [id, field, value] of [
-        ['project-carry', 'carryChanges', 'always'],
-        ['project-remove', 'removeFolder', 'after-7-days'],
-        ['project-branch', 'branchMode', 'detached'],
-      ] as const) {
-        const select = el(f).querySelector(`[data-testid=${id}]`) as HTMLSelectElement;
-        select.value = value;
-        select.dispatchEvent(new Event('change'));
-        expect(page.save).toHaveBeenLastCalledWith({ [field]: value });
-      }
-      const prefix = el(f).querySelector('[data-testid=project-prefix]') as HTMLInputElement;
-      expect(prefix.value).toBe('pi-kit/');
-      prefix.value = 'feat/';
-      prefix.dispatchEvent(new Event('change'));
-      expect(page.save).toHaveBeenLastCalledWith({ branchPrefix: 'feat/' });
-      const root = el(f).querySelector('[data-testid=project-root]') as HTMLInputElement;
-      expect(root.placeholder).toBe('~/.pi-kit/worktrees');
-    });
-
-    it('a detached worktree has no prefix to type', () => {
-      page.worktree.set(settings({ branchMode: 'detached' }));
-      page.workspace.set(workspace(KIT, { worktree: settings({ branchMode: 'detached' }) }));
-      const f = render();
-      expect(el(f).querySelector('[data-testid=project-prefix]')).toBeNull();
-    });
-
-    it('a folder that is not a repository has Trust and Sidebar, and a line that says why the rest is missing', () => {
+    it('a folder that is not a repository has General and Sessions only, and says why', () => {
       page.workspace.set(workspace(NOTES, { branch: null, worktree: settings({ git: false }) }));
+      page.worktree.set(settings({ git: false }));
       const f = render();
-      expect(Array.from(el(f).querySelectorAll('section.pk-group')).map((s) => s.getAttribute('aria-label'))).toEqual([
-        'Trust',
-        'Import sessions',
-        'New threads and worktrees',
-        'Sidebar',
-      ]);
+      expect(tabs(el(f))).toEqual(['General', 'Sessions']);
+      expect(el(f).querySelector('[data-testid=project-not-git]')?.textContent).toContain('not a git repository');
+      expect(el(f).querySelector('[data-testid=project-start]')).toBeNull();
+      expect(el(f).querySelector('[data-testid=project-branch-chip]')).toBeNull();
+      expect(el(f).querySelector('[data-testid=project-shown]')).not.toBeNull();
+      expect(el(f).querySelector('[data-testid=forget-project]')).not.toBeNull();
     });
 
-    it('imports a native copy before compaction and retries only compaction when the model fails', async () => {
-      const session = {
-        key: 'a'.repeat(64),
-        source: 'claude-code' as const,
-        title: 'Existing conversation',
-        updatedAt: 1,
-        fingerprint: 'b'.repeat(64),
-        status: 'new' as const,
-        importedThreadId: null,
+    describe('General', () => {
+      it('the sidebar switch, Start and local switching save their own field', () => {
+        const f = render();
+        const shown = q(el(f), '[data-testid=project-shown]') as HTMLInputElement;
+        shown.checked = false;
+        shown.dispatchEvent(new Event('change'));
+        expect(page.setShown).toHaveBeenCalledWith(false);
+
+        expect(q(el(f), '[data-testid=project-start-worktree]').getAttribute('aria-checked')).toBe('true');
+        click(el(f), '[data-testid=project-start-ask]');
+        expect(page.save).toHaveBeenLastCalledWith({ start: 'ask' });
+
+        const toggle = q(el(f), '[data-testid=project-switch]') as HTMLInputElement;
+        toggle.checked = false;
+        toggle.dispatchEvent(new Event('change'));
+        expect(page.save).toHaveBeenLastCalledWith({ allowBranchSwitch: false });
+
+        const agents = q(el(f), '[data-testid=project-agents]') as HTMLInputElement;
+        agents.checked = true;
+        agents.dispatchEvent(new Event('change'));
+        expect(page.setAgents).toHaveBeenCalledWith(true);
+      });
+
+      it('reviews resources before enabling them, disables directly, and handles a folder with no resources', () => {
+        const f = render();
+        expect(el(f).querySelector('[data-testid=project-trust-hint]')?.textContent).toBe(
+          '1 skill, 1 extension enabled',
+        );
+        const toggle = q(el(f), '[data-testid=project-trusted]') as HTMLInputElement;
+        expect(toggle.checked).toBe(true);
+        toggle.checked = false;
+        toggle.dispatchEvent(new Event('change'));
+        expect(page.setTrusted).toHaveBeenCalledWith(false);
+        toggle.checked = true;
+        toggle.dispatchEvent(new Event('change'));
+        expect(toggle.checked).toBe(false);
+        expect(page.setTrusted).not.toHaveBeenCalledWith(true);
+        expect(store.reviewFolder).toHaveBeenCalledWith(KIT);
+        click(el(f), '[data-testid=project-review]');
+        expect(store.reviewFolder).toHaveBeenCalledTimes(2);
+
+        trustState.set(trust(KIT, { status: 'ask', source: 'none' }));
+        f.detectChanges();
+        expect(el(f).querySelector('[data-testid=project-trust-hint]')?.textContent).toBe(
+          '1 skill, 1 extension waiting for an answer',
+        );
+        trustState.set(trust(KIT, { status: 'untrusted', source: 'extension' }));
+        f.detectChanges();
+        expect(el(f).querySelector('[data-testid=project-trust-hint]')?.textContent).toBe(
+          '1 skill, 1 extension not loaded · decided by an extension',
+        );
+        trustState.set(trust(KIT, { hasResources: false, resources: [] }));
+        f.detectChanges();
+        expect(el(f).querySelector('[data-testid=project-review]')).toBeNull();
+        expect((q(el(f), '[data-testid=project-trusted]') as HTMLInputElement).disabled).toBe(true);
+      });
+
+      it('Forget asks in a dialog that Escape closes on its own and gives the focus back', () => {
+        const f = render();
+        const forget = q(el(f), '[data-testid=forget-project]');
+        forget.focus();
+        forget.click();
+        f.detectChanges();
+        expect(page.askForget).toHaveBeenCalled();
+        const dialog = q(el(f), '[data-testid=forget-dialog]');
+        expect(dialog.querySelector('h2')?.textContent).toBe('Forget pi-kit?');
+        const outside = vi.fn();
+        el(f).addEventListener('keydown', outside);
+        const escape = key(q(dialog, '[role=dialog]'), 'Escape');
+        expect(escape.defaultPrevented).toBe(true);
+        expect(outside).not.toHaveBeenCalled();
+        expect(page.cancelConfirm).toHaveBeenCalled();
+        expect(store.closeProject).not.toHaveBeenCalled();
+        f.detectChanges();
+        expect(el(f).querySelector('[data-testid=forget-dialog]')).toBeNull();
+        expect(document.activeElement).toBe(forget);
+
+        forget.click();
+        f.detectChanges();
+        click(el(f), '[data-testid=forget-dialog] .pk-backdrop');
+        expect(page.cancelConfirm).toHaveBeenCalledTimes(2);
+        forget.click();
+        f.detectChanges();
+        click(el(f), '[data-testid=forget-confirm]');
+        expect(page.forget).toHaveBeenCalled();
+      });
+    });
+
+    describe('Worktrees', () => {
+      const open = () => {
+        const f = render();
+        selectTab(f, 'Worktrees');
+        return f;
       };
-      threads.findExternalSessions.mockResolvedValueOnce({ sessions: [session], unavailable: [], skipped: 0 });
-      compactSession.mockRejectedValueOnce(new Error('Model unavailable'));
-      const f = render();
-      await vi.waitFor(() => {
+
+      it('sums up the defaults of new worktrees in two cells', () => {
+        const f = open();
+        expect(el(f).querySelector('[data-testid=summary-branch]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+          'Branch from main',
+        );
+        expect(el(f).querySelector('[data-testid=summary-branch-rule]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+          'Prefix pi-kit/ · Ask before copying changes',
+        );
+        expect(el(f).querySelector('[data-testid=summary-folder]')?.textContent?.trim()).toBe('~/.pi-kit/worktrees');
+        expect(el(f).querySelector('[data-testid=summary-remove]')?.textContent?.trim()).toBe('Ask before removing');
+        page.worktree.set(
+          settings({ base: 'develop', branchMode: 'detached', root: '/srv/wt', removeFolder: 'after-7-days' }),
+        );
         f.detectChanges();
-        expect(el(f).querySelector('[data-testid=import-selected]')).not.toBeNull();
+        expect(el(f).querySelector('[data-testid=summary-branch]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+          'Branch from develop',
+        );
+        expect(el(f).querySelector('[data-testid=summary-branch-rule]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+          'Detached, branch later · Ask before copying changes',
+        );
+        expect(el(f).querySelector('[data-testid=summary-folder]')?.textContent?.trim()).toBe('/srv/wt');
+        expect(el(f).querySelector('[data-testid=summary-remove]')?.textContent?.trim()).toBe('Remove after 7 days');
       });
-      const compact = el(f).querySelector('[data-testid=compact-imports]') as HTMLInputElement;
-      expect(compact.checked).toBe(false);
-      compact.checked = true;
-      compact.dispatchEvent(new Event('change'));
-      click(el(f), '[data-testid=import-selected]');
-      await vi.waitFor(() => {
+
+      it('Edit defaults: a local draft of every default, saved as one patch of what differs', async () => {
+        const f = open();
+        click(el(f), '[data-testid=edit-defaults]');
         f.detectChanges();
-        expect(el(f).textContent).toContain('Imported successfully. Compaction failed: Model unavailable');
-      });
-      expect(threads.importExternalSession).toHaveBeenCalledWith(KIT, {
-        key: session.key,
-        fingerprint: session.fingerprint,
-      });
-      expect(compactSession).toHaveBeenCalledWith('imported-copy');
-      expect((el(f).querySelector('[data-testid=import-selected]') as HTMLButtonElement).disabled).toBe(true);
-      expect(el(f).textContent).toContain('Already imported');
-      click(el(f), `[data-testid=retry-compact-${session.key}]`);
-      await vi.waitFor(() => {
+        const dialog = q(el(f), '[data-testid=worktree-defaults-dialog]');
+        expect(dialog.querySelector('h2')?.textContent).toBe('Worktree defaults');
+        expect(dialog.querySelector('.hint')?.textContent).toBe('Applies only to new worktrees in pi-kit.');
+        const root = q(dialog, '[data-testid=project-root]') as HTMLInputElement;
+        expect(root.placeholder).toBe('~/.pi-kit/worktrees');
+        expect(root.value).toBe('');
+        const base = q(dialog, '[data-testid=project-base]') as HTMLSelectElement;
+        expect(Array.from(base.options).map((o) => o.textContent?.trim())).toEqual([
+          'the checked-out branch',
+          'main',
+          'develop',
+          'origin/main (fetch first)',
+        ]);
+        expect((q(dialog, '[data-testid=project-prefix]') as HTMLInputElement).value).toBe('pi-kit/');
+
+        const prefix = q(dialog, '[data-testid=project-prefix]') as HTMLInputElement;
+        prefix.value = 'feat/';
+        prefix.dispatchEvent(new Event('input'));
+        const carry = q(dialog, '[data-testid=project-carry]') as HTMLSelectElement;
+        carry.value = 'always';
+        carry.dispatchEvent(new Event('change'));
+        base.value = 'develop';
+        base.dispatchEvent(new Event('change'));
+        base.value = '';
+        base.dispatchEvent(new Event('change'));
         f.detectChanges();
-        expect(el(f).querySelector(`[data-testid=retry-compact-${session.key}]`)).toBeNull();
+        expect(page.save).not.toHaveBeenCalled();
+        click(el(f), '[data-testid=defaults-save]');
+        await vi.runAllTimersAsync();
+        f.detectChanges();
+        expect(page.save).toHaveBeenCalledTimes(1);
+        expect(page.save).toHaveBeenCalledWith({ branchPrefix: 'feat/', carryChanges: 'always' });
+        expect(el(f).querySelector('[data-testid=worktree-defaults-dialog]')).toBeNull();
       });
-      expect(threads.importExternalSession).toHaveBeenCalledTimes(1);
-      expect(compactSession).toHaveBeenCalledTimes(2);
+
+      it('only saves the edited fields when a workspace refresh arrives during editing', async () => {
+        const f = open();
+        click(el(f), '[data-testid=edit-defaults]');
+        f.detectChanges();
+        const prefix = q(el(f), '[data-testid=project-prefix]') as HTMLInputElement;
+        prefix.value = 'feature/';
+        prefix.dispatchEvent(new Event('input'));
+        page.worktree.set(settings({ root: '/new/location', removeFolder: 'never' }));
+        f.detectChanges();
+        click(el(f), '[data-testid=defaults-save]');
+        await vi.runAllTimersAsync();
+        expect(page.save).toHaveBeenCalledWith({ branchPrefix: 'feature/' });
+      });
+
+      it('Edit defaults: nothing changed closes without a request, Cancel drops the draft, detached has no prefix', async () => {
+        const f = open();
+        click(el(f), '[data-testid=edit-defaults]');
+        f.detectChanges();
+        click(el(f), '[data-testid=defaults-save]');
+        await vi.runAllTimersAsync();
+        f.detectChanges();
+        expect(page.save).not.toHaveBeenCalled();
+        expect(el(f).querySelector('[data-testid=worktree-defaults-dialog]')).toBeNull();
+
+        click(el(f), '[data-testid=edit-defaults]');
+        f.detectChanges();
+        const branch = q(el(f), '[data-testid=project-branch]') as HTMLSelectElement;
+        branch.value = 'detached';
+        branch.dispatchEvent(new Event('change'));
+        f.detectChanges();
+        expect(el(f).querySelector('[data-testid=project-prefix]')).toBeNull();
+        click(el(f), '[data-testid=defaults-cancel]');
+        f.detectChanges();
+        expect(page.save).not.toHaveBeenCalled();
+        expect(el(f).querySelector('[data-testid=worktree-defaults-dialog]')).toBeNull();
+        click(el(f), '[data-testid=edit-defaults]');
+        f.detectChanges();
+        expect((q(el(f), '[data-testid=project-branch]') as HTMLSelectElement).value).toBe('named');
+      });
+
+      it('Edit defaults: a failed save keeps the dialog open with the draft and says so', async () => {
+        page.save.mockResolvedValueOnce(false);
+        const f = open();
+        click(el(f), '[data-testid=edit-defaults]');
+        f.detectChanges();
+        const remove = q(el(f), '[data-testid=project-remove]') as HTMLSelectElement;
+        remove.value = 'never';
+        remove.dispatchEvent(new Event('change'));
+        f.detectChanges();
+        click(el(f), '[data-testid=defaults-save]');
+        await vi.runAllTimersAsync();
+        f.detectChanges();
+        expect(page.save).toHaveBeenCalledWith({ removeFolder: 'never' });
+        expect(el(f).querySelector('[data-testid=defaults-error]')?.textContent).toContain('were not saved');
+        expect((q(el(f), '[data-testid=project-remove]') as HTMLSelectElement).value).toBe('never');
+      });
+
+      describe('the setup scripts', () => {
+        it('lists them with the first as the default, the suggested one marked, and an action per row', () => {
+          page.worktree.set(settings({ setupSuggested: true }));
+          const f = open();
+          const items = Array.from(el(f).querySelectorAll('[data-testid=project-scripts] .pk-item'));
+          expect(items.map((i) => i.querySelector('.nm')?.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+            'Node DefaultSuggested',
+            'Full',
+          ]);
+          expect(items[0]?.querySelector('.ds')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+            'npm ci· copies .env.local',
+          );
+          expect(items[0]?.querySelector('[data-testid=script-default-node]')).toBeNull();
+          click(el(f), '[data-testid=script-default-full]');
+          expect(page.makeDefaultScript).toHaveBeenCalledWith('full');
+        });
+
+        it('submits the script draft through its form and closes on Cancel or Escape', async () => {
+          const f = open();
+          click(el(f), '[data-testid=script-edit-full]');
+          f.detectChanges();
+          expect(page.editScript).toHaveBeenCalledWith('full');
+          const dialog = q(el(f), '[data-testid=script-dialog]');
+          expect(dialog.querySelector('h2')?.textContent).toBe('Edit setup script');
+          expect((q(dialog, '[data-testid=script-name]') as HTMLInputElement).value).toBe('Full');
+          expect(q(dialog, '[data-testid=script-save]').textContent?.trim()).toBe('Save changes');
+          key(q(dialog, '[role=dialog]'), 'Escape');
+          expect(page.cancelScript).toHaveBeenCalled();
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=script-dialog]')).toBeNull();
+
+          click(el(f), '[data-testid=add-script]');
+          f.detectChanges();
+          expect(q(el(f), '[data-testid=script-dialog] h2').textContent).toBe('Add setup script');
+          expect(q(el(f), '[data-testid=script-save]').textContent?.trim()).toBe('Add script…');
+          const name = q(el(f), '[data-testid=script-name]') as HTMLInputElement;
+          name.value = 'Docs';
+          name.dispatchEvent(new Event('input'));
+          expect(page.setDraft).toHaveBeenLastCalledWith({ name: 'Docs' });
+          const copy = q(el(f), '[data-testid=script-copy]') as HTMLTextAreaElement;
+          copy.value = '.env\nconfig.json';
+          copy.dispatchEvent(new Event('input'));
+          expect(page.setDraft).toHaveBeenLastCalledWith({ copy: '.env\nconfig.json' });
+          const submit = q(el(f), '[data-testid=script-save]') as HTMLButtonElement;
+          expect(submit.form).toBe(q(el(f), '[data-testid=script-form]'));
+          expect(submit.type).toBe('submit');
+          click(el(f), '[data-testid=script-save]');
+          await vi.runAllTimersAsync();
+          expect(page.saveScript).toHaveBeenCalledTimes(1);
+          click(el(f), '[data-testid=script-cancel]');
+          expect(page.cancelScript).toHaveBeenCalledTimes(2);
+        });
+
+        it('says what is wrong with a draft, and invites the first script when there is none', () => {
+          page.scripts.set([]);
+          const f = open();
+          expect(el(f).querySelector('[data-testid=scripts-empty]')).not.toBeNull();
+          page.editError.set('Give the script a name.');
+          editing.set({ id: null, name: '', command: '', copy: '' });
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=script-error]')?.textContent).toBe('Give the script a name.');
+          page.editError.set(undefined);
+        });
+
+        it('Remove asks in a dialog before the script goes', () => {
+          const f = open();
+          click(el(f), '[data-testid=script-remove-node]');
+          f.detectChanges();
+          expect(page.askRemoveScript).toHaveBeenCalledWith('node');
+          const dialog = q(el(f), '[data-testid=script-remove-dialog]');
+          expect(dialog.querySelector('h2')?.textContent).toBe('Remove Node?');
+          click(dialog, '[data-testid=script-remove-cancel]');
+          expect(page.cancelConfirm).toHaveBeenCalled();
+          expect(page.removeScript).not.toHaveBeenCalled();
+          f.detectChanges();
+          click(el(f), '[data-testid=script-remove-node]');
+          f.detectChanges();
+          click(el(f), '[data-testid=script-remove-confirm]');
+          expect(page.removeScript).toHaveBeenCalledWith('node');
+        });
+      });
+
+      describe('the open worktrees', () => {
+        const row = (over: Partial<OpenWorktreeRow> = {}): OpenWorktreeRow => ({
+          threadId: 't1',
+          branch: 'pi-kit/settings-ux',
+          detached: false,
+          title: 'Settings v2 proposal',
+          state: { text: 'idle', tone: 'off' },
+          ahead: 14,
+          base: 'main',
+          path: '/home/me/.pi-kit/worktrees/pi-kit/settings-ux',
+          archived: false,
+          busy: false,
+          merged: false,
+          ...over,
+        });
+
+        it('has a row per worktree with the branch, title, commits ahead, state and a Manage button', () => {
+          rows.set([
+            row(),
+            row({
+              threadId: 't2',
+              branch: 'detached',
+              detached: true,
+              title: 'Loose idea',
+              ahead: null,
+              state: { text: 'running', tone: 'ok' },
+              busy: true,
+            }),
+          ]);
+          const f = open();
+          const items = Array.from(el(f).querySelectorAll('[data-testid=project-open-worktrees] .pk-item'));
+          expect(items).toHaveLength(2);
+          expect(el(f).querySelector('[data-testid=worktree-count]')?.textContent).toBe('2');
+          expect(items[0]?.querySelector('[data-testid=worktree-branch]')?.textContent).toBe('pi-kit/settings-ux');
+          expect(items[0]?.querySelector('[data-testid=worktree-state]')?.textContent).toBe('idle');
+          expect(items[0]?.querySelector('[data-testid=worktree-thread]')?.textContent).toBe('Settings v2 proposal');
+          expect(items[0]?.querySelector('[data-testid=worktree-ahead]')?.textContent).toContain(
+            '14 commits ahead of main',
+          );
+          expect(items[1]?.querySelector('[data-testid=worktree-ahead]')).toBeNull();
+          expect(items[1]?.querySelector('[data-testid=manage-t2]')).not.toBeNull();
+        });
+
+        it('Manage opens the dialog: Hand off and Merge back open the thread’s dialogs, a running thread can do nothing', () => {
+          rows.set([row(), row({ threadId: 't2', title: 'Loose idea', busy: true })]);
+          const f = open();
+          click(el(f), '[data-testid=manage-t1]');
+          f.detectChanges();
+          expect(page.manage).toHaveBeenCalledWith('t1');
+          const dialog = q(el(f), '[data-testid=manage-dialog]');
+          expect(dialog.querySelector('.hint')?.textContent).toBe('Settings v2 proposal · 14 commits ahead of main');
+          expect(dialog.querySelector('[data-testid=manage-branch]')?.textContent).toBe('pi-kit/settings-ux');
+          expect(texts(dialog, '[data-testid=manage-actions] > button > .lines > :first-child')).toEqual([
+            'Hand off to local',
+            'Merge back…',
+            'Remove worktree',
+          ]);
+          click(dialog, '[data-testid=handoff-t1]');
+          expect(page.handoff).toHaveBeenCalledWith('t1');
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=manage-dialog]')).toBeNull();
+
+          click(el(f), '[data-testid=manage-t1]');
+          f.detectChanges();
+          click(el(f), '[data-testid=merge-t1]');
+          expect(page.mergeBack).toHaveBeenCalledWith('t1');
+          f.detectChanges();
+
+          click(el(f), '[data-testid=manage-t2]');
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=manage-busy]')?.textContent).toContain('A run is going');
+          for (const id of ['handoff-t2', 'merge-t2', 'remove-folder-t2'])
+            expect((q(el(f), `[data-testid=${id}]`) as HTMLButtonElement).disabled).toBe(true);
+          click(el(f), '[data-testid=manage-done]');
+          expect(page.closeManage).toHaveBeenCalled();
+        });
+
+        it('Remove worktree asks inside the dialog, and offers to remove anyway when git refused', async () => {
+          rows.set([row()]);
+          const f = open();
+          click(el(f), '[data-testid=manage-t1]');
+          f.detectChanges();
+          click(el(f), '[data-testid=remove-folder-t1]');
+          expect(page.askRemove).toHaveBeenCalledWith('t1');
+          f.detectChanges();
+          const confirm = q(el(f), '[data-testid=remove-confirm]');
+          expect(confirm.textContent).toContain('The thread carries on in the project folder');
+          expect(q(confirm, '[data-testid=remove-confirm-yes]').textContent?.trim()).toBe('Remove worktree');
+          expect(el(f).querySelector('[data-testid=manage-actions]')).toBeNull();
+          click(confirm, '[data-testid=remove-cancel]');
+          expect(page.cancelConfirm).toHaveBeenCalled();
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=manage-actions]')).not.toBeNull();
+
+          click(el(f), '[data-testid=remove-folder-t1]');
+          f.detectChanges();
+          click(el(f), '[data-testid=remove-confirm-yes]');
+          await vi.runAllTimersAsync();
+          expect(page.removeFolder).toHaveBeenCalled();
+          confirming.set({
+            kind: 'remove',
+            threadId: 't1',
+            force: true,
+            message: 'The worktree has 2 uncommitted changes.',
+          });
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=remove-confirm]')?.textContent).toContain('2 uncommitted changes');
+          expect(el(f).querySelector('[data-testid=remove-confirm-yes]')?.textContent?.trim()).toBe('Remove anyway');
+        });
+
+        it('says there is none when the project has no worktree, and the dialog goes with its row', () => {
+          const f = open();
+          expect(el(f).querySelector('[data-testid=worktrees-empty]')?.textContent).toContain('No open worktrees');
+          rows.set([row()]);
+          f.detectChanges();
+          click(el(f), '[data-testid=manage-t1]');
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=manage-dialog]')).not.toBeNull();
+          rows.set([]);
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=manage-dialog]')).toBeNull();
+        });
+      });
     });
 
-    it('ignores an old import when the user leaves a project and returns before it completes', async () => {
-      const session = {
-        key: 'a'.repeat(64),
-        source: 'codex' as const,
-        title: 'Conversation',
-        updatedAt: 1,
-        fingerprint: 'b'.repeat(64),
-        status: 'new' as const,
-        importedThreadId: null,
+    describe('Sessions', () => {
+      /** The tab's first visit reads the local sessions once; the page itself scans nothing. */
+      const open = () => {
+        const f = render();
+        selectTab(f, 'Sessions');
+        return f;
       };
-      threads.findExternalSessions.mockResolvedValueOnce({ sessions: [session], unavailable: [], skipped: 0 });
-      let finish!: (value: { id: string }) => void;
-      threads.importExternalSession.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve;
-          }),
-      );
-      const f = render();
-      await vi.waitFor(() => {
+      const openDialog = async (f: ReturnType<typeof open>) => {
+        click(el(f), '[data-testid=import-sessions]');
         f.detectChanges();
-        expect(el(f).querySelector('[data-testid=import-selected]')).not.toBeNull();
-      });
-      click(el(f), '[data-testid=import-selected]');
-      await vi.waitFor(() => expect(finish).toBeDefined());
-      page.workspace.set(workspace(SPEC));
-      f.detectChanges();
-      await vi.waitFor(() => expect(threads.findExternalSessions).toHaveBeenCalledWith(SPEC));
-      threads.findExternalSessions.mockResolvedValueOnce({ sessions: [session], unavailable: [], skipped: 0 });
-      page.workspace.set(workspace(KIT));
-      f.detectChanges();
-      await vi.waitFor(() => {
+        await vi.waitFor(() => {
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=import-list]')).not.toBeNull();
+        });
+      };
+      const pick = (f: ReturnType<typeof open>, key: string) => {
+        const box = q(el(f), `[data-testid=import-session-${key}] input`) as HTMLInputElement;
+        box.checked = true;
+        box.dispatchEvent(new Event('change'));
         f.detectChanges();
-        expect(el(f).querySelector('[data-testid=import-selected]')).not.toBeNull();
-      });
-      finish({ id: 'old-import' });
-      await vi.advanceTimersByTimeAsync(0);
-      f.detectChanges();
-      expect(el(f).textContent).not.toContain('Already imported');
-      expect((el(f).querySelector('[data-testid=import-selected]') as HTMLButtonElement).disabled).toBe(false);
-    });
+      };
 
-    it('drops discovery results for a project the user has left', async () => {
-      let finish!: (value: ExternalSessions) => void;
-      threads.findExternalSessions.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve;
-          }),
-      );
-      const f = render();
-      await vi.waitFor(() => expect(threads.findExternalSessions).toHaveBeenCalledWith(KIT));
-      page.workspace.set(workspace(SPEC));
-      f.detectChanges();
-      await vi.waitFor(() => expect(threads.findExternalSessions).toHaveBeenCalledWith(SPEC));
-      finish({
-        sessions: [
-          {
-            key: 'old',
-            source: 'codex',
-            title: 'Wrong project',
-            updatedAt: 1,
-            fingerprint: 'old',
-            status: 'new',
-            importedThreadId: null,
-          },
-        ],
-        unavailable: [],
-        skipped: 0,
+      it('scans nothing when the page opens, reads once on the first visit, and the dialog lists what it found', async () => {
+        threads.findExternalSessions.mockResolvedValueOnce({
+          sessions: [
+            session(),
+            session({ key: 'c'.repeat(64), title: 'Pricing page copy', status: 'changed', importedThreadId: 'old' }),
+            session({ key: 'd'.repeat(64), title: 'Done before', status: 'imported', importedThreadId: 'done' }),
+          ],
+          unavailable: ['codex'],
+          skipped: 2,
+        });
+        const f = render();
+        expect(threads.findExternalSessions).not.toHaveBeenCalled();
+        expect(el(f).querySelector('[data-testid=imports-summary]')?.textContent).toContain('Not checked yet');
+        expect(el(f).querySelector('[data-testid=imports-empty]')?.textContent).toContain('Not checked yet');
+        selectTab(f, 'Sessions');
+        await vi.waitFor(() => {
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=imports-summary]')?.textContent).toBe('1 new · 1 updated');
+        });
+        expect(threads.findExternalSessions).toHaveBeenCalledTimes(1);
+        expect(threads.findExternalSessions).toHaveBeenCalledWith(KIT);
+        await openDialog(f);
+        expect(threads.findExternalSessions).toHaveBeenCalledTimes(1);
+        expect(texts(el(f), '[data-testid=import-list] .nm')).toEqual([
+          'Existing conversation',
+          'Pricing page copy Updated',
+        ]);
+        expect(el(f).querySelector('[data-testid=import-dialog]')?.textContent).toContain(
+          'Unavailable on this machine: Codex.',
+        );
+        expect(el(f).querySelector('[data-testid=import-dialog]')?.textContent).toContain('Skipped 2');
+        // nothing is selected until the person picks; Select all takes the new and the changed one
+        expect((q(el(f), '[data-testid=import-selected]') as HTMLButtonElement).disabled).toBe(true);
+        click(el(f), '[data-testid=select-all]');
+        f.detectChanges();
+        expect(q(el(f), '[data-testid=import-selected]').textContent?.trim()).toBe('Import 2');
+        expect((q(el(f), '[data-testid=import-selected]') as HTMLButtonElement).disabled).toBe(false);
+        // the copies are listed on the tab with Open copy
+        expect(texts(el(f), '[data-testid=imported-copies] .pk-item .nm')).toEqual([
+          'Pricing page copy Updated',
+          'Done before',
+        ]);
+        click(el(f), `[data-testid=open-import-${'d'.repeat(64)}]`);
+        expect(threads.select).toHaveBeenCalledWith('done');
+        click(el(f), '[data-testid=check-imports]');
+        expect(threads.findExternalSessions).toHaveBeenCalledTimes(2);
       });
-      await vi.advanceTimersByTimeAsync(0);
-      f.detectChanges();
-      expect(el(f).textContent).not.toContain('Wrong project');
+
+      it('imports a native copy before compaction and retries only compaction when the model fails', async () => {
+        threads.findExternalSessions.mockResolvedValueOnce({ sessions: [session()], unavailable: [], skipped: 0 });
+        compactSession.mockRejectedValueOnce(new Error('Model unavailable'));
+        const f = open();
+        await openDialog(f);
+        pick(f, session().key);
+        const compact = q(el(f), '[data-testid=compact-imports]') as HTMLInputElement;
+        expect(compact.checked).toBe(false);
+        compact.checked = true;
+        compact.dispatchEvent(new Event('change'));
+        click(el(f), '[data-testid=import-selected]');
+        await vi.waitFor(() => {
+          f.detectChanges();
+          expect(el(f).textContent).toContain('Imported successfully. Compaction failed: Model unavailable');
+        });
+        expect(threads.importExternalSession).toHaveBeenCalledWith(KIT, {
+          key: session().key,
+          fingerprint: session().fingerprint,
+        });
+        expect(compactSession).toHaveBeenCalledWith('imported-copy');
+        // the import went through: the dialog closed, the copy is on the tab with Retry compaction and Open copy
+        expect(el(f).querySelector('[data-testid=import-dialog]')).toBeNull();
+        const copy = q(el(f), `[data-testid=imported-${session().key}]`);
+        expect(copy.querySelector(`[data-testid=open-import-${session().key}]`)).not.toBeNull();
+        expect(el(f).querySelector('[data-testid=imports-summary]')?.textContent).toBe('Nothing new to import');
+        click(copy, `[data-testid=retry-compact-${session().key}]`);
+        await vi.waitFor(() => {
+          f.detectChanges();
+          expect(el(f).querySelector(`[data-testid=retry-compact-${session().key}]`)).toBeNull();
+        });
+        expect(threads.importExternalSession).toHaveBeenCalledTimes(1);
+        expect(compactSession).toHaveBeenCalledTimes(2);
+      });
+
+      it('keeps the dialog open with the failure when an import itself fails', async () => {
+        threads.findExternalSessions.mockResolvedValueOnce({ sessions: [session()], unavailable: [], skipped: 0 });
+        threads.importExternalSession.mockRejectedValueOnce(new Error('Disk full'));
+        const f = open();
+        await openDialog(f);
+        pick(f, session().key);
+        click(el(f), '[data-testid=import-selected]');
+        await vi.waitFor(() => {
+          f.detectChanges();
+          expect(el(f).querySelector('[data-testid=import-dialog]')?.textContent).toContain('Disk full');
+        });
+        expect((q(el(f), '[data-testid=import-selected]') as HTMLButtonElement).disabled).toBe(false);
+        click(el(f), '[data-testid=import-cancel]');
+        f.detectChanges();
+        expect(el(f).querySelector('[data-testid=import-dialog]')).toBeNull();
+      });
+
+      it('ignores an old import when the user leaves a project and returns before it completes', async () => {
+        threads.findExternalSessions.mockResolvedValue({ sessions: [session()], unavailable: [], skipped: 0 });
+        let finish!: (value: { id: string }) => void;
+        threads.importExternalSession.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finish = resolve;
+            }),
+        );
+        const f = open();
+        await openDialog(f);
+        pick(f, session().key);
+        click(el(f), '[data-testid=import-selected]');
+        await vi.waitFor(() => expect(finish).toBeDefined());
+        page.workspace.set(workspace(SPEC));
+        f.detectChanges();
+        expect(el(f).querySelector('[data-testid=import-dialog]')).toBeNull();
+        await vi.waitFor(() => expect(threads.findExternalSessions).toHaveBeenCalledWith(SPEC));
+        page.workspace.set(workspace(KIT));
+        f.detectChanges();
+        await openDialog(f);
+        finish({ id: 'old-import' });
+        await vi.advanceTimersByTimeAsync(0);
+        f.detectChanges();
+        expect(el(f).querySelector(`[data-testid=imported-${session().key}]`)).toBeNull();
+        expect(el(f).querySelector(`[data-testid=import-session-${session().key}]`)).not.toBeNull();
+        expect((q(el(f), '[data-testid=import-selected]') as HTMLButtonElement).disabled).toBe(true);
+      });
+
+      it('drops discovery results for a project the user has left', async () => {
+        let finish!: (value: ExternalSessions) => void;
+        threads.findExternalSessions.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finish = resolve;
+            }),
+        );
+        const f = open();
+        await vi.waitFor(() => expect(threads.findExternalSessions).toHaveBeenCalledWith(KIT));
+        page.workspace.set(workspace(SPEC));
+        f.detectChanges();
+        await vi.waitFor(() => expect(threads.findExternalSessions).toHaveBeenLastCalledWith(SPEC));
+        finish({ sessions: [session({ key: 'old', title: 'Wrong project' })], unavailable: [], skipped: 0 });
+        await vi.advanceTimersByTimeAsync(0);
+        f.detectChanges();
+        expect(el(f).textContent).not.toContain('Wrong project');
+        expect(el(f).querySelector('[data-testid=imports-summary]')?.textContent).toBe('Nothing new to import');
+      });
     });
 
     it('Back slides the page out and closes it; with reduced motion at once', () => {
@@ -558,172 +1036,6 @@ describe('Settings › Projects', () => {
       click(el(f), '[data-testid=project-back]');
       expect(store.closeProject).toHaveBeenCalledTimes(1);
       reduced.mockRestore();
-    });
-
-    it('Sidebar: the switch shows or hides, and Forget asks first', () => {
-      const f = render();
-      const shown = el(f).querySelector('[data-testid=project-shown]') as HTMLInputElement;
-      shown.checked = false;
-      shown.dispatchEvent(new Event('change'));
-      expect(page.setShown).toHaveBeenCalledWith(false);
-      click(el(f), '[data-testid=forget-project]');
-      expect(page.askForget).toHaveBeenCalled();
-      confirming.set({ kind: 'forget' });
-      f.detectChanges();
-      expect(el(f).querySelector('[data-testid=forget-project]')).toBeNull();
-      click(el(f), '[data-testid=forget-confirm]');
-      expect(page.forget).toHaveBeenCalled();
-    });
-
-    describe('the setup scripts', () => {
-      it('lists them with the first as the default, the suggested one marked, and an action per row', () => {
-        page.worktree.set(settings({ setupSuggested: true }));
-        const f = render();
-        const items = Array.from(el(f).querySelectorAll('[data-testid=project-scripts] .pk-item'));
-        expect(items.map((i) => i.querySelector('.nm')?.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-          'Node defaultsuggested',
-          'Full',
-        ]);
-        expect(items[0]?.querySelector('.ds')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-          'npm ci· copies .env.local',
-        );
-        expect(items[0]?.querySelector('[data-testid=script-default-node]')).toBeNull();
-        click(el(f), '[data-testid=script-default-full]');
-        expect(page.makeDefaultScript).toHaveBeenCalledWith('full');
-        click(el(f), '[data-testid=script-edit-full]');
-        expect(page.editScript).toHaveBeenCalledWith('full');
-        click(el(f), '[data-testid=script-remove-node]');
-        expect(page.removeScript).toHaveBeenCalledWith('node');
-      });
-
-      it('opens the form under the row being edited, and a new one under the list', () => {
-        const f = render();
-        editing.set({ id: 'full', name: 'Full', command: 'make full', copy: '' });
-        f.detectChanges();
-        const forms = el(f).querySelectorAll('[data-testid=script-form]');
-        expect(forms).toHaveLength(1);
-        expect(forms[0]?.closest('.pk-item')?.getAttribute('data-testid')).toBe('script-full');
-        expect((el(f).querySelector('[data-testid=script-name]') as HTMLInputElement).value).toBe('Full');
-
-        editing.set({ id: null, name: '', command: '', copy: '' });
-        f.detectChanges();
-        expect(el(f).querySelectorAll('[data-testid=script-form]')).toHaveLength(1);
-        expect(el(f).querySelector('[data-testid=script-form]')?.closest('.pk-item')).toBeNull();
-        expect(el(f).querySelector('[data-testid=script-save]')?.textContent?.trim()).toBe('Add script');
-      });
-
-      it('types into the draft, saves with the button or Enter, and cancels with Escape', () => {
-        const f = render();
-        click(el(f), '[data-testid=add-script]');
-        f.detectChanges();
-        const name = el(f).querySelector('[data-testid=script-name]') as HTMLInputElement;
-        name.value = 'Docs';
-        name.dispatchEvent(new Event('input'));
-        expect(page.setDraft).toHaveBeenLastCalledWith({ name: 'Docs' });
-        const copy = el(f).querySelector('[data-testid=script-copy]') as HTMLTextAreaElement;
-        copy.value = '.env\nconfig.json';
-        copy.dispatchEvent(new Event('input'));
-        expect(page.setDraft).toHaveBeenLastCalledWith({ copy: '.env\nconfig.json' });
-        (el(f).querySelector('[data-testid=script-form]') as HTMLFormElement).dispatchEvent(
-          new Event('submit', { cancelable: true }),
-        );
-        expect(page.saveScript).toHaveBeenCalled();
-        (el(f).querySelector('[data-testid=script-form]') as HTMLFormElement).dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-        );
-        expect(page.cancelScript).toHaveBeenCalled();
-      });
-
-      it('says what is wrong with a draft, and invites the first script when there is none', () => {
-        page.scripts.set([]);
-        const f = render();
-        expect(el(f).querySelector('[data-testid=scripts-empty]')).not.toBeNull();
-        page.editError.set('Give the script a name.');
-        editing.set({ id: null, name: '', command: '', copy: '' });
-        f.detectChanges();
-        expect(el(f).querySelector('[data-testid=scripts-empty]')).toBeNull();
-        expect(el(f).querySelector('[data-testid=script-error]')?.textContent).toBe('Give the script a name.');
-        page.editError.set(undefined);
-      });
-    });
-
-    describe('the open worktrees', () => {
-      const row = (over: Partial<OpenWorktreeRow> = {}): OpenWorktreeRow => ({
-        threadId: 't1',
-        branch: 'pi-kit/settings-ux',
-        detached: false,
-        title: 'Settings v2 proposal',
-        state: { text: 'idle', tone: 'off' },
-        ahead: 14,
-        base: 'main',
-        path: '/home/me/.pi-kit/worktrees/pi-kit/settings-ux',
-        archived: false,
-        busy: false,
-        merged: false,
-        ...over,
-      });
-
-      it('has a row per worktree with the branch, state, thread, commits ahead and the three actions', () => {
-        rows.set([
-          row(),
-          row({
-            threadId: 't2',
-            branch: 'detached',
-            detached: true,
-            title: 'Loose idea',
-            ahead: null,
-            state: { text: 'running', tone: 'ok' },
-            busy: true,
-          }),
-        ]);
-        const f = render();
-        const items = Array.from(el(f).querySelectorAll('[data-testid=project-open-worktrees] .pk-item'));
-        expect(items).toHaveLength(2);
-        expect(items[0]?.querySelector('[data-testid=worktree-branch]')?.textContent).toBe('pi-kit/settings-ux');
-        expect(items[0]?.querySelector('[data-testid=worktree-state]')?.textContent).toBe('idle');
-        expect(items[0]?.querySelector('[data-testid=worktree-thread]')?.textContent).toBe(
-          'Thread “Settings v2 proposal”',
-        );
-        expect(items[0]?.querySelector('[data-testid=worktree-ahead]')?.textContent).toContain(
-          '14 commits ahead of main',
-        );
-        expect(items[1]?.querySelector('[data-testid=worktree-ahead]')).toBeNull();
-        // a thread that runs cannot have its folder moved or removed
-        expect((el(f).querySelector('[data-testid=handoff-t2]') as HTMLButtonElement).disabled).toBe(true);
-        expect((el(f).querySelector('[data-testid=handoff-t1]') as HTMLButtonElement).disabled).toBe(false);
-      });
-
-      it('Hand off to local and Merge back open the thread’s dialogs; Remove folder asks first', () => {
-        rows.set([row()]);
-        const f = render();
-        click(el(f), '[data-testid=handoff-t1]');
-        expect(page.handoff).toHaveBeenCalledWith('t1');
-        click(el(f), '[data-testid=merge-t1]');
-        expect(page.mergeBack).toHaveBeenCalledWith('t1');
-        click(el(f), '[data-testid=remove-folder-t1]');
-        expect(page.askRemove).toHaveBeenCalledWith('t1');
-        confirming.set({ kind: 'remove', threadId: 't1', force: false });
-        f.detectChanges();
-        expect(el(f).querySelector('[data-testid=remove-confirm]')?.textContent).toContain(
-          'The thread carries on in the project folder',
-        );
-        click(el(f), '[data-testid=remove-confirm-yes]');
-        expect(page.removeFolder).toHaveBeenCalled();
-        confirming.set({
-          kind: 'remove',
-          threadId: 't1',
-          force: true,
-          message: 'The worktree has 2 uncommitted changes.',
-        });
-        f.detectChanges();
-        expect(el(f).querySelector('[data-testid=remove-confirm]')?.textContent).toContain('2 uncommitted changes');
-        expect(el(f).querySelector('[data-testid=remove-confirm-yes]')?.textContent?.trim()).toBe('Remove anyway');
-      });
-
-      it('says there is none when the project has no worktree', () => {
-        const f = render();
-        expect(el(f).querySelector('[data-testid=worktrees-empty]')?.textContent).toContain('No open worktrees');
-      });
     });
   });
 });

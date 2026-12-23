@@ -3,7 +3,7 @@
 // The tests work in repositories of their own (`page-demo` on `main` with a `develop` branch, and a throwaway one to forget), written next to the scratch project, so what they
 // change never reaches the other files. Thread titles never say "Settings": the harness finds the Settings button by that word.
 //   1. The list: a row per project with its chips and counts, the defaults for every project, the "+" that adds a folder (a path is typed in a browser), drag and Alt+arrow to order.
-//   2. A project's page: it slides in, Back and Esc return; Start, the prefix and the others save only what changed; hidden and shown; Trust and Review resources.
+//   2. A project's page: tabs, dialogs, Back and Escape, staged worktree defaults, visibility, trust and on-demand session imports.
 //   3. The setup scripts: the one the lockfile suggests, add, edit, make default, remove, saved whole.
 //   4. Open worktrees: a thread in a worktree is a row with its branch, state and commits ahead; Hand off to local from the row; Merge back and Remove folder.
 //   5. Forget: the project leaves the list and the sidebar, its folder is untouched, and adding it again brings it back.
@@ -119,6 +119,18 @@ after(async () => {
 const dialog = () => app.page.getByRole('dialog', { name: 'Settings' });
 const row = (name = NAME) => dialog().getByTestId(`project-${name}`);
 const page = () => dialog().getByTestId('project-page');
+const tab = (name) => page().getByRole('tab', { name, exact: true });
+const panel = (name) => page().getByRole('tabpanel', { name, exact: true });
+const control = (id) => page().getByTestId(id);
+async function editDefaults() {
+  await tab('Worktrees').click();
+  await control('edit-defaults').click();
+  await control('project-root').waitFor();
+}
+async function saveDefaults() {
+  await control('defaults-save').click();
+  await control('project-root').waitFor({ state: 'hidden' });
+}
 
 async function openProjects() {
   if ((await dialog().count()) === 0) await app.h.openSettings();
@@ -250,19 +262,21 @@ describe('the list', () => {
 });
 
 describe('a project’s page', () => {
-  it('slides in over the list with the breadcrumb, and Back and Esc return', async () => {
+  it('opens General with one project heading and supports keyboard navigation, Back and Escape', async () => {
     await openProjects();
     await row().click();
     await page().waitFor();
-    assert.equal(await page().locator('.pk-path button').innerText(), 'Projects');
-    assert.equal(await page().locator('.pk-path [aria-current]').innerText(), NAME);
-    assert.equal(await dialog().getByTestId('projects-list').count(), 0, 'the list gives way to the page');
-    assert.deepEqual(
-      await page()
-        .locator('section.pk-group')
-        .evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label'))),
-      ['Trust', 'Import sessions', 'New threads', 'Worktrees', 'Setup scripts', 'Open worktrees', 'Sidebar'],
-    );
+
+    assert.equal(await page().getByTestId('project-back').innerText(), 'Projects');
+    assert.equal(await page().getByRole('heading', { name: NAME, exact: true }).count(), 1);
+    assert.equal(await dialog().getByTestId('projects-list').count(), 0);
+    assert.deepEqual(await page().getByRole('tab').allInnerTexts(), ['General', 'Worktrees', 'Sessions']);
+    await panel('General').waitFor();
+    await tab('General').press('ArrowRight');
+    await panel('Worktrees').waitFor();
+    assert.equal(await panel('General').isVisible(), false);
+    await tab('Worktrees').press('Home');
+    await panel('General').waitFor();
     await page().getByTestId('project-back').click();
     await dialog().getByTestId('section-projects').getByRole('tab', { name: 'Folders', exact: true }).click();
     await dialog().getByTestId('projects-list').waitFor();
@@ -278,60 +292,104 @@ describe('a project’s page', () => {
     await dialog().waitFor({ state: 'detached' });
   });
 
-  it('Start and the branch prefix save when changed, and a blur on an unchanged field sends nothing', async () => {
+  it('saves Start immediately, stages the prefix, and saves the defaults on Enter', async () => {
     await openPage();
     patches.length = 0;
     await page().getByTestId('project-start-worktree').check();
     await eventually(async () => (await workspace()).worktree.start === 'worktree', 'Start to be saved');
     assert.deepEqual(patches.at(-1), { cwd: project, worktree: { start: 'worktree' } });
-    const prefix = page().getByTestId('project-prefix');
+    await editDefaults();
+    const prefix = control('project-prefix');
+    assert.equal(await prefix.inputValue(), 'pi-kit/');
+    await prefix.fill('discard');
+    await prefix.blur();
+    await app.page.keyboard.press('Escape');
+    await prefix.waitFor({ state: 'hidden' });
+    await panel('Worktrees').waitFor();
+    assert.equal(patches.length, 1, 'closing the dialog must not save its draft');
+    assert.equal(await control('edit-defaults').evaluate((e) => e === document.activeElement), true);
+    await editDefaults();
     assert.equal(await prefix.inputValue(), 'pi-kit/');
     await prefix.fill('feat');
-    await prefix.blur();
+    await prefix.press('Enter');
+    await prefix.waitFor({ state: 'hidden' });
     await eventually(
       async () => (await workspace()).worktree.branchPrefix === 'feat/',
-      'the prefix to be saved, with its slash',
+      'the prefix to be saved with its slash',
     );
     assert.deepEqual(patches.at(-1), { cwd: project, worktree: { branchPrefix: 'feat' } });
-    const sent = patches.length;
-    await prefix.focus();
-    await prefix.blur();
-    await page().getByTestId('project-root').focus();
-    await page().getByTestId('project-root').blur();
-    await app.h.settle(500);
-    assert.equal(patches.length, sent, 'no request for a field that did not change');
-    // the list says where a thread starts now
+    assert.equal(patches.length, 2);
     await page().getByTestId('project-back').click();
     await factsMatch(/starts in a worktree/, 'the list to say where a thread starts');
   });
 
-  it('Cut from lists the branches of the repository, and Carry, Remove the folder, Branch and Local switching save their fields', async () => {
+  it('skips unchanged defaults and keeps a failed draft available for retry or cancellation', async () => {
     await openPage();
-    const base = page().getByTestId('project-base');
+    patches.length = 0;
+    await editDefaults();
+    await saveDefaults();
+    assert.deepEqual(patches, []);
+
+    await editDefaults();
+    const prefix = control('project-prefix');
+    const original = await prefix.inputValue();
+    await prefix.fill('retry/');
+    const url = '**/api/workspaces';
+    const failSave = (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({ status: 500, json: { message: 'Save failed' } })
+        : route.continue();
+    await app.page.route(url, failSave);
+    try {
+      await control('defaults-save').click();
+      await control('defaults-error').waitFor();
+      assert.equal(await prefix.inputValue(), 'retry/');
+      assert.equal(await control('defaults-save').isEnabled(), true);
+    } finally {
+      await app.page.unroute(url, failSave);
+    }
+    await control('defaults-cancel').click();
+    await editDefaults();
+    assert.equal(await prefix.inputValue(), original);
+    await control('defaults-cancel').click();
+    assert.equal(patches.length, 1);
+  });
+
+  it('switches local branches independently and saves only changed defaults in a single request', async () => {
+    await openPage();
+    await page().getByTestId('project-switch').uncheck();
+    await eventually(async () => !(await workspace()).worktree.allowBranchSwitch, 'branch switching to be disabled');
+    await editDefaults();
+    const base = control('project-base');
     await eventually(async () => (await base.locator('option').count()) === 3, 'the branches to be read');
-    assert.deepEqual(await base.locator('option').evaluateAll((options) => options.map((option) => option.label)), [
-      'the checked-out branch',
+    assert.deepEqual(await base.locator('option').evaluateAll((options) => options.map((o) => o.value)), [
+      '',
       'main',
       'develop',
     ]);
+    patches.length = 0;
     await base.selectOption('develop');
-    await eventually(async () => (await workspace()).worktree.base === 'develop', 'Cut from to be saved');
-    await page().getByTestId('project-carry').selectOption('always');
-    await page().getByTestId('project-remove').selectOption('after-7-days');
-    await page().getByTestId('project-switch').uncheck();
-    await eventually(async () => {
-      const w = (await workspace()).worktree;
-      return w.carryChanges === 'always' && w.removeFolder === 'after-7-days' && w.allowBranchSwitch === false;
-    }, 'the other fields to be saved');
-    await page().getByTestId('project-branch').selectOption('detached');
-    await eventually(async () => (await workspace()).worktree.branchMode === 'detached', 'detached to be saved');
-    // The workspace API can report the save before the page has rendered the detached mode.
-    await page().getByTestId('project-prefix').waitFor({ state: 'detached' });
-    // back to the defaults: the select goes back to the checked-out branch
+    await control('project-carry').selectOption('always');
+    await control('project-remove').selectOption('after-7-days');
+    await control('project-branch').selectOption('detached');
+    await control('project-prefix').waitFor({ state: 'hidden' });
+    assert.equal(patches.length, 0);
+    await saveDefaults();
+    assert.deepEqual(patches, [
+      {
+        cwd: project,
+        worktree: { base: 'develop', carryChanges: 'always', removeFolder: 'after-7-days', branchMode: 'detached' },
+      },
+    ]);
+    await editDefaults();
+    assert.equal(await base.inputValue(), 'develop');
     await base.selectOption('');
-    await page().getByTestId('project-branch').selectOption('named');
-    await page().getByTestId('project-carry').selectOption('ask');
-    await page().getByTestId('project-remove').selectOption('ask');
+    await control('project-branch').selectOption('named');
+    await control('project-prefix').waitFor();
+    await control('project-carry').selectOption('ask');
+    await control('project-remove').selectOption('ask');
+    await saveDefaults();
+    await tab('General').click();
     await page().getByTestId('project-switch').check();
     await page().getByTestId('project-start-local').check();
     await eventually(async () => {
@@ -346,7 +404,6 @@ describe('a project’s page', () => {
       );
     }, 'the fields to be back');
   });
-
   it('Show in the sidebar hides the project from the sidebar and keeps it in the list', async () => {
     await openPage();
     const group = app.page.locator(`.pk-project[data-project="${NAME}"]`);
@@ -362,10 +419,10 @@ describe('a project’s page', () => {
     await group.waitFor();
   });
 
-  it('Trust: the switch trusts and remembers or never trusts, and Review resources opens the existing dialog', async () => {
+  it('reviews resources before enabling trust and lets the user revoke it directly', async () => {
     await openPage();
     const id = encodeURIComponent(project);
-    assert.match(await page().getByTestId('project-trust-hint').innerText(), /^1 resource: 1 skill\./);
+    assert.match(await page().getByTestId('project-trust-hint').innerText(), /1 skill/);
     assert.equal(await page().getByTestId('project-trusted').isChecked(), false);
     await page().getByTestId('project-review').click();
     const review = app.page.getByRole('dialog', { name: 'Trust this folder?' });
@@ -373,7 +430,11 @@ describe('a project’s page', () => {
     assert.match(await review.innerText(), /\.pi\/skills\/release\/SKILL\.md/);
     await review.getByRole('button', { name: 'Skip this time' }).click();
     await review.waitFor({ state: 'detached' });
-    await page().getByTestId('project-trusted').check();
+    await page().getByTestId('project-trusted').click();
+    await review.waitFor();
+    assert.equal(await page().getByTestId('project-trusted').isChecked(), false);
+    await review.getByRole('button', { name: 'Trust and remember' }).click();
+    await review.waitFor({ state: 'detached' });
     await eventually(
       async () => (await call('GET', `/api/workspaces/${id}/trust`)).body.status === 'trusted',
       'the folder to be trusted',
@@ -391,15 +452,94 @@ describe('a project’s page', () => {
     assert.ok((await chips()).includes('not trusted'));
   });
 
-  it('a folder that is not a repository has no worktree groups and says why', async () => {
+  it('scans for external sessions only on Sessions, and closes the import dialog before Settings', async () => {
+    const url = '**/api/workspaces/*/import-sessions';
+    let scans = 0;
+    const available = {
+      key: 'demo',
+      fingerprint: 'demo-file',
+      status: 'new',
+      source: 'codex',
+      title: 'Available session',
+      updatedAt: Date.now(),
+      importedThreadId: null,
+    };
+    const copy = {
+      ...available,
+      key: 'copied',
+      status: 'imported',
+      title: 'Imported session',
+      importedThreadId: 'copy-id',
+    };
+    await app.page.route(url, async (route) => {
+      scans++;
+      await route.fulfill({ json: { sessions: [available, copy], skipped: 0, unavailable: [] } });
+    });
+    try {
+      await openPage();
+      await tab('Worktrees').click();
+      await panel('Worktrees').waitFor();
+      assert.equal(scans, 0);
+      await tab('Sessions').click();
+      await panel('Sessions').getByText(copy.title).waitFor();
+      assert.equal(scans, 1);
+      await control('import-sessions').click();
+      await control('import-selected').waitFor();
+      const review = app.page.getByRole('dialog', { name: 'Import sessions', exact: true });
+      await review.getByText(available.title).waitFor();
+      assert.equal(await control('import-selected').isDisabled(), true);
+      await control('import-session-demo').click();
+      await eventually(() => control('import-selected').isEnabled(), 'the selection to enable importing');
+      assert.equal(await control('import-selected').innerText(), 'Import 1');
+      assert.equal(await review.getByText(copy.title).count(), 0);
+      assert.equal(await review.getByText('Compact after import', { exact: true }).count(), 1);
+      await app.page.keyboard.press('Escape');
+      await review.waitFor({ state: 'hidden' });
+      await panel('Sessions').waitFor();
+    } finally {
+      await app.page.unroute(url);
+      await close();
+    }
+  });
+
+  it('opens the project’s Sessions tab directly from the Review imports notification', async () => {
+    const url = '**/api/workspaces/*/import-sessions';
+    const cwd = join(env.project, '..', 'import-review');
+    const session = {
+      key: 'first-session',
+      fingerprint: 'initial',
+      status: 'new',
+      source: 'codex',
+      title: 'Review the import',
+      updatedAt: Date.now(),
+      importedThreadId: null,
+    };
+    mkdirSync(cwd, { recursive: true });
+    await app.page.route(url, (route) => route.fulfill({ json: { sessions: [session], skipped: 0, unavailable: [] } }));
+    try {
+      await openProjects();
+      await dialog().getByTestId('add-project').click();
+      await dialog().getByTestId('add-project-path').fill(cwd);
+      await dialog().getByTestId('add-project-submit').click();
+      await row('import-review').waitFor();
+      await close();
+      await app.page.getByTestId('toast-action').filter({ hasText: 'Review imports' }).click();
+      await page().getByRole('heading', { name: 'import-review', exact: true }).waitFor();
+      await panel('Sessions').getByTestId('import-sessions').click();
+      await control('import-dialog').getByText(session.title).waitFor();
+    } finally {
+      await close();
+      await app.page.unroute(url);
+      await call('DELETE', `/api/workspaces/${encodeURIComponent(cwd)}`);
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('offers General and Sessions for a folder without Git', async () => {
     await openPage(SPARE);
-    assert.deepEqual(
-      await page()
-        .locator('section.pk-group')
-        .evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label'))),
-      ['Trust', 'Import sessions', 'New threads and worktrees', 'Sidebar'],
-    );
-    assert.match(await page().getByTestId('project-not-git').innerText(), /not a git repository/);
+    assert.deepEqual(await page().getByRole('tab').allInnerTexts(), ['General', 'Sessions']);
+    await panel('General').waitFor();
+    assert.equal(await page().getByTestId('project-scripts').count(), 0);
     await close();
   });
 });
@@ -412,26 +552,27 @@ describe('the setup scripts', () => {
     await app.page.reload();
     await app.page.waitForSelector('pk-root .pk-shell');
     await openPage();
+    await tab('Worktrees').click();
     const scripts = page().getByTestId('project-scripts');
     await scripts.getByTestId('script-pnpm').waitFor();
     assert.equal(await scripts.locator('.pk-item').count(), 1);
     assert.match(
       await scripts.getByTestId('script-pnpm').innerText(),
-      /pnpm\s+default\s+suggested\s+pnpm install --frozen-lockfile/,
+      /pnpm\s+default\s+suggested\s+pnpm install --frozen-lockfile/i,
     );
     assert.equal((await workspace()).worktree.setup, null, 'a suggestion is not a saved setting');
   });
 
-  it('adds a script with files to copy, and the list is saved whole (the suggestion becomes a saved script)', async () => {
+  it('adds a script on Enter and saves the whole list including the suggested script', async () => {
     const scripts = page().getByTestId('project-scripts');
     await scripts.getByTestId('add-script').click();
-    await scripts.getByTestId('script-name').fill('Docs');
-    await scripts.getByTestId('script-save').click();
-    await scripts.getByTestId('script-error').waitFor();
-    assert.equal(await scripts.getByTestId('script-error').innerText(), 'Add a command, or files to copy, or both.');
-    await scripts.getByTestId('script-command').fill('make docs');
-    await scripts.getByTestId('script-copy').fill('.env.local\nconfig/dev.json');
-    await scripts.getByTestId('script-save').click();
+    await control('script-name').fill('Docs');
+    await control('script-save').click();
+    await control('script-error').waitFor();
+    assert.equal(await control('script-error').innerText(), 'Add a command, or files to copy, or both.');
+    await control('script-command').fill('make docs');
+    await control('script-copy').fill('.env.local\nconfig/dev.json');
+    await control('script-command').press('Enter');
     await scripts.getByTestId('script-docs').waitFor();
     assert.deepEqual((await workspace()).worktree.setupScripts, [
       { id: 'pnpm', name: 'pnpm', command: 'pnpm install --frozen-lockfile' },
@@ -445,20 +586,20 @@ describe('the setup scripts', () => {
     );
   });
 
-  it('edits a script in place, makes another the default, and removes one', async () => {
+  it('edits a script in a dialog, makes another the default, and confirms removal', async () => {
     const scripts = page().getByTestId('project-scripts');
     await scripts.getByTestId('script-edit-docs').click();
-    assert.equal(await scripts.getByTestId('script-name').inputValue(), 'Docs');
-    await scripts.getByTestId('script-command').fill('make docs && make site');
-    await scripts.getByTestId('script-save').click();
+    assert.equal(await control('script-name').inputValue(), 'Docs');
+    await control('script-command').fill('make docs && make site');
+    await control('script-save').click();
     await eventually(
       async () => (await workspace()).worktree.setupScripts[1].command === 'make docs && make site',
       'the edit to be saved',
     );
     // Cancel changes nothing
     await scripts.getByTestId('script-edit-docs').click();
-    await scripts.getByTestId('script-command').fill('nope');
-    await scripts.getByTestId('script-cancel').click();
+    await control('script-command').fill('nope');
+    await control('script-cancel').click();
     assert.equal((await workspace()).worktree.setupScripts[1].command, 'make docs && make site');
     await scripts.getByTestId('script-default-docs').click();
     await eventually(async () => (await workspace()).worktree.setupScripts[0].id === 'docs', 'Docs to be the default');
@@ -467,15 +608,18 @@ describe('the setup scripts', () => {
       'make docs && make site',
       'the single command of 8m is the first script’s',
     );
-    assert.match(await scripts.locator('.pk-item').first().innerText(), /Docs\s+default/);
+    assert.match(await scripts.locator('.pk-item').first().innerText(), /Docs\s+default/i);
     await scripts.getByTestId('script-remove-pnpm').click();
+    await control('script-remove-confirm').click();
     await eventually(async () => (await workspace()).worktree.setupScripts.length === 1, 'a script to be removed');
     await scripts.getByTestId('script-remove-docs').click();
+    await control('script-remove-confirm').click();
     await eventually(async () => (await workspace()).worktree.setupScripts.length === 0, 'the list to be empty');
     // "none" stays none: the lockfile is not suggested again
     await scripts.getByTestId('scripts-empty').waitFor();
     await page().getByTestId('project-back').click();
     await row().click();
+    await tab('Worktrees').click();
     await page().getByTestId('scripts-empty').waitFor();
     assert.deepEqual((await workspace()).worktree.setupScripts, []);
     rmSync(join(project, 'pnpm-lock.yaml'));
@@ -494,12 +638,13 @@ describe('the open worktrees', () => {
     loose = (await call('POST', '/api/threads', { cwd: project, worktree: { branch: null } })).body;
     await call('PATCH', `/api/threads/${loose.id}`, { title: 'A loose idea' });
     await openPage();
+    await tab('Worktrees').click();
     const group = page().getByTestId('project-open-worktrees');
     const item = group.getByTestId(`worktree-${made.id}`);
     await item.waitFor();
     assert.equal(await item.getByTestId('worktree-branch').innerText(), 'pi-kit/demo-branch');
     assert.equal(await item.getByTestId('worktree-state').innerText(), 'idle');
-    assert.equal(await item.getByTestId('worktree-thread').innerText(), 'Thread “Cut the cramped rows”');
+    assert.equal(await item.getByTestId('worktree-thread').innerText(), 'Cut the cramped rows');
     await eventually(
       async () =>
         /1 commit ahead of main/.test(
@@ -516,11 +661,13 @@ describe('the open worktrees', () => {
     await page().getByTestId('project-back').click();
     await factsMatch(/2 worktrees/, 'the list to count the worktrees');
     await row().click();
+    await tab('Worktrees').click();
   });
 
   it('Hand off to local from the row: the thread’s dialog opens, the folder moves to its branch, the row goes', async () => {
     const group = page().getByTestId('project-open-worktrees');
-    await group.getByTestId(`handoff-${made.id}`).click();
+    await group.getByTestId(`manage-${made.id}`).click();
+    await control(`handoff-${made.id}`).click();
     const handoff = app.page.getByTestId('handoff-dialog');
     await handoff.waitFor();
     await app.page.getByTestId('do-handoff').waitFor();
@@ -537,7 +684,7 @@ describe('the open worktrees', () => {
     await group.getByTestId(`worktree-${made.id}`).waitFor({ state: 'detached' });
     assert.equal(await group.locator('.pk-item').count(), 1, 'the detached one is left');
     assert.equal(
-      await page().locator('.intro .chip.off').first().innerText(),
+      await page().getByTestId('project-branch-chip').innerText(),
       'pi-kit/demo-branch',
       'the page shows the branch the folder is on now',
     );
@@ -546,19 +693,33 @@ describe('the open worktrees', () => {
 
   it('Merge back opens its dialog from the row, and Remove folder asks first and takes the folder away', async () => {
     const group = page().getByTestId('project-open-worktrees');
-    await group.getByTestId(`merge-${loose.id}`).click();
+    await group.getByTestId(`manage-${loose.id}`).click();
+    await control('manage-dialog').waitFor();
+    await app.page.keyboard.press('Escape');
+    await control('manage-dialog').waitFor({ state: 'hidden' });
+    await panel('Worktrees').waitFor();
+    await group.getByTestId(`manage-${loose.id}`).click();
+    await control(`merge-${loose.id}`).click();
     const merge = app.page.getByTestId('merge-dialog');
     await merge.waitFor();
     assert.match(await merge.innerText(), /Merge back/);
     await merge.getByRole('button', { name: 'Close' }).first().click();
     await merge.waitFor({ state: 'detached' });
-    await group.getByTestId(`remove-folder-${loose.id}`).click();
-    await group.getByTestId('remove-confirm').waitFor();
-    assert.match(await group.getByTestId('remove-confirm').innerText(), /The thread carries on in the project folder/);
-    await group.getByRole('button', { name: 'Cancel' }).click();
+    await group.getByTestId(`manage-${loose.id}`).click();
+    await control(`remove-folder-${loose.id}`).click();
+    await control('remove-confirm').waitFor();
+    assert.match(await control('remove-confirm').innerText(), /The thread carries on in the project folder/);
+    await control('remove-cancel').click();
     assert.equal(existsSync(loose.worktree.path), true, 'Cancel keeps the folder');
-    await group.getByTestId(`remove-folder-${loose.id}`).click();
-    await group.getByTestId('remove-confirm-yes').click();
+    const unsaved = join(loose.worktree.path, 'unsaved.txt');
+    writeFileSync(unsaved, 'Keep until explicitly confirmed');
+    await control(`remove-folder-${loose.id}`).click();
+    await control('remove-confirm-yes').click();
+    const force = control('manage-dialog').getByRole('button', { name: 'Remove anyway', exact: true });
+    await force.waitFor();
+    assert.match(await control('remove-confirm').innerText(), /uncommitted change/);
+    assert.equal(existsSync(unsaved), true, 'The first request leaves uncommitted changes intact');
+    await force.click();
     await group.getByTestId(`worktree-${loose.id}`).waitFor({ state: 'detached' });
     assert.equal(existsSync(loose.worktree.path), false);
     await group.getByTestId('worktrees-empty').waitFor();
@@ -572,12 +733,12 @@ describe('forgetting a project', () => {
     assert.equal(await group.count(), 1);
     await openPage(SPARE);
     await page().getByTestId('forget-project').click();
-    await page().getByTestId('forget-confirm').waitFor();
-    assert.equal(await page().getByTestId('forget-project').count(), 0);
-    await page().getByRole('button', { name: 'Cancel' }).click();
+    await control('forget-confirm').waitFor();
+    await app.page.keyboard.press('Escape');
+    await control('forget-confirm').waitFor({ state: 'hidden' });
     assert.ok((await workspaceNames()).includes(SPARE), 'Cancel forgets nothing');
     await page().getByTestId('forget-project').click();
-    await page().getByTestId('forget-confirm').click();
+    await control('forget-confirm').click();
     await dialog().getByTestId('section-projects').getByRole('tab', { name: 'Folders', exact: true }).click();
     await dialog().getByTestId('projects-list').waitFor();
     await eventually(async () => !(await workspaceNames()).includes(SPARE), 'the project to leave the list');

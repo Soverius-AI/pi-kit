@@ -225,7 +225,7 @@ describe('ThreadsStore', () => {
     const prompt = toasts.items().find((toast) => toast.action?.label === 'Review imports');
     expect(prompt).toBeDefined();
     if (prompt) toasts.act(prompt.id);
-    expect(TestBed.inject(UiStore).settings()).toEqual({ tab: 'projects', project: '/new' });
+    expect(TestBed.inject(UiStore).settings()).toEqual({ tab: 'projects', project: '/new', projectTab: 'sessions' });
     await store.openWorkspace('/new');
     await vi.advanceTimersByTimeAsync(0);
     expect(workspaceApi.externalSessions).toHaveBeenCalledTimes(1);
