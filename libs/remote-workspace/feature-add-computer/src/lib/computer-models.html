@@ -1,4 +1,5 @@
 @if (setup.overview(); as settings) {
+  @let confirmation = state().step === 'done' ? saved() : null;
   @if (hasSource()) {
     <section
       class="pk-wizard-box"
@@ -15,16 +16,18 @@
             {{ setup.defaultName() || ('cloud.workspace.setup.models.noDefault' | transloco) }}
           </div>
         </div>
-        <button
-          type="button"
-          class="btn btn-sm act"
-          [class.btn-primary]="!settings.defaultModel && state().step !== 'done'"
-          [class.btn-outline]="!!settings.defaultModel || state().step === 'done'"
-          [disabled]="setup.busy()"
-          (click)="chooseDefault()"
-        >
-          {{ 'cloud.workspace.configuration.chooseDefault' | transloco }}
-        </button>
+        @if (!confirmation) {
+          <button
+            type="button"
+            class="btn btn-sm act"
+            [class.btn-primary]="!settings.defaultModel"
+            [class.btn-outline]="!!settings.defaultModel"
+            [disabled]="setup.busy()"
+            (click)="chooseDefault()"
+          >
+            {{ 'cloud.workspace.configuration.chooseDefault' | transloco }}
+          </button>
+        }
       </div>
       @if (teamProviders().length) {
         <div class="summary-row">
@@ -106,100 +109,136 @@
     <p role="status">{{ setup.notice() | cloudText }}</p>
   }
 
-  @if (hasSource()) {
-    <h2>{{ 'cloud.workspace.setup.models.another' | transloco }}</h2>
-  }
-  <div class="pk-wizard-choices" role="group" [attr.aria-label]="'cloud.workspace.setup.models.ways' | transloco">
-    <button
-      pkChoice
-      indicator="chevron"
-      class="pk-wizard-choice"
-      [pressed]="state().method === 'subscription'"
-      data-testid="choose-account"
-      (click)="choose('subscription')"
-    >
-      <ng-container tile><pk-icon name="sign-in" size="20" /></ng-container>
-      <ng-container t>{{ 'cloud.workspace.setup.models.subscription' | transloco }}</ng-container>
-      <ng-container d>{{ 'cloud.workspace.setup.models.subscriptionHelp' | transloco }}</ng-container>
-    </button>
-    <div class="pk-wizard-ways">
+  @if (confirmation; as result) {
+    <section class="pk-wizard-box">
+      <div class="pk-wizard-summary" role="status">
+        <span class="tile ok" aria-hidden="true"><pk-icon name="check" size="20" /></span>
+        <div class="min-w-0">
+          @if (result.kind === 'server') {
+            <div class="nm">
+              {{ 'cloud.workspace.localModels.server.saved' | transloco: { count: result.models } }}
+            </div>
+            <div class="ds">
+              {{
+                'cloud.workspace.localModels.server.savedHelp'
+                  | transloco: { address: result.baseUrl, provider: result.provider }
+              }}
+            </div>
+          } @else {
+            <div class="nm">
+              {{
+                'cloud.workspace.setup.models.connectedTo' | transloco: { provider: result.name, computer: hostName() }
+              }}
+            </div>
+            <div class="ds">{{ 'cloud.workspace.setup.models.connectedHelp' | transloco }}</div>
+          }
+        </div>
+      </div>
+      <div class="step-foot">
+        <button type="button" class="btn btn-sm btn-primary" (click)="chooseDefault()">
+          {{ 'cloud.workspace.configuration.chooseDefault' | transloco }}
+        </button>
+        <button type="button" class="btn btn-sm" (click)="another()">
+          {{ 'cloud.workspace.setup.models.another' | transloco }}
+        </button>
+      </div>
+    </section>
+  } @else {
+    @if (hasSource()) {
+      <h2>{{ 'cloud.workspace.setup.models.another' | transloco }}</h2>
+    }
+    <div class="pk-wizard-choices" role="group" [attr.aria-label]="'cloud.workspace.setup.models.ways' | transloco">
       <button
         pkChoice
         indicator="chevron"
-        class="pk-wizard-way"
-        [pressed]="state().method === 'api_key'"
-        data-testid="choose-key"
-        (click)="choose('api_key')"
+        class="pk-wizard-choice"
+        [pressed]="state().method === 'subscription'"
+        data-testid="choose-account"
+        (click)="choose('subscription')"
       >
-        <ng-container tile><pk-icon name="key-round" size="18" /></ng-container>
-        <ng-container t>{{ 'cloud.workspace.setup.models.apiKey' | transloco }}</ng-container>
-        <ng-container d>{{ 'cloud.workspace.setup.models.apiKeyHelp' | transloco }}</ng-container>
+        <ng-container tile><pk-icon name="sign-in" size="20" /></ng-container>
+        <ng-container t>{{ 'cloud.workspace.setup.models.subscription' | transloco }}</ng-container>
+        <ng-container d>{{ 'cloud.workspace.setup.models.subscriptionHelp' | transloco }}</ng-container>
       </button>
-      @if (!localModelsOff()) {
+      <div class="pk-wizard-ways">
         <button
           pkChoice
           indicator="chevron"
           class="pk-wizard-way"
-          [pressed]="state().method === 'local'"
-          data-testid="choose-local"
-          [disabled]="!canSetUpLocalModels()"
-          (click)="choose('local')"
+          [pressed]="state().method === 'api_key'"
+          data-testid="choose-key"
+          (click)="choose('api_key')"
         >
-          <ng-container tile><pk-icon name="monitor" size="18" /></ng-container>
-          <ng-container t>{{ 'cloud.workspace.setup.models.local' | transloco }}</ng-container>
-          <ng-container d>{{
-            (canSetUpLocalModels()
-              ? 'cloud.workspace.setup.models.localHelp'
-              : 'cloud.workspace.localModels.problems.unsupported'
-            ) | transloco
-          }}</ng-container>
+          <ng-container tile><pk-icon name="key-round" size="18" /></ng-container>
+          <ng-container t>{{ 'cloud.workspace.setup.models.apiKey' | transloco }}</ng-container>
+          <ng-container d>{{ 'cloud.workspace.setup.models.apiKeyHelp' | transloco }}</ng-container>
         </button>
-      }
-      <details
-        #advanced
-        data-testid="advanced-options"
-        [open]="advancedOpen()"
-        (toggle)="advancedOpen.set(advanced.open)"
-      >
-        <summary>{{ 'cloud.workspace.setup.models.advanced' | transloco }}</summary>
-        <p>{{ 'cloud.workspace.setup.models.advancedHelp' | transloco }}</p>
-        <div role="group" [attr.aria-label]="'cloud.workspace.setup.models.advancedWays' | transloco">
+        @if (!localModelsOff()) {
           <button
             pkChoice
             indicator="chevron"
             class="pk-wizard-way"
-            [pressed]="state().method === 'endpoint'"
-            data-testid="choose-endpoint"
-            [disabled]="!settings.canSetUpEndpoints"
-            (click)="choose('endpoint')"
+            [pressed]="state().method === 'local'"
+            data-testid="choose-local"
+            [disabled]="!canSetUpLocalModels()"
+            (click)="choose('local')"
           >
-            <ng-container tile><pk-icon name="globe" size="18" /></ng-container>
-            <ng-container t>{{ 'settings.openAiEndpoint.title' | transloco }}</ng-container>
+            <ng-container tile><pk-icon name="monitor" size="18" /></ng-container>
+            <ng-container t>{{ 'cloud.workspace.setup.models.local' | transloco }}</ng-container>
             <ng-container d>{{
-              (settings.canSetUpEndpoints
-                ? 'settings.openAiEndpoint.description'
-                : 'cloud.workspace.setup.models.updateForEndpoints'
+              (canSetUpLocalModels()
+                ? 'cloud.workspace.setup.models.localHelp'
+                : 'cloud.workspace.localModels.problems.unsupported'
               ) | transloco
             }}</ng-container>
           </button>
-          <button
-            pkChoice
-            indicator="chevron"
-            class="pk-wizard-way"
-            [pressed]="!!agent()"
-            data-testid="choose-acp"
-            (click)="pickingAgent.set(true)"
-          >
-            <ng-container tile><pk-icon name="code" size="18" /></ng-container>
-            <ng-container t>{{ agent()?.name ?? ('cloud.workspace.setup.acp.title' | transloco) }}</ng-container>
-            <ng-container d>{{ 'cloud.workspace.setup.acp.description' | transloco }}</ng-container>
-          </button>
-        </div>
-      </details>
+        }
+        <details
+          #advanced
+          data-testid="advanced-options"
+          [open]="advancedOpen()"
+          (toggle)="advancedOpen.set(advanced.open)"
+        >
+          <summary>{{ 'cloud.workspace.setup.models.advanced' | transloco }}</summary>
+          <p>{{ 'cloud.workspace.setup.models.advancedHelp' | transloco }}</p>
+          <div role="group" [attr.aria-label]="'cloud.workspace.setup.models.advancedWays' | transloco">
+            <button
+              pkChoice
+              indicator="chevron"
+              class="pk-wizard-way"
+              [pressed]="state().method === 'endpoint'"
+              data-testid="choose-endpoint"
+              [disabled]="!settings.canSetUpEndpoints"
+              (click)="choose('endpoint')"
+            >
+              <ng-container tile><pk-icon name="globe" size="18" /></ng-container>
+              <ng-container t>{{ 'settings.openAiEndpoint.title' | transloco }}</ng-container>
+              <ng-container d>{{
+                (settings.canSetUpEndpoints
+                  ? 'settings.openAiEndpoint.description'
+                  : 'cloud.workspace.setup.models.updateForEndpoints'
+                ) | transloco
+              }}</ng-container>
+            </button>
+            <button
+              pkChoice
+              indicator="chevron"
+              class="pk-wizard-way"
+              [pressed]="!!agent()"
+              data-testid="choose-acp"
+              (click)="pickingAgent.set(true)"
+            >
+              <ng-container tile><pk-icon name="code" size="18" /></ng-container>
+              <ng-container t>{{ agent()?.name ?? ('cloud.workspace.setup.acp.title' | transloco) }}</ng-container>
+              <ng-container d>{{ 'cloud.workspace.setup.acp.description' | transloco }}</ng-container>
+            </button>
+          </div>
+        </details>
+      </div>
     </div>
-  </div>
-  @if (localModelsOff()) {
-    <p data-testid="local-models-off">{{ 'cloud.workspace.localModels.policyOff' | transloco }}</p>
+    @if (localModelsOff()) {
+      <p data-testid="local-models-off">{{ 'cloud.workspace.localModels.policyOff' | transloco }}</p>
+    }
   }
   @if (pickingAgent()) {
     <pk-cloud-dialog
@@ -420,43 +459,6 @@
         }
       </div>
     </pk-cloud-dialog>
-  } @else if (state().step === 'done') {
-    <section class="pk-wizard-box" role="status">
-      <div class="pk-wizard-summary">
-        <span class="tile ok" aria-hidden="true"><pk-icon name="check" size="20" /></span>
-        <div class="min-w-0">
-          @if (saved(); as result) {
-            @if (result.kind === 'server') {
-              <div class="nm">
-                {{ 'cloud.workspace.localModels.server.saved' | transloco: { count: result.models } }}
-              </div>
-              <div class="ds">
-                {{
-                  'cloud.workspace.localModels.server.savedHelp'
-                    | transloco: { address: result.baseUrl, provider: result.provider }
-                }}
-              </div>
-            } @else {
-              <div class="nm">
-                {{
-                  'cloud.workspace.setup.models.connectedTo'
-                    | transloco: { provider: result.name, computer: hostName() }
-                }}
-              </div>
-              <div class="ds">{{ 'cloud.workspace.setup.models.connectedHelp' | transloco }}</div>
-            }
-          }
-        </div>
-      </div>
-      <div class="step-foot">
-        <button type="button" class="btn btn-sm btn-primary" (click)="chooseDefault()">
-          {{ 'cloud.workspace.configuration.chooseDefault' | transloco }}
-        </button>
-        <button type="button" class="btn btn-sm" (click)="another()">
-          {{ 'cloud.workspace.setup.models.another' | transloco }}
-        </button>
-      </div>
-    </section>
   }
 } @else if (setup.unreadable()) {
   <pk-notice tone="error" [text]="'cloud.workspace.configuration.readFailed' | transloco" />

@@ -162,6 +162,14 @@ describe('AddComputerWizard', () => {
     expect(element.textContent).toContain(endpoint.name);
     expect(element.textContent).not.toContain('secret-fixture');
     expect(element.textContent).not.toContain(provider);
+    const buttons = (label: string) =>
+      [...element.querySelectorAll('button')].filter((item) => item.textContent?.trim() === label);
+    expect(buttons('Choose default model')).toHaveLength(1);
+    expect(test('choose-account')).toBeNull();
+    buttons('Add another provider')[0].click();
+    await fixture.whenStable();
+    expect(test('choose-account')).not.toBeNull();
+    expect(buttons('Choose default model')).toHaveLength(1);
   });
 
   it('opens Add skills as a standalone dialog for the chosen computer', async () => {

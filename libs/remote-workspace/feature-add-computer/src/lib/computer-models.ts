@@ -57,7 +57,12 @@ type Saved = { kind: 'provider'; name: string } | ({ kind: 'server' } & LocalSer
       display: grid;
       gap: 0.15rem;
       min-width: 0;
-      flex: 1 1 14rem;
+      flex: 1 1 9rem;
+    }
+    @media (max-width: 600px) {
+      .summary-copy {
+        flex-basis: 100%;
+      }
     }
     .pk-wizard-summary .nm.muted {
       font-weight: 400;
