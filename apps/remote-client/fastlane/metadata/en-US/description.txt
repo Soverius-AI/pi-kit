@@ -21,4 +21,4 @@ ON YOUR PHONE
 • Alerts when a session needs a reply or an approval. Tap an alert to open the session.
 • App lock with Face ID, Touch ID or your device passcode.
 • Your sign-in is kept in the device's secure storage.
-• English and German.
+• The app is available in 15 languages, including English and German.

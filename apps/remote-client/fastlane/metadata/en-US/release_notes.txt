@@ -1,1 +1,1 @@
-pi-kit Remote now supports 13 more languages. Set up a computer in fewer steps, browse existing projects and review file changes on supported computers. Find sessions faster with a full-width list and a more compact team menu on mobile.
+New to pi-kit Cloud? Follow the guided steps to connect a computer, choose a model, and start your first chat. If there’s only one project, Remote selects it for you. You can now set up an OpenAI-compatible provider on supported computers.

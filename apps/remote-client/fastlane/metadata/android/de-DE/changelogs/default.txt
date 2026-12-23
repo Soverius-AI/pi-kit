@@ -1,1 +1,1 @@
-In der Sitzungsvorschau siehst du jetzt, welche Engine der verbundene Computer meldet. Wenn du eine Unterhaltung öffnest, nutzt der Arbeitsbereich die verfügbare Bildschirmhöhe besser aus.
+Neu bei pi-kit Cloud? Die Einrichtung führt dich Schritt für Schritt vom Verbinden eines Computers über die Modellauswahl bis zum ersten Chat. Gibt es nur ein Projekt, wählt Remote es für dich aus. Auf unterstützten Computern kannst du jetzt einen OpenAI-kompatiblen Anbieter einrichten.

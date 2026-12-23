@@ -1,1 +1,1 @@
-Session previews now show the engine reported by the connected computer. The workspace uses the available screen height more consistently when you open a conversation.
+New to pi-kit Cloud? Follow the guided steps to connect a computer, choose a model, and start your first chat. If there’s only one project, Remote selects it for you. You can now set up an OpenAI-compatible provider on supported computers.
