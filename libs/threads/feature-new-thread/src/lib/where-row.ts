@@ -13,7 +13,7 @@ import {
   whereWords,
   type WhereMode,
 } from '@pi-kit/threads/util';
-import { PkIcon, PkSegmented, type PkSegmentOption } from '@pi-kit/design-system';
+import { PkIcon, PkSegmented, PkSelectTrigger, type PkSegmentOption } from '@pi-kit/design-system';
 
 type MenuName = 'project' | 'branch' | 'from' | 'setup';
 
@@ -26,7 +26,7 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
  * What was chosen is applied by an input transform just before the first Send; a refusal keeps the draft and says why.
  */
 @Component({
-  imports: [TranslocoPipe, PkIcon, PkSegmented],
+  imports: [TranslocoPipe, PkIcon, PkSegmented, PkSelectTrigger],
   selector: 'pk-where-row',
   host: {
     '(document:click)': 'outside($event)',
@@ -78,7 +78,7 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
             <div class="anchor">
               <!-- TODO: every title= in this row (project, branch, base, carry, setup) should become the pkTip tooltip directive -->
               <button
-                type="button"
+                pkSelectTrigger
                 class="proj"
                 [title]="'threads.whereRow.changeTheProject' | transloco"
                 aria-haspopup="listbox"
@@ -86,9 +86,8 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
                 data-testid="where-project"
                 (click)="toggle('project')"
               >
-                <pk-icon name="folder" />
-                <span>{{ projectName() }}</span>
-                <pk-icon name="chevron-down" class="chev" />
+                <pk-icon leading name="folder" />
+                {{ projectName() }}
               </button>
               @if (open() === 'project') {
                 <div class="pk-where-menu" role="listbox" [attr.aria-label]="'threads.whereRow.project' | transloco">
@@ -150,8 +149,8 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
                 <div class="v" data-testid="where-branch">
                   <div class="anchor">
                     <button
-                      type="button"
-                      class="btn btn-sm gap-1.5 pick"
+                      pkSelectTrigger
+                      class="btn btn-sm pick"
                       [title]="'threads.whereRow.checkedOutNowClickToSwitch' | transloco"
                       aria-haspopup="listbox"
                       [attr.aria-expanded]="open() === 'branch'"
@@ -159,7 +158,6 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
                       (click)="toggle('branch')"
                     >
                       <span class="mono">{{ localBranch() }}</span>
-                      <pk-icon name="chevron-down" class="chev" />
                     </button>
                     @if (open() === 'branch') {
                       <div
@@ -222,8 +220,8 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
                 <div class="v" data-testid="where-branch">
                   <div class="anchor">
                     <button
-                      type="button"
-                      class="btn btn-sm gap-1.5 pick"
+                      pkSelectTrigger
+                      class="btn btn-sm pick"
                       [title]="'threads.whereRow.aNewBranchNamedFromTheFirst' | transloco"
                       aria-haspopup="listbox"
                       [attr.aria-expanded]="open() === 'branch'"
@@ -231,7 +229,6 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
                       (click)="toggle('branch')"
                     >
                       <span class="mono">{{ namingLabel() }}</span>
-                      <pk-icon name="chevron-down" class="chev" />
                     </button>
                     @if (open() === 'branch') {
                       <div
@@ -320,8 +317,8 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
                 <div class="v" data-testid="where-from">
                   <div class="anchor">
                     <button
-                      type="button"
-                      class="btn btn-sm gap-1.5 pick"
+                      pkSelectTrigger
+                      class="btn btn-sm pick"
                       [title]="'threads.whereRow.theBaseTheWorktreeIsCutFrom' | transloco"
                       aria-haspopup="listbox"
                       [attr.aria-expanded]="open() === 'from'"
@@ -329,7 +326,6 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
                       (click)="toggle('from')"
                     >
                       <span class="mono">{{ base() }}</span>
-                      <pk-icon name="chevron-down" class="chev" />
                     </button>
                     @if (open() === 'from') {
                       <div
@@ -397,16 +393,15 @@ type MenuName = 'project' | 'branch' | 'from' | 'setup';
               <div class="v" data-testid="where-setup">
                 <div class="anchor">
                   <button
-                    type="button"
-                    class="btn btn-sm gap-1.5 pick"
+                    pkSelectTrigger
+                    class="btn btn-sm pick"
                     [title]="setupTitle()"
                     aria-haspopup="listbox"
                     [attr.aria-expanded]="open() === 'setup'"
                     data-testid="where-setup-button"
                     (click)="toggle('setup')"
                   >
-                    <span>{{ setupLabel() }}</span>
-                    <pk-icon name="chevron-down" class="chev" />
+                    {{ setupLabel() }}
                   </button>
                   @if (open() === 'setup') {
                     <div

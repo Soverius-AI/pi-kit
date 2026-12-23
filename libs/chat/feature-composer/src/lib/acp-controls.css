@@ -12,14 +12,11 @@ pk-engine-logo {
 .choice:focus-visible {
   outline-offset: -1px;
 }
-.agent-name,
-.choice span {
+.agent-name {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.agent-name {
   font-size: 12px;
   font-weight: 500;
   padding-inline: 4px;
@@ -28,14 +25,8 @@ pk-engine-logo {
 }
 .choice {
   line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 0;
   max-width: 13rem;
   height: 32px;
-  padding: 0 8px;
   font-size: 13px;
   font-weight: 500;
   color: var(--pk-muted);

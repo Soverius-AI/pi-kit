@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/angular-vite';
+import { PkSelectTrigger } from '@pi-kit/design-system';
 import type { ModelInfo, ModelRef } from '@pi-kit/protocol';
 import { ModelPanel } from '../src/lib/model-picker/model-panel';
 import { modelKey } from '../src/lib/model-picker/model-picker';
@@ -45,6 +46,7 @@ export default {
     manageModels: true,
   },
   render: (args) => ({
+    moduleMetadata: { imports: [PkSelectTrigger] },
     props: {
       ...args,
       open: true,
@@ -56,7 +58,8 @@ export default {
     },
     template: `
       <div class="relative flex justify-end max-w-lg">
-        <button class="btn btn-sm" (click)="open = !open; settings = false" [attr.aria-expanded]="open">
+        <button pkSelectTrigger class="btn btn-sm" aria-haspopup="dialog"
+          (click)="open = !open; settings = false" [attr.aria-expanded]="open">
           {{current?.name || 'Choose a model'}}
         </button>
         @if(open) {

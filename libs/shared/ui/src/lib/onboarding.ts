@@ -2,39 +2,9 @@ import type { Translate } from '@pi-kit/i18n';
 import type { LocalServer, ProviderInfo, SettingsModel, SetupInfo } from '@pi-kit/protocol';
 import { compactNumber } from './thinking';
 
-/** The pure half of the first-run onboarding: the steps, when it opens, what the Welcome card found, what each model card says about itself. */
-
-export type OnboardingStepId = 'welcome' | 'model' | 'defaults' | 'folder' | 'prompt';
-
-export interface OnboardingStep {
-  id: OnboardingStepId;
-  title: string;
-  /** The line under the title in the rail. */
-  sub: string;
-}
-
-export const onboardingSteps = (translate: Translate): readonly OnboardingStep[] => [
-  { id: 'welcome', title: translate('shared.onboarding.welcome'), sub: translate('shared.onboarding.whatPiKitFound') },
-  { id: 'model', title: translate('shared.onboarding.getAModel'), sub: translate('shared.onboarding.signInOrAddAKey') },
-  {
-    id: 'defaults',
-    title: translate('shared.onboarding.defaults'),
-    sub: translate('shared.onboarding.modelEffortCompaction'),
-  },
-  {
-    id: 'folder',
-    title: translate('shared.onboarding.openAFolder'),
-    sub: translate('shared.onboarding.wherePiMayWork'),
-  },
-  { id: 'prompt', title: translate('shared.onboarding.firstPrompt'), sub: translate('shared.onboarding.seeItAnswer') },
-];
-
-export const stepIndex = (translate: Translate, id: OnboardingStepId): number =>
-  onboardingSteps(translate).findIndex((s) => s.id === id);
-
 /**
- * Whether the flow opens by itself at launch. A person who never finished or skipped it sees it once (an existing pi user gets the Welcome card with the
- * fast path); after that it opens again only when no provider has a model, and not when it was skipped. `PI_KIT_SKIP_ONBOARDING` (the tests) switches it off.
+ * Whether the flow opens by itself at launch. A person who never finished or skipped it sees it once (an existing pi user lands on the folder screen
+ * with their model named); after that it opens again only when no provider has a model, and not when it was skipped. `PI_KIT_SKIP_ONBOARDING` (the tests) switches it off.
  */
 export function shouldAutoOpen(info: Pick<SetupInfo, 'autoOpenOff' | 'needsSetup' | 'onboarding'>): boolean {
   if (info.autoOpenOff) return false;
@@ -94,36 +64,37 @@ export function foundLines(
       tone: parts.length > 0 ? 'ok' : 'muted',
     });
   }
-  for (const server of info.localServers)
-    lines.push({
-      strong:
-        server.kind === 'ollama'
-          ? 'Ollama'
-          : server.kind === 'llama-swap'
-            ? 'llama-swap'
-            : translate('shared.onboarding.aLocalServer'),
-      text: translate('shared.onboarding.onad955', {
-        value1: portOf(server.baseUrl),
-        value2: plural(translate, server.models.length, 'model'),
-      }),
-      tone: 'ok',
-    });
+  for (const server of info.localServers) lines.push({ ...localServerLine(translate, server), tone: 'ok' });
   return lines;
+}
+
+/** One detected local server as `Ollama` + `on :11434, 3 models`: a line of the Found box, and the subtitle of "Use Ollama". */
+export function localServerLine(translate: Translate, server: LocalServer): { strong: string; text: string } {
+  return {
+    strong:
+      server.kind === 'ollama'
+        ? 'Ollama'
+        : server.kind === 'llama-swap'
+          ? 'llama-swap'
+          : translate('shared.onboarding.aLocalServer'),
+    text: translate('shared.onboarding.onad955', {
+      value1: portOf(server.baseUrl),
+      value2: plural(translate, server.models.length, 'model'),
+    }),
+  };
 }
 
 /** The label of a model in a select: name, provider, context, price. */
 export function modelOptionLabel(translate: Translate, model: SettingsModel): string {
   const price =
     (model.costInput ?? 0) === 0 && (model.costOutput ?? 0) === 0
-      ? 'free'
+      ? translate('shared.models.free')
       : translate('shared.onboarding.per1M', { value1: model.costInput ?? 0, value2: model.costOutput ?? 0 });
   return `${model.name} · ${model.provider} · ${model.contextWindow ? translate('shared.onboarding.context', { value1: compactNumber(model.contextWindow) }) : ''}${price}`;
 }
 
-export const RADIUS = 'radius';
-
-/** Where a provider shows up among the four cards. */
-export type CardKind = 'radius' | 'subscription' | 'key' | 'local';
+/** Group credentials by the connection method used to add them. */
+export type CardKind = 'subscription' | 'key' | 'local';
 
 /** A stored credential line for the cards: `OpenRouter key …a1b2 · keychain`, `Claude signed in`. */
 export function credentialStatus(translate: Translate, provider: ProviderInfo, modelCount: number): string {
@@ -147,27 +118,26 @@ export function credentialStatus(translate: Translate, provider: ProviderInfo, m
   return translate('shared.onboarding.configured', { value1: provider.name, value2: models });
 }
 
-/** The cards' summary of what is already usable: the subscription providers signed in, the keys saved, the local providers. */
+/** Group signed-in accounts together, including providers that bill by usage. */
 export function cardStatuses(
   translate: Translate,
   providers: readonly ProviderInfo[],
   models: readonly SettingsModel[],
 ): Record<CardKind, string[]> {
   const count = (id: string): number => models.filter((m) => m.provider === id).length;
-  const out: Record<CardKind, string[]> = { radius: [], subscription: [], key: [], local: [] };
+  const out: Record<CardKind, string[]> = { subscription: [], key: [], local: [] };
   for (const provider of providers) {
     if (!provider.configured) continue;
-    if (provider.id === RADIUS) out.radius.push(credentialStatus(translate, provider, count(provider.id)));
-    else if (provider.source?.startsWith('models_json') && !provider.stored)
+    if (provider.source?.startsWith('models_json') && !provider.stored)
       out.local.push(
         translate('shared.onboarding.configuredInModelsJson', {
           value1: provider.name,
           value2: plural(translate, count(provider.id), 'model'),
         }),
       );
-    else if (provider.credential?.type === 'oauth' && provider.subscription)
+    else if (provider.credential?.type === 'oauth')
       out.subscription.push(credentialStatus(translate, provider, count(provider.id)));
-    else if (provider.credential?.type === 'api_key' || provider.credential?.type === 'oauth')
+    else if (provider.credential?.type === 'api_key')
       out.key.push(credentialStatus(translate, provider, count(provider.id)));
     else if (provider.source === 'environment')
       out.key.push(
@@ -179,21 +149,6 @@ export function cardStatuses(
       );
   }
   return out;
-}
-
-/** Three first prompts that suit what the person opened: an empty scratch folder, or a real project. */
-export function suggestedPrompts(translate: Translate, scratch: boolean): string[] {
-  return scratch
-    ? [
-        translate('shared.onboarding.writeASmallScriptThatPrintsThe'),
-        translate('shared.onboarding.whatToolsDoYouHaveHereAnswer'),
-        translate('shared.onboarding.createAREADMEMdThatExplainsWhat'),
-      ]
-    : [
-        translate('shared.onboarding.explainWhatThisProjectDoesAndHow'),
-        translate('shared.onboarding.findTheThreeMostComplexFilesAnd'),
-        translate('shared.onboarding.suggestOneSmallImprovementAndShowIt'),
-      ];
 }
 
 /** `llama-swap on :8080` for a server row. */

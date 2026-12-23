@@ -20,10 +20,7 @@
   }
 
   <!-- Main -->
-  <main [inert]="!!machines.active()" class="pk-main" [attr.data-setup]="bus.onboarding() ? 'open' : null">
-    @defer (when bus.onboarding(); prefetch on idle) {
-      <pk-onboarding-strip />
-    }
+  <main [inert]="!!machines.active()" class="pk-main">
     <header
       class="pk-header"
       role="group"
@@ -275,7 +272,10 @@
     </ng-template>
   </pk-onboarding>
 }
-<pk-trust-dialog />
+<!-- A newly opened folder can ask for trust while setup is still saving. Give the prompt focus after setup releases it. -->
+@if (!bus.onboarding()) {
+  <pk-trust-dialog />
+}
 <pk-outcome-menu />
 @defer (when worktrees.open()) {
   <pk-worktree-dialog />

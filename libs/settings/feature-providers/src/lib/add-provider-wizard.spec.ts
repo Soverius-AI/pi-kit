@@ -25,7 +25,7 @@ const providers: ProviderInfo[] = [
     stored: true,
     storedType: 'oauth',
   }),
-  provider({ id: 'radius', name: 'Radius', methods: ['oauth'], subscription: true }),
+  provider({ id: 'radius', name: 'Radius', methods: ['oauth'] }),
   provider({ id: 'openrouter', name: 'OpenRouter' }),
 ];
 const models: SettingsModel[] = [
@@ -83,7 +83,7 @@ describe('AddProviderWizard', () => {
 
   const open = (
     entry: {
-      method?: 'radius' | 'subscription' | 'api_key' | 'local' | 'litellm' | 'endpoint';
+      method?: 'subscription' | 'api_key' | 'local' | 'litellm' | 'endpoint';
       provider?: string;
     } = {},
   ) => {
@@ -188,20 +188,18 @@ describe('AddProviderWizard', () => {
     expect(store.openKeyWorkflow).toHaveBeenCalledWith('qwen-token-plan-cn', true);
   });
 
-  it('starts with the provider connection choices to sign in, Radius outlined as the recommendation, and nothing chosen', () => {
+  it('starts with connection methods and no featured provider', () => {
     const f = open();
     expect(q(f, '[data-wstep=how]')).not.toBeNull();
     const ways = Array.from(root(f).querySelectorAll('.pk-choices button'));
     expect(ways.map((b) => b.getAttribute('data-testid'))).toEqual([
-      'choice-radius',
       'choice-subscription',
       'choice-api_key',
       'choice-local',
       'choice-endpoint',
       'choice-litellm',
     ]);
-    expect(q(f, '[data-testid=choice-radius]')?.classList.contains('rec')).toBe(true);
-    expect(q(f, '[data-testid=choice-radius]')?.textContent).toContain('recommended by pi');
+    expect(q(f, '.pk-choices .rec')).toBeNull();
     expect(q(f, '[data-testid=wizard-continue]')?.hasAttribute('disabled')).toBe(true);
     expect(root(f).querySelectorAll('.dots i.on')).toHaveLength(1);
     expect(root(f).querySelector('.foot .hint')?.textContent).toBe('Step 1 of 4, next: choose the provider');
@@ -222,12 +220,13 @@ describe('AddProviderWizard', () => {
     expect(root(f).textContent).not.toContain('One request succeeded');
   });
 
-  it('a subscription: lists the providers that offer one (not Radius), searches, signs in and ends with what was saved', async () => {
+  it('lists accounts, searches, signs in and shows what was saved', async () => {
     const f = open();
     click(f, '[data-testid=choice-subscription]');
     expect(q(f, '[data-wstep=which]')).not.toBeNull();
     expect(Array.from(root(f).querySelectorAll('.pick button')).map((b) => b.getAttribute('data-provider'))).toEqual([
       'anthropic',
+      'radius',
       'openai',
     ]);
     expect(q(f, '[data-provider=openai] .chip')?.textContent).toBe('signed in');
@@ -281,9 +280,12 @@ describe('AddProviderWizard', () => {
     });
   });
 
-  it('Radius goes straight to its sign-in, and a cancelled sign-in goes back to the list', () => {
+  it('selects Radius from the account list and returns there on cancellation', () => {
     const f = open();
-    click(f, '[data-testid=choice-radius]');
+    click(f, '[data-testid=choice-subscription]');
+    click(f, '[data-provider=radius]');
+    expect(store.login).not.toHaveBeenCalled();
+    click(f, '[data-testid=wizard-continue]');
     expect(store.login).toHaveBeenCalledWith('radius', 'oauth');
     expect(q(f, '[data-wstep=sign-in]')).not.toBeNull();
     // the flow is cancelled in its own box
@@ -291,7 +293,7 @@ describe('AddProviderWizard', () => {
     f.detectChanges();
     TestBed.tick();
     f.detectChanges();
-    expect(q(f, '[data-wstep=how]')).not.toBeNull();
+    expect(q(f, '[data-wstep=which]')).not.toBeNull();
   });
 
   it('an API key hands the provider to the existing key workflow, embedded in this window', () => {

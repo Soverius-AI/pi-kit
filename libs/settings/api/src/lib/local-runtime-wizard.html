@@ -168,7 +168,7 @@
                       }
               }}
             </p>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <button type="button" class="btn btn-sm" [disabled]="catalog.detecting()" (click)="catalog.detect()">
                 {{
                   catalog.detecting()
@@ -229,7 +229,7 @@
                     [attr.data-model-uid]="modelIdentity('local-file', model.path)"
                   >
                     <div class="flex flex-wrap items-start gap-3">
-                      <div class="min-w-0 flex-1">
+                      <div class="min-w-0 flex-1 basis-40">
                         <b class="t-sm break-all">{{ model.file }}</b>
                         <div class="flex flex-wrap gap-2 mt-1">
                           <span class="t-xs muted">{{ model.bytes / gib | number: '1.1-1' }} GiB · GGUF</span
@@ -243,7 +243,7 @@
                           }
                         </div>
                       </div>
-                      <div class="flex gap-2">
+                      <div class="flex flex-wrap gap-2">
                         @if (!registered().has(model.id)) {
                           <button
                             type="button"
@@ -279,8 +279,8 @@
                     [attr.data-server-model]="model.fromConfig ? null : model.name"
                     [attr.data-config-model]="model.fromConfig ? model.name : null"
                   >
-                    <div class="flex items-center gap-3">
-                      <b class="t-sm break-all flex-1">{{ model.name }}</b>
+                    <div class="flex flex-wrap items-center gap-3">
+                      <b class="t-sm break-all flex-1 basis-40">{{ model.name }}</b>
                       @if (model.fromConfig) {
                         <button
                           type="button"

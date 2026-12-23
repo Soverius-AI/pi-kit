@@ -15,7 +15,10 @@ export class OnboardingLaunch {
   async check(): Promise<void> {
     try {
       const info = await unwrap(setupDetect({ client: this.api.client, signal: undefined }));
-      if (shouldAutoOpen(info)) this.ui.openOnboarding();
+      if (!shouldAutoOpen(info)) return;
+      // A paired computer can finish setup without a local model. Keep /setup available manually.
+      if (info.onboarding?.state === 'completed' && (await window.piKit?.getCloudLink?.().catch(() => null))) return;
+      this.ui.openOnboarding();
     } catch {
       // The backend is not up yet or not reachable: the shell says so; the flow is not what to show then.
     }

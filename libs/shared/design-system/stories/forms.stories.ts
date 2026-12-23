@@ -2,6 +2,32 @@ import type { Meta, StoryObj } from '@storybook/angular-vite';
 
 export default { title: 'Controls/Forms' } satisfies Meta;
 
+export const Select: StoryObj = {
+  args: { disabled: false },
+  render: (args) => ({
+    props: args,
+    template: `
+      <div class="grid gap-3 max-w-xs">
+        <select class="select w-full" dir="ltr" aria-label="Provider" [disabled]="disabled">
+          <option>Choose a provider</option>
+          <option>OpenAI</option>
+        </select>
+        <select class="select w-full" dir="rtl" lang="he" aria-label="ספק" [disabled]="disabled">
+          <option>בחירת ספק</option>
+          <option>OpenAI</option>
+        </select>
+        <select class="select select-sm w-full" aria-label="Model" [disabled]="disabled">
+          <option>Local coding model with an extended context window</option>
+          <option>Default model</option>
+        </select>
+        <select class="select select-xs w-fit" aria-label="Route" [disabled]="disabled">
+          <option>Lead</option>
+          <option>Just post</option>
+        </select>
+      </div>`,
+  }),
+};
+
 export const ProjectScript: StoryObj = {
   args: { name: 'Install dependencies', command: 'pnpm install', disabled: false },
   argTypes: { name: { control: 'text' }, command: { control: 'text' }, disabled: { control: 'boolean' } },

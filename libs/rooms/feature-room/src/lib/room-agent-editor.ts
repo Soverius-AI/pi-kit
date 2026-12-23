@@ -157,7 +157,7 @@ export interface RoomAgentSelection {
               }
               <label
                 >{{ 'rooms.agents.model' | transloco
-                }}<select [formField]="fields.model" data-testid="room-agent-model">
+                }}<select class="select w-full" [formField]="fields.model" data-testid="room-agent-model">
                   <option value="">{{ 'rooms.agents.defaultModel' | transloco }}</option>
                   @if (retainedModel(); as model) {
                     <option [value]="model">{{ model }} · {{ 'rooms.agents.configuredModel' | transloco }}</option>
@@ -189,7 +189,7 @@ export interface RoomAgentSelection {
               } @else {
                 <label
                   >{{ 'rooms.agents.external' | transloco
-                  }}<select [formField]="fields.agent" data-testid="room-agent-external">
+                  }}<select class="select w-full" [formField]="fields.agent" data-testid="room-agent-external">
                     <option value="">{{ 'rooms.agents.chooseExternal' | transloco }}</option>
                     @for (agent of store.targets()?.agents ?? []; track agent.id) {
                       <option [value]="agent.id">{{ agent.name }}</option>
@@ -258,8 +258,7 @@ export interface RoomAgentSelection {
       gap: 14px;
     }
     input,
-    textarea,
-    select {
+    textarea {
       width: 100%;
       min-width: 0;
       padding: 8px;

@@ -29,6 +29,68 @@
   height: 20px;
 }
 
+/* Keep the visible chevron 12px inside the trailing edge. The native field's
+   18px icon has 4px of internal space, the compact picker's 14px icon has 3px. */
+:where(select.select:not([multiple], [size]), .pk-select-trigger) {
+  min-width: 0;
+  max-width: 100%;
+}
+select.select:not([multiple], [size]),
+.pk-select-trigger > .pk-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px 9px;
+}
+.pk-select-trigger > [leading] {
+  flex: none;
+}
+.pk-select-trigger > .chev {
+  margin-inline-start: auto;
+  color: var(--pk-muted);
+}
+select.select:not([multiple], [size]) {
+  --pk-select-pad: 12px;
+  --pk-select-icon: 18px;
+  --pk-select-inset: 8px;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-start: var(--pk-select-pad);
+  padding-inline-end: calc(var(--pk-select-pad) + 22px);
+  background-image: var(--pk-icon-chevron-down);
+  background-repeat: no-repeat;
+  background-size: var(--pk-select-icon) var(--pk-select-icon);
+  background-position: right var(--pk-select-inset) center;
+}
+select.select.select-sm:not([multiple], [size]) {
+  --pk-select-pad: 10px;
+}
+select.select.select-xs:not([multiple], [size]) {
+  --pk-select-pad: 8px;
+}
+select.select:not([multiple], [size]):dir(rtl) {
+  background-position: left var(--pk-select-inset) center;
+}
+select.select:not([multiple], [size]):disabled {
+  cursor: not-allowed;
+}
+@media (forced-colors: active) {
+  .pk-select-trigger > .chev {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
+  select.select:not([multiple], [size]) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: var(--pk-select-pad);
+  }
+}
+
 /* Segmented tabs: shared by settings and other dense panels. */
 .pk-tabs {
   display: block;

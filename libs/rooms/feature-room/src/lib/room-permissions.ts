@@ -42,6 +42,7 @@ import { RoomDialog } from './room-dialog';
             >{{ 'rooms.permissions.source' | transloco }}
             <select
               #selector
+              class="select select-sm w-full"
               data-testid="room-read-source"
               [disabled]="panel.busy()"
               [value]="sourceId()"
@@ -60,6 +61,7 @@ import { RoomDialog } from './room-dialog';
             >{{ 'rooms.permissions.operation' | transloco }}
             <input
               #tool
+              class="input input-sm w-full"
               id="room-read-operation"
               data-testid="room-read-name"
               autocomplete="off"
@@ -197,15 +199,6 @@ import { RoomDialog } from './room-dialog';
       gap: 6px;
       min-width: 0;
       font-size: 12px;
-    }
-    input,
-    select {
-      min-width: 0;
-      width: 100%;
-      padding: 8px;
-      border: 1px solid var(--color-base-300);
-      border-radius: 6px;
-      background: var(--color-base-100);
     }
     .review {
       overflow-wrap: anywhere;

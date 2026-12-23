@@ -104,12 +104,11 @@
                 {{ 'threads.inbox.reopen' | transloco }}
               </button>
             } @else {
-              <label class="snooze btn btn-sm btn-ghost">
+              <label class="flex min-w-0 items-center">
                 <pk-icon name="clock" size="15" />
-                {{ 'threads.inbox.snooze' | transloco }}
-                <pk-icon name="chevron-down" size="12" />
                 <select
                   #snoozeMenu
+                  class="select select-sm select-ghost w-auto field-sizing-content"
                   [attr.aria-label]="'threads.inbox.snooze' | transloco"
                   (change)="snooze(item, snoozeMenu)"
                 >

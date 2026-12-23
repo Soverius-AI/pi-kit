@@ -26,7 +26,12 @@ need FUSE 2. Signing, runtime requirements and troubleshooting details are in th
 
 ## Connect a model
 
-The first-run setup helps you choose a provider or a local model.
+On first launch, sign in with a provider, add an API key or connect a local model.
+If pi-kit finds a working default model, you can go straight to choosing a folder.
+Open a project or start in an empty scratch folder to begin chatting.
+
+You can skip setup and reopen it with `/setup`. To pair this computer with pi-kit Cloud,
+use your setup code or QR code on the model connection screen.
 
 - **Anthropic:** use a paid [Anthropic Console](https://console.anthropic.com/)
   API key with API billing enabled. A Claude subscription does **not** provide

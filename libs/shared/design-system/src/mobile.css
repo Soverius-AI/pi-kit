@@ -62,9 +62,6 @@
     height: 44px;
     min-height: 44px;
   }
-  .pk-toolbar.compact .pk-composer-settings .pk-chip > .btn .chev {
-    margin-left: auto;
-  }
   .pk-toolbar.compact :is(.pk-ghost, .pk-send, .pk-tools .btn) :is(.pk-icon, copilot-icon, copilot-icon svg),
   .pk-room-well :is(.row > .btn-square, .row > .btn-circle, .pk-mic) .pk-icon {
     --pk-icon-size: 20px !important;
@@ -140,12 +137,12 @@
     gap: 4px;
   }
 }
-/* Phones with both model and effort controls need a separate tool row to keep full touch targets. */
+/* Give the route and model their own row before the labels shrink to a single letter. */
 @media (max-width: 400px) and (pointer: coarse) {
-  .pk-room-actions:has(.pk-chip + .pk-chip) {
+  .pk-room-actions:has(.pk-select-trigger) {
     flex-wrap: wrap;
   }
-  .pk-room-actions:has(.pk-chip + .pk-chip) .pk-room-tools {
+  .pk-room-actions:has(.pk-select-trigger) .pk-room-tools {
     order: -1;
     flex-basis: 100%;
   }

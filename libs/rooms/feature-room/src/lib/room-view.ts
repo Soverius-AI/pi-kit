@@ -698,7 +698,7 @@ import { RoomSide } from './room-side';
                   />
                   <select
                     #compactRoute
-                    class="pk-room-route-select"
+                    class="select select-xs pk-room-route-select"
                     data-testid="room-route-select"
                     [attr.aria-label]="'rooms.view.route' | transloco"
                     (change)="route.set(compactRoute.value === 'none' ? 'none' : 'lead')"

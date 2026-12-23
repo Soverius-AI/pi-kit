@@ -2,16 +2,14 @@ import { english } from '@pi-kit/i18n/testing';
 import type { ProviderInfo, SettingsModel, SetupInfo } from '@pi-kit/protocol';
 import { describe, expect, it } from 'vitest';
 import {
-  onboardingSteps,
   cardStatuses,
   credentialStatus,
   foundLines,
   isCredentialRejection,
   isOutOfFunds,
+  localServerLine,
   modelOptionLabel,
   shouldAutoOpen,
-  stepIndex,
-  suggestedPrompts,
 } from './onboarding';
 
 const info = (over: Partial<SetupInfo> = {}): SetupInfo => ({
@@ -49,13 +47,6 @@ describe('when the first-run flow opens by itself', () => {
   it('does not come back after it was skipped, even with no model, and the tests can switch it off', () => {
     expect(shouldAutoOpen(info({ needsSetup: true, onboarding: { state: 'skipped', at: 1 } }))).toBe(false);
     expect(shouldAutoOpen(info({ autoOpenOff: true }))).toBe(false);
-  });
-});
-
-describe('the steps', () => {
-  it('are five, in the order of mockup 07', () => {
-    expect(onboardingSteps(english).map((s) => s.id)).toEqual(['welcome', 'model', 'defaults', 'folder', 'prompt']);
-    expect(stepIndex(english, 'folder')).toBe(3);
   });
 });
 
@@ -101,6 +92,15 @@ describe('what the Welcome card found', () => {
       'Ollama on :11434, 1 model',
     ]);
   });
+
+  it('names one local server the way "Use Ollama" needs it: the product, then where and how many models', () => {
+    expect(
+      localServerLine(english, { kind: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1', models: ['m'] }),
+    ).toEqual({ strong: 'Ollama', text: 'on :11434, 1 model' });
+    expect(
+      localServerLine(english, { kind: 'openai', name: 'box', baseUrl: 'http://box:9/v1', models: ['a', 'b'] }),
+    ).toEqual({ strong: 'a local server', text: 'on :9, 2 models' });
+  });
 });
 
 const provider = (over: Partial<ProviderInfo>): ProviderInfo => ({
@@ -145,7 +145,7 @@ describe('what each card says about itself', () => {
     ).toBe('Claude signed in, 1 model');
   });
 
-  it('sorts the configured providers onto the four cards', () => {
+  it('groups OAuth accounts together even when the provider has no subscription flag', () => {
     const providers = [
       provider({
         id: 'radius',
@@ -184,8 +184,8 @@ describe('what each card says about itself', () => {
       model('anthropic', 'opus'),
     ];
     const status = cardStatuses(english, providers, models);
-    expect(status.radius).toEqual(['Radius signed in, 1 model']);
-    expect(status.subscription).toEqual(['OpenAI signed in, 1 model']);
+    expect(Object.keys(status)).toEqual(['subscription', 'key', 'local']);
+    expect(status.subscription).toEqual(['Radius signed in, 1 model', 'OpenAI signed in, 1 model']);
     expect(status.key).toEqual([
       'OpenRouter key …a1b2 saved in auth.json, plain text, 2 models',
       'Anthropic through ANTHROPIC_API_KEY, 1 model',
@@ -203,14 +203,6 @@ describe('what each card says about itself', () => {
         model('openrouter', 'o1', { name: 'Opus', contextWindow: 200000, costInput: 3, costOutput: 15 }),
       ),
     ).toBe('Opus · openrouter · 200k context · $3/$15 per 1M');
-  });
-});
-
-describe('first prompts', () => {
-  it('differ for an empty scratch folder and a real project', () => {
-    expect(suggestedPrompts(english, true)).toHaveLength(3);
-    expect(suggestedPrompts(english, false)).toHaveLength(3);
-    expect(suggestedPrompts(english, true)[0]).not.toBe(suggestedPrompts(english, false)[0]);
   });
 });
 

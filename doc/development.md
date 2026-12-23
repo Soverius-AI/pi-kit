@@ -148,8 +148,11 @@ Browser screenshots: in the desktop Artifacts panel, open **Screenshot** and cho
 
 Skills and prompt templates are chips in the composer: pick one from `/` (at the start of the text or after other words), from ⊕, ⌘K or Settings › Extensions and skills, and as many as you like go with the message, each expanded to pi's `<skill>` block in the backend; pin a chip to keep it on the thread's next messages, Backspace in an empty composer takes the last one back. A `/skill:name` typed first, without picking it, is still pi's own expansion.
 
-First run and secrets: a machine with no model, and a first launch of pi-kit, opens the setup flow (Welcome, Get a model, Defaults, a folder, a first prompt; `/setup` opens it again); `PI_KIT_SKIP_ONBOARDING=1` switches that
-off (the e2e worlds set it), `PI_KIT_LOCAL_PROBES` adds addresses to look for local model servers on (comma separated base URLs).
+**First run.** Setup checks the available models and local servers. The connection screen offers sign-in, API keys and local models.
+On a machine with a usable default, setup opens at the folder picker. Use **Change** to choose a different model.
+Opening a project or a scratch folder completes setup and opens a chat. Setup sends no test prompt.
+You can skip setup or run it again with `/setup`. Desktop can also pair with pi-kit Cloud. A paired computer that completed setup can restart without a local model.
+Set `PI_KIT_SKIP_ONBOARDING=1` to suppress automatic setup in tests. Use `PI_KIT_LOCAL_PROBES` for additional local model servers (comma-separated base URLs).
 
 **Storage is opt-in on macOS.** A fresh macOS profile with no explicit store setting defaults to direct credentials in pi's files and plaintext app/background-agent SQLite stores, without loading or querying Keychain. Background agents remain available. Windows and Linux retain existing defaults unless the credential-storage preference changes. Direct credentials and OAuth tokens remain sensitive files; full-disk encryption is recommended.
 
