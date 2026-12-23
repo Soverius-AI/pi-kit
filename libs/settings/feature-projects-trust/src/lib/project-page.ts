@@ -1,415 +1,313 @@
-import { Language } from '@pi-kit/i18n';
-import { TranslocoPipe } from '@pi-kit/i18n';
-import { Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
-import type { CarryChanges, RemoveFolder } from '@pi-kit/protocol';
-import { PkIcon, PkSegmented, PkTip, type PkSegmentOption } from '@pi-kit/design-system';
-import { ProjectPageStore, SettingsStore } from '@pi-kit/settings/data';
+import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import {
-  carryOptions,
-  removeOptions,
-  startOptions,
-  plural,
-  resourceSummary,
-  tildePath,
-  trustChip,
-  trustSourceText,
-} from '@pi-kit/settings/util';
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  afterNextRender,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { EnvironmentsStore } from '@pi-kit/data-access';
+import { PkIcon, PkSegmented, PkTabPanel, PkTabs, PkTip, type PkSegmentOption } from '@pi-kit/design-system';
+import { ProjectPageStore, SettingsStore } from '@pi-kit/settings/data';
+import { resourceSummary, startOptions, tildePath, trustChip, trustSourceText } from '@pi-kit/settings/util';
 import { OpenWorktrees } from './open-worktrees';
-import { SetupScripts } from './setup-scripts';
+import { ProjectDialog } from './project-dialog';
 import { SessionImports } from './session-imports';
+import { SetupScripts } from './setup-scripts';
+import { WorktreeDefaults } from './worktree-defaults';
 
 /** Milliseconds the page takes to slide out (doc/docs/design-system.md “Motion”: the detail page, 160ms). */
 const SLIDE_OUT_MS = 150;
 
 /**
- * A project's page: it slides in over the list with the breadcrumb “Projects › name”, and Back (the breadcrumb, or Esc)
- * slides it out. Groups: Trust, New threads, Worktrees, Setup scripts, Open worktrees, Sidebar. Every row is in the control column (`ctl ctl-w`); a text field saves when it
- * loses the focus, a select or a switch at once, and only what changed is sent (`ProjectPageStore.save`). A folder that is not a git repository has the Trust and Sidebar groups
- * and a line saying why the rest is missing.
+ * A project's page: it slides in over the list under one “Projects” back link (Back, or Esc, slides it out) with the project's name, path, branch and
+ * trust, and three tabs. General: the sidebar switch, where new threads start, local branch switching, the permissions (project resources with their review,
+ * background agents) and Forget. Worktrees (a git repository only): the defaults of new worktrees as a summary with an Edit defaults dialog, the setup
+ * scripts, the open worktrees. Sessions: the imported copies and the Import sessions dialog. A switch or a segment saves at once; the dialogs save on
+ * their own button, only what changed, in one request. The environment the settings belong to stays as a quiet line in the corner.
  */
 @Component({
   selector: 'pk-project-page',
-  imports: [OpenWorktrees, PkTip, SetupScripts, TranslocoPipe, PkIcon, PkSegmented, SessionImports],
+  imports: [
+    OpenWorktrees,
+    PkIcon,
+    PkSegmented,
+    PkTabPanel,
+    PkTabs,
+    PkTip,
+    ProjectDialog,
+    SessionImports,
+    SetupScripts,
+    TranslocoPipe,
+    WorktreeDefaults,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (page.workspace(); as workspace) {
-      <div
-        class="pk-detail"
-        [class.leaving]="leaving()"
-        data-testid="project-page"
-        [attr.data-project]="workspace.name"
-      >
-        <div class="pk-path" role="navigation" [attr.aria-label]="'settings.projectPage.breadcrumb' | transloco">
-          <button type="button" data-testid="project-back" (click)="back()">
+      <div class="pk-detail" [class.leaving]="leaving()" data-testid="project-page">
+        <div class="pk-project-top">
+          <button type="button" class="pk-back" data-testid="project-back" (click)="back()">
+            <pk-icon name="chevron-left" />
             {{ 'settings.projectPage.projects' | transloco }}
           </button>
-          <pk-icon name="chevron-right" />
-          <span aria-current="page">{{ workspace.name }}</span>
-        </div>
-        <div class="intro">
-          <h3 #heading tabindex="-1">{{ workspace.name }}</h3>
-          <p class="mono break-all" [pkTip]="workspace.cwd">{{ path(workspace.cwd) }}</p>
-          @if (chip(); as c) {
-            <span class="chip" [class]="c.tone" data-testid="project-trust-chip">{{ c.text }}</span>
+          @if (environments.hasPeers() || environments.context.remote) {
+            <span
+              class="pk-project-env"
+              data-testid="project-environment"
+              [attr.aria-label]="'settings.projectPage.environment' | transloco"
+              [pkTip]="environments.ownerKind() | transloco"
+            >
+              <span class="pk-env-dot" [attr.data-status]="environments.status()" aria-hidden="true"></span>
+              <span class="name">{{ environmentName() }}</span>
+            </span>
           }
-          @if (workspace.branch) {
-            <span class="chip off">{{ workspace.branch }}</span>
-          }
         </div>
-
-        <section
-          class="pk-group"
-          [attr.aria-label]="'settings.projectPage.trust' | transloco"
-          data-testid="project-trust"
-        >
-          <header>
-            <div>
-              <h4>{{ 'settings.projectPage.trust' | transloco }}</h4>
-              <p>{{ 'settings.projectPage.whetherThisFolderSOwnExtensionsSkills' | transloco }}</p>
-            </div>
-            <span class="chip store" [pkTip]="'settings.projectPage.decisionsAreSavedInPiSTrust' | transloco">{{
-              'settings.projectPage.piTrustJson' | transloco
-            }}</span>
-          </header>
-          <div class="row">
-            <div class="min-w-0">
-              <div class="lbl" id="lbl-project-trust">{{ 'settings.projectPage.runProjectResources' | transloco }}</div>
-              <div class="hint" data-testid="project-trust-hint">{{ trustHint() }}</div>
-            </div>
-            <div class="ctl ctl-w">
-              @if (page.trust()?.hasResources) {
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  data-testid="project-review"
-                  (click)="store.reviewFolder(workspace.cwd)"
-                >
-                  {{ 'settings.projectPage.reviewResources' | transloco }}
-                </button>
-              }
-              <input
-                type="checkbox"
-                class="toggle toggle-primary"
-                aria-labelledby="lbl-project-trust"
-                data-testid="project-trusted"
-                [disabled]="!page.trust()?.hasResources"
-                [checked]="page.trust()?.status === 'trusted'"
-                (change)="page.setTrusted($any($event.target).checked)"
-              />
-            </div>
+        <div class="pk-project-heading">
+          <h3 #heading tabindex="-1">
+            <bdi>{{ workspace.name }}</bdi>
+          </h3>
+          <div class="meta">
+            <bdi class="path" dir="ltr" [pkTip]="workspace.cwd">{{ path(workspace.cwd) }}</bdi>
+            @if (workspace.branch) {
+              <span class="chip off" data-testid="project-branch-chip" [pkTip]="workspace.branch"
+                ><pk-icon name="git-branch" /><bdi>{{ workspace.branch }}</bdi></span
+              >
+            }
+            @if (chip(); as c) {
+              <span class="chip" [class]="c.tone" data-testid="project-trust-chip">{{ c.text }}</span>
+            }
           </div>
-        </section>
+        </div>
 
-        <pk-session-imports [cwd]="workspace.cwd" />
-
-        @if (workspace.worktree; as wt) {
-          @if (wt.git) {
-            <section
-              class="pk-group"
-              [attr.aria-label]="'settings.projectPage.newThreads' | transloco"
-              data-testid="project-new-threads"
-            >
-              <header>
-                <div>
-                  <h4>{{ 'settings.projectPage.newThreads' | transloco }}</h4>
-                  <p>{{ 'settings.projectPage.whatTheWhereRowOffersFirstFor' | transloco }}</p>
-                </div>
-                <span class="chip store" [pkTip]="'settings.projectPage.storedInPiKitSOwnDatabase' | transloco">{{
-                  'settings.projectPage.piKitDatabase' | transloco
-                }}</span>
-              </header>
-              <div class="row">
-                <div class="min-w-0">
-                  <div class="lbl" id="lbl-project-start">{{ 'settings.projectPage.start' | transloco }}</div>
-                  <div class="hint">
-                    {{ 'settings.projectPage.localWorksInTheFolderOnIts' | transloco }}
+        <pk-tabs variant="line" [label]="'settings.projectPage.projectSettings' | transloco" [(value)]="tab">
+          <pk-tab-panel value="general" [label]="'settings.projectPage.general' | transloco">
+            <div class="pk-project-tab" data-testid="project-general">
+              <section
+                class="pk-group"
+                [attr.aria-label]="'settings.projectPage.project' | transloco"
+                data-testid="project-settings"
+              >
+                <header>
+                  <div>
+                    <h4 [pkTip]="'settings.projectPage.storedInPiKitSOwnDatabase' | transloco">
+                      {{ 'settings.projectPage.project' | transloco }}
+                    </h4>
                   </div>
-                </div>
-                <div class="ctl ctl-w">
-                  <pk-segmented
-                    labelledBy="lbl-project-start"
-                    data-testid="project-start"
-                    [options]="startSegments"
-                    [value]="wt.start"
-                    (valueChange)="saveStart($event)"
-                  />
-                </div>
-              </div>
-              <div class="row">
-                <div class="min-w-0">
-                  <div class="lbl" id="lbl-project-switch">
-                    {{ 'settings.projectPage.localSwitchingBranches' | transloco }}
-                  </div>
-                  <div class="hint">
-                    {{ 'settings.projectPage.letANewLocalThreadCheckOut' | transloco }}
-                  </div>
-                </div>
-                <div class="ctl ctl-w">
-                  <input
-                    type="checkbox"
-                    class="toggle toggle-primary"
-                    aria-labelledby="lbl-project-switch"
-                    data-testid="project-switch"
-                    [checked]="wt.allowBranchSwitch"
-                    (change)="page.save({ allowBranchSwitch: $any($event.target).checked })"
-                  />
-                </div>
-              </div>
-            </section>
-
-            <section
-              class="pk-group"
-              [attr.aria-label]="'settings.projectPage.worktrees' | transloco"
-              data-testid="project-worktrees"
-            >
-              <header>
-                <div>
-                  <h4>{{ 'settings.projectPage.worktrees' | transloco }}</h4>
-                  <p>{{ 'settings.projectPage.howAWorktreeThreadMakesItsCheckout' | transloco }}</p>
-                </div>
-                <span class="chip store" [pkTip]="'settings.projectPage.storedInPiKitSOwnDatabase' | transloco">{{
-                  'settings.projectPage.piKitDatabase' | transloco
-                }}</span>
-              </header>
-              <div class="row">
-                <div class="min-w-0">
-                  <div class="lbl" id="lbl-project-root">{{ 'settings.projectPage.folder' | transloco }}</div>
-                  <div class="hint">
-                    {{ 'settings.projectPage.oneSubfolderPerThreadBlankUses' | transloco }}
-                    <span class="mono">{{ path(wt.defaultRoot) }}</span
-                    >.
-                  </div>
-                </div>
-                <div class="ctl ctl-w">
-                  <input
-                    class="input input-sm mono"
-                    type="text"
-                    spellcheck="false"
-                    aria-labelledby="lbl-project-root"
-                    data-testid="project-root"
-                    [placeholder]="path(wt.defaultRoot)"
-                    [value]="wt.root ?? ''"
-                    (change)="page.save({ root: $any($event.target).value })"
-                  />
-                </div>
-              </div>
-              <div class="row">
-                <div class="min-w-0">
-                  <div class="lbl" id="lbl-project-base">{{ 'settings.projectPage.cutFrom' | transloco }}</div>
-                  <div class="hint">
-                    {{ 'settings.projectPage.theBaseANewWorktreeStartsFrom' | transloco }}
-                  </div>
-                </div>
-                <div class="ctl ctl-w">
-                  <select
-                    class="select select-sm mono"
-                    aria-labelledby="lbl-project-base"
-                    data-testid="project-base"
-                    (change)="page.save({ base: $any($event.target).value || null })"
-                  >
-                    @for (option of page.baseOptions(); track option.value) {
-                      <option [value]="option.value" [selected]="option.value === (wt.base ?? '')">
-                        {{ option.label }}
-                      </option>
-                    }
-                  </select>
-                </div>
-              </div>
-              <div class="row">
-                <div class="min-w-0">
-                  <div class="lbl" id="lbl-project-carry">
-                    {{ 'settings.projectPage.carryUncommittedChanges' | transloco }}
-                  </div>
-                  <div class="hint">
-                    {{ 'settings.projectPage.applyTheFolderSStagedAndUnstaged' | transloco }}
-                  </div>
-                </div>
-                <div class="ctl ctl-w">
-                  <select
-                    class="select select-sm"
-                    aria-labelledby="lbl-project-carry"
-                    data-testid="project-carry"
-                    (change)="page.save({ carryChanges: $any($event.target).value })"
-                  >
-                    @for (option of carryOptions; track option.value) {
-                      <option [value]="option.value" [selected]="wt.carryChanges === option.value">
-                        {{ option.label }}
-                      </option>
-                    }
-                  </select>
-                </div>
-              </div>
-              <div class="row">
-                <div class="min-w-0">
-                  <div class="lbl" id="lbl-project-branch">{{ 'settings.projectPage.branch' | transloco }}</div>
-                  <div class="hint">
-                    {{ 'settings.projectPage.namedFromTheThreadWithAPrefix' | transloco }}
-                  </div>
-                </div>
-                <div class="ctl ctl-w">
-                  <select
-                    class="select select-sm"
-                    aria-labelledby="lbl-project-branch"
-                    data-testid="project-branch"
-                    (change)="page.save({ branchMode: $any($event.target).value })"
-                  >
-                    <option value="named" [selected]="wt.branchMode === 'named'">
-                      {{ 'settings.projectPage.namedWithAPrefix' | transloco }}
-                    </option>
-                    <option value="detached" [selected]="wt.branchMode === 'detached'">
-                      {{ 'settings.projectPage.detachedCreateABranchLater' | transloco }}
-                    </option>
-                  </select>
-                </div>
-              </div>
-              @if (wt.branchMode === 'named') {
-                <div class="row pk-expand">
-                  <div class="min-w-0">
-                    <div class="lbl" id="lbl-project-prefix">{{ 'settings.projectPage.branchPrefix' | transloco }}</div>
-                    <div class="hint">
-                      {{ 'settings.projectPage.aWorktreeForFixLoginGets' | transloco }}
-                      <span class="mono">{{
-                        'settings.projectPage.fixLogin' | transloco: { value1: wt.branchPrefix }
-                      }}</span
-                      >.
+                </header>
+                <div class="pk-project-rows">
+                  <div class="row">
+                    <div class="min-w-0">
+                      <div class="lbl" id="lbl-project-shown">
+                        {{ 'settings.projectPage.showInSidebar' | transloco }}
+                      </div>
+                      @if (workspace.hidden) {
+                        <div class="hint">
+                          {{ 'settings.projectPage.aHiddenProjectStaysKnownTheSidebar' | transloco }}
+                        </div>
+                      }
+                    </div>
+                    <div class="ctl ctl-w">
+                      <input
+                        type="checkbox"
+                        class="toggle toggle-primary"
+                        aria-labelledby="lbl-project-shown"
+                        data-testid="project-shown"
+                        [checked]="!workspace.hidden"
+                        (change)="page.setShown($any($event.target).checked)"
+                      />
                     </div>
                   </div>
-                  <div class="ctl ctl-w">
-                    <input
-                      class="input input-sm mono"
-                      type="text"
-                      spellcheck="false"
-                      aria-labelledby="lbl-project-prefix"
-                      data-testid="project-prefix"
-                      [placeholder]="'settings.projectPage.piKit' | transloco"
-                      [value]="wt.branchPrefix"
-                      (change)="page.save({ branchPrefix: $any($event.target).value })"
-                    />
-                  </div>
-                </div>
-              }
-              <div class="row">
-                <div class="min-w-0">
-                  <div class="lbl" id="lbl-project-remove">
-                    {{ 'settings.projectPage.removeTheFolder' | transloco }}
-                  </div>
-                  <div class="hint">{{ 'settings.projectPage.afterAMergeBackAHandOff' | transloco }}</div>
-                </div>
-                <div class="ctl ctl-w">
-                  <select
-                    class="select select-sm"
-                    aria-labelledby="lbl-project-remove"
-                    data-testid="project-remove"
-                    (change)="page.save({ removeFolder: $any($event.target).value })"
-                  >
-                    @for (option of removeOptions; track option.value) {
-                      <option [value]="option.value" [selected]="wt.removeFolder === option.value">
-                        {{ option.label }}
-                      </option>
+                  @if (workspace.worktree; as wt) {
+                    @if (wt.git) {
+                      <div class="row">
+                        <div class="min-w-0">
+                          <div
+                            class="lbl"
+                            id="lbl-project-start"
+                            [pkTip]="'settings.projectPage.localWorksInTheFolderOnIts' | transloco"
+                          >
+                            {{ 'settings.projectPage.startNewThreads' | transloco }}
+                          </div>
+                        </div>
+                        <div class="ctl ctl-w">
+                          <pk-segmented
+                            labelledBy="lbl-project-start"
+                            data-testid="project-start"
+                            size="sm"
+                            [options]="startSegments"
+                            [value]="wt.start"
+                            (valueChange)="saveStart($event)"
+                          />
+                        </div>
+                      </div>
+                      <div class="row">
+                        <div class="min-w-0">
+                          <div class="lbl" id="lbl-project-switch">
+                            {{ 'settings.projectPage.allowLocalBranchSwitching' | transloco }}
+                          </div>
+                          <div class="hint">{{ 'settings.projectPage.onlyWhenTheWorkingTreeIsClean' | transloco }}</div>
+                        </div>
+                        <div class="ctl ctl-w">
+                          <input
+                            type="checkbox"
+                            class="toggle toggle-primary"
+                            aria-labelledby="lbl-project-switch"
+                            data-testid="project-switch"
+                            [checked]="wt.allowBranchSwitch"
+                            (change)="page.save({ allowBranchSwitch: $any($event.target).checked })"
+                          />
+                        </div>
+                      </div>
+                    } @else {
+                      <div class="row" data-testid="project-not-git">
+                        <div class="hint">{{ 'settings.projectPage.thisFolderIsNotAGitRepository' | transloco }}</div>
+                      </div>
                     }
-                  </select>
+                  }
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <pk-setup-scripts />
-            <pk-open-worktrees />
-          } @else {
-            <section
-              class="pk-group"
-              [attr.aria-label]="'settings.projectPage.newThreadsAndWorktrees' | transloco"
-              data-testid="project-not-git"
-            >
-              <header>
-                <div>
-                  <h4>{{ 'settings.projectPage.newThreadsAndWorktrees' | transloco }}</h4>
-                  <p>
-                    {{ 'settings.projectPage.thisFolderIsNotAGitRepository' | transloco }}
-                  </p>
+              <section
+                class="pk-group"
+                [attr.aria-label]="'settings.projectPage.permissions' | transloco"
+                data-testid="project-trust"
+              >
+                <header>
+                  <div>
+                    <h4>{{ 'settings.projectPage.permissions' | transloco }}</h4>
+                  </div>
+                </header>
+                <div class="pk-project-rows">
+                  <div class="row">
+                    <div class="min-w-0">
+                      <div
+                        class="lbl"
+                        id="lbl-project-trust"
+                        [pkTip]="'settings.projectPage.decisionsAreSavedInPiSTrust' | transloco"
+                      >
+                        {{ 'settings.projectPage.runProjectResources' | transloco }}
+                      </div>
+                      <div class="hint" data-testid="project-trust-hint">{{ trustHint() }}</div>
+                    </div>
+                    <div class="ctl ctl-w">
+                      @if (page.trust()?.hasResources) {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-outline"
+                          data-testid="project-review"
+                          (click)="store.reviewFolder(workspace.cwd)"
+                        >
+                          {{ 'settings.projectPage.review' | transloco }}
+                        </button>
+                      }
+                      <input
+                        type="checkbox"
+                        class="toggle toggle-primary"
+                        aria-labelledby="lbl-project-trust"
+                        data-testid="project-trusted"
+                        [disabled]="!page.trust()?.hasResources"
+                        [checked]="page.trust()?.status === 'trusted'"
+                        (change)="changeTrust($event, workspace.cwd)"
+                      />
+                    </div>
+                  </div>
+                  <div class="row">
+                    <div class="min-w-0">
+                      <div class="lbl" id="lbl-project-agents">
+                        {{ 'settings.projectPage.backgroundAgents' | transloco }}
+                      </div>
+                      <div class="hint">{{ 'settings.projectPage.backgroundAgentsHint' | transloco }}</div>
+                    </div>
+                    <div class="ctl ctl-w">
+                      <input
+                        type="checkbox"
+                        class="toggle toggle-primary"
+                        aria-labelledby="lbl-project-agents"
+                        data-testid="project-agents"
+                        [checked]="workspace.agents"
+                        (change)="page.setAgents($any($event.target).checked)"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </header>
-            </section>
-          }
-        }
+              </section>
 
-        <section
-          class="pk-group"
-          [attr.aria-label]="'settings.projectPage.sidebar' | transloco"
-          data-testid="project-sidebar"
-        >
-          <header>
-            <div>
-              <h4>{{ 'settings.projectPage.sidebar' | transloco }}</h4>
-            </div>
-            <span class="chip store" [pkTip]="'settings.projectPage.storedInPiKitSOwnDatabase' | transloco">{{
-              'settings.projectPage.piKitDatabase' | transloco
-            }}</span>
-          </header>
-          <div class="row">
-            <div class="min-w-0">
-              <div class="lbl" id="lbl-project-shown">{{ 'settings.projectPage.showInTheSidebar' | transloco }}</div>
-              <div class="hint">{{ 'settings.projectPage.aHiddenProjectStaysKnownTheSidebar' | transloco }}</div>
-            </div>
-            <div class="ctl ctl-w">
-              <input
-                type="checkbox"
-                class="toggle toggle-primary"
-                aria-labelledby="lbl-project-shown"
-                data-testid="project-shown"
-                [checked]="!workspace.hidden"
-                (change)="page.setShown($any($event.target).checked)"
-              />
-            </div>
-          </div>
-          <div class="row">
-            <div class="min-w-0">
-              <div class="lbl" id="lbl-project-agents">{{ 'settings.projectPage.backgroundAgents' | transloco }}</div>
-              <div class="hint">{{ 'settings.projectPage.backgroundAgentsHint' | transloco }}</div>
-            </div>
-            <div class="ctl ctl-w">
-              <input
-                type="checkbox"
-                class="toggle toggle-primary"
-                aria-labelledby="lbl-project-agents"
-                data-testid="project-agents"
-                [checked]="workspace.agents"
-                (change)="page.setAgents($any($event.target).checked)"
-              />
-            </div>
-          </div>
-          <div class="row">
-            <div class="min-w-0">
-              <div class="lbl" id="lbl-project-forget">{{ 'settings.projectPage.forgetThisProject' | transloco }}</div>
-              <div class="hint">
-                {{ 'settings.projectPage.removesItFromTheSidebarAndThis' | transloco }}
-              </div>
-            </div>
-            <div class="ctl ctl-w">
-              @if (page.confirming()?.kind === 'forget') {
-                <button type="button" class="btn btn-sm btn-ghost" (click)="page.cancelConfirm()">
-                  {{ 'settings.projectPage.cancel' | transloco }}
-                </button>
-                <button type="button" class="btn btn-sm btn-error" data-testid="forget-confirm" (click)="page.forget()">
-                  {{ 'settings.projectPage.forget' | transloco: { value1: workspace.name } }}
-                </button>
-              } @else {
+              <div>
                 <button
                   type="button"
-                  class="btn btn-sm btn-ghost"
-                  aria-labelledby="lbl-project-forget"
+                  class="btn btn-sm btn-ghost text-error"
                   data-testid="forget-project"
                   (click)="page.askForget()"
                 >
-                  {{ 'settings.projectPage.forgetbb1a4' | transloco }}
+                  {{ 'settings.projectPage.forgetThisProject' | transloco }}
                 </button>
-              }
+              </div>
             </div>
-          </div>
-        </section>
+          </pk-tab-panel>
+
+          @if (workspace.worktree?.git) {
+            <pk-tab-panel value="worktrees" [label]="'settings.projectPage.worktrees' | transloco">
+              <div class="pk-project-tab" data-testid="project-worktrees">
+                <pk-worktree-defaults />
+                <pk-setup-scripts />
+                <pk-open-worktrees />
+              </div>
+            </pk-tab-panel>
+          }
+
+          <pk-tab-panel value="sessions" [label]="'settings.projectPage.sessions' | transloco">
+            <div class="pk-project-tab" data-testid="project-sessions">
+              <pk-session-imports [cwd]="workspace.cwd" [active]="tab() === 'sessions'" />
+            </div>
+          </pk-tab-panel>
+        </pk-tabs>
+
+        @if (page.confirming()?.kind === 'forget') {
+          <pk-project-dialog
+            [title]="'settings.projectPage.forgetTitle' | transloco: { value1: workspace.name }"
+            [description]="'settings.projectPage.removesItFromTheSidebarAndThis' | transloco"
+            testId="forget-dialog"
+            [busy]="forgetting()"
+            (closed)="page.cancelConfirm()"
+          >
+            <ng-container foot>
+              <span class="ms-auto flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-testid="forget-cancel"
+                  cdkFocusInitial
+                  [disabled]="forgetting()"
+                  (click)="page.cancelConfirm()"
+                >
+                  {{ 'settings.projectPage.cancel' | transloco }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-error"
+                  data-testid="forget-confirm"
+                  [disabled]="forgetting()"
+                  (click)="forget()"
+                >
+                  @if (forgetting()) {
+                    <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                  }
+                  {{ (forgetting() ? 'settings.projectPage.forgetting' : 'settings.projectPage.forget') | transloco }}
+                </button>
+              </span>
+            </ng-container>
+          </pk-project-dialog>
+        }
       </div>
     } @else {
       <div class="pk-detail" data-testid="project-page-gone">
-        <div class="pk-path" role="navigation" [attr.aria-label]="'settings.projectPage.breadcrumb' | transloco">
-          <button type="button" data-testid="project-back" (click)="back()">
+        <div class="pk-project-top">
+          <button type="button" class="pk-back" data-testid="project-back" (click)="back()">
+            <pk-icon name="chevron-left" />
             {{ 'settings.projectPage.projects' | transloco }}
           </button>
         </div>
@@ -422,6 +320,30 @@ export class ProjectPage {
   protected readonly i18n = inject(Language);
   protected readonly store = inject(SettingsStore);
   protected readonly page = inject(ProjectPageStore);
+  protected readonly environments = inject(EnvironmentsStore);
+  protected readonly tab = signal('general');
+  protected readonly leaving = signal(false);
+  protected readonly forgetting = signal(false);
+  protected readonly path = tildePath;
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+
+  constructor() {
+    // The page opens with the focus on its title, so a screen reader starts there and Esc and Tab behave from it.
+    afterNextRender(() => this.heading()?.nativeElement.focus({ preventScroll: true }));
+    // A project opens on General unless the import notification requested Sessions.
+    effect(() => {
+      this.page.cwd();
+      const initialTab = this.store.initialProjectTab();
+      untracked(() => {
+        this.tab.set(initialTab);
+        this.forgetting.set(false);
+      });
+    });
+  }
+
+  protected environmentName(): string {
+    return this.environments.ownerName() ?? this.i18n.t('environments.projects.unknown');
+  }
 
   protected get startSegments(): PkSegmentOption[] {
     return startOptions(this.i18n.t).map((option) => ({ ...option, testId: `project-start-${option.value}` }));
@@ -432,31 +354,46 @@ export class ProjectPage {
     if (option) void this.page.save({ start: option.value });
   }
 
-  protected get carryOptions(): { value: CarryChanges; label: string }[] {
-    return carryOptions(this.i18n.t);
-  }
-  protected get removeOptions(): { value: RemoveFolder; label: string }[] {
-    return removeOptions(this.i18n.t);
-  }
-  protected readonly path = tildePath;
-  protected readonly leaving = signal(false);
-  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
-
-  constructor() {
-    // The page opens with the focus on its title, so a screen reader starts there and Esc and Tab behave from it.
-    afterNextRender(() => this.heading()?.nativeElement.focus({ preventScroll: true }));
-  }
-
   protected chip(): { text: string; tone: string } | undefined {
     return trustChip(this.i18n.t, this.page.trust());
   }
 
-  /** The line under “Run project resources”: what it would load and where the answer came from. */
+  protected changeTrust(event: Event, cwd: string): void {
+    const toggle = event.target as HTMLInputElement;
+    if (!toggle.checked) {
+      void this.page.setTrusted(false);
+      return;
+    }
+    // Keep the switch off until the user has reviewed and approved this folder.
+    toggle.checked = false;
+    void this.store.reviewFolder(cwd);
+  }
+
+  /** The line under “Run project resources”: what the folder holds, whether it loads, and where the answer came from. */
   protected trustHint(): string {
     const state = this.page.trust();
     if (!state) return this.i18n.t('settings.projectPage.readingWhatThisFolderHolds');
     if (!state.hasResources) return this.i18n.t('settings.projectPage.noProjectResourcesSoThereIsNothing');
-    return `${plural(this.i18n.t, state.resources.length, 'resource')}: ${resourceSummary(this.i18n.t, state)}. ${trustSourceText(this.i18n.t, state.source)[0].toUpperCase()}${trustSourceText(this.i18n.t, state.source).slice(1)}.`;
+    const key =
+      state.status === 'trusted'
+        ? 'settings.projectPage.resourcesEnabled'
+        : state.status === 'untrusted'
+          ? 'settings.projectPage.resourcesNotLoaded'
+          : 'settings.projectPage.resourcesWaiting';
+    const summary = this.i18n.t(key, { value1: resourceSummary(this.i18n.t, state) });
+    return state.source === 'none' || state.source === 'saved'
+      ? summary
+      : summary + ' · ' + trustSourceText(this.i18n.t, state.source);
+  }
+
+  protected async forget(): Promise<void> {
+    if (this.forgetting()) return;
+    this.forgetting.set(true);
+    try {
+      await this.page.forget();
+    } finally {
+      this.forgetting.set(false);
+    }
   }
 
   /** Back: the page slides out (160ms) and the list returns; without motion at once. */

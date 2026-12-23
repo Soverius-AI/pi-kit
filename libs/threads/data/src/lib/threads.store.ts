@@ -311,7 +311,7 @@ export const ThreadsStore = signalStore(
               if (count)
                 toasts.show('info', translate('settings.sessionImports.found', { count }), 15_000, {
                   label: translate('settings.sessionImports.review'),
-                  run: () => ui.openSettings('projects', undefined, cwd),
+                  run: () => ui.openProjectSessions(cwd),
                 });
             })
             .catch(() => undefined);

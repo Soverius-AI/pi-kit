@@ -15,7 +15,9 @@ import { PkScrollArea } from './scroll-area';
       }
       <pk-tab-panel value="machine" label="Machine">Hardware</pk-tab-panel>
     </pk-tabs>
-    <pk-tabs label="Other models"><pk-tab-panel value="download" label="Downloads">Other</pk-tab-panel></pk-tabs>
+    <pk-tabs label="Other models" variant="line"
+      ><pk-tab-panel value="download" label="Downloads">Other</pk-tab-panel></pk-tabs
+    >
     <pk-scroll-area label="Model results" maxHeight="20rem"><button type="button">A model</button></pk-scroll-area>
   `,
 })
@@ -74,6 +76,25 @@ describe('tabs and scroll areas', () => {
     expect(document.activeElement).toBe(buttons()[3]);
     key(buttons()[3], 'Home');
     expect(document.activeElement).toBe(buttons()[0]);
+  });
+
+  it('follows the visual direction of horizontal arrows in a right-to-left layout', () => {
+    const { fixture, root, buttons } = render();
+    root.dir = 'rtl';
+    buttons()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(buttons()[2]);
+    buttons()[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(buttons()[0]);
+  });
+
+  it('draws the line variant as a class on the host and keeps the roles', () => {
+    const { root } = render();
+    const tabs = root.querySelectorAll<HTMLElement>('pk-tabs');
+    expect(tabs[0].classList.contains('pk-tabs-line')).toBe(false);
+    expect(tabs[1].classList.contains('pk-tabs-line')).toBe(true);
+    expect(tabs[1].querySelectorAll('[role=tab]')).toHaveLength(1);
   });
 
   it('falls back to an enabled tab when the selected panel is removed', () => {

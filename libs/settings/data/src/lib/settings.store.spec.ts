@@ -143,6 +143,23 @@ describe('SettingsStore', () => {
     expect(uiApi.all).toHaveBeenCalled();
   });
 
+  it('opens the requested project from a shortcut and reserves Sessions for import review', () => {
+    const settings = make();
+    const ui = TestBed.inject(UiStore);
+    ui.openProjectSessions('/new');
+    TestBed.tick();
+    expect(settings.section()).toBe('projects');
+    expect(settings.project()).toBe('/new');
+    expect(settings.initialProjectTab()).toBe('sessions');
+    settings.closeProject();
+    settings.openProject('/new');
+    expect(settings.initialProjectTab()).toBe('general');
+    ui.openSettings('projects', undefined, '/sidebar');
+    TestBed.tick();
+    expect(settings.project()).toBe('/sidebar');
+    expect(settings.initialProjectTab()).toBe('general');
+  });
+
   it('the theme is saved through the theme store', async () => {
     const settings = make();
     await settings.setTheme('pi-light');

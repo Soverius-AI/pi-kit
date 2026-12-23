@@ -3512,7 +3512,7 @@
     padding: 0;
     background: var(--color-base-100);
   }
-  .pk-settings .win {
+  .pk-settings > .win {
     position: fixed;
     inset: 0;
     grid-template-columns: minmax(0, 1fr);
@@ -3533,7 +3533,7 @@
   .pk-settings .win:has(.banner) {
     grid-template-rows: 56px auto auto minmax(0, 1fr);
   }
-  .pk-settings .head {
+  .pk-settings > .win > .head {
     padding: 0 12px;
     gap: 8px;
   }
@@ -6117,9 +6117,7 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
   }
 }
 
-/* ── Projects ───────────────────────────────────────────────────────────────────────
-   The list is `.pk-item.open` rows that open a project's page; the page is `.pk-detail`, which slides in from the right (160ms) and out again on Back, under the
-   `.pk-path` breadcrumb. A text field of the page saves when it loses the focus; nothing on it has a width of its own: every control is in `ctl ctl-w`. */
+/* Project rows and detail pages */
 .pk-item.open {
   cursor: pointer;
 }
@@ -6153,43 +6151,14 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
     display: none;
   }
 }
-.pk-path {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--pk-muted);
-}
-.pk-path button {
-  color: var(--pk-muted);
-  cursor: pointer;
-  border-radius: 4px;
-  padding: 0 2px;
-}
-.pk-path button:hover {
-  color: var(--color-base-content);
-  text-decoration: underline;
-}
-.pk-path .pk-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.pk-path [aria-current] {
-  color: var(--color-base-content);
-}
 .pk-detail {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
   animation: pk-detail-in 160ms ease-out;
 }
 .pk-detail.leaving {
   animation: pk-detail-out 160ms ease-in forwards;
-}
-.pk-detail .intro h3:focus {
-  outline: none;
 }
 @keyframes pk-detail-in {
   from {
@@ -6214,15 +6183,330 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
 .pk-group.pk-back-in {
   animation: pk-pane-in 120ms ease-out;
 }
-.pk-group .pk-script-new {
-  padding: 12px 16px;
+/* A project's page replaces the section's own header and the environment banner: the page has one heading (the project) and keeps the
+   environment as a quiet line in its top-right corner. */
+.pk-settings .page[data-page='projects']:has(pk-project-page) > .intro,
+.pk-settings main:has(pk-project-page) > .env-row {
+  display: none;
 }
-.pk-group .pk-script-new:not(:first-child),
-.pk-group [role='list']:not(:empty) ~ .pk-script-new {
-  border-top: 1px solid var(--color-base-300);
+.pk-project-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+.pk-project-top .pk-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  padding-inline-end: 6px;
+  margin-inline-start: -4px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pk-muted);
+  cursor: pointer;
+}
+.pk-project-top .pk-back:hover {
+  color: var(--color-base-content);
+  background: var(--pk-tint);
+}
+.pk-project-top .pk-back .pk-icon {
+  width: 16px;
+  height: 16px;
+}
+.pk-project-top .pk-back:dir(rtl) .pk-icon,
+.pk-dialog-actions .chev:dir(rtl) {
+  transform: scaleX(-1);
+}
+.pk-project-env {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pk-muted);
+}
+.pk-project-env .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-project-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pk-project-heading h3 {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 500;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pk-project-heading h3:focus {
+  outline: none;
+}
+.pk-project-heading .meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pk-muted);
+}
+.pk-project-heading .meta .path {
+  font-family: var(--pk-font-mono);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pk-project-heading .meta .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.pk-project-heading .meta .chip bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pk-project-heading .meta .chip .pk-icon {
+  width: 12px;
+  height: 12px;
+}
+.pk-project-tab,
+.pk-project-tab > pk-session-imports {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pk-project-tab .pk-group > header {
+  border-bottom: 0;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  min-height: 32px;
+}
+.pk-project-tab .pk-group > header > div:first-child {
+  flex: 1 1 max-content;
+}
+.pk-project-tab .pk-group > header .btn {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 28px;
+  padding-block: 4px;
+}
+.pk-project-tab .btn-outline {
+  border-color: var(--pk-hair);
+  background: color-mix(in srgb, var(--color-base-content) 2%, transparent);
+  color: var(--color-base-content);
+}
+.pk-project-tab .btn-outline:hover {
+  background: var(--pk-tint);
+}
+.pk-project-rows,
+.pk-project-tab .pk-group > [role='list'],
+.pk-wt-summary {
+  border: 1px solid var(--pk-hair);
+  background: color-mix(in srgb, var(--color-base-content) 1.5%, transparent);
+  border-radius: 10px;
+}
+.pk-project-rows > .row {
+  padding: 10px 16px;
+  min-height: 52px;
+}
+.pk-project-rows .row .ctl.ctl-w {
+  width: auto;
+  max-width: 100%;
+}
+.pk-project-tab .pk-item + .pk-item {
+  border-top-color: var(--pk-hair);
+}
+.pk-project-rows .row:has(> .ctl > .toggle:only-child) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.pk-project-tab .pk-group > header h4 {
+  font-weight: 500;
+}
+/* The compact summary of a project's worktree defaults: two cells, the branch and the folder, each a tile and two lines. */
+.pk-wt-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pk-wt-summary > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  min-width: 0;
+}
+.pk-wt-summary > div + div {
+  border-inline-start: 1px solid var(--pk-hair);
+}
+.pk-wt-summary .lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.pk-wt-summary .lines .sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pk-muted);
+}
+.pk-wt-summary .lines .mono {
+  font-family: var(--pk-font-mono);
+  font-size: 12px;
+}
+@media (max-width: 599px) {
+  .pk-wt-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pk-wt-summary > div + div {
+    border-inline-start: 0;
+    border-top: 1px solid var(--pk-hair);
+  }
+}
+/* A dialog's head with a title and a line under it; the actions of the Manage worktree dialog as one bordered list. */
+.pk-wf .head .titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pk-wf .head .titles p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pk-wf .body .err {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-error);
+  overflow-wrap: anywhere;
+}
+.pk-dialog-actions {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--pk-hair);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.pk-dialog-actions > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: start;
+  cursor: pointer;
+  background: none;
+}
+.pk-dialog-actions > button + button {
+  border-top: 1px solid var(--pk-hair);
+}
+.pk-dialog-actions > button:hover:not(:disabled) {
+  background: var(--pk-tint);
+}
+.pk-dialog-actions > button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pk-dialog-actions > button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.pk-dialog-actions .lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.pk-dialog-actions .lines .sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pk-muted);
+}
+.pk-dialog-actions .chev {
+  color: var(--pk-muted);
+}
+.pk-dialog-actions > button.danger .lines > :first-child {
+  color: var(--color-error);
+}
+/* The list of sessions to import: one bordered list, a checkbox and two lines per row. */
+.pk-scroll-area.pk-import-list {
+  padding: 0;
+  border-color: var(--pk-hair);
+  border-radius: 8px;
+}
+.pk-import-list > label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.pk-import-list > label + label {
+  border-top: 1px solid var(--pk-hair);
+}
+.pk-import-list .lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: 13px;
+  line-height: 18px;
+}
+.pk-import-list .lines .nm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.pk-import-list .lines .sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pk-muted);
+}
+.pk-import-list .lines .err {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-error);
 }
 .pk-form > .hint.err {
   color: var(--color-error);
+}
+/* A stacked form: the label above its field (a short dialog, such as a setup script). */
+.pk-form.stacked {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 6px;
+}
+.pk-form.stacked > label {
+  font-weight: 500;
+}
+.pk-form.stacked > .hint {
+  grid-column: 1;
+  margin-top: 0;
+}
+.pk-form.stacked > .hint + label,
+.pk-form.stacked > .input + label,
+.pk-form.stacked > .select + label,
+.pk-form.stacked > .textarea + label {
+  margin-top: 10px;
 }
 .pk-form > .actions {
   grid-column: 1 / -1;
@@ -6247,6 +6531,10 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
   .pk-detail.leaving,
   .pk-group.pk-back-in {
     animation: none;
+  }
+  .pk-project-top .pk-back,
+  .pk-dialog-actions > button {
+    transition: none;
   }
   .pk-item.open .act .grip {
     transition: none;

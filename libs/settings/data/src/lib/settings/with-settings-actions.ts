@@ -49,8 +49,8 @@ export function withSettingsActions<_>() {
           patchState(store, { section, search: '', project: undefined });
         },
         /** Opens the page of a project (it slides in over the list); Back and `select` of any section close it. */
-        openProject(cwd: string): void {
-          patchState(store, { section: 'projects', project: cwd, search: '' });
+        openProject(cwd: string, initialProjectTab: 'general' | 'sessions' = 'general'): void {
+          patchState(store, { section: 'projects', project: cwd, initialProjectTab, search: '' });
         },
         closeProject(): void {
           patchState(store, { project: undefined });

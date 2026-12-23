@@ -41,6 +41,8 @@ export interface SettingsStoreState {
   section: SettingsSectionId;
   /** The sub-page of the open section: the folder of the project whose page is showing (Settings › Projects); `undefined` is the section's list. */
   project: string | undefined;
+  /** The import notification links directly to the project's Sessions tab. */
+  initialProjectTab: 'general' | 'sessions';
   search: string;
   providers: ProviderInfo[] | undefined;
   /** Saves in flight, and the “Saved” tick that follows a successful one. */

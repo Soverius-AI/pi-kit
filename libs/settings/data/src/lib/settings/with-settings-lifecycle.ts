@@ -14,6 +14,7 @@ export function withSettingsLifecycle<_>() {
         closeKeyWorkflow: () => void;
         setSearch: (value: string) => void;
         closeProject: () => void;
+        openProject: (cwd: string, initialTab?: 'general' | 'sessions') => void;
         select: (section: SettingsSectionId) => void;
         loadProviders: () => Promise<void>;
         loadResources: () => Promise<void>;
@@ -49,7 +50,9 @@ export function withSettingsLifecycle<_>() {
               return;
             }
             wasOpen = true;
-            store.select(sectionOfTab(translate, open.tab));
+            const section = sectionOfTab(translate, open.tab);
+            if (section === 'projects' && open.project) store.openProject(open.project, open.projectTab);
+            else store.select(section);
             void store.loadProviders().then(() => {
               if (active && bus.settings() === open && open.login) void store.signInTo(open.login);
             });

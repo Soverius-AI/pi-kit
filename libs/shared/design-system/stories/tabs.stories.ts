@@ -39,6 +39,22 @@ export const KeyboardNavigation: StoryObj<PkTabs> = {
   },
 };
 
+/** The `line` variant: an underline under the selected tab, for the sections of one page (a project's settings). */
+export const Line: StoryObj<PkTabs> = {
+  args: { label: 'Project settings', value: 'general' },
+  argTypes: { value: { control: 'radio', options: ['general', 'worktrees', 'sessions'] } },
+  render: (args) => ({
+    props: args,
+    moduleMetadata: { imports: [PkTabPanel] },
+    template: `
+      <pk-tabs [label]="label" variant="line" [(value)]="value">
+        <pk-tab-panel label="General" value="general">Sidebar, new threads, permissions.</pk-tab-panel>
+        <pk-tab-panel label="Worktrees" value="worktrees">Defaults, setup scripts, open worktrees.</pk-tab-panel>
+        <pk-tab-panel label="Sessions" value="sessions">Imported copies.</pk-tab-panel>
+      </pk-tabs>`,
+  }),
+};
+
 /** Unknown saved selections fall back to the first enabled tab. Zero is a visible count. */
 export const Counts: StoryObj<PkTabs> = {
   args: { label: 'Review queue', value: 'archived' },

@@ -608,11 +608,15 @@ describe('the thread sidebar', () => {
       // The tooltips carry the shortcut.
       await quick('worktree').hover();
       await page.locator('.pk-tt', { hasText: /New worktree thread \(.*N\)/ }).waitFor();
-      // The settings open on Projects and trust.
+      // The shortcut goes straight to the current project's General tab.
       await quick('settings').click();
       const dialog = page.getByRole('dialog', { name: 'Settings' });
       await dialog.waitFor();
-      await dialog.getByTestId('section-projects').waitFor();
+      const detail = dialog.getByTestId('project-page');
+      await detail.getByRole('heading', { name: SECOND, exact: true }).waitFor();
+      await detail.getByRole('tabpanel', { name: 'General', exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+      await dialog.getByTestId('projects-list').waitFor();
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });
     } finally {

@@ -1,18 +1,21 @@
-import { TranslocoPipe } from '@pi-kit/i18n';
-import { NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
-import { PkIcon, PkItem, PkTip } from '@pi-kit/design-system';
+import { Language, TranslocoPipe } from '@pi-kit/i18n';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import type { SetupScript } from '@pi-kit/protocol';
+import { PkIcon, PkIconButton, PkItem, PkTip } from '@pi-kit/design-system';
 import { ProjectPageStore } from '@pi-kit/settings/data';
 import { scriptLine } from '@pi-kit/settings/util';
+import { ProjectDialog } from './project-dialog';
 
 /**
- * The “Setup scripts” group of a project's page (Codex's “local environments”, kept per project): what a new worktree runs in its terminal and which
- * files it copies from the project. A row per script with Edit, Make default and Remove; the first is the default, and a script the project's lockfile suggests is the first
- * entry until the list is saved. Editing opens the form under the row (a new script under the list); the list is saved whole through `PATCH /api/workspaces`.
+ * The “Setup scripts” group of a project's Worktrees tab (Codex's “local environments”, kept per project): what a new worktree runs in its terminal
+ * and which files it copies from the project. A row per script with Make default, Edit and Remove; the first is the default, and a script the project's
+ * lockfile suggests is the first entry until the list is saved. Add and Edit open the script dialog, Remove asks in a dialog of its own; the list is saved
+ * whole through `PATCH /api/workspaces`, and a failed save keeps the dialog open with its draft.
  */
 @Component({
   selector: 'pk-setup-scripts',
-  imports: [NgTemplateOutlet, PkItem, PkTip, TranslocoPipe, PkIcon],
+  imports: [PkIcon, PkIconButton, PkItem, PkTip, ProjectDialog, TranslocoPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section
       class="pk-group"
@@ -21,23 +24,13 @@ import { scriptLine } from '@pi-kit/settings/util';
     >
       <header>
         <div>
-          <h4>{{ 'settings.setupScripts.setupScripts' | transloco }}</h4>
-          <p>
-            {{ 'settings.setupScripts.runInTheNewFolderSTerminal' | transloco }}
-          </p>
+          <h4 [pkTip]="'settings.setupScripts.runInTheNewFolderSTerminal' | transloco">
+            {{ 'settings.setupScripts.setupScripts' | transloco }}
+          </h4>
         </div>
-        <span class="chip store" [pkTip]="'settings.setupScripts.storedInPiKitSOwnDatabase' | transloco">{{
-          'settings.setupScripts.piKitDatabase' | transloco
-        }}</span>
-        <button
-          type="button"
-          class="btn btn-sm btn-primary btn-square add"
-          [pkTip]="'settings.setupScripts.addAScript' | transloco"
-          [attr.aria-label]="'settings.setupScripts.addAScript' | transloco"
-          data-testid="add-script"
-          (click)="page.addScript()"
-        >
-          <pk-icon name="plus" size="18" />
+        <button type="button" class="btn btn-sm btn-ghost" data-testid="add-script" (click)="page.addScript()">
+          <pk-icon name="plus" />
+          {{ 'settings.setupScripts.addScript' | transloco }}
         </button>
       </header>
       <div role="list">
@@ -60,13 +53,13 @@ import { scriptLine } from '@pi-kit/settings/util';
             </ng-container>
             <ng-container ds>
               @if (line(script).command) {
-                <span class="mono">{{ line(script).command }}</span>
+                <span class="mono" dir="ltr">{{ line(script).command }}</span>
               }
               @if (line(script).copies.length > 0) {
                 <span
                   >{{ 'settings.setupScripts.copies' | transloco: { value1: line(script).command ? '· ' : '' } }}
                   @for (file of line(script).copies; track file; let last = $last) {
-                    <span class="mono">{{ file }}</span
+                    <span class="mono" dir="ltr">{{ file }}</span
                     >{{ last ? '' : ', ' }}
                   }
                 </span>
@@ -74,94 +67,85 @@ import { scriptLine } from '@pi-kit/settings/util';
             </ng-container>
             <ng-container act>
               @if (!first) {
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost btn-square"
-                  [pkTip]="'settings.setupScripts.makeDefault' | transloco"
-                  [attr.aria-label]="
+                <pk-icon-button
+                  icon="star"
+                  [label]="
                     ('settings.setupScripts.make' | transloco) +
                     script.name +
                     ('settings.setupScripts.theDefault' | transloco)
                   "
-                  [attr.data-testid]="'script-default-' + script.id"
+                  [tip]="'settings.setupScripts.makeDefault' | transloco"
+                  [testId]="'script-default-' + script.id"
                   (click)="page.makeDefaultScript(script.id)"
-                >
-                  <pk-icon name="star" />
-                </button>
+                />
               }
-              <button
-                type="button"
-                class="btn btn-sm btn-ghost btn-square"
-                [pkTip]="'settings.setupScripts.edit' | transloco"
-                [attr.aria-label]="('settings.setupScripts.edit16f01' | transloco) + script.name"
-                [attr.data-testid]="'script-edit-' + script.id"
+              <pk-icon-button
+                icon="pencil"
+                [label]="('settings.setupScripts.edit16f01' | transloco) + script.name"
+                [tip]="'settings.setupScripts.edit' | transloco"
+                [testId]="'script-edit-' + script.id"
                 (click)="page.editScript(script.id)"
-              >
-                <pk-icon name="pencil" />
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm btn-ghost btn-square"
-                [pkTip]="'settings.setupScripts.remove' | transloco"
-                [attr.aria-label]="('settings.setupScripts.remove1680e' | transloco) + script.name"
-                [attr.data-testid]="'script-remove-' + script.id"
-                (click)="page.removeScript(script.id)"
-              >
-                <pk-icon name="trash" />
-              </button>
+              />
+              <pk-icon-button
+                icon="trash"
+                [label]="('settings.setupScripts.remove1680e' | transloco) + script.name"
+                [tip]="'settings.setupScripts.remove' | transloco"
+                [testId]="'script-remove-' + script.id"
+                (click)="page.askRemoveScript(script.id)"
+              />
             </ng-container>
-            @if (page.editing()?.id === script.id) {
-              <div extra class="extra"><ng-container *ngTemplateOutlet="editor" /></div>
-            }
           </div>
         } @empty {
-          @if (page.editing() === undefined) {
-            <div class="empty" data-testid="scripts-empty">
-              <span
-                >{{ 'settings.setupScripts.noSetupScriptsANewWorktreeStarts' | transloco }}
-                <span class="mono">{{ 'settings.setupScripts.pnpmInstall' | transloco }}</span>
-                {{ 'settings.setupScripts.toRunInIt' | transloco }}</span
-              >
-              <button type="button" class="btn btn-sm btn-primary" (click)="page.addScript()">
-                {{ 'settings.setupScripts.addAScript' | transloco }}
-              </button>
-            </div>
-          }
-        }
-      </div>
-      @if (page.editing(); as draft) {
-        @if (draft.id === null) {
-          <div class="pk-script-new pk-expand">
-            <ng-container *ngTemplateOutlet="editor" />
+          <div class="empty" data-testid="scripts-empty">
+            <span
+              >{{ 'settings.setupScripts.noSetupScriptsANewWorktreeStarts' | transloco }}
+              <span class="mono" dir="ltr">{{ 'settings.setupScripts.pnpmInstall' | transloco }}</span>
+              {{ 'settings.setupScripts.toRunInIt' | transloco }}</span
+            >
+            <button type="button" class="btn btn-sm btn-primary" (click)="page.addScript()">
+              {{ 'settings.setupScripts.addScript' | transloco }}
+            </button>
           </div>
         }
-      }
+      </div>
     </section>
 
-    <ng-template #editor>
-      @if (page.editing(); as draft) {
+    @if (page.editing(); as draft) {
+      <pk-project-dialog
+        [title]="
+          (draft.id === null ? 'settings.setupScripts.addSetupScript' : 'settings.setupScripts.editSetupScript')
+            | transloco
+        "
+        [description]="'settings.setupScripts.setUpTheEnvironmentForANewWorktree' | transloco"
+        testId="script-dialog"
+        [busy]="saving()"
+        (closed)="page.cancelScript()"
+      >
         <form
-          class="pk-form pk-expand"
+          id="project-script-form"
+          class="pk-form stacked"
           data-testid="script-form"
-          (submit)="$event.preventDefault(); page.saveScript()"
-          (keydown.escape)="$event.stopPropagation(); page.cancelScript()"
+          (submit)="$event.preventDefault(); save()"
         >
           <label for="script-name">{{ 'settings.setupScripts.name' | transloco }}</label>
           <input
-            #name
+            [disabled]="saving()"
             id="script-name"
             class="input input-sm"
             type="text"
-            [placeholder]="'settings.setupScripts.node' | transloco"
+            cdkFocusInitial
             autocomplete="off"
+            [placeholder]="'settings.setupScripts.node' | transloco"
             data-testid="script-name"
             [value]="draft.name"
             (input)="page.setDraft({ name: $any($event.target).value })"
           />
           <label for="script-command">{{ 'settings.setupScripts.command' | transloco }}</label>
           <input
+            [disabled]="saving()"
             id="script-command"
             class="input input-sm mono"
+            dir="ltr"
             type="text"
             spellcheck="false"
             autocomplete="off"
@@ -171,55 +155,130 @@ import { scriptLine } from '@pi-kit/settings/util';
             (input)="page.setDraft({ command: $any($event.target).value })"
           />
           <div class="hint">{{ 'settings.setupScripts.typedIntoTheNewFolderSTerminal' | transloco }}</div>
-          <label for="script-copy">{{ 'settings.setupScripts.filesToCopy' | transloco }}</label>
+          <label for="script-copy"
+            >{{ 'settings.setupScripts.filesToCopy' | transloco }}
+            <span class="muted">· {{ 'settings.setupScripts.optional' | transloco }}</span></label
+          >
           <textarea
+            [disabled]="saving()"
             id="script-copy"
             class="textarea textarea-sm mono"
-            rows="2"
+            dir="ltr"
+            rows="3"
             spellcheck="false"
             [placeholder]="'settings.setupScripts.envLocal' | transloco"
             data-testid="script-copy"
             [value]="draft.copy"
             (input)="page.setDraft({ copy: $any($event.target).value })"
           ></textarea>
-          <div class="hint">
-            {{ 'settings.setupScripts.onePathPerLineRelativeToThe' | transloco }}
-          </div>
+          <div class="hint">{{ 'settings.setupScripts.onePathPerLineRelativeToThe' | transloco }}</div>
           @if (page.editError(); as problem) {
             <div class="hint err" role="alert" data-testid="script-error">{{ problem }}</div>
           }
-          <div class="actions">
+        </form>
+        <ng-container foot>
+          <span class="ms-auto flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
               class="btn btn-sm btn-ghost"
               data-testid="script-cancel"
+              [disabled]="saving()"
               (click)="page.cancelScript()"
             >
               {{ 'settings.setupScripts.cancel' | transloco }}
             </button>
-            <button type="submit" class="btn btn-sm btn-primary" data-testid="script-save">
+            <button
+              type="submit"
+              form="project-script-form"
+              class="btn btn-sm btn-primary"
+              data-testid="script-save"
+              [disabled]="saving()"
+            >
+              @if (saving()) {
+                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+              }
               {{
-                draft.id === null
-                  ? ('settings.setupScripts.addScript' | transloco)
-                  : ('settings.setupScripts.saveScript' | transloco)
+                (saving()
+                  ? 'settings.setupScripts.saving'
+                  : draft.id === null
+                    ? 'settings.setupScripts.addScript'
+                    : 'settings.setupScripts.saveChanges'
+                ) | transloco
               }}
             </button>
-          </div>
-        </form>
-      }
-    </ng-template>
+          </span>
+        </ng-container>
+      </pk-project-dialog>
+    }
+
+    @if (removing(); as script) {
+      <pk-project-dialog
+        [title]="'settings.setupScripts.removeScriptTitle' | transloco: { value1: script.name }"
+        [description]="'settings.setupScripts.removeScriptBody' | transloco"
+        testId="script-remove-dialog"
+        [busy]="busy()"
+        (closed)="page.cancelConfirm()"
+      >
+        <ng-container foot>
+          <span class="ms-auto flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              data-testid="script-remove-cancel"
+              cdkFocusInitial
+              [disabled]="busy()"
+              (click)="page.cancelConfirm()"
+            >
+              {{ 'settings.setupScripts.cancel' | transloco }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-error"
+              data-testid="script-remove-confirm"
+              [disabled]="busy()"
+              (click)="remove(script.id)"
+            >
+              @if (busy()) {
+                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+              }
+              {{ 'settings.setupScripts.removeScript' | transloco }}
+            </button>
+          </span>
+        </ng-container>
+      </pk-project-dialog>
+    }
   `,
 })
 export class SetupScripts {
+  protected readonly i18n = inject(Language);
   protected readonly page = inject(ProjectPageStore);
   protected readonly line = scriptLine;
-  private readonly name = viewChild<ElementRef<HTMLInputElement>>('name');
+  protected readonly saving = signal(false);
+  protected readonly busy = signal(false);
 
-  constructor() {
-    // The form opens with the focus in its first field.
-    effect(() => {
-      const field = this.name();
-      if (field) queueMicrotask(() => field.nativeElement.focus({ preventScroll: false }));
-    });
+  /** The script whose removal is being confirmed. */
+  protected removing(): SetupScript | undefined {
+    const c = this.page.confirming();
+    return c?.kind === 'script' ? this.page.scripts().find((s) => s.id === c.id) : undefined;
+  }
+
+  protected async save(): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    try {
+      await this.page.saveScript();
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected async remove(id: string): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.page.removeScript(id);
+    } finally {
+      this.busy.set(false);
+    }
   }
 }
