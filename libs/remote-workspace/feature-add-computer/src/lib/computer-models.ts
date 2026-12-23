@@ -263,8 +263,13 @@ export class ComputerModels implements OnInit, OnDestroy {
     if (model && (await this.setup.saveDefault(model))) this.choosingDefault.set(false);
   }
 
+  /** Restore the provider choices on success. Calling reset() here would also clear the sign-out notice. */
   protected async signOut(provider: ComputerProvider): Promise<void> {
-    if (await this.setup.signOut(provider.id)) this.signOutTarget.set('');
+    if (await this.setup.signOut(provider.id)) {
+      this.signOutTarget.set('');
+      this.saved.set(null);
+      this.state.set(addProvider.startAddProvider());
+    }
   }
 
   private reset(): void {

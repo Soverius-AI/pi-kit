@@ -151,6 +151,52 @@ describe('ComputerModels', () => {
     expect(test('choose-account')?.getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('returns to the choices with the notice when the only provider is signed out from the confirmation', async () => {
+    const chatgpt = (signedIn: boolean) =>
+      connected('openai-codex', 'ChatGPT', { methods: ['oauth'], configured: signedIn, stored: signedIn });
+    let signedIn = false;
+    vi.stubGlobal('fetch', async (_url: string, options: RequestInit = {}) => {
+      const body = options.body ? JSON.parse(String(options.body)) : {};
+      switch (body.action) {
+        case 'models':
+          return Response.json({ kind: 'models', models: [] });
+        case 'signIn':
+          return Response.json({ kind: 'login', id: '55555555-5555-4555-8555-555555555555' });
+        case 'loginEvents':
+          signedIn = true;
+          return Response.json({ kind: 'loginEvents', cursor: 1, events: [{ type: 'done' }] });
+        case 'signOut':
+          signedIn = false;
+          return Response.json({ kind: 'ok' });
+        default:
+          return Response.json({ ...empty, providers: [chatgpt(signedIn)] });
+      }
+    });
+    const { fixture, element, test, button } = await mount();
+    const signOut = () => element.querySelector<HTMLButtonElement>('button[aria-label="Sign out of ChatGPT"]');
+    const status = () => [...element.querySelectorAll('[role="status"]')].map((item) => item.textContent?.trim());
+
+    test('choose-account')!.click();
+    await fixture.whenStable();
+    element.querySelector<HTMLButtonElement>('[data-provider="openai-codex"]')!.click();
+    await fixture.whenStable();
+    button('Sign in')!.click();
+    await vi.waitFor(() => expect(element.textContent).toContain('ChatGPT is connected to Build server'));
+    await vi.waitFor(() => expect(signOut()).not.toBeNull());
+    expect(test('choose-account')).toBeNull();
+
+    signOut()!.click();
+    await fixture.whenStable();
+    element.querySelector<HTMLButtonElement>('form.cloud-confirm button[type="submit"]')!.click();
+    await vi.waitFor(() => expect(status()).toContain('Provider signed out.'));
+    expect(element.textContent).not.toContain('is connected');
+    expect(element.querySelector('form.cloud-confirm')).toBeNull();
+    expect(element.querySelector('[role="group"][aria-label="AI options"]')).not.toBeNull();
+    expect(test('choose-account')?.getAttribute('aria-pressed')).toBe('false');
+    await vi.waitFor(() => expect(test('model-summary')).toBeNull());
+    expect(status()).toContain('Provider signed out.');
+  });
+
   it('opens Advanced options when a saved endpoint is edited and keeps it open after going back', async () => {
     overview = {
       ...empty,
