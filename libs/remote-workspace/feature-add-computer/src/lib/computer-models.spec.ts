@@ -60,8 +60,10 @@ describe('ComputerModels', () => {
     expect(element.textContent).not.toContain('Default model');
     expect(element.querySelector('h2')).toBeNull();
 
-    const primary = element.querySelector('.pk-choices[aria-label="AI options"]')!;
-    const titles = [...primary.querySelectorAll('button .t')].map((item) => item.textContent?.trim());
+    const primary = element.querySelector('[role="group"][aria-label="AI options"]')!;
+    const titles = [...primary.querySelectorAll('button .t')]
+      .filter((item) => !item.closest('details'))
+      .map((item) => item.textContent?.trim());
     expect(titles).toEqual(['Sign in with an account', 'Use an API key', 'Run on the connected computer']);
     expect(test('choose-account')?.textContent).toContain('ChatGPT, GitHub Copilot and more');
 
@@ -73,6 +75,20 @@ describe('ComputerModels', () => {
     expect(element.querySelectorAll('[data-testid="choose-acp"]')).toHaveLength(1);
   });
 
+  it('places sign-in above the API key, local model and advanced options', async () => {
+    const { element, test, advanced } = await mount({ canSetUpLocalModels: true });
+    expect(test('choose-account')?.classList.contains('pk-wizard-choice')).toBe(true);
+    const ways = element.querySelector('[role="group"][aria-label="AI options"] .pk-wizard-ways')!;
+    const rows = [...ways.children].filter((child) => child.tagName === 'BUTTON');
+    expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual(['choose-key', 'choose-local']);
+    expect(rows.every((row) => row.classList.contains('pk-wizard-way'))).toBe(true);
+    expect(advanced()?.parentElement).toBe(ways);
+    expect(ways.lastElementChild).toBe(advanced());
+    expect([...advanced()!.querySelectorAll('button')].every((row) => row.classList.contains('pk-wizard-way'))).toBe(
+      true,
+    );
+  });
+
   it('shows what is connected and the default model once a provider is available', async () => {
     overview = { ...empty, providers: [connected('openai', 'OpenAI')] };
     const { test, element } = await mount();
@@ -80,6 +96,26 @@ describe('ComputerModels', () => {
     expect(test('default-model')?.textContent).toContain('Not chosen yet');
     expect(element.textContent).toContain('OpenAI');
     expect(element.querySelector('h2')?.textContent?.trim()).toBe('Add another provider');
+  });
+
+  it('highlights the default model action until a model is chosen', async () => {
+    overview = { ...empty, providers: [connected('openai', 'OpenAI')] };
+    const before = await mount();
+    const tile = (root: HTMLElement) => root.querySelector('[data-testid="model-summary"] .pk-wizard-summary > .tile');
+    expect(tile(before.element)?.classList.contains('ok')).toBe(false);
+    expect(before.button('Choose default model')?.classList.contains('btn-primary')).toBe(true);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useClass: WebCloudPlatform }] });
+    overview = {
+      ...empty,
+      providers: [connected('openai', 'OpenAI')],
+      defaultModel: { provider: 'openai', modelId: 'gpt-5' },
+    };
+    const after = await mount();
+    expect(tile(after.element)?.classList.contains('ok')).toBe(true);
+    expect(after.test('default-model')?.textContent).toContain('gpt-5 · OpenAI');
+    expect(after.button('Choose default model')?.classList.contains('btn-primary')).toBe(false);
   });
 
   it('treats team provider keys as a source worth choosing a default model for', async () => {

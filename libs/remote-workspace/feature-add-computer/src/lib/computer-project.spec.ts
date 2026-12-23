@@ -67,6 +67,30 @@ describe('ComputerProject', () => {
     expect(sources()).toEqual(['repository']);
   });
 
+  it('shows approved projects above the available project actions', async () => {
+    const { element } = await mount({ ...fresh, projects: ['approved'] });
+    const lead = element.querySelector('[data-testid="project-source-empty"]')!;
+    expect(lead.classList.contains('pk-wizard-choice')).toBe(true);
+    expect(lead.closest('[role="group"]')).not.toBeNull();
+    const ways = element.querySelector('.pk-wizard-ways')!;
+    expect([...ways.children].map((way) => way.getAttribute('data-testid'))).toEqual([
+      'project-source-repository',
+      'project-source-existing',
+    ]);
+    expect([...ways.children].every((way) => way.classList.contains('pk-wizard-way'))).toBe(true);
+    const ready = element.querySelector('[data-testid="ready-projects"]')!;
+    expect(ready.textContent).toContain('approved');
+    expect(ready.querySelector('.pk-wizard-summary > .tile')?.classList.contains('ok')).toBe(true);
+  });
+
+  it('leaves the list out when only one way remains', async () => {
+    const { element } = await mount({ ...fresh, canCreateEmptyProjects: undefined });
+    expect(
+      element.querySelector('[data-testid="project-source-repository"]')?.classList.contains('pk-wizard-choice'),
+    ).toBe(true);
+    expect(element.querySelector('.pk-wizard-ways')).toBeNull();
+  });
+
   it('starts the project form with the repository when the person chose to import one', async () => {
     const { choose } = await mount(fresh);
     expect((await choose('repository'))?.value).toBe('repository');

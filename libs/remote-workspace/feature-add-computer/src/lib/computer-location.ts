@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, model, output } from '@angular/core';
 import { PkChoice, PkIcon, type PkIconName } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
@@ -6,37 +7,54 @@ import type { ComputerMode } from '@pi-kit/remote-workspace/data';
 
 type ModeChoice = { mode: ComputerMode; icon: PkIconName; title: string; help: string };
 
+/** Desktop is selected initially. Terminal, Docker and the manual options share the same selection state. */
 @Component({
   selector: 'pk-computer-location',
-  imports: [PkChoice, PkIcon, TranslocoPipe],
+  imports: [NgTemplateOutlet, PkChoice, PkIcon, TranslocoPipe],
   host: { style: 'display: grid; gap: 1rem' },
   template: `
-    <div class="pk-choices one" role="group" [attr.aria-label]="'cloud.workspace.setup.where.choices' | transloco">
-      @for (choice of guided; track choice.mode) {
-        <button pkChoice [pressed]="mode() === choice.mode" (click)="mode.set(choice.mode)">
-          <ng-container tile><pk-icon [name]="choice.icon" /></ng-container>
-          <ng-container t>{{ choice.title | transloco }}</ng-container>
-          <ng-container d>{{ choice.help | transloco }}</ng-container>
-        </button>
-      }
-    </div>
-    <details [open]="mode() === 'connector' || mode() === 'docker-manual'">
-      <summary class="cursor-pointer">{{ 'cloud.workspace.setup.where.advanced' | transloco }}</summary>
-      <div
-        class="pk-choices one mt-3"
-        role="group"
-        [attr.aria-label]="'cloud.workspace.setup.where.advanced' | transloco"
+    <div class="pk-wizard-choices" role="group" [attr.aria-label]="'cloud.workspace.setup.where.choices' | transloco">
+      <button
+        pkChoice
+        indicator="check"
+        class="pk-wizard-choice"
+        [pressed]="mode() === lead.mode"
+        [attr.data-testid]="'mode-' + lead.mode"
+        (click)="mode.set(lead.mode)"
       >
-        @for (choice of manual; track choice.mode) {
-          <button pkChoice [pressed]="mode() === choice.mode" (click)="mode.set(choice.mode)">
-            <ng-container tile><pk-icon [name]="choice.icon" /></ng-container>
-            <ng-container t>{{ choice.title | transloco }}</ng-container>
-            <ng-container d>{{ choice.help | transloco }}</ng-container>
-          </button>
+        <ng-container tile><pk-icon [name]="lead.icon" size="20" /></ng-container>
+        <ng-container t>{{ lead.title | transloco }}</ng-container>
+        <ng-container d>{{ lead.help | transloco }}</ng-container>
+      </button>
+      <div class="pk-wizard-ways">
+        @for (choice of ways; track choice.mode) {
+          <ng-container *ngTemplateOutlet="row; context: { $implicit: choice }" />
         }
+        <details [open]="mode() === 'connector' || mode() === 'docker-manual'">
+          <summary>{{ 'cloud.workspace.setup.where.advanced' | transloco }}</summary>
+          <div role="group" [attr.aria-label]="'cloud.workspace.setup.where.advanced' | transloco">
+            @for (choice of manual; track choice.mode) {
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: choice }" />
+            }
+          </div>
+        </details>
       </div>
-    </details>
-    <form class="dialog-fields" (submit)="$event.preventDefault(); submitted.emit()">
+    </div>
+    <ng-template #row let-choice>
+      <button
+        pkChoice
+        indicator="check"
+        class="pk-wizard-way"
+        [pressed]="mode() === choice.mode"
+        [attr.data-testid]="'mode-' + choice.mode"
+        (click)="mode.set(choice.mode)"
+      >
+        <ng-container tile><pk-icon [name]="choice.icon" size="18" /></ng-container>
+        <ng-container t>{{ choice.title | transloco }}</ng-container>
+        <ng-container d>{{ choice.help | transloco }}</ng-container>
+      </button>
+    </ng-template>
+    <form class="pk-wizard-box" (submit)="$event.preventDefault(); submitted.emit()">
       @if (teams().length > 1) {
         <label class="field-group">
           {{ 'cloud.common.team' | transloco }}
@@ -72,13 +90,13 @@ export class ComputerLocation {
   readonly renamed = output<string>();
   readonly submitted = output();
 
-  protected readonly guided: readonly ModeChoice[] = [
-    {
-      mode: 'desktop',
-      icon: 'monitor',
-      title: 'cloud.workspace.setup.modes.desktop.title',
-      help: 'cloud.workspace.setup.modes.desktop.help',
-    },
+  protected readonly lead: ModeChoice = {
+    mode: 'desktop',
+    icon: 'monitor',
+    title: 'cloud.workspace.setup.modes.desktop.title',
+    help: 'cloud.workspace.setup.modes.desktop.help',
+  };
+  protected readonly ways: readonly ModeChoice[] = [
     {
       mode: 'headless',
       icon: 'terminal',

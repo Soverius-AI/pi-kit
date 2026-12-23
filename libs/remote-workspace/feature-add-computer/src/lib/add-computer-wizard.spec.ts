@@ -370,7 +370,9 @@ describe('AddComputerWizard', () => {
 
   it('shortens the first choice to Desktop app, CLI only and Docker, with the manual connectors behind Advanced', async () => {
     const { element } = await mount({ team });
-    const titles = [...element.querySelectorAll('.pk-choices button .t')].map((title) => title.textContent?.trim());
+    const titles = [...element.querySelectorAll('pk-computer-location button .t')].map((title) =>
+      title.textContent?.trim(),
+    );
     expect(titles).toEqual([
       'Desktop app',
       'Terminal or SSH (CLI)',
@@ -381,6 +383,27 @@ describe('AddComputerWizard', () => {
     const advanced = element.querySelector<HTMLDetailsElement>('pk-computer-location details');
     expect(advanced?.open).toBe(false);
     expect(advanced?.querySelector('summary')?.textContent).toContain('Advanced');
+  });
+
+  it('selects the desktop app by default and groups manual options under Advanced', async () => {
+    const { element, fixture } = await mount({ team });
+    const testId = (item: Element) => item.getAttribute('data-testid');
+    const lead = element.querySelector('pk-computer-location .pk-wizard-choice')!;
+    expect(testId(lead)).toBe('mode-desktop');
+    expect(lead.getAttribute('aria-pressed')).toBe('true');
+    const ways = element.querySelector('pk-computer-location .pk-wizard-ways')!;
+    const rows = [...ways.children].filter((child) => child.tagName === 'BUTTON');
+    expect(rows.map(testId)).toEqual(['mode-headless', 'mode-docker']);
+    expect(rows.every((row) => row.classList.contains('pk-wizard-way'))).toBe(true);
+    const advanced = ways.querySelector('details')!;
+    expect(ways.lastElementChild).toBe(advanced);
+    expect([...advanced.querySelectorAll('button')].map(testId)).toEqual(['mode-connector', 'mode-docker-manual']);
+    expect(element.querySelector('pk-computer-location form.pk-wizard-box input[name="name"]')).not.toBeNull();
+
+    element.querySelector<HTMLButtonElement>('[data-testid="mode-docker"]')!.click();
+    await fixture.whenStable();
+    expect(lead.getAttribute('aria-pressed')).toBe('false');
+    expect(element.querySelector('[data-testid="mode-docker"]')?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('guides the desktop setup in two places: the code here, the app on the computer, continue once it is online', async () => {
@@ -450,8 +473,7 @@ describe('AddComputerWizard', () => {
 
   it('offers the CLI-only path: the install command first, then the code, with plain commands for an installed pi-kit', async () => {
     const { fixture, element, button, heading } = await mount({ team });
-    const choices = [...element.querySelectorAll<HTMLButtonElement>('.pk-choices button')];
-    choices.find((choice) => choice.textContent?.includes('Terminal or SSH'))?.click();
+    element.querySelector<HTMLButtonElement>('[data-testid="mode-headless"]')?.click();
     await fixture.whenStable();
     expect(element.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Server');
     button('Continue')?.click();
@@ -485,8 +507,7 @@ describe('AddComputerWizard', () => {
 
   it('offers the Docker path with the same command and prompt order, without the CLI extras', async () => {
     const { fixture, element, button, heading } = await mount({ team });
-    const choices = [...element.querySelectorAll<HTMLButtonElement>('.pk-choices button')];
-    choices.find((choice) => choice.textContent?.trim().startsWith('Docker'))?.click();
+    element.querySelector<HTMLButtonElement>('[data-testid="mode-docker"]')?.click();
     await fixture.whenStable();
     button('Continue')?.click();
     await vi.waitFor(() => expect(heading()).toBe('Connect Docker container'));

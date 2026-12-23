@@ -30,13 +30,8 @@ import { DesktopDownload } from './desktop-download';
       gap: 1rem;
     }
     .place {
-      display: grid;
       gap: 1rem;
       min-width: 0;
-      padding: 1rem;
-      border: 1px solid var(--pk-outline);
-      border-radius: 12px;
-      background: var(--color-base-100);
     }
     .place-head {
       display: flex;
@@ -135,7 +130,7 @@ import { DesktopDownload } from './desktop-download';
     details.more ul {
       display: grid;
       gap: 0.35rem;
-      padding-left: 1.1rem;
+      padding-inline-start: 1.1rem;
       list-style: disc;
     }
     details.qr > :not(summary) {
@@ -157,32 +152,16 @@ import { DesktopDownload } from './desktop-download';
     .expiry pk-notice {
       flex-basis: 100%;
     }
-    .live {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem 0.75rem;
-      padding: 0.75rem 1rem;
-      border: 1px solid var(--pk-outline);
-      border-radius: 10px;
-      background: var(--color-base-100);
+    .live .nm {
       font-weight: 500;
-    }
-    .live small {
-      flex-basis: 100%;
-      color: var(--pk-muted);
-      font-weight: 400;
     }
     ol.plain {
       display: grid;
       gap: 0.4rem;
-      padding-left: 1.25rem;
+      padding-inline-start: 1.25rem;
       list-style: decimal;
     }
     @media (max-width: 600px) {
-      .place {
-        padding: 0.875rem;
-      }
       /* The copy buttons are the actions of this step on a phone: thumb-sized. */
       .actions .btn-sm,
       .code-row .btn-sm,

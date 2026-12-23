@@ -39,7 +39,7 @@
           <ng-container foot>
             <button
               type="button"
-              class="btn btn-sm btn-primary ml-auto"
+              class="btn btn-sm btn-primary ms-auto"
               [disabled]="enrollment.busy() || !name().trim()"
               (click)="enroll()"
             >
@@ -60,9 +60,12 @@
               (renew)="renew()"
             />
           } @else if (connected()) {
-            <p role="status" data-testid="connect-state" data-connected="true">
-              {{ 'cloud.workspace.setup.connect.connected' | transloco: { name: hostName() } }}
-            </p>
+            <section class="pk-wizard-box" role="status" data-testid="connect-state" data-connected="true">
+              <div class="pk-wizard-summary">
+                <span class="tile ok" aria-hidden="true"><pk-icon name="check" size="20" /></span>
+                <div class="nm">{{ 'cloud.workspace.setup.connect.connected' | transloco: { name: hostName() } }}</div>
+              </div>
+            </section>
           } @else {
             <pk-notice
               tone="info"
@@ -85,7 +88,7 @@
                 type="button"
                 class="btn btn-sm"
                 [class.btn-ghost]="guided"
-                [class.ml-auto]="!guided"
+                [class.ms-auto]="!guided"
                 (click)="close()"
               >
                 {{ 'cloud.workspace.setup.connect.finishLater' | transloco }}
@@ -94,7 +97,7 @@
             @if (guided || connected()) {
               <button
                 type="button"
-                class="btn btn-sm btn-primary ml-auto"
+                class="btn btn-sm btn-primary ms-auto"
                 [disabled]="!connected() || advancing()"
                 (click)="afterConnect()"
               >
@@ -126,19 +129,19 @@
           }
           <ng-container foot>
             @if (single()) {
-              <button type="button" class="btn btn-sm btn-primary ml-auto" (click)="close()">
+              <button type="button" class="btn btn-sm btn-primary ms-auto" (click)="close()">
                 {{ 'cloud.common.done' | transloco }}
               </button>
             } @else {
               @if (!hasModel()) {
-                <button type="button" class="btn btn-sm btn-ghost ml-auto" (click)="go('project')">
+                <button type="button" class="btn btn-sm btn-ghost ms-auto" (click)="go('project')">
                   {{ 'cloud.workspace.setup.skip' | transloco }}
                 </button>
               }
               <button
                 type="button"
                 class="btn btn-sm btn-primary"
-                [class.ml-auto]="hasModel()"
+                [class.ms-auto]="hasModel()"
                 [disabled]="!hasModel()"
                 (click)="go('project')"
               >
@@ -167,7 +170,7 @@
           }
           <ng-container foot>
             @if (single()) {
-              <button type="button" class="btn btn-sm btn-primary ml-auto" (click)="close()">
+              <button type="button" class="btn btn-sm btn-primary ms-auto" (click)="close()">
                 {{ 'cloud.common.done' | transloco }}
               </button>
             } @else {
@@ -175,14 +178,14 @@
                 {{ 'cloud.common.back' | transloco }}
               </button>
               @if (!hasProject()) {
-                <button type="button" class="btn btn-sm btn-ghost ml-auto" (click)="go('start')">
+                <button type="button" class="btn btn-sm btn-ghost ms-auto" (click)="go('start')">
                   {{ 'cloud.workspace.setup.skip' | transloco }}
                 </button>
               }
               <button
                 type="button"
                 class="btn btn-sm btn-primary"
-                [class.ml-auto]="hasProject()"
+                [class.ms-auto]="hasProject()"
                 [disabled]="!hasProject()"
                 (click)="go('start')"
               >
@@ -199,18 +202,20 @@
         >
           @let canChat = !!remote()?.workspace?.projects?.length && remote()?.canControl !== false;
           @if (canChat) {
-            <pk-new-workspace-session-form
-              [host]="hostId()"
-              [hostName]="hostName()"
-              [projects]="remote()?.workspace?.projects ?? []"
-              [agents]="remote()?.workspace?.acpAgents ?? []"
-              [initialAgent]="agentId()"
-              [initialProject]="selectedProject()"
-              [canConfigure]="configurable()"
-              [embedded]="true"
-              (configure)="go('models')"
-              (created)="started($event)"
-            />
+            <section class="pk-wizard-box">
+              <pk-new-workspace-session-form
+                [host]="hostId()"
+                [hostName]="hostName()"
+                [projects]="remote()?.workspace?.projects ?? []"
+                [agents]="remote()?.workspace?.acpAgents ?? []"
+                [initialAgent]="agentId()"
+                [initialProject]="selectedProject()"
+                [canConfigure]="configurable()"
+                [embedded]="true"
+                (configure)="go('models')"
+                (created)="started($event)"
+              />
+            </section>
           } @else if (!remote()?.hasWorkbenchProjects) {
             <section class="pk-wizard-box">
               <p>{{ 'cloud.workspace.setup.start.noProject' | transloco }}</p>
@@ -222,7 +227,7 @@
             </section>
           }
           <ng-container foot>
-            <button type="button" class="btn btn-sm btn-ghost px-1" (click)="go('project')">
+            <button type="button" class="btn btn-sm btn-ghost" (click)="go('project')">
               {{ 'cloud.common.back' | transloco }}
             </button>
             <button
@@ -236,7 +241,7 @@
             </button>
             <button
               type="button"
-              class="btn btn-sm ml-auto"
+              class="btn btn-sm ms-auto"
               [class.btn-primary]="!canChat && remote()?.hasWorkbenchProjects"
               data-testid="start-open-computer"
               (click)="openComputer()"
@@ -262,7 +267,7 @@
             <pk-notice tone="info" [text]="'cloud.workspace.setup.notConfigurable' | transloco" />
           }
           <ng-container foot>
-            <button type="button" class="btn btn-sm btn-primary ml-auto" (click)="close()">
+            <button type="button" class="btn btn-sm btn-primary ms-auto" (click)="close()">
               {{ 'cloud.common.done' | transloco }}
             </button>
           </ng-container>
