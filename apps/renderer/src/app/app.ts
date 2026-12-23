@@ -31,7 +31,7 @@ import {
 } from '@pi-kit/design-system';
 import { FilesPanel } from '@pi-kit/files/feature-files';
 import { OnboardingLaunch } from '@pi-kit/onboarding/data';
-import { OnboardingStrip, OnboardingWindow } from '@pi-kit/onboarding/feature-onboarding';
+import { OnboardingWindow } from '@pi-kit/onboarding/feature-onboarding';
 import { ChangesStore } from '@pi-kit/review/api';
 import { ChangesPanel, ReviewToolbar, ReviewTray, ReviewView } from '@pi-kit/review/feature-review';
 import { SessionPanel } from '@pi-kit/session-tree/feature-tree';
@@ -80,7 +80,6 @@ import { RoomView } from '@pi-kit/rooms/feature-room';
     EnvironmentProjectPicker,
     DialogHost,
     FilesPanel,
-    OnboardingStrip,
     OnboardingWindow,
     OutcomeMenuHost,
     Palette,

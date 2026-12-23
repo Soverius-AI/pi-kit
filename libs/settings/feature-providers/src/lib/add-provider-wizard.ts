@@ -135,31 +135,12 @@ type Method = addProvider.ProviderMethod;
                 >
                   <button
                     pkChoice
-                    letters="R"
-                    [recommended]="true"
-                    [pressed]="state().method === 'radius'"
-                    data-testid="choice-radius"
-                    (click)="choose('radius')"
-                  >
-                    <ng-container t
-                      >{{ 'settings.addProviderWizard.radius' | transloco }}
-                      <span class="chip rec">{{ 'settings.addProviderWizard.recommendedByPi' | transloco }}</span>
-                      @if (radius()?.configured) {
-                        <span class="chip ok">{{ 'settings.addProviderWizard.signedIn' | transloco }}</span>
-                      }
-                    </ng-container>
-                    <ng-container d>{{
-                      'settings.addProviderWizard.oneSignInManyModelsThroughPi' | transloco
-                    }}</ng-container>
-                  </button>
-                  <button
-                    pkChoice
                     [pressed]="state().method === 'subscription'"
                     data-testid="choice-subscription"
                     (click)="choose('subscription')"
                   >
                     <ng-container tile><pk-icon name="switch" /></ng-container>
-                    <ng-container t>{{ 'settings.addProviderWizard.aSubscriptionYouHave' | transloco }}</ng-container>
+                    <ng-container t>{{ 'settings.getModel.signInWithAnAccount' | transloco }}</ng-container>
                     <ng-container d>{{
                       'settings.addProviderWizard.claudeChatGPTGitHubCopilotAndOthersThrough' | transloco
                     }}</ng-container>
@@ -728,7 +709,6 @@ export class AddProviderWizard implements OnInit {
   private started = false;
   private finishing = false;
 
-  protected readonly radius = computed(() => this.providers().find((p) => p.id === addProvider.RADIUS));
   protected readonly chosen = computed(() => this.providers().find((p) => p.id === this.state().provider));
   protected readonly qwenProviders = computed(() =>
     addProvider.providersFor(this.providers(), this.state().method, '').filter((p) => this.isQwenChoice(p.id)),
@@ -797,7 +777,7 @@ export class AddProviderWizard implements OnInit {
       case 'subscription':
         return this.i18n.t('settings.addProviderWizard.signInOpensInYourBrowserOn');
       case 'api_key':
-        return this.i18n.t('settings.addProviderWizard.subscriptionsClaudeProChatGPTAreNotAPI');
+        return this.i18n.t('settings.keyWorkflow.subscriptionsClaudeProChatGPTAreNotAPI');
       default:
         return this.i18n.t('settings.addProviderWizard.detectedServersAreListedFirstAnyServer');
     }
@@ -850,7 +830,7 @@ export class AddProviderWizard implements OnInit {
   constructor() {
     void this.secrets.loadStatus();
     queueMicrotask(() => this.win()?.nativeElement.focus());
-    // A subscription or Radius sign-in that pi finished moves the wizard on to what was saved.
+    // A provider sign-in that pi finished moves the wizard on to what was saved.
     effect(() => {
       const flow = this.store.flow();
       const s = this.state();

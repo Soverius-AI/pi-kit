@@ -1620,40 +1620,34 @@ html[data-sidebar-drag] {
   }
   .pk-room-route-select {
     display: block;
-    appearance: auto;
+    width: auto;
     field-sizing: content;
     min-width: var(--room-control);
     max-width: min(40%, 100% - 2 * var(--room-control) - 8px);
     height: var(--room-control);
-    padding-inline: 5px;
-    background: var(--pk-tint);
-    border-radius: 10px;
-    font-size: 12px;
   }
   .pk-room-tools .pk-chip:first-child {
     flex: 1;
   }
   .pk-room-tools .row .pk-chip > .btn {
     width: 100%;
-    min-width: 0;
-    justify-content: space-between;
-    padding-inline: 5px;
-    gap: 2px;
   }
-  .pk-room-tools .pk-chip .chev,
   .pk-room-tools .pk-room-lock {
     flex: none;
   }
 }
 /* Use the effort icon when the model and effort labels cannot both fit. */
 @container room-tools (max-width: 260px) {
+  .pk-room-tools .row .pk-chip > .btn {
+    padding-inline: 5px;
+  }
   .pk-room-tools .pk-chip .chev {
     display: none;
   }
   .pk-room-tools .pk-chip + .pk-chip {
     flex: 0 0 var(--room-control);
   }
-  .pk-room-tools .pk-chip + .pk-chip .v {
+  .pk-room-tools .pk-chip + .pk-chip .pk-select-value {
     display: none;
   }
   .pk-room-tools .pk-chip + .pk-chip > .btn::before {

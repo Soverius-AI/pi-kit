@@ -36,7 +36,7 @@
     />
   } @else {
     <button
-      type="button"
+      pkSelectTrigger
       class="choice"
       [class.model]="option.category === 'model'"
       [cdkMenuTriggerFor]="menu"
@@ -46,8 +46,7 @@
       [attr.aria-label]="option.name + ' · ' + option.label"
       [pkTip]="option.name + ' · ' + option.label"
     >
-      <span>{{ option.label }}</span
-      ><pk-icon name="chevron-down" size="14" />
+      {{ option.label }}
     </button>
     <ng-template #menu>
       <div class="agent-menu" cdkMenu pkSafeOverlay [attr.aria-label]="option.name">

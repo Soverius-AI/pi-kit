@@ -1,13 +1,12 @@
 import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UiStore } from '@pi-kit/data-access';
-import { type CloudPath, OnboardingStore } from '@pi-kit/onboarding/data';
+import { type CloudPath, type OnboardingStepId, OnboardingStore } from '@pi-kit/onboarding/data';
 import type { SetupInfo } from '@pi-kit/protocol';
 import { GetModel, KeyWorkflow } from '@pi-kit/settings/api';
-import type { OnboardingStepId } from '@pi-kit/ui';
 import { OnboardingWindow } from './onboarding-window';
 
-// The model cards and the API-key dialog are Settings' own components with their own stores; the Welcome card does not need them.
+// The ways to get a model and the API-key dialog are Settings' own components with their own stores; the screens do not need them.
 @Component({ selector: 'pk-get-model', template: '' })
 class GetModelStub {}
 @Component({ selector: 'pk-key-workflow', template: '' })
@@ -59,14 +58,15 @@ const info: SetupInfo = {
   proxy: 'proxy.example.com:3128',
 };
 
-describe('Onboarding › Welcome card', () => {
+describe('Onboarding › the connect and folder screens', () => {
   const previous = window.piKit;
-  const step = signal<OnboardingStepId>('welcome');
+  const step = signal<OnboardingStepId>('connect');
   const cloud = signal<CloudPath | undefined>(undefined);
   const current = signal<SetupInfo | undefined>(info);
+  /** How many models pi has: none shows the ways to connect, one names the model. */
+  const models = signal(0);
   const ob = {
     open: () => TestBed.inject(UiStore).onboarding(),
-    docked: () => false,
     step,
     cloud,
     card: () => (cloud()?.phase === 'connected' ? 'cloud-done' : cloud() ? 'cloud' : step()),
@@ -74,12 +74,28 @@ describe('Onboarding › Welcome card', () => {
       const path = cloud();
       return path?.phase === 'connected' && path.origin ? new URL(path.origin).host : '';
     },
-    steps: () => [{ id: 'welcome', title: 'Welcome', sub: 'What pi-kit found', state: 'now' as const }],
-    detecting: () => false,
+    loading: () => false,
+    closing: signal(false),
+    hasModel: () => models() > 0,
+    saving: () => false,
+    model: () => ({
+      options: [{ value: 'p/m', label: 'Example model · p · free' }],
+      selected: models() > 0 ? 'p/m' : '',
+      hasDefault: models() > 0,
+      name: models() > 0 ? 'Example model' : '',
+      provider: models() > 0 ? 'p' : '',
+    }),
+    folder: () => ({ phase: 'idle' }),
+    folderPath: () => '',
+    openFolder: vi.fn(),
+    chooseFolder: vi.fn(),
+    setFolderPath: vi.fn(),
     info: current,
     detectError: () => undefined,
-    next: vi.fn(),
-    useExisting: vi.fn(),
+    detect: vi.fn(),
+    chooseModel: vi.fn(),
+    continueToFolder: vi.fn(() => step.set('folder')),
+    back: vi.fn(() => step.set('connect')),
     skip: vi.fn(),
     finish: vi.fn(),
     startCloud: vi.fn(() => cloud.set({ phase: 'connect' })),
@@ -96,9 +112,11 @@ describe('Onboarding › Welcome card', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    step.set('welcome');
+    step.set('connect');
     cloud.set(undefined);
     current.set(info);
+    models.set(0);
+    ob.closing.set(false);
     TestBed.configureTestingModule({ providers: [{ provide: OnboardingStore, useValue: ob }] });
     TestBed.overrideComponent(OnboardingWindow, {
       remove: { imports: [GetModel, KeyWorkflow] },
@@ -125,16 +143,22 @@ describe('Onboarding › Welcome card', () => {
     return { fixture, el, q, until, ui };
   };
 
-  it('asks how to get started with two distinct paths and keeps the diagnostics under a closed Technical details', () => {
+  it('offers the ways to connect on a machine without a model; Cloud pairing, the diagnostics and skipping stay quiet', () => {
     window.piKit = linkingBridge();
     const { el, q } = render();
-    expect(el.querySelector('h1')?.textContent).toContain('Welcome to pi-kit');
-    expect(el.textContent).toContain('How would you like to get started?');
-    expect(q('connect-cloud')?.textContent).toContain('Connect to pi-kit Cloud');
-    expect(q('connect-cloud')?.textContent).toContain('I have a setup code or QR code');
-    expect(q('get-started')?.textContent).toContain('Set up on this computer');
-    expect(q('get-started')?.textContent).toContain('Get started locally');
-    expect(q('existing-setup')).toBeNull();
+    expect(el.querySelector('main')).toBeNull();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Connect a model');
+    expect(el.querySelector('pk-get-model')).not.toBeNull();
+    expect(q('model-summary')).toBeNull();
+    expect(q('continue')).toBeNull();
+    // Cloud pairing is an escape under the ways, not a tile among them.
+    const cloud = q('connect-cloud')!;
+    expect(cloud.textContent).toContain('Connect to pi-kit Cloud');
+    expect(cloud.getAttribute('title')).toBe('I have a setup code or QR code');
+    expect(cloud.classList.contains('link')).toBe(true);
+    expect(cloud.classList.contains('ob-choice')).toBe(false);
+    q('skip-setup')!.click();
+    expect(ob.skip).toHaveBeenCalledOnce();
     // Version, PATH, folder, ports, OS and proxy are all behind "Technical details", closed by default.
     const details = q('technical-details') as HTMLDetailsElement;
     expect(details.open).toBe(false);
@@ -142,48 +166,97 @@ describe('Onboarding › Welcome card', () => {
     const found = q('found')?.textContent ?? '';
     for (const diagnostic of ['pi 1.3.0', 'on PATH', '~/.pi/agent', ':8080', 'darwin arm64', 'proxy.example.com:3128'])
       expect(found).toContain(diagnostic);
-    const choices = el.querySelector('.ob-choices') as HTMLElement;
-    expect(choices.textContent).not.toContain('darwin');
-    q('get-started')!.click();
-    expect(ob.next).toHaveBeenCalledOnce();
-    expect(ob.useExisting).not.toHaveBeenCalled();
   });
 
-  it('keeps the fast path for a pi setup that already works, beside the two paths', () => {
+  it('disables the close action on each screen while saving', () => {
+    const { fixture, q } = render();
+    ob.closing.set(true);
+    fixture.detectChanges();
+    expect(q('onboarding')?.getAttribute('aria-busy')).toBe('true');
+    expect(q('skip-setup')?.matches(':disabled')).toBe(true);
+    step.set('folder');
+    fixture.detectChanges();
+    expect(q('skip-folder')?.matches(':disabled')).toBe(true);
+    cloud.set({ phase: 'connected' });
+    fixture.detectChanges();
+    expect(q('cloud-done-finish')?.matches(':disabled')).toBe(true);
+  });
+
+  it('names the model once one answers, with Change and another provider on request, and "Choose a folder" leads on', () => {
     window.piKit = linkingBridge();
-    current.set({
-      ...info,
-      existingSetupWorks: true,
-      needsSetup: false,
-      providers: [{ id: 'openrouter', name: 'OpenRouter', models: 3 }],
-      agentDir: { ...info.agentDir, exists: true, sessionCount: 2 },
-    });
-    const { q } = render();
-    expect(q('existing-setup')?.textContent).toContain('Your pi setup already works.');
-    expect(q('existing-setup')?.textContent).toContain('1 provider');
-    expect(q('get-started')).not.toBeNull();
-    expect(q('connect-cloud')).not.toBeNull();
-    q('use-existing')!.click();
-    expect(ob.useExisting).toHaveBeenCalledOnce();
-    expect(ob.next).not.toHaveBeenCalled();
+    models.set(1);
+    const { el, fixture, q } = render();
+    expect(q('model-name')?.textContent?.trim()).toBe('Example model');
+    expect(q('model-summary')?.textContent).toContain('p');
+    expect(q('default-model')).toBeNull();
+    expect(el.querySelector('pk-get-model')).toBeNull();
+    // No advanced settings here: effort, pins and compaction live in Settings.
+    expect(q('advanced-model')).toBeNull();
+    expect(q('default-effort')).toBeNull();
+    expect(q('pinned-models')).toBeNull();
+    q('change-model')!.click();
+    fixture.detectChanges();
+    const select = q('default-model') as HTMLSelectElement;
+    expect(select.value).toBe('p/m');
+    select.dispatchEvent(new Event('change'));
+    expect(ob.chooseModel).toHaveBeenCalledWith('p/m');
+    q('add-provider')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('pk-get-model')).not.toBeNull();
+    expect(q('continue')?.classList.contains('btn-primary')).toBe(true);
+    q('continue')!.click();
+    fixture.detectChanges();
+    expect(ob.continueToFolder).toHaveBeenCalledOnce();
+    expect(q('onboarding')?.getAttribute('data-step')).toBe('folder');
+    // The folder screen names the model too; "Change" is the way back to the connect screen.
+    expect(q('folder-model')?.textContent).toContain('Example model');
+    expect(q('folder-path')).not.toBeNull();
+    expect(q('choose-folder')).toBeNull();
+    q('scratch-folder')!.click();
+    expect(ob.openFolder).toHaveBeenCalledWith(true);
+    q('change-model')!.click();
+    fixture.detectChanges();
+    expect(ob.back).toHaveBeenCalledOnce();
+    expect(q('onboarding')?.getAttribute('data-step')).toBe('connect');
+    expect(q('model-summary')).not.toBeNull();
+    expect(el.querySelector('pk-get-model')).toBeNull();
   });
 
-  it('waits for detection before the local path and says so, with no Technical details yet', () => {
+  it('on the desktop, "Open a project…" leads the folder screen; a typed path and skipping stay behind links', () => {
+    window.piKit = { getBackendUrl: async (): Promise<string> => '', showOpenDialog: vi.fn() };
+    models.set(1);
+    step.set('folder');
+    const { fixture, q } = render('nothing');
+    expect(q('choose-folder')?.classList.contains('primary')).toBe(true);
+    expect(q('folder-path')).toBeNull();
+    q('choose-folder')!.click();
+    expect(ob.chooseFolder).toHaveBeenCalledOnce();
+    q('manual-path')!.click();
+    fixture.detectChanges();
+    expect(q('folder-path')).not.toBeNull();
+    expect(q('manual-path')).toBeNull();
+    expect((q('trust-note') as HTMLDetailsElement).open).toBe(false);
+    q('skip-folder')!.click();
+    expect(ob.finish).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Cloud and Skip available during detection', () => {
     window.piKit = linkingBridge();
     current.set(undefined);
-    ob.detecting = () => true;
+    ob.loading = () => true;
     try {
       const { el, q } = render();
-      expect((q('get-started') as HTMLButtonElement).disabled).toBe(true);
+      expect(el.querySelector('pk-get-model')).toBeNull();
       expect(el.querySelector('[role="status"]')?.textContent).toContain('Looking at this machine');
       expect(q('technical-details')).toBeNull();
       expect((q('connect-cloud') as HTMLButtonElement).disabled).toBe(false);
+      expect(q('skip-setup')).not.toBeNull();
     } finally {
-      ob.detecting = () => false;
+      ob.loading = () => false;
     }
   });
 
-  it('opens the Cloud step inline with Settings’ panel embedded: no Settings dialog, nothing linked, Back returns to Welcome', async () => {
+  it('opens the Cloud step inline with Settings’ panel embedded: no Settings dialog, nothing linked, Back returns to the connect screen', async () => {
     window.piKit = linkingBridge();
     const { fixture, q, until, ui } = render();
     q('connect-cloud')!.click();
@@ -196,13 +269,13 @@ describe('Onboarding › Welcome card', () => {
     expect(q('cloud-link-stub')?.textContent).toBe('embedded');
     // The card has its title only; the panel carries the field hints, so nothing is said twice.
     expect(fixture.nativeElement.querySelector('.ob-card .lead')).toBeNull();
-    expect(q('get-started')).toBeNull();
+    expect(q('skip-setup')).toBeNull();
     expect(window.piKit?.connectCloudLink).not.toHaveBeenCalled();
-    expect(ob.next).not.toHaveBeenCalled();
+    expect(ob.continueToFolder).not.toHaveBeenCalled();
     q('stub-back')!.click();
     fixture.detectChanges();
     expect(ob.leaveCloud).toHaveBeenCalledOnce();
-    expect(q('onboarding')?.getAttribute('data-step')).toBe('welcome');
+    expect(q('onboarding')?.getAttribute('data-step')).toBe('connect');
     expect(q('cloud-link-stub')).toBeNull();
     expect(ui.settings()).toBeNull();
     // Coming back renders the panel again (the chunk is loaded once).
@@ -259,7 +332,7 @@ describe('Onboarding › Welcome card', () => {
   ] as const)('shows no Cloud path in %s', (_name, bridge, panel) => {
     window.piKit = bridge;
     const { q } = render(panel);
-    expect(q('get-started')).not.toBeNull();
+    expect(q('skip-setup')).not.toBeNull();
     expect(q('connect-cloud')).toBeNull();
   });
 });

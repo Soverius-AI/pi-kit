@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ChatState, CopilotChatInput, CopilotKit, type Attachment } from '@copilotkit/angular';
-import { PkIcon, PkNotice } from '@pi-kit/design-system';
+import { PkIcon, PkNotice, PkSelectTrigger } from '@pi-kit/design-system';
 import type { ModelInfo } from '@pi-kit/protocol';
 import { REMOTE_ATTACHMENT_BYTES, REMOTE_IMAGE_MIME_TYPES } from '@pi-kit/remote-protocol';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
@@ -44,6 +44,7 @@ class CloudComposerState extends ChatState {
     ModelPanel,
     PkIcon,
     PkNotice,
+    PkSelectTrigger,
   ],
   providers: [
     // The relay handles prompts. CopilotChatInput only needs the transcription capability here.
@@ -106,18 +107,16 @@ class CloudComposerState extends ChatState {
                 </button>
                 <input #picker type="file" [accept]="imageTypes" multiple hidden (change)="filesChanged(picker)" />
                 <button
-                  type="button"
+                  pkSelectTrigger
                   class="btn btn-ghost btn-sm model-chip"
                   [attr.aria-label]="'cloud.workspace.composer.chooseModel' | transloco"
                   aria-haspopup="dialog"
+                  [attr.aria-expanded]="showPicker()"
                   [disabled]="busy()"
                   (click)="showModels()"
                 >
-                  <span class="model-dot"></span>
-                  <span class="truncate">{{
-                    workspace.catalog()?.current?.id ?? ('cloud.common.model' | transloco)
-                  }}</span>
-                  <pk-icon name="chevron-down" size="14" />
+                  <span leading class="model-dot" aria-hidden="true"></span>
+                  {{ workspace.catalog()?.current?.id ?? ('cloud.common.model' | transloco) }}
                 </button>
               }
               <button
@@ -178,10 +177,8 @@ class CloudComposerState extends ChatState {
     }
     .model-chip {
       max-width: min(72%, 16rem);
-      gap: 0.5rem;
     }
     .model-dot {
-      flex: none;
       width: 7px;
       height: 7px;
       border-radius: 50%;

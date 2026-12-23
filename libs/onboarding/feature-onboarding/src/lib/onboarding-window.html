@@ -1,0 +1,340 @@
+@if (ob.open()) {
+  <div
+    class="pk-ob"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-busy]="ob.closing()"
+    [attr.aria-label]="'onboarding.onboardingWindow.setUpPiKit' | transloco"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    data-testid="onboarding"
+    [attr.data-step]="ob.card()"
+  >
+    <div #root tabindex="-1" cdkFocusInitial class="ob-card">
+      <pk-logo tone="gold" [size]="52" />
+      @switch (ob.card()) {
+        @case ('connect') {
+          <h1>{{ 'onboarding.onboardingWindow.connectAModel' | transloco }}</h1>
+          @if (ob.loading()) {
+            <p class="lead" role="status">
+              <span class="loading loading-spinner loading-xs"></span>
+              {{ 'onboarding.onboardingWindow.lookingAtThisMachine' | transloco }}
+            </p>
+          } @else {
+            @if (ob.detectError(); as error) {
+              <div class="ob-actions text-error t-sm" role="alert">
+                <span>{{
+                  'onboarding.onboardingWindow.couldNotLookAtThisMachine' | transloco: { value1: error }
+                }}</span>
+                <button type="button" class="btn btn-sm" (click)="ob.detect()">
+                  {{ 'settings.language.retry' | transloco }}
+                </button>
+              </div>
+            }
+            @if (ob.hasModel()) {
+              <p class="lead">{{ 'onboarding.onboardingWindow.piIsConnectedNextPickTheFolder' | transloco }}</p>
+              <section
+                class="ob-panel ob-model"
+                data-testid="model-summary"
+                [attr.aria-label]="'onboarding.onboardingWindow.model' | transloco"
+              >
+                <span class="ob-icon ok"><pk-icon name="check" size="20" /></span>
+                <div class="min-w-0">
+                  <div class="ds">{{ 'onboarding.onboardingWindow.model' | transloco }}</div>
+                  <div class="nm" data-testid="model-name">{{ ob.model().name }}</div>
+                  <div class="ds">{{ ob.model().provider }}</div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost act"
+                  data-testid="change-model"
+                  aria-controls="ob-model"
+                  [attr.aria-expanded]="changingModel()"
+                  (click)="changingModel.set(!changingModel())"
+                >
+                  {{ 'onboarding.onboardingWindow.change' | transloco }}
+                </button>
+                @if (changingModel()) {
+                  <div class="wide">
+                    <label class="sr-only" for="ob-model">{{
+                      'onboarding.onboardingWindow.defaultModel' | transloco
+                    }}</label>
+                    <select
+                      id="ob-model"
+                      class="select w-full"
+                      data-testid="default-model"
+                      [value]="ob.model().selected"
+                      (change)="ob.chooseModel($any($event.target).value)"
+                    >
+                      @if (!ob.model().selected) {
+                        <option value="" disabled selected>
+                          {{ 'settings.modelsSection.chooseAModel' | transloco }}
+                        </option>
+                      }
+                      @for (option of ob.model().options; track option.value) {
+                        <option [value]="option.value" [selected]="option.value === ob.model().selected">
+                          {{ option.label }}
+                        </option>
+                      }
+                    </select>
+                  </div>
+                }
+              </section>
+              <button
+                class="btn btn-primary ob-cta"
+                type="button"
+                data-testid="continue"
+                [disabled]="!ob.model().selected || ob.saving()"
+                (click)="ob.continueToFolder()"
+              >
+                {{ 'onboarding.onboardingWindow.chooseFolderTitle' | transloco }}
+                <pk-icon name="arrow-right" size="16" />
+              </button>
+              <button
+                type="button"
+                class="link link-hover t-sm muted self-center"
+                data-testid="add-provider"
+                aria-controls="ob-add-provider"
+                [attr.aria-expanded]="addingProvider()"
+                (click)="addingProvider.set(!addingProvider())"
+              >
+                {{ 'onboarding.onboardingWindow.connectAnotherProvider' | transloco }}
+              </button>
+              @if (addingProvider()) {
+                <div id="ob-add-provider">
+                  <pk-get-model />
+                </div>
+              }
+            } @else {
+              <p class="lead">{{ 'onboarding.onboardingWindow.pickHowPiReachesAModel' | transloco }}</p>
+              <pk-get-model />
+            }
+          }
+          <div class="ob-links">
+            @if (canLinkCloud()) {
+              <button
+                type="button"
+                class="link link-hover t-sm muted"
+                data-testid="connect-cloud"
+                [title]="'onboarding.onboardingWindow.iHaveASetupCodeOrQrCode' | transloco"
+                (click)="ob.startCloud()"
+              >
+                {{ 'onboarding.onboardingWindow.connectToPiKitCloud' | transloco }}
+              </button>
+            }
+            @if (ob.info(); as info) {
+              <details class="ob-tech" data-testid="technical-details">
+                <summary class="t-sm muted link-hover">
+                  {{ 'onboarding.onboardingWindow.technicalDetails' | transloco }}
+                </summary>
+                <div
+                  class="found"
+                  data-testid="found"
+                  [attr.aria-label]="'onboarding.onboardingWindow.whatPiKitFound' | transloco"
+                >
+                  <span class="muted">{{ 'onboarding.onboardingWindow.keysAndSignInsStayInPi' | transloco }}</span>
+                  @for (line of found(); track $index) {
+                    <span [class.muted]="line.tone === 'muted'"
+                      ><b>{{ line.strong }}</b> {{ line.text }}</span
+                    >
+                  }
+                  <span class="muted"
+                    >{{ info.os.platform }} {{ info.os.arch }}
+                    @if (info.proxy; as proxy) {
+                      {{ 'onboarding.onboardingWindow.throughTheProxy' | transloco: { value1: proxy } }}
+                    }
+                  </span>
+                </div>
+              </details>
+            }
+            <button
+              type="button"
+              class="link link-hover t-sm muted"
+              data-testid="skip-setup"
+              [disabled]="ob.closing()"
+              (click)="ob.skip()"
+            >
+              @if (ob.closing()) {
+                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+              }
+              {{ 'onboarding.onboardingWindow.skipForNow' | transloco }}
+            </button>
+          </div>
+        }
+
+        @case ('cloud') {
+          <h1>{{ 'onboarding.onboardingWindow.connectToPiKitCloud' | transloco }}</h1>
+          <div class="ob-panel">
+            <ng-container [ngTemplateOutlet]="cloudPanel() ?? null" />
+          </div>
+        }
+
+        @case ('cloud-done') {
+          <h1>{{ 'onboarding.onboardingWindow.youReConnected' | transloco }}</h1>
+          <p class="lead" data-testid="cloud-done-lead">
+            {{
+              ob.cloudHost()
+                ? ('onboarding.onboardingWindow.thisComputerIsLinkedTo' | transloco: { value1: ob.cloudHost() })
+                : ('onboarding.onboardingWindow.thisComputerIsLinkedToPiKitCloud' | transloco)
+            }}
+          </p>
+          <div class="ob-panel" data-testid="cloud-done">
+            <p class="t-sm m-0">
+              <b>{{ 'onboarding.onboardingWindow.returnToYourCloudTabAndChooseContinue' | transloco }}</b>
+            </p>
+          </div>
+          <div class="ob-actions">
+            @if (canOpenCloud && ob.cloudHost()) {
+              <button
+                type="button"
+                class="link link-hover t-sm muted"
+                data-testid="open-cloud"
+                (click)="ob.openCloud()"
+              >
+                {{ 'onboarding.onboardingWindow.lostTheTabOpenPiKitCloud' | transloco }}
+              </button>
+            }
+            <button
+              type="button"
+              class="btn btn-sm btn-primary ms-auto"
+              data-testid="cloud-done-finish"
+              [disabled]="ob.closing()"
+              (click)="ob.finish()"
+            >
+              @if (ob.closing()) {
+                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+              }
+              {{ 'onboarding.onboardingWindow.finished' | transloco }}
+            </button>
+          </div>
+        }
+
+        @case ('folder') {
+          @let busy = ob.closing() || ob.folder().phase === 'opening';
+          <h1>{{ 'onboarding.onboardingWindow.chooseFolderTitle' | transloco }}</h1>
+          <p class="lead">{{ 'onboarding.onboardingWindow.piReadsAndChangesFilesInOne' | transloco }}</p>
+          @if (ob.model().name) {
+            <p class="ob-model-line" data-testid="folder-model">
+              <pk-icon name="check" size="14" class="text-success" />
+              <strong>{{ ob.model().name }}</strong>
+              <button
+                type="button"
+                class="link link-hover"
+                data-testid="change-model"
+                [disabled]="busy"
+                (click)="ob.back()"
+              >
+                {{ 'onboarding.onboardingWindow.change' | transloco }}
+              </button>
+            </p>
+          }
+          @if (hasPicker) {
+            <button
+              type="button"
+              class="ob-choice primary"
+              data-testid="choose-folder"
+              [disabled]="busy"
+              (click)="ob.chooseFolder()"
+            >
+              <span class="ob-icon"><pk-icon name="folder" size="20" /></span>
+              <span>
+                <strong>{{ 'onboarding.onboardingWindow.openAProject' | transloco }}</strong>
+                <span class="t-sm muted">{{ 'onboarding.onboardingWindow.theFolderYouWantHelpWith' | transloco }}</span>
+              </span>
+              <pk-icon name="chevron-right" size="16" />
+            </button>
+          }
+          @if (!hasPicker || manualPath() || ob.folderPath() || ob.folder().error) {
+            <form class="ob-panel" (submit)="$event.preventDefault(); ob.openFolder()">
+              <label class="font-medium" for="ob-folder">{{ 'onboarding.onboardingWindow.folder' | transloco }}</label>
+              <div class="ob-actions">
+                <input
+                  #pathInput
+                  id="ob-folder"
+                  class="input mono"
+                  [placeholder]="'onboarding.onboardingWindow.absolutePathToTheFolder' | transloco"
+                  spellcheck="false"
+                  autocomplete="off"
+                  data-testid="folder-path"
+                  [disabled]="busy"
+                  [value]="ob.folderPath()"
+                  (input)="ob.setFolderPath($any($event.target).value)"
+                />
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  data-testid="open-folder"
+                  [disabled]="busy || !ob.folderPath().trim()"
+                >
+                  {{ 'onboarding.onboardingWindow.openThisFolder' | transloco }}
+                </button>
+              </div>
+            </form>
+          }
+          <button
+            type="button"
+            class="ob-choice"
+            data-testid="scratch-folder"
+            [disabled]="busy"
+            (click)="ob.openFolder(true)"
+          >
+            <span class="ob-icon"><pk-icon name="folder-plus" size="20" /></span>
+            <span>
+              <strong>{{ 'onboarding.onboardingWindow.startInAScratchFolder' | transloco }}</strong>
+              <span class="t-sm muted">{{
+                'onboarding.onboardingWindow.anEmptyFolderToTryThingsOut' | transloco
+              }}</span>
+            </span>
+            <pk-icon name="chevron-right" size="16" />
+          </button>
+          @if (busy) {
+            <p class="t-sm flex items-center gap-2" role="status">
+              <span class="loading loading-spinner loading-xs"></span>
+              {{ 'onboarding.onboardingWindow.opening' | transloco }}
+            </p>
+          }
+          @if (ob.folder().error; as error) {
+            <p class="t-sm text-error" role="alert">{{ error }}</p>
+          }
+          <div class="ob-links">
+            <details class="ob-tech t-sm" data-testid="trust-note">
+              <summary class="muted link-hover">
+                {{ 'onboarding.onboardingWindow.whatOpeningAFolderMeans' | transloco }}
+              </summary>
+              <div class="ob-panel">
+                {{ 'onboarding.onboardingWindow.aFolderCanCarryProjectResourcesUnder' | transloco }}
+                <code>.pi/</code
+                >{{ 'onboarding.onboardingWindow.extensionsSkillsPromptsMCPServersAndSettings' | transloco }}
+              </div>
+            </details>
+            @if (hasPicker && !manualPath() && !ob.folderPath() && !ob.folder().error) {
+              <button
+                type="button"
+                class="link link-hover t-sm muted"
+                data-testid="manual-path"
+                (click)="manualPath.set(true)"
+              >
+                {{ 'onboarding.onboardingWindow.enterPath' | transloco }}
+              </button>
+            }
+            <button
+              type="button"
+              class="link link-hover t-sm muted"
+              data-testid="skip-folder"
+              [disabled]="busy"
+              (click)="ob.finish()"
+            >
+              @if (ob.closing() && ob.folder().phase !== 'opening') {
+                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+              }
+              {{ 'onboarding.onboardingWindow.skipTakeMeToTheApp' | transloco }}
+            </button>
+          </div>
+        }
+      }
+    </div>
+    @if (!ui.settings()) {
+      <pk-key-workflow />
+    }
+  </div>
+}

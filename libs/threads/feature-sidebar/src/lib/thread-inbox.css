@@ -164,19 +164,6 @@ footer {
   font-weight: 500;
   font-size: 0.8125rem;
 }
-.snooze {
-  position: relative;
-}
-.snooze select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-.snooze:focus-within {
-  outline: 2px solid var(--color-primary);
-}
 .empty {
   display: grid;
   justify-items: center;
@@ -220,6 +207,7 @@ footer {
     margin-bottom: auto;
   }
   .btn,
+  .actions .select,
   .choices button,
   .filters button {
     min-height: 44px;
@@ -234,7 +222,7 @@ footer {
   .choices [data-decision] {
     flex-basis: calc(50% - 0.25rem);
   }
-  .snooze select {
+  .actions .select {
     font-size: 16px;
   }
   footer {

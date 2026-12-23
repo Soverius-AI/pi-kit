@@ -43,7 +43,7 @@ import type { Room, RoomWorkerCandidate } from '@pi-kit/protocol';
           @if (hosts().length > 1) {
             <label
               >{{ 'rooms.create.host' | transloco
-              }}<select [formField]="fields.hostId">
+              }}<select class="select w-full" [formField]="fields.hostId">
                 @for (host of hosts(); track host.environmentId) {
                   <option [value]="host.environmentId" [disabled]="!host.ready">{{ host.name }}</option>
                 }
@@ -108,8 +108,7 @@ import type { Room, RoomWorkerCandidate } from '@pi-kit/protocol';
       margin-top: 16px;
     }
     input,
-    textarea,
-    select {
+    textarea {
       border: 1px solid var(--color-base-300);
       border-radius: 6px;
       padding: 10px;

@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { CdkConnectedOverlay, CdkOverlayOrigin, type ConnectedPosition } from '@angular/cdk/overlay';
-import { PkIcon, PkSafeOverlay } from '@pi-kit/design-system';
+import { PkSelectTrigger, PkSafeOverlay } from '@pi-kit/design-system';
 
 export type DeliverMode = 'steer' | 'followUp';
 
@@ -21,7 +21,7 @@ export type DeliverMode = 'steer' | 'followUp';
  * the word "Deliver" is the first thing to go (the container query in `components.css`). Stateless: the mode comes in, a choice goes out.
  */
 @Component({
-  imports: [TranslocoPipe, PkIcon, PkSafeOverlay, CdkConnectedOverlay, CdkOverlayOrigin],
+  imports: [TranslocoPipe, PkSelectTrigger, PkSafeOverlay, CdkConnectedOverlay, CdkOverlayOrigin],
   selector: 'pk-deliver-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -34,8 +34,8 @@ export type DeliverMode = 'steer' | 'followUp';
       #trigger
       cdkOverlayOrigin
       #origin="cdkOverlayOrigin"
-      type="button"
-      class="btn btn-ghost btn-sm gap-1.5"
+      pkSelectTrigger
+      class="btn btn-ghost btn-sm"
       aria-haspopup="dialog"
       [attr.aria-expanded]="open()"
       [attr.aria-label]="('chat.deliverChip.deliver' | transloco) + label()"
@@ -43,9 +43,8 @@ export type DeliverMode = 'steer' | 'followUp';
       [title]="'chat.deliverChip.howAMessageSentDuringTheRun' | transloco"
       (click)="open.set(!open())"
     >
-      <span>{{ 'chat.deliverChip.deliverdcac5' | transloco }}</span>
-      <span class="v">{{ label() }}</span>
-      <pk-icon name="chevron-down" class="chev" />
+      <span leading>{{ 'chat.deliverChip.deliverdcac5' | transloco }}</span>
+      {{ label() }}
     </button>
     <ng-template
       cdkConnectedOverlay
@@ -111,7 +110,7 @@ export class DeliverChip {
   protected readonly open = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly popup = viewChild<ElementRef<HTMLElement>>('popup');
-  private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
+  private readonly trigger = viewChild('trigger', { read: ElementRef<HTMLButtonElement> });
   protected readonly positions: ConnectedPosition[] = [
     { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -8 },
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },

@@ -4,7 +4,7 @@ import type { ProviderInfo, SettingsModel } from '@pi-kit/protocol';
 /** Pure state machine for provider setup. Account sign-in uses the sign-in step;
  * local servers, manual endpoints and LiteLLM connect on the address step and then show what was saved. */
 
-export type ProviderMethod = 'radius' | 'subscription' | 'api_key' | 'local' | 'litellm' | 'endpoint';
+export type ProviderMethod = 'subscription' | 'api_key' | 'local' | 'litellm' | 'endpoint';
 export type AddProviderStep = 'how' | 'which' | 'sign-in' | 'done';
 
 export interface AddProviderState {
@@ -18,13 +18,9 @@ export interface AddProviderState {
   query: string;
 }
 
-export const RADIUS = 'radius';
-
 /** The steps a way goes through, in order. */
 export function stepsOf(method: ProviderMethod | undefined): AddProviderStep[] {
   switch (method) {
-    case 'radius':
-      return ['how', 'sign-in', 'done'];
     case 'endpoint':
     case 'litellm':
     case 'local':
@@ -41,10 +37,9 @@ export function startAddProvider(entry: { method?: ProviderMethod; provider?: st
   return { ...choose(state, entry.method), ...(entry.provider ? { provider: entry.provider } : {}) };
 }
 
-/** A way is chosen: the next step follows (Radius goes straight to its sign-in). */
+/** Choosing a connection method opens its provider list or address form. */
 export function choose(state: AddProviderState, method: ProviderMethod): AddProviderState {
   const base: AddProviderState = { ...state, method, query: '', direction: 'forward' };
-  if (method === 'radius') return { ...base, step: 'sign-in', provider: RADIUS };
   const { provider: _provider, ...rest } = base;
   return { ...rest, step: 'which' };
 }
@@ -84,7 +79,7 @@ export function back(state: AddProviderState): AddProviderState {
   return { ...state, step: steps[Math.max(at - 1, 0)], direction: 'back' };
 }
 
-/** The dots: how many of the four are lit. Radius skips "which" and its dot is lit with the next. */
+/** The dots: how many of the four are lit. */
 export function dotsOn(state: AddProviderState): number {
   return { how: 1, which: 2, 'sign-in': 3, done: 4 }[state.step];
 }
@@ -116,13 +111,11 @@ export function footHint(translate: Translate, state: AddProviderState): string 
   });
 }
 
-/** Whether a provider offers the way: a subscription signs in with OAuth (Radius has its own card), a key provider takes an API key. */
+/** Account sign-in includes every provider with an OAuth flow, across billing plans. */
 export function offers(provider: ProviderInfo, method: ProviderMethod): boolean {
   switch (method) {
-    case 'radius':
-      return provider.id === RADIUS;
     case 'subscription':
-      return !!provider.subscription && provider.methods.includes('oauth') && provider.id !== RADIUS;
+      return provider.methods.includes('oauth');
     case 'api_key':
       return provider.methods.includes('api_key');
     default:
@@ -153,7 +146,7 @@ export function defaultModelOf(provider: string, models: readonly SettingsModel[
 export function whichTitle(translate: Translate, method: ProviderMethod | undefined): string {
   switch (method) {
     case 'subscription':
-      return translate('settings.addProvider.whichSubscription');
+      return translate('settings.getModel.chooseAProvider');
     case 'api_key':
       return translate('settings.addProvider.whichProviderIsTheKeyFor');
     case 'endpoint':

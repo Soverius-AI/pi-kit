@@ -3,19 +3,27 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { EntryApiClient, sessionModels, sessionSetModel, unwrap } from '@pi-kit/api';
 import { ModelPanel } from '@pi-kit/ui';
 import { EffortPanel } from '@pi-kit/chat/ui/effort';
-import { PkIcon, PkSafeOverlay } from '@pi-kit/design-system';
+import { PkSelectTrigger, PkSafeOverlay } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import type { ModelInfo, ModelList, ThinkingLevel } from '@pi-kit/protocol';
 
 @Component({
   selector: 'pk-thread-model-picker',
-  imports: [CdkConnectedOverlay, CdkOverlayOrigin, EffortPanel, ModelPanel, PkIcon, PkSafeOverlay, TranslocoPipe],
+  imports: [
+    CdkConnectedOverlay,
+    CdkOverlayOrigin,
+    EffortPanel,
+    ModelPanel,
+    PkSelectTrigger,
+    PkSafeOverlay,
+    TranslocoPipe,
+  ],
   host: { class: 'contents' },
   template: `
     <div class="pk-chip">
       <button
-        type="button"
-        class="btn btn-ghost btn-sm gap-2"
+        pkSelectTrigger
+        class="btn btn-ghost btn-sm"
         cdkOverlayOrigin
         #modelOrigin="cdkOverlayOrigin"
         aria-haspopup="dialog"
@@ -25,16 +33,15 @@ import type { ModelInfo, ModelList, ThinkingLevel } from '@pi-kit/protocol';
         [disabled]="!list()"
         (click)="toggle('model')"
       >
-        <span class="dot" aria-hidden="true"></span>
-        <span class="v mono">{{ list()?.current?.id ?? ('chat.modelPicker.noModel' | transloco) }}</span>
-        <pk-icon name="chevron-down" class="chev" />
+        <span leading class="dot" aria-hidden="true"></span>
+        <span class="mono">{{ list()?.current?.id ?? ('chat.modelPicker.noModel' | transloco) }}</span>
       </button>
     </div>
     @if (levels().length > 1) {
       <div class="pk-chip">
         <button
-          type="button"
-          class="btn btn-ghost btn-sm gap-2"
+          pkSelectTrigger
+          class="btn btn-ghost btn-sm"
           cdkOverlayOrigin
           #effortOrigin="cdkOverlayOrigin"
           aria-haspopup="dialog"
@@ -45,8 +52,7 @@ import type { ModelInfo, ModelList, ThinkingLevel } from '@pi-kit/protocol';
           "
           (click)="toggle('effort')"
         >
-          <span class="v">{{ 'common.effortValue.' + level() | transloco }}</span>
-          <pk-icon name="chevron-down" class="chev" />
+          {{ 'common.effortValue.' + level() | transloco }}
         </button>
       </div>
       <ng-template

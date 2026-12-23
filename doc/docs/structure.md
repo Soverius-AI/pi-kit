@@ -68,7 +68,7 @@ libs/
                      extensions and prompts); pk-learned-skill and pk-learned-retired (the record of a learned skill under its row, and the Retired list)
   onboarding/       the first-run flow
     data/            onboarding.store, onboarding-launch (the only part in the initial bundle)
-    feature-onboarding/ the full-window cards and the strip above the chat page (lazy chunk)
+    feature-onboarding/ the full-window model connection, Cloud pairing and folder picker (lazy chunk)
   update/           pi and pi-kit updates
     api/ data/       UpdateStore
     feature-update/  the progress toast and the restart toast

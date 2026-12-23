@@ -14,7 +14,7 @@ const providers = [
   provider({ id: 'anthropic', name: 'Anthropic', methods: ['api_key', 'oauth'], subscription: true, configured: true }),
   provider({ id: 'openai', name: 'OpenAI', methods: ['api_key', 'oauth'], subscription: true }),
   provider({ id: 'github-copilot', name: 'GitHub Copilot', methods: ['oauth'], subscription: true }),
-  provider({ id: 'radius', name: 'Radius', methods: ['oauth'], subscription: true }),
+  provider({ id: 'radius', name: 'Radius', methods: ['oauth'] }),
   provider({ id: 'openrouter', name: 'OpenRouter' }),
   provider({ id: 'local-thing', name: 'Local thing', methods: [] }),
 ];
@@ -56,11 +56,12 @@ describe('the Add a provider wizard', () => {
     expect(w.back(s).step).toBe('how');
   });
 
-  it('sends Radius straight to its sign-in, with Radius as the provider', () => {
-    const s = w.choose(w.startAddProvider(), 'radius');
-    expect(s).toMatchObject({ step: 'sign-in', provider: 'radius' });
-    expect(w.footHint.bind(undefined, english)(s)).toBe('Step 2 of 3, next: what was saved');
-    expect(w.back(s).step).toBe('how');
+  it('offers Radius in the same list as other OAuth providers', () => {
+    const start = w.choose(w.startAddProvider(), 'subscription');
+    expect(w.providersFor(providers, start.method, 'radius').map((p) => p.id)).toEqual(['radius']);
+    const signIn = w.next(w.pick(start, 'radius'));
+    expect(signIn).toMatchObject({ step: 'sign-in', provider: 'radius' });
+    expect(w.back(signIn).step).toBe('which');
   });
 
   it('a local model has the address as its "which" and then is done', () => {
@@ -94,11 +95,11 @@ describe('the Add a provider wizard', () => {
     expect(w.providersFor(providers, 'subscription', '').map((p) => p.id)).toEqual([
       'github-copilot',
       'openai',
+      'radius',
       'anthropic',
     ]);
     expect(w.providersFor(providers, 'api_key', '').map((p) => p.id)).toEqual(['openai', 'openrouter', 'anthropic']);
     expect(w.providersFor(providers, 'api_key', ' OPEN ').map((p) => p.id)).toEqual(['openai', 'openrouter']);
-    expect(w.providersFor(providers, 'radius', '').map((p) => p.id)).toEqual(['radius']);
     expect(w.providersFor(providers, 'local', '')).toEqual([]);
     expect(w.providersFor(providers, undefined, '')).toEqual([]);
   });

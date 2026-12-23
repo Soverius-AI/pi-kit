@@ -19,7 +19,7 @@ import {
 import { ChatStore } from '@pi-kit/chat/data';
 import { EffortControl, effortPositions } from './effort-control';
 import { ModelPanel } from '@pi-kit/ui';
-import { PkIcon } from '@pi-kit/design-system';
+import { PkSelectTrigger } from '@pi-kit/design-system';
 import { effortTip } from '@pi-kit/chat/util';
 import { ProviderUsageStore, UiStore } from '@pi-kit/data-access';
 import type { ModelInfo } from '@pi-kit/protocol';
@@ -27,7 +27,15 @@ import type { ModelInfo } from '@pi-kit/protocol';
 /** Independent model and effort popovers; slider stops come from the active model. */
 @Component({
   selector: 'pk-model-picker',
-  imports: [EffortControl, ModelPanel, NgTemplateOutlet, CdkTrapFocus, CdkConnectedOverlay, TranslocoPipe, PkIcon],
+  imports: [
+    EffortControl,
+    ModelPanel,
+    NgTemplateOutlet,
+    CdkTrapFocus,
+    CdkConnectedOverlay,
+    TranslocoPipe,
+    PkSelectTrigger,
+  ],
   host: {
     '[class]': 'placement() === "composer" ? "contents" : "relative block"',
     '(document:click)': 'onDocumentClick($event)',
@@ -38,8 +46,8 @@ import type { ModelInfo } from '@pi-kit/protocol';
     @if (placement() === 'composer') {
       <div class="pk-chip">
         <button
-          type="button"
-          class="btn btn-ghost btn-sm gap-2"
+          pkSelectTrigger
+          class="btn btn-ghost btn-sm"
           aria-haspopup="dialog"
           [attr.aria-expanded]="open()"
           [attr.aria-label]="'chat.modelPicker.model' | transloco"
@@ -48,16 +56,15 @@ import type { ModelInfo } from '@pi-kit/protocol';
           data-testid="model-chip"
           (click)="toggle()"
         >
-          <span class="dot" aria-hidden="true"></span>
-          <span class="v mono">{{ session.model()?.id ?? ('chat.modelPicker.noModel' | transloco) }}</span>
-          <pk-icon name="chevron-down" class="chev" />
+          <span leading class="dot" aria-hidden="true"></span>
+          <span class="mono">{{ session.model()?.id ?? ('chat.modelPicker.noModel' | transloco) }}</span>
         </button>
       </div>
       <ng-container *ngTemplateOutlet="effortControl" />
     } @else if (session.stats(); as stats) {
       <button
-        type="button"
-        class="btn btn-sm gap-2"
+        pkSelectTrigger
+        class="btn btn-sm"
         [class.btn-ghost]="!open()"
         [class.btn-active]="open()"
         aria-haspopup="dialog"
@@ -67,8 +74,8 @@ import type { ModelInfo } from '@pi-kit/protocol';
         data-testid="header-model"
         (click)="toggle()"
       >
-        <span class="w-2 h-2 rounded-full bg-primary"></span>
-        <span class="mono truncate">{{ stats.model?.id ?? ('chat.modelPicker.noModel' | transloco) }}</span>
+        <span leading class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
+        <span class="mono">{{ stats.model?.id ?? ('chat.modelPicker.noModel' | transloco) }}</span>
       </button>
       <ng-container *ngTemplateOutlet="effortControl" />
     }
@@ -149,7 +156,7 @@ export class ModelPicker {
   private readonly zone = inject(NgZone);
 
   protected readonly open = signal(false);
-  protected readonly modelTrigger = viewChild<ElementRef<HTMLButtonElement>>('modelTrigger');
+  protected readonly modelTrigger = viewChild('modelTrigger', { read: ElementRef<HTMLButtonElement> });
   private readonly modelPopup = viewChild<ElementRef<HTMLElement>>('modelPopup');
   protected readonly modelPositions = computed<ConnectedPosition[]>(() => effortPositions(this.placement(), 'start'));
   private readonly effortOwner = computed(

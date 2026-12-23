@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } fr
 import { EngineLogo } from '@pi-kit/ui';
 import { ChatStore } from '@pi-kit/chat/data';
 import { EffortControl, effortPositions } from './effort-control';
-import { PkIcon, PkSafeOverlay, PkTip } from '@pi-kit/design-system';
+import { PkIcon, PkSafeOverlay, PkSelectTrigger, PkTip } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
 
 const order = ['model', 'thought_level', 'mode'];
@@ -18,6 +18,7 @@ const order = ['model', 'thought_level', 'mode'];
     CdkMenuItemRadio,
     PkSafeOverlay,
     PkIcon,
+    PkSelectTrigger,
     PkTip,
     EffortControl,
     TranslocoPipe,

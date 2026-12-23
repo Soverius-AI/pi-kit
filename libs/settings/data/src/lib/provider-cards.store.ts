@@ -29,11 +29,10 @@ interface ProviderCardsState {
   info: SetupInfo | undefined;
   detecting: boolean;
   detectError: string | undefined;
-  /** The subscription card's picker. */
-  subscription: string;
-  /** The local card: the address field, the last test, and what is being done. */
+  /** The provider chosen in the sign-in picker. */
+  account: string;
+  /** The local server controls: the address field, the last test, and what is being done. */
   localUrl: string;
-  localOpen: boolean;
   local: {
     phase: 'idle' | 'testing' | 'saving';
     result?: LocalTestResult;
@@ -43,9 +42,9 @@ interface ProviderCardsState {
 }
 
 /**
- * The state behind `pk-get-model`, the four ways to get a model on the onboarding's second card, and behind the detected local servers of
- * Settings › Providers and its “Add a provider” wizard. It is here because both domains use it and only `settings` may own it. What detection found on this machine, the subscription
- * picker, the local-server card; signing in and the API-key workflow are `SettingsStore` (the same calls as Settings › Providers). `OnboardingStore` reads this store for the
+ * The state behind `pk-get-model`, the ways to get a model on the onboarding's "Connect a model" screen, and behind the detected local servers of
+ * Settings › Providers and its “Add a provider” wizard. It is here because both domains use it and only `settings` may own it. What detection found on this machine, the sign-in
+ * picker, the local-server controls; signing in and the API-key workflow are `SettingsStore` (the same calls as Settings › Providers). `OnboardingStore` reads this store for the
  * flow's own steps.
  */
 export const ProviderCardsStore = signalStore(
@@ -54,9 +53,8 @@ export const ProviderCardsStore = signalStore(
     info: undefined,
     detecting: false,
     detectError: undefined,
-    subscription: '',
+    account: '',
     localUrl: '',
-    localOpen: false,
     local: { phase: 'idle' },
   }),
   withLatestRequest(),
@@ -68,9 +66,8 @@ export const ProviderCardsStore = signalStore(
     const models = computed(() => store.models() ?? []);
     return {
       statuses: computed(() => cardStatuses(translate, providers(), models())),
-      /** The providers that sign in as a subscription, Radius aside. */
-      subscriptions: computed(() => providers().filter((p) => p.subscription && p.methods.includes('oauth'))),
-      radius: computed(() => providers().find((p) => p.id === 'radius')),
+      /** The providers a person can sign in to (pi's OAuth and device flows), in pi's order; none is singled out. */
+      accounts: computed(() => providers().filter((p) => p.methods.includes('oauth'))),
       servers: computed<LocalServer[]>(() => store.info()?.localServers ?? []),
     };
   }),
@@ -109,23 +106,21 @@ export const ProviderCardsStore = signalStore(
         ]);
       },
 
-      setSubscription(id: string): void {
-        patchState(store, { subscription: id });
+      setAccount(id: string): void {
+        patchState(store, { account: id });
       },
-      signInRadius(): Promise<void> {
-        return settings.login('radius', 'oauth');
-      },
-      signInSubscription(): Promise<void> {
-        const id = store.subscription();
+      /** "Sign in" for the provider in the picker: pi's own sign-in, as in Settings › Providers. */
+      signInAccount(): Promise<void> {
+        const id = store.account();
         return id ? settings.login(id, 'oauth') : Promise.resolve();
       },
       addKey(): void {
         settings.openKeyWorkflow();
       },
 
-      /** The "Add a provider" wizard starts its local step from nothing: no test, no earlier save. */
+      /** The flow starts its local controls from nothing: no test, no earlier save. */
       resetLocal(): void {
-        patchState(store, { localOpen: false, local: { phase: 'idle' } });
+        patchState(store, { local: { phase: 'idle' } });
       },
       loadEndpoint(provider: string, signal: AbortSignal): Promise<OpenAiEndpoint> {
         return unwrap(setupOpenAiEndpoint({ client: api.client, path: { provider }, signal }));
@@ -137,9 +132,6 @@ export const ProviderCardsStore = signalStore(
       },
       setLocalUrl(url: string): void {
         patchState(store, { localUrl: url, local: { phase: 'idle' } });
-      },
-      toggleLocal(): void {
-        patchState(store, (s) => ({ localOpen: !s.localOpen }));
       },
       /** "Test connection": what the address serves, with the models it lists. */
       async testLocal(): Promise<void> {

@@ -1294,11 +1294,8 @@
   color: var(--pk-muted);
   max-width: 100%;
 }
-.pk-chip > .btn .v {
+.pk-chip > .btn .pk-select-value {
   color: var(--color-base-content);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .pk-chip > .btn .dot {
   width: 8px;
@@ -1454,7 +1451,7 @@
   .pk-meter .txt {
     display: none;
   }
-  .pk-chip > .btn .v {
+  .pk-chip > .btn .pk-select-value {
     max-width: 96px;
   }
 }
@@ -3181,187 +3178,279 @@
   border-color: var(--color-base-300);
   color: var(--pk-muted);
 }
-/* ── First-run onboarding ─────────────────────────────────────────────────────────────────
-   A full-window flow: a progress rail on the left (a row above the card below 1024px) and one card at a time. Amber marks the step in progress and the
-   primary action only; the provider cards use state chips. The last step docks into a strip above the real chat page (`.pk-ob-strip`). */
+/* ── First-run onboarding: one centred column of about 480px, the same on a phone and in a wide window ── */
 .pk-ob {
   position: fixed;
   inset: 0;
   z-index: 45;
-  height: 100dvh;
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(20px, 6vh, 72px) clamp(16px, 5vw, 32px);
   background: var(--color-base-200);
 }
-.pk-ob:focus {
+.pk-ob .ob-card {
+  --ob-pad: clamp(16px, 4vw, 22px);
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 20px;
+  width: min(480px, 100%);
+  margin-block: auto;
+  overflow-wrap: anywhere;
+}
+.pk-ob .ob-card:focus {
   outline: none;
 }
-.pk-ob .rail {
-  padding: 40px 32px;
-  border-right: 1px solid var(--pk-hair);
-  background: var(--color-base-100);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 0;
-  overflow-y: auto;
-}
-.pk-ob .rail .brand {
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: 500;
-  margin-bottom: 24px;
-}
-.pk-ob .rail .grow {
-  flex: 1;
-}
-.pk-ob .rail .skip {
-  align-self: flex-start;
-  cursor: pointer;
-}
-.pk-ob .ob-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.pk-ob .ob-step {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  column-gap: 12px;
-  align-items: start;
-  padding: 8px 0;
-  color: var(--pk-muted);
-  font-size: 13px;
-  line-height: 18px;
-}
-.pk-ob .ob-step .num {
-  width: 24px;
-  height: 24px;
-  border-radius: 9999px;
-  border: 1.5px solid var(--pk-outline);
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-}
-.pk-ob .ob-step.done {
-  color: var(--color-base-content);
-}
-.pk-ob .ob-step.done .num {
-  border-color: var(--color-success);
-  color: var(--color-success);
-}
-.pk-ob .ob-step.now {
-  color: var(--color-base-content);
-  font-weight: 500;
-}
-.pk-ob .ob-step.now .num {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-primary-content);
-}
-.pk-ob .ob-step small {
-  display: block;
-  font-weight: 400;
-  color: var(--pk-muted);
-  font-size: 12px;
-  line-height: 16px;
-  margin-top: 2px;
-}
-.pk-ob main {
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  align-items: start;
-  padding: 48px 32px;
-  min-height: 0;
-}
-.pk-ob .ob-card {
-  width: min(720px, 100%);
-  min-width: 0;
+.pk-ob .ob-card > .pk-logo {
+  align-self: center;
+  margin-bottom: -4px;
 }
 .pk-ob h1 {
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: 500;
-  margin: 0 0 4px;
+  text-align: center;
+  font-size: clamp(22px, 4vw, 28px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin: 0;
 }
 .pk-ob .lead {
   color: var(--pk-muted);
-  margin: 0 0 24px;
+  margin: -12px auto 0;
+  text-align: center;
+  max-width: 40ch;
 }
-.pk-ob .found {
-  display: flex;
-  gap: 4px 16px;
-  flex-wrap: wrap;
-  padding: 12px 16px;
-  border-radius: 10px;
+.pk-ob .lead pk-icon {
+  vertical-align: middle;
+  margin-inline-end: 4px;
+}
+.pk-ob :is(.ob-choice, .ob-panel, .ob-ways, .ob-method, .found) {
   background: var(--color-base-100);
   border: 1px solid var(--pk-outline);
-  font-size: 13px;
-  line-height: 18px;
-  margin-bottom: 20px;
+  border-radius: 14px;
 }
-.pk-ob .found b {
-  font-weight: 500;
-}
-.pk-ob .found,
-.pk-ob .box {
-  overflow-wrap: anywhere;
-}
-.pk-ob .box {
-  padding: 12px 16px;
-  border-radius: 10px;
-  background: var(--color-base-100);
-  border: 1px solid var(--pk-outline);
-  margin-bottom: 4px;
-}
-.pk-ob .foot {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 24px;
-}
-.pk-ob .pk-group {
-  background: var(--color-base-100);
-}
-.pk-ob .pk-group .scope {
+.pk-ob .ob-panel,
+.pk-ob .ob-method {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 208px;
-  overflow-y: auto;
-  padding: 8px 12px;
-  border: 1px solid var(--pk-outline);
-  border-radius: 8px;
-  background: var(--color-base-200);
+  gap: 12px;
+  padding: var(--ob-pad);
 }
-.pk-ob .pk-group .scope label {
-  min-height: 24px;
+.pk-ob .ob-actions > select.select {
+  flex: 1 1 10rem;
 }
-.pk-ob .pk-group .ob-scope {
-  padding: 12px 16px;
-  border-top: 1px solid var(--pk-hair);
-}
-.pk-ob .pk-group .ob-scope .lbl {
-  font-size: 14px;
-  line-height: 20px;
-  display: flex;
+/* The named model: a check, the name over its provider, "Change"; the picker opens underneath across the panel. */
+.pk-ob .ob-model {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 8px 14px;
 }
-.pk-ob .pk-group .ob-scope .hint {
+.pk-ob .ob-model .nm {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pk-ob .ob-model .ds {
   font-size: 12px;
   line-height: 16px;
   color: var(--pk-muted);
-  margin: 2px 0 10px;
 }
-.pk-ob .chip,
-.pk-ob-strip .chip {
+.pk-ob .ob-model > .wide {
+  grid-column: 1 / -1;
+}
+.pk-ob .ob-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+}
+.pk-ob .ob-icon.ok {
+  background: color-mix(in srgb, var(--color-success) 14%, transparent);
+  color: var(--color-success);
+}
+.pk-ob .ob-cta {
+  width: 100%;
+  min-height: 44px;
+  font-size: 15px;
+}
+.pk-ob .ob-model-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 8px;
+  margin: -8px 0 0;
+  font-size: 14px;
+  color: var(--pk-muted);
+}
+.pk-ob .ob-model-line strong {
+  color: var(--color-base-content);
+  font-weight: 500;
+}
+/* The ways to get a model. One leads (`.primary`); the rest are a quiet list; the chosen way opens its controls in place. */
+.pk-ob .ob-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pk-ob .ob-connected {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-success);
+}
+.pk-ob .ob-connected li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.pk-ob .ob-connected pk-icon {
+  flex: none;
+}
+.pk-ob .ob-choice {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px var(--ob-pad);
+  text-align: start;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pk-ob :is(.ob-choice, .ob-way, .ob-cta):dir(rtl):not([aria-expanded='true']) > pk-icon:last-child {
+  scale: -1 1;
+}
+.pk-ob .ob-choice strong {
+  display: block;
+  font-weight: 500;
+}
+.pk-ob .ob-choice strong + .t-sm {
+  display: block;
+  margin-top: 2px;
+}
+.pk-ob .ob-choice:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+.pk-ob .ob-choice:focus-visible,
+.pk-ob .ob-way:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.pk-ob .ob-choice:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.pk-ob .ob-choice.primary {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--pk-outline));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary) 35%, transparent);
+}
+.pk-ob .ob-choice[aria-expanded='true'] {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.pk-ob .ob-choice[aria-expanded='true'] + .ob-method {
+  margin-top: -12px;
+  border-top: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.pk-ob .ob-ways {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pk-ob .ob-way {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px var(--ob-pad);
+  text-align: start;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.pk-ob .ob-way > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pk-ob .ob-way > pk-icon:first-child {
+  color: var(--pk-muted);
+}
+.pk-ob .ob-way:hover {
+  background: var(--color-base-200);
+}
+.pk-ob .ob-way:focus-visible {
+  outline-offset: -2px;
+}
+.pk-ob .ob-ways > :is(.ob-way, .ob-method) + :is(.ob-way, .ob-method) {
+  border-top: 1px solid var(--pk-hair);
+}
+.pk-ob .ob-ways > .ob-method {
+  border-inline: 0;
+  border-bottom: 0;
+  border-radius: 0;
+}
+.pk-ob .ob-providers pk-login-flow:not(:empty) {
+  display: block;
+}
+/* Low-emphasis escapes: Cloud pairing, the diagnostics, skipping. An open "Technical details" takes the whole row. */
+.pk-ob .ob-actions,
+.pk-ob .ob-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.pk-ob .ob-actions > input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.pk-ob .ob-links {
+  justify-content: center;
+  gap: 6px 20px;
+  padding-inline: 4px;
+}
+.pk-ob .ob-links > button,
+.pk-ob .ob-tech > summary {
+  cursor: pointer;
+}
+.pk-ob .ob-tech > summary {
+  width: fit-content;
+  margin-inline: auto;
+}
+.pk-ob .ob-tech[open] {
+  flex: 1 1 100%;
+}
+.pk-ob .ob-tech > :is(.found, .ob-panel) {
+  margin-top: 12px;
+  text-align: start;
+}
+.pk-ob .found {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  padding: 14px var(--ob-pad);
+}
+.pk-ob .chip {
   font-size: 11px;
   line-height: 16px;
   padding: 0 7px;
@@ -3371,260 +3460,52 @@
   white-space: nowrap;
   display: inline-block;
 }
-.pk-ob .chip.ok,
-.pk-ob-strip .chip.ok {
+.pk-ob .chip.ok {
   border-color: color-mix(in srgb, var(--color-success) 50%, transparent);
   color: var(--color-success);
 }
-.pk-ob .chip.err,
-.pk-ob-strip .chip.err {
+.pk-ob .chip.err {
   border-color: color-mix(in srgb, var(--color-error) 60%, transparent);
   color: var(--color-error);
 }
-.pk-ob .chip.rec {
-  border-color: color-mix(in srgb, var(--color-primary) 60%, transparent);
-  color: var(--color-primary);
+.pk-ob .ob-card :is(.ob-actions, .ob-method, .pk-cloud-connect) .btn {
+  height: auto;
+  min-height: var(--size);
+  padding-block: 6px;
+  max-width: 100%;
+  white-space: normal;
 }
-/* The four ways to get a model (also used by Settings › Providers). */
-.pk-prov {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  column-gap: 14px;
-  align-items: center;
-  padding: 14px 16px;
-  border: 1px solid var(--color-base-300);
-  border-radius: 10px;
-  background: var(--color-base-100);
-}
-.pk-prov + .pk-prov {
-  margin-top: 10px;
-}
-.pk-prov .logo {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--color-base-200);
-  font-weight: 600;
-  font-size: 14px;
-}
-.pk-prov .logo .pk-icon {
-  width: 20px;
-  height: 20px;
-}
-.pk-prov .logo-primary {
-  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
-  color: var(--color-primary);
-}
-.pk-prov .nm {
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.pk-prov .ds {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--pk-muted);
-  margin-top: 2px;
-}
-.pk-prov .st {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-success);
-  margin-top: 4px;
-  overflow-wrap: anywhere;
-}
-.pk-prov .act {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.pk-prov .more {
-  grid-column: 1 / -1;
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--color-base-300);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.pk-prov.rec {
-  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
-}
-.pk-prov .chip {
-  font-size: 11px;
-  line-height: 16px;
-  padding: 0 7px;
-  border-radius: 9999px;
-  border: 1px solid color-mix(in srgb, var(--color-info) 50%, transparent);
-  color: var(--color-info);
-  white-space: nowrap;
-  font-weight: 400;
-  display: inline-block;
-}
-.pk-prov .chip.ok {
-  border-color: color-mix(in srgb, var(--color-success) 50%, transparent);
-  color: var(--color-success);
-}
-.pk-prov .chip.rec {
-  border-color: color-mix(in srgb, var(--color-primary) 60%, transparent);
-  color: var(--color-primary);
-}
-/* The last step: a strip above the real chat page (the main column makes room for it). */
-.pk-main[data-setup='open'] {
-  --pk-setup-h: 88px;
-  position: relative;
-  padding-top: var(--pk-setup-h);
-}
-pk-onboarding-strip {
-  display: contents;
-}
-.pk-ob-strip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--pk-setup-h);
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 var(--pk-gutter);
-  background: var(--color-base-100);
-  border-bottom: 1px solid var(--pk-hair);
-}
-.pk-ob-strip .top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.pk-ob-strip .top > * {
-  flex: none;
-}
-.pk-ob-strip .top > .detail {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.pk-ob-strip .title {
-  font-weight: 500;
-  white-space: nowrap;
-}
-.pk-ob-strip .dots {
-  display: flex;
-  gap: 6px;
-  flex: none;
-}
-.pk-ob-strip .dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--color-base-300);
-}
-.pk-ob-strip .dots i.on {
-  background: var(--color-primary);
-}
-.pk-ob-strip .prompts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  white-space: nowrap;
-  min-width: 0;
-}
-.pk-ob-strip .prompts .pill {
-  height: 32px;
-  max-width: 28rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0 14px;
-  font-size: 13px;
-  background: var(--color-base-200);
-  color: var(--color-base-content);
-  border: 0;
-  cursor: pointer;
-  flex: none;
-}
-.pk-ob-strip .prompts .pill:hover {
-  background: var(--color-base-300);
-}
-@media (max-width: 1023px) {
+@media (max-width: 620px) {
   .pk-ob {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    padding-block: 16px;
   }
-  .pk-ob .rail {
-    flex-direction: row;
-    align-items: center;
-    gap: 16px;
-    padding: 16px;
-    border-right: 0;
-    border-bottom: 1px solid var(--pk-hair);
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-  .pk-ob .rail .brand {
-    margin: 0 16px 0 0;
-    font-size: 17px;
-    line-height: 24px;
-    white-space: nowrap;
-  }
-  .pk-ob .rail .grow,
-  .pk-ob .rail .skip {
-    display: none;
-  }
-  .pk-ob .ob-steps {
-    flex-direction: row;
+  .pk-ob .ob-card {
     gap: 16px;
   }
-  .pk-ob .ob-step {
-    grid-template-columns: 24px auto;
-    padding: 0;
-    white-space: nowrap;
-    align-items: center;
+  .pk-ob .lead {
+    margin-top: -8px;
   }
-  .pk-ob .ob-step small {
-    display: none;
+  .pk-ob .ob-choice {
+    gap: 12px;
+    padding: 12px var(--ob-pad);
   }
-  .pk-ob main {
-    padding: 24px 16px;
+  .pk-ob .ob-model {
+    grid-template-columns: 36px minmax(0, 1fr);
   }
-  .pk-prov {
-    grid-template-columns: 40px minmax(0, 1fr);
-    row-gap: 12px;
+  .pk-ob .ob-model > .act {
+    grid-column: 2;
+    justify-self: start;
   }
-  .pk-prov > .act {
-    grid-column: 1 / -1;
+  .pk-ob .pk-tab-list [role='tab'] {
+    flex: 1 1 0;
+    min-width: 0;
     flex-wrap: wrap;
-  }
-  .pk-prov > .act .select,
-  .pk-prov > .act .input {
-    flex: 1;
-    min-width: 140px;
-  }
-  .pk-ob .foot {
-    flex-wrap: wrap;
+    gap: 4px;
+    padding-inline: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
-@media (max-width: 767px) {
-  .pk-main[data-setup='open'] {
-    --pk-setup-h: 136px;
-  }
-  .pk-ob-strip .top {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-  .pk-ob-strip .top > .detail {
-    display: none;
-  }
-}
-
 @media (max-width: 767px) {
   /* A phone gets Settings as an opaque full screen page: pinned to all four edges, nothing of the app behind showing through. */
   .pk-settings {
@@ -4233,7 +4114,7 @@ pk-transcript[data-usage='show'] .pk-usage {
   flex: none;
 }
 @container (max-width: 680px) {
-  .pk-toolbar.compact .pk-chip.mode > .btn > span:first-child {
+  .pk-toolbar.compact .pk-chip.mode > .btn > [leading] {
     display: none;
   }
 }
@@ -4261,8 +4142,7 @@ pk-transcript[data-usage='show'] .pk-usage {
   min-width: 0;
   height: 32px;
   min-height: 32px;
-  padding: 0 8px;
-  gap: 6px;
+  padding-block: 0;
   border-radius: 8px;
   border-color: transparent;
   background: transparent;
@@ -4271,10 +4151,12 @@ pk-transcript[data-usage='show'] .pk-usage {
 .pk-toolbar.compact .pk-chip > .btn:hover {
   background: var(--pk-tint);
 }
-.pk-toolbar.compact .pk-chip > .btn .chev {
-  display: none;
+@container (max-width: 480px) {
+  .pk-toolbar.compact .pk-chip > .btn .chev {
+    display: none;
+  }
 }
-.pk-toolbar.compact .pk-chip.mode > .btn .v {
+.pk-toolbar.compact .pk-chip.mode > .btn .pk-select-value {
   color: var(--color-primary);
 }
 .pk-toolbar.compact .grow {
@@ -4448,11 +4330,8 @@ pk-transcript[data-usage='show'] .pk-usage {
     flex: none;
     min-height: 40px;
   }
-  .pk-toolbar.compact .pk-chip > .btn .v {
+  .pk-toolbar.compact .pk-chip > .btn .pk-select-value {
     max-width: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 }
 
@@ -6924,8 +6803,7 @@ pk-terminal-panel.pk-panel .pk-bar {
 .pk-toolbar.compact [data-testid='model-chip'] {
   color: var(--color-base-content);
 }
-.pk-toolbar.compact [data-testid='model-chip'] .v {
-  font-family: var(--pk-font-mono);
+.pk-toolbar.compact [data-testid='model-chip'] .mono {
   font-size: 12.5px;
 }
 
@@ -7033,13 +6911,10 @@ pk-where-row .pk-where {
   order: 1;
 }
 .pk-where-panel :is(.proj, .pick) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   width: 100%;
   height: 32px;
   min-height: 32px;
-  padding: 0 8px 0 10px;
+  padding-block: 0;
   border: 0;
   border-radius: 8px;
   background: var(--pk-tint);
@@ -7052,23 +6927,11 @@ pk-where-row .pk-where {
 .pk-where-panel .proj {
   font-weight: 500;
 }
-.pk-where-panel .proj > span,
-.pk-where-panel .pick .mono {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .pk-where-panel .pick .mono {
   font-size: 12px;
 }
 .pk-where-panel :is(.proj, .pick):hover {
   background: color-mix(in srgb, var(--color-base-content) 10%, transparent);
-}
-.pk-where-panel :is(.proj, .pick) .chev {
-  width: 16px;
-  height: 16px;
-  margin-left: auto;
-  color: var(--pk-muted);
 }
 .pk-where-panel .proj > .pk-icon:first-child {
   width: 16px;
@@ -7229,13 +7092,9 @@ pk-where-row .pk-where {
   padding: 0;
   justify-content: center;
 }
-.pk-toolbar.compact .pk-chip > .btn:not(.btn-square),
-.pk-room-well .pk-chip > .btn {
-  padding: 0 10px;
-}
-.pk-toolbar.compact :is(.pk-tools .btn, .pk-chip > .btn, .end .pk-ghost) .pk-icon,
+.pk-toolbar.compact :is(.pk-tools .btn, .pk-chip > .btn, .end .pk-ghost) .pk-icon:not(.chev),
 .pk-toolbar.compact > .pk-ghost .pk-icon,
-.pk-room-well :is(.pk-chip > .btn, .row > .btn-square, .pk-mic) .pk-icon,
+.pk-room-well :is(.pk-chip > .btn, .row > .btn-square, .pk-mic) .pk-icon:not(.chev),
 .pk-toolbar.compact .pk-tools copilot-icon,
 .pk-toolbar.compact .pk-tools copilot-icon svg {
   --pk-icon-size: 18px;

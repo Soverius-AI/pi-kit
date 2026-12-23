@@ -1,12 +1,12 @@
 // End to end: the first-run onboarding on a machine that never ran pi. The backend this file starts is its own (an empty agent folder, an empty data
 // folder, `PI_OFFLINE`, no real keychain); the page is the shared renderer pointed at it. The model is the local llama-swap every e2e test uses; nothing else is reached.
 //
-// Walk: Welcome -> Get a model (the local server is found and added to models.json; an API key goes through the workflow into auth.json) -> Pick defaults (settings.json)
-// -> Open a folder (a scratch folder) -> First prompt (the real chat page, "pi is ready", a real answer) -> done, and it does not open again. Then `/setup` opens it for a
-// machine that works, where "Use my existing pi setup" is the way out.
+// "Connect a model" is its own screen: the local server this machine runs leads, the other ways are a quiet list, no provider is singled out. Once a model
+// answers, the screen names it; "Choose a folder" opens the real chat and the flow is over. Verify the detected local model, the API-key workflow, the default
+// model, the first answer in the ordinary chat, repeat setup on a working machine, and skip with an isolated profile.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { env, openApp } from './support/app.mjs';
@@ -37,6 +37,8 @@ async function call(path, init = {}) {
 }
 
 const readJson = (name) => JSON.parse(readFileSync(join(world.agent, name), 'utf8'));
+/** pi's settings.json, or nothing before pi-kit wrote one. */
+const settingsJson = () => (existsSync(join(world.agent, 'settings.json')) ? readJson('settings.json') : {});
 const flow = () => app.page.getByTestId('onboarding');
 
 before(async () => {
@@ -91,24 +93,91 @@ describe('first-run onboarding', () => {
     assert.equal(info.autoOpenOff, false);
   });
 
-  it('opens by itself with the Welcome card, what it found, and no fast path (there is nothing to reuse)', async () => {
+  it('opens by itself on "Connect a model": the local server leads, no provider is singled out, the escapes are quiet', async () => {
     await flow().waitFor();
+    assert.equal((await flow().locator('h1').innerText()).trim(), 'Connect a model');
     const details = flow().getByText('Technical details', { exact: true });
     await details.waitFor();
     assert(!(await flow().getByTestId('found').isVisible()));
     await details.click();
     await flow().getByTestId('found').getByText('bundled').waitFor();
-    assert.match(await flow().getByTestId('found').innerText(), /llama-swap|local server/);
-    assert.equal(await flow().getByTestId('use-existing').count(), 0);
-    await flow().getByTestId('get-started').click();
-    await flow().getByRole('heading', { name: 'How should pi reach a model?' }).waitFor();
-    // Nothing is chosen, so Continue waits.
-    assert.equal(await flow().getByTestId('continue').isDisabled(), true);
+    assert.match(await flow().getByTestId('found').innerText(), /llama-swap|Ollama|local server/);
+    await details.click();
+    await flow().getByTestId('get-model').waitFor();
+    // The detected server is the one highlighted way; the rest wait in a list. Nothing is recommended, no provider has a row of its own.
+    assert.match(await flow().getByTestId('use-local').innerText(), /^Use (llama-swap|Ollama|a local server)/);
+    assert.equal(await flow().locator('.ob-choice').count(), 1);
+    assert.equal(
+      await flow()
+        .getByText(/recommended/i)
+        .count(),
+      0,
+    );
+    assert.equal(await flow().getByTestId('model-summary').count(), 0);
+    assert.equal(await flow().getByTestId('continue').count(), 0);
+    // One column that fits: no clipped content, no hidden escape, no horizontal scroll on narrow or short windows.
+    const viewport = app.page.viewportSize();
+    for (const [width, height] of [
+      [375, 560],
+      [900, 640],
+    ]) {
+      await app.page.setViewportSize({ width, height });
+      assert.equal(await flow().getByTestId('skip-setup').isVisible(), true);
+      assert.equal(await flow().evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+      assert.equal(
+        await flow()
+          .locator('.ob-card')
+          .evaluate((card) => card.getBoundingClientRect().width <= 480),
+        true,
+        'the column stays narrow',
+      );
+    }
+    await app.page.setViewportSize(viewport);
   });
 
-  it('adds the local server in one click: pi’s models.json gets the provider and its models, and the card says so', async () => {
+  it('lists every sign-in provider once with space for the dropdown arrow on the trailing side', async () => {
+    const accounts = (await call('/api/pi-settings/providers')).filter((p) => p.methods.includes('oauth'));
+    const toggle = flow().getByTestId('choose-account');
+    await toggle.click();
+    try {
+      const picker = flow().getByTestId('account-picker');
+      assert.equal(await picker.inputValue(), '');
+      const choices = await picker.evaluate((el) => [...el.options].map((o) => o.value).filter(Boolean));
+      assert.deepEqual(
+        choices,
+        accounts.map((p) => p.id),
+      );
+      for (const dir of ['ltr', 'rtl']) {
+        const spacing = await picker.evaluate((el, direction) => {
+          el.dir = direction;
+          const style = getComputedStyle(el);
+          return {
+            start: parseFloat(style.paddingInlineStart),
+            end: parseFloat(style.paddingInlineEnd),
+            fits: el.scrollWidth <= el.clientWidth,
+            icon: style.backgroundImage,
+            chevron: style.getPropertyValue('--pk-icon-chevron-down').trim(),
+          };
+        }, dir);
+        assert.ok(spacing.fits && spacing.start >= 8 && spacing.end >= spacing.start + 20, dir);
+        assert.ok(spacing.chevron, 'the design system provides a down arrow');
+        assert.equal(spacing.icon, spacing.chevron, 'the dropdown uses the shared icon in both directions');
+      }
+    } finally {
+      await toggle.click();
+    }
+  });
+
+  it('adds the local server in one click: pi’s models.json gets the provider and its models, and the screen names the model', async () => {
     const models = (await (await fetch(`${MODEL_URL}/models`)).json()).data.map((m) => m.id);
     await flow().getByTestId('use-local').click();
+    await flow().getByTestId('model-summary').waitFor();
+    assert.ok((await flow().getByTestId('model-name').innerText()).trim().length > 0, 'the model is named');
+    assert.equal(await flow().getByTestId('get-model').count(), 0, 'the ways to connect make room for the named model');
+    assert.equal(await flow().getByTestId('continue').isEnabled(), true);
+    // pi has no default yet: the screen suggests one and writes nothing until the person goes on.
+    assert.equal(settingsJson().defaultModel, undefined);
+    await flow().getByTestId('add-provider').click();
     await flow()
       .getByTestId('card-status')
       .filter({ hasText: /configured in models.json/ })
@@ -118,11 +187,6 @@ describe('first-run onboarding', () => {
     assert.equal(provider.baseUrl.replace(/\/$/, ''), MODEL_URL.replace(/\/$/, ''));
     assert.equal(provider.api, 'openai-completions');
     assert.deepEqual(provider.models.map((m) => m.id).sort(), [...models].sort());
-    await flow()
-      .getByTestId('model-summary')
-      .getByText(/\d+ models? ready/)
-      .waitFor();
-    assert.equal(await flow().getByTestId('continue').isEnabled(), true);
   });
 
   it('opens the shared model library and engine setup without running a benchmark or inference', async () => {
@@ -142,9 +206,10 @@ describe('first-run onboarding', () => {
     assert.equal(await wizard.getByTestId('local-context').count(), 0);
     assert.equal(await wizard.getByRole('button', { name: /bench|Measure speed/ }).count(), 0);
     await flow().getByTestId('local-more').click();
+    await wizard.waitFor({ state: 'detached' });
   });
 
-  it('adds an API key through the workflow: auth.json (0600) holds it, the card shows provider and last four characters, never the key', async () => {
+  it('adds an API key through the workflow: auth.json (0600) holds it, the screen shows provider and store, never the key', async () => {
     const key = 'sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef7e57';
     await flow().getByTestId('add-key-card').click();
     const wf = app.page.getByTestId('key-workflow');
@@ -161,7 +226,7 @@ describe('first-run onboarding', () => {
     // PI_OFFLINE: pi-kit makes no request; the card says "not checked", not "validated".
     assert.equal((await wf.getByTestId('key-status').innerText()).trim(), 'not checked');
     await wf.getByTestId('key-done').click();
-    // The scratch world has a credential store, so the key is kept there and the card names the store, not the key's last four.
+    // The scratch world has a credential store, so the key is kept there and the line names the store, not the key's last four.
     await flow()
       .getByTestId('card-status')
       .filter({ hasText: /OpenRouter key/ })
@@ -176,98 +241,156 @@ describe('first-run onboarding', () => {
     assert.equal(JSON.stringify(await call('/api/setup')).includes(key), false);
   });
 
-  it('picks the defaults: the model, the effort and the pinned models land in pi’s settings.json', async () => {
-    await flow().getByTestId('continue').click();
-    await flow().getByTestId('defaults').waitFor();
+  it('names the model and lets you change it: the choice lands in pi’s settings.json, nothing else does, and the panel keeps its insets', async () => {
+    const summary = flow().getByTestId('model-summary');
+    await flow().getByTestId('change-model').click();
     const select = flow().getByTestId('default-model');
-    // pi has no default yet, so the card picks one itself; the person then chooses.
+    await select.waitFor();
+    // No advanced settings here: effort, pins and compaction live in Settings.
+    assert.equal(await flow().getByTestId('default-effort').count(), 0);
+    assert.equal(await flow().getByTestId('pinned-models').count(), 0);
+    assert.equal(await flow().getByTestId('auto-compaction').count(), 0);
+    for (const width of [375, 900]) {
+      await app.page.setViewportSize({ width, height: 720 });
+      assert.equal(
+        await summary.evaluate((panel) => {
+          const card = panel.getBoundingClientRect();
+          return (
+            panel.scrollWidth <= panel.clientWidth &&
+            [...panel.querySelectorAll('select')].every((el) => el.scrollWidth <= el.clientWidth) &&
+            [...panel.querySelectorAll('select,button,.nm')].every((el) => {
+              const rect = el.getBoundingClientRect();
+              return rect.left >= card.left + 12 && rect.right <= card.right - 12;
+            })
+          );
+        }),
+        true,
+        'the model panel keeps an inset on both sides',
+      );
+    }
+    await app.page.setViewportSize({ width: 1280, height: 800 });
     await app.page.waitForFunction(() => document.querySelector('[data-testid="default-model"]')?.value);
-    const local = await select.evaluate((el) =>
-      [...el.options].map((o) => o.value).find((v) => !v.startsWith('openrouter/')),
-    );
+    const local = await select.evaluate((el, preferred) => {
+      const options = [...el.options]
+        .map((o) => o.value)
+        .filter((v) => !v.startsWith('openrouter/') && !v.startsWith('pi/'));
+      return options.find((v) => preferred && v.endsWith('/' + preferred)) ?? options[0];
+    }, process.env.E2E_MODEL_ID);
     await select.selectOption(local);
     const [provider, ...rest] = local.split('/');
-    await pollUntil(() => readJson('settings.json').defaultModel === rest.join('/'), 'the default model is written');
+    assert.ok(provider && rest.length);
+    assert.equal(await select.inputValue(), local);
+    await pollUntil(() => settingsJson().defaultModel === rest.join('/'), 'the chosen model is pi’s default');
     assert.equal(readJson('settings.json').defaultProvider, provider);
-    // One model checked: the cycle has exactly that one.
-    const pinned = flow().getByTestId('pinned-models').getByRole('checkbox').first();
-    await pinned.check();
-    await pollUntil(
-      () =>
-        Array.isArray(readJson('settings.json').enabledModels) && readJson('settings.json').enabledModels.length === 1,
-      'the pinned model is written',
-    );
-    // Compaction off and on again.
-    const compaction = flow().getByTestId('auto-compaction');
-    await compaction.uncheck();
-    await pollUntil(() => readJson('settings.json').compaction?.enabled === false, 'compaction is switched off');
-    await compaction.check();
-    await pollUntil(() => readJson('settings.json').compaction?.enabled !== false, 'compaction is back on');
-  });
-
-  it('opens a scratch folder: a new empty folder in pi-kit’s data folder becomes a project', async () => {
+    assert.equal(readJson('settings.json').enabledModels, undefined, 'no pins were written');
+    const selected = (await flow().getByTestId('model-name').innerText()).trim();
+    assert.ok(selected, 'the chosen model is named');
     await flow().getByTestId('continue').click();
     await flow().getByTestId('trust-note').waitFor();
-    await flow().getByTestId('scratch-folder').click();
-    const opened = await flow().getByTestId('folder-opened').locator('code').innerText();
-    assert.ok(opened.startsWith(join(world.data, 'scratch')), opened);
-    assert.ok(existsSync(opened));
-    const workspaces = await call('/api/workspaces');
-    assert.ok(
-      workspaces.some((w) => w.cwd === opened),
-      'the folder is a known project',
-    );
+    assert.equal((await flow().getByTestId('folder-model').locator('strong').innerText()).trim(), selected);
   });
 
-  it('ends on the real chat page: pi answers the readiness request, a suggested prompt fills the real composer, and pi answers it', async () => {
-    await flow().getByTestId('continue').click();
-    const strip = app.page.getByTestId('onboarding-strip');
-    await strip.waitFor();
-    assert.equal(await flow().count(), 0, 'the cards are gone: the page behind is the real app');
-    await strip.getByTestId('ready-chip').filter({ hasText: 'pi is ready' }).waitFor();
-    const suggested = strip.getByTestId('suggested-prompt').nth(1);
-    const text = (await suggested.getAttribute('title')) ?? '';
-    await suggested.click();
+  it('opens a scratch folder: a new empty folder in pi-kit’s data folder becomes a project, and the flow is over', async () => {
+    const checks = [];
+    const record = (request) => {
+      if (new URL(request.url()).pathname === '/api/setup/ready') checks.push(request.url());
+    };
+    app.page.on('request', record);
+    await flow().getByTestId('scratch-folder').click();
+    await flow().waitFor({ state: 'detached' });
+    const workspaces = await call('/api/workspaces');
+    const opened = workspaces.find((w) => w.cwd.startsWith(join(world.data, 'scratch')));
+    assert.ok(opened && existsSync(opened.cwd), 'the new folder is a known project');
+    await pollUntil(async () => (await call('/api/setup')).onboarding?.state === 'completed', 'setup completed');
+    app.page.off('request', record);
+    assert.deepEqual(checks, [], 'opening chat sends no readiness request');
+  });
+
+  it('ends in the ordinary chat: nothing of the setup above it, no probe, and a real prompt gets a real answer', async () => {
+    assert.equal(await app.page.getByTestId('onboarding-strip').count(), 0, 'nothing of the setup sits above the chat');
+    assert.equal(await app.page.getByTestId('ready-chip').count(), 0, 'no readiness check is claimed');
+    assert.equal(await app.page.getByTestId('suggested-prompt').count(), 0, 'no scripted first prompts');
     const box = app.page.getByLabel('Message to pi');
-    await pollUntil(
-      async () =>
-        (await box.innerText()).includes(text.slice(0, 20)) ||
-        (await box.inputValue().catch(() => '')).includes(text.slice(0, 20)),
-      'the composer holds the prompt',
-    );
+    await box.waitFor();
+    await box.fill('Reply with the single word pong.');
     await box.press('Enter');
     await app.page.locator('pk-transcript pk-prose').first().waitFor();
-    await app.page.getByRole('button', { name: 'Stop' }).waitFor({ state: 'detached' });
+    await app.page.getByTestId('stop').waitFor({ state: 'detached' });
     assert.ok(
       (await app.page.locator('pk-transcript pk-prose').allInnerTexts()).join('').trim().length > 0,
       'pi answered',
     );
   });
 
-  it('finishing closes the strip, and the flow stays closed after a reload (it was finished, and a model exists)', async () => {
-    await app.page.getByTestId('finish-setup').click();
-    await app.page.getByTestId('onboarding-strip').waitFor({ state: 'detached' });
-    assert.equal((await call('/api/setup')).onboarding.state, 'completed');
+  it('stays closed after a reload', async () => {
     await app.page.reload();
     await app.page.waitForSelector('pk-root .pk-shell');
     await app.page.waitForTimeout(1500);
     assert.equal(await flow().count(), 0);
   });
 
-  it('/setup opens it again on a machine that works, where "Use my existing pi setup" goes on to the defaults without changing anything', async () => {
+  it('/setup on a machine that works lands on the folder with its model named; Change leads back; nothing in pi’s folder changes', async () => {
     const before = readFileSync(join(world.agent, 'settings.json'), 'utf8');
     await app.page.getByLabel('Message to pi').fill('/setup');
     await app.page.getByRole('option', { name: /^\/setup/ }).click();
     await flow().waitFor();
-    await flow().getByTestId('existing-setup').waitFor();
-    await flow().getByTestId('use-existing').click();
-    // The model step is done; the rest of the flow (defaults, folder, first prompt) is still there to look at, and Skip ends it.
-    await flow().getByTestId('defaults').waitFor();
-    await flow()
-      .getByRole('button', { name: /Skip setup/ })
-      .click();
+    await flow().getByTestId('folder-model').waitFor();
+    const selected = (await flow().getByTestId('folder-model').locator('strong').innerText()).trim();
+    assert.ok(selected);
+    assert.equal(await flow().getByTestId('get-model').count(), 0);
+    await flow().getByTestId('change-model').click();
+    await flow().getByTestId('model-summary').waitFor();
+    assert.equal((await flow().getByTestId('model-name').innerText()).trim(), selected);
+    assert.equal(
+      await flow().getByTestId('get-model').count(),
+      0,
+      'the ways to connect wait behind "Connect another provider"',
+    );
+    await flow().getByTestId('add-provider').click();
+    await flow().getByTestId('get-model').waitFor();
+    assert.equal(await flow().getByTestId('radius-sign-in').count(), 0, 'no provider has a row of its own');
+    await flow().getByTestId('continue').click();
+    await flow().getByTestId('trust-note').waitFor();
+    await flow().getByTestId('skip-folder').click();
     await flow().waitFor({ state: 'detached' });
     assert.equal(readFileSync(join(world.agent, 'settings.json'), 'utf8'), before, 'nothing in pi’s folder changed');
+  });
+
+  it('gives the project trust prompt focus only after setup has finished saving', async () => {
+    const project = join(world.base, 'untrusted');
+    const skill = join(project, '.pi', 'skills', 'example');
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, 'SKILL.md'), '---\nname: example\ndescription: An example skill\n---\nExample\n');
+    const { page } = app;
+    await page.getByLabel('Message to pi').fill('/setup');
+    await page.getByRole('option', { name: /^\/setup/ }).click();
+    await flow().getByTestId('folder-path').fill(project);
+    const trust = page.getByRole('dialog', { name: 'Trust this folder?' });
+    const save = Promise.withResolvers();
+    await page.route(
+      '**/api/setup/state',
+      async (route) => {
+        await save.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      const saving = page.waitForRequest('**/api/setup/state');
+      await flow().getByTestId('open-folder').click();
+      await saving;
+      assert.equal(await flow().getAttribute('aria-busy'), 'true');
+      assert.equal(await page.locator('pk-trust-dialog dialog').count(), 0);
+    } finally {
+      save.resolve();
+    }
+    await trust.waitFor();
+    assert.equal(await flow().count(), 0);
+    await page.waitForFunction(() => document.activeElement?.closest('pk-trust-dialog'));
+    await page.keyboard.press('Tab');
+    assert.ok(await trust.evaluate((dialog) => dialog.contains(document.activeElement)));
+    await trust.getByRole('button', { name: 'Skip this time' }).click();
+    await trust.waitFor({ state: 'detached' });
   });
 
   it('skipping leaves a skipped record: with no model it does not open by itself again', async () => {

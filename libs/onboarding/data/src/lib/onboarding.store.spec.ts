@@ -7,16 +7,16 @@ import {
   settingsProviders,
   settingsValues,
   setupDetect,
-  setupReady,
   setupSaveLocal,
   setupScratch,
   setupState,
   setupTestLocal,
 } from '@pi-kit/api';
 import { ToastStore, UiStore } from '@pi-kit/data-access';
-import type { PiSettings, SettingsModel, SetupInfo } from '@pi-kit/protocol';
+import type { PiSettings, ProviderInfo, SettingsModel, SetupInfo } from '@pi-kit/protocol';
 import { SettingsStore } from '@pi-kit/settings/api';
 import { ThreadsStore } from '@pi-kit/threads/api';
+import { OnboardingLaunch } from './onboarding-launch';
 import { OnboardingStore } from './onboarding.store';
 
 const info = (over: Partial<SetupInfo> = {}): SetupInfo => ({
@@ -55,9 +55,16 @@ const model = (provider: string, id: string, reasoning = false) => ({
   contextWindow: 100_000,
 });
 
+const provider = (over: Partial<ProviderInfo> & Pick<ProviderInfo, 'id' | 'name' | 'methods'>): ProviderInfo => ({
+  configured: false,
+  stored: false,
+  ...over,
+});
+
 describe('OnboardingStore', () => {
   let values: PiSettings;
   let models: SettingsModel[];
+  let providers: ProviderInfo[];
   const api = {
     detect: vi.fn(async () => info()),
     setState: vi.fn(async (state: string) => ({ state, at: 1 })),
@@ -73,15 +80,19 @@ describe('OnboardingStore', () => {
       path: '/m.json',
     })),
     scratch: vi.fn(async () => ({ path: '/data/scratch/try-1' })),
-    ready: vi.fn(async (provider: string, modelId: string) => ({
-      ok: true,
-      model: `${provider}/${modelId}`,
-      message: 'ok',
-      ms: 400,
-    })),
     values: vi.fn(async () => values),
-    patch: vi.fn(async (patch: Partial<PiSettings>) => (values = { ...values, ...patch })),
-    providers: vi.fn(async () => []),
+    patch: vi.fn(
+      async ({
+        defaultModel,
+        ...patch
+      }: Partial<Omit<PiSettings, 'defaultModel'>> & { defaultModel?: { provider: string; modelId: string } }) =>
+        (values = {
+          ...values,
+          ...patch,
+          ...(defaultModel && { defaultProvider: defaultModel.provider, defaultModel: defaultModel.modelId }),
+        }),
+    ),
+    providers: vi.fn(async () => providers),
     models: vi.fn(async () => models),
   };
   const settings = {
@@ -94,7 +105,7 @@ describe('OnboardingStore', () => {
     openKeyWorkflow: vi.fn(),
   };
   const threads = {
-    selected: signal(undefined),
+    selected: signal<{ id: string; cwd: string } | undefined>(undefined),
     workspace: signal(undefined),
     openWorkspace: vi.fn(async () => undefined),
     create: vi.fn(async (cwd: string) => ({ id: 't-1', cwd })),
@@ -121,6 +132,8 @@ describe('OnboardingStore', () => {
       enabledModels: null,
     } as never;
     models = [];
+    providers = [];
+    threads.selected.set(undefined);
     for (const fn of [
       ...Object.values(api),
       settings.save,
@@ -145,7 +158,6 @@ describe('OnboardingStore', () => {
           [setupTestLocal, api.testLocal, (o) => [o.body?.['baseUrl']]],
           [setupSaveLocal, api.saveLocal, (o) => [o.body?.['provider'], o.body?.['baseUrl'], o.body?.['models']]],
           [setupScratch, api.scratch, () => []],
-          [setupReady, api.ready, (o) => [o.body?.['provider'], o.body?.['modelId']]],
           [settingsValues, api.values, () => []],
           [settingsPatch, api.patch, (o) => [o.body]],
           [settingsProviders, api.providers, () => []],
@@ -155,14 +167,36 @@ describe('OnboardingStore', () => {
     });
   });
 
-  it('starts from the Welcome card with fresh facts when the switch turns on', async () => {
+  it('does not reopen completed Cloud setup without a local model unless the computer is unlinked', async () => {
+    const previous = window.piKit;
+    const getCloudLink = vi
+      .fn()
+      .mockResolvedValueOnce({ origin: 'https://cloud.example.com', id: 'linked' })
+      .mockResolvedValueOnce(null);
+    window.piKit = { getBackendUrl: async () => '', getCloudLink };
+    try {
+      const completed = info({ onboarding: { state: 'completed', at: 1 } });
+      api.detect.mockResolvedValueOnce(completed).mockResolvedValueOnce(completed);
+      const launch = TestBed.inject(OnboardingLaunch);
+      const ui = TestBed.inject(UiStore);
+      await launch.check();
+      expect(ui.onboarding()).toBe(false);
+      await launch.check();
+      expect(ui.onboarding()).toBe(true);
+    } finally {
+      window.piKit = previous;
+    }
+  });
+
+  it('starts on the connect screen with fresh facts when the switch turns on and nothing has a model', async () => {
     const store = make();
     expect(store.open()).toBe(false);
     TestBed.inject(UiStore).openOnboarding();
     TestBed.tick();
-    await vi.waitFor(() => expect(store.info()).toBeDefined());
+    await vi.waitFor(() => expect(store.loading()).toBe(false));
     expect(store.open()).toBe(true);
-    expect(store.step()).toBe('welcome');
+    expect(store.step()).toBe('connect');
+    expect(store.hasModel()).toBe(false);
     expect(api.detect).toHaveBeenCalledOnce();
     expect(api.values).toHaveBeenCalledOnce();
     expect(api.models).toHaveBeenCalledOnce();
@@ -171,34 +205,82 @@ describe('OnboardingStore', () => {
     expect(store.localUrl()).toBe('http://127.0.0.1:8080/v1');
   });
 
-  it('goes through the five steps and back, with the rail showing done, now and to do', () => {
+  it('lands on the folder screen when pi already answers, names its model, and "Change" leads back without writing anything', async () => {
+    models = [model('pi', 'virtual'), model('llama-swap', 'gemma')];
+    values = { ...values, defaultProvider: 'llama-swap', defaultModel: 'gemma' };
     const store = make();
-    // Until a path is chosen the rail shows only Welcome; the local steps appear once the local path is taken.
-    expect(store.steps().map((s) => s.id)).toEqual(['welcome']);
-    expect(store.steps().map((s) => s.state)).toEqual(['now']);
-    store.next();
-    expect(store.steps().map((s) => s.id)).toEqual(['welcome', 'model', 'defaults', 'folder', 'prompt']);
-    expect(store.steps().map((s) => s.state)).toEqual(['done', 'now', 'todo', 'todo', 'todo']);
-    store.next();
-    expect(store.step()).toBe('defaults');
-    expect(store.steps().map((s) => s.state)).toEqual(['done', 'done', 'now', 'todo', 'todo']);
-    expect(store.stepNumber()).toBe(3);
+    TestBed.inject(UiStore).openOnboarding();
+    TestBed.tick();
+    await vi.waitFor(() => expect(store.step()).toBe('folder'));
+    expect(store.model()).toMatchObject({ name: 'gemma', provider: 'llama-swap', hasDefault: true });
+    expect(store.model().options).toHaveLength(2);
     store.back();
-    expect(store.step()).toBe('model');
-    store.go('folder');
-    store.next();
-    expect(store.step()).toBe('prompt');
-    store.next();
-    expect(store.step()).toBe('prompt');
+    expect(store.card()).toBe('connect');
+    expect(api.patch).not.toHaveBeenCalled();
   });
 
-  it('docks the last step into the real chat page: it is a strip, not a card, and only while the flow is open', () => {
+  it('suggests a model without saving it until the person goes on, then shows the folder screen', async () => {
+    const store = make();
+    await given(store, [model('pi', 'virtual'), model('p', 'example')]);
+    expect(store.model()).toMatchObject({ selected: 'p/example', name: 'example', hasDefault: false });
+    expect(api.patch).not.toHaveBeenCalled();
+    await store.continueToFolder();
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith({ defaultModel: { provider: 'p', modelId: 'example' } });
+    expect(store.card()).toBe('folder');
+    store.back();
+    expect(store.card()).toBe('connect');
+    await store.continueToFolder();
+    expect(api.patch).toHaveBeenCalledOnce();
+  });
+
+  it('does not continue with a missing model or after a failed save', async () => {
+    const store = make();
+    await given(store, []);
+    await store.continueToFolder();
+    expect(store.card()).toBe('connect');
+    await given(store, [model('p', 'example')]);
+    api.patch.mockRejectedValueOnce(new Error('read only'));
+    await store.continueToFolder();
+    expect(store.card()).toBe('connect');
+    expect(store.model().hasDefault).toBe(false);
+  });
+
+  it('shows a replacement for an unavailable saved model and keeps the previous setting on skip', async () => {
+    models = [model('other', 'replacement')];
+    values = { ...values, defaultProvider: 'missing', defaultModel: 'old' };
+    const store = make();
+    TestBed.inject(UiStore).openOnboarding();
+    TestBed.tick();
+    await vi.waitFor(() => expect(store.loading()).toBe(false));
+    expect(store.card()).toBe('connect');
+    expect(store.model().hasDefault).toBe(false);
+    expect(store.model().selected).toBe('other/replacement');
+    await store.skip();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('keeps setup open and creates no scratch folder if the default cannot be saved', async () => {
+    const store = make();
+    await given(store, [model('p', 'example')]);
+    api.patch.mockRejectedValueOnce(new Error('read only'));
+    await store.openFolder(true);
+    expect(store.card()).toBe('connect');
+    expect(api.scratch).not.toHaveBeenCalled();
+    expect(threads.create).not.toHaveBeenCalled();
+    expect(api.setState).not.toHaveBeenCalled();
+  });
+
+  it('records only the first close request while the backend is saving', async () => {
     const store = make();
     const ui = TestBed.inject(UiStore);
-    store.go('prompt');
-    expect(store.docked()).toBe(false);
     ui.openOnboarding();
-    expect(store.docked()).toBe(true);
+    const pending = store.skip();
+    expect(store.closing()).toBe(true);
+    expect(ui.onboarding()).toBe(true);
+    await Promise.all([pending, store.skip(), store.finish()]);
+    expect(api.setState).toHaveBeenCalledExactlyOnceWith('skipped');
+    expect(store.closing()).toBe(false);
+    expect(ui.onboarding()).toBe(false);
   });
 
   it('skipping and finishing close the flow and record which it was', async () => {
@@ -209,15 +291,17 @@ describe('OnboardingStore', () => {
     expect(ui.onboarding()).toBe(false);
     expect(api.setState).toHaveBeenLastCalledWith('skipped');
     ui.openOnboarding();
-    store.useExisting();
+    await given(store, [model('p', 'm')], { defaultProvider: 'p', defaultModel: 'm' });
+    await store.continueToFolder();
     expect(ui.onboarding()).toBe(true);
-    expect(store.step()).toBe('defaults');
+    expect(store.step()).toBe('folder');
     await store.finish();
     expect(ui.onboarding()).toBe(false);
+    expect(store.step()).toBe('connect');
     expect(api.setState).toHaveBeenLastCalledWith('completed');
   });
 
-  it('branches the Welcome card into the Cloud path, names the Cloud actually linked, opens it through the bridge and ends with Done', async () => {
+  it('branches the connect screen into the Cloud path, names the Cloud actually linked, opens it through the bridge and ends with Done', async () => {
     const previous = window.piKit;
     const link = { origin: 'https://cloud.example.com:8443', id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f' };
     const getCloudLink = vi.fn().mockResolvedValue(link);
@@ -227,21 +311,16 @@ describe('OnboardingStore', () => {
       const store = make();
       const ui = TestBed.inject(UiStore);
       ui.openOnboarding();
-      expect(store.card()).toBe('welcome');
+      expect(store.card()).toBe('connect');
       store.startCloud();
       expect(store.card()).toBe('cloud');
-      expect(store.step()).toBe('welcome');
-      expect(store.steps().map((step) => step.id)).toEqual(['welcome', 'cloud', 'cloud-done']);
-      expect(store.steps().map((step) => step.state)).toEqual(['done', 'now', 'todo']);
-      expect(store.steps()[2].title).toBe('Return to your browser');
+      expect(store.step()).toBe('connect');
       store.leaveCloud();
-      expect(store.card()).toBe('welcome');
-      expect(store.steps().map((step) => step.id)).toEqual(['welcome']);
+      expect(store.card()).toBe('connect');
       store.startCloud();
       // Nothing opens before the bridge answered which Cloud this computer is linked to.
       const linked = store.cloudLinked();
       expect(store.card()).toBe('cloud-done');
-      expect(store.steps().map((step) => step.state)).toEqual(['done', 'done', 'now']);
       expect(store.cloudHost()).toBe('');
       await store.openCloud();
       expect(openCloudWorkspace).not.toHaveBeenCalled();
@@ -255,7 +334,7 @@ describe('OnboardingStore', () => {
       await store.finish();
       expect(ui.onboarding()).toBe(false);
       expect(store.cloud()).toBeUndefined();
-      expect(store.card()).toBe('welcome');
+      expect(store.card()).toBe('connect');
       expect(api.setState).toHaveBeenLastCalledWith('completed');
     } finally {
       window.piKit = previous;
@@ -299,7 +378,7 @@ describe('OnboardingStore', () => {
   it('picks a default model when pi has none, never when it has one, and splits provider and id at the first slash', async () => {
     const store = make();
     await given(store, [model('openrouter', 'anthropic/claude-5'), model('llama-swap', 'gemma')]);
-    await store.prepareDefaults();
+    await store.continueToFolder();
     expect(api.patch).toHaveBeenCalledWith({
       defaultModel: { provider: 'openrouter', modelId: 'anthropic/claude-5' },
     });
@@ -307,94 +386,140 @@ describe('OnboardingStore', () => {
     await given(store, [model('openrouter', 'anthropic/claude-5'), model('llama-swap', 'gemma')], {
       defaultProvider: 'llama-swap',
       defaultModel: 'gemma',
-      defaultThinkingLevel: 'off',
     });
-    await store.prepareDefaults();
+    await store.continueToFolder();
     expect(api.patch).not.toHaveBeenCalled();
+    expect(store.model().name).toBe('gemma');
     await store.chooseModel('openrouter/anthropic/claude-5');
     expect(api.patch).toHaveBeenCalledWith({
       defaultModel: { provider: 'openrouter', modelId: 'anthropic/claude-5' },
     });
+    expect(store.model().name).toBe('anthropic/claude-5');
   });
 
-  it('offers the effort levels of a model that thinks and only "off" for one that does not', async () => {
-    const store = make();
-    const list = [model('p', 'plain'), model('p', 'thinker', true)];
-    await given(store, list, { defaultProvider: 'p', defaultModel: 'plain', defaultThinkingLevel: 'off' });
-    expect(store.defaults().levels).toEqual(['off']);
-    expect(store.defaults().reasoning).toBe(false);
-    await given(store, list, { defaultProvider: 'p', defaultModel: 'thinker', defaultThinkingLevel: 'high' });
-    expect(store.defaults().levels).toContain('high');
-    expect(store.defaults().effort).toBe('high');
+  it('does not open a project on picker cancel and lets the user retry a failed picker', async () => {
+    const previous = window.piKit;
+    const picker = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Picker unavailable'))
+      .mockResolvedValueOnce('/project');
+    window.piKit = { getBackendUrl: async () => '', showOpenDialog: picker };
+    try {
+      const store = make();
+      const ui = TestBed.inject(UiStore);
+      ui.openOnboarding();
+      await given(store, [model('p', 'm')], { defaultProvider: 'p', defaultModel: 'm' });
+      await store.continueToFolder();
+      await store.chooseFolder();
+      expect(store.card()).toBe('folder');
+      expect(store.folder().phase).toBe('idle');
+      await store.chooseFolder();
+      expect(store.folder().error).toBe('Picker unavailable');
+      expect(threads.create).not.toHaveBeenCalled();
+      expect(ui.onboarding()).toBe(true);
+      await store.chooseFolder();
+      expect(threads.openWorkspace).toHaveBeenCalledExactlyOnceWith('/project');
+      expect(threads.create).toHaveBeenCalledExactlyOnceWith('/project');
+      expect(threads.select).toHaveBeenCalledWith('t-1');
+      // The real chat is what is left: the flow closed itself and is on record as completed.
+      expect(ui.onboarding()).toBe(false);
+      expect(api.setState).toHaveBeenCalledExactlyOnceWith('completed');
+    } finally {
+      window.piKit = previous;
+    }
   });
 
-  it('scopes models for the ⌘⇧M cycle one at a time, and none checked clears the scope', async () => {
-    const store = make();
-    await given(store, [], { enabledModels: ['p/a'] });
-    await store.togglePinned('p/b', true);
-    expect(api.patch).toHaveBeenLastCalledWith({ enabledModels: ['p/a', 'p/b'] });
-    await store.togglePinned('p/a', false);
-    await store.togglePinned('p/b', false);
-    expect(api.patch).toHaveBeenLastCalledWith({ enabledModels: null });
-  });
-
-  it('opens the scratch folder as a project and remembers that it is one', async () => {
-    const store = make();
-    await store.useScratch();
-    expect(threads.openWorkspace).toHaveBeenCalledWith('/data/scratch/try-1');
-    expect(store.folder()).toMatchObject({ opened: '/data/scratch/try-1', scratch: true });
-    expect(store.prompts()[0]).toMatch(/Fibonacci/);
-  });
-
-  it('reports a folder that cannot be opened and stays on the card', async () => {
-    threads.openWorkspace.mockRejectedValueOnce(new Error('There is no folder /nope'));
-    const store = make();
-    store.setFolderPath('/nope');
-    await store.openFolder();
-    expect(store.folder()).toMatchObject({ phase: 'idle', error: 'There is no folder /nope' });
-    expect(store.folder().opened).toBeUndefined();
-  });
-
-  it('enters the last step by opening a thread in the folder and asking pi once through the default model', async () => {
-    const store = make();
-    await given(store, [model('llama-swap', 'gemma')], { defaultProvider: 'llama-swap', defaultModel: 'gemma' });
-    store.setFolderPath('/p');
-    await store.openFolder();
-    await store.enterPrompt();
-    expect(threads.create).toHaveBeenCalledWith('/p');
-    expect(threads.select).toHaveBeenCalledWith('t-1');
-    expect(api.ready).toHaveBeenCalledWith('llama-swap', 'gemma');
-    expect(store.ready()).toEqual({
-      phase: 'done',
-      result: { ok: true, model: 'llama-swap/gemma', message: 'ok', ms: 400 },
-    });
-  });
-
-  it('shows why pi is not ready, and the check can run again', async () => {
-    api.ready.mockResolvedValueOnce({ ok: false, model: 'p/m', message: '401: User not found.', ms: 90 });
-    const store = make();
-    await given(store, [model('p', 'm')], { defaultProvider: 'p', defaultModel: 'm' });
-    await store.checkReady();
-    expect(store.ready()).toMatchObject({ phase: 'done', result: { ok: false, message: '401: User not found.' } });
-    await store.checkReady();
-    expect(store.ready()).toMatchObject({ phase: 'done', result: { ok: true } });
-  });
-
-  it('puts a suggested prompt into the real composer and focuses it', () => {
+  it('opens the scratch folder once as a project, selects its first thread and ends the flow', async () => {
     const store = make();
     const ui = TestBed.inject(UiStore);
-    store.usePrompt('Explain this project.');
-    expect(ui.composerText()?.text).toBe('Explain this project.');
-    expect(ui.composerFocus()).toBe(1);
+    ui.openOnboarding();
+    await given(store, [model('p', 'm')], { defaultProvider: 'p', defaultModel: 'm' });
+    await store.continueToFolder();
+    await Promise.all([store.openFolder(true), store.openFolder(true)]);
+    expect(api.scratch).toHaveBeenCalledOnce();
+    expect(threads.openWorkspace).toHaveBeenCalledExactlyOnceWith('/data/scratch/try-1');
+    expect(threads.create).toHaveBeenCalledExactlyOnceWith('/data/scratch/try-1');
+    expect(threads.select).toHaveBeenCalledExactlyOnceWith('t-1');
+    expect(store.folderPath()).toBe('/data/scratch/try-1');
+    expect(ui.onboarding()).toBe(false);
+    expect(api.setState).toHaveBeenCalledExactlyOnceWith('completed');
+  });
+
+  it('writes the suggested default when a machine with models but no default opens a folder, and never replaces one pi has', async () => {
+    const store = make();
+    await given(store, [model('llama-swap', 'gemma')]);
+    store.setFolderPath('/p');
+    await store.openFolder();
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith({ defaultModel: { provider: 'llama-swap', modelId: 'gemma' } });
+    expect(threads.create).toHaveBeenCalledWith('/p');
+    api.patch.mockClear();
+    await given(store, [model('llama-swap', 'gemma'), model('p', 'other')], {
+      defaultProvider: 'p',
+      defaultModel: 'other',
+    });
+    store.setFolderPath('/q');
+    await store.openFolder();
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(threads.create).toHaveBeenLastCalledWith('/q');
+  });
+
+  it('reports a folder that cannot be opened and stays on the screen', async () => {
+    threads.openWorkspace.mockRejectedValueOnce(new Error('There is no folder /nope'));
+    const store = make();
+    const ui = TestBed.inject(UiStore);
+    ui.openOnboarding();
+    await given(store, [model('p', 'm')], { defaultProvider: 'p', defaultModel: 'm' });
+    await store.continueToFolder();
+    store.setFolderPath('/nope');
+    await store.openFolder();
+    expect(store.folder()).toEqual({ phase: 'idle', error: 'There is no folder /nope' });
+    expect(store.card()).toBe('folder');
+    expect(ui.onboarding()).toBe(true);
+    expect(threads.create).not.toHaveBeenCalled();
+    expect(api.setState).not.toHaveBeenCalled();
+  });
+
+  it('lets the user try again when opening the chat fails', async () => {
+    const store = make();
+    const ui = TestBed.inject(UiStore);
+    ui.openOnboarding();
+    await given(store, [model('p', 'm')], { defaultProvider: 'p', defaultModel: 'm' });
+    await store.continueToFolder();
+    threads.create.mockRejectedValueOnce(new Error('Cannot create thread'));
+    store.setFolderPath('/project');
+    await store.openFolder();
+    expect(store.card()).toBe('folder');
+    expect(store.folder().error).toContain('Cannot create thread');
+    expect(ui.onboarding()).toBe(true);
+    await store.openFolder();
+    expect(store.folder().error).toBeUndefined();
+    expect(ui.onboarding()).toBe(false);
+    expect(api.setState).toHaveBeenLastCalledWith('completed');
+  });
+
+  it('lists every provider pi can sign in to, in pi’s order, with no provider preselected', async () => {
+    providers = [
+      provider({ id: 'radius', name: 'Radius', methods: ['oauth', 'api_key'] }),
+      provider({ id: 'openai', name: 'OpenAI', methods: ['oauth'], subscription: true }),
+      provider({ id: 'openrouter', name: 'OpenRouter', methods: ['api_key'] }),
+    ];
+    const store = make();
+    await store.detect();
+    expect(store.accounts().map((p) => p.id)).toEqual(['radius', 'openai']);
+    expect(store.account()).toBe('');
+    store.setAccount('openai');
+    await store.detect();
+    expect(store.account()).toBe('openai');
   });
 
   it('forwards the provider cards to Settings’ own sign-in and key workflow', async () => {
     const store = make();
-    await store.signInRadius();
-    expect(settings.login).toHaveBeenCalledWith('radius', 'oauth');
-    store.setSubscription('openai');
-    await store.signInSubscription();
-    expect(settings.login).toHaveBeenLastCalledWith('openai', 'oauth');
+    await store.signInAccount();
+    expect(settings.login).not.toHaveBeenCalled();
+    store.setAccount('openai');
+    await store.signInAccount();
+    expect(settings.login).toHaveBeenCalledExactlyOnceWith('openai', 'oauth');
     store.addKey();
     expect(settings.openKeyWorkflow).toHaveBeenCalledOnce();
   });

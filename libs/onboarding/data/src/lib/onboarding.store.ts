@@ -1,25 +1,17 @@
 import { Language } from '@pi-kit/i18n';
 import { computed, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
-import { ApiClient, isLocalExecution, errorMessage, setupReady, setupScratch, setupState, unwrap } from '@pi-kit/api';
+import { ApiClient, isLocalExecution, errorMessage, setupScratch, setupState, unwrap } from '@pi-kit/api';
 import { ToastStore, UiStore, withLatestRequest } from '@pi-kit/data-access';
-import type { ReadyResult } from '@pi-kit/protocol';
 import { ProviderCardsStore, withPiSettings } from '@pi-kit/settings/api';
 import { ThreadsStore } from '@pi-kit/threads/api';
-import {
-  EFFORT_LEVELS,
-  onboardingSteps,
-  type OnboardingStepId,
-  modelOptionLabel,
-  stepIndex,
-  suggestedPrompts,
-} from '@pi-kit/ui';
+import { modelOptionLabel } from '@pi-kit/ui';
 
-export type ReadyState =
-  { phase: 'idle' } | { phase: 'checking'; model: string } | { phase: 'done'; result: ReadyResult };
+/** The two screens of the local path: connect a model, then choose a folder. Opening the folder ends in the ordinary chat. */
+export type OnboardingStepId = 'connect' | 'folder';
 
 /**
- * The desktop's Cloud path, a branch off the Welcome card: the Cloud step (Settings' Cloud link panel, rendered inline), then the success screen.
+ * The desktop's Cloud path, a branch off the connect screen: the Cloud step (Settings' Cloud link panel, rendered inline), then the success screen.
  * `origin` is the Cloud this computer is actually linked to, read from the bridge once linked; it is absent until that answer arrives.
  */
 export type CloudPath = { phase: 'connect' } | { phase: 'connected'; origin?: string };
@@ -29,34 +21,28 @@ export type OnboardingCard = OnboardingStepId | 'cloud' | 'cloud-done';
 
 interface OnboardingState {
   step: OnboardingStepId;
+  loading: boolean;
+  closing: boolean;
   cloud: CloudPath | undefined;
   /** The folder card. */
   folderPath: string;
-  folder: { phase: 'idle' | 'opening'; opened?: string; scratch: boolean; error?: string };
-  /** The "pi is ready" check of the last card, and the thread the first prompt goes to. */
-  ready: ReadyState;
-  firstThread: string | undefined;
+  folder: { phase: 'idle' | 'opening'; error?: string };
 }
 
 /**
- * First-run onboarding. The flow is one card at a time with a progress rail: Welcome (what was found, "Use my existing
- * pi setup"), Get a model (Radius, a subscription, an API key, a local model: the cards of `pk-get-model`), Pick defaults, Open a folder, First prompt. It opens
- * by itself on a first run or when no provider has a model (`shouldAutoOpen`), and with `/setup`; every step can be skipped. Signing in and the API-key workflow are
- * `SettingsStore` (the same calls as Settings › Providers); this store keeps pi's settings for the defaults and what is only the flow's: the step, the folder,
- * the readiness check. What detection found, the providers and models, the subscription picker and the local-server card are `ProviderCardsStore` (the `settings` domain: Settings › Providers
- * shows the same cards), which this store passes through so the flow's components read one store. The last step is not a card: the flow docks into a strip above the
- * real chat page, so the first prompt is typed into the real composer. On the desktop the Welcome card also branches into the Cloud path (`CloudPath`): Settings' Cloud
- * link panel inline, then a success screen whose Done ends the flow.
+ * "Connect a model" gets a provider through the cards or reuses the model pi already has; "Choose a folder" opens the first chat, and the flow is over.
+ * A machine that already answers lands on the folder screen with its model named; "Change" leads back. Desktop can instead link to Cloud and return to
+ * the browser. The Settings stores own credentials and the default model; everything else about models lives in Settings, not here.
  */
 export const OnboardingStore = signalStore(
   { providedIn: 'root' },
   withState<OnboardingState>({
-    step: 'welcome',
+    step: 'connect',
+    loading: true,
+    closing: false,
     cloud: undefined,
     folderPath: '',
-    folder: { phase: 'idle', scratch: false },
-    ready: { phase: 'idle' },
-    firstThread: undefined,
+    folder: { phase: 'idle' },
   }),
   withLatestRequest(),
   withPiSettings(),
@@ -69,31 +55,9 @@ export const OnboardingStore = signalStore(
       const cloud = store.cloud();
       return cloud?.phase === 'connected' ? 'cloud-done' : cloud ? 'cloud' : store.step();
     });
-    // The rail: only Welcome until a path is chosen; then the local steps, or the Cloud step and its success screen.
-    const path = computed(() => {
-      const [welcome, ...local] = onboardingSteps(translate);
-      const start = { ...welcome, sub: translate('onboarding.onboardingWindow.waysToGetStarted') };
-      if (store.cloud())
-        return [
-          start,
-          { id: 'cloud', title: translate('onboarding.onboardingWindow.connectToPiKitCloud'), sub: '' },
-          { id: 'cloud-done', title: translate('onboarding.onboardingWindow.returnToYourBrowser'), sub: '' },
-        ];
-      return store.step() === 'welcome' ? [start] : [start, ...local];
-    });
-    const current = computed(() => path().findIndex((step) => step.id === card()));
     return {
-      /** The flow is showing (the full-window cards, or at the last step the strip above the real chat page); `UiStore` is the switch, the first-run check and `/setup` flip it. */
       open: computed(() => ui.onboarding()),
-      steps: computed(() =>
-        path().map((s, i) => ({
-          ...s,
-          state: i < current() ? ('done' as const) : i === current() ? ('now' as const) : ('todo' as const),
-        })),
-      ),
-      stepNumber: computed(() => current() + 1),
-      /** The last step is shown as a strip over the real chat page, not as a card. */
-      docked: computed(() => ui.onboarding() && store.step() === 'prompt'),
+      saving: computed(() => store._piSettings().slice.edits().size > 0),
       card,
       /** The host of the Cloud this computer got linked to (`cloud.pi-kit.dev`), for the success screen; empty until the bridge answered. */
       cloudHost: computed(() => {
@@ -107,30 +71,32 @@ export const OnboardingStore = signalStore(
       // The provider cards' state (`ProviderCardsStore`).
       info: cards.info,
       detecting: cards.detecting,
-      detectError: cards.detectError,
-      subscription: cards.subscription,
+      detectError: computed(
+        () => cards.detectError() || cards.modelsError() || cards.providersError() || store.settingsError(),
+      ),
+      account: cards.account,
+      accounts: cards.accounts,
       localUrl: cards.localUrl,
-      localOpen: cards.localOpen,
       local: cards.local,
       statuses: cards.statuses,
-      subscriptions: cards.subscriptions,
-      radius: cards.radius,
       servers: cards.servers,
-      defaults: computed(() => {
+      /**
+       * The model pi answers with: its saved default, or (with none saved) the first real model found, suggested on screen and written only when the
+       * person goes on. `options` are every model, for "Change".
+       */
+      model: computed(() => {
         const s = store.settings();
         const list = models();
-        const selected = list.find((m) => m.provider === s?.defaultProvider && m.id === s?.defaultModel);
+        const saved = list.find((m) => m.provider === s?.defaultProvider && m.id === s?.defaultModel);
+        const selected = saved ?? list.find((m) => m.provider !== 'pi' && !m.virtual);
         return {
           options: list.map((m) => ({ value: `${m.provider}/${m.id}`, label: modelOptionLabel(translate, m) })),
+          hasDefault: !!saved,
           selected: selected ? `${selected.provider}/${selected.id}` : '',
-          reasoning: selected?.reasoning ?? false,
-          effort: s?.defaultThinkingLevel ?? 'off',
-          levels: selected?.reasoning ? [...EFFORT_LEVELS] : ['off'],
-          pinned: s?.enabledModels ?? [],
-          autoCompaction: s?.autoCompaction ?? true,
+          name: selected?.name ?? '',
+          provider: selected?.provider ?? '',
         };
       }),
-      prompts: computed(() => suggestedPrompts(translate, store.folder().scratch)),
     };
   }),
   withMethods((store) => {
@@ -144,59 +110,70 @@ export const OnboardingStore = signalStore(
     const patchFolder = (patch: Partial<OnboardingState['folder']>): void =>
       patchState(store, (s) => ({ folder: { ...s.folder, ...patch } }));
 
+    // An immediate reload can cancel the state write if we dismiss setup first.
+    // Always leave an escape when the local backend is unavailable.
+    const close = async (state: 'skipped' | 'completed'): Promise<void> => {
+      if (store.closing()) return;
+      patchState(store, { closing: true });
+      await unwrap(setupState({ client: api.client, body: { state }, signal: AbortSignal.timeout(3000) })).catch(
+        () => undefined,
+      );
+      ui.closeOnboarding();
+      patchState(store, { closing: false, step: 'connect', cloud: undefined });
+    };
+
     const methods = {
-      /** Looks at the machine again: detection, and pi's providers and models for the cards. */
-      detect: (): Promise<void> => cards.detect(),
+      async detect(): Promise<void> {
+        patchState(store, { loading: true });
+        try {
+          await Promise.all([cards.detect(), store.loadSettings()]);
+          const accounts = store.accounts();
+          if (!accounts.some((p) => p.id === store.account())) cards.setAccount('');
+        } finally {
+          patchState(store, { loading: false });
+        }
+      },
 
-      /** The flow opened (`UiStore.onboarding` turned true): from its first card, with fresh facts. */
+      /** Each opening starts over with fresh facts. A machine that already has a model skips to the folder, where the model is named. */
       async begin(): Promise<void> {
-        patchState(store, {
-          step: 'welcome',
-          cloud: undefined,
-          folder: { phase: 'idle', scratch: false },
-          firstThread: undefined,
-          ready: { phase: 'idle' },
-        });
-        await Promise.all([methods.detect(), store.loadSettings()]);
-        if (store.subscription() === '' && store.subscriptions().length > 0)
-          cards.setSubscription(store.subscriptions()[0].id);
+        patchState(store, { step: 'connect', cloud: undefined, folderPath: '', folder: { phase: 'idle' } });
+        cards.resetLocal();
+        cards.setAccount('');
+        await methods.detect();
+        if (store.model().hasDefault && !store.detectError() && store.card() === 'connect' && store.open())
+          patchState(store, { step: 'folder' });
       },
 
-      go(step: OnboardingStepId): void {
-        patchState(store, { step });
-        if (step === 'defaults') void methods.prepareDefaults();
-        if (step === 'prompt') void methods.enterPrompt();
+      /** pi's default model, saved if it has none yet (the one on screen); a default pi already has is never replaced here. */
+      async ensureDefault(): Promise<boolean> {
+        const { selected, hasDefault } = store.model();
+        if (store.settingsError()) return false;
+        if (hasDefault) return true;
+        if (!selected) return false;
+        await methods.chooseModel(selected);
+        return store.model().hasDefault;
       },
-      next(): void {
-        const at = stepIndex(translate, store.step());
-        if (at < onboardingSteps(translate).length - 1) methods.go(onboardingSteps(translate)[at + 1].id);
+      /** "Choose a folder" on the connect screen. */
+      async continueToFolder(): Promise<void> {
+        if (store.loading() || store.saving()) return;
+        if (!(await methods.ensureDefault())) return;
+        if (store.card() === 'connect') patchState(store, { step: 'folder' });
       },
+      /** "Change" on the folder screen: the connect screen, with the model named and the ways to add another provider. */
       back(): void {
-        const at = stepIndex(translate, store.step());
-        if (at > 0) patchState(store, { step: onboardingSteps(translate)[at - 1].id });
+        patchState(store, { step: 'connect' });
       },
 
-      async skip(): Promise<void> {
-        ui.closeOnboarding();
-        await unwrap(setupState({ client: api.client, body: { state: 'skipped' } })).catch(() => undefined);
-      },
-      async finish(): Promise<void> {
-        ui.closeOnboarding();
-        patchState(store, { step: 'welcome', cloud: undefined });
-        await unwrap(setupState({ client: api.client, body: { state: 'completed' } })).catch(() => undefined);
-      },
-      /** "Use my existing pi setup": the model step is done, so the flow goes on with the defaults, the folder and the first prompt; Skip ends it. */
-      useExisting(): void {
-        methods.go('defaults');
-      },
+      skip: (): Promise<void> => close('skipped'),
+      finish: (): Promise<void> => close('completed'),
 
-      // ---- Connect to pi-kit Cloud (the desktop's Welcome card)
+      // ---- Connect to pi-kit Cloud (the desktop's connect screen)
 
-      /** "Connect to pi-kit Cloud": the Welcome card gives way to the Cloud step, which renders Settings' Cloud link panel inline. Nothing is linked yet. */
+      /** "Connect to pi-kit Cloud": the connect screen gives way to the Cloud step, which renders Settings' Cloud link panel inline. Nothing is linked yet. */
       startCloud(): void {
         patchState(store, { cloud: { phase: 'connect' } });
       },
-      /** Back from the Cloud step: the Welcome card again, nothing linked. */
+      /** Back from the Cloud step: the connect screen again, nothing linked. */
       leaveCloud(): void {
         patchState(store, { cloud: undefined });
       },
@@ -221,38 +198,17 @@ export const OnboardingStore = signalStore(
       // ---- Get a model
 
       // The cards' own logic is `ProviderCardsStore`.
-      setSubscription: (id: string): void => cards.setSubscription(id),
-      signInRadius: (): Promise<void> => cards.signInRadius(),
-      signInSubscription: (): Promise<void> => cards.signInSubscription(),
+      setAccount: (id: string): void => cards.setAccount(id),
+      signInAccount: (): Promise<void> => cards.signInAccount(),
       addKey: (): void => cards.addKey(),
       setLocalUrl: (url: string): void => cards.setLocalUrl(url),
-      toggleLocal: (): void => cards.toggleLocal(),
       testLocal: (): Promise<void> => cards.testLocal(),
       saveLocal: (baseUrl: string, models?: string[]): Promise<void> => cards.saveLocal(baseUrl, models),
 
-      // ---- Pick defaults
-
-      /** Entering the card: when pi has no usable default, the first model of what was just added becomes it, so the page never shows an empty choice. The models are the ones the cards just loaded. */
-      async prepareDefaults(): Promise<void> {
-        const first = store.models().find((m) => m.provider !== 'pi');
-        if (!store.defaults().selected && first)
-          await store.patch({ defaultModel: { provider: first.provider, modelId: first.id } });
-      },
+      /** "Change" on the connect screen: pi's default model, from its own list. */
       chooseModel(value: string): Promise<void> {
         const [provider, ...rest] = value.split('/');
         return store.patch({ defaultModel: { provider, modelId: rest.join('/') } });
-      },
-      chooseEffort(level: string): Promise<void> {
-        return store.patch({ defaultThinkingLevel: level });
-      },
-      /** The pinned models ⌘⇧M cycles; none checked puts every model in the cycle. */
-      togglePinned(value: string, on: boolean): Promise<void> {
-        const now = store.defaults().pinned;
-        const next = on ? [...now.filter((p) => p !== value), value] : now.filter((p) => p !== value);
-        return store.patch({ enabledModels: next.length > 0 ? next : null });
-      },
-      setCompaction(on: boolean): Promise<void> {
-        return store.patch({ autoCompaction: on });
       },
 
       // ---- Open a folder
@@ -260,93 +216,44 @@ export const OnboardingStore = signalStore(
       setFolderPath(path: string): void {
         patchState(store, { folderPath: path });
       },
-      /** The native picker (the desktop app); a browser types the path instead. */
+      /** Picking a folder, submitting a path and choosing scratch all end in the ordinary chat. */
       async chooseFolder(): Promise<void> {
-        const picked = isLocalExecution() ? await window.piKit?.showOpenDialog?.() : undefined;
-        if (picked) {
-          patchState(store, { folderPath: picked });
-          await methods.openFolder();
-        }
-      },
-      async openFolder(): Promise<void> {
-        const path = store.folderPath().trim();
-        if (!path) return;
+        if (!isLocalExecution() || store.folder().phase === 'opening') return;
         patchFolder({ phase: 'opening', error: undefined });
+        let picked: string | undefined;
         try {
-          await threads.openWorkspace(path);
-          patchFolder({ phase: 'idle', opened: path, scratch: false });
+          picked = await window.piKit?.showOpenDialog?.();
         } catch (error) {
-          patchFolder({ phase: 'idle', error: errorMessage(error) });
+          patchFolder({ error: errorMessage(error) });
+        } finally {
+          patchFolder({ phase: 'idle' });
         }
+        if (!picked) return;
+        methods.setFolderPath(picked);
+        await methods.openFolder();
       },
-      /** "Start with a scratch folder": an empty folder in pi-kit's data folder, nothing of the person's. */
-      async useScratch(): Promise<void> {
+      /** Opens the folder as a project with a first thread selected, and the flow is complete: what is left is the real chat. */
+      async openFolder(scratch = false): Promise<void> {
+        const typed = store.folderPath().trim();
+        if (store.folder().phase === 'opening' || (!scratch && !typed)) return;
         patchFolder({ phase: 'opening', error: undefined });
         try {
-          const { path } = await unwrap(setupScratch({ client: api.client }));
+          if (!(await methods.ensureDefault())) {
+            methods.back();
+            return;
+          }
+          const path = scratch ? (await unwrap(setupScratch({ client: api.client }))).path : typed;
           await threads.openWorkspace(path);
           patchState(store, { folderPath: path });
-          patchFolder({ phase: 'idle', opened: path, scratch: true });
+          const thread = await threads.create(path);
+          if (!thread) throw new Error(translate('onboarding.onboardingStore.couldNotOpenAThread', { value1: path }));
+          threads.select(thread.id);
+          await methods.finish();
         } catch (error) {
-          patchFolder({ phase: 'idle', error: errorMessage(error) });
+          patchFolder({ error: errorMessage(error) });
+        } finally {
+          patchFolder({ phase: 'idle' });
         }
-      },
-
-      // ---- First prompt
-
-      /** Opens a thread in the folder (the real chat page shows it) and asks pi once whether the model answers. */
-      async enterPrompt(): Promise<void> {
-        const cwd = store.folder().opened;
-        try {
-          if (cwd && !store.firstThread()) {
-            const thread = await threads.create(cwd);
-            if (thread) {
-              patchState(store, { firstThread: thread.id });
-              threads.select(thread.id);
-            }
-          } else if (store.firstThread()) threads.select(store.firstThread());
-        } catch (error) {
-          toasts.show(
-            'error',
-            translate('onboarding.onboardingStore.couldNotOpenAThread', { value1: errorMessage(error) }),
-          );
-        }
-        await methods.checkReady();
-      },
-      /** "pi is ready": one cheap request through the default model. */
-      async checkReady(): Promise<void> {
-        const d = store.defaults();
-        const [provider, ...rest] = d.selected.split('/');
-        if (!d.selected)
-          return patchState(store, {
-            ready: {
-              phase: 'done',
-              result: {
-                ok: false,
-                model: '',
-                message: translate('onboarding.onboardingStore.noDefaultModelIsChosenYet'),
-                ms: 0,
-              },
-            },
-          });
-        patchState(store, { ready: { phase: 'checking', model: d.selected } });
-        try {
-          patchState(store, {
-            ready: {
-              phase: 'done',
-              result: await unwrap(setupReady({ client: api.client, body: { provider, modelId: rest.join('/') } })),
-            },
-          });
-        } catch (error) {
-          patchState(store, {
-            ready: { phase: 'done', result: { ok: false, model: d.selected, message: errorMessage(error), ms: 0 } },
-          });
-        }
-      },
-      /** A suggested prompt goes into the real composer; the person sends it. */
-      usePrompt(text: string): void {
-        ui.setComposerText(text);
-        ui.focusComposer();
       },
     };
     return methods;
@@ -355,7 +262,7 @@ export const OnboardingStore = signalStore(
     onInit(store) {
       const ui = inject(UiStore);
       let wasOpen = false;
-      // The flow starts from its first card each time it opens (also when this store was only created because it opened).
+      // The flow starts from its first screen each time it opens (also when this store was only created because it opened).
       effect(() => {
         const open = ui.onboarding();
         untracked(() => {
