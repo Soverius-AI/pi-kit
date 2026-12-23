@@ -50,16 +50,22 @@ type Saved = { kind: 'provider'; name: string } | ({ kind: 'server' } & LocalSer
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem 0.75rem;
-    }
-    .summary-row + .summary-row {
-      padding-top: 0.6rem;
+      padding-top: 10px;
       border-top: 1px solid var(--pk-hair);
     }
     .summary-copy {
       display: grid;
       gap: 0.15rem;
       min-width: 0;
-      flex: 1 1 14rem;
+      flex: 1 1 9rem;
+    }
+    @media (max-width: 600px) {
+      .summary-copy {
+        flex-basis: 100%;
+      }
+    }
+    .pk-wizard-summary .nm.muted {
+      font-weight: 400;
     }
     .provider-pick {
       display: grid;
@@ -94,23 +100,6 @@ type Saved = { kind: 'provider'; name: string } | ({ kind: 'server' } & LocalSer
       flex-wrap: wrap;
       align-items: center;
       gap: 0.5rem;
-    }
-    details.more > summary {
-      cursor: pointer;
-      color: var(--pk-muted);
-      font-weight: 500;
-    }
-    details.more > summary:focus-visible {
-      outline: 2px solid var(--color-primary);
-      outline-offset: 2px;
-      border-radius: 4px;
-    }
-    details.more > :not(summary) {
-      margin-top: 0.6rem;
-    }
-    details.more > p {
-      margin-bottom: 0;
-      font-size: 0.85rem;
     }
   `,
 })
@@ -274,8 +263,13 @@ export class ComputerModels implements OnInit, OnDestroy {
     if (model && (await this.setup.saveDefault(model))) this.choosingDefault.set(false);
   }
 
+  /** Restore the provider choices on success. Calling reset() here would also clear the sign-out notice. */
   protected async signOut(provider: ComputerProvider): Promise<void> {
-    if (await this.setup.signOut(provider.id)) this.signOutTarget.set('');
+    if (await this.setup.signOut(provider.id)) {
+      this.signOutTarget.set('');
+      this.saved.set(null);
+      this.state.set(addProvider.startAddProvider());
+    }
   }
 
   private reset(): void {

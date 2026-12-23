@@ -1,4 +1,5 @@
 import { inject } from '@angular/core';
+import { PkIcon } from './icon';
 import { Language } from '@pi-kit/i18n';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
@@ -39,12 +40,13 @@ export class PkItem {
 }
 
 /**
- * A choice tile of a wizard (`.pk-choices`, `.pk-gallery`): the tile, a title with its chips (`[t]`), one line under it (`[d]`). `recommended` outlines it in amber (pi's own
- * recommendation, e.g. Radius); `pressed` marks the one that is picked.
+ * A choice with a tile, title and description. Wizard rows may show a check for the current selection
+ * or a chevron for actions that open a dialog. Other choices keep their existing two-column layout.
  */
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector
   selector: 'button[pkChoice]',
+  imports: [PkIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { type: 'button', '[class.rec]': 'recommended()', '[attr.aria-pressed]': 'pressed()' },
   template: `
@@ -55,9 +57,15 @@ export class PkItem {
       <span class="t"><ng-content select="[t]" /></span>
       <span class="d"><ng-content select="[d]" /></span>
     </span>
+    @if (indicator() === 'chevron') {
+      <pk-icon class="end" name="chevron-right" />
+    } @else if (indicator() === 'check' && pressed()) {
+      <pk-icon class="end" name="check" />
+    }
   `,
 })
 export class PkChoice {
+  readonly indicator = input<'check' | 'chevron'>();
   readonly letters = input('');
   readonly recommended = input(false);
   readonly pressed = input(false);

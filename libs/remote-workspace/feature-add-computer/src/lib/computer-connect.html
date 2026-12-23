@@ -72,7 +72,7 @@
     @if (desktop) {
       <div class="places">
         <section
-          class="place"
+          class="place pk-wizard-box"
           data-testid="connect-here"
           [attr.aria-label]="'cloud.workspace.setup.connect.here' | transloco"
         >
@@ -90,7 +90,7 @@
           }
         </section>
         <section
-          class="place there"
+          class="place there pk-wizard-box"
           data-testid="connect-there"
           [attr.aria-label]="'cloud.workspace.setup.connect.there' | transloco"
         >
@@ -111,7 +111,7 @@
     } @else {
       <!-- CLI only and Docker: one card in the order things happen. Run the command there, then answer its prompt with the code from here. -->
       <section
-        class="place there"
+        class="place there pk-wizard-box"
         data-testid="connect-steps"
         [attr.aria-label]="
           (docker ? 'cloud.workspace.setup.connect.thereDocker' : 'cloud.workspace.setup.connect.there') | transloco
@@ -275,22 +275,36 @@
     <p role="status">{{ copied() | cloudText }}</p>
   }
 }
-<p class="live" role="status" data-testid="connect-state" [attr.data-connected]="connected()">
-  @if (connected()) {
-    <span class="badge badge-sm badge-soft badge-success">
-      <span class="status-dot" aria-hidden="true"></span>{{ 'cloud.common.online' | transloco }}
+<div class="live pk-wizard-box" role="status" data-testid="connect-state" [attr.data-connected]="connected()">
+  <div class="pk-wizard-summary">
+    <span class="tile" [class.ok]="connected()" aria-hidden="true">
+      @if (connected()) {
+        <pk-icon name="check" size="20" />
+      } @else {
+        <span class="loading loading-spinner loading-sm"></span>
+      }
     </span>
-    {{
-      (projectReady()
-        ? 'cloud.workspace.setup.connect.connectedWithProject'
-        : 'cloud.workspace.setup.connect.connected'
-      ) | transloco: { name: name }
-    }}
-  } @else {
-    <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
-    {{ 'cloud.workspace.setup.connect.waiting' | transloco: { name: name } }}
-    @if (enrollment.grant) {
-      <small>{{ 'cloud.workspace.setup.connect.waitingHelp' | transloco }}</small>
-    }
-  }
-</p>
+    <div class="min-w-0">
+      @if (connected()) {
+        <div class="ds">
+          <span class="badge badge-sm badge-soft badge-success">
+            <span class="status-dot" aria-hidden="true"></span>{{ 'cloud.common.online' | transloco }}
+          </span>
+        </div>
+        <div class="nm">
+          {{
+            (projectReady()
+              ? 'cloud.workspace.setup.connect.connectedWithProject'
+              : 'cloud.workspace.setup.connect.connected'
+            ) | transloco: { name: name }
+          }}
+        </div>
+      } @else {
+        <div class="nm">{{ 'cloud.workspace.setup.connect.waiting' | transloco: { name: name } }}</div>
+        @if (enrollment.grant) {
+          <div class="ds">{{ 'cloud.workspace.setup.connect.waitingHelp' | transloco }}</div>
+        }
+      }
+    </div>
+  </div>
+</div>

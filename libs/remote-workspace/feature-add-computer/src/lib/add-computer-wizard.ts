@@ -13,7 +13,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { PkNotice, PkWizard, PkWizardFrame, type PkWizardStep } from '@pi-kit/design-system';
+import { PkIcon, PkNotice, PkWizard, PkWizardFrame, type PkWizardStep } from '@pi-kit/design-system';
 import { Language, TranslocoPipe } from '@pi-kit/i18n';
 import { CloudProblem, type CloudMessage } from '@pi-kit/remote-cloud-http';
 import type {
@@ -48,6 +48,7 @@ export type AddComputerPlace = { team: string; host: string; step: ComputerSetup
 @Component({
   selector: 'pk-add-computer-wizard',
   imports: [
+    PkIcon,
     PkNotice,
     PkWizard,
     PkWizardFrame,

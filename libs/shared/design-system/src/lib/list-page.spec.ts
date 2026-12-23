@@ -15,6 +15,10 @@ import { PkChoice, PkItem, PkQuota, quotaTone, quotaWidth } from './list-page';
     <button pkChoice letters="R" [recommended]="true" [pressed]="picked()" id="choice">
       <ng-container t>Radius</ng-container><ng-container d>One sign-in</ng-container>
     </button>
+    <button pkChoice indicator="check" [pressed]="picked()" id="pick">
+      <ng-container t>Desktop app</ng-container>
+    </button>
+    <button pkChoice indicator="chevron" id="open"><ng-container t>Sign in</ng-container></button>
     <pk-quota name="5-hour window" [used]="38" resets="14:30" id="quota" />
     <pk-quota name="week" [used]="91" id="hot" />
   `,
@@ -65,6 +69,16 @@ describe('list page primitives', () => {
     f.componentInstance.picked.set(true);
     f.detectChanges();
     expect(choice.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows a check on the selected choice and a direction arrow on actions', () => {
+    const f = make();
+    expect(q(f, '#choice .end')).toBeNull();
+    expect(q(f, '#open .end').getAttribute('name')).toBe('chevron-right');
+    expect(q(f, '#pick .end')).toBeNull();
+    f.componentInstance.picked.set(true);
+    f.detectChanges();
+    expect(q(f, '#pick .end').getAttribute('name')).toBe('check');
   });
 
   it('pk-quota is a bar and words; it turns amber when the window is nearly used up', () => {
