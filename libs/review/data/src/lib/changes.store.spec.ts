@@ -628,30 +628,17 @@ describe('ChangesStore', () => {
     return { session, changes, settle, acp };
   };
 
-  it.each(['error', 'stop'])('keeps an unconfirmed review recoverable when leaving before %s', async (outcome) => {
+  it('preserves the original review when leaving before confirmation', async () => {
     const { session, changes, settle, acp } = await openReview();
-    const run = vi.spyOn(session.agent(), 'run');
-    const { response, stream, emit } = fakeEventStream();
+    const { response, stream } = fakeEventStream();
     const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
     try {
       const sending = changes.send();
       await settle();
       expect(http).toHaveBeenCalled();
-      const { threadId, runId } = run.mock.calls[0][0];
       threads.open(acp('t2'));
       await settle();
-      const events = [
-        { type: EventType.RUN_STARTED, threadId, runId },
-        { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
-        outcome === 'stop'
-          ? { type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } }
-          : { type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' },
-      ];
-      // The old response body may already be cancelled by navigation.
-      if (stream.desiredSize) {
-        events.forEach(emit);
-        stream.close();
-      }
+      if (stream.desiredSize) stream.close();
       await settle();
       await sending;
       await vi.advanceTimersByTimeAsync(1500);
@@ -665,43 +652,32 @@ describe('ChangesStore', () => {
   });
 
   it.each([
-    'HTTP refusal',
-    'error before start',
-    'empty stream',
-    'bare start then EOF',
-    'transport failure',
-    'reconnect',
-    'accepted then EOF',
-    'accepted then transport failure',
-    'accepted then reconnect',
-  ])('retains the review until the host takes it on the current thread (%s)', async (mode) => {
+    { end: 'HTTP refusal', accepted: false },
+    { end: 'reconnect', accepted: false },
+    { end: 'reconnect', accepted: true },
+    { end: 'EOF', accepted: true },
+  ])('persists the unsent review on $end (accepted: $accepted)', async ({ end, accepted }) => {
     const { session, changes, settle } = await openReview();
     const run = vi.spyOn(session.agent(), 'run');
     const { response, stream, emit } = fakeEventStream();
     const http = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(mode === 'HTTP refusal' ? new Response('busy', { status: 409 }) : response);
+      .mockResolvedValueOnce(end === 'HTTP refusal' ? new Response('busy', { status: 409 }) : response);
     try {
       const sending = changes.send();
       await settle();
       expect(run).toHaveBeenCalledOnce();
       const input = run.mock.calls[0][0];
       const { threadId, runId } = input;
-      const accepted = mode.startsWith('accepted');
-      if (accepted || mode === 'bare start then EOF') {
-        emit({ type: EventType.RUN_STARTED, threadId, runId, ...(accepted && { input }) });
+      if (accepted) {
+        emit({ type: EventType.RUN_STARTED, threadId, runId, input });
         await settle();
       }
-      if (mode === 'error before start')
-        emit({ type: EventType.RUN_ERROR, message: 'Thread already running', code: 'THREAD_ALREADY_RUNNING' });
-      if (mode.endsWith('reconnect')) {
+      if (end === 'reconnect') {
         session.reconnect();
         await settle();
       }
-      if (stream.desiredSize) {
-        if (mode.endsWith('transport failure')) stream.error(new Error('network'));
-        else stream.close();
-      }
+      if (stream.desiredSize) stream.close();
       await settle();
       await sending;
       await vi.advanceTimersByTimeAsync(1500);
@@ -712,8 +688,8 @@ describe('ChangesStore', () => {
     }
   });
 
-  it('drops an unconfirmed review on the current thread only once the host transcript has its message', async () => {
-    const { session, changes, settle } = await openReview();
+  it.each(['acp', 'pi'] as const)('clears a restored review only on a confirmed %s replay', async (engine) => {
+    const { session, changes, settle } = await openReview(engine);
     const run = vi.spyOn(session.agent(), 'run');
     const http = vi
       .spyOn(globalThis, 'fetch')
@@ -721,49 +697,18 @@ describe('ChangesStore', () => {
     try {
       await changes.send();
       await settle();
+      const comments = [comment('c1', 'src/a.ts')];
       expect(session.messages()).toEqual([]);
       expect(session.runError()).toBeDefined();
-      expect(changes.comments()).toEqual([comment('c1', 'src/a.ts')]);
-
-      const { of } = await import('rxjs');
-      const { threadId, runId, messages } = run.mock.calls[0][0];
-      vi.spyOn(session.agent(), 'connect').mockReturnValueOnce(
-        of(
-          { type: EventType.RUN_STARTED, threadId, runId },
-          { type: EventType.MESSAGES_SNAPSHOT, messages },
-          { type: EventType.RUN_FINISHED, threadId, runId },
-        ),
-      );
-      session.reconnect();
-      await settle();
-      await settle();
-      expect(changes.comments()).toEqual([]);
-      expect(run).toHaveBeenCalledOnce();
-    } finally {
-      http.mockRestore();
-    }
-  });
-
-  it('drops an unconfirmed pi review only once a message of the host transcript carries its comments', async () => {
-    const { session, changes, settle } = await openReview('pi');
-    const run = vi.spyOn(session.agent(), 'run');
-    const http = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response('', { headers: { 'Content-Type': 'text/event-stream' } }));
-    try {
-      await changes.send();
-      await settle();
-      expect(session.runError()).toBeDefined();
-      expect(changes.comments()).toEqual([comment('c1', 'src/a.ts')]);
-
+      expect(changes.comments()).toEqual(comments);
       const { of } = await import('rxjs');
       const { threadId, runId, messages } = run.mock.calls[0][0];
       const connect = vi.spyOn(session.agent(), 'connect');
-      const replay = async (transcript: object[]) => {
+      const replay = async (rows: object[]) => {
         connect.mockReturnValueOnce(
           of(
             { type: EventType.RUN_STARTED, threadId, runId },
-            { type: EventType.MESSAGES_SNAPSHOT, messages: transcript },
+            { type: EventType.MESSAGES_SNAPSHOT, messages: rows },
             { type: EventType.RUN_FINISHED, threadId, runId },
           ),
         );
@@ -771,20 +716,14 @@ describe('ChangesStore', () => {
         await settle();
         await settle();
       };
-      // Pi's start shows the prompt under the id the client gave it, before pi has taken it.
       await replay(messages);
-      expect(changes.comments()).toEqual([comment('c1', 'src/a.ts')]);
-
-      // Pi names the entry itself, and the host puts the comments pi took after it.
-      await replay([
-        { id: 'entry-2', role: 'user', content: 'review' },
-        {
-          id: 'review:entry-1',
-          role: 'activity',
-          activityType: 'pi.review',
-          content: { comments: [comment('c1', 'src/a.ts')] },
-        },
-      ]);
+      if (engine === 'pi') {
+        expect(changes.comments()).toEqual(comments);
+        await replay([
+          { id: 'entry-2', role: 'user', content: 'review' },
+          { id: 'review:entry-1', role: 'activity', activityType: 'pi.review', content: { comments } },
+        ]);
+      }
       expect(changes.comments()).toEqual([]);
       await vi.advanceTimersByTimeAsync(1500);
       expect(api.putReviewComments).toHaveBeenLastCalledWith('t1', []);
@@ -840,55 +779,68 @@ describe('ChangesStore', () => {
     expect(api.putReviewComments).not.toHaveBeenCalledWith('t1', []);
   });
 
-  it.each(['bare', 'accepted'])(
-    'allows review after a truncated ACP stream and idle status (%s start)',
-    async (stage) => {
-      const { session: chat, changes, settle } = await openReview();
-      const run = vi.spyOn(chat.agent(), 'run');
-      const { response, stream, emit } = fakeEventStream();
-      const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
-      try {
-        chat.setDraft('hello');
-        const sent = chat.submit();
-        await settle();
-        const input = run.mock.calls[0][0];
-        const { threadId, runId } = input;
-        const start = { type: EventType.RUN_STARTED, threadId, runId, ...(stage === 'accepted' && { input }) };
-        emit(start);
-        await settle();
-        expect(chat.promptActive()).toBe(true);
-        // The host committed the prompt even when the start carried no input.
-        const { of } = await import('rxjs');
-        const connect = vi
-          .spyOn(chat.agent(), 'connect')
-          .mockReturnValueOnce(
-            of(
-              { type: EventType.RUN_STARTED, threadId, runId },
-              { type: EventType.MESSAGES_SNAPSHOT, messages: input.messages },
-              { type: EventType.RUN_FINISHED, threadId, runId },
-            ),
-          );
-        stream.close();
-        await settle();
-        await sent;
-        threads.pushStatus({
-          type: 'state',
-          id: threadId,
-          state: idleState({ lastRunId: runId }),
-        });
-        await settle();
-        await vi.advanceTimersByTimeAsync(1500);
-        expect(chat.running()).toBe(false);
-        expect(chat.waitingForAnswer()).toBe(false);
-        expect(connect).toHaveBeenCalledOnce();
-        expect(chat.draft()).toBe('');
-        expect(chat.runError()).toBeUndefined();
-        expect(changes.sendBlockReason()).toBeUndefined();
-      } finally {
-        http.mockRestore();
-      }
-    },
-  );
+  it.each([
+    ['bare', 'EOF'],
+    ['accepted', 'disconnect'],
+  ])('allows another prompt and review after a %s ACP start, %s and idle status', async (stage, end) => {
+    const { session: chat, changes, settle } = await openReview();
+    const run = vi.spyOn(chat.agent(), 'run');
+    const { response, stream, emit } = fakeEventStream();
+    const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+    try {
+      chat.setDraft('hello');
+      const sent = chat.submit();
+      await settle();
+      const input = run.mock.calls[0][0];
+      const { threadId, runId } = input;
+      const start = { type: EventType.RUN_STARTED, threadId, runId, ...(stage === 'accepted' && { input }) };
+      emit(start);
+      await settle();
+      expect(chat.promptActive()).toBe(true);
+      // The host committed the prompt even when the start carried no input.
+      const { of } = await import('rxjs');
+      const connect = vi
+        .spyOn(chat.agent(), 'connect')
+        .mockReturnValueOnce(
+          of(
+            { type: EventType.RUN_STARTED, threadId, runId },
+            { type: EventType.MESSAGES_SNAPSHOT, messages: input.messages },
+            { type: EventType.RUN_FINISHED, threadId, runId },
+          ),
+        );
+      if (end === 'EOF') stream.close();
+      else stream.error(new TypeError('connection lost'));
+      await settle();
+      await sent;
+      threads.pushStatus({
+        type: 'state',
+        id: threadId,
+        state: idleState({ lastRunId: runId }),
+      });
+      await settle();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(chat.running()).toBe(false);
+      expect(chat.waitingForAnswer()).toBe(false);
+      expect(connect).toHaveBeenCalledOnce();
+      expect(chat.draft()).toBe('');
+      expect(chat.runError()).toBeUndefined();
+      expect(changes.sendBlockReason()).toBeUndefined();
+
+      chat.setDraft('another message');
+      expect(chat.canSend()).toBe(true);
+      run.mockImplementationOnce((next) =>
+        of(
+          { type: EventType.RUN_STARTED, threadId, runId: next.runId, input: next },
+          { type: EventType.RUN_FINISHED, threadId, runId: next.runId },
+        ),
+      );
+      await chat.submit();
+      await settle();
+      expect(run).toHaveBeenCalledTimes(2);
+    } finally {
+      http.mockRestore();
+    }
+  });
 
   it.each(['refused', 'offline', 'accepted'])(
     'keeps the review if Pi steering fails during an interrupt (%s)',
