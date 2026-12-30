@@ -73,7 +73,7 @@ interface ActiveRun {
   drain?: Promise<void>;
   shutdown?: () => void;
   /** Stop was pressed: a run that has not handed pi its prompt yet (it waits for the folder's snapshot) never does, nor do messages queued behind it. */
-  stopped?: boolean;
+  controller: AbortController;
 }
 
 /**
@@ -354,7 +354,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       const active = this.active.get(threadId);
       if (!active || this.piWorks(threadId)) return runWithMiddleware(agent, input);
       return defer(() => this.untilPiTakesPrompt(threadId, active)).pipe(
-        switchMap(() => (active.stopped ? stoppedRun(threadId, input.runId) : this.run(request))),
+        switchMap(() => (active.controller.signal.aborted ? stoppedRun(threadId, input.runId) : this.run(request))),
       );
     }
     // An MCP App asking for its resource or calling a tool is a relay, not a run: it takes no lock (the
@@ -379,7 +379,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     const { threadId, runId } = source;
     const engine = 'engine' in source ? source.engine : source;
     if (this.active.has(threadId)) throw new Error('Thread already running');
-    const active: ActiveRun = { runId, engine, events: [], live: new Subject() };
+    const active: ActiveRun = { runId, engine, controller: new AbortController(), events: [], live: new Subject() };
     this.active.set(threadId, active);
     const out = new ReplaySubject<BaseEvent>(Infinity);
     active.close = () => {
@@ -424,6 +424,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       }
       // Dispatch cancellation before clients see the error and can start a replacement run.
       try {
+        active.controller.abort();
         void active.engine
           .stop()
           .catch((abortError: unknown) => logger.warn(`Stopping run ${runId} failed: ${String(abortError)}`));
@@ -483,7 +484,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       if (this.active.get(threadId) !== active) return;
       accepting = false;
       await this.endRun(threadId, active, terminal, emit);
-      if (active.stopped && active.engine.history === 'events' && isInterrupt(terminal)) {
+      if (active.controller.signal.aborted && active.engine.history === 'events' && isInterrupt(terminal)) {
         await active.engine.stop();
         await this.closeInterrupt(threadId, true, active.runId);
       }
@@ -499,7 +500,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       await finish(terminal);
     };
     active.shutdown = () => {
-      active.stopped = true;
+      active.controller.abort();
       active.upstream?.unsubscribe();
       if (active.upstream) enqueue(() => fail(RESTART_MESSAGE, 'aborted'));
       accepting = false;
@@ -527,7 +528,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
         await fail(RESTART_MESSAGE, 'aborted');
         return;
       }
-      if (active.stopped) {
+      if (active.controller.signal.aborted) {
         await emit({ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent);
         await finish({ type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } } as BaseEvent);
         return;
@@ -747,7 +748,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       });
     }
     if (request.runId !== undefined && request.runId !== run.runId) return false;
-    run.stopped = true;
+    run.controller.abort();
     logger.warn(
       `RUN_STOP ${JSON.stringify({ pid: process.pid, threadId: request.threadId, runId: run.runId, reason: 'stop-request' })}`,
     );
@@ -756,13 +757,17 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     return true;
   }
 
+  signalFor(threadId: string): AbortSignal | undefined {
+    return this.active.get(threadId)?.controller.signal;
+  }
+
   /**
    * The agent asks this just before pi gets a prompt (the thread is prepared, nothing written yet): the folder's snapshot is taken first, so the
    * run has its "before". `false` when the run was stopped meanwhile: pi never gets the prompt.
    */
   async beforePrompt(threadId: string): Promise<boolean> {
     await this.snapshots?.whenStarted(threadId);
-    return !this.destroyed && !this.active.get(threadId)?.stopped;
+    return !this.destroyed && !this.active.get(threadId)?.controller.signal.aborted;
   }
 
   private piWorks(threadId: string): boolean {
@@ -773,7 +778,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
   private untilPiTakesPrompt(threadId: string, active: ActiveRun): Promise<void> {
     return new Promise((resolve) => {
       const look = (): void => {
-        if (this.active.get(threadId) !== active || active.stopped || this.piWorks(threadId)) return resolve();
+        if (this.active.get(threadId) !== active || active.controller.signal.aborted || this.piWorks(threadId)) return resolve();
         setTimeout(look, PROMPT_LOOK_MS).unref();
       };
       look();
