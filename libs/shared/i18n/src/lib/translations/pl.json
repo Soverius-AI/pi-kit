@@ -177,9 +177,15 @@
   },
   "session-tree": {
     "portable": {
-      "recoverPi": "Brakuje oryginalnego pliku Pi. Utworzyć nową sesję Pi z zapisanych wiadomości i gałęzi? Niektóre szczegóły specyficzne dla Pi mogą zostać utracone."
+      "recoverPi": "Brakuje oryginalnego pliku Pi. Utworzyć nową sesję Pi z zapisanych wiadomości i gałęzi? Niektóre szczegóły specyficzne dla Pi mogą zostać utracone.",
+      "continueAfter": "Kontynuuj po tej turze",
+      "after": "Kontynuuj po turze {{turn}}",
+      "notice": "Rozpoczyna nową sesję tylko z wcześniejszym tekstem. Pliki pozostają bez zmian.",
+      "stale": "Rozmowa się zmieniła. Wybierz turę ponownie.",
+      "busy": "Przed utworzeniem gałęzi poczekaj na zakończenie bieżącego zadania."
     },
     "sessionPanel": {
+      "readOnly": "Tylko do odczytu",
       "session": "Sesja",
       "view": "widok",
       "turns": "Turnieje",
@@ -225,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "Sesja ta nie ma jeszcze kolejki."
     },
     "graphStore": {
+      "branchingCancelled": "Anulowano tworzenie gałęzi.",
       "turn": "Zmiana {{value1}}",
       "systemPrompt": "System szybki",
       "sections": "Sekcja {{value1}}",
@@ -884,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "Wpisy z tagiem: {{value1}}",
+      "deliveryUnknown": "Nie udało się potwierdzić dostarczenia wiadomości. Sprawdź wątek przed kolejną próbą.",
+      "settingNoLongerOffered": "Wiadomość nie została wysłana, ponieważ wybrane ustawienie uprawnień nie jest już dostępne. Sprawdź uprawnienia agenta przed ponownym wysłaniem.",
       "theShellCommandProducedNoResult": "Komenda Shell nie dała żadnego rezultatu.",
       "regenerate": "Odzyskiwanie: {{value1}}"
     },

@@ -177,9 +177,15 @@
   },
   "session-tree": {
     "portable": {
-      "recoverPi": "Den opprinnelige Pi-filen mangler. Opprette en ny Pi-økt fra lagrede meldinger og grener? Enkelte Pi-spesifikke detaljer kan gå tapt."
+      "recoverPi": "Den opprinnelige Pi-filen mangler. Opprette en ny Pi-økt fra lagrede meldinger og grener? Enkelte Pi-spesifikke detaljer kan gå tapt.",
+      "continueAfter": "Fortsett etter denne runden",
+      "after": "Fortsett etter runde {{turn}}",
+      "notice": "Starter en ny økt med bare tidligere tekst. Filene forblir uendret.",
+      "stale": "Samtalen er endret. Velg runden på nytt.",
+      "busy": "Vent til kjøringen er ferdig før du oppretter en gren."
     },
     "sessionPanel": {
+      "readOnly": "Skrivebeskyttet",
       "session": "Økt",
       "view": "Vis",
       "turns": "Svinger",
@@ -225,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "Denne økten har ingen svinger ennå."
     },
     "graphStore": {
+      "branchingCancelled": "Forgreningen ble avbrutt.",
       "turn": "sving {{value1}}",
       "systemPrompt": "systemprompt",
       "sections": "seksjoner {{value1}}",
@@ -884,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "Kø: {{value1}}",
+      "deliveryUnknown": "Leveringen kunne ikke bekreftes. Sjekk tråden før du prøver igjen.",
+      "settingNoLongerOffered": "Meldingen ble ikke sendt fordi en valgt tillatelsesinnstilling ikke lenger er tilgjengelig. Sjekk agentens tillatelser før du sender på nytt.",
       "theShellCommandProducedNoResult": "Shell-kommandoen ga ikke noe resultat.",
       "regenerate": "Regenerere: {{value1}}"
     },

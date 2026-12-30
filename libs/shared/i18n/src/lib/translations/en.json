@@ -177,9 +177,15 @@
   },
   "session-tree": {
     "portable": {
-      "recoverPi": "The original Pi file is missing. Rebuild a new Pi session from saved messages and branches? Some Pi-specific details may be lost."
+      "recoverPi": "The original Pi file is missing. Rebuild a new Pi session from saved messages and branches? Some Pi-specific details may be lost.",
+      "continueAfter": "Continue after this turn",
+      "after": "Continue after turn {{turn}}",
+      "notice": "Starts a fresh session with prior text only. Files stay unchanged.",
+      "stale": "The conversation changed. Select the turn again.",
+      "busy": "Wait for the current run to finish before branching."
     },
     "sessionPanel": {
+      "readOnly": "Read-only",
       "session": "Session",
       "view": "View",
       "turns": "Turns",
@@ -225,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "This session has no turns yet."
     },
     "graphStore": {
+      "branchingCancelled": "Branching was cancelled.",
       "turn": "turn {{value1}}",
       "systemPrompt": "system prompt",
       "sections": "sections {{value1}}",
@@ -884,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "Queue: {{value1}}",
+      "deliveryUnknown": "Delivery could not be confirmed. Check the thread before trying again.",
+      "settingNoLongerOffered": "Your message was not sent because a selected permission setting is no longer available. Check the agent’s permissions before sending again.",
       "theShellCommandProducedNoResult": "The shell command produced no result.",
       "regenerate": "Regenerate: {{value1}}"
     },

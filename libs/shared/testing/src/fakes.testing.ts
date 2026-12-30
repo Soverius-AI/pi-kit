@@ -108,3 +108,16 @@ export function fakeThreads(initial: { selected?: ThreadSummary; workspace?: str
     },
   };
 }
+
+/** Drive the HTTP agent one event at a time, independently of when the response ends. */
+export function fakeEventStream() {
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      stream = controller;
+    },
+  });
+  const response = new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+  const emit = (event: object) => stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+  return { response, stream, emit };
+}

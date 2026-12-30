@@ -1,6 +1,6 @@
 import { Language } from '@pi-kit/i18n';
-import { type Message } from '@ag-ui/client';
-import { DestroyRef, inject } from '@angular/core';
+import { EventType, type Message } from '@ag-ui/client';
+import { DestroyRef, effect, inject } from '@angular/core';
 import { type SignalStoreFeatureType, patchState, signalStoreFeature, type, withMethods } from '@ngrx/signals';
 import {
   composerComposer,
@@ -15,19 +15,21 @@ import {
   sessionBash,
   sessionListCommands,
   sessionStats,
-  treeNavigate,
   unwrap,
 } from '@pi-kit/api';
 import { fileRefsOf, pinnedChips, withPinToggled, withoutChip, withoutFileRef } from '@pi-kit/chat/util';
 import {
+  type BranchIntent,
   type Command,
   type ComposerChip,
   PiActivityContent,
+  type PromptRunEvent,
   type QueueItem,
   type QueueSnapshot,
-  type ReviewComment,
   type SessionStats,
+  createSseParser,
   parsePiCustomEvent,
+  promptOutcome,
 } from '@pi-kit/protocol';
 import type { PiDialogAnswer } from '@pi-kit/protocol';
 import { type ComposerSuggestion, type SubmitInput } from '../composer-extensions';
@@ -35,7 +37,28 @@ import { ChatTree } from '../ports';
 import { registerChatBuiltIns } from './chat-built-ins';
 import { createChatComposerActions } from './chat-composer-actions';
 import { type ChatStoreState, type Notice, adaptCommand, errorText, lastUserTextOf, userContent } from './chat-state';
+import { type HarnessChoices, reconcileChoices } from './with-chat-composer-state';
 import { withChatComposerView } from './with-chat-composer-view';
+
+/** Delivery stays unknown if the stream ends before the host takes or refuses the message. */
+interface Delivery {
+  outcome: 'accepted' | 'refused' | 'unknown';
+  reason?: string;
+}
+
+/** Reads the answer to a queued message, which is the whole stream of a short run. The run it joins goes on elsewhere. */
+function queuedDelivery(body: string, messageId: string): Delivery {
+  let delivery: Delivery = { outcome: 'unknown' };
+  const parser = createSseParser(({ data }) => {
+    if (delivery.outcome !== 'unknown' || !data || data === '[DONE]') return;
+    const event = JSON.parse(data) as PromptRunEvent & { message?: string };
+    const outcome = promptOutcome(event, messageId);
+    if (outcome) delivery = { outcome, reason: outcome === 'refused' ? event.message : undefined };
+  });
+  parser.push(body);
+  parser.end();
+  return delivery;
+}
 
 /** Orchestrates sending, queue edits, models and feedback. */
 export function withChatActions<_>() {
@@ -48,7 +71,18 @@ export function withChatActions<_>() {
       const bus = store._bus;
       const internal = store._internal;
       const tree = () => store._injector.get(ChatTree);
-      const queuedSends = new Map<string, Promise<void>>();
+      const queuedSends = new Map<string, Promise<Delivery>>();
+      const branching = new Map<string, () => void>();
+
+      // Acknowledgement can release the composer long before the run finishes. Its finalizer
+      // must not release a newer submission on the same thread.
+      function holdBranch(threadId: string): () => void {
+        const release = () => {
+          if (branching.get(threadId) === release) branching.delete(threadId);
+        };
+        branching.set(threadId, release);
+        return release;
+      }
 
       function say(level: Notice['level'], text: string): void {
         const id = ++internal.noticeId;
@@ -102,6 +136,37 @@ export function withChatActions<_>() {
 
       // ---- sending
 
+      /** Placing a new thread restarts its agent, so discovery can begin again between the click and the dispatch. */
+      function choicesChecked(): Promise<void> {
+        return new Promise((resolve) => {
+          const watcher = effect(
+            () => {
+              if (store.checkingChoices()) return;
+              watcher.destroy();
+              resolve();
+            },
+            { injector: store._injector },
+          );
+        });
+      }
+
+      /** The settings a prompt takes from `choices`. Throws instead of falling back when a permission choice is gone. */
+      function harnessProps(choices: HarnessChoices) {
+        const { accepted, refused } = reconcileChoices(choices, store._offeredOptions());
+        if (refused.length) {
+          // The composer shows what applies instead. The user can pick again, or accept that by sending again.
+          store._forgetHarnessChoices(Object.fromEntries(refused));
+          throw new Error(translate('chat.withChatActions.settingNoLongerOffered'));
+        }
+        return {
+          harnessOptions: Object.fromEntries(accepted.map(([id, { value }]) => [id, value])),
+          // The host checks the categories again when it applies the values.
+          ...(accepted.length
+            ? { harnessOptionCategories: Object.fromEntries(accepted.map(([id, { category }]) => [id, category])) }
+            : {}),
+        };
+      }
+
       /** Adds an activity message that never went through a run (a `!command`'s output). */
       function addLocalActivity(id: string, activityType: string, content: Record<string, unknown>): void {
         const agent = store._agentStore().agent;
@@ -114,20 +179,29 @@ export function withChatActions<_>() {
       /**
        * Sends a message. While pi is running it is queued (`steer` or `followUp`) with the run that is going; otherwise it starts
        * a run. `fileRefs` are the `@paths` of the text; the backend expands the ones that name files in the thread's folder.
+       * `choices` are the agent settings the user submitted with the message. `onRelease` runs once the composer can let go of
+       * the draft: directly before an ordinary message goes out, which the host can still refuse, or when the host has
+       * saved the branch. The host says that it took the message by naming it (`promptOutcome`), whatever the engine.
        */
-      async function send(input: {
-        text: string;
-        images: { mimeType: string; data: string }[];
-        fileRefs: string[];
-        behavior?: 'steer' | 'followUp';
-        review?: ReviewComment[];
-        skills?: ComposerChip[];
-      }): Promise<void> {
+      async function deliver(
+        input: SubmitInput,
+        { choices = store._harnessChoices(), onRelease }: { choices?: HarnessChoices; onRelease?: () => void } = {},
+      ): Promise<Delivery> {
         const threadId = store.threadId();
-        if (!threadId) return;
+        if (!threadId) return { outcome: 'refused' };
         const selectionEpoch = internal.selectionEpoch;
+        const current = (): boolean =>
+          !destroyRef.destroyed && store.threadId() === threadId && internal.selectionEpoch === selectionEpoch;
+        const local = !!store.localAgentThread();
+        const busy = local ? store.agentBusy() : store.running() || (store.promptActive() ?? store.stats()?.streaming);
+        // A run in progress would take the message as a steer on the path it is on.
+        if (busy && input.branch) throw new Error(translate('session-tree.portable.busy'));
+        // Only Pi supports steering an active prompt.
+        if (busy && local) throw new Error(translate('chat.withChatComposerView.agentIsRunning'));
+        const harness = local ? harnessProps(choices) : {};
+        if (!input.branch) onRelease?.();
         const message: Message = {
-          id: crypto.randomUUID(),
+          id: input.messageId ?? crypto.randomUUID(),
           role: 'user',
           content:
             input.images.length === 0
@@ -141,7 +215,7 @@ export function withChatActions<_>() {
                 ],
         };
         patchState(store, { runError: undefined, lastAborted: false });
-        if (store.running() || (store.promptActive() ?? store.stats()?.streaming)) {
+        if (busy) {
           // A background agent records a queued message only when it picks it up (its next step); the transcript shows it from now on and
           // drops this copy once the recorded one arrives. The thread's own queue is drawn by its queue bar instead.
           if (!store._agent.session) {
@@ -149,7 +223,8 @@ export function withChatActions<_>() {
             patchState(store, (s) => ({ optimisticIds: [...s.optimisticIds, message.id].slice(-50) }));
           }
           // pi processes input handlers asynchronously. Keep requests in submission order so a later steer cannot overtake one in flight.
-          const write = async (): Promise<void> => {
+          // A failed write resolves with its outcome, so the ones behind it still go out.
+          const write = async (): Promise<Delivery> => {
             try {
               const res = await store._backend.fetch(`/api/copilotkit/agent/${store._agent.agentId}/run`, {
                 method: 'POST',
@@ -168,23 +243,20 @@ export function withChatActions<_>() {
                   },
                 }),
               });
-              if (!res.ok) throw new Error(await failureText(res));
-              await res.text();
+              if (!res.ok) return { outcome: res.status < 500 ? 'refused' : 'unknown', reason: await failureText(res) };
+              return queuedDelivery(await res.text(), message.id);
             } catch (error) {
-              if (store.threadId() !== threadId || internal.selectionEpoch !== selectionEpoch || destroyRef.destroyed)
-                return;
-              patchState(store, { runError: { message: errorText(error) } });
+              return { outcome: 'unknown', reason: errorText(error) };
             }
           };
           const previous = queuedSends.get(threadId);
           const pending = previous ? previous.then(write) : write();
           queuedSends.set(threadId, pending);
-          try {
-            await pending;
-          } finally {
-            if (queuedSends.get(threadId) === pending) queuedSends.delete(threadId);
-          }
-          return;
+          const delivery = await pending;
+          if (queuedSends.get(threadId) === pending) queuedSends.delete(threadId);
+          if (delivery.outcome === 'unknown') delivery.reason ??= translate('chat.withChatActions.deliveryUnknown');
+          if (delivery.reason && current()) patchState(store, { runError: { message: delivery.reason } });
+          return delivery;
         }
         const agent = store._agentStore().agent;
         agent.addMessage(message);
@@ -192,27 +264,91 @@ export function withChatActions<_>() {
         // A review batch travels beside its text: the backend records it in the session before prompting.
         // Skill and prompt-template chips travel the same way; the backend expands them and records them as a `pi-kit.skills` entry.
         const forwardedProps = {
-          ...(store.localAgentThread() ? { harnessOptions: store.harnessChanges() } : {}),
+          ...harness,
           // A background agent takes the Deliver choice on an idle run too: its runner turns the message into a follow-up or a steer.
           ...(!store._agent.session && input.behavior ? { streamingBehavior: input.behavior } : {}),
           ...(input.fileRefs.length ? { fileRefs: input.fileRefs } : {}),
           ...(input.review?.length ? { review: { comments: input.review } } : {}),
           ...(input.skills?.length ? { skills: input.skills } : {}),
+          ...(input.branch ? { piKitBranch: input.branch } : {}),
         };
-        await store._copilotKit.core.runAgent({ agent, forwardedProps });
-        if (store.localAgentThread()?.id === threadId) store._setHarnessChanges({});
+        let delivery: Delivery = { outcome: 'unknown' };
+        // The first answer counts: a failure after the host took the message is not a refusal.
+        const settle = (outcome: 'accepted' | 'refused', reason?: string): void => {
+          if (delivery.outcome !== 'unknown') return;
+          delivery = { outcome, reason };
+          // A branch keeps its draft until the host has saved the new path.
+          if (outcome === 'accepted' && input.branch) onRelease?.();
+        };
+        let awaitingEnd = false;
+        const admission = agent.subscribe({
+          // The typed handlers get no metadata, and the store consumes the snapshot, so read the raw events.
+          onEvent: ({ event }) => {
+            const ended = event.type === EventType.RUN_ERROR || event.type === EventType.RUN_FINISHED;
+            if (event.type === EventType.RUN_STARTED) awaitingEnd = true;
+            else if (ended) awaitingEnd = false;
+            // Leaving the thread or an abort ends the run here, not on the host. That end says nothing about the message.
+            if (ended && (!current() || event['code'] === 'abort')) return;
+            const outcome = promptOutcome(event, message.id);
+            if (outcome) settle(outcome, outcome === 'refused' ? (event['message'] as string | undefined) : undefined);
+          },
+          onRunFailed: ({ error }) => {
+            const { status = 0 } = error as Error & { status?: number };
+            if (status >= 400 && status < 500) settle('refused', error.message);
+          },
+        });
+        try {
+          await store._copilotKit.core.runAgent({ agent, forwardedProps });
+        } finally {
+          admission.unsubscribe();
+          // The local copy must not pass for the host's: the review store looks for the message in the transcript.
+          if (current() && delivery.outcome !== 'accepted') {
+            agent.setMessages(agent.messages.filter((m) => m.id !== message.id));
+            if (input.branch) void tree().refresh(threadId);
+          }
+          if (delivery.outcome === 'unknown') {
+            // A checkpoint of this run can hold that copy too, so the next replay comes from the host in full.
+            store._replayCache.forget(threadId);
+            // The reconnect that cut this run short may already have started from the checkpoint.
+            if (current() && store.loading()) reconnect();
+          }
+        }
+        // A missing terminal event leaves the prompt active. Rejoin once, without resending the message. An agent's
+        // history keeps the ids of its prompts, so the host's transcript can still confirm this one.
+        if (local && awaitingEnd && current() && !store.loading()) {
+          await reconnectAndWait();
+          if (current() && agent.messages.some((m) => m.id === message.id)) settle('accepted');
+        }
+        // A prompt that comes back keeps its settings.
+        if (delivery.outcome === 'accepted' && store.localAgentThread()?.id === threadId)
+          store._forgetHarnessChoices(choices);
+        if (delivery.outcome === 'unknown') delivery.reason = translate('chat.withChatActions.deliveryUnknown');
+        return delivery;
       }
 
-      /** The send pipeline: the composer's text goes through the ordered input transforms, then `send`. */
+      /** The send pipeline: the composer's text goes through the ordered input transforms, then `deliver`. */
       async function submit(): Promise<void> {
-        if (!store.canSend()) return;
         const threadId = store.threadId();
+        if (!threadId || !store.canSend() || branching.has(threadId)) return;
+        // The tree belongs to the selected thread, not to a background agent's conversation.
+        const pending = store._agent.session ? tree().branch() : undefined;
+        if (!pending) return submitDraft(threadId);
+        const release = holdBranch(threadId);
+        return submitDraft(threadId, pending, release).finally(release);
+      }
+
+      async function submitDraft(
+        threadId: string,
+        pending?: ReturnType<ChatTree['branch']>,
+        release?: () => void,
+      ): Promise<void> {
         const selectionEpoch = internal.selectionEpoch;
         const current = (): boolean =>
           !destroyRef.destroyed && store.threadId() === threadId && internal.selectionEpoch === selectionEpoch;
         const draft = store.draft();
         const images = store.images();
         const chips = store.chips();
+        const choices = store._harnessChoices();
         let input: SubmitInput = {
           text: draft.trim(),
           images: images.map(({ mimeType, data }) => ({ mimeType, data })),
@@ -220,9 +356,12 @@ export function withChatActions<_>() {
           behavior: store.behavior(),
           skills: chips.map((c) => ({ ...c })),
         };
+        let branch: BranchIntent | undefined;
         for (const step of store._extensions.pipeline()) {
-          // Local engines own their commands. Only Pi-Kit's initial workspace placement runs before sending plain text.
-          if (store.localAgentThread() && step.id !== 'where') continue;
+          // Local engines own their commands. Only Pi-Kit's initial workspace placement and branching run before sending plain text.
+          if (store.localAgentThread() && step.id !== 'where' && step.id !== 'branch') continue;
+          if (step.id === 'branch' && !pending) continue;
+          if (step.id === 'branch' && !tree().branch()) return;
           try {
             input = await step.transform(input);
           } catch (error) {
@@ -232,15 +371,37 @@ export function withChatActions<_>() {
           if (!current()) return;
           if (input.refuse) return say('error', input.refuse);
           if (input.handled) return;
+          // A later transform that builds its own input must not turn the branch into an ordinary message.
+          branch ??= input.branch;
         }
+        while (store.checkingChoices()) await choicesChecked();
         if (!current()) return;
+        if (branch && tree().branch() !== pending) return;
         // An asynchronous transform may finish after the user started the next draft. Consume only the composer snapshot that was submitted.
-        if (store.draft() === draft && store.images() === images && store.chips() === chips) {
+        let consumed = false;
+        const consume = (): void => {
+          if (store.draft() !== draft || store.images() !== images || store.chips() !== chips) return;
           clearDraft();
+          consumed = true;
           if (chips.some((c) => !c.pinned)) setChips(pinnedChips(chips));
-        }
+        };
+        const onRelease = (): void => {
+          release?.();
+          if (!current()) return;
+          consume();
+          if (branch && tree().branch() === pending) tree().cancelBranch();
+        };
         try {
-          await send(input);
+          const { outcome, reason } = await deliver({ ...input, branch }, { choices, onRelease });
+          if (outcome === 'accepted') return;
+          // Unknown delivery needs its visible warning, so only a confirmed refusal puts a draft back off screen.
+          if (outcome === 'unknown' && !current()) return;
+          if (outcome === 'unknown' && reason) patchState(store, { runError: { message: reason } });
+          // The message comes back to the composer it left, unless something was written there since.
+          const written = store._drafts().get(threadId);
+          if (!consumed || written?.draft || written?.images.length) return;
+          if (current()) setDraft(draft, draft.length);
+          else store._updateDraft({ draft, caret: draft.length }, threadId);
         } catch (error) {
           if (!current()) return;
           patchState(store, { runError: { message: errorText(error) } });
@@ -343,7 +504,8 @@ export function withChatActions<_>() {
         }
         if (event.key === 'Enter' && !event.shiftKey) {
           event.preventDefault();
-          void submit();
+          // Only a fresh press sends. A held key would otherwise answer the warning its first press raised.
+          if (!event.repeat) void submit();
           return true;
         }
         // Backspace in an empty composer takes the last chip back, the way it would take back a character.
@@ -360,10 +522,19 @@ export function withChatActions<_>() {
           const fallback = lastUserTextOf(store.messages());
           if (fallback || store.threadId()) {
             event.preventDefault();
+            const { selectionEpoch, draftVersion } = internal;
+            const threadId = store.threadId();
             void tree()
               .recallLast()
               .then((recalled) => {
-                if (!recalled && fallback) bus.setComposerText(fallback);
+                if (
+                  recalled === false &&
+                  fallback &&
+                  store.threadId() === threadId &&
+                  internal.selectionEpoch === selectionEpoch &&
+                  internal.draftVersion === draftVersion
+                )
+                  bus.setComposerText(fallback);
               });
             return true;
           }
@@ -512,10 +683,15 @@ export function withChatActions<_>() {
         dismissDiagnostics: (): void => patchState(store, { dismissedDiagnostics: store.diagnosticsKey() }),
         refreshStats,
         setRunError: (error: ChatStoreState['runError']): void => patchState(store, { runError: error }),
-        send,
+        /** Reject on refusal or uncertain delivery so the caller can restore its batch. */
+        async send(input: SubmitInput): Promise<void> {
+          const { outcome, reason } = await deliver(input);
+          if (outcome !== 'accepted') throw new Error(reason ?? translate('chat.agentLive.failure.aborted'));
+        },
         submit,
         selectHarnessOption(id: string, value: string): void {
-          store._setHarnessChanges({ ...store.harnessChanges(), [id]: value });
+          const category = store.agentOptions().find((option) => option.id === id)?.category;
+          store._setHarnessChoices({ ...store._harnessChoices(), [id]: { value, category } });
         },
         async restartAcp(): Promise<void> {
           const thread = store.localAgentThread();
@@ -638,29 +814,42 @@ export function withChatActions<_>() {
         },
         mergeQueued: () => queueEdit((id) => unwrap(queueMerge({ client: api.client, path: { id } }))),
         clearQueued: () => queueEdit((id) => unwrap(queueClear({ client: api.client, path: { id } }))),
-        /** Regenerate: navigate to the parent turn (the leaf moves above the user message) and prompt the same text again as its sibling. */
+        /** Regenerate: prompts the same text again as a sibling of the user message. */
         async regenerate(userMessageId: string): Promise<void> {
           const threadId = store.threadId();
-          if (!threadId || store.running()) return;
+          if (
+            !threadId ||
+            store.running() ||
+            store.waitingForAnswer() ||
+            store.remoteAgent() ||
+            branching.has(threadId)
+          )
+            return;
           const original = store.messages().find((m) => m.id === userMessageId && m.role === 'user');
           if (!original) return;
           const { text, images } = userContent(original);
-          const sentChips = store
-            .blocks()
-            .some((b) => b.kind === 'user' && b.id === userMessageId && !!b.skills?.length);
-          if (!text && images.length === 0 && !sentChips) return;
+          // The chips the message went with go with it again.
+          const block = store.blocks().find((b) => b.kind === 'user' && b.id === userMessageId);
+          const skills = block?.kind === 'user' ? block.skills : undefined;
+          if (!text && images.length === 0 && !skills?.length) return;
+          const fileRefs = store.localAgentThread() ? [] : fileRefsOf(text);
+          const selectionEpoch = internal.selectionEpoch;
+          const current = (): boolean =>
+            !destroyRef.destroyed && store.threadId() === threadId && internal.selectionEpoch === selectionEpoch;
+          const choices = store._harnessChoices();
+          const release = holdBranch(threadId);
           try {
-            await unwrap(
-              treeNavigate({ client: api.client, path: { id: threadId }, body: { targetId: userMessageId } }),
+            const branch = await tree().branchBefore(userMessageId);
+            while (store.checkingChoices()) await choicesChecked();
+            if (!current() || store.running()) return;
+            await deliver(
+              { text, images, fileRefs, ...(skills?.length ? { skills } : {}), branch },
+              { choices, onRelease: release },
             );
-            await reconnectAndWait();
-            void tree().refresh(threadId);
-            // The chips the message went with go with it again.
-            const block = store.blocks().find((b) => b.kind === 'user' && b.id === userMessageId);
-            const skills = block?.kind === 'user' ? block.skills : undefined;
-            await send({ text, images, fileRefs: fileRefsOf(text), ...(skills?.length ? { skills } : {}) });
           } catch (error) {
-            say('error', translate('chat.withChatActions.regenerate', { value1: errorText(error) }));
+            if (current()) say('error', translate('chat.withChatActions.regenerate', { value1: errorText(error) }));
+          } finally {
+            release();
           }
         },
         // ---- for the hooks

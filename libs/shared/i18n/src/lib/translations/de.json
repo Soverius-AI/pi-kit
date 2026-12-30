@@ -177,9 +177,15 @@
   },
   "session-tree": {
     "portable": {
-      "recoverPi": "Die ursprüngliche Pi-Datei fehlt. Neue Pi-Sitzung aus gespeicherten Nachrichten und Zweigen erstellen? Pi-spezifische Details können verloren gehen."
+      "recoverPi": "Die ursprüngliche Pi-Datei fehlt. Neue Pi-Sitzung aus gespeicherten Nachrichten und Zweigen erstellen? Pi-spezifische Details können verloren gehen.",
+      "continueAfter": "Nach diesem Beitrag fortfahren",
+      "after": "Nach Beitrag {{turn}} fortfahren",
+      "notice": "Startet eine neue Sitzung nur mit dem bisherigen Text. Dateien bleiben unverändert.",
+      "stale": "Die Unterhaltung hat sich geändert. Wähle den Beitrag erneut aus.",
+      "busy": "Warte mit dem Verzweigen, bis der aktuelle Lauf beendet ist."
     },
     "sessionPanel": {
+      "readOnly": "Schreibgeschützt",
       "session": "Sitzung",
       "view": "Anzeigen",
       "turns": "Durchgänge",
@@ -225,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "Diese Sitzung hat noch keine Durchgänge."
     },
     "graphStore": {
+      "branchingCancelled": "Verzweigung abgebrochen.",
       "turn": "{{value1}} drehen",
       "systemPrompt": "System-Prompt",
       "sections": "Abschnitte {{value1}}",
@@ -884,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "Warteschlange: {{value1}}",
+      "deliveryUnknown": "Die Zustellung konnte nicht bestätigt werden. Prüfe den Thread, bevor du es erneut versuchst.",
+      "settingNoLongerOffered": "Deine Nachricht wurde nicht gesendet, weil eine ausgewählte Berechtigung nicht mehr verfügbar ist. Prüfe vor dem erneuten Senden die Berechtigungen des Agenten.",
       "theShellCommandProducedNoResult": "Der Shell-Befehl hat kein Ergebnis geliefert.",
       "regenerate": "Neu generieren: {{value1}}"
     },

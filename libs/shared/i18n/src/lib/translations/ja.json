@@ -177,9 +177,15 @@
   },
   "session-tree": {
     "portable": {
-      "recoverPi": "元の Pi ファイルが見つかりません。保存済みのメッセージとブランチから新しい Pi セッションを作成しますか？ Pi 固有の情報が一部失われる可能性があります。"
+      "recoverPi": "元の Pi ファイルが見つかりません。保存済みのメッセージとブランチから新しい Pi セッションを作成しますか？ Pi 固有の情報が一部失われる可能性があります。",
+      "continueAfter": "このターンの後から続ける",
+      "after": "ターン {{turn}} の後から続ける",
+      "notice": "以前のテキストだけを引き継いで新しいセッションを開始します。ファイルは変更されません。",
+      "stale": "会話が変更されました。ターンを選び直してください。",
+      "busy": "現在の実行が終わってから分岐してください。"
     },
     "sessionPanel": {
+      "readOnly": "読み取り専用",
       "session": "セッション",
       "view": "視点",
       "turns": "ターン",
@@ -225,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "この会議はまだ回りはありません。"
     },
     "graphStore": {
+      "branchingCancelled": "分岐がキャンセルされました。",
       "turn": "トーク {{value1}}",
       "systemPrompt": "システム速",
       "sections": "セクション{{value1}}",
@@ -884,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "タグ : {{value1}}",
+      "deliveryUnknown": "メッセージの送信を確認できませんでした。再試行する前にスレッドを確認してください。",
+      "settingNoLongerOffered": "選択した権限設定が利用できなくなったため、メッセージは送信されませんでした。エージェントの権限を確認してから再送信してください。",
       "theShellCommandProducedNoResult": "シェルコムは結果を出せなかった。",
       "regenerate": "再生:{{value1}}"
     },

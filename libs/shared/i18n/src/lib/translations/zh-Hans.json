@@ -177,9 +177,15 @@
   },
   "session-tree": {
     "portable": {
-      "recoverPi": "原始 Pi 文件缺失。是否根据已保存的消息和分支重建 Pi 会话？部分 Pi 特有的详细信息可能会丢失。"
+      "recoverPi": "原始 Pi 文件缺失。是否根据已保存的消息和分支重建 Pi 会话？部分 Pi 特有的详细信息可能会丢失。",
+      "continueAfter": "从此轮之后继续",
+      "after": "从第 {{turn}} 轮之后继续",
+      "notice": "新会话只保留之前的文本。文件保持不变。",
+      "stale": "对话已更改。请重新选择轮次。",
+      "busy": "请等待当前运行结束后再创建分支。"
     },
     "sessionPanel": {
+      "readOnly": "只读",
       "session": "会议",
       "view": "视线",
       "turns": "转",
@@ -225,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "这个会议还没有轮回。"
     },
     "graphStore": {
+      "branchingCancelled": "已取消创建分支。",
       "turn": "转变{{value1}}",
       "systemPrompt": "系统快速",
       "sections": "部位{{value1}}",
@@ -884,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "标签: {{value1}}",
+      "deliveryUnknown": "无法确认消息是否已送达。请先查看会话，再决定是否重试。",
+      "settingNoLongerOffered": "所选的权限设置已不可用，消息未发送。请检查智能体的权限后再发送。",
       "theShellCommandProducedNoResult": "Shell 命令没有返回结果。",
       "regenerate": "再生:{{value1}}"
     },

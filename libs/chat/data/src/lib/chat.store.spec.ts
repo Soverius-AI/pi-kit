@@ -1,8 +1,9 @@
-import { HttpAgent, type AgentSubscriber } from '@ag-ui/client';
+import { EventType, HttpAgent, type AgentSubscriber } from '@ag-ui/client';
 import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CopilotKit, provideCopilotKit } from '@copilotkit/angular';
 import {
+  acpProvidersOptions,
   composerComplete,
   attendantAccept,
   attendantDismiss,
@@ -22,9 +23,9 @@ import {
   threadsPutFeedback,
 } from '@pi-kit/api';
 import { CONTEXT_POLICY, HealthStore, ProviderUsageStore, ToastStore, UiStore } from '@pi-kit/data-access';
-import type { Command, ModelList, SessionStats } from '@pi-kit/protocol';
-import { AGENT_LIVE_SYNC_RUN, THREAD_HYDRATION_EVENT } from '@pi-kit/protocol';
-import { fakeThreads, thread } from '@pi-kit/testing';
+import type { Command, HarnessOption, ModelList, SessionStats } from '@pi-kit/protocol';
+import { AGENT_LIVE_SYNC_RUN, PROMPT_ACCEPTED_METADATA, THREAD_HYDRATION_EVENT } from '@pi-kit/protocol';
+import { fakeEventStream, fakeThreads, idleState, thread } from '@pi-kit/testing';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { CHAT_AGENT } from './chat-policy';
 import { ChatStore } from './chat.store';
@@ -74,12 +75,27 @@ const withSkills = (): Command[] => [
   } as unknown as Command,
   { name: 'review', description: 'Review', kind: 'prompt', source: 'prompt', origin: 'user' } as unknown as Command,
 ];
+/** The metadata by which a host names the message it took. `false`: its start only shows the message. */
+const named = (message: string | false | undefined) => ({ [PROMPT_ACCEPTED_METADATA]: message });
+/** What the host answers to a queued message that pi took. */
+const queued = (message: { id: string }) =>
+  new Response(
+    [
+      { type: EventType.RUN_STARTED },
+      { type: EventType.CUSTOM, name: 'pi.accepted', value: {}, metadata: named(message.id) },
+      { type: EventType.RUN_FINISHED },
+    ]
+      .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+      .join(''),
+    { headers: { 'Content-Type': 'text/event-stream' } },
+  );
 
 describe('ChatStore', () => {
   const api = {
     stats: vi.fn(async (id: string) => (void id, stats())),
     models: vi.fn(async (id: string) => (void id, models())),
     commands: vi.fn(async (id: string) => (void id, commands())),
+    agentOptions: vi.fn(async (id: string): Promise<HarnessOption[]> => (void id, [])),
     feedback: vi.fn(async (id: string) => (void id, [])),
     rate: vi.fn(
       async (id: string, message: string, rating: string | null) => (
@@ -93,7 +109,7 @@ describe('ChatStore', () => {
     complete: vi.fn(),
     acceptFollowUp: vi.fn(async (): Promise<void> => undefined),
     dismissFollowUp: vi.fn(async () => undefined),
-    queue: vi.fn(async () => undefined),
+    queue: vi.fn(async (_thread: string, message: { id: string }): Promise<Response | undefined> => queued(message)),
     queueSnapshot: vi.fn(async (id: string) => (void id, { steering: ['a'], followUp: ['b'] })),
     promoteQueued: vi.fn(
       async (id: string, target: unknown) => (void [id, target], { steering: ['a', 'b'], followUp: [] }),
@@ -127,6 +143,7 @@ describe('ChatStore', () => {
         }),
         { provide: ThreadsStore, useValue: threads },
         { provide: HealthStore, useValue: { state: () => 'ok', epoch: () => 0 } },
+        { provide: ChatTree, useValue: { branch: () => undefined, refresh: async () => undefined } },
         ...provideMockApi(
           [
             [attendantAccept, api.acceptFollowUp, (o) => [o.path?.['id']]],
@@ -134,6 +151,7 @@ describe('ChatStore', () => {
             [sessionStats, api.stats, (o) => [o.path?.['id'], o.signal]],
             [sessionModels, api.models, (o) => [o.query?.['thread'], o.signal]],
             [sessionListCommands, api.commands, (o) => [o.path?.['id'], o.signal]],
+            [acpProvidersOptions, api.agentOptions, (o) => [o.path?.['id']]],
             [threadsListFeedback, api.feedback, (o) => [o.path?.['id'], o.signal]],
             [threadsPutFeedback, api.rate, (o) => [o.path?.['id'], o.body?.['messageId'], o.body?.['rating']]],
             [sessionSetModel, api.setModel, (o) => [o.path?.['id'], o.body]],
@@ -182,6 +200,98 @@ describe('ChatStore', () => {
     expect(chat.canSend()).toBe(true);
     await chat.submit();
     expect(run).toHaveBeenCalledWith(expect.objectContaining({ forwardedProps: { harnessOptions: {} } }));
+  });
+
+  it('offers a retry while a saved agent choice is refused and drops the error once another one is drafted', async () => {
+    const model: HarnessOption = {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      current: 'saved',
+      choices: [
+        { id: 'saved', name: 'Saved' },
+        { id: 'other', name: 'Other' },
+      ],
+      error: 'Model refused',
+    };
+    // Nothing else can be picked here, so only the retry helps.
+    const effort: HarnessOption = {
+      id: 'effort',
+      name: 'Effort',
+      category: 'thought_level',
+      current: 'high',
+      choices: [{ id: 'high', name: 'High' }],
+      error: 'Effort refused',
+    };
+    api.agentOptions.mockResolvedValueOnce([model, effort]).mockResolvedValueOnce([model]);
+    threads.open(thread('refused', { harness: { kind: 'acp', agentId: 'codex' } }));
+    const chat = await make();
+    expect(chat.agentOptions()).toEqual([model, effort]);
+    expect(chat.agentOptionsError()).toBe('Model refused');
+    chat.selectHarnessOption('model', 'other');
+    expect(chat.agentOptions()[0]).toEqual({ ...model, current: 'other', error: undefined });
+    expect(chat.agentOptionsError()).toBe('Effort refused');
+    chat.retryAgentOptions()!();
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.agentOptions).toHaveBeenCalledTimes(2);
+    expect(chat.agentOptions()).toEqual([{ ...model, current: 'other', error: undefined }]);
+    expect(chat.agentOptionsError()).toBeUndefined();
+    expect(chat.retryAgentOptions()).toBeUndefined();
+  });
+
+  it('drops a drafted effort once the agent offers the same option as a permission mode', async () => {
+    const model: HarnessOption = {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      current: 'saved',
+      choices: [
+        { id: 'saved', name: 'Saved' },
+        { id: 'other', name: 'Other' },
+      ],
+    };
+    const native: HarnessOption = {
+      id: 'effort.native',
+      name: 'Native',
+      category: 'thought_level',
+      current: 'low-v2',
+      choices: [
+        { id: 'low-v2', name: 'Low' },
+        { id: 'high-v2', name: 'High' },
+      ],
+    };
+    const mode: HarnessOption = { ...native, category: 'mode' };
+    const offer = (...harnessOptions: HarnessOption[]) =>
+      threads.open(thread('t1', { harness: { kind: 'acp', agentId: 'codex' }, harnessOptions }));
+    offer(model, native);
+    const chat = await make();
+    const { of } = await import('rxjs');
+    const run = vi.spyOn(TestBed.inject(CopilotKit).core, 'runAgent');
+    vi.spyOn(chat.agent(), 'run').mockImplementationOnce((input) =>
+      of(
+        { type: EventType.RUN_STARTED, threadId: input.threadId, runId: input.runId, input },
+        { type: EventType.RUN_FINISHED, threadId: input.threadId, runId: input.runId },
+      ),
+    );
+    chat.selectHarnessOption('model', 'other');
+    chat.selectHarnessOption('effort.native', 'high-v2');
+    offer({ ...model }, { ...native });
+    expect(chat.harnessChanges()).toEqual({ model: 'other', 'effort.native': 'high-v2' });
+
+    offer(model, mode);
+    expect(chat.agentOptions().map((option) => option.current)).toEqual(['other', 'low-v2']);
+    chat.setDraft('continue');
+    await chat.submit();
+    expect(run).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        forwardedProps: { harnessOptions: { model: 'other' }, harnessOptionCategories: { model: 'model' } },
+      }),
+    );
+
+    chat.selectHarnessOption('effort.native', 'high-v2');
+    expect(chat.harnessChanges()).toEqual({ 'effort.native': 'high-v2' });
+    expect(chat.agentOptions()[1].current).toBe('high-v2');
   });
 
   it('scopes a draft and pending provider to the thread without waiting for the replay effect', async () => {
@@ -1516,9 +1626,10 @@ describe('ChatStore', () => {
       ],
     });
     const chat = await make();
-    const run = vi
-      .spyOn(TestBed.inject(CopilotKit).core, 'runAgent')
-      .mockResolvedValue({ newMessages: [], result: undefined });
+    const run = vi.spyOn(TestBed.inject(CopilotKit).core, 'runAgent').mockImplementation(async ({ agent }) => {
+      for (const s of [...agent.subscribers]) await s.onEvent?.({ event: { type: EventType.RUN_FINISHED } } as never);
+      return { newMessages: [], result: undefined };
+    });
     chat.setDraft('a valid branch prompt');
     await chat.submit();
     expect(run).toHaveBeenCalledTimes(1);
@@ -1531,6 +1642,817 @@ describe('ChatStore', () => {
       }),
     );
     expect(chat.draft()).toBe('');
+  });
+
+  describe('branches that travel with the prompt', () => {
+    const intent = { turnId: 'u1', cut: 'before' as const, expectedRevision: 'r1' };
+    const pending = { entryId: 'u1' };
+    const port = {
+      branch: vi.fn((): typeof pending | undefined => pending),
+      commitBranch: vi.fn(async () => intent),
+      branchBefore: vi.fn(async (): Promise<typeof intent | undefined> => intent),
+      cancelBranch: vi.fn(),
+      recallLast: vi.fn(async (): Promise<boolean | undefined> => false),
+      refresh: vi.fn(async () => undefined),
+    };
+    const acp = (id: string) => thread(id, { harness: { kind: 'acp', agentId: 'freehand' } });
+    const effort: HarnessOption = {
+      id: 'effort.native',
+      name: 'Effort',
+      category: 'thought_level',
+      current: 'low',
+      choices: [
+        { id: 'low', name: 'Low' },
+        { id: 'high-v2', name: 'High' },
+      ],
+    };
+    const settle = async () => {
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    /** The store with one message, and a run that the backend takes (a transcript of the new path names the message) or refuses. */
+    const makeBranching = async (taken = true) => {
+      TestBed.overrideProvider(ChatTree, { useValue: port });
+      const chat = await make();
+      const run = vi.spyOn(TestBed.inject(CopilotKit).core, 'runAgent').mockImplementation(async ({ agent }) => {
+        // A refused run ends with a transcript as well, directly before its error.
+        const events = [
+          { type: EventType.RUN_STARTED },
+          { type: EventType.MESSAGES_SNAPSHOT, metadata: taken ? named(agent.messages.at(-1)?.id) : {} },
+          { type: taken ? EventType.RUN_FINISHED : EventType.RUN_ERROR },
+        ];
+        for (const event of events) for (const s of [...agent.subscribers]) await s.onEvent?.({ event } as never);
+        return { newMessages: [], result: undefined };
+      });
+      chat.requestDone();
+      chat.agent().setMessages([{ id: 'u1', role: 'user', content: 'again' }]);
+      await settle();
+      return { chat, run };
+    };
+    beforeEach(() => {
+      for (const fn of Object.values(port)) fn.mockClear();
+    });
+
+    it.each(['prompt', 'edit'])(
+      'does not send an effort draft as an unverified setting during discovery (%s)',
+      async (flow) => {
+        if (flow === 'prompt') port.branch.mockReturnValue(undefined);
+        try {
+          threads.open({ ...acp('t1'), harnessOptions: [effort] });
+          const { chat, run } = await makeBranching();
+          chat.selectHarnessOption('effort.native', 'high-v2');
+          chat.setDraft('send my draft');
+          threads.open(acp('t2'));
+          await settle();
+          let finish!: (options: HarnessOption[]) => void;
+          api.agentOptions.mockImplementationOnce(() => new Promise<HarnessOption[]>((resolve) => (finish = resolve)));
+          threads.open(acp('t1'));
+          await settle();
+          expect(chat.preparingAgent()).toBe(true);
+          expect(chat.agentOptions()).toEqual([]);
+          await chat.submit();
+          expect(run).not.toHaveBeenCalled();
+          expect(chat.canSend()).toBe(false);
+          expect(chat.draft()).toBe('send my draft');
+          finish([effort]);
+          await settle();
+        } finally {
+          port.branch.mockReturnValue(pending);
+        }
+      },
+    );
+
+    const chosen = {
+      harnessOptions: { 'effort.native': 'high-v2' },
+      harnessOptionCategories: { 'effort.native': 'thought_level' },
+    };
+    it.each([
+      ['still offers the setting', chosen],
+      ['no longer offers the setting', { harnessOptions: {} }],
+      // The host checks the category when it applies the value, so a failure must not block the thread.
+      ['fails', chosen],
+    ])('waits for discovery that restarts during a submission and then %s', async (result, settings) => {
+      threads.open({ ...acp('t1'), harnessOptions: [effort] });
+      const { chat, run } = await makeBranching();
+      chat.selectHarnessOption('effort.native', 'high-v2');
+      chat.setDraft('edited');
+      let finish!: () => void;
+      api.agentOptions.mockImplementationOnce(
+        () =>
+          new Promise<HarnessOption[]>((resolve, reject) => {
+            finish = () =>
+              result === 'fails' ? reject(new Error('offline')) : resolve(settings === chosen ? [effort] : []);
+          }),
+      );
+      port.commitBranch.mockImplementationOnce(async () => {
+        threads.open(acp('t1'));
+        return intent;
+      });
+      const sending = chat.submit();
+      await settle();
+      await settle();
+      expect(chat.canSend()).toBe(false);
+      expect(run).not.toHaveBeenCalled();
+      expect(chat.draft()).toBe('edited');
+      finish();
+      await settle();
+      await settle();
+      await sending;
+      expect(run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ forwardedProps: { ...settings, piKitBranch: intent } }),
+      );
+      expect(chat.draft()).toBe('');
+    });
+
+    const mode: HarnessOption = {
+      id: 'mode',
+      name: 'Permissions',
+      category: 'mode',
+      current: 'auto',
+      choices: [
+        { id: 'review', name: 'Review each change' },
+        { id: 'auto', name: 'Automatic' },
+      ],
+    };
+
+    it.each([
+      { change: 'missing', offered: [] as HarnessOption[] },
+      { change: 'repurposed', offered: [{ ...mode, category: 'thought_level' as const }] },
+      { change: 'without the value', offered: [{ ...mode, choices: mode.choices.slice(1) }] },
+    ])(
+      'does not silently drop an explicit permission mode when discovery restarts during send ($change)',
+      async ({ offered }) => {
+        threads.open({ ...acp('t1'), harnessOptions: [mode] });
+        const { chat, run } = await makeBranching();
+        chat.selectHarnessOption('mode', 'review');
+        chat.setDraft('edited');
+        expect(chat.agentOptions()[0].current).toBe('review');
+        let finish!: (options: HarnessOption[]) => void;
+        api.agentOptions.mockImplementationOnce(() => new Promise<HarnessOption[]>((resolve) => (finish = resolve)));
+        port.commitBranch.mockImplementationOnce(async () => {
+          threads.open(acp('t1'));
+          return intent;
+        });
+        const sending = chat.submit();
+        await settle();
+        await settle();
+        expect(run).not.toHaveBeenCalled();
+        // Reopening the fake thread resets the agent. Replay its history before discovery completes.
+        chat.agent().setMessages([{ id: 'u1', role: 'user', content: 'again' }]);
+        finish(offered);
+        await settle();
+        await settle();
+        await sending;
+        expect(run).not.toHaveBeenCalled();
+        expect(chat.draft()).toBe('edited');
+        expect(port.cancelBranch).not.toHaveBeenCalled();
+        expect(chat.runError()).toBeDefined();
+        expect(chat.agent().messages.map((m) => m.id)).toEqual(['u1']);
+
+        // The user was told, and the composer shows the setting that applies now.
+        expect(chat.canSend()).toBe(true);
+        await chat.submit();
+        expect(run).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ forwardedProps: { harnessOptions: {}, piKitBranch: intent } }),
+        );
+        expect(chat.runError()).toBeUndefined();
+      },
+    );
+
+    it.each([
+      { missing: 'option', rest: [] as HarnessOption[] },
+      { missing: 'value', rest: [{ ...effort, choices: effort.choices.slice(0, 1) }] },
+    ])('keeps an effort whose $missing can return with the pending model', async ({ rest }) => {
+      const model: HarnessOption = {
+        id: 'model',
+        name: 'Model',
+        category: 'model',
+        current: 'small',
+        choices: [
+          { id: 'small', name: 'Small' },
+          { id: 'large', name: 'Large' },
+        ],
+      };
+      threads.open({ ...acp('t1'), harnessOptions: [model, effort] });
+      const { chat, run } = await makeBranching();
+      chat.selectHarnessOption('model', 'large');
+      chat.selectHarnessOption('effort.native', 'high-v2');
+      threads.open({ ...acp('t1'), harnessOptions: [model, ...rest] });
+      await settle();
+      expect(chat.agentOptions().map((o) => o.current)).toEqual(['large', ...rest.map(() => 'high-v2')]);
+      chat.setDraft('edited');
+      await chat.submit();
+      expect(run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          forwardedProps: {
+            harnessOptions: { model: 'large', 'effort.native': 'high-v2' },
+            harnessOptionCategories: { model: 'model', 'effort.native': 'thought_level' },
+            piKitBranch: intent,
+          },
+        }),
+      );
+      expect(chat.harnessChanges()).toEqual({});
+    });
+
+    it('does not forward a stale setting that the composer now shows as another value', async () => {
+      threads.open({ ...acp('t1'), harnessOptions: [effort] });
+      const { chat } = await makeBranching();
+      chat.selectHarnessOption('effort.native', 'high-v2');
+      threads.open({
+        ...acp('t1'),
+        harnessOptions: [
+          {
+            ...effort,
+            choices: [
+              { id: 'low', name: 'Low' },
+              { id: 'medium', name: 'Medium' },
+            ],
+          },
+        ],
+      });
+      await settle();
+      expect(chat.agentOptions()[0].current).toBe('low');
+      expect(chat.harnessChanges()).not.toHaveProperty(['effort.native']);
+    });
+
+    it('keeps the first prompt if placement removes a selected permission mode', async () => {
+      threads.open({ ...acp('t1'), harnessOptions: [mode] });
+      const chat = await make();
+      const run = vi
+        .spyOn(TestBed.inject(CopilotKit).core, 'runAgent')
+        .mockResolvedValue({ newMessages: [], result: undefined });
+      chat.selectHarnessOption('mode', 'review');
+      chat.setDraft('first prompt');
+      expect(chat.agentOptions()[0].current).toBe('review');
+      expect(chat.canSend()).toBe(true);
+      api.agentOptions.mockResolvedValueOnce([]);
+      TestBed.inject(ComposerExtensions).addTransform({
+        id: 'where',
+        order: 25,
+        transform: async (input) => {
+          threads.open(acp('t1'));
+          await settle();
+          return input;
+        },
+      });
+      const pendingSend = chat.submit();
+      await settle();
+      await settle();
+      await pendingSend;
+      expect(run).not.toHaveBeenCalled();
+      expect(chat.draft()).toBe('first prompt');
+      expect(chat.messages()).toEqual([]);
+      expect(chat.runError()).toBeDefined();
+      expect(chat.canSend()).toBe(true);
+    });
+
+    it('does not apply the permission mode of the next draft to an edit waiting for its target', async () => {
+      threads.open({ ...acp('t1'), harnessOptions: [mode] });
+      const { chat, run } = await makeBranching();
+      chat.selectHarnessOption('mode', 'review');
+      chat.setDraft('pending edit');
+      let finish!: () => void;
+      port.commitBranch.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(intent);
+          }),
+      );
+      const sending = chat.submit();
+      await settle();
+      chat.setDraft('only for next prompt');
+      chat.selectHarnessOption('mode', 'auto');
+      finish();
+      await sending;
+      expect(chat.draft()).toBe('only for next prompt');
+      expect(run).toHaveBeenCalledOnce();
+      expect(run.mock.calls[0][0]).toMatchObject({ forwardedProps: { harnessOptions: { mode: 'review' } } });
+      expect(chat.harnessChanges()).toEqual({ mode: 'auto' });
+    });
+
+    it.each(['edit', 'prompt'])('holding Enter cannot bypass a permission warning (%s)', async (flow) => {
+      threads.open({ ...acp('t1'), harnessOptions: [mode] });
+      const { chat, run } = await makeBranching();
+      if (flow === 'prompt') port.branch.mockReturnValue(undefined);
+      try {
+        chat.selectHarnessOption('mode', 'review');
+        chat.setDraft('only with approval');
+        threads.open({ ...acp('t1'), harnessOptions: [{ ...mode, choices: mode.choices.slice(1) }] });
+        await settle();
+        const enter = (repeat: boolean) =>
+          chat.handleKey(new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true }));
+        enter(false);
+        await settle();
+        expect(chat.runError()).toBeDefined();
+        expect(chat.draft()).toBe('only with approval');
+        expect(run).not.toHaveBeenCalled();
+        enter(true);
+        await settle();
+        expect(run.mock.calls.map(([args]) => args.forwardedProps)).toEqual([]);
+        expect(chat.draft()).toBe('only with approval');
+      } finally {
+        port.branch.mockReturnValue(pending);
+      }
+    });
+
+    it.each(['refused', 'stopped'])('keeps an ACP prompt %s before dispatch', async (outcome) => {
+      const model: HarnessOption = {
+        id: 'model',
+        name: 'Model',
+        category: 'model',
+        current: 'provider/first',
+        choices: [
+          { id: 'provider/first', name: 'First' },
+          { id: 'provider/second', name: 'Second' },
+        ],
+      };
+      const permission: HarnessOption = {
+        ...mode,
+        current: 'native-default',
+        choices: [
+          { id: 'native-default', name: 'Default' },
+          { id: 'native-review', name: 'Review' },
+        ],
+      };
+      threads.open({ ...acp('t1'), harnessOptions: [model, permission] });
+      const chat = await make();
+      const { of } = await import('rxjs');
+      const run = vi
+        .spyOn(chat.agent(), 'run')
+        .mockImplementation(({ threadId, runId }) =>
+          of(
+            { type: EventType.RUN_STARTED, threadId, runId },
+            { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+            outcome === 'stopped'
+              ? { type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } }
+              : { type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' },
+          ),
+        );
+      chat.selectHarnessOption('model', 'provider/second');
+      chat.selectHarnessOption('mode', 'native-review');
+      chat.setDraft('only with approval');
+      await chat.submit();
+      expect(run).toHaveBeenCalledOnce();
+      if (outcome === 'refused') expect(chat.runError()).toMatchObject({ message: 'Unsupported agent setting.' });
+      expect(chat.agent().messages).toEqual([]);
+      expect(chat.draft()).toBe('only with approval');
+      expect(chat.harnessChanges()).toEqual({ model: 'provider/second', mode: 'native-review' });
+    });
+
+    it.each(['HTTP refusal', 'RUN_ERROR before start', 'empty response'])(
+      'keeps an unsent ACP draft and its mode on %s',
+      async (failure) => {
+        threads.open({ ...acp('t1'), harnessOptions: [mode] });
+        const chat = await make();
+        const run = vi.spyOn(chat.agent(), 'run');
+        const conflict = {
+          type: EventType.RUN_ERROR,
+          message: 'Thread already running',
+          code: 'THREAD_ALREADY_RUNNING',
+        };
+        const response =
+          failure === 'HTTP refusal'
+            ? new Response('busy', { status: 409 })
+            : new Response(failure === 'empty response' ? '' : `data: ${JSON.stringify(conflict)}\n\n`, {
+                headers: { 'Content-Type': 'text/event-stream' },
+              });
+        const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+        try {
+          chat.selectHarnessOption('mode', 'review');
+          chat.setDraft('only with approval');
+          await chat.submit();
+          await settle();
+          expect(run).toHaveBeenCalledOnce();
+          expect(run.mock.calls[0][0].forwardedProps).toMatchObject({ harnessOptions: { mode: 'review' } });
+          const reason =
+            failure === 'HTTP refusal'
+              ? 'busy'
+              : failure === 'empty response'
+                ? 'before trying again'
+                : conflict.message;
+          expect(chat.runError()?.message).toContain(reason);
+          expect(chat.draft()).toBe('only with approval');
+          expect(chat.harnessChanges()).toEqual({ mode: 'review' });
+          expect(chat.agent().messages).toEqual([]);
+        } finally {
+          http.mockRestore();
+        }
+      },
+    );
+
+    it('leaves the next draft and choice alone when the host refuses the prompt before dispatch', async () => {
+      threads.open({ ...acp('t1'), harnessOptions: [mode] });
+      const chat = await make();
+      const { of } = await import('rxjs');
+      vi.spyOn(chat.agent(), 'run').mockImplementation(({ threadId, runId }) => {
+        // The host is still checking the prompt when the user starts the next one.
+        chat.setDraft('next prompt');
+        chat.selectHarnessOption('mode', 'auto');
+        return of(
+          { type: EventType.RUN_STARTED, threadId, runId },
+          { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+          { type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' },
+        );
+      });
+      chat.selectHarnessOption('mode', 'review');
+      chat.setDraft('only with approval');
+      await chat.submit();
+      expect(chat.runError()).toMatchObject({ message: 'Unsupported agent setting.' });
+      expect(chat.draft()).toBe('next prompt');
+      expect(chat.harnessChanges()).toEqual({ mode: 'auto' });
+    });
+
+    it.each([
+      { host: 'named the prompt on its start', receipts: true },
+      // A host from before receipts takes the prompt with the start that shows it.
+      { host: 'showed the prompt in its start', receipts: false },
+    ])('does not bring back a prompt whose run fails after the host $host', async ({ receipts }) => {
+      threads.open({ ...acp('t1'), harnessOptions: [mode] });
+      const chat = await make();
+      const { of } = await import('rxjs');
+      vi.spyOn(chat.agent(), 'run').mockImplementation((input) =>
+        of(
+          {
+            type: EventType.RUN_STARTED,
+            threadId: input.threadId,
+            runId: input.runId,
+            input: { ...input, messages: input.messages.slice(-1) },
+            ...(receipts && { metadata: named(input.messages.at(-1)?.id) }),
+          },
+          { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+          { type: EventType.RUN_ERROR, message: 'The model failed.' },
+        ),
+      );
+      chat.selectHarnessOption('mode', 'review');
+      chat.setDraft('already with the agent');
+      await chat.submit();
+      expect(chat.runError()).toMatchObject({ message: 'The model failed.' });
+      expect(chat.draft()).toBe('');
+      expect(chat.harnessChanges()).toEqual({});
+    });
+
+    it.each([
+      { engine: 'pi', open: () => threads.open(thread('t1')) },
+      { engine: 'an agent', open: () => threads.open(acp('t1')) },
+    ])('brings back a prompt that $engine only showed in its start and then refused', async ({ open }) => {
+      open();
+      const chat = await make();
+      const { of } = await import('rxjs');
+      vi.spyOn(chat.agent(), 'run').mockImplementation((input) =>
+        of(
+          { type: EventType.RUN_STARTED, threadId: input.threadId, runId: input.runId, input, metadata: named(false) },
+          { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+          { type: EventType.RUN_ERROR, message: 'No API key.' },
+        ),
+      );
+      chat.setDraft('never taken');
+      await chat.submit();
+      expect(chat.runError()).toMatchObject({ message: 'No API key.' });
+      expect(chat.draft()).toBe('never taken');
+      expect(chat.agent().messages).toEqual([]);
+    });
+
+    it('keeps a prompt that pi named before its run failed', async () => {
+      threads.open(thread('t1'));
+      const chat = await make();
+      const { of } = await import('rxjs');
+      vi.spyOn(chat.agent(), 'run').mockImplementation((input) => {
+        const id = input.messages.at(-1)?.id;
+        return of(
+          { type: EventType.RUN_STARTED, threadId: input.threadId, runId: input.runId, input, metadata: named(false) },
+          { type: EventType.CUSTOM, name: 'pi.accepted', value: {}, metadata: named(id) },
+          { type: EventType.RUN_ERROR, message: 'The model failed.' },
+        );
+      });
+      chat.setDraft('with pi');
+      await chat.submit();
+      expect(chat.runError()).toMatchObject({ message: 'The model failed.' });
+      expect(chat.draft()).toBe('');
+      expect(chat.agent().messages.map((m) => m.content)).toEqual(['with pi']);
+    });
+
+    it('does not offer forbidden permission controls on a Cloud ACP thread', async () => {
+      const meta = document.createElement('meta');
+      meta.name = 'pi-kit-cloud-host';
+      meta.content = crypto.randomUUID();
+      document.head.append(meta);
+      try {
+        threads.open({ ...acp('t1'), cloudAcp: true, harnessOptions: [mode, effort] });
+        const chat = await make();
+        chat.setDraft('hello');
+        expect(chat.canSend()).toBe(true);
+        expect(chat.agentOptions().map((option) => option.id)).toEqual([effort.id]);
+      } finally {
+        meta.remove();
+      }
+    });
+
+    it.each(['error', 'stop'])('reports a pre-dispatch %s to the review caller', async (outcome) => {
+      threads.open({ ...acp('t1'), harnessOptions: [mode] });
+      const chat = await make();
+      const { of } = await import('rxjs');
+      vi.spyOn(chat.agent(), 'run').mockImplementation(({ threadId, runId }) =>
+        of(
+          { type: EventType.RUN_STARTED, threadId, runId },
+          { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+          outcome === 'stop'
+            ? { type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } }
+            : { type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' },
+        ),
+      );
+      chat.selectHarnessOption('mode', 'review');
+      const review = [{ id: 'c1', file: 'a.ts', side: 'new' as const, line: 2, snippet: 'const a=1', text: 'fix' }];
+      // The review store restores its comments only on rejection.
+      await expect(chat.send({ text: 'review', images: [], fileRefs: [], review })).rejects.toThrow(
+        outcome === 'stop' ? 'The run was stopped' : 'Unsupported agent setting.',
+      );
+      expect(chat.agent().messages).toEqual([]);
+      expect(chat.harnessChanges()).toEqual({ mode: 'review' });
+    });
+
+    it.each(['error', 'stop'])('reports a confirmed %s to the review caller after a thread switch', async (outcome) => {
+      threads.open({ ...acp('t1'), harnessOptions: [mode] });
+      const chat = await make();
+      const { Subject } = await import('rxjs');
+      const events = new Subject<import('@ag-ui/core').BaseEvent>();
+      const run = vi.spyOn(chat.agent(), 'run').mockReturnValue(events);
+      chat.selectHarnessOption('mode', 'review');
+      const review = [{ id: 'c1', file: 'a.ts', side: 'new' as const, line: 2, snippet: 'const a=1', text: 'fix' }];
+      const sending = chat.send({ text: 'review', images: [], fileRefs: [], review });
+      const result = expect(sending).rejects.toThrow(
+        outcome === 'error' ? 'Unsupported agent setting.' : 'The run was stopped',
+      );
+      await settle();
+      const { threadId, runId } = run.mock.calls[0][0];
+      const refusal = [
+        { type: EventType.RUN_STARTED, threadId, runId },
+        { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+        outcome === 'stop'
+          ? { type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } }
+          : { type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' },
+      ];
+      for (const event of refusal) events.next(event);
+      await settle();
+      expect(chat.agent().messages).toEqual([]);
+      if (outcome === 'error') expect(chat.runError()?.message).toBe('Unsupported agent setting.');
+      else expect(chat.lastAborted()).toBe(true);
+      // The refusal is known, but the response stream has not yet closed.
+      threads.open(acp('t2'));
+      await settle();
+      events.complete();
+      await settle();
+      await result;
+      expect(chat.runError()).toBeUndefined();
+    });
+
+    it.each([
+      { seen: 'nothing', result: 'rejected' },
+      { seen: 'a bare start', started: true, result: 'rejected' },
+      { seen: 'the start with its message', started: true, prompt: true, result: 'sent' },
+      // A transcript says nothing about the message unless the host names it there.
+      { seen: 'its message in a transcript', started: true, kept: true, result: 'rejected' },
+      { seen: 'a receipt for its message', started: true, receipt: true, result: 'sent' },
+    ])('settles a review send as $result when the thread is left after $seen', async (at) => {
+      threads.open(acp('t1'));
+      const chat = await make();
+      const { Subject } = await import('rxjs');
+      const events = new Subject<import('@ag-ui/core').BaseEvent>();
+      const run = vi.spyOn(chat.agent(), 'run').mockReturnValue(events);
+      const review = [{ id: 'c1', file: 'a.ts', side: 'new' as const, line: 2, snippet: 'const a=1', text: 'fix' }];
+      const sending = chat.send({ text: 'review', images: [], fileRefs: [], review, messageId: 'm1' }).then(
+        () => 'sent',
+        () => 'rejected',
+      );
+      await settle();
+      const input = run.mock.calls[0][0];
+      expect(input.messages.at(-1)?.id).toBe('m1');
+      const { threadId, runId } = input;
+      const started = { type: EventType.RUN_STARTED, threadId, runId, ...(at.prompt && { input }) };
+      const snapshot = { type: EventType.MESSAGES_SNAPSHOT, messages: input.messages };
+      if (at.started) events.next(started);
+      if (at.kept) events.next(snapshot);
+      if (at.receipt) events.next({ type: EventType.CUSTOM, name: 'pi.accepted', value: {}, metadata: named('m1') });
+      await settle();
+      threads.open(acp('t2'));
+      await settle();
+      expect(await sending).toBe(at.result);
+    });
+
+    it.each(['refused', 'aborted', 'confirmed'])(
+      'keeps only unsent ACP drafts across navigation before the response closes (%s)',
+      async (result) => {
+        const first = { ...acp('t1'), harnessOptions: [mode] };
+        threads.open(first);
+        const chat = await make();
+        const run = vi.spyOn(chat.agent(), 'run');
+        const { response, stream, emit } = fakeEventStream();
+        const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+        try {
+          chat.selectHarnessOption('mode', 'review');
+          chat.setDraft('only with approval');
+          const sending = chat.submit();
+          await settle();
+          expect(run).toHaveBeenCalledOnce();
+          const input = run.mock.calls[0][0];
+          const { threadId, runId } = input;
+          if (result === 'confirmed') emit({ type: EventType.RUN_STARTED, threadId, runId, input });
+          if (result === 'refused')
+            emit({ type: EventType.RUN_ERROR, message: 'busy', code: 'THREAD_ALREADY_RUNNING' });
+          if (result === 'aborted') {
+            emit({ type: EventType.RUN_STARTED, threadId, runId });
+            emit({ type: EventType.MESSAGES_SNAPSHOT, messages: [] });
+            emit({ type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } });
+          }
+          await settle();
+          if (result === 'refused') expect(chat.runError()?.message).toBe('busy');
+          if (result === 'aborted') expect(chat.lastAborted()).toBe(true);
+          threads.open(acp('t2'));
+          await settle();
+          chat.setDraft('other draft');
+          if (stream.desiredSize) stream.close();
+          await settle();
+          await sending;
+          expect(chat.draft()).toBe('other draft');
+          threads.open(first);
+          await settle();
+          expect(chat.draft()).toBe(result === 'confirmed' ? '' : 'only with approval');
+          if (result !== 'confirmed') expect(chat.harnessChanges()).toEqual({ mode: 'review' });
+        } finally {
+          http.mockRestore();
+        }
+      },
+    );
+
+    it.each([
+      ['bare', 'EOF'],
+      ['accepted', 'EOF'],
+      ['bare', 'disconnect'],
+      ['accepted', 'disconnect'],
+    ])('can start a new ACP run after %s start, %s and idle status', async (stage, end) => {
+      threads.open({ ...acp('t1'), harnessOptions: [mode] });
+      const chat = await make();
+      const run = vi.spyOn(chat.agent(), 'run');
+      const { response, stream, emit } = fakeEventStream();
+      const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+      try {
+        chat.setDraft('hello');
+        const sent = chat.submit();
+        await settle();
+        const input = run.mock.calls[0][0];
+        const { threadId, runId } = input;
+        const start = { type: EventType.RUN_STARTED, threadId, runId, ...(stage === 'accepted' && { input }) };
+        emit(start);
+        await settle();
+        expect(chat.promptActive()).toBe(true);
+        if (end === 'EOF') stream.close();
+        else stream.error(new TypeError('connection lost'));
+        await settle();
+        await sent;
+        threads.pushStatus({
+          type: 'state',
+          id: threadId,
+          state: idleState({ lastRunId: runId }),
+        });
+        await settle();
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(chat.running()).toBe(false);
+        expect(chat.waitingForAnswer()).toBe(false);
+        chat.setDraft('another message');
+        expect(chat.canSend()).toBe(true);
+        const { of } = await import('rxjs');
+        run.mockImplementationOnce((next) =>
+          of(
+            { type: EventType.RUN_STARTED, threadId, runId: next.runId, input: next },
+            { type: EventType.RUN_FINISHED, threadId, runId: next.runId },
+          ),
+        );
+        await chat.submit();
+        await settle();
+        expect(run).toHaveBeenCalledTimes(2);
+      } finally {
+        http.mockRestore();
+      }
+    });
+
+    it('sends an ACP edit with its intent and forgets the draft once the backend took it', async () => {
+      threads.open(acp('t1'));
+      const { chat, run } = await makeBranching();
+      chat.setDraft('edited');
+      await chat.submit();
+      expect(run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ forwardedProps: { harnessOptions: {}, piKitBranch: intent } }),
+      );
+      expect(chat.draft()).toBe('');
+      expect(port.cancelBranch).toHaveBeenCalledOnce();
+    });
+
+    it('allows a new branch from an unavailable ACP session', async () => {
+      threads.open({ ...acp('t1'), historyOnly: true });
+      const { chat, run } = await makeBranching();
+      chat.setDraft('edited');
+      await chat.submit();
+      expect(run).toHaveBeenCalledOnce();
+    });
+
+    it('does not send if the pending branch changes during submission', async () => {
+      threads.open(acp('t1'));
+      const { chat, run } = await makeBranching();
+      chat.setDraft('edited');
+      port.commitBranch.mockImplementationOnce(async () => {
+        port.branch.mockReturnValueOnce(undefined);
+        return intent;
+      });
+      await chat.submit();
+      expect(run).not.toHaveBeenCalled();
+      expect(chat.draft()).toBe('edited');
+    });
+
+    it('keeps the draft and the pending branch when the backend refuses', async () => {
+      threads.open(acp('t1'));
+      const { chat } = await makeBranching(false);
+      chat.setDraft('edited');
+      await chat.submit();
+      expect(chat.draft()).toBe('edited');
+      expect(port.cancelBranch).not.toHaveBeenCalled();
+      expect(chat.agent().messages.map((m) => m.id)).toEqual(['u1']);
+    });
+
+    it('keeps the Pi edit, skill and attachment when navigation produces no prompt acknowledgement', async () => {
+      const { chat, run } = await makeBranching(false);
+      vi.useRealTimers();
+      chat.setDraft('preserve this edit');
+      expect(chat.addChip({ kind: 'skill', name: 'alpha', scope: 'project' })).toBe(true);
+      expect(await chat.addImages([new File(['test'], 'edit.png', { type: 'image/png' })])).toBe(true);
+      await chat.submit();
+      expect(run).toHaveBeenCalledOnce();
+      expect(chat.draft()).toBe('preserve this edit');
+      expect(chat.chips().map((c) => c.name)).toEqual(['alpha']);
+      expect(chat.images().map((image) => image.name)).toEqual(['edit.png']);
+      expect(port.cancelBranch).not.toHaveBeenCalled();
+    });
+
+    it('regenerates once for two clicks, with the original text', async () => {
+      const { chat, run } = await makeBranching();
+      await Promise.all([chat.regenerate('u1'), chat.regenerate('u1')]);
+      expect(port.branchBefore).toHaveBeenCalledOnce();
+      expect(run).toHaveBeenCalledOnce();
+      expect(run.mock.calls[0][0]).toMatchObject({ forwardedProps: { piKitBranch: intent } });
+      expect(run.mock.calls[0][0].agent.messages.at(-1)?.content).toBe('again');
+    });
+
+    it('keeps a second branch protected when the previous run finishes after its acknowledgement', async () => {
+      const { chat, run } = await makeBranching();
+      const acknowledge = run.getMockImplementation()!;
+      let finish!: () => void;
+      const running = new Promise<void>((resolve) => (finish = resolve));
+      run.mockImplementationOnce(async (request) => {
+        const result = await acknowledge(request);
+        await running;
+        return result;
+      });
+      const first = chat.regenerate('u1');
+      await settle();
+      let resume!: () => void;
+      port.branchBefore.mockReturnValueOnce(new Promise((resolve) => (resume = () => resolve(intent))));
+      const second = chat.regenerate('u1');
+      expect(port.branchBefore).toHaveBeenCalledTimes(2);
+      finish();
+      await first;
+      const duplicate = chat.regenerate('u1');
+      resume();
+      await Promise.all([second, duplicate]);
+      expect(run).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not regenerate after a cancelled branch or in another thread', async () => {
+      const { chat, run } = await makeBranching();
+      port.branchBefore.mockRejectedValueOnce(new Error('cancelled'));
+      await chat.regenerate('u1');
+      expect(chat.notices().at(-1)?.text).toContain('cancelled');
+      let finish!: () => void;
+      port.branchBefore.mockReturnValueOnce(new Promise((resolve) => (finish = () => resolve(undefined))));
+      const regenerating = chat.regenerate('u1');
+      threads.open(acp('t2'));
+      await settle();
+      finish();
+      await regenerating;
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it('drops the fallback of a recall that finishes over a newer draft', async () => {
+      const { chat } = await makeBranching();
+      let finish!: () => void;
+      port.recallLast.mockReturnValueOnce(new Promise((resolve) => (finish = () => resolve(false))));
+      chat.handleKey(new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true }));
+      expect(port.recallLast).toHaveBeenCalled();
+      threads.open(acp('t2'));
+      await settle();
+      chat.setDraft('new thread draft');
+      finish();
+      await settle();
+      await settle();
+      expect(chat.draft()).toBe('new thread draft');
+    });
   });
 
   it('queues a return to the displayed model while another model is being saved', async () => {

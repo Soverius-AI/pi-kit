@@ -1,4 +1,5 @@
 import { InjectionToken, type Signal, type Type } from '@angular/core';
+import type { BranchIntent } from '@pi-kit/protocol';
 
 /**
  * What the chat store needs from two domains that themselves read the chat. `session-tree/data` and `settings/data` import
@@ -9,11 +10,15 @@ import { InjectionToken, type Signal, type Type } from '@angular/core';
 /** The part of the session tree's store the composer uses: "Edit and branch" and "↑ recalls the last message". */
 export abstract class ChatTree {
   /** The turn the composer is about to branch from, while there is one. */
-  abstract readonly branch: Signal<unknown | undefined>;
-  /** ↑ in an empty composer: the last message comes back to edit; resolves to whether a branch is now pending. */
-  abstract recallLast(): Promise<boolean>;
-  /** Moves the leaf to the edited turn's parent so the prompt that follows becomes its sibling. */
-  abstract commitBranch(): Promise<void>;
+  abstract readonly branch: Signal<{ readonly entryId: string } | undefined>;
+  /** ↑ in an empty composer: the last message comes back to edit; resolves to whether a branch is now pending, `undefined` when the answer came too late. */
+  abstract recallLast(): Promise<boolean | undefined>;
+  /** The intent to send with the prompt of the pending branch; `undefined` when the backend already moved there (older ones). Throws when it cannot branch. */
+  abstract commitBranch(): Promise<BranchIntent | undefined>;
+  /** The same for a prompt that takes the place of a user message (regenerate). */
+  abstract branchBefore(userMessageId: string): Promise<BranchIntent | undefined>;
+  /** Forgets the pending branch: the user gave it up, or the backend took it. */
+  abstract cancelBranch(): void;
   /** Reads the tree of the thread again. */
   abstract refresh(threadId?: string): Promise<void>;
   /** Opens the Session panel on its context inspector: what the model sees, piece by piece. */

@@ -177,9 +177,15 @@
   },
   "session-tree": {
     "portable": {
-      "recoverPi": "Den ursprungliga Pi-filen saknas. Skapa en ny Pi-session från sparade meddelanden och grenar? Vissa Pi-specifika detaljer kan gå förlorade."
+      "recoverPi": "Den ursprungliga Pi-filen saknas. Skapa en ny Pi-session från sparade meddelanden och grenar? Vissa Pi-specifika detaljer kan gå förlorade.",
+      "continueAfter": "Fortsätt efter den här turen",
+      "after": "Fortsätt efter tur {{turn}}",
+      "notice": "Startar en ny session med enbart tidigare text. Filerna ändras inte.",
+      "stale": "Konversationen har ändrats. Välj turen igen.",
+      "busy": "Vänta tills körningen är klar innan du skapar en gren."
     },
     "sessionPanel": {
+      "readOnly": "Skrivskyddad",
       "session": "Session",
       "view": "Visa",
       "turns": "Vänder",
@@ -225,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "Denna session har ännu inte fått några vändningar."
     },
     "graphStore": {
+      "branchingCancelled": "Förgreningen avbröts.",
       "turn": "sväng {{value1}}",
       "systemPrompt": "systemprompt",
       "sections": "avsnitt {{value1}}",
@@ -884,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "Kö: {{value1}}",
+      "deliveryUnknown": "Det gick inte att bekräfta leveransen. Kontrollera tråden innan du försöker igen.",
+      "settingNoLongerOffered": "Meddelandet skickades inte eftersom en vald behörighetsinställning inte längre är tillgänglig. Kontrollera agentens behörigheter innan du skickar igen.",
       "theShellCommandProducedNoResult": "Shell-kommandot gav inget resultat.",
       "regenerate": "Förnya: {{value1}}"
     },

@@ -227,7 +227,8 @@ export function withChatSession<_>() {
             if (event.state.lastRunId === lastCompletedRun) return;
             lastCompletedRun = event.state.lastRunId;
           }
-          if (run && internal.seenRuns.has(run)) return;
+          // A run seen here is no news, unless its stream was cut off and the host now says that it waits or is over.
+          if (run && internal.seenRuns.has(run) && (event.state.activity === 'running' || !store._runCutOff())) return;
           // Another run is going here: pi may start the next turn the moment the last one ends (an agent's question right after the
           // answer to the one before), before this transcript saw that end. It is joined once the run here is over.
           if (store.running()) {

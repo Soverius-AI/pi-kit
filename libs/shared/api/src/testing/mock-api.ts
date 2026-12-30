@@ -175,8 +175,9 @@ export function provideMockApi(
     fetch: async (path: string, init: RequestInit = {}) => {
       const mock = requests.find(([pattern]) => pattern.test(path));
       if (!mock) throw new Error(`No test request for ${path}`);
-      await mock[1](...(mock[2](path, JSON.parse(String(init.body ?? '{}'))) as never[]));
-      return new Response(null, { status: 200 });
+      const reply = await mock[1](...(mock[2](path, JSON.parse(String(init.body ?? '{}'))) as never[]));
+      // A reply that is a response is what the backend answers. Any other reply answers with an empty 200.
+      return reply instanceof Response ? reply : new Response(null, { status: 200 });
     },
   };
   return [

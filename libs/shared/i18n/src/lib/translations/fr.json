@@ -177,9 +177,15 @@
   },
   "session-tree": {
     "portable": {
-      "recoverPi": "Le fichier Pi d’origine est introuvable. Créer une session Pi à partir des messages et des branches enregistrés ? Certains détails propres à Pi risquent d’être perdus."
+      "recoverPi": "Le fichier Pi d’origine est introuvable. Créer une session Pi à partir des messages et des branches enregistrés ? Certains détails propres à Pi risquent d’être perdus.",
+      "continueAfter": "Continuer après ce tour",
+      "after": "Continuer après le tour {{turn}}",
+      "notice": "Démarre une nouvelle session avec le texte précédent uniquement. Les fichiers restent inchangés.",
+      "stale": "La conversation a changé. Sélectionnez de nouveau le tour.",
+      "busy": "Attendez la fin de l’exécution pour créer une branche."
     },
     "sessionPanel": {
+      "readOnly": "Lecture seule",
       "session": "Session",
       "view": "Vue",
       "turns": "Tourne",
@@ -225,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "Cette session n'a pas encore de tour."
     },
     "graphStore": {
+      "branchingCancelled": "Création de la branche annulée.",
       "turn": "Tour {{value1}}",
       "systemPrompt": "système rapide",
       "sections": "chapitres {{value1}}",
@@ -884,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "File d'attente: {{value1}}",
+      "deliveryUnknown": "La livraison du message n’a pas pu être confirmée. Vérifiez le fil avant de réessayer.",
+      "settingNoLongerOffered": "Votre message n’a pas été envoyé, car un paramètre d’autorisation sélectionné n’est plus disponible. Vérifiez les autorisations de l’agent avant de le renvoyer.",
       "theShellCommandProducedNoResult": "La commande shell n'a produit aucun résultat.",
       "regenerate": "Régénérez: {{value1}}"
     },
