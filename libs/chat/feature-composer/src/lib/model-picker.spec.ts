@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ChatStore } from '@pi-kit/chat/data';
 import { ProviderUsageStore, UiStore } from '@pi-kit/data-access';
 import type { ModelInfo, ThinkingLevel } from '@pi-kit/protocol';
+import { AcpControls } from './acp-controls';
 import { ModelPicker } from './model-picker';
 import { ComposerField } from './composer-field';
 
@@ -31,6 +32,7 @@ describe('ModelPicker effort slider', () => {
     draft: signal(''),
     localAgentThread: () => undefined,
     remoteAgent: () => false,
+    historyOnly: () => false,
     followUp: signal(undefined),
     caretRequest: signal<{ pos: number; n: number } | undefined>(undefined),
     menuOpen: () => false,
@@ -291,5 +293,41 @@ describe('ModelPicker effort slider', () => {
     await vi.runOnlyPendingTimersAsync();
     await fixture.whenStable();
     expect(document.activeElement).toBe(other);
+  });
+});
+
+describe('AcpControls', () => {
+  it.each([1, 2])('announces a refused saved setting and offers a retry with %i choices', async (count) => {
+    const retry = vi.fn();
+    const choices = ['saved', 'other'].slice(0, count).map((id) => ({ id, name: id }));
+    const option = { id: 'model', name: 'Model', category: 'model', current: 'saved', choices, error: 'Model refused' };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ChatStore,
+          useValue: {
+            threadId: () => 't1',
+            localAgentThread: () => ({ harness: { kind: 'acp', agentId: 'codex' } }),
+            agentName: () => 'Codex',
+            running: () => false,
+            waitingForAnswer: () => false,
+            preparingAgent: () => false,
+            agentOptions: () => [option],
+            agentOptionsError: () => option.error,
+            retryAgentOptions: () => retry,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AcpControls);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const alert = root.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Model refused');
+    (alert.nextElementSibling as HTMLButtonElement).click();
+    expect(retry).toHaveBeenCalledOnce();
+    expect(root.querySelectorAll('[data-acp-option="model"]')).toHaveLength(count - 1);
   });
 });

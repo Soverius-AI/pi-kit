@@ -14,7 +14,10 @@
   ></span>
 }
 @if (chat.retryAgentOptions(); as retry) {
-  <button type="button" class="btn btn-ghost btn-xs" (click)="retry()">
+  @if (chat.agentOptionsError(); as error) {
+    <span class="refused text-xs text-error" role="alert">{{ error }}</span>
+  }
+  <button type="button" class="btn btn-ghost btn-xs" [pkTip]="chat.agentOptionsError()" (click)="retry()">
     {{ 'chat.composerToolbar.acpRetry' | transloco }}
   </button>
 }

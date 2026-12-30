@@ -80,11 +80,14 @@
       [message]="textOnly(message)"
       [branchIndex]="branch?.index ?? 0"
       [numberOfBranches]="branch?.count ?? 1"
-      [editButtonClass]="chat.localAgentThread() ? 'hidden' : undefined"
       toolbarClass="pk-actions"
-      (editMessage)="tree.editMessage(message.id)"
       (switchToBranch)="tree.switchBranch(message.id, $event.branchIndex)"
     >
+      <ng-template #editButton>
+        @if (!tree.readOnly()) {
+          <copilot-chat-user-message-edit-button (clicked)="tree.editMessage(message.id)" />
+        }
+      </ng-template>
       <ng-template #messageRenderer let-content="content">
         @let chips = skillsOf(message.id);
         @if (reviewOf(message.id); as comments) {
@@ -372,7 +375,7 @@
       }
     </ng-template>
     <ng-template #regenerateButton>
-      @if (piece.after && !chat.localAgentThread()) {
+      @if (piece.after && !tree.readOnly()) {
         <copilot-chat-assistant-message-regenerate-button (clicked)="chat.regenerate(piece.after)" />
       }
     </ng-template>

@@ -374,6 +374,14 @@ describe('ShellStore', () => {
     expect(chat.stop).not.toHaveBeenCalled();
   });
 
+  it('enables session history on ACP and disables it without a selection', () => {
+    const shell = make();
+    threads.open(thread('t1', { harness: { kind: 'acp', agentId: 'freehand' } }));
+    expect(shell.treeDisabled()).toBe(false);
+    threads.open(undefined);
+    expect(shell.treeDisabled()).toBe(true);
+  });
+
   it('the header and status texts', () => {
     const shell = make();
     expect(shell.backendLabel()).toBe('Backend connected');
