@@ -266,7 +266,21 @@ describe('pending review comments', () => {
     expect(await ctx.service.comments('t1')).toEqual([b, a]);
     await ctx.service.putComments('t1', [a]);
     expect(await ctx.service.comments('t1')).toEqual([a]);
-    await ctx.repo.clearComments('t1');
+    await ctx.repo.clearComments('t1', [a]);
     expect(await ctx.service.comments('t1')).toEqual([]);
+  });
+
+  it('clears only unchanged submitted comments in the sending thread', async () => {
+    const ctx = await setup({ git: false });
+    const sent = { id: 'a', file: 'x.ts', side: 'new' as const, line: 3, snippet: 's', text: 'one' };
+    const original = { ...sent, id: 'b', text: 'two' };
+    const edited = { ...original, text: 'two, but clearer' };
+    const newer = { ...sent, id: 'c', text: 'three' };
+    await ctx.service.putComments('t1', [sent, edited, newer]);
+    await ctx.service.putComments('t2', [sent]);
+    // A range's last line is not stored, so it does not keep a sent comment pending.
+    await ctx.repo.clearComments('t1', [{ ...sent, endLine: 5 }, original]);
+    expect(await ctx.service.comments('t1')).toEqual([edited, newer]);
+    expect(await ctx.service.comments('t2')).toEqual([sent]);
   });
 });

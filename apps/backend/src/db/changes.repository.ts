@@ -33,7 +33,13 @@ export class ChangesRepository {
     })();
   }
 
-  async clearComments(threadId: string): Promise<void> {
-    await this.db.prepare('DELETE FROM review_comments WHERE thread_id = ?').run(threadId);
+  /** Keep new comments and edits made while Pi was preparing the prompt. */
+  async clearComments(threadId: string, sent: readonly ReviewComment[]): Promise<void> {
+    const remove = this.db.prepare(
+      'DELETE FROM review_comments WHERE thread_id = ? AND id = ? AND file = ? AND side = ? AND line = ? AND snippet = ? AND text = ?',
+    );
+    await this.db.transaction(async () => {
+      for (const c of sent) await remove.run(threadId, c.id, c.file, c.side, c.line, c.snippet, c.text);
+    })();
   }
 }

@@ -43,8 +43,9 @@ export class AguiService {
       threads,
       carry: new Map(),
       relayMcp: (threadId, request, signal) => mcp.relay(threadId, request, signal),
-      reviewRecorded: (threadId) => changes.clearComments(threadId),
+      reviewRecorded: (threadId, sent) => changes.clearComments(threadId, sent),
       beforePrompt: (threadId) => runner.beforePrompt(threadId),
+      signalFor: (threadId) => runner.signalFor(threadId),
     });
     // Turns pi starts by itself run through the same agent, so they stream and replay like any other.
     runner.useAgent(() => this.agent.clone());
