@@ -1,5 +1,5 @@
 import { Language } from '@pi-kit/i18n';
-import { computed, DestroyRef, inject } from '@angular/core';
+import { computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStoreFeature, withComputed, withMethods, withState } from '@ngrx/signals';
 import { ApiClient, changesComments, changesPutComments, errorMessage, unwrap } from '@pi-kit/api';
 import { ChatStore } from '@pi-kit/chat/api';
@@ -55,6 +55,7 @@ export function withReviewComments() {
       const policy = inject(REVIEW_POLICY);
       const destroyRef = inject(DestroyRef);
       const drafts = new Map<string, ReviewComment[]>();
+      const unconfirmed = new Map<string, { messageId: string; texts: Map<string, string> }>();
       const dirty = new Set<string>();
       const hydrated = new Set<string>();
       const revisions = new Map<string, number>();
@@ -118,6 +119,21 @@ export function withReviewComments() {
         persist(id, comments);
       };
 
+      // A stream can end, or be left, before the host says whether it took the message, and the batch comes back. If the
+      // host's transcript then shows the message, the comments that came back unchanged go again. Only an agent's
+      // history keeps the ids of its prompts: pi names its entries itself, and clears the comments it took on the host.
+      // The check waits for the draft and the transcript to load. The chat store takes its own copy out of the transcript.
+      effect(() => {
+        const id = chat.threadId();
+        const comments = store.comments();
+        const batch = id && loadedFor === id ? unconfirmed.get(id) : undefined;
+        if (!id || !batch || !chat.localAgentThread() || chat.requestStatus() !== 'idle') return;
+        if (!chat.messages().some((m) => m.id === batch.messageId)) return;
+        unconfirmed.delete(id);
+        const remaining = comments.filter((c) => batch.texts.get(c.id) !== c.text);
+        if (remaining.length < comments.length) untracked(() => set(() => remaining));
+      });
+
       destroyRef.onDestroy(() => {
         epoch++;
         if (mirror && loadedFor) persist(loadedFor, store.comments());
@@ -160,8 +176,12 @@ export function withReviewComments() {
           set(() => []);
         },
 
-        /** Puts `comments` back into the batch of `id` (a send failed), keeping what was written meanwhile. */
-        _restoreComments(id: string, comments: ReviewComment[]): void {
+        /**
+         * Puts `comments` back into the batch of `id` (their send failed), keeping what was written meanwhile. They go again
+         * if the host's transcript turns out to have `messageId`.
+         */
+        _restoreComments(id: string, comments: ReviewComment[], messageId: string): void {
+          unconfirmed.set(id, { messageId, texts: new Map(comments.map((c) => [c.id, c.text])) });
           updateOf(id, (current) => [...new Map([...comments, ...current].map((c) => [c.id, c])).values()]);
         },
 

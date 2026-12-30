@@ -1,6 +1,5 @@
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { ChatStore } from '@pi-kit/chat/api';
 import { ChangesStore } from '@pi-kit/review/data';
 
 /**
@@ -50,11 +49,7 @@ import { ChangesStore } from '@pi-kit/review/data';
               }
             </div>
             <div class="muted t-xs pk-hide-sm">
-              {{
-                session.running()
-                  ? ('review.reviewTray.piIsRunningSendOnceItHas' | transloco)
-                  : ('review.reviewTray.sentAsOneMessagePiSeesEach' | transloco)
-              }}
+              {{ review.sendBlockReason() ?? ('review.reviewTray.sentAsOneMessagePiSeesEach' | transloco) }}
             </div>
           } @else {
             <div class="font-medium">{{ 'review.reviewTray.noCommentsYet' | transloco }}</div>
@@ -74,7 +69,7 @@ import { ChangesStore } from '@pi-kit/review/data';
         <button
           type="button"
           class="btn btn-sm btn-primary"
-          [disabled]="review.commentCount() === 0 || session.running()"
+          [disabled]="review.commentCount() === 0 || !!review.sendBlockReason()"
           (click)="review.send()"
         >
           {{ review.sendLabel() }}
@@ -85,6 +80,5 @@ import { ChangesStore } from '@pi-kit/review/data';
 })
 export class ReviewTray {
   protected readonly review = inject(ChangesStore);
-  protected readonly session = inject(ChatStore);
   protected readonly basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 }

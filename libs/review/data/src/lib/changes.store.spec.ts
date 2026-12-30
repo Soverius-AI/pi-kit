@@ -1,6 +1,10 @@
+import { EventType, HttpAgent } from '@ag-ui/client';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideCopilotKit } from '@copilotkit/angular';
 import {
+  acpProvidersOptions,
+  BackendService,
   changesComments,
   changesFile,
   changesList,
@@ -11,10 +15,10 @@ import {
   sessionOpenInEditor,
   workspaceStatusInitGit,
 } from '@pi-kit/api';
-import { ChatStore } from '@pi-kit/chat/api';
-import { ToastStore, UiStore } from '@pi-kit/data-access';
+import { ChatStore, ChatTree, type SubmitInput } from '@pi-kit/chat/api';
+import { HealthStore, type RequestStatus, ToastStore, UiStore } from '@pi-kit/data-access';
 import type { ChangesList, ReviewComment } from '@pi-kit/protocol';
-import { fakeThreads, idleState, thread } from '@pi-kit/testing';
+import { fakeEventStream, fakeThreads, idleState, thread } from '@pi-kit/testing';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { ChangesStore } from './changes.store';
 
@@ -38,14 +42,19 @@ describe('ChangesStore', () => {
     revert: vi.fn(async () => undefined),
     stage: vi.fn(async () => ({ staged: 2 })),
     reviewComments: vi.fn(async () => saved),
-    putReviewComments: vi.fn(async () => undefined),
+    putReviewComments: vi.fn(async (_id: string, _comments: ReviewComment[]) => undefined),
     openInEditor: vi.fn(async () => ({ opened: true })),
     initGit: vi.fn(async () => ({ git: true })),
   };
   const chat = {
     threadId: signal<string | undefined>('t1'),
     running: signal(false),
-    send: vi.fn(async () => undefined),
+    agentBusy: signal<'running' | 'waiting' | undefined>(undefined),
+    localAgentThread: signal<object | undefined>(undefined),
+    agentName: () => 'Freehand',
+    requestStatus: signal<RequestStatus>('idle'),
+    messages: signal<{ id: string | undefined }[]>([]),
+    send: vi.fn(async (_input: SubmitInput) => undefined),
     setRunError: vi.fn(),
   };
   let threads: ReturnType<typeof fakeThreads>;
@@ -69,6 +78,10 @@ describe('ChangesStore', () => {
     saved = [];
     chat.threadId.set('t1');
     chat.running.set(false);
+    chat.agentBusy.set(undefined);
+    chat.localAgentThread.set(undefined);
+    chat.requestStatus.set('idle');
+    chat.messages.set([]);
     for (const fn of [...Object.values(api), chat.send, chat.setRunError]) fn.mockClear();
     threads = fakeThreads({ selected: thread('t1') });
     TestBed.resetTestingModule();
@@ -390,6 +403,20 @@ describe('ChangesStore', () => {
     expect(chat.send).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { agent: 'pi', local: undefined, blocked: false },
+    { agent: 'ACP', local: {}, blocked: true },
+  ])('while $agent waits for an answer, blocks a review: $blocked', async ({ local, blocked }) => {
+    saved = [comment('c1', 'src/a.ts')];
+    const changes = await make();
+    chat.localAgentThread.set(local);
+    chat.agentBusy.set(local ? 'waiting' : undefined);
+    expect(changes.sendBlockReason()).toBe(blocked ? 'Freehand is waiting for your answer' : undefined);
+    await changes.send();
+    expect(chat.send).toHaveBeenCalledTimes(blocked ? 0 : 1);
+    expect(changes.commentCount()).toBe(blocked ? 1 : 0);
+  });
+
   it('stages every thread file, and the working tree as a whole', async () => {
     const changes = await open(await make());
     await changes.stageAll();
@@ -517,6 +544,320 @@ describe('ChangesStore', () => {
     expect(api.putReviewComments).toHaveBeenCalledWith('t1', [comment('a', 'src/a.ts')]);
     expect(chat.setRunError).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { transcript: 'of an agent has the message', agent: true, shown: true, delivered: true },
+    { transcript: 'of an agent does not have the message', agent: true, shown: false, delivered: false },
+    // Pi's start shows a prompt before pi takes it, and its finished transcript names the entry itself.
+    { transcript: 'of pi has the message, which proves nothing', agent: false, shown: true, delivered: false },
+  ])('checks a review left during its send once the transcript $transcript', async ({ agent, shown, delivered }) => {
+    const [first, second] = [comment('a', 'src/a.ts'), comment('b', 'src/b.ts')];
+    saved = [first, second];
+    chat.localAgentThread.set(agent ? {} : undefined);
+    const changes = await make();
+    const show = async (id: string) => {
+      chat.threadId.set(id);
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    let fail!: (error: Error) => void;
+    chat.send.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const sending = changes.send();
+    const message = { id: chat.send.mock.calls[0][0].messageId };
+    await show('t2');
+    fail(new Error('unconfirmed'));
+    await sending;
+
+    // The cached transcript still has the message that was added before the host answered.
+    chat.messages.set([message]);
+    chat.requestStatus.set('loading');
+    await show('t1');
+    expect(changes.comments()).toEqual([first, second]);
+    changes.select('src/b.ts');
+    changes.save({ id: 'b', side: 'new', line: 1, snippet: 's', text: 'edited' });
+
+    chat.messages.set(shown ? [message] : []);
+    chat.requestStatus.set('idle');
+    TestBed.tick();
+    const edited = { ...second, text: 'edited' };
+    expect(changes.comments()).toEqual(delivered ? [edited] : [first, edited]);
+    expect(chat.send).toHaveBeenCalledOnce();
+  });
+
+  // Both real stores over a simulated HTTP stream.
+  const openReview = async (engine: 'acp' | 'pi' = 'acp') => {
+    const acp = (id: string) => thread(id, { harness: { kind: 'acp', agentId: 'freehand' } });
+    saved = [comment('c1', 'src/a.ts')];
+    threads.open(engine === 'acp' ? acp('t1') : thread('t1'));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideCopilotKit({
+          selfManagedAgents: {
+            pi: new HttpAgent({ url: 'http://127.0.0.1:1/agent/pi/run' }),
+            'pi-bg': new HttpAgent({ url: 'http://127.0.0.1:1/agent/pi-bg/run' }),
+          },
+        }),
+        { provide: ThreadsStore, useValue: threads },
+        { provide: HealthStore, useValue: { state: () => 'ok', epoch: () => 0 } },
+        { provide: ChatTree, useValue: { branch: () => undefined, refresh: async () => undefined } },
+        ...provideMockApi([
+          [acpProvidersOptions, async () => [], () => []],
+          [changesComments, api.reviewComments, (o) => [o.path?.['id']]],
+          [changesPutComments, api.putReviewComments, (o) => [o.path?.['id'], o.body?.['comments']]],
+        ]),
+      ],
+    });
+    const settle = async () => {
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const session = TestBed.inject(ChatStore);
+    await settle();
+    const changes = await make();
+    await settle();
+    expect(changes.commentCount()).toBe(1);
+    return { session, changes, settle, acp };
+  };
+
+  it.each(['error', 'stop'])('keeps an unconfirmed review recoverable when leaving before %s', async (outcome) => {
+    const { session, changes, settle, acp } = await openReview();
+    const run = vi.spyOn(session.agent(), 'run');
+    const { response, stream, emit } = fakeEventStream();
+    const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+    try {
+      const sending = changes.send();
+      await settle();
+      expect(http).toHaveBeenCalled();
+      const { threadId, runId } = run.mock.calls[0][0];
+      threads.open(acp('t2'));
+      await settle();
+      const events = [
+        { type: EventType.RUN_STARTED, threadId, runId },
+        { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+        outcome === 'stop'
+          ? { type: EventType.RUN_FINISHED, threadId, runId, result: { aborted: true } }
+          : { type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' },
+      ];
+      // The old response body may already be cancelled by navigation.
+      if (stream.desiredSize) {
+        events.forEach(emit);
+        stream.close();
+      }
+      await settle();
+      await sending;
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(session.runError()).toBeUndefined();
+      expect(api.putReviewComments.mock.calls.some(([id]) => id === 't2')).toBe(false);
+      // Delivery is unknown. The last durable copy must not silently become an empty batch.
+      expect(api.putReviewComments).toHaveBeenLastCalledWith('t1', [comment('c1', 'src/a.ts')]);
+    } finally {
+      http.mockRestore();
+    }
+  });
+
+  it.each([
+    'HTTP refusal',
+    'error before start',
+    'empty stream',
+    'bare start then EOF',
+    'transport failure',
+    'reconnect',
+    'accepted then EOF',
+    'accepted then transport failure',
+    'accepted then reconnect',
+  ])('retains the review until the host takes it on the current thread (%s)', async (mode) => {
+    const { session, changes, settle } = await openReview();
+    const run = vi.spyOn(session.agent(), 'run');
+    const { response, stream, emit } = fakeEventStream();
+    const http = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(mode === 'HTTP refusal' ? new Response('busy', { status: 409 }) : response);
+    try {
+      const sending = changes.send();
+      await settle();
+      expect(run).toHaveBeenCalledOnce();
+      const input = run.mock.calls[0][0];
+      const { threadId, runId } = input;
+      const accepted = mode.startsWith('accepted');
+      if (accepted || mode === 'bare start then EOF') {
+        emit({ type: EventType.RUN_STARTED, threadId, runId, ...(accepted && { input }) });
+        await settle();
+      }
+      if (mode === 'error before start')
+        emit({ type: EventType.RUN_ERROR, message: 'Thread already running', code: 'THREAD_ALREADY_RUNNING' });
+      if (mode.endsWith('reconnect')) {
+        session.reconnect();
+        await settle();
+      }
+      if (stream.desiredSize) {
+        if (mode.endsWith('transport failure')) stream.error(new Error('network'));
+        else stream.close();
+      }
+      await settle();
+      await sending;
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(run).toHaveBeenCalledOnce();
+      expect(api.putReviewComments).toHaveBeenLastCalledWith('t1', accepted ? [] : [comment('c1', 'src/a.ts')]);
+    } finally {
+      http.mockRestore();
+    }
+  });
+
+  it('drops an unconfirmed review on the current thread only once the host transcript has its message', async () => {
+    const { session, changes, settle } = await openReview();
+    const run = vi.spyOn(session.agent(), 'run');
+    const http = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('', { headers: { 'Content-Type': 'text/event-stream' } }));
+    try {
+      await changes.send();
+      await settle();
+      expect(session.messages()).toEqual([]);
+      expect(session.runError()).toBeDefined();
+      expect(changes.comments()).toEqual([comment('c1', 'src/a.ts')]);
+
+      const { of } = await import('rxjs');
+      const { threadId, runId, messages } = run.mock.calls[0][0];
+      vi.spyOn(session.agent(), 'connect').mockReturnValueOnce(
+        of(
+          { type: EventType.RUN_STARTED, threadId, runId },
+          { type: EventType.MESSAGES_SNAPSHOT, messages },
+          { type: EventType.RUN_FINISHED, threadId, runId },
+        ),
+      );
+      session.reconnect();
+      await settle();
+      await settle();
+      expect(changes.comments()).toEqual([]);
+      expect(run).toHaveBeenCalledOnce();
+    } finally {
+      http.mockRestore();
+    }
+  });
+
+  const openInterruptedReview = async (engine: 'acp' | 'pi') => {
+    const { session, changes, settle } = await openReview(engine);
+    const { of } = await import('rxjs');
+    vi.spyOn(session.agent(), 'run').mockImplementationOnce((input) =>
+      of(
+        { type: EventType.RUN_STARTED, threadId: input.threadId, runId: input.runId, input },
+        {
+          type: EventType.RUN_FINISHED,
+          threadId: input.threadId,
+          runId: input.runId,
+          outcome: {
+            type: 'interrupt',
+            interrupts: [
+              {
+                id: 'p1',
+                reason: 'pi.ui.select',
+                message: 'Edit file',
+                metadata: { method: 'select', title: 'Edit file', options: ['Allow once', 'Deny once'] },
+              },
+            ],
+          },
+        },
+      ),
+    );
+    await session.send({ text: 'ask', fileRefs: [], images: [] });
+    await settle();
+    expect(session.running()).toBe(false);
+    expect(session.promptActive()).toBe(true);
+    return { session, changes, settle };
+  };
+
+  it('keeps the review while ACP is waiting for an approval', async () => {
+    const { changes, settle } = await openInterruptedReview('acp');
+    const queued = vi.spyOn(TestBed.inject(BackendService), 'fetch').mockResolvedValueOnce(
+      new Response('data: {"type":"RUN_ERROR","message":"Agent run failed"}\n\n', {
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    );
+    await changes.send();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(changes.comments()).toEqual([comment('c1', 'src/a.ts')]);
+    expect(queued).not.toHaveBeenCalled();
+    expect(api.putReviewComments).not.toHaveBeenCalledWith('t1', []);
+  });
+
+  it.each(['bare', 'accepted'])(
+    'allows review after a truncated ACP stream and idle status (%s start)',
+    async (stage) => {
+      const { session: chat, changes, settle } = await openReview();
+      const run = vi.spyOn(chat.agent(), 'run');
+      const { response, stream, emit } = fakeEventStream();
+      const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+      try {
+        chat.setDraft('hello');
+        const sent = chat.submit();
+        await settle();
+        const input = run.mock.calls[0][0];
+        const { threadId, runId } = input;
+        const start = { type: EventType.RUN_STARTED, threadId, runId, ...(stage === 'accepted' && { input }) };
+        emit(start);
+        await settle();
+        expect(chat.promptActive()).toBe(true);
+        // The host committed the prompt even when the start carried no input.
+        const { of } = await import('rxjs');
+        const connect = vi
+          .spyOn(chat.agent(), 'connect')
+          .mockReturnValueOnce(
+            of(
+              { type: EventType.RUN_STARTED, threadId, runId },
+              { type: EventType.MESSAGES_SNAPSHOT, messages: input.messages },
+              { type: EventType.RUN_FINISHED, threadId, runId },
+            ),
+          );
+        stream.close();
+        await settle();
+        await sent;
+        threads.pushStatus({
+          type: 'state',
+          id: threadId,
+          state: idleState({ lastRunId: runId }),
+        });
+        await settle();
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(chat.running()).toBe(false);
+        expect(chat.waitingForAnswer()).toBe(false);
+        expect(connect).toHaveBeenCalledOnce();
+        expect(chat.draft()).toBe('');
+        expect(chat.runError()).toBeUndefined();
+        expect(changes.sendBlockReason()).toBeUndefined();
+      } finally {
+        http.mockRestore();
+      }
+    },
+  );
+
+  it.each(['refused', 'offline', 'accepted'])(
+    'keeps the review if Pi steering fails during an interrupt (%s)',
+    async (status) => {
+      const { session, changes, settle } = await openInterruptedReview('pi');
+      const queued = vi.spyOn(TestBed.inject(BackendService), 'fetch');
+      if (status === 'offline') queued.mockRejectedValueOnce(new TypeError('offline'));
+      else if (status === 'refused') queued.mockResolvedValueOnce(new Response('busy', { status: 409 }));
+      else
+        // Pi names the message it queued.
+        queued.mockImplementationOnce(async (_path, init) => {
+          const [{ id }] = JSON.parse(String(init?.body)).messages;
+          const receipt = { type: EventType.CUSTOM, name: 'pi.accepted', value: {}, metadata: { piKitAccepted: id } };
+          const events = [{ type: EventType.RUN_STARTED }, receipt, { type: EventType.RUN_FINISHED }];
+          return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
+        });
+      await changes.send();
+      await settle();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(queued).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(queued.mock.calls[0][1]?.body)).forwardedProps.streamingBehavior).toBe('steer');
+      if (status !== 'accepted') expect(session.runError()).toBeDefined();
+      const expected = status === 'accepted' ? [] : [comment('c1', 'src/a.ts')];
+      expect.soft(changes.comments()).toEqual(expected);
+      expect.soft(api.putReviewComments).toHaveBeenLastCalledWith('t1', expected);
+    },
+  );
 
   it('restores a failed send without removing comments written while it was pending', async () => {
     saved = [comment('original', 'src/a.ts')];
