@@ -236,8 +236,9 @@ describe('through the host', () => {
           { role: 'assistant', text: 'answer A' },
         ],
       },
-      { kind: 'native', targetId: 'native-' + before.id, target: { turnId: before.id, cut: 'before' } },
+      { kind: 'native', targetId: 'native-' + before.id },
     ]);
+    expect(nativeBranch).toHaveBeenLastCalledWith({ threadId: host.threadId, turnId: before.id, cut: 'before' });
     expect(await host.turnTexts()).toEqual(['A', 'E']);
     nativeBranch.mockImplementationOnce(() => {
       throw new ConflictException('cancelled');

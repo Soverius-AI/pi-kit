@@ -5,7 +5,7 @@ import { type BranchIntent, threadEnginePresets, type ThreadHarness } from '@pi-
 import type { ThreadEngineState, ThreadStatusService } from '../../threads/thread-status.service';
 import type { PiSessionService } from '../../pi/pi-session.service';
 
-export type ResolvedCut = Readonly<BranchIntent & { threadId: string }>;
+export type ResolvedCut = Readonly<Pick<BranchIntent, 'turnId' | 'cut'> & { threadId: string }>;
 export type NativeBranch = { readonly kind: 'native'; readonly targetId: string };
 export type PortableBranch = {
   readonly kind: 'portable';
@@ -18,7 +18,7 @@ export interface EngineContext {
    * The agent may already work on it. Wait for committed before exposing output or replacing the
    * old session, and discard the new one if committed rejects. A bare start means no acceptance.
    * Refusal, cancellation before publication and failed writes reject committed. */
-  branch?: PortableBranch | (NativeBranch & { readonly target: ResolvedCut; readonly committed?: Promise<void> });
+  branch?: PortableBranch | (NativeBranch & { readonly committed?: Promise<void> });
   input: RunAgentInput;
   agent: AbstractAgent;
   beforePrompt: (threadId: string) => Promise<boolean>;

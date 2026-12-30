@@ -4,7 +4,7 @@ import { ConflictException } from '@nestjs/common';
 import { BranchIntentSchema, type BranchIntent, isProxiedMcpRun, TreeEntryIdSchema } from '@pi-kit/protocol';
 import { isFollowRun, newestUserMessage, streamingBehavior, withReceipt } from './run-input';
 
-// Remote clients still send just the Pi turn ID. Their revision is captured under the thread gate.
+// Remote clients still send just the Pi turn ID. They carry no revision to check.
 export type BranchRequest = { intent: BranchIntent; user: UserMessage } | { legacyTurnId: string };
 
 /** Parse either request before any routing that could bypass the run lock. */

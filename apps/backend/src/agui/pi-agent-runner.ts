@@ -423,33 +423,25 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
       throw new ConflictException('Finish the current run or approval before branching.');
     if (provider.historySource === 'pi-session') {
       const native = await this.service.treeSource(threadId);
-      // A legacy client cannot say what it saw. Its branch is held to the thread as it is admitted.
-      const revision = nativeRevision(selected);
-      const intent =
-        'intent' in plan
-          ? plan.intent
-          : { turnId: plan.legacyTurnId, cut: 'before' as const, expectedRevision: revision };
-      checkRevision(intent.expectedRevision, revision);
-      const target = { ...intent, threadId };
-      const entry = native.entries.find((e) => e.id === target.turnId);
+      // A legacy client sends no revision, so there is nothing to check its branch against.
+      if ('intent' in plan) checkRevision(plan.intent.expectedRevision, nativeRevision(selected));
+      const { turnId, cut } = 'intent' in plan ? plan.intent : { turnId: plan.legacyTurnId, cut: 'before' as const };
+      const entry = native.entries.find((e) => e.id === turnId);
       if (entry?.type !== 'message' || (entry['message'] as { role?: string })?.role !== 'user')
         throw new ConflictException('That turn is no longer available to branch from.');
-      const branch = provider.nativeBranch?.(target);
+      const branch = provider.nativeBranch?.({ threadId, turnId, cut });
       if (!branch) throw new ConflictException('The engine cannot branch at that position.');
-      return { branch: { ...branch, target } };
+      return { branch };
     }
     if (!('intent' in plan)) throw new ConflictException('This agent cannot branch from an earlier message.');
     const { intent, user } = plan;
-    const target = { ...intent, threadId };
     const history = await this.service.savedHistory(selected);
     const replacement = history.branch(intent, user);
-    const native = provider.nativeBranch?.(target);
+    const native = provider.nativeBranch?.({ threadId, turnId: intent.turnId, cut: intent.cut });
     const publication = branchCommit();
     const { committed } = publication;
     return {
-      branch: native
-        ? { ...native, target, committed }
-        : { kind: 'portable', history: replacement.context(), committed },
+      branch: native ? { ...native, committed } : { kind: 'portable', history: replacement.context(), committed },
       pending: { selected, replacement, publication },
     };
   }

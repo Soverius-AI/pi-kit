@@ -39,7 +39,7 @@ describe('EngineRegistry', () => {
     expect(branch).toEqual({ kind: 'native', targetId: 'u2' });
     pi.prepare({
       input: request,
-      branch: { ...branch, target: cut },
+      branch,
       agent: {} as never,
       beforePrompt: async () => true,
     });
