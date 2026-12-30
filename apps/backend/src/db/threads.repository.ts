@@ -1,6 +1,7 @@
 import type { Message } from '@ag-ui/core';
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { redact, type ThreadHarness } from '@pi-kit/protocol';
+import { statSync } from 'node:fs';
 import { DatabaseService } from './database.service';
 import type { SessionProof } from '../pi/session-identity';
 
@@ -31,6 +32,18 @@ export interface PendingImport {
 const mask = <T extends string | null | undefined>(text: T): T =>
   typeof text === 'string' ? (redact(text) as T) : text;
 
+export interface PathChange {
+  count: number;
+  messages?: Message[];
+  replaceIndex?: number;
+}
+
+export interface PiHistoryAnchor {
+  count: number;
+  entries: string;
+  path: string;
+}
+
 export interface ThreadRow {
   deletionFiles?: RemovalFile[];
   publishingCopy?: boolean;
@@ -41,8 +54,11 @@ export interface ThreadRow {
   sessionPath: string | null;
   harness: ThreadHarness;
   acpSessionId: string | null;
+  /** Model and effort of the last prompt by option ID. Never permission modes. */
+  acpSettings?: Record<string, string>;
   parkedSessionPath?: string;
   piHistoryCount?: number;
+  piAnchor?: PiHistoryAnchor;
   engineRevision?: number;
   /** The project's folder: the main checkout for a thread that runs in a worktree, else the folder pi runs in. */
   cwd: string;
@@ -94,8 +110,10 @@ interface RawThread {
   session_path: string | null;
   acp_agent_id: string | null;
   acp_session_id: string | null;
+  acp_settings: string | null;
   parked_session_path: string | null;
   pi_history_count: number;
+  parked_pi_anchor: string | null;
   engine_revision: number;
   cwd: string;
   title: string | null;
@@ -137,7 +155,9 @@ const toRow = (r: RawThread): ThreadRow => ({
   sessionPath: r.session_path,
   harness: r.acp_agent_id ? { kind: 'acp', agentId: r.acp_agent_id } : { kind: 'pi' },
   acpSessionId: r.acp_session_id,
+  ...(r.acp_settings ? { acpSettings: JSON.parse(r.acp_settings) } : {}),
   ...(r.parked_session_path ? { parkedSessionPath: r.parked_session_path } : {}),
+  ...(r.parked_pi_anchor ? { piAnchor: JSON.parse(r.parked_pi_anchor) } : {}),
   ...(r.pi_history_count ? { piHistoryCount: r.pi_history_count } : {}),
   ...(r.engine_revision ? { engineRevision: r.engine_revision } : {}),
   cwd: r.project_cwd ?? r.cwd,
@@ -456,14 +476,16 @@ export class ThreadsRepository {
     harness: ThreadHarness,
     path: string | null,
     piCount: number,
-    staged?: { display: ReadonlyMap<string, Message[]>; publish: () => void },
+    staged?: { display: ReadonlyMap<string, Message[]>; publish: () => void; leafId?: string },
+    paths?: Message[][],
+    anchor?: PiHistoryAnchor,
   ): Promise<boolean> {
     return this.db
       .transaction(async () => {
         const result = await this.db
           .prepare(
-            `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, engine_revision = engine_revision + 1,
-        session_path = ?, acp_agent_id = ?, acp_session_id = NULL,
+            `UPDATE threads SET parked_session_path = ?, pi_history_count = ?, parked_pi_anchor = ?, engine_revision = engine_revision + 1,
+        session_path = ?, acp_agent_id = ?, acp_session_id = NULL, acp_settings = NULL,
         context_pct = NULL, context_at = NULL, log_mtime = NULL, updated_at = ?
        WHERE id = ? AND origin = 'app' AND cwd = ? AND engine_revision = ? AND deleting IS NULL
          AND NOT EXISTS (SELECT 1 FROM bg_agents WHERE thread_id = threads.id AND status IN ('active', 'blocked'))
@@ -473,6 +495,7 @@ export class ThreadsRepository {
           .run(
             path ? null : (row.sessionPath ?? row.parkedSessionPath ?? null),
             piCount,
+            path ? null : (JSON.stringify(anchor ?? row.piAnchor) ?? null),
             path,
             harness.kind === 'acp' ? harness.agentId : null,
             Date.now(),
@@ -487,8 +510,53 @@ export class ThreadsRepository {
         if (staged) {
           await this.writeEngineDisplay(row.id, staged.display);
           staged.publish();
+          if (path && staged.leafId) await this.setLeaf(row.id, staged.leafId, Math.floor(statSync(path).mtimeMs));
         }
+        if (paths) await this.replacePaths(row.id, paths);
         return true;
+      })
+      .immediate();
+  }
+
+  async branchPaths(id: string): Promise<Message[][]> {
+    const rows = await this.db
+      .prepare('SELECT messages_json FROM thread_paths WHERE thread_id = ? ORDER BY position')
+      .all<{ messages_json: string }>(id);
+    return rows.map(({ messages_json }) => JSON.parse(messages_json) as Message[]);
+  }
+
+  private async replacePaths(id: string, paths: Message[][]): Promise<void> {
+    await this.db.prepare('DELETE FROM thread_paths WHERE thread_id = ?').run(id);
+    const insert = this.db.prepare('INSERT INTO thread_paths(thread_id,position,messages_json) VALUES(?,?,?)');
+    for (const [index, path] of paths.entries()) await insert.run(id, index, JSON.stringify(path));
+  }
+
+  /** Durably replace the active replay and retire its native session as a single operation. */
+  async publishPath<T>(row: ThreadRow, change: PathChange, runId: string | null, write: () => Promise<T>): Promise<T> {
+    return this.db
+      .transaction(async () => {
+        const result = await this.db
+          .prepare(
+            `UPDATE threads SET acp_session_id = NULL, engine_revision = engine_revision + 1,
+          fork_count = ?, updated_at = ?
+        WHERE id = ? AND session_path IS NULL AND engine_revision = ? AND acp_session_id IS ? AND deleting IS NULL
+          AND NOT EXISTS (SELECT 1 FROM runs WHERE thread_id = threads.id AND status = 'running' AND run_id IS NOT ?)`,
+          )
+          .run(change.count, Date.now(), row.id, row.engineRevision ?? 0, row.acpSessionId, runId);
+        if (!result.changes)
+          throw new ConflictException('The conversation changed. Refresh the tree before branching.');
+        // Initial import numbers the slots densely. Publication only adds a slot or replaces one
+        // under the engine revision checked above, so no other transcript has to be rewritten.
+        if (change.messages) {
+          const position = change.replaceIndex ?? change.count - 1;
+          await this.db
+            .prepare(
+              `INSERT INTO thread_paths(thread_id,position,messages_json) VALUES(?,?,?)
+            ON CONFLICT(thread_id,position) DO UPDATE SET messages_json=excluded.messages_json`,
+            )
+            .run(row.id, position, JSON.stringify(change.messages));
+        }
+        return write();
       })
       .immediate();
   }
@@ -518,6 +586,13 @@ export class ThreadsRepository {
       .prepare('UPDATE threads SET acp_session_id = ? WHERE id = ? AND acp_agent_id = ? AND acp_session_id IS NULL')
       .run(sessionId, id, agentId);
     if (changes !== 1) throw new Error('The thread was removed or already has a session.');
+  }
+
+  /** Option IDs belong to one agent, so a thread that has moved to another keeps nothing. */
+  async setAcpSettings(id: string, agentId: string, settings: Record<string, string>): Promise<void> {
+    await this.db
+      .prepare('UPDATE threads SET acp_settings = ? WHERE id = ? AND acp_agent_id = ?')
+      .run(JSON.stringify(settings), id, agentId);
   }
 
   /** The base commit of a thread, and where it came from. */
@@ -747,6 +822,7 @@ export class ThreadsRepository {
         )
         .run(id);
       await this.db.prepare('DELETE FROM pending_pi_imports WHERE thread_id = ?').run(id);
+      await this.db.prepare('DELETE FROM thread_paths WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM thread_engine_display WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM thread_events WHERE thread_id = ?').run(id);
       await this.db.prepare('DELETE FROM runs WHERE thread_id = ?').run(id);

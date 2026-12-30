@@ -156,9 +156,16 @@ export const HarnessOptionSchema = z
     category: z.enum(['model', 'mode', 'thought_level']).optional(),
     current: z.string(),
     choices: z.array(z.object({ id: z.string(), name: z.string() })),
+    /** Why the agent refused `current`, a saved choice the next send asks for again. Absent on older hosts. */
+    error: z.string().optional(),
   })
   .meta({ id: 'HarnessOption' });
 export type HarnessOption = z.infer<typeof HarnessOptionSchema>;
+
+/** Only model and effort are safe to restore. Treat other agent settings as permission modes. */
+export function isModelSetting({ id, category }: Pick<HarnessOption, 'id' | 'category'>): boolean {
+  return ['model', 'thought_level'].includes(category ?? id);
+}
 
 export const ThreadSummarySchema = z
   .object({
@@ -232,8 +239,10 @@ export type CreateThread = z.infer<typeof CreateThreadSchema>;
 
 export const PatchThreadSchema = z
   .object({
-    /** Switch an idle local thread in place. Send this field by itself. */
+    /** Switch an idle local thread in place. */
     harness: ThreadHarnessSchema,
+    /** Explicitly rebuild from saved transcripts after the host confirms the original Pi file is gone. */
+    recoverMissingPi: z.literal(true),
     title: z.string().trim().min(1).max(200),
     pinned: z.boolean(),
     archived: z.boolean(),

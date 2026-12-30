@@ -125,6 +125,8 @@ describe('instance identity and additive migration', () => {
       pi_file_written: 0,
       pi_import_possible: 1,
       pi_history_count: 0,
+      parked_pi_anchor: null,
+      acp_settings: null,
       engine_revision: 0,
       compaction_percent: null,
     });
@@ -178,6 +180,8 @@ describe('instance identity and additive migration', () => {
       pi_file_written: 0,
       pi_import_possible: 0,
       pi_history_count: 0,
+      parked_pi_anchor: null,
+      acp_settings: null,
       engine_revision: 0,
       compaction_percent: null,
     });

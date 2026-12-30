@@ -101,6 +101,24 @@ export class EventLogRepository {
       .get(threadId, before)) as { seq: number | null } | undefined;
     return row?.seq ?? 0;
   }
+  /** Check prompt IDs in the current snapshot, subsequent inputs and saved paths without replaying the log. */
+  async hasMessage(threadId: string, id: string): Promise<boolean> {
+    const snapshot = await this.lastSnapshotSeq(threadId);
+    return !!(await this.db
+      .prepare(
+        `
+      SELECT 1 FROM thread_events e, json_each(e.event_json,
+        CASE e.type WHEN 'MESSAGES_SNAPSHOT' THEN '$.messages' ELSE '$.input.messages' END) AS m
+      WHERE e.thread_id=? AND e.seq>=? AND e.type IN ('MESSAGES_SNAPSHOT','RUN_STARTED')
+        AND json_extract(m.value,'$.id')=?
+      UNION ALL
+      SELECT 1 FROM thread_paths p, json_each(p.messages_json) AS m
+      WHERE p.thread_id=? AND json_extract(m.value,'$.id')=?
+      LIMIT 1`,
+      )
+      .get(threadId, snapshot, id, threadId, id));
+  }
+
   async runsWithEvents(threadId: string): Promise<{ runId: string; firstSeq: number }[]> {
     return (await this.db
       .prepare(
