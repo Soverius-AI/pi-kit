@@ -13,9 +13,9 @@ export type TreeRowKind = z.infer<typeof TreeRowKindSchema>;
 
 export const TreeRowSchema = z
   .object({
-    /** The unit's first pi entry id (the user message of a turn); `root` and `ghost` for the two synthetic rows. */
+    /** The turn's transcript message id, a native entry id or a synthetic row id. */
     id: z.string(),
-    /** The unit's last pi entry id: where "Go here" moves the leaf. `null` for the synthetic rows. */
+    /** The native entry or portable turn target, or `null` when this row has none. */
     endId: z.string().nullable(),
     /** The first entry id of the row this one continues from (`null` for the root row). */
     parentId: z.string().nullable(),
@@ -75,8 +75,21 @@ export type TreeRow = z.infer<typeof TreeRowSchema>;
 
 export type TreeSubPart = TreeRow['sub'][number];
 
+export const BranchIntentSchema = z
+  .object({
+    turnId: z.string().min(1),
+    cut: z.enum(['before', 'after']),
+    expectedRevision: z.string().min(1),
+  })
+  .strict();
+export type BranchIntent = z.infer<typeof BranchIntentSchema>;
+
 export const SessionTreeSchema = z
   .object({
+    /** Omitted by older hosts. Read-only trees allow search and reveal only. */
+    branchMode: z.enum(['native', 'portable']).optional(),
+    revision: z.string().optional(),
+    readOnly: z.boolean().optional(),
     rows: z.array(TreeRowSchema),
     /** pi's current leaf entry (`null` before the first entry). */
     leafId: z.string().nullable(),
@@ -93,6 +106,7 @@ export type SessionTree = z.infer<typeof SessionTreeSchema>;
 
 export const NavigateRequestSchema = z
   .object({
+    expectedRevision: z.string().min(1).optional(),
     /** The entry to move the leaf to. A user message moves it to that message's parent, as pi's `/tree` does. */
     targetId: z.string().min(1),
     /** Summarise the branch being left and attach the summary at the target (`navigateTree`'s `summarize`). */

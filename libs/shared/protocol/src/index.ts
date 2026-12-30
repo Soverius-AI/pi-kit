@@ -26,6 +26,7 @@ export * from './provider-marks';
 export * from './threads';
 export * from './thread-protection';
 export * from './tree';
+export * from './tree-layout';
 export * from './fuzzy';
 export * from './diff-model';
 export * from './review';

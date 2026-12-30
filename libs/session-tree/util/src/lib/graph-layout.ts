@@ -153,8 +153,13 @@ const titleOf = (translate: Translate, row: TreeRow): string =>
       ? translate('session-tree.graphLayout.nextTurnContinuesHere')
       : row.preview;
 
-function actionsOf(row: TreeRow): GraphActions {
-  if (row.kind === 'ghost') return NO_ACTIONS;
+function actionsOf(tree: SessionTree, row: TreeRow): GraphActions {
+  if (tree.readOnly || row.kind === 'ghost') return NO_ACTIONS;
+  if (tree.branchMode === 'portable') {
+    // Going back is for saved paths only; "More" holds "Continue after".
+    const turn = row.kind === 'turn' && row.endId !== null;
+    return { ...NO_ACTIONS, go: turn && !row.onActivePath, edit: turn, more: turn && !row.isLeaf };
+  }
   return {
     go: !row.isLeaf && row.endId !== null,
     edit: row.kind === 'turn',
@@ -203,7 +208,7 @@ export function layoutGraph(translate: Translate, tree: SessionTree, view: Graph
         continue;
       }
     }
-    drafts.push(rowDraft(translate, row, query));
+    drafts.push(rowDraft(translate, row, query, actionsOf(tree, row)));
   }
 
   // ---- lane lines of what is shown
@@ -251,7 +256,7 @@ export function layoutGraph(translate: Translate, tree: SessionTree, view: Graph
   return { items, lanes: widest + 1, hidden };
 }
 
-function rowDraft(translate: Translate, row: TreeRow, query: string): Draft {
+function rowDraft(translate: Translate, row: TreeRow, query: string, actions: GraphActions): Draft {
   const band = row.kind === 'compaction';
   const title = titleOf(translate, row);
   const dim = row.kind === 'root' || row.kind === 'ghost' || row.kind === 'branch_summary' || row.kind === 'compaction';
@@ -272,7 +277,7 @@ function rowDraft(translate: Translate, row: TreeRow, query: string): Draft {
     ...(contextTitle(translate, row) ? { timeTitle: contextTitle(translate, row) as string } : {}),
     dim,
     current: row.isLeaf && row.kind !== 'ghost',
-    actions: actionsOf(row),
+    actions,
     match: query !== '',
   };
   const node: PkGraphNode = {

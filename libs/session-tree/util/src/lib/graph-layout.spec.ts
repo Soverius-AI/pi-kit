@@ -110,6 +110,25 @@ const keys = (rows: TreeRow[], view: Partial<Parameters<typeof layoutGraph>[2]> 
   layoutGraph(english, treeOf(rows), { fold: true, expanded: new Set(), query: '', ...view }).items.map((i) => i.key);
 
 describe('layoutGraph, folded', () => {
+  it('keeps outline rows searchable and selectable without native actions', () => {
+    const tree = treeOf([row({ id: 'u1', preview: 'Find me', endId: null })], { readOnly: true });
+    const { items } = layoutGraph(english, tree, { fold: true, expanded: new Set(), query: 'find' });
+    expect(items[0].selectId).toBe('u1');
+    expect(items[0].titleParts[0]).toEqual({ text: 'Find', hit: true });
+    expect(Object.values(items[0].actions).some(Boolean)).toBe(false);
+  });
+
+  it('offers a portable tree its saved paths, edits and "continue after", and none of the native actions', () => {
+    const tree = treeOf(demo(), { branchMode: 'portable' });
+    const { items } = layoutGraph(english, tree, { fold: false, expanded: new Set(), query: '' });
+    const actions = (id: string) => items.find((i) => i.key === `row:${id}`)?.actions;
+    const none = { go: false, edit: false, fork: false, label: false, more: false };
+    expect(actions('t1')).toEqual({ ...none, edit: true, more: true });
+    expect(actions('a2')).toEqual({ ...none, go: true, edit: true, more: true });
+    expect(actions('t6')).toEqual({ ...none, edit: true });
+    expect(actions('root')).toEqual(none);
+  });
+
   it('shows one group row per abandoned branch, in the place of its first turn', () => {
     expect(keys(demo())).toEqual([
       'row:root',
