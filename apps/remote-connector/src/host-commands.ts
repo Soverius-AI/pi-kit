@@ -283,7 +283,8 @@ export class HostCommands {
     revise?: ReviseResult,
   ): Promise<RemoteCommandResult> {
     // A prompt's message carries the operation ID.
-    const acceptance = new RunAcceptance(command.type === 'prompt' ? command.operationId : undefined);
+    const acceptance =
+      command.type === 'prompt' ? new RunAcceptance(command.operationId, !!command.branchFrom) : new RunAcceptance();
     if (revise && this.backend.enrolled && this.metered)
       return this.delivered(this.metered.start(command.threadId, command.operationId, body, acceptance, revise));
     return this.delivered(
@@ -291,7 +292,8 @@ export class HostCommands {
         .run(body, signal, (event) => acceptance.observe(event))
         .then(
           () => acceptance.result(),
-          (error) => acceptance.interrupted(error),
+          // The signal aborts only when the response is due.
+          (error) => acceptance.interrupted(error, signal.aborted),
         ),
     );
   }

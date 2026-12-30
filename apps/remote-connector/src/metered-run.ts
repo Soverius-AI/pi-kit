@@ -4,7 +4,7 @@ import type { BackendEvent } from './backend-schemas';
 import type { ReviseResult } from './command-replay';
 import { ConnectorLog } from './connector-log';
 import { HostRefusal } from './host-refusal';
-import { RunAcceptance } from './run-acceptance';
+import type { RunAcceptance } from './run-acceptance';
 import { UsageMeter } from './usage-meter';
 
 export class MeteredRun {
@@ -32,9 +32,10 @@ export class MeteredRun {
       let foreign = false;
       const startDeadline = setTimeout(() => {
         if (meter.started) {
-          // The run may still go on, so only this response gives up. A later decision reaches the retry through `revise`.
+          // The run may still go on, so only this response gives up. An edit stays unknown here, and its later decision
+          // reaches the retry through `revise`.
           timedOut = true;
-          resolve(RunAcceptance.unconfirmed);
+          resolve(acceptance.overdue());
         } else run.abort();
       }, BackendClient.commandTimeoutMs);
       const decide = (event: BackendEvent): void => {

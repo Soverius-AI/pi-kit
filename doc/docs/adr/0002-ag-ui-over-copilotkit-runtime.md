@@ -98,10 +98,16 @@ an ordinary prompt on the start event itself. For an edit, the receipt travels
 on the snapshot of the new branch. A later model error does not undo acceptance.
 
 A connector talking to an older host accepts a start that includes the submitted
-message and omits the receipt field. If the stream ends before a decision, the
-connector keeps the operation ID and reports unknown delivery. A metered run
-can still supply a decision after a timeout. Retrying with the same operation
-ID returns that decision without resending the prompt within the replay window.
+message and omits the receipt field. With a newer host it waits for a receipt
+or refusal. Pi can still be preparing a prompt when the connector must answer.
+At that deadline, a started ordinary run counts as accepted, as it did before
+receipts. A later error belongs to the run.
+
+An edit still needs confirmation that the branch was saved. If the deadline
+expires during an edit or the stream breaks before a decision, the connector
+reports unknown delivery. A metered edit can still get a decision after the
+deadline. Retrying with the same operation ID returns the recorded result
+without resending the prompt within the replay window.
 
 ### ACP settings and recovery
 

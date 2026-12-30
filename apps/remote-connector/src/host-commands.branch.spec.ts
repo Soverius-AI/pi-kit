@@ -1,6 +1,7 @@
 import { REMOTE_COMMAND_RETRY_WINDOW_MS, type RemoteCommandResult } from '@pi-kit/remote-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackendClient } from './backend-client';
+import { RunAcceptance } from './run-acceptance';
 import { Connector } from './testing/connector';
 import { FakeBackend, type BackendReply, HeldStream } from './testing/fake-backend';
 import { UsageMeter } from './usage-meter';
@@ -197,12 +198,27 @@ describe('HostCommands retry of a metered prompt whose response timed out', () =
     expect(connector.usage.all).toMatchObject([{ operationId: command.operationId, status: 'measured' }]);
   });
 
-  it('stays unknown when the stream ends without a decision', async () => {
+  // Pi shows a prompt at once and takes it after its setup, which can outlast the response.
+  it('accepts an ordinary prompt the host has only shown, and a later failure of its run does not refuse it', async () => {
     const connector = await Connector.start({ managed: true });
     const stream = new HeldStream();
     connector.thread().backend.reply(Connector.runRoute, stream.reply);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const command = connector.prompt();
+    expect(await Run.timedOut(connector, command, stream)).toEqual({ status: 'accepted' });
+    stream.send(Run.usage, Run.refused);
+    await connector.usage.seen(() => true);
+    await expect(connector.run(command, Connector.policy, true)).resolves.toEqual({ status: 'accepted' });
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+    expect(connector.usage.all).toMatchObject([{ operationId: command.operationId, status: 'measured' }]);
+  });
+
+  it('stays unknown when the stream ends without a decision', async () => {
+    const connector = await Connector.start({ managed: true });
+    const stream = new HeldStream();
+    connector.thread().backend.reply(Connector.runRoute, stream.reply);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const command = connector.prompt({ branchFrom: 'entry-7' });
     await Run.timedOut(connector, command, stream);
     stream.end();
     await connector.usage.seen(() => true);
@@ -215,7 +231,7 @@ describe('HostCommands retry of a metered prompt whose response timed out', () =
     const [earlier, current] = [new HeldStream(), new HeldStream()];
     connector.thread().backend.reply(Connector.runRoute, earlier.reply, current.reply);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    const command = connector.prompt();
+    const command = connector.prompt({ branchFrom: 'entry-7' });
     await Run.timedOut(connector, command, earlier);
     vi.setSystemTime(Date.now() + REMOTE_COMMAND_RETRY_WINDOW_MS);
     await Run.timedOut(connector, command, current);
@@ -225,5 +241,47 @@ describe('HostCommands retry of a metered prompt whose response timed out', () =
     current.send(Connector.receipt(command.operationId), Run.finished);
     await vi.waitFor(() => expect(connector.usage.all).toHaveLength(2));
     await expect(connector.run(command, Connector.policy, true)).resolves.toEqual({ status: 'accepted' });
+  });
+});
+
+describe('HostCommands response deadline of an ordinary run', () => {
+  /** Sends a prompt on a held stream, shows it unless `started` is false, and lets the response come due. */
+  const overdue = async (extra: Parameters<Connector['prompt']>[0] = {}, started = true) => {
+    const due = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(due.signal);
+    const observed = vi.spyOn(RunAcceptance.prototype, 'observe');
+    const connector = await Connector.start();
+    const stream = new HeldStream();
+    connector.thread().backend.reply(Connector.runRoute, stream.reply);
+    const command = connector.prompt(extra);
+    const result = connector.run(command);
+    await connector.backend.received(Connector.runRoute);
+    if (started) {
+      stream.send(Run.shown(command.operationId));
+      await vi.waitFor(() => expect(observed).toHaveBeenCalled());
+    }
+    due.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    return { connector, command, result: await result };
+  };
+
+  // A folder snapshot or a compaction can keep pi from taking a prompt for longer than the response may wait.
+  it('accepts a prompt the host has only shown, as it did before receipts, and sends it once', async () => {
+    const { connector, command, result } = await overdue();
+    expect(result).toEqual({ status: 'accepted' });
+    await expect(connector.run(command)).resolves.toEqual({ status: 'accepted' });
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+  });
+
+  it('keeps the delivery of an edit unknown', async () => {
+    const { connector, command, result } = await overdue({ branchFrom: 'entry-7' });
+    expect(result).toMatchObject({ status: 'rejected', delivery: 'unknown' });
+    await expect(connector.run(command)).resolves.toMatchObject({ status: 'rejected', delivery: 'unknown' });
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+  });
+
+  it('rejects a prompt whose run has not started', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { result } = await overdue({}, false);
+    expect(result).toEqual({ status: 'rejected', message: 'The host could not perform the operation.' });
   });
 });
