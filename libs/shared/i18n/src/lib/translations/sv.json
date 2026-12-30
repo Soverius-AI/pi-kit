@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Den ursprungliga Pi-filen saknas. Skapa en ny Pi-session från sparade meddelanden och grenar? Vissa Pi-specifika detaljer kan gå förlorade."
+    },
     "sessionPanel": {
       "session": "Session",
       "view": "Visa",

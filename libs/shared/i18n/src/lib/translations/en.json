@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "The original Pi file is missing. Rebuild a new Pi session from saved messages and branches? Some Pi-specific details may be lost."
+    },
     "sessionPanel": {
       "session": "Session",
       "view": "View",

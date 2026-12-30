@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Il file originale di Pi manca. Creare una nuova sessione Pi dai messaggi e dai rami salvati? Alcuni dettagli specifici di Pi potrebbero andare persi."
+    },
     "sessionPanel": {
       "session": "Sessione",
       "view": "Visualizza",

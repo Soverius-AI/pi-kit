@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Brakuje oryginalnego pliku Pi. Utworzyć nową sesję Pi z zapisanych wiadomości i gałęzi? Niektóre szczegóły specyficzne dla Pi mogą zostać utracone."
+    },
     "sessionPanel": {
       "session": "Sesja",
       "view": "widok",

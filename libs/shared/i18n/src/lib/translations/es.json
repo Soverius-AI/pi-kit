@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Falta el archivo original de Pi. ¿Crear una sesión de Pi a partir de los mensajes y las ramas guardados? Es posible que se pierdan algunos detalles de Pi."
+    },
     "sessionPanel": {
       "session": "Período de sesiones",
       "view": "Ver",

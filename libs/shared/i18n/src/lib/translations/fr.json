@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Le fichier Pi d’origine est introuvable. Créer une session Pi à partir des messages et des branches enregistrés ? Certains détails propres à Pi risquent d’être perdus."
+    },
     "sessionPanel": {
       "session": "Session",
       "view": "Vue",

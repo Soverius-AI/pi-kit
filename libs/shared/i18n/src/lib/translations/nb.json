@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Den opprinnelige Pi-filen mangler. Opprette en ny Pi-økt fra lagrede meldinger og grener? Enkelte Pi-spesifikke detaljer kan gå tapt."
+    },
     "sessionPanel": {
       "session": "Økt",
       "view": "Vis",

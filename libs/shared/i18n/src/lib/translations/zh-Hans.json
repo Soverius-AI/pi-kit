@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "原始 Pi 文件缺失。是否根据已保存的消息和分支重建 Pi 会话？部分 Pi 特有的详细信息可能会丢失。"
+    },
     "sessionPanel": {
       "session": "会议",
       "view": "视线",

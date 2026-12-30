@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "元の Pi ファイルが見つかりません。保存済みのメッセージとブランチから新しい Pi セッションを作成しますか？ Pi 固有の情報が一部失われる可能性があります。"
+    },
     "sessionPanel": {
       "session": "セッション",
       "view": "視点",

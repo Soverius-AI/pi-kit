@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Die ursprüngliche Pi-Datei fehlt. Neue Pi-Sitzung aus gespeicherten Nachrichten und Zweigen erstellen? Pi-spezifische Details können verloren gehen."
+    },
     "sessionPanel": {
       "session": "Sitzung",
       "view": "Anzeigen",

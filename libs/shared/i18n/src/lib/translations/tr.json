@@ -176,6 +176,9 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Orijinal Pi dosyası eksik. Kaydedilen mesaj ve dallardan yeni bir Pi oturumu oluşturulsun mu? Pi’ye özgü bazı ayrıntılar kaybolabilir."
+    },
     "sessionPanel": {
       "session": "Oturum",
       "view": "Görünüm",
