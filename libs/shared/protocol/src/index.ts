@@ -60,6 +60,7 @@ export * from './browser';
 export * from './remote-access';
 export * from './local-runtime';
 export * from './replay';
+export * from './prompt-receipt';
 export * from './llama-swap-yaml';
 
 export * from './provider-groups';
