@@ -23,10 +23,6 @@ class Run {
     return { ...Run.restored, metadata: { piKitAccepted: message } };
   }
 
-  static text(role: string): Record<string, unknown> {
-    return { type: 'TEXT_MESSAGE_START', messageId: 'm1', role };
-  }
-
   /** A start that only shows the message, as a held stream sends it by hand. */
   static shown(message: string): Record<string, unknown> {
     return {
@@ -59,69 +55,79 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const unknown = { status: 'rejected', delivery: 'unknown' };
+const refused = { status: 'rejected', message: 'The host could not start this operation.' };
+const accepted = { status: 'accepted' };
+
+async function preparePrompt(reply: (message: string) => BackendReply, extra: Parameters<Connector['prompt']>[0] = {}) {
+  const connector = await Connector.start({ managed: true });
+  const command = connector.prompt(extra);
+  connector.thread().backend.reply(Connector.runRoute, reply(command.operationId));
+  return { connector, command, run: (meter?: true) => connector.run(command, Connector.policy, meter) };
+}
+
+// The protocol tests cover individual events. Check the two delivery paths and their retry behavior here.
 describe.each([
-  { name: 'an ordinary', meter: undefined },
-  { name: 'a metered', meter: true as const },
-])('HostCommands delivery of a prompt in $name run', ({ meter }) => {
-  const unknown = { status: 'rejected', delivery: 'unknown' };
-
-  /** Sends a prompt to a host whose run answers with `reply`. */
-  const send = async (reply: (message: string) => BackendReply, extra: Parameters<Connector['prompt']>[0] = {}) => {
-    const connector = await Connector.start({ managed: true });
-    const command = connector.prompt(extra);
-    connector.thread().backend.reply(Connector.runRoute, reply(command.operationId));
-    return { connector, command, run: () => connector.run(command, Connector.policy, meter) };
-  };
-
+  { name: 'ordinary', meter: undefined },
+  { name: 'metered', meter: true as const },
+])('$name delivery', ({ meter }) => {
   it.each([
-    { name: 'is refused after the start', events: [Run.refused] },
-    { name: 'is refused after a transcript that does not name it', events: [Run.restored, Run.refused] },
-    { name: 'is refused after a receipt for another message', events: [Connector.receipt('other'), Run.refused] },
-    { name: 'is refused after a note of an extension', events: [Run.text('user'), Run.refused] },
-    // Output says nothing about the message. Only the host does.
-    { name: 'fails after output that came without a receipt', events: [Run.text('assistant'), Run.refused] },
-    { name: 'is stopped before the host took it', events: [Run.aborted] },
-    { name: 'is cancelled without a result', events: [{ type: 'RUN_FINISHED', outcome: { type: 'cancelled' } }] },
-  ])('rejects a prompt that $name', async ({ events }) => {
-    const { run } = await send(() => Connector.pending(...events));
-    const result = await run();
-    expect(result.status).toBe('rejected');
-    expect(result).not.toHaveProperty('delivery');
+    { name: 'refusal', receipt: false, expected: refused },
+    { name: 'error after acceptance', receipt: true, expected: accepted },
+  ])('reports a $name and accounts for the run', async ({ receipt, expected }) => {
+    const { connector, command, run } = await preparePrompt((id) =>
+      Connector.pending(receipt ? Connector.receipt(id) : Connector.receipt('other'), Run.usage, Run.refused),
+    );
+    await expect(run(meter)).resolves.toMatchObject(expected);
+    if (meter) {
+      await connector.usage.seen(() => true);
+      expect(connector.usage.all).toMatchObject([{ operationId: command.operationId, status: 'measured' }]);
+    }
   });
 
-  // A failure after the host took the message is not a refusal.
+  it('keeps an unconfirmed prompt on retry without sending it twice', async () => {
+    const { connector, run } = await preparePrompt(() => Connector.pending(Run.restored));
+    await expect(run(meter)).resolves.toMatchObject(unknown);
+    await expect(run(meter)).resolves.toMatchObject(unknown);
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+  });
+
+  it('accepts a prompt as soon as the host names it, while the run goes on', async () => {
+    const stream = new HeldStream();
+    const { connector, command, run } = await preparePrompt(() => stream.reply);
+    const result = run(meter);
+    await connector.backend.received(Connector.runRoute);
+    stream.send(Run.shown(command.operationId), Connector.receipt(command.operationId));
+    await expect(result).resolves.toEqual({ status: 'accepted' });
+    stream.end();
+  });
+});
+
+describe('HostCommands prompt receipts', () => {
   it.each([
-    { name: 'pi names it', reply: (id: string) => Connector.pending(Connector.receipt(id), Run.refused) },
+    { name: 'legacy host start', reply: () => Connector.started(Run.refused) },
     {
-      name: 'the transcript of its branch names it',
+      name: 'branch snapshot',
       reply: (id: string) => Connector.pending(Run.branched(id), Run.refused),
       extra: { branchFrom: 'entry-7' },
     },
     {
-      name: 'the start of an agent names it',
+      name: 'agent start',
       reply: (id: string) =>
         FakeBackend.events({ type: 'RUN_STARTED', runId: id, metadata: { piKitAccepted: id } }, Run.refused),
     },
-    { name: 'the run finishes', reply: () => Connector.pending(Run.finished) },
-    { name: 'a host from before receipts shows it in its start', reply: () => Connector.started(Run.refused) },
-  ])('accepts a prompt when $name', async ({ reply, extra }) => {
-    const { run } = await send(reply, extra);
-    await expect(run()).resolves.toEqual({ status: 'accepted' });
+  ])('accepts on a $name even when the run fails', async ({ reply, extra }) => {
+    const { run } = await preparePrompt(reply, extra);
+    await expect(run()).resolves.toEqual(accepted);
   });
 
-  it.each([
-    { name: 'a start that only shows it', reply: () => Connector.pending() },
-    { name: 'a bare start', reply: (id: string) => FakeBackend.events({ type: 'RUN_STARTED', runId: id }) },
-    { name: 'output that came without a receipt', reply: () => Connector.pending(Run.usage, Run.text('assistant')) },
-  ])('keeps delivery unknown when the stream ends after $name, and sends the prompt once', async ({ reply }) => {
-    const { connector, run } = await send(reply);
-    await expect(run()).resolves.toMatchObject(unknown);
-    await expect(run()).resolves.toMatchObject(unknown);
-    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+  it('distinguishes cancellation from a missing receipt', async () => {
+    const { run } = await preparePrompt(() => Connector.pending(Run.aborted));
+    await expect(run()).resolves.toEqual({ status: 'rejected', message: 'The host cancelled this operation.' });
   });
 
   it('keeps the operation ID if the receipt of a saved edit exceeds the event limit', async () => {
-    const { connector, run } = await send(
+    const { connector, run } = await preparePrompt(
       (id) =>
         Connector.pending(
           {
@@ -142,39 +148,12 @@ describe.each([
 
   it('rejects a prompt whose stream exceeds the event limit before the start', async () => {
     const oversized = { ...Run.restored, padding: 'x'.repeat(BackendClient.maxEventLength) };
-    const { run } = await send(() => FakeBackend.events(oversized));
+    const { run } = await preparePrompt(() => FakeBackend.events(oversized));
     await expect(run()).resolves.toEqual({ status: 'rejected', message: 'The host event is too large.' });
-  });
-
-  it('accepts a prompt as soon as the host names it, while the run goes on', async () => {
-    const stream = new HeldStream();
-    const { connector, command, run } = await send(() => stream.reply);
-    const result = run();
-    await connector.backend.received(Connector.runRoute);
-    stream.send(Run.shown(command.operationId), Connector.receipt(command.operationId));
-    await expect(result).resolves.toEqual({ status: 'accepted' });
-    stream.end();
-  });
-});
-
-describe('HostCommands usage of a prompt the host has yet to take', () => {
-  it.each([
-    { name: 'took', events: (id: string) => [Connector.receipt(id), Run.usage, Run.finished], status: 'accepted' },
-    { name: 'refused', events: () => [Run.usage, Run.refused], status: 'rejected' },
-  ])('measures the run of a prompt the host $name', async ({ events, status }) => {
-    const connector = await Connector.start({ managed: true });
-    const command = connector.prompt();
-    connector.thread().backend.reply(Connector.runRoute, Connector.pending(...events(command.operationId)));
-    expect((await connector.run(command, Connector.policy, true)).status).toBe(status);
-    await connector.usage.seen(() => true);
-    expect(connector.usage.all).toMatchObject([{ operationId: command.operationId, status: 'measured' }]);
   });
 });
 
 describe('HostCommands retry of a metered prompt whose response timed out', () => {
-  const unknown = { status: 'rejected', delivery: 'unknown' };
-  const refused = { status: 'rejected', message: 'The host could not start this operation.' };
-
   it.each([
     {
       name: 'names it',
@@ -264,18 +243,13 @@ describe('HostCommands response deadline of an ordinary run', () => {
     return { connector, command, result: await result };
   };
 
-  // A folder snapshot or a compaction can keep pi from taking a prompt for longer than the response may wait.
-  it('accepts a prompt the host has only shown, as it did before receipts, and sends it once', async () => {
-    const { connector, command, result } = await overdue();
-    expect(result).toEqual({ status: 'accepted' });
-    await expect(connector.run(command)).resolves.toEqual({ status: 'accepted' });
-    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
-  });
-
-  it('keeps the delivery of an edit unknown', async () => {
-    const { connector, command, result } = await overdue({ branchFrom: 'entry-7' });
-    expect(result).toMatchObject({ status: 'rejected', delivery: 'unknown' });
-    await expect(connector.run(command)).resolves.toMatchObject({ status: 'rejected', delivery: 'unknown' });
+  it.each([
+    { name: 'prompt', extra: {}, expected: accepted },
+    { name: 'edit', extra: { branchFrom: 'entry-7' }, expected: unknown },
+  ])('returns the same decision for a slow $name without resending', async ({ extra, expected }) => {
+    const { connector, command, result } = await overdue(extra);
+    expect(result).toMatchObject(expected);
+    await expect(connector.run(command)).resolves.toEqual(result);
     expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
   });
 

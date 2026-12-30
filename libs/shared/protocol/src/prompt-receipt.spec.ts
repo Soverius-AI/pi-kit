@@ -25,11 +25,15 @@ describe('promptOutcome', () => {
   });
 
   it.each([
-    { name: 'a start that only shows the prompt', event: { type: 'RUN_STARTED', input: shown, metadata: named(false) } },
+    {
+      name: 'a start that only shows the prompt',
+      event: { type: 'RUN_STARTED', input: shown, metadata: named(false) },
+    },
     { name: 'a bare start', event: { type: 'RUN_STARTED' } },
     { name: 'a start that shows another message', event: { type: 'RUN_STARTED', input: { messages: [{ id: 'm0' }] } } },
     { name: 'a receipt for another message', event: { type: 'CUSTOM', metadata: named('m0') } },
     { name: 'a transcript without a receipt', event: { type: 'MESSAGES_SNAPSHOT', messages: shown.messages } },
+    { name: 'an extension note', event: { type: 'TEXT_MESSAGE_START', messageId: 'm1', role: 'user' } },
     { name: 'output of the agent', event: { type: 'TEXT_MESSAGE_START', messageId: 'a1', role: 'assistant' } },
   ])('reads nothing from $name', ({ event }) => {
     expect(promptOutcome(event, 'm1')).toBeUndefined();
