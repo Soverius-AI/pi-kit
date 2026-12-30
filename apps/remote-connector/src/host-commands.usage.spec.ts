@@ -76,14 +76,14 @@ describe('HostCommands usage metering', () => {
     ]);
   });
 
-  it('accepts at RUN_STARTED and reports the usage only when the run ends', async () => {
+  it('accepts once the host took the message and reports the usage only when the run ends', async () => {
     const connector = await Connector.start({ managed: true });
     const stream = new HeldStream();
     connector.thread().backend.reply(Connector.runRoute, stream.reply);
     const command = connector.prompt();
     const result = connector.run(command, Connector.policy, true);
     await connector.backend.received(Connector.runRoute);
-    stream.send({ type: 'RUN_STARTED', runId: command.operationId });
+    stream.send({ type: 'RUN_STARTED', runId: command.operationId }, Connector.receipt(command.operationId));
     await expect(result).resolves.toEqual({ status: 'accepted' });
     stream.send(Usage.turn('usage:m1', { ...Usage.claude, input: 7 }));
     await Connector.flush();

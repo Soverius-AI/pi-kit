@@ -1,7 +1,10 @@
 import { INTERACTIVE_USAGE_WINDOW_MS, type RemoteCommandResult, type RemoteUsageFrame } from '@pi-kit/remote-protocol';
 import { BackendClient } from './backend-client';
+import type { BackendEvent } from './backend-schemas';
+import type { ReviseResult } from './command-replay';
 import { ConnectorLog } from './connector-log';
 import { HostRefusal } from './host-refusal';
+import { RunAcceptance } from './run-acceptance';
 import { UsageMeter } from './usage-meter';
 
 export class MeteredRun {
@@ -12,32 +15,62 @@ export class MeteredRun {
     private readonly report: (frame: RemoteUsageFrame) => void,
   ) {}
 
-  async start(threadId: string, operationId: string, body: unknown): Promise<RemoteCommandResult> {
+  async start(
+    threadId: string,
+    operationId: string,
+    body: unknown,
+    acceptance: RunAcceptance,
+    revise: ReviseResult,
+  ): Promise<RemoteCommandResult> {
     const run = new AbortController();
-    const startDeadline = setTimeout(() => run.abort(), BackendClient.commandTimeoutMs);
     const cap = setTimeout(() => run.abort(), INTERACTIVE_USAGE_WINDOW_MS);
     cap.unref();
     const meter = new UsageMeter(threadId, operationId, false);
-    const accepted = await new Promise<boolean>((resolve, reject) => {
-      const follow = this.backend.run(body, run.signal, (event) => {
+    return new Promise<RemoteCommandResult>((resolve, reject) => {
+      let decided = false;
+      let timedOut = false;
+      let foreign = false;
+      const startDeadline = setTimeout(() => {
         if (meter.started) {
-          meter.observe(event);
-          return meter.finished;
+          // The run may still go on, so only this response gives up. A later decision reaches the retry through `revise`.
+          timedOut = true;
+          resolve(RunAcceptance.unconfirmed);
+        } else run.abort();
+      }, BackendClient.commandTimeoutMs);
+      const decide = (event: BackendEvent): void => {
+        try {
+          if (!acceptance.observe(event)) return;
+          if (timedOut) revise(acceptance.result());
+          else resolve(acceptance.result());
+        } catch (error) {
+          // Caught here, so a refusal does not cut off the usage of the run.
+          if (timedOut && error instanceof HostRefusal) revise({ status: 'rejected', message: error.message });
+          else reject(error);
         }
-        if (event.type === 'RUN_ERROR') throw new HostRefusal('The host could not start this operation.');
-        if (event.type !== 'RUN_STARTED') return false;
+        decided = true;
         clearTimeout(startDeadline);
-        meter.begin();
-        if (event.runId !== operationId) meter.fail();
-        resolve(true);
-        return event.runId !== operationId;
+      };
+      const follow = this.backend.run(body, run.signal, (event) => {
+        if (meter.started) meter.observe(event);
+        else if (event.type === 'RUN_STARTED') {
+          meter.begin();
+          foreign = event.runId !== operationId;
+          if (foreign) meter.fail();
+        }
+        if (!decided) decide(event);
+        return decided && (!meter.started || foreign || meter.finished);
       });
-      follow.then(() => resolve(false), reject);
+
       void follow
-        .catch((error: unknown) => {
-          if (meter.started) this.log.problem(error);
-          meter.fail();
-        })
+        .then(
+          () => resolve(acceptance.result()),
+          (error: unknown) => {
+            meter.fail();
+            if (decided || timedOut) this.log.problem(error);
+            else resolve(acceptance.interrupted(error));
+          },
+        )
+        .catch(reject)
         .then(() => {
           clearTimeout(startDeadline);
           clearTimeout(cap);
@@ -46,8 +79,5 @@ export class MeteredRun {
         })
         .catch((error: unknown) => this.log.problem(error));
     });
-    return accepted
-      ? { status: 'accepted' }
-      : { status: 'rejected', message: 'The host did not start this operation.' };
   }
 }

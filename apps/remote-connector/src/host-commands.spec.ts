@@ -97,7 +97,7 @@ afterEach(() => {
 });
 
 describe('HostCommands prompt', () => {
-  it('starts a run whose run id and message id are the operation id and accepts on RUN_STARTED', async () => {
+  it('starts a run whose run id and message id are the operation id, and accepts on a start that takes the message', async () => {
     const connector = await Connector.start();
     connector.thread().backend.reply(Connector.runRoute, Connector.started());
     const command = connector.prompt();

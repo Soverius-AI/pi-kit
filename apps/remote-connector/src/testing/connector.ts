@@ -35,7 +35,7 @@ export class Connector {
     error: 'Forbidden',
     code: 'host.run-policy-refused',
   };
-  private static readonly Run = z.object({ runId: z.string() });
+  private static readonly Run = z.object({ runId: z.string(), messages: z.array(z.unknown()).default([]) });
 
   readonly usage = new FrameLog<RemoteUsageFrame>();
   readonly client: BackendClient;
@@ -80,12 +80,32 @@ export class Connector {
     return { type: 'CUSTOM', name: 'pi.thread.hydrate', value };
   }
 
+  /** A run whose start takes the message, as a host from before receipts starts it. An answer has no message to take. */
   static started(...events: unknown[]): BackendReply {
-    return (response, request) =>
-      FakeBackend.events(
-        { type: 'RUN_STARTED', threadId: Connector.thread, runId: Connector.Run.parse(request.body).runId },
-        ...events,
-      )(response, request);
+    return Connector.starting({}, events);
+  }
+
+  /** A run whose start only shows the message. The host names it with `Connector.receipt` once it took it. */
+  static pending(...events: unknown[]): BackendReply {
+    return Connector.starting({ metadata: { piKitAccepted: false } }, events);
+  }
+
+  static receipt(message: string): Record<string, unknown> {
+    return { type: 'CUSTOM', name: 'pi.accepted', value: {}, metadata: { piKitAccepted: message } };
+  }
+
+  private static starting(start: Record<string, unknown>, events: unknown[]): BackendReply {
+    return (response, request) => {
+      const { runId, messages } = Connector.Run.parse(request.body);
+      const shown = {
+        type: 'RUN_STARTED',
+        threadId: Connector.thread,
+        runId,
+        ...(messages.length && { input: { messages } }),
+        ...start,
+      };
+      return FakeBackend.events(shown, ...events)(response, request);
+    };
   }
 
   static flush(): Promise<void> {
