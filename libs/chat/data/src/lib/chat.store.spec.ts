@@ -2131,6 +2131,123 @@ describe('ChatStore', () => {
       expect(chat.agent().messages.map((m) => m.content)).toEqual(['with pi']);
     });
 
+    it('brings back the image and the unpinned chip of a prompt that pi refused', async () => {
+      const chat = await make();
+      const { of } = await import('rxjs');
+      vi.spyOn(chat.agent(), 'run').mockImplementation((input) =>
+        of(
+          { type: EventType.RUN_STARTED, threadId: input.threadId, runId: input.runId, input, metadata: named(false) },
+          { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+          { type: EventType.RUN_ERROR, message: 'No API key.' },
+        ),
+      );
+      vi.useRealTimers();
+      chat.setDraft('what does this show?');
+      chat.addChip({ kind: 'skill', name: 'alpha', scope: 'project' });
+      chat.addChip({ kind: 'skill', name: 'beta', scope: 'user' });
+      chat.togglePin({ kind: 'skill', name: 'alpha' });
+      expect(await chat.addImages([new File(['test'], 'screenshot.png', { type: 'image/png' })])).toBe(true);
+      await chat.submit();
+      expect(chat.runError()).toMatchObject({ message: 'No API key.' });
+      expect(chat.agent().messages).toEqual([]);
+      expect(chat.draft()).toBe('what does this show?');
+      expect(chat.images().map((image) => image.name)).toEqual(['screenshot.png']);
+      expect(chat.chips().map((c) => [c.name, c.pinned])).toEqual([
+        ['alpha', true],
+        ['beta', false],
+      ]);
+    });
+
+    it.each(['in another thread', 'beside a newer chip'])(
+      'returns a refused chip only to the composer it left (%s)',
+      async (meanwhile) => {
+        const chat = await make();
+        const run = vi.spyOn(chat.agent(), 'run');
+        const { response, stream, emit } = fakeEventStream();
+        const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+        try {
+          chat.addChip({ kind: 'skill', name: 'alpha', scope: 'project' });
+          chat.setDraft('use the skill');
+          const sending = chat.submit();
+          await settle();
+          expect(run).toHaveBeenCalledOnce();
+          expect(chat.chips()).toEqual([]);
+          // The host is still checking the prompt when the user picks the next chip.
+          if (meanwhile === 'beside a newer chip') chat.addChip({ kind: 'skill', name: 'beta', scope: 'user' });
+          emit({ type: EventType.RUN_ERROR, message: 'busy', code: 'THREAD_ALREADY_RUNNING' });
+          await settle();
+          if (meanwhile === 'in another thread') {
+            threads.open(thread('t2'));
+            await settle();
+            chat.addChip({ kind: 'skill', name: 'beta', scope: 'user' });
+          }
+          if (stream.desiredSize) stream.close();
+          await settle();
+          await sending;
+          expect(chat.chips().map((c) => c.name)).toEqual(['beta']);
+          if (meanwhile === 'in another thread') {
+            expect(chat.draft()).toBe('');
+            threads.open(thread('t1'));
+            await settle();
+            expect(chat.chips().map((c) => c.name)).toEqual(['alpha']);
+          }
+          expect(chat.draft()).toBe('use the skill');
+        } finally {
+          http.mockRestore();
+        }
+      },
+    );
+
+    it.each([
+      { start: 'bare', taken: false },
+      // A host from before receipts takes the prompt with the start that shows it.
+      { start: 'accepted', taken: true },
+    ])('rejoins a pi run after a $start start and EOF instead of sending again', async ({ taken }) => {
+      const chat = await make();
+      chat.requestDone(); // the replay of the thread is complete
+      const run = vi.spyOn(chat.agent(), 'run');
+      const { response, stream, emit } = fakeEventStream();
+      const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+      try {
+        chat.setDraft('a long task');
+        const sent = chat.submit();
+        await settle();
+        const input = run.mock.calls[0][0];
+        const { threadId, runId } = input;
+        emit({ type: EventType.RUN_STARTED, threadId, runId, ...(taken && { input }) });
+        await settle();
+        expect(chat.promptActive()).toBe(true);
+        // Pi names its entries itself, so the host's transcript cannot confirm the prompt.
+        const { of } = await import('rxjs');
+        const connect = vi.spyOn(chat.agent(), 'connect').mockReturnValueOnce(
+          of(
+            { type: EventType.RUN_STARTED, threadId, runId },
+            {
+              type: EventType.MESSAGES_SNAPSHOT,
+              messages: [{ id: 'pi-entry', role: 'user', content: 'a long task' }],
+            },
+            { type: EventType.RUN_FINISHED, threadId, runId },
+          ),
+        );
+        stream.close();
+        await settle();
+        await sent;
+        expect(connect).toHaveBeenCalledOnce();
+        expect(run).toHaveBeenCalledOnce();
+        expect(chat.messages().map((m) => m.id)).toEqual(['pi-entry']);
+        if (taken) {
+          expect(chat.draft()).toBe('');
+          expect(chat.runError()).toBeUndefined();
+        } else {
+          // Nothing says whether pi has the message: the draft is back, with the warning to look first.
+          expect(chat.draft()).toBe('a long task');
+          expect(chat.runError()?.message).toContain('before trying again');
+        }
+      } finally {
+        http.mockRestore();
+      }
+    });
+
     it('does not offer forbidden permission controls on a Cloud ACP thread', async () => {
       const meta = document.createElement('meta');
       meta.name = 'pi-kit-cloud-host';
@@ -2398,6 +2515,16 @@ describe('ChatStore', () => {
       expect(run).toHaveBeenCalledOnce();
       expect(run.mock.calls[0][0]).toMatchObject({ forwardedProps: { piKitBranch: intent } });
       expect(run.mock.calls[0][0].agent.messages.at(-1)?.content).toBe('again');
+    });
+
+    it('warns when the host does not confirm a regenerated prompt', async () => {
+      const { chat, run } = await makeBranching();
+      // The stream ends before the host says anything about the message.
+      run.mockResolvedValueOnce({ newMessages: [], result: undefined });
+      await chat.regenerate('u1');
+      expect(run).toHaveBeenCalledOnce();
+      expect(chat.runError()?.message).toContain('before trying again');
+      expect(chat.agent().messages.map((m) => m.id)).toEqual(['u1']);
     });
 
     it('keeps a second branch protected when the previous run finishes after its acknowledgement', async () => {
