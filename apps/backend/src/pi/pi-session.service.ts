@@ -273,8 +273,8 @@ export class PiSessionService implements OnModuleDestroy {
 
   // ---- session files, without an open session (`session-files.ts`)
 
-  readSession(path: string): Promise<PiSessionContents> {
-    return files.readSession(path);
+  readSession(path: string, leafHint?: string): Promise<PiSessionContents> {
+    return files.readSession(path, leafHint);
   }
 
   createSession(cwd: string, id: string): Promise<NewPiSession> {
@@ -313,9 +313,9 @@ export class PiSessionService implements OnModuleDestroy {
   }
 
   /** False if there is no file to write to yet; the title then lives in our database and is applied when the session first opens. */
-  async setName(threadId: string, sessionPath: string, name: string): Promise<boolean> {
+  async setName(threadId: string, sessionPath: string, name: string, leafHint?: string): Promise<boolean> {
     const open = this.lifecycle.threads.get(threadId);
-    if (!open) return files.nameSession(sessionPath, name);
+    if (!open) return files.nameSession(sessionPath, name, leafHint);
     open.session.setSessionName(name);
     return true;
   }

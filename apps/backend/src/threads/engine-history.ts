@@ -1,6 +1,6 @@
 import type { Message } from '@ag-ui/core';
-import type { SessionEntry } from '@earendil-works/pi-coding-agent';
-import { redact } from '@pi-kit/protocol';
+import type { SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
+import { redact, type RedactionPattern } from '@pi-kit/protocol';
 import { ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import {
@@ -19,23 +19,24 @@ import { isDeepStrictEqual } from 'node:util';
 import type { PendingImport, ThreadRow } from '../db/threads.repository';
 import { loadPi } from '../pi/load-pi';
 import { type ImportedMessage, importedMessage } from '../pi/session-files';
+import { appendTurns, hasDisplay, importBranches, type ImportMarker, importMarker } from './branched-history';
 import { sessionMtime, unavailableSession } from './session-files';
+import { isTurn, portableText } from './transcript';
 
-export interface EngineTurn {
+/** A saved message another engine can take over, with the rows shown after it. */
+export interface HistoryTurn {
   portable: ImportedMessage;
   display: Message[];
 }
 
-/** Keep the model-facing text separate from the UI rows following it, including tool call/result pairs. */
-export function engineTurns(messages: Message[]): EngineTurn[] {
-  const turns: EngineTurn[] = [];
+/** Keep the model-facing text separate from the UI rows following it, including tool call/result pairs.
+ * An image-only first prompt has no text to hand over, but the path has to keep its place in the Pi session. */
+export function engineTurns(messages: Message[]): HistoryTurn[] {
+  const turns: HistoryTurn[] = [];
   for (const message of messages) {
     if ((message.role === 'assistant' || message.role === 'user') && !message.subagentRunId) {
-      const text =
-        typeof message.content === 'string'
-          ? message.content
-          : message.content?.map((part) => (part.type === 'text' ? part.text : '')).join('\n');
-      if (text?.trim()) {
+      const text = portableText(message);
+      if (text.trim() || (!turns.length && isTurn(message))) {
         turns.push({ portable: { role: message.role, text, timestamp: Date.now() }, display: [message] });
         continue;
       }
@@ -44,8 +45,6 @@ export function engineTurns(messages: Message[]): EngineTurn[] {
   }
   return turns;
 }
-
-const importMarker = 'pi-kit.engine-import';
 
 function digest(path: string): string {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -84,12 +83,12 @@ export function importPath(sessionPath: string, id: string) {
 
 /** SQLite can roll back after the file was published. Recover the native entry IDs so a
  * retry restores the display rows, including tool calls, without appending the same prefix. */
-function publishedEntries(branch: SessionEntry[], row: ThreadRow, turns: EngineTurn[]) {
+function publishedEntries(branch: SessionEntry[], row: ThreadRow, turns: HistoryTurn[]) {
   const recovered: string[] = [];
   const conflict = () => new ConflictException('The published Pi conversation changed before the switch could finish.');
   for (const [index, entry] of branch.entries()) {
     if (entry.type !== 'custom' || entry.customType !== importMarker) continue;
-    const data = entry.data as { threadId?: string; revision?: number; sourceIds?: string[] } | undefined;
+    const data = entry.data as ImportMarker | undefined;
     if (!data || (data.threadId && data.threadId !== row.id)) continue;
     // A user may have sent more turns or selected another local engine since a failed switch.
     if (
@@ -132,7 +131,7 @@ export class UnverifiedImport extends ConflictException {
 
 /** Keep only fingerprints when storage is offline. The original conversation can then
  * be deleted without mistaking a later CLI edit for an abandoned first import. */
-export function legacyImportProof(row: ThreadRow, turns: EngineTurn[]): ImportProof {
+export function legacyImportProof(row: ThreadRow, turns: HistoryTurn[]): ImportProof {
   return {
     session: fingerprint(row.id, row.sessionCwd),
     name: row.title ? fingerprint(redact(row.title)) : undefined,
@@ -201,13 +200,28 @@ export function legacyImport(id: string, path: string, proof: ImportProof): Pend
   return { path, revision: 0, digest: createHash('sha256').update(contents).digest('hex'), previousDigest: null };
 }
 
+/** Continue the selected branch of the staged session, which is a copy of `prior` if there is one. */
+function importTurns(manager: SessionManager, row: ThreadRow, turns: HistoryTurn[], prior: string | undefined) {
+  const published = prior ? publishedEntries(manager.getBranch(), row, turns) : [];
+  const ownImport =
+    published.length > 0 && manager.getBranch().filter((entry) => entry.type === 'message').length === published.length;
+  if (prior && !published.length && row.leafId && row.leafMtime === sessionMtime(prior)) manager.branch(row.leafId);
+  const changed = published.length < turns.length;
+  const ids = changed ? [...published, ...appendTurns(manager, row, turns.slice(published.length))] : published;
+  const display = new Map<string, Message[]>();
+  for (const [index, turn] of turns.entries()) if (hasDisplay(turn)) display.set(ids[index], turn.display);
+  return { display, changed, ownImport };
+}
+
 /** Stage alongside the target for an atomic rename, including on Windows. The repository publishes
- * only after it has claimed the unchanged binding. A failed claim never touches the parked tree. */
+ * only after it has claimed the unchanged binding. A failed claim never touches the parked tree.
+ * `turns` continue the parked path. With `branches` they are the whole active path, next to its saved siblings. */
 export async function stageEngineHistory(
   row: ThreadRow,
   path: string,
-  turns: EngineTurn[],
+  turns: HistoryTurn[],
   first?: { pending?: PendingImport },
+  branches?: { inactive: HistoryTurn[][]; parkedTurns: number; patterns?: readonly RedactionPattern[] },
 ) {
   const pi = await loadPi();
   const previousDigest = first?.pending ? verifyPendingImport(first.pending) : undefined;
@@ -223,27 +237,11 @@ export async function stageEngineHistory(
       ? pi.SessionManager.open(copy, staging)
       : pi.SessionManager.create(row.sessionCwd, staging, { id: row.id });
     if (manager.getSessionId() !== row.id) throw new ConflictException('The previous Pi session changed.');
-    const published = prior ? publishedEntries(manager.getBranch(), row, turns) : [];
-    if (
-      first &&
-      prior &&
-      !previousDigest &&
-      (!published.length || manager.getBranch().filter((entry) => entry.type === 'message').length !== published.length)
-    )
+    const { display, changed, ownImport } = branches
+      ? importBranches(manager, row, [...branches.inactive, turns], branches.parkedTurns, branches.patterns)
+      : importTurns(manager, row, turns, prior && path);
+    if (first && prior && !previousDigest && !ownImport)
       throw new ConflictException('The Pi import destination is already in use.');
-    if (prior && !published.length && row.leafId && row.leafMtime === sessionMtime(path)) manager.branch(row.leafId);
-    const display = new Map<string, Message[]>();
-    if (published.length < turns.length)
-      manager.appendCustomEntry(importMarker, {
-        threadId: row.id,
-        revision: row.engineRevision ?? 0,
-        sourceIds: turns.slice(published.length).map((turn) => turn.display[0].id),
-      });
-    for (const [index, { portable, display: messages }] of turns.entries()) {
-      const entry = published[index] ?? manager.appendMessage(importedMessage(portable));
-      const first = messages[0];
-      if (messages.length > 1 || (first.role === 'assistant' && first.toolCalls?.length)) display.set(entry, messages);
-    }
     if (!prior) {
       const settings = pi.SettingsManager.create(row.sessionCwd, pi.getAgentDir(), { projectTrusted: false });
       const provider = settings.getDefaultProvider();
@@ -264,6 +262,7 @@ export async function stageEngineHistory(
     return {
       pending,
       display,
+      leafId: branches ? (manager.getLeafId() ?? undefined) : undefined,
       cleanup,
       publish: () => {
         const current = sessionFile(path);
@@ -271,7 +270,7 @@ export async function stageEngineHistory(
           throw new ConflictException('The previous Pi session changed while switching engines.');
         if (pending && prior && digest(path) !== pending.previousDigest)
           throw new ConflictException('The Pi import changed while switching engines.');
-        if (published.length < turns.length) renameSync(staged, path);
+        if (changed) renameSync(staged, path);
       },
     };
   } catch (error) {
