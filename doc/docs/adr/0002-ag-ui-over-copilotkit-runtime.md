@@ -44,9 +44,9 @@ pi background agents. Two registries keep the foreground route independent of th
 of installed tools.
 
 - `EngineRegistry` in `apps/backend/src/agui/engines/engine-registry.ts` resolves a thread kind to
-  one host-scoped `EngineProvider`. The Nest factory in `agui.module.ts` registers
+  one host-scoped `EngineProvider`. The Nest factory in `engines.module.ts` registers
   `PiKitEngine` and `AcpSessions` (all local ACP agents).
-  The provider binds each run to an agent, a history source and a stop handler. The runner
+  The provider declares its history source and binds each run to an agent and a stop handler. The runner
   owns middleware, snapshots, the thread lock, event logging and replay. Status, suspended
   approvals, engine changes and shutdown use the same provider instances.
 - `AcpProviderRegistry` in `libs/shared/protocol/src/acp-providers/` holds the built-in
@@ -58,9 +58,74 @@ of installed tools.
 Keep each adapter and its tests together under `agui/engines/`, as in `acp/`.
 Shared run input parsing lives in `agui/run-input.ts`. Adapters may use
 the shared engine helpers without importing the runner or another adapter. The
-`agui.module.ts` factory binds a state reader to `ThreadStatusService` so threads can
+`engines.module.ts` factory binds a state reader to `ThreadStatusService` so threads can
 report activity and pending dialogs without depending on the engine registry.
 Tests for persisted thread history and engine changes live in `threads/`.
+
+### Who owns a branch
+
+pi-kit resolves a requested cut on a user turn while the thread is idle. Portable
+edits identify the saved transcript revision. Native Pi edits and navigation
+identify the thread, engine revision and target entry. Pi keeps earlier entries
+when a model change or another prompt moves the leaf, so the target stays valid.
+Switching engines invalidates the revision. Older remote clients can send a Pi
+turn ID alone in `piKitBranchFrom`. The host resolves it as a cut before that
+turn under the thread lock.
+
+A provider can return a native target from `nativeBranch` for that cut. Pi uses its own
+session tree and records prompt metadata only when the SDK accepts the prompt. When an
+event-backed provider omits the hook or returns `undefined`, `prepare` receives the
+selected prefix as text for a fresh session. Throwing rejects the request.
+
+To accept a branch, an event-backed agent emits `RUN_STARTED` with the current thread,
+run and submitted user message in `input`. A bare start does not accept a branch. The
+agent waits for `committed` before exposing output or replacing the old session.
+A refusal, invalid start, cancellation before publication or failed write rejects this
+promise and preserves the previous path.
+
+ACP opens a candidate session and holds its output until the host publishes
+the branch. For v1, dispatch is the earliest available signal. For v2, the agent
+acknowledges insertion. Both can start work before the database transaction
+finishes. On failure the host discards the candidate and keeps the previous
+history. It cannot undo external actions the agent has already taken.
+
+### Confirming a prompt
+
+The event that confirms a prompt carries its message ID in `metadata.piKitAccepted`.
+Pi shows the user input at the start of the run with this field set to `false`.
+Once Pi takes an ordinary prompt it sends a `pi.accepted` event. ACP can confirm
+an ordinary prompt on the start event itself. For an edit, the receipt travels
+on the snapshot of the new branch. A later model error does not undo acceptance.
+
+A connector talking to an older host accepts a start that includes the submitted
+message and omits the receipt field. If the stream ends before a decision, the
+connector keeps the operation ID and reports unknown delivery. A metered run
+can still supply a decision after a timeout. Retrying with the same operation
+ID returns that decision without resending the prompt within the replay window.
+
+### ACP settings and recovery
+
+Each thread remembers the model and effort of the last prompt sent to its ACP agent.
+After a restart or a path change, option discovery, ordinary prompts and branches all
+start from that selection, as far as the agent still offers it. Explicit selections take
+precedence. Switching agents clears the saved options. The database never stores
+permission modes in these settings.
+A saved choice applies only while the agent still treats it as model or effort.
+If the agent refuses to restore a saved choice, discovery marks it with an `error`.
+Sends fail until the user picks another value or a retry works.
+
+A branch inherits the live session's permission mode unless the user chooses a
+replacement. If the new session cannot honor that mode, the host refuses the
+edit before publishing the branch. Cloud users can select only model and effort.
+The desktop sends the category of each explicit choice with its ID. Older
+clients can omit categories, in which case the host uses the initial options
+of the receiving session. Changing the model can change the available settings,
+so the host checks each subsequent choice against the updated options before
+applying it.
+
+Switching back to Pi verifies the parked session. A confirmed missing file allows
+explicit recovery from saved messages and branches. A changed file or an inaccessible
+folder blocks the switch.
 
 `threadEnginePresets` in `libs/shared/protocol/src/threads.ts` supplies stable keys for
 the thread picker and saved default. A missing preference or unavailable adapter falls
