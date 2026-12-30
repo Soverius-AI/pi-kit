@@ -419,14 +419,18 @@ it.each([
   },
   20000,
 );
-it('declines an oversized handoff before changing the binding', async () => {
+it('hands a conversation over 256 KiB to another engine whole', async () => {
   await host.run('hi');
   const file = (await switchTo(piHarness)).sessionPath!;
   const manager = (await loader.loadPi()).SessionManager.open(file);
-  manager.appendMessage({ role: 'user', content: 'x'.repeat(262145), timestamp: Date.now() });
-  await expect(switchTo(acpHarness)).rejects.toThrow(/too large/);
-  expect((await host.rows.get(host.threadId))?.sessionPath).toBe(file);
-  expect(host.wire().filter((m) => m.method === 'session/prompt')).toHaveLength(1);
+  const long = 'x'.repeat(262145);
+  manager.appendMessage({ role: 'user', content: long, timestamp: Date.now() });
+  await switchTo(acpHarness);
+  expect((await host.rows.get(host.threadId))?.parkedSessionPath).toBe(file);
+  expect((await host.run('next')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  const sent = host.wire().filter((m) => m.method === 'session/prompt');
+  expect(sent).toHaveLength(2);
+  expect(sent[1].params.prompt[0].text).toContain(long);
 }, 20000);
 it('refuses to select oversized saved context while keeping an earlier cut usable', async () => {
   const id = host.threadId;
@@ -559,3 +563,55 @@ it('rejects an intervening user entry when reattaching a parked native path', as
   expect(readFileSync(file, 'utf8')).toBe(changed);
   expect(await host.turnTexts()).toEqual(['A', 'B', 'C', 'E']);
 }, 20000);
+
+/** `parked()` under a binding from before anchors: a count, which includes a prompt X that Pi never wrote. */
+async function parkedBeforeAnchors(logged: 'failed run' | 'snapshot') {
+  const file = await parked();
+  const id = host.threadId;
+  const prompt: Message = { id: 'client-x', role: 'user', content: 'X' };
+  if (logged === 'failed run') {
+    // The run failed while Pi was opening, so it left its start and no snapshot of the session.
+    await host.log.beginRun(id, 'failed-open');
+    await host.log.appendMany(id, 'failed-open', [
+      { type: EventType.RUN_STARTED, threadId: id, runId: 'failed-open', input: { messages: [prompt] } },
+      { type: EventType.RUN_ERROR, message: 'Pi did not open.' },
+    ] as BaseEvent[]);
+    await host.log.endRun('failed-open', 'error');
+  } else await host.log.append(id, null, messagesSnapshot([...(await host.threads.transcript(id)), prompt]));
+  await host.db.db
+    .prepare('UPDATE threads SET parked_pi_anchor = NULL, pi_history_count = pi_history_count + 1 WHERE id = ?')
+    .run(id);
+  expect(await host.turnTexts()).toEqual(['A', 'B', 'C', 'X']);
+  return file;
+}
+
+it('returns an older binding to Pi when its count includes a prompt whose run failed before Pi opened', async () => {
+  const file = await parkedBeforeAnchors('failed run');
+  const before = readFileSync(file, 'utf8');
+  await host.run('Y');
+  expect((await switchTo(piHarness)).sessionPath).toBe(file);
+  expect(readFileSync(file, 'utf8').startsWith(before)).toBe(true);
+  // The prompt is written once, behind the path Pi was parked on.
+  expect(await native(file)).toEqual(['A B C X Y']);
+  expect(await host.turnTexts()).toEqual(['A', 'B', 'C', 'X', 'Y']);
+  expect(await saved()).toEqual([]);
+}, 20000);
+
+it.each([
+  ['a turn no failed run accounts for', 'snapshot', false],
+  ['a prompt the file may hold a copy of', 'failed run', true],
+] as const)(
+  'still refuses an older binding that counts %s',
+  async (_kind, logged, copy) => {
+    const file = await parkedBeforeAnchors(logged);
+    if (copy) {
+      const manager = (await loader.loadPi()).SessionManager.open(file);
+      manager.appendMessage({ role: 'user', content: 'X', timestamp: Date.now() });
+    }
+    const before = readFileSync(file, 'utf8');
+    await expect(switchTo(piHarness)).rejects.toThrow(/do not match/);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+    expect(await host.turnTexts()).toEqual(['A', 'B', 'C', 'X']);
+  },
+  20000,
+);

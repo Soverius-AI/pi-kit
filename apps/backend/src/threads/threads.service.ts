@@ -1,6 +1,6 @@
 import { RedactionService } from '../db/redaction.service';
-import { SavedHistory, contextHistory } from './saved-history';
-import { EventType, type BaseEvent } from '@ag-ui/core';
+import { SavedHistory, portableHistory } from './saved-history';
+import { EventType, type BaseEvent, type RunStartedEvent } from '@ag-ui/core';
 import { CloudAcpSession } from '../cloud-host/cloud-acp-session';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
@@ -485,7 +485,22 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   async engineHistory(id: string) {
-    return contextHistory(await this.transcript(id), this.redaction?.extraPatterns() ?? []);
+    return portableHistory(await this.transcript(id), this.redaction?.extraPatterns() ?? []);
+  }
+
+  /** The prompts whose run ended without finishing. If Pi was still opening, its file never got them. */
+  private async failedPromptIds(id: string): Promise<Set<string>> {
+    const unfinished = new Set(
+      (await this.events.runsOf(id))
+        .filter((run) => run.status === 'error' || run.status === 'aborted')
+        .map((run) => run.runId),
+    );
+    const prompts = new Set<string>();
+    for (const { runId, event } of await this.events.read(id)) {
+      if (event.type !== EventType.RUN_STARTED || !runId || !unfinished.has(runId)) continue;
+      for (const message of (event as RunStartedEvent).input?.messages ?? []) prompts.add(message.id);
+    }
+    return prompts;
   }
 
   /** Cover the gap before a new or reactivated agent is visible in the database. */
@@ -546,7 +561,6 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         assertSessionIdentity(row.sessionPath, id);
       }
       const transcript = await this.transcript(id);
-      if (harness.kind !== 'pi') contextHistory(transcript, this.redaction?.extraPatterns() ?? []);
       const history = engineTurns(transcript);
       const piCount = row.sessionPath ? history.length : (row.piHistoryCount ?? 0);
       // The branches Pi keeps in its own file stay selectable while another engine is active.
@@ -583,9 +597,11 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         const inactive = (await this.threads.branchPaths(id)).map(engineTurns);
         const patterns = (await this.redaction?.enabledForThread(id)) ? this.redaction?.extraPatterns() : undefined;
         // Validate the parked prefix by identity, even when both paths have the same number of turns.
+        // Only a count describes a binding from before anchors, and it includes prompts Pi never took.
+        const failedPrompts = parked && !row.piAnchor && piCount ? await this.failedPromptIds(id) : undefined;
         const branches =
           inactive.length || (parked && (piCount || row.piAnchor))
-            ? { inactive, parkedTurns: parked ? piCount : 0, patterns }
+            ? { inactive, parkedTurns: parked ? piCount : 0, patterns, failedPrompts }
             : undefined;
         if (!parked && !pending && (branches || history.length)) path = importPath(path, id);
         if (branches || history.length)

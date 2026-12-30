@@ -1,6 +1,6 @@
 import type { Message } from '@ag-ui/core';
 import type { SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
-import { redact, type RedactionPattern } from '@pi-kit/protocol';
+import { redact } from '@pi-kit/protocol';
 import { ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import {
@@ -19,7 +19,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { PendingImport, ThreadRow } from '../db/threads.repository';
 import { loadPi } from '../pi/load-pi';
 import { type ImportedMessage, importedMessage } from '../pi/session-files';
-import { appendTurns, hasDisplay, importBranches, type ImportMarker, importMarker } from './branched-history';
+import { appendTurns, type BranchImport, hasDisplay, importBranches, type ImportMarker, importMarker } from './branched-history';
 import { sessionMtime, unavailableSession } from './session-files';
 import { isTurn, portableText } from './transcript';
 
@@ -221,7 +221,7 @@ export async function stageEngineHistory(
   path: string,
   turns: HistoryTurn[],
   first?: { pending?: PendingImport },
-  branches?: { inactive: HistoryTurn[][]; parkedTurns: number; patterns?: readonly RedactionPattern[] },
+  branches?: BranchImport,
 ) {
   const pi = await loadPi();
   const previousDigest = first?.pending ? verifyPendingImport(first.pending) : undefined;
@@ -238,7 +238,7 @@ export async function stageEngineHistory(
       : pi.SessionManager.create(row.sessionCwd, staging, { id: row.id });
     if (manager.getSessionId() !== row.id) throw new ConflictException('The previous Pi session changed.');
     const { display, changed, ownImport } = branches
-      ? importBranches(manager, row, [...branches.inactive, turns], branches.parkedTurns, branches.patterns)
+      ? importBranches(manager, row, turns, branches)
       : importTurns(manager, row, turns, prior && path);
     if (first && prior && !previousDigest && !ownImport)
       throw new ConflictException('The Pi import destination is already in use.');

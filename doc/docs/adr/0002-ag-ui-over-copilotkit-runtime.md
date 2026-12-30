@@ -131,9 +131,16 @@ cannot infer permission to change modes from an ID on a newly opened session.
 Changing the model can change the available settings, so the host checks each
 subsequent choice against the updated options before applying it.
 
-Switching back to Pi verifies the parked session. A confirmed missing file allows
-explicit recovery from saved messages and branches. A changed file or an inaccessible
-folder blocks the switch.
+Switching engines passes the full conversation as masked text. Selecting a saved
+path or sending a portable branch limits the serialized text context to 256 KiB.
+The host refuses larger selections so the user can choose an earlier cut.
+
+Switching back to Pi verifies the parked session. Older bindings stored only
+a turn count, which could include a prompt that failed while Pi was opening.
+The host restores missing prompts only when the log identifies the failed runs
+and the native path ends at the last verified turn. A confirmed missing file
+allows explicit recovery from saved messages and branches. A changed file or
+an inaccessible folder blocks the switch.
 
 `threadEnginePresets` in `libs/shared/protocol/src/threads.ts` supplies stable keys for
 the thread picker and saved default. A missing preference or unavailable adapter falls

@@ -17,12 +17,18 @@ export function checkRevision(expected: string | undefined, current: string) {
   if (expected !== current) throw new ConflictException('The conversation changed. Refresh the tree before branching.');
 }
 
-export function contextHistory(messages: Message[], patterns: readonly RedactionPattern[]) {
-  const history = messages.flatMap((message) => {
+/** The masked text another engine takes over. An ordinary handoff sends all of it, whatever its size. */
+export function portableHistory(messages: Message[], patterns: readonly RedactionPattern[]) {
+  return messages.flatMap((message) => {
     if (message.subagentRunId || (message.role !== 'user' && message.role !== 'assistant')) return [];
     const text = portableText(message);
     return text.trim() ? [{ role: message.role, text: redact(text, patterns) }] : [];
   });
+}
+
+/** The context of a path the user selects or cuts. Larger ones are refused, never shortened. */
+function contextHistory(messages: Message[], patterns: readonly RedactionPattern[]) {
+  const history = portableHistory(messages, patterns);
   if (Buffer.byteLength(JSON.stringify(history)) > 256 * 1024)
     throw new ConflictException(
       'This conversation is too large to continue using text context. Choose an earlier turn.',

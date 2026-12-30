@@ -152,19 +152,21 @@ export function appendTurns(
   return turns.map(({ portable }) => manager.appendMessage(importedMessage(portable)));
 }
 
-/**
- * Append what `paths` hold beyond the session's own entries, sharing prefixes, and leave the manager on the last path.
- * Turns are matched by the IDs Pi showed when it was parked or by the source IDs of an import published since, never by
- * text alone. `parkedTurns` is the length of the path the session was parked on: one of the paths still has to start
- * with all of it. `patterns` are the user's own masks for this thread, which its saved text may already carry.
- */
+export interface BranchImport {
+  inactive: HistoryTurn[][];
+  parkedTurns: number;
+  patterns?: readonly RedactionPattern[];
+  failedPrompts?: ReadonlySet<string>;
+}
+
+/** Append missing turns by native or imported ID, sharing prefixes and leaving the active path selected. */
 export function importBranches(
   manager: SessionManager,
   row: Pick<ThreadRow, 'id' | 'engineRevision' | 'piAnchor'>,
-  paths: HistoryTurn[][],
-  parkedTurns: number,
-  patterns: readonly RedactionPattern[] = [],
+  active: HistoryTurn[],
+  { inactive, parkedTurns, patterns = [], failedPrompts }: BranchImport,
 ) {
+  const paths = [...inactive, active];
   const conflict = () =>
     new ConflictException('The branches of this thread do not match its previous Pi session. Nothing was changed.');
   const entries = () => manager.getEntries() as unknown as PiSessionEntry[];
@@ -247,9 +249,6 @@ export function importBranches(
     return { count, end };
   };
 
-  // Older bindings only recorded the number of turns.
-  if (!anchor && parkedTurns > 0 && !paths.some((turns) => locate(turns).count >= parkedTurns)) throw conflict();
-
   /** Settings and hidden context stay with the turn before them. The transcript cannot tell which side a path ends on. */
   const belongsToTurn = (entry: PiSessionEntry) =>
     SETTINGS.has(entry.type) ||
@@ -264,6 +263,20 @@ export function importBranches(
     }
   };
   const select = (id: string | null) => (id ? manager.branch(id) : manager.resetLeaf());
+
+  // Older bindings counted prompts that failed while Pi was opening. Recover them only when the log
+  // identifies each missing prompt and the file has no continuation that could already contain it.
+  const holdsParked = (turns: HistoryTurn[]) => {
+    if (turns.length < parkedTurns) return false;
+    const { count, end } = locate(turns);
+    if (count >= parkedTurns) return true;
+    const missing = turns.slice(count, parkedTurns);
+    if (!missing.every(({ display: [first] }) => isTurn(first) && failedPrompts?.has(first.id))) return false;
+    return !before.some(
+      (entry) => entry.id !== end && CONVERSATION.has(entry.type) && !belongsToTurn(entry) && descends(entry, end),
+    );
+  };
+  if (!anchor && parkedTurns > 0 && !paths.some(holdsParked)) throw conflict();
 
   const display = new Map<string, Message[]>();
   let changed = false;
