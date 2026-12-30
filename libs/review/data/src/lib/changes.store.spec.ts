@@ -54,6 +54,7 @@ describe('ChangesStore', () => {
     agentName: () => 'Freehand',
     requestStatus: signal<RequestStatus>('idle'),
     messages: signal<{ id: string | undefined }[]>([]),
+    blocks: signal<{ kind: string; review?: ReviewComment[] }[]>([]),
     send: vi.fn(async (_input: SubmitInput) => undefined),
     setRunError: vi.fn(),
   };
@@ -82,6 +83,7 @@ describe('ChangesStore', () => {
     chat.localAgentThread.set(undefined);
     chat.requestStatus.set('idle');
     chat.messages.set([]);
+    chat.blocks.set([]);
     for (const fn of [...Object.values(api), chat.send, chat.setRunError]) fn.mockClear();
     threads = fakeThreads({ selected: thread('t1') });
     TestBed.resetTestingModule();
@@ -550,7 +552,11 @@ describe('ChangesStore', () => {
     { transcript: 'of an agent does not have the message', agent: true, shown: false, delivered: false },
     // Pi's start shows a prompt before pi takes it, and its finished transcript names the entry itself.
     { transcript: 'of pi has the message, which proves nothing', agent: false, shown: true, delivered: false },
-  ])('checks a review left during its send once the transcript $transcript', async ({ agent, shown, delivered }) => {
+    { transcript: 'of Pi has an earlier version of this review', agent: false, earlier: true, delivered: false },
+    // The host records the comments with the message once pi has taken them.
+    { transcript: 'of pi has a message that carries the comments', agent: false, carried: true, delivered: true },
+  ])('checks a review left during its send once the transcript $transcript', async (at) => {
+    const { agent, delivered } = at;
     const [first, second] = [comment('a', 'src/a.ts'), comment('b', 'src/b.ts')];
     saved = [first, second];
     chat.localAgentThread.set(agent ? {} : undefined);
@@ -576,7 +582,9 @@ describe('ChangesStore', () => {
     changes.select('src/b.ts');
     changes.save({ id: 'b', side: 'new', line: 1, snippet: 's', text: 'edited' });
 
-    chat.messages.set(shown ? [message] : []);
+    chat.messages.set(at.shown ? [message] : []);
+    const review = at.earlier ? [first, { ...second, text: 'older' }] : [first, second];
+    chat.blocks.set(at.carried || at.earlier ? [{ kind: 'user', review }] : []);
     chat.requestStatus.set('idle');
     TestBed.tick();
     const edited = { ...second, text: 'edited' };
@@ -730,6 +738,56 @@ describe('ChangesStore', () => {
       await settle();
       await settle();
       expect(changes.comments()).toEqual([]);
+      expect(run).toHaveBeenCalledOnce();
+    } finally {
+      http.mockRestore();
+    }
+  });
+
+  it('drops an unconfirmed pi review only once a message of the host transcript carries its comments', async () => {
+    const { session, changes, settle } = await openReview('pi');
+    const run = vi.spyOn(session.agent(), 'run');
+    const http = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('', { headers: { 'Content-Type': 'text/event-stream' } }));
+    try {
+      await changes.send();
+      await settle();
+      expect(session.runError()).toBeDefined();
+      expect(changes.comments()).toEqual([comment('c1', 'src/a.ts')]);
+
+      const { of } = await import('rxjs');
+      const { threadId, runId, messages } = run.mock.calls[0][0];
+      const connect = vi.spyOn(session.agent(), 'connect');
+      const replay = async (transcript: object[]) => {
+        connect.mockReturnValueOnce(
+          of(
+            { type: EventType.RUN_STARTED, threadId, runId },
+            { type: EventType.MESSAGES_SNAPSHOT, messages: transcript },
+            { type: EventType.RUN_FINISHED, threadId, runId },
+          ),
+        );
+        session.reconnect();
+        await settle();
+        await settle();
+      };
+      // Pi's start shows the prompt under the id the client gave it, before pi has taken it.
+      await replay(messages);
+      expect(changes.comments()).toEqual([comment('c1', 'src/a.ts')]);
+
+      // Pi names the entry itself, and the host puts the comments pi took after it.
+      await replay([
+        { id: 'entry-2', role: 'user', content: 'review' },
+        {
+          id: 'review:entry-1',
+          role: 'activity',
+          activityType: 'pi.review',
+          content: { comments: [comment('c1', 'src/a.ts')] },
+        },
+      ]);
+      expect(changes.comments()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(api.putReviewComments).toHaveBeenLastCalledWith('t1', []);
       expect(run).toHaveBeenCalledOnce();
     } finally {
       http.mockRestore();

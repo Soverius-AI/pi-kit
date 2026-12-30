@@ -119,16 +119,24 @@ export function withReviewComments() {
         persist(id, comments);
       };
 
-      // A stream can end, or be left, before the host says whether it took the message, and the batch comes back. If the
-      // host's transcript then shows the message, the comments that came back unchanged go again. Only an agent's
-      // history keeps the ids of its prompts: pi names its entries itself, and clears the comments it took on the host.
-      // The check waits for the draft and the transcript to load. The chat store takes its own copy out of the transcript.
+      // ACP keeps the submitted message ID. Pi assigns a new ID and records the review on acceptance.
+      // An earlier review can share a comment ID, so require the full submitted batch before clearing it.
       effect(() => {
         const id = chat.threadId();
         const comments = store.comments();
         const batch = id && loadedFor === id ? unconfirmed.get(id) : undefined;
-        if (!id || !batch || !chat.localAgentThread() || chat.requestStatus() !== 'idle') return;
-        if (!chat.messages().some((m) => m.id === batch.messageId)) return;
+        if (!id || !batch || chat.requestStatus() !== 'idle') return;
+        const taken = chat.localAgentThread()
+          ? chat.messages().some((m) => m.id === batch.messageId)
+          : chat
+              .blocks()
+              .some(
+                (block) =>
+                  block.kind === 'user' &&
+                  block.review?.length === batch.texts.size &&
+                  block.review.every((c) => batch.texts.get(c.id) === c.text),
+              );
+        if (!taken) return;
         unconfirmed.delete(id);
         const remaining = comments.filter((c) => batch.texts.get(c.id) !== c.text);
         if (remaining.length < comments.length) untracked(() => set(() => remaining));
@@ -178,7 +186,7 @@ export function withReviewComments() {
 
         /**
          * Puts `comments` back into the batch of `id` (their send failed), keeping what was written meanwhile. They go again
-         * if the host's transcript turns out to have `messageId`.
+         * if the host's transcript turns out to have taken them, as `messageId` or as the comments pi recorded.
          */
         _restoreComments(id: string, comments: ReviewComment[], messageId: string): void {
           unconfirmed.set(id, { messageId, texts: new Map(comments.map((c) => [c.id, c.text])) });
