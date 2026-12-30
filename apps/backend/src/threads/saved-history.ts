@@ -3,11 +3,14 @@ import { type BranchIntent, redact, type RedactionPattern } from '@pi-kit/protoc
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { PathChange, ThreadRow } from '../db/threads.repository';
-import { sessionMtime } from './session-files';
 import { isTurn, portableText } from './transcript';
 
-export function nativeRevision(row: ThreadRow, leaf: string | null, mtime = sessionMtime(row.sessionPath)) {
-  return JSON.stringify([row.id, row.engineRevision ?? 0, leaf, mtime]);
+/**
+ * Pi's tree only grows, so an entry stays a target wherever the leaf went since the tree was read, the host's own writes
+ * included. Only another thread or engine makes a native tree stale.
+ */
+export function nativeRevision(row: ThreadRow) {
+  return JSON.stringify([row.id, row.engineRevision ?? 0]);
 }
 
 export function checkRevision(expected: string | undefined, current: string) {

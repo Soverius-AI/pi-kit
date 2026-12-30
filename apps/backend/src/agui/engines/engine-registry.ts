@@ -1,11 +1,24 @@
+import { ConflictException } from '@nestjs/common';
 import type { Observable } from 'rxjs';
 import type { AbstractAgent, BaseEvent, RunAgentInput } from '@ag-ui/client';
-import { threadEnginePresets, type ThreadHarness } from '@pi-kit/protocol';
+import { type BranchIntent, threadEnginePresets, type ThreadHarness } from '@pi-kit/protocol';
 import type { ThreadEngineState, ThreadStatusService } from '../../threads/thread-status.service';
 import type { PiSessionService } from '../../pi/pi-session.service';
 
-/** A provider is host-scoped. A binding is private to one admitted AG-UI run. */
+export type ResolvedCut = Readonly<BranchIntent & { threadId: string }>;
+export type NativeBranch = { readonly kind: 'native'; readonly targetId: string };
+export type PortableBranch = {
+  readonly kind: 'portable';
+  readonly history: readonly { role: 'user' | 'assistant'; text: string }[];
+  readonly committed: Promise<void>;
+};
+
 export interface EngineContext {
+  /** Event providers signal acceptance with RUN_STARTED carrying the one submitted user message.
+   * The agent may already work on it. Wait for committed before exposing output or replacing the
+   * old session, and discard the new one if committed rejects. A bare start means no acceptance.
+   * Refusal, cancellation before publication and failed writes reject committed. */
+  branch?: PortableBranch | (NativeBranch & { readonly target: ResolvedCut; readonly committed?: Promise<void> });
   input: RunAgentInput;
   agent: AbstractAgent;
   beforePrompt: (threadId: string) => Promise<boolean>;
@@ -13,8 +26,6 @@ export interface EngineContext {
 
 export interface EngineRun {
   agent: AbstractAgent;
-  /** Event-backed agents emit their own input when the transport accepts it. */
-  history: 'pi-session' | 'events';
   stop(): Promise<void>;
 }
 
@@ -23,7 +34,6 @@ export interface EngineRun {
 export interface EngineTurn {
   threadId: string;
   runId: string;
-  history: 'events';
   events: Observable<BaseEvent>;
   current(): boolean;
   stop(): Promise<void>;
@@ -40,6 +50,10 @@ export interface EngineProvider {
   readonly kind: ThreadHarness['kind'];
   /** Available even when the thread has no live process or admitted run. */
   readonly historySource: 'pi-session' | 'events';
+  /** Engines may handle the exact cut themselves. The default starts a fresh session. */
+  nativeBranch?(target: ResolvedCut): NativeBranch | undefined;
+  /** Bind prepare to a live session before asynchronous routing can lose it. */
+  captureSession?(threadId: string): EngineProvider['prepare'] | undefined;
   /** Validate admission and bind the target without starting work before the run lock. */
   prepare(context: EngineContext): EngineRun;
   onTurn?(listener: (turn: EngineTurn) => void): () => void;
@@ -57,8 +71,18 @@ export class PiKitEngine implements EngineProvider {
   readonly historySource = 'pi-session';
   constructor(private readonly sessions: PiSessionService) {}
 
-  prepare({ agent, input }: EngineContext): EngineRun {
-    return { agent, history: 'pi-session', stop: () => this.stop(input.threadId) };
+  nativeBranch(intent: ResolvedCut): NativeBranch {
+    // Pi moves to the parent of a user entry before replacing that turn.
+    if (intent.cut !== 'before') throw new ConflictException('Use Pi tree navigation to continue after a turn.');
+    return { kind: 'native', targetId: intent.turnId };
+  }
+
+  prepare({ agent, input, branch }: EngineContext): EngineRun {
+    if (branch) {
+      if (branch.kind !== 'native') throw new Error('Pi requires a native branch target.');
+      input.forwardedProps = { ...(input.forwardedProps as object), piKitBranchFrom: branch.targetId };
+    }
+    return { agent, stop: () => this.stop(input.threadId) };
   }
 
   state(id: string): EngineState {
@@ -86,6 +110,16 @@ export class EngineRegistry {
     const provider = this.providers.get(harness?.kind ?? 'pi');
     if (!provider) throw new Error('Thread engine is unavailable.');
     return provider;
+  }
+
+  /** The stored engine kind is unknown until after the first thread lookup. */
+  captureSessions(id: string) {
+    const captured = new Map<EngineProvider, EngineProvider['prepare']>();
+    for (const provider of this.providers.values()) {
+      const prepare = provider.captureSession?.(id);
+      if (prepare) captured.set(provider, prepare);
+    }
+    return captured;
   }
 
   onTurn(listener: (turn: EngineTurn) => void): () => void {

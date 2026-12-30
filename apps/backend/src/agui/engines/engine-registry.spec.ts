@@ -1,3 +1,5 @@
+import type { RunAgentInput } from '@ag-ui/client';
+import { branchRequest } from '../branch';
 import { acpProviderRegistry, threadEnginePresets, type ThreadHarness } from '@pi-kit/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { ThreadStatusService } from '../../threads/thread-status.service';
@@ -22,6 +24,29 @@ function fake(kind: EngineProvider['kind']): EngineProvider {
 }
 
 describe('EngineRegistry', () => {
+  it('uses the exact native Pi target and only defaults to portable when there is no override', () => {
+    const intent = { turnId: 'u2', cut: 'before', expectedRevision: 'r1' } as const;
+    const input = () =>
+      ({
+        messages: [{ role: 'user', id: 'new', content: 'edited' }],
+        forwardedProps: { piKitBranch: intent },
+      }) as RunAgentInput;
+    const pi = new PiKitEngine({} as never);
+    const request = input();
+    expect(branchRequest(request)).toMatchObject({ intent });
+    const cut = { ...intent, threadId: 't1' };
+    const branch = pi.nativeBranch(cut);
+    expect(branch).toEqual({ kind: 'native', targetId: 'u2' });
+    pi.prepare({
+      input: request,
+      branch: { ...branch, target: cut },
+      agent: {} as never,
+      beforePrompt: async () => true,
+    });
+    expect(request.forwardedProps).toMatchObject({ piKitBranchFrom: 'u2' });
+    expect(() => pi.nativeBranch({ ...cut, cut: 'after' })).toThrow(/navigation/);
+  });
+
   it('requires an unambiguous default and refuses unregistered kinds', () => {
     const pi = fake('pi');
     expect(() => new EngineRegistry([])).toThrow(/default/);

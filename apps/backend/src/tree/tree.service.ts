@@ -36,13 +36,12 @@ export class TreeService {
         tree = buildHistoryOutline(history.active, history.saved, readOnly ? undefined : history.revision);
       } else {
         const source = await this.threads.treeSource(id);
-        const revision = nativeRevision(row, source.leafId);
         tree = {
           ...buildSessionTree(withTurnTimes(source.entries), source.leafId, {
             contextWindow: await this.contextWindows(id),
           }),
           branchMode: 'native',
-          revision,
+          revision: nativeRevision(row),
         };
       }
       if ((await this.threads.historyBinding(id)).engineRevision === row.engineRevision) return tree;
@@ -104,8 +103,9 @@ export class TreeService {
     }
     return this.threads.editNativeTree(id, async () => {
       this.requireIdle(id, 'move along the tree');
+      // The engine cannot change during a tree edit, so the thread read here is the one that moves.
       if (options.expectedRevision)
-        checkRevision(options.expectedRevision, nativeRevision(row, this.sessions.leafId(id)));
+        checkRevision(options.expectedRevision, nativeRevision(await this.threads.historyBinding(id)));
       try {
         return await this.sessions.navigate(id, targetId, options);
       } catch (error) {
