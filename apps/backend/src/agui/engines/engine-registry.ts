@@ -38,6 +38,8 @@ export interface EngineState extends ThreadEngineState {
 
 export interface EngineProvider {
   readonly kind: ThreadHarness['kind'];
+  /** Available even when the thread has no live process or admitted run. */
+  readonly historySource: 'pi-session' | 'events';
   /** Validate admission and bind the target without starting work before the run lock. */
   prepare(context: EngineContext): EngineRun;
   onTurn?(listener: (turn: EngineTurn) => void): () => void;
@@ -52,6 +54,7 @@ export interface EngineProvider {
 /** Pi uses the runtime's existing agent and native session file, including its steering and relay paths. */
 export class PiKitEngine implements EngineProvider {
   readonly kind = 'pi';
+  readonly historySource = 'pi-session';
   constructor(private readonly sessions: PiSessionService) {}
 
   prepare({ agent, input }: EngineContext): EngineRun {

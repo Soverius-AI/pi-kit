@@ -59,7 +59,12 @@ it('keeps one conversation across two ACP providers, Pi and back, without duplic
   expect(nativeThread.id).toBe(id);
   expect((await readSession(nativeThread.sessionPath!)).id).toBe(id);
   expect(await host.turnTexts()).toEqual(['alpha', 'check', 'gamma', 'delta']);
+  const nativeTree = await host.tree.tree(id);
+  expect(nativeTree.readOnly).toBeUndefined();
+  expect(nativeTree.turns).toBe(4);
+  expect(nativeTree.rows.some((row) => row.kind === 'turn' && row.endId)).toBe(true);
   await host.threads.patch(id, { harness: freehand });
+  expect(await host.tree.tree(id)).toMatchObject({ branchMode: 'portable', turns: 4 });
   expect((await host.run('epsilon')).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
   expect(lastPrompt()).toContain('answer delta');
   expect(lastPrompt()).not.toContain('test-ok');

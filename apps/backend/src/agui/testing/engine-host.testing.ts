@@ -11,9 +11,11 @@ import { EventLogRepository } from '../../db/event-log.repository';
 import { MetaRepository } from '../../db/meta.repository';
 import { ThreadsRepository } from '../../db/threads.repository';
 import { cloneSession, createSession, forkSession, readSession, readTree, trashSession } from '../../pi/session-files';
+import type { PiSessionService } from '../../pi/pi-session.service';
 import { ThreadProtectionTesting } from '../../pi/thread-protection.testing';
 import { ThreadStatusService } from '../../threads/thread-status.service';
 import { ThreadsService } from '../../threads/threads.service';
+import { TreeService } from '../../tree/tree.service';
 import { AcpSessions } from '../engines/acp/acp-agent';
 import { createEngineRegistry } from '../engines/engine-registry';
 import { PiAgentRunner } from '../pi-agent-runner';
@@ -76,13 +78,15 @@ export class EngineHost {
   /** The runner and the ACP sessions are replaced by `start`, as they are when the host restarts. */
   runner!: PiAgentRunner;
   acp!: AcpSessions;
+  tree!: TreeService;
 
   constructor(
     readonly dir: string,
     readonly db: DatabaseService,
+    private readonly sessions?: PiSessionService,
   ) {
     this.config.dataDir = dir;
-    const pi = this.pi as never;
+    const pi = this.sessions ?? (this.pi as never);
     this.cwd = join(dir, 'worktree with space');
     mkdirSync(this.cwd);
     this.rows = new ThreadsRepository(db);
@@ -120,10 +124,11 @@ export class EngineHost {
 
   /** Construct the engines and the runner over the same database, as the host does each time it starts. */
   readonly start = () => {
-    const pi = this.pi as never;
+    const pi = this.sessions ?? (this.pi as never);
     const trust = this.trust as never;
     this.acp = new AcpSessions(this.rows, this.threads, pi, trust, this.status, this.config as never);
     const engines = createEngineRegistry(this.status, pi, this.acp);
+    this.tree = new TreeService(this.threads, pi, engines);
     this.runner = new PiAgentRunner(
       this.log,
       this.rows,
@@ -178,7 +183,7 @@ export class EngineHost {
 }
 
 /** A fresh host for the current test, shut down when the test finishes. */
-export async function setupEngineHost(): Promise<EngineHost> {
+export async function setupEngineHost(sessions?: PiSessionService): Promise<EngineHost> {
   onTestFinished(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -190,7 +195,7 @@ export async function setupEngineHost(): Promise<EngineHost> {
   vi.stubEnv('PI_CODING_AGENT_SESSION_DIR', join(dir, 'sessions'));
   const db = await DatabaseService.create({ dataDir: dir });
   onTestFinished(() => db.onApplicationShutdown());
-  const host = new EngineHost(dir, db);
+  const host = new EngineHost(dir, db, sessions);
   await host.rows.insertDraft({
     id: host.threadId,
     sessionPath: null,

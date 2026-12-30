@@ -25,6 +25,7 @@ const settings = z.object({ harnessOptions: z.record(z.string(), z.string()).opt
 @Injectable()
 export class AcpSessions implements EngineProvider {
   readonly kind = 'acp';
+  readonly historySource = 'events';
   private readonly live = new Map<string, AcpSession>();
   private listener?: (turn: EngineTurn) => void;
 

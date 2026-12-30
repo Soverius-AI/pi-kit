@@ -12,6 +12,7 @@ import {
 function fake(kind: EngineProvider['kind']): EngineProvider {
   return {
     kind,
+    historySource: kind === 'pi' ? 'pi-session' : 'events',
     prepare: vi.fn(),
     state: vi.fn(() => ({ dialogs: [] })),
     stop: vi.fn(),

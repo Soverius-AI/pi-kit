@@ -843,6 +843,7 @@ export type HarnessOption = {
         id: string;
         name: string;
     }>;
+    error?: string;
 };
 
 export type Health = {
@@ -1759,6 +1760,7 @@ export type MoveKeysResult = {
 };
 
 export type NavigateRequest = {
+    expectedRevision?: string;
     targetId: string;
     summarize?: boolean;
     instructions?: string;
@@ -1999,6 +2001,7 @@ export type PatchPiSettings = {
 
 export type PatchThread = {
     harness?: ThreadHarness;
+    recoverMissingPi?: true;
     title?: string;
     pinned?: boolean;
     archived?: boolean;
@@ -3225,6 +3228,9 @@ export type SessionStats = {
 };
 
 export type SessionTree = {
+    branchMode?: 'native' | 'portable';
+    revision?: string;
+    readOnly?: boolean;
     rows: Array<TreeRow>;
     leafId: string | null;
     leafRowId: string;
@@ -4997,6 +5003,10 @@ export type ThreadsPatchErrors = {
      * A run or pending approval blocks engine changes, or an archive would remove uncommitted changes.
      */
     409: Problem;
+    /**
+     * The original Pi session file is missing. Confirm recovery before retrying.
+     */
+    410: Problem;
 };
 
 export type ThreadsPatchError = ThreadsPatchErrors[keyof ThreadsPatchErrors];
@@ -8644,6 +8654,10 @@ export type TreeGetErrors = {
      * There is no such thread.
      */
     404: Problem;
+    /**
+     * Raw entries require a Pi session.
+     */
+    409: Problem;
 };
 
 export type TreeGetError = TreeGetErrors[keyof TreeGetErrors];
@@ -8665,7 +8679,7 @@ export type TreeEntryData = {
          */
         id: string;
         /**
-         * The pi entry id.
+         * The message or native entry id.
          */
         entryId: string;
     };

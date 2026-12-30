@@ -1,8 +1,14 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { buildSessionTree, type ContextWindowLookup, userMessageText } from '@pi-kit/pi-adapter';
 import type { EntryText, NavigateResult, SessionTree } from '@pi-kit/protocol';
+import { EngineRegistry } from '../agui/engines/engine-registry';
 import { PiSessionService } from '../pi/pi-session.service';
 import { ThreadsService } from '../threads/threads.service';
+import { RunPolicyScope } from '../pi/run-policy';
+import { checkRevision, nativeRevision } from '../threads/saved-history';
+import { buildHistoryOutline } from './history-outline';
+import { withTurnTimes } from '../threads/branched-history';
+import { portableText } from '../threads/transcript';
 
 /**
  * The session graph: reads the thread's tree and moves along it. The transcript
@@ -14,12 +20,34 @@ export class TreeService {
   constructor(
     private readonly threads: ThreadsService,
     private readonly sessions: PiSessionService,
+    private readonly engines: EngineRegistry,
   ) {}
 
   /** Rows in display order with lanes (`?raw=1` asks for `raw` instead). */
   async tree(id: string): Promise<SessionTree> {
-    const source = await this.threads.treeSource(id);
-    return buildSessionTree(source.entries, source.leafId, { contextWindow: await this.contextWindows(id) });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const row = await this.threads.historyBinding(id);
+      const engine = this.engines.resolve(row.harness);
+      engine.assertHost?.();
+      let tree: SessionTree;
+      if (engine.historySource === 'events') {
+        const history = await this.threads.savedHistory(row);
+        const readOnly = RunPolicyScope.relayed.getStore() || RunPolicyScope.current() || row.origin !== 'app';
+        tree = buildHistoryOutline(history.active, history.saved, readOnly ? undefined : history.revision);
+      } else {
+        const source = await this.threads.treeSource(id);
+        const revision = nativeRevision(row, source.leafId);
+        tree = {
+          ...buildSessionTree(withTurnTimes(source.entries), source.leafId, {
+            contextWindow: await this.contextWindows(id),
+          }),
+          branchMode: 'native',
+          revision,
+        };
+      }
+      if ((await this.threads.historyBinding(id)).engineRevision === row.engineRevision) return tree;
+    }
+    throw new ConflictException('The engine changed. Refresh the tree.');
   }
 
   /**
@@ -44,6 +72,13 @@ export class TreeService {
 
   /** The full text of a user message (the rows only carry 80 characters), for "Edit and branch". */
   async entryText(id: string, entryId: string): Promise<EntryText> {
+    const row = await this.threads.historyBinding(id);
+    const engine = this.engines.resolve(row.harness);
+    if (engine.historySource === 'events') {
+      engine.assertHost?.();
+      const { path, index, message } = (await this.threads.savedHistory(row)).locate(entryId);
+      return { id: entryId, role: 'user', text: portableText(message), parentId: path[index - 1]?.id ?? null };
+    }
     const source = await this.threads.treeSource(id);
     const entry = source.entries.find((e) => e.id === entryId);
     if (!entry) throw new NotFoundException(`Entry ${entryId} not found.`);
@@ -58,25 +93,36 @@ export class TreeService {
   async navigate(
     id: string,
     targetId: string,
-    options: { summarize?: boolean; instructions?: string } = {},
+    options: { summarize?: boolean; instructions?: string; expectedRevision?: string } = {},
   ): Promise<NavigateResult> {
-    await this.threads.openSession(id);
-    this.requireIdle(id, 'move along the tree');
-    try {
-      return await this.sessions.navigate(id, targetId, options);
-    } catch (error) {
-      throw asHttp(error);
+    const row = await this.threads.historyBinding(id);
+    if (this.engines.resolve(row.harness).historySource === 'events') {
+      if (options.summarize || !options.expectedRevision)
+        throw new ConflictException('Select a saved path from the tree.');
+      await this.threads.selectPath(id, targetId, options.expectedRevision);
+      return { cancelled: false, leafId: null };
     }
+    return this.threads.editNativeTree(id, async () => {
+      this.requireIdle(id, 'move along the tree');
+      if (options.expectedRevision)
+        checkRevision(options.expectedRevision, nativeRevision(row, this.sessions.leafId(id)));
+      try {
+        return await this.sessions.navigate(id, targetId, options);
+      } catch (error) {
+        throw asHttp(error);
+      }
+    });
   }
 
   async label(id: string, targetId: string, label: string | null): Promise<SessionTree> {
-    await this.threads.openSession(id);
-    this.requireIdle(id, 'label a turn');
-    try {
-      this.sessions.setLabel(id, targetId, label?.trim() || undefined);
-    } catch (error) {
-      throw asHttp(error);
-    }
+    await this.threads.editNativeTree(id, async () => {
+      this.requireIdle(id, 'label a turn');
+      try {
+        this.sessions.setLabel(id, targetId, label?.trim() || undefined);
+      } catch (error) {
+        throw asHttp(error);
+      }
+    });
     return this.tree(id);
   }
 

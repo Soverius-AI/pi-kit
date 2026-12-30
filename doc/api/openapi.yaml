@@ -881,6 +881,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '410':
+          description: The original Pi session file is missing. Confirm recovery before retrying.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       summary: Change a thread
       tags:
         - threads
@@ -4918,7 +4924,7 @@ paths:
         - secrets
   /api/threads/{id}/tree:
     get:
-      description: Returns the thread's turns in display order with the lane of each already assigned. With `raw=1` it returns pi's entries as they are in the session file instead.
+      description: Returns turns in display order with lanes assigned. Portable trees support selecting saved paths, editing turns and continuing after a turn. Read-only trees allow browsing only. Use raw=1 for native Pi entries.
       operationId: Tree_get
       parameters:
         - name: id
@@ -4964,6 +4970,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '409':
+          description: Raw entries require a Pi session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       summary: Get the session tree
       tags:
         - tree
@@ -4982,7 +4994,7 @@ paths:
         - name: entryId
           required: true
           in: path
-          description: The pi entry id.
+          description: The message or native entry id.
           schema:
             type: string
       responses:
@@ -5010,7 +5022,7 @@ paths:
       x-remote: true
   /api/threads/{id}/navigate:
     post:
-      description: Moves the leaf of the session to an entry, optionally with a summary of the branch being left, and resets the transcript to that branch.
+      description: Selects a saved path using its last turn and the expected tree revision, or moves to a Pi entry. Only Pi can summarize the branch being left. The transcript follows the selected path.
       operationId: Tree_navigate
       parameters:
         - name: id
@@ -19352,6 +19364,8 @@ components:
               - id
               - name
             additionalProperties: false
+        error:
+          type: string
       required:
         - id
         - name
@@ -22440,6 +22454,9 @@ components:
     NavigateRequest:
       type: object
       properties:
+        expectedRevision:
+          type: string
+          minLength: 1
         targetId:
           type: string
           minLength: 1
@@ -23166,6 +23183,10 @@ components:
       properties:
         harness:
           $ref: '#/components/schemas/ThreadHarness'
+        recoverMissingPi:
+          type: boolean
+          enum:
+            - true
         title:
           type: string
           minLength: 1
@@ -27030,6 +27051,15 @@ components:
     SessionTree:
       type: object
       properties:
+        branchMode:
+          type: string
+          enum:
+            - native
+            - portable
+        revision:
+          type: string
+        readOnly:
+          type: boolean
         rows:
           type: array
           items:

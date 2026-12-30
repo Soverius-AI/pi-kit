@@ -1665,7 +1665,7 @@ export const secretsSaveRedaction = <ThrowOnError extends boolean = false>(optio
 /**
  * Get the session tree
  *
- * Returns the thread's turns in display order with the lane of each already assigned. With `raw=1` it returns pi's entries as they are in the session file instead.
+ * Returns turns in display order with lanes assigned. Portable trees support selecting saved paths, editing turns and continuing after a turn. Read-only trees allow browsing only. Use raw=1 for native Pi entries.
  */
 export const treeGet = <ThrowOnError extends boolean = false>(options: Options<TreeGetData, ThrowOnError>): RequestResult<TreeGetResponses, TreeGetErrors, ThrowOnError> => (options.client ?? client).get<TreeGetResponses, TreeGetErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1687,7 +1687,7 @@ export const treeEntry = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Go to an entry
  *
- * Moves the leaf of the session to an entry, optionally with a summary of the branch being left, and resets the transcript to that branch.
+ * Selects a saved path using its last turn and the expected tree revision, or moves to a Pi entry. Only Pi can summarize the branch being left. The transcript follows the selected path.
  */
 export const treeNavigate = <ThrowOnError extends boolean = false>(options: Options<TreeNavigateData, ThrowOnError>): RequestResult<TreeNavigateResponses, TreeNavigateErrors, ThrowOnError> => (options.client ?? client).post<TreeNavigateResponses, TreeNavigateErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
