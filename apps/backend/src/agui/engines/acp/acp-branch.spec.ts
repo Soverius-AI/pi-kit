@@ -275,7 +275,7 @@ describe('through the host', () => {
     const answer = 'answer Prior conversation';
     expect(JSON.stringify(committed)).not.toContain(answer);
     expect(JSON.stringify(await stored())).toContain(answer);
-    expect(events.filter((event) => event.metadata?.['piKitBranchMessage'])).toHaveLength(1);
+    expect(events.filter((event) => event.metadata?.['piKitAccepted'])).toHaveLength(1);
     expect(events.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, outcome: { type: 'success' } });
     expect(await host.turnTexts()).toEqual(['one', 'edited']);
   });

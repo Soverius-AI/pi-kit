@@ -36,7 +36,7 @@ import type { ThreadsService } from '../threads/threads.service';
 import { branchSnapshot } from './branch';
 import { expandChips } from './chip-expansion';
 import { expandFileRefs, fileRefsOf } from './file-refs';
-import { isFollowRun, newestUserMessage, streamingBehavior, toAnswer } from './run-input';
+import { isFollowRun, newestUserMessage, promptAccepted, streamingBehavior, toAnswer } from './run-input';
 
 export type ThreadResolver = Pick<ThreadsService, 'prepareRun' | 'sessionOpened'>;
 
@@ -147,7 +147,7 @@ export class PiAgent extends AbstractAgent {
       const unsubscribers: (() => void)[] = [];
       let finished = false;
       let interrupted = false;
-      // A leaf move does not acknowledge the user's prompt. Wait for insertion, an interrupt or successful extension handling.
+      // Sends the receipt for the prompt once pi holds it: at its insertion, at an interrupt or when an extension handled it.
       let acknowledge: (() => void) | undefined;
       // Read once: later the thread's signal may be another run's.
       const signal = this.options.signalFor?.(threadId);
@@ -406,7 +406,7 @@ export class PiAgent extends AbstractAgent {
           if (streaming) {
             const queue = behavior === 'steer' ? this.sessions.steer : this.sessions.followUp;
             await queue.call(this.sessions, threadId, text, prompt.images);
-            return emit([finishedEvent(threadId, runId)]);
+            return emit([promptAccepted(user.id), finishedEvent(threadId, runId)]);
           }
 
           // Asked once everything is prepared, so a Stop during the preparation counts.
@@ -435,17 +435,16 @@ export class PiAgent extends AbstractAgent {
           const review = reviewBatchOf(input.forwardedProps);
           const skills = body === prompt.text ? undefined : { chips, text: prompt.text.trim() };
 
-          // The rows drawn under the prompt. A branch holds them back until its acknowledgement, which replaces the transcript.
+          // The rows drawn under the prompt wait for its receipt, which for a branch replaces the transcript.
           const held: BaseEvent[] = [];
           const mcpApp = this.sessions.mcpAppLookup(threadId);
-          if (branching) {
-            // Capture the exact prefix once, before Pi can append the prompt or stream a reply.
-            const before = sessionToMessages(this.sessions.branch(threadId).entries, mcpApp ? { mcpApp } : {});
-            acknowledge = () => {
-              acknowledge = undefined;
-              emit([branchSnapshot(before, user), ...held]);
-            };
-          }
+          // Capture the exact prefix once, before Pi can append the prompt or stream a reply.
+          const before =
+            branching && sessionToMessages(this.sessions.branch(threadId).entries, mcpApp ? { mcpApp } : {});
+          acknowledge = () => {
+            acknowledge = undefined;
+            emit([before ? branchSnapshot(before, user) : promptAccepted(user.id), ...held]);
+          };
           // The client already has the prompt (what the user typed, or the message CopilotKit made of a click on a surface), so pi's echo of it is skipped.
           const ctx = createMapContext({
             threadId,

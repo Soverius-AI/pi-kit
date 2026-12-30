@@ -52,7 +52,7 @@ import {
   type EngineRun,
   type EngineTurn,
 } from './engines/engine-registry';
-import { newestUserMessage, streamingBehavior, withInput } from './run-input';
+import { newestUserMessage, streamingBehavior, withPendingInput, withReceipt } from './run-input';
 import { composerChanges, foldComposer } from './composer-log';
 import { InterruptCloser } from './interrupt-closer';
 import { COMPACTION, LogCompactor } from './log-compactor';
@@ -690,8 +690,15 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
                   pending = undefined;
                 } else {
                   // A bare start precedes a preflight failure. No replacement was accepted.
+                  // An event engine starts with the prompt once it has dispatched it, so that start is the receipt.
+                  // Pi's start only shows the prompt. Pi sends the receipt itself once it holds the message.
+                  const dispatched = newestUserMessage(start.input?.messages ?? []);
                   await emit(
-                    'request' in source && history === 'pi-session' ? withInput(event, source.request.input) : event,
+                    'request' in source && history === 'pi-session'
+                      ? withPendingInput(event, source.request.input)
+                      : dispatched
+                        ? withReceipt(event, dispatched.id)
+                        : event,
                   );
                 }
                 started = true;

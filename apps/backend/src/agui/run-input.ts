@@ -1,5 +1,5 @@
-import type { BaseEvent, Message, RunAgentInput } from '@ag-ui/core';
-import type { PiDialogRequest } from '@pi-kit/protocol';
+import { type BaseEvent, EventType, type Message, type RunAgentInput } from '@ag-ui/core';
+import { type PiDialogRequest, PROMPT_ACCEPTED_METADATA } from '@pi-kit/protocol';
 import type { DialogAnswer } from '../pi/ui-bridge';
 
 /** The message a run prompts pi with: the newest one, if the user wrote it. */
@@ -35,7 +35,7 @@ export function toAnswer(payload: unknown, request?: PiDialogRequest): DialogAns
 }
 
 /** The stored `RUN_STARTED` carries the prompt, because a connecting client has not got the user's message otherwise. */
-export function withInput(event: BaseEvent, input: RunAgentInput): BaseEvent {
+export function withInput(event: BaseEvent, input: RunAgentInput) {
   const prompt = input.resume?.length ? undefined : newestUserMessage(input.messages);
   return {
     ...event,
@@ -48,5 +48,24 @@ export function withInput(event: BaseEvent, input: RunAgentInput): BaseEvent {
       context: [],
       forwardedProps: {},
     },
-  } as BaseEvent;
+  };
+}
+
+/**
+ * The receipt for a prompt: the event that makes the user's message part of the conversation names it. `false` is for
+ * a start that only shows the prompt, so that no client takes it for the receipt.
+ */
+export function withReceipt<E extends BaseEvent>(event: E, messageId: string | false): E {
+  return { ...event, metadata: { ...event.metadata, [PROMPT_ACCEPTED_METADATA]: messageId } };
+}
+
+/** Pi's stored start shows the prompt before pi has taken it. The receipt follows once pi holds the message. */
+export function withPendingInput(event: BaseEvent, input: RunAgentInput): BaseEvent {
+  const start = withInput(event, input);
+  return start.input.messages.length ? withReceipt(start, false) : start;
+}
+
+/** Pi takes an ordinary prompt without an event that a client needs, so its receipt travels alone. */
+export function promptAccepted(messageId: string): BaseEvent {
+  return withReceipt({ type: EventType.CUSTOM, name: 'pi.accepted', value: {} } as BaseEvent, messageId);
 }

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BaseEvent, type Message, type RunAgentInput } from '@ag-ui/client';
-import type { ReviewBatch, SkillsEntry } from '@pi-kit/protocol';
+import { PROMPT_ACCEPTED_METADATA, type ReviewBatch, type SkillsEntry } from '@pi-kit/protocol';
 import { firstValueFrom, toArray } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { PiPluginService } from '../pi/pi-plugin.service';
@@ -150,15 +150,20 @@ function branchWorld(
   };
   const w = world(false, beforePrompt, session, signalFor);
   const run = (props: object = {}) => w.run('check the parser', { piKitBranchFrom: 'e3', ...props });
-  return { navigate, prompt, run, reviewRecorded: w.reviewRecorded };
+  /** The same prompt at the end of the session, without a branch. */
+  const send = (props?: object) => w.run('check the parser', props);
+  return { navigate, prompt, run, send, reviewRecorded: w.reviewRecorded };
 }
 
 const comment = { id: 'c1', file: 'a.ts', side: 'new', line: 3, snippet: 'x', text: 'why' };
 const snapshots = (events: BaseEvent[]) => events.filter((e) => e.type === 'MESSAGES_SNAPSHOT');
 const activities = (events: BaseEvent[]) => events.filter((e) => e.type === 'ACTIVITY_SNAPSHOT');
+/** The events that name the message the host took. */
+const receipts = (events: BaseEvent[]) => events.filter((e) => e.metadata?.[PROMPT_ACCEPTED_METADATA] !== undefined);
+const receipt = { type: 'CUSTOM', metadata: { [PROMPT_ACCEPTED_METADATA]: 'u1' } };
 /** What clears the draft: the kept turn and the submitted message under the client's id. */
 const acknowledgement = {
-  metadata: { piKitBranchMessage: 'u1' },
+  metadata: { [PROMPT_ACCEPTED_METADATA]: 'u1' },
   messages: [
     { id: 'e1', role: 'user', content: 'first' },
     { id: 'e2', role: 'assistant', content: 'one' },
@@ -428,6 +433,69 @@ describe('PiAgent: a prompt that branches', () => {
     }).run();
     expect(snapshots(events)).toMatchObject([acknowledgement]);
     expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'interrupt' } });
+  });
+});
+
+describe('PiAgent: the receipt for an ordinary prompt', () => {
+  it('names the message once pi wrote it, before the rows drawn under it and the answer', async () => {
+    const w = branchWorld();
+    const events = await w.send({ skills: [chip('skill', 'alpha')], review: { comments: [comment] } });
+    expect(w.navigate).not.toHaveBeenCalled();
+    expect(receipts(events)).toMatchObject([receipt]);
+    expect(snapshots(events)).toEqual([]);
+
+    const named = events.indexOf(receipts(events)[0]);
+    const rows = events.flatMap((e, index) => (e.type === 'ACTIVITY_SNAPSHOT' ? [index] : []));
+    expect(rows).toEqual([named + 1, named + 2]);
+    expect(events.findIndex((e) => e.type === 'TEXT_MESSAGE_START')).toBeGreaterThan(named);
+    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'success' } });
+  });
+
+  it('names a message that an extension handled itself', async () => {
+    const prompt = async (_id: string, _text: string, options: PromptOptions) => options.onAccepted?.({});
+    const events = await world(false, undefined, { prompt }).run('check', undefined);
+    expect(receipts(events)).toMatchObject([receipt]);
+    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'success' } });
+  });
+
+  it('names a message that an extension asks about before pi writes it', async () => {
+    const dialogs: object[] = [];
+    let opened: () => void = () => undefined;
+    const events = await world(false, undefined, {
+      pendingDialogs: () => dialogs,
+      markDialogsReported: () => undefined,
+      onDialogRequested: (_id: string, listener: () => void) => {
+        opened = listener;
+        return () => undefined;
+      },
+      prompt: () => {
+        dialogs.push({ id: 'd1', request: { method: 'confirm', title: 'Continue?' } });
+        opened();
+        return new Promise<void>(() => undefined);
+      },
+    }).run('check', undefined);
+    expect(receipts(events)).toMatchObject([receipt]);
+    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'interrupt' } });
+  });
+
+  it.each(['steer', 'followUp'])('names a message that pi queued (%s)', async (streamingBehavior) => {
+    const w = world(true);
+    const events = await w.run('and this', { streamingBehavior });
+    expect(w.queued).toEqual(['and this']);
+    expect(events.map((e) => e.type)).toEqual(['RUN_STARTED', 'CUSTOM', 'RUN_FINISHED']);
+    expect(receipts(events)).toMatchObject([receipt]);
+  });
+
+  it.each([
+    { name: 'pi refused', overrides: { prompt: async () => Promise.reject(new Error('no API key')) } },
+    { name: 'pi could not queue', streaming: true, overrides: { steer: async () => Promise.reject(new Error('full')) } },
+    { name: 'was stopped before pi got it', beforePrompt: async () => false },
+  ])('names no message that $name', async ({ streaming, beforePrompt, overrides }) => {
+    const w = world(streaming, beforePrompt, overrides);
+    const events = await w.run('check', streaming ? { streamingBehavior: 'steer' } : undefined);
+    expect(receipts(events)).toEqual([]);
+    expect(events.at(-1)?.type).toMatch(/RUN_ERROR|RUN_FINISHED/);
+    expect(events.at(-1)).not.toMatchObject({ outcome: { type: 'success' } });
   });
 });
 

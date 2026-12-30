@@ -2,7 +2,7 @@ import type { Message, RunAgentInput, UserMessage } from '@ag-ui/client';
 import { messagesSnapshot } from '@pi-kit/pi-adapter';
 import { ConflictException } from '@nestjs/common';
 import { BranchIntentSchema, type BranchIntent, isProxiedMcpRun, TreeEntryIdSchema } from '@pi-kit/protocol';
-import { isFollowRun, newestUserMessage, streamingBehavior } from './run-input';
+import { isFollowRun, newestUserMessage, streamingBehavior, withReceipt } from './run-input';
 
 // Remote clients still send just the Pi turn ID. Their revision is captured under the thread gate.
 export type BranchRequest = { intent: BranchIntent; user: UserMessage } | { legacyTurnId: string };
@@ -36,9 +36,9 @@ export function branchRequest(input: RunAgentInput): BranchRequest | undefined {
   return { intent: parsed.data, user };
 }
 
-// The composer clears its draft only for the snapshot that acknowledges this exact prompt.
+// The transcript of the new path is the receipt for the prompt that made it.
 export function branchSnapshot(prefix: Message[], user: UserMessage) {
-  return { ...messagesSnapshot([...prefix, user]), metadata: { piKitBranchMessage: user.id } };
+  return withReceipt(messagesSnapshot([...prefix, user]), user.id);
 }
 
 /** Event adapters await this confirmation after emitting their accepted RUN_STARTED. */

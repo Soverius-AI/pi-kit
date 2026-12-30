@@ -82,7 +82,7 @@ it.each([
         run('replacement', props),
       ),
     );
-    expect(events.filter((event) => event.metadata?.['piKitBranchMessage'])).toHaveLength(1);
+    expect(events.filter((event) => event.metadata?.['piKitAccepted'])).toHaveLength(1);
     expect(sessions.entry(threadId, turnId)).toBeDefined();
     expect(await host.turnTexts()).toEqual(['first', 'replacement']);
     expect(model.requests).toHaveLength(3);
