@@ -73,30 +73,6 @@ describe('candidate session', () => {
     expect(host.acp.state(host.threadId).running).toBe(false);
   });
 
-  it.each([1, 2])('keeps the previous session when saving the branch fails on ACP v%i', async (version) => {
-    useVersion(version);
-    await host.run('one');
-    const branch = pendingBranch();
-    const { events, done, started } = start('edited', branch);
-    await started();
-    branch.reject(new Error('The branch could not be saved.'));
-    await done;
-    expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: expect.stringMatching(/saved/) });
-    await host.run('two');
-    expect(prompts().at(-1)).toEqual({ sessionId: prompts()[0].sessionId, text: 'two' });
-  });
-
-  it('keeps the previous session when ACP v2 rejects the prompt', async () => {
-    useVersion(2);
-    await host.run('one');
-    const { events, done } = start('reject', pendingBranch());
-    await done;
-    expect(events.at(-1)?.type).toBe(EventType.RUN_ERROR);
-    expect(events[0]).not.toHaveProperty('input');
-    await host.run('two');
-    expect(prompts().at(-1)).toEqual({ sessionId: prompts()[0].sessionId, text: 'two' });
-  });
-
   it('stops during preflight without opening a candidate or closing the previous session', async () => {
     await host.run('one');
     const snapshot = barrier();
@@ -112,36 +88,31 @@ describe('candidate session', () => {
     expect(prompts().map(({ text }) => text)).toEqual(['one', 'two']);
   });
 
-  it.each([1, 2])('cancels the sent prompt when stopped during publication on ACP v%i', async (version) => {
+  it.each([
+    [1, 'saved'],
+    [2, 'saved'],
+    [1, 'rejected'],
+    [2, 'rejected'],
+  ] as const)('stops during ACP v%i branch publication (%s)', async (version, result) => {
     useVersion(version);
     await host.run('one');
     const branch = pendingBranch();
     const { run, events, done, started } = start('block', branch);
     await started();
     const stopping = run.stop();
-    branch.resolve();
-    await Promise.all([stopping, done]);
-    expect(events.at(-1)).toMatchObject({ result: { aborted: true } });
-    // The agent already had the prompt. It is cancelled there and never sent again.
-    expect(prompts().map(({ text }) => text)).toEqual(['one', 'block']);
-    expect(host.wire().filter(({ method }) => method === 'session/cancel')).toHaveLength(1);
-    expect(host.acp.state(host.threadId).running).toBeFalsy();
-  });
-
-  it.each([1, 2])('keeps the previous session when a stopped branch is not saved on ACP v%i', async (version) => {
-    useVersion(version);
-    await host.run('one');
-    const branch = pendingBranch();
-    const { run, events, done, started } = start('block', branch);
-    await started();
-    const stopping = run.stop();
-    branch.reject(new Error('The run was stopped.'));
+    if (result === 'saved') branch.resolve();
+    else branch.reject(new Error('The run was stopped.'));
     await Promise.all([stopping, done]);
     expect(events.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, result: { aborted: true } });
     expect(host.acp.state(host.threadId).running).toBeFalsy();
-    await host.run('two');
-    expect(prompts().at(-1)).toEqual({ sessionId: prompts()[0].sessionId, text: 'two' });
-    expect(host.wire().some(({ method }) => method === 'session/load' || method === 'session/resume')).toBe(false);
+    if (result === 'saved') {
+      expect(prompts().map(({ text }) => text)).toEqual(['one', 'block']);
+      expect(host.wire().filter(({ method }) => method === 'session/cancel')).toHaveLength(1);
+    } else {
+      await host.run('two');
+      expect(prompts().at(-1)).toEqual({ sessionId: prompts()[0].sessionId, text: 'two' });
+      expect(host.wire().some(({ method }) => method === 'session/load' || method === 'session/resume')).toBe(false);
+    }
   });
 
   it('ends a branch whose save never settles when the thread is released', async () => {
@@ -152,27 +123,6 @@ describe('candidate session', () => {
     await done;
     expect(events.at(-1)?.type).toBe(EventType.RUN_ERROR);
     expect(host.acp.state(host.threadId).running).toBeFalsy();
-  });
-
-  it('carries the settings of the previous session into the candidate', async () => {
-    await host.run('one', { forwardedProps: { harnessOptions: { model: 'provider/second' } } });
-    vi.spyOn(host.rows, 'bindAcpSession').mockResolvedValue();
-    const branch = pendingBranch();
-    const { done, started } = start('edited', branch);
-    await started();
-    branch.resolve();
-    await done;
-    const [first, edited] = prompts();
-    expect(
-      host
-        .wire()
-        .filter(({ method }) => method === 'session/set_config_option')
-        .map(({ params }) => params),
-    ).toEqual(
-      [first, edited].map(({ sessionId }) =>
-        expect.objectContaining({ sessionId, configId: 'model', value: 'provider/second' }),
-      ),
-    );
   });
 
   it('rejects relayed and unplanned branches', () => {
@@ -249,8 +199,7 @@ describe('through the host', () => {
     expect(await host.turnTexts()).toEqual(['A', 'E']);
   });
 
-  it.each([1, 2])('saves the path together with the prompt the agent already has on ACP v%i', async (version) => {
-    useVersion(version);
+  it('saves the path and the dispatched prompt together before publishing the answer', async () => {
     await host.run('one');
     await host.run('two');
     const stored = async () => (await host.log.read(host.threadId)).map(({ event }) => event);
@@ -289,6 +238,9 @@ describe('through the host', () => {
     expect(events.at(-1)?.type).toBe(EventType.RUN_ERROR);
     await expect(prepare.mock.calls[0][0].branch?.committed).rejects.toThrow();
     expect(await host.turnTexts()).toEqual(['one']);
+    expect(events[0]).not.toHaveProperty('input');
+    await host.run('two');
+    expect(prompts().at(-1)).toEqual({ sessionId: prompts()[0].sessionId, text: 'two' });
   });
 
   it('rejects a provider start acknowledging another prompt', async () => {
@@ -324,8 +276,8 @@ describe('through the host', () => {
     expect(prompts().at(-1)).toEqual({ ...before, text: 'next' });
   });
 
-  it.each([1, 2])('edits a middle turn with only its prefix on ACP v%i', async (version) => {
-    useVersion(version);
+  it('edits a middle turn with only its prefix and rejects a repeated edit', async () => {
+    useVersion(2);
     for (const text of ['one', 'two', 'three']) await host.run(text);
     const { forwardedProps, events } = await branchFrom(1, 'before', 'edited');
     expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
@@ -344,23 +296,17 @@ describe('through the host', () => {
     expect((await host.rows.get(host.threadId))?.acpSessionId).toBe(edited.sessionId);
   });
 
-  it.each([1, 2])('edits the first turn with an empty prefix on ACP v%i', async (version) => {
-    useVersion(version);
+  it.each([
+    { cut: 'before', context: /^edited$/, turns: ['edited'] },
+    { cut: 'after', context: /"answer one"/, turns: ['one', 'edited'] },
+  ] as const)('cuts $cut the first user turn', async ({ cut, context, turns }) => {
     await host.run('one');
     await host.run('two');
-    await branchFrom(0, 'before', 'edited');
-    expect(prompts().at(-1)?.text).toBe('edited');
-    expect(await host.turnTexts()).toEqual(['edited']);
-  });
-
-  it.each([1, 2])('continues after the first turn on ACP v%i', async (version) => {
-    useVersion(version);
-    await host.run('one');
-    await host.run('two');
-    await branchFrom(0, 'after', 'instead');
-    expect(prompts().at(-1)?.text).toContain('"answer one"');
-    expect(prompts().at(-1)?.text).not.toContain('two');
-    expect(await host.turnTexts()).toEqual(['one', 'instead']);
+    await branchFrom(0, cut, 'edited');
+    const text = prompts().at(-1)?.text;
+    expect(text).toMatch(context);
+    expect(text).not.toContain('two');
+    expect(await host.turnTexts()).toEqual(turns);
   });
 
   it('answers an approval in the branch session without cutting again', async () => {

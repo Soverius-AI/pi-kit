@@ -97,23 +97,19 @@ describe('buildHistoryOutline', () => {
     expect(previewOf([])).toBe('(image)');
   });
 
-  it('folds tool names into the turn without arguments, consecutive repeats once', () => {
-    expect(subOf(assistant('a1', ['read', 'read']), assistant('a2', ['read', 'bash', 'read']))).toEqual([
-      { name: 'read' },
-      { name: 'bash' },
-      { name: 'read' },
+  it('groups assistant tool names in one turn and collapses consecutive repeats', () => {
+    const tree = buildHistoryOutline([
+      user('u1'),
+      assistant('a1', ['read', 'read']),
+      assistant('a2', ['read', 'bash', 'read']),
     ]);
+    expect(tree.turns).toBe(1);
+    expect(tree.rows[1].sub).toEqual([{ name: 'read' }, { name: 'bash' }, { name: 'read' }]);
   });
 
   it('keeps at most eight tool calls', () => {
     const names = Array.from({ length: 10 }, (_, i) => `tool${i}`);
     expect(subOf(assistant('a1', names)).map((s) => s.name)).toEqual(names.slice(0, 8));
-  });
-
-  it('keeps further assistant messages in the same turn instead of inventing a prompt', () => {
-    const tree = buildHistoryOutline([user('u1'), assistant('a1', ['read']), assistant('a2', ['bash'])]);
-    expect(tree.turns).toBe(1);
-    expect(tree.rows[1].sub).toEqual([{ name: 'read' }, { name: 'bash' }]);
   });
 
   it('ignores subagent messages, other roles and work before the first prompt', () => {

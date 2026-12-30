@@ -28,8 +28,7 @@ async function expectPrompts(...expected: string[]) {
   expect(history).toEqual(expected);
 }
 
-it.each([1, 2])('rejects branch targets before dispatch or logging on ACP v%i', async (version) => {
-  if (version === 2) writeFileSync(join(host.cwd, 'v2'), '');
+it('rejects legacy Pi branch targets before dispatch or logging', async () => {
   await host.run('one');
   await host.run('two');
   const first = messages(await host.replay()).find((message) => message.role === 'user')!;

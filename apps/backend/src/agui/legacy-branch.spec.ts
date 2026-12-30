@@ -69,13 +69,6 @@ describe('a branch on a Pi thread', () => {
     await expect(submit({ piKitBranch })).rejects.toMatchObject({ status: 409 });
   });
 
-  it('reaches Pi with the turn it names', async () => {
-    const events = await submit({ piKitBranchFrom: turn.id });
-    expect(events.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, outcome: { type: 'success' } });
-    expect(run.mock.calls[0][0].forwardedProps).toEqual({ piKitBranchFrom: turn.id });
-    expect(prompted).toHaveBeenCalledOnce();
-  });
-
   it('waits for background agents like a structured branch', async () => {
     vi.spyOn(host.rows, 'hasActiveAgents').mockResolvedValue(true);
     await expect(submit({ piKitBranchFrom: turn.id })).rejects.toMatchObject({ status: 409 });
@@ -89,6 +82,7 @@ describe('a branch on a Pi thread', () => {
     });
     const events = await submit({ piKitBranchFrom: turn.id });
     expect(events.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, outcome: { type: 'success' } });
+    expect(run.mock.calls[0][0].forwardedProps).toEqual({ piKitBranchFrom: turn.id });
     expect(prompted).toHaveBeenCalledOnce();
   });
 

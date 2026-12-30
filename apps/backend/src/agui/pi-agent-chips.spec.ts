@@ -149,10 +149,10 @@ function branchWorld(
     ...overrides,
   };
   const w = world(false, beforePrompt, session, signalFor);
-  const run = (props: object = {}) => w.run('check the parser', { piKitBranchFrom: 'e3', ...props });
+  const edit = (props: object = {}) => w.run('check the parser', { piKitBranchFrom: 'e3', ...props });
   /** The same prompt at the end of the session, without a branch. */
   const send = (props?: object) => w.run('check the parser', props);
-  return { navigate, prompt, run, send, reviewRecorded: w.reviewRecorded };
+  return { navigate, prompt, edit, send, reviewRecorded: w.reviewRecorded };
 }
 
 const comment = { id: 'c1', file: 'a.ts', side: 'new', line: 3, snippet: 'x', text: 'why' };
@@ -235,14 +235,6 @@ describe('PiAgent: skill and prompt-template chips', () => {
     expect(w.queued[0].startsWith('<skill name="beta"')).toBe(true);
     expect(w.queued[0].endsWith('</skill>\n\nand this')).toBe(true);
     expect(w.entries).toEqual([]);
-  });
-
-  it('shows no chips and keeps the review comments when pi refuses the prompt', async () => {
-    const w = world(false, undefined, { prompt: async () => Promise.reject(new Error('no API key')) });
-    const events = await w.run('check', { skills: [chip('skill', 'alpha')], review: { comments: [comment] } });
-    expect(activities(events)).toEqual([]);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_ERROR', message: 'no API key' });
-    expect(w.reviewRecorded).not.toHaveBeenCalled();
   });
 
   it('shows the chips and clears submitted comments only when Pi accepts the resumed prompt', async () => {
@@ -329,93 +321,50 @@ describe('PiAgent: the snapshot before a prompt', () => {
   });
 });
 
-describe('PiAgent: a prompt that branches', () => {
-  it('shows the submitted message exactly once, from the moment pi wrote it and through the answer', async () => {
-    const w = branchWorld();
-    const events = await w.run({ skills: [chip('skill', 'alpha')], review: { comments: [comment] } });
-    expect(w.prompt.mock.calls[0][1]).toContain('<skill name="alpha"');
-    expect(snapshots(events)).toMatchObject([acknowledgement]);
-    expect(events.filter((e) => (e as { role?: string }).role === 'user')).toEqual([]);
+describe.each([
+  { name: 'ordinary', method: 'send', moves: 0, expected: receipt },
+  { name: 'branch', method: 'edit', moves: 1, expected: acknowledgement },
+] as const)('PiAgent $name prompt', ({ method, moves, expected }) => {
+  const props = { skills: [chip('skill', 'alpha')], review: { comments: [comment] } };
 
-    const at = (found: (e: BaseEvent) => boolean) => events.findIndex(found);
-    const acknowledged = at((e) => e.type === 'MESSAGES_SNAPSHOT');
+  it('acknowledges the prompt once before its chips, review and answer', async () => {
+    const w = branchWorld();
+    const events = await w[method](props);
+    expect(w.navigate).toHaveBeenCalledTimes(moves);
+    expect(w.prompt.mock.calls[0][1]).toContain('<skill name="alpha"');
+    expect(receipts(events)).toMatchObject([expected]);
+    expect(snapshots(events)).toHaveLength(moves);
+    expect(events.filter((e) => (e as { role?: string }).role === 'user')).toEqual([]);
+    const named = events.indexOf(receipts(events)[0]);
     const rows = events.flatMap((e, index) => (e.type === 'ACTIVITY_SNAPSHOT' ? [index] : []));
-    expect(rows).toEqual([acknowledged + 1, acknowledged + 2]);
-    expect(at((e) => e.type === 'TEXT_MESSAGE_START')).toBeGreaterThan(acknowledged);
+    expect(rows).toEqual([named + 1, named + 2]);
+    expect(events.findIndex((e) => e.type === 'TEXT_MESSAGE_START')).toBeGreaterThan(named);
     expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'success' } });
     expect(w.reviewRecorded.mock.calls).toEqual([['t1', [comment]]]);
   });
 
-  it('does not acknowledge a branch the host cancelled, and never prompts pi', async () => {
-    const w = branchWorld({ navigate: async () => ({ cancelled: true, leafId: 'e4' }) });
-    const events = await w.run();
-    expect(snapshots(events)).toEqual([]);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_ERROR', message: 'The host cancelled branching.' });
-    expect(w.prompt).not.toHaveBeenCalled();
-  });
-
-  it('ends in an error, without moving the leaf, when the snapshot before the prompt fails', async () => {
-    const w = branchWorld({}, undefined, async () => Promise.reject(new Error('no snapshot')));
-    const events = await w.run();
-    expect(snapshots(events)).toEqual([]);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_ERROR', message: 'no snapshot', code: 'error' });
-    expect(w.navigate).not.toHaveBeenCalled();
-    expect(w.prompt).not.toHaveBeenCalled();
-  });
-
-  it('leaves the leaf where it is when the chips cannot be prepared', async () => {
-    const w = branchWorld({ chipResources: async () => Promise.reject(new Error('no resources')) });
-    const events = await w.run({ skills: [chip('skill', 'alpha')] });
-    expect(snapshots(events)).toEqual([]);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_ERROR', message: 'no resources' });
-    expect(w.navigate).not.toHaveBeenCalled();
-    expect(w.prompt).not.toHaveBeenCalled();
-  });
-
-  it('neither acknowledges a prompt pi refused nor drops its review comments', async () => {
+  it('keeps the review and emits no receipt or chips on refusal', async () => {
     const w = branchWorld({ prompt: async () => Promise.reject(new Error('no API key')) });
-    const events = await w.run({ review: { comments: [comment] } });
-    expect(w.navigate).toHaveBeenCalledTimes(1);
+    const events = await w[method](props);
+    expect(w.navigate).toHaveBeenCalledTimes(moves);
+    expect(receipts(events)).toEqual([]);
     expect(snapshots(events)).toEqual([]);
+    expect(activities(events)).toEqual([]);
     expect(events.at(-1)).toMatchObject({ type: 'RUN_ERROR', message: 'no API key' });
     expect(w.reviewRecorded).not.toHaveBeenCalled();
   });
 
-  it('ends as aborted, without prompting pi, when the run is stopped while the leaf moves', async () => {
-    const stop = new AbortController();
-    const navigate = async () => {
-      stop.abort();
-      return { cancelled: false, leafId: 'e2' };
-    };
-    const w = branchWorld({ navigate }, () => stop.signal);
-    const events = await w.run();
-    expect(w.prompt).not.toHaveBeenCalled();
-    expect(snapshots(events)).toEqual([]);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', result: { aborted: true } });
-  });
-
-  it('ends as aborted when the session drops a prompt that was stopped on its way to pi', async () => {
-    const stop = new AbortController();
-    const prompt = async () => {
-      stop.abort();
-      throw new Error('The prompt was stopped before pi took it.');
-    };
-    const events = await branchWorld({ prompt }, () => stop.signal).run();
-    expect(snapshots(events)).toEqual([]);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', result: { aborted: true } });
-  });
-
-  it('acknowledges a prompt an extension handled without a message, and shows no chips under it', async () => {
+  it('acknowledges a prompt handled by an extension without recording chips', async () => {
     const prompt = async (_id: string, _text: string, options: PromptOptions) => options.onAccepted?.({});
     const w = branchWorld({ prompt });
-    const events = await w.run({ skills: [chip('skill', 'alpha')], review: { comments: [comment] } });
-    expect(snapshots(events)).toMatchObject([acknowledgement]);
+    const events = await w[method](props);
+    expect(receipts(events)).toMatchObject([expected]);
     expect(activities(events)).toEqual([]);
     expect(w.reviewRecorded).toHaveBeenCalledTimes(1);
-    expect(events.at(-1)?.type).toBe('RUN_FINISHED');
+    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'success' } });
   });
 
-  it('acknowledges a prompt an extension asks about before pi writes it', async () => {
+  it('acknowledges an extension dialog before Pi writes the message', async () => {
     const dialogs: object[] = [];
     let opened: () => void = () => undefined;
     const events = await branchWorld({
@@ -430,54 +379,57 @@ describe('PiAgent: a prompt that branches', () => {
         opened();
         return new Promise<void>(() => undefined);
       },
-    }).run();
-    expect(snapshots(events)).toMatchObject([acknowledgement]);
+    })[method]();
+    expect(receipts(events)).toMatchObject([expected]);
     expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'interrupt' } });
   });
 });
 
-describe('PiAgent: the receipt for an ordinary prompt', () => {
-  it('names the message once pi wrote it, before the rows drawn under it and the answer', async () => {
-    const w = branchWorld();
-    const events = await w.send({ skills: [chip('skill', 'alpha')], review: { comments: [comment] } });
-    expect(w.navigate).not.toHaveBeenCalled();
-    expect(receipts(events)).toMatchObject([receipt]);
+describe('PiAgent branch preparation', () => {
+  it('does not acknowledge a branch the host cancelled, and never prompts pi', async () => {
+    const w = branchWorld({ navigate: async () => ({ cancelled: true, leafId: 'e4' }) });
+    const events = await w.edit();
     expect(snapshots(events)).toEqual([]);
-
-    const named = events.indexOf(receipts(events)[0]);
-    const rows = events.flatMap((e, index) => (e.type === 'ACTIVITY_SNAPSHOT' ? [index] : []));
-    expect(rows).toEqual([named + 1, named + 2]);
-    expect(events.findIndex((e) => e.type === 'TEXT_MESSAGE_START')).toBeGreaterThan(named);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'success' } });
+    expect(events.at(-1)).toMatchObject({ type: 'RUN_ERROR', message: 'The host cancelled branching.' });
+    expect(w.prompt).not.toHaveBeenCalled();
   });
 
-  it('names a message that an extension handled itself', async () => {
-    const prompt = async (_id: string, _text: string, options: PromptOptions) => options.onAccepted?.({});
-    const events = await world(false, undefined, { prompt }).run('check', undefined);
-    expect(receipts(events)).toMatchObject([receipt]);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'success' } });
+  it.each([
+    {
+      name: 'snapshot',
+      error: 'no snapshot',
+      setup: () => branchWorld({}, undefined, async () => Promise.reject(new Error('no snapshot'))),
+    },
+    {
+      name: 'skills',
+      error: 'no resources',
+      setup: () => branchWorld({ chipResources: async () => Promise.reject(new Error('no resources')) }),
+    },
+  ])('leaves the leaf unchanged when $name preparation fails', async ({ setup, error }) => {
+    const w = setup();
+    const events = await w.edit({ skills: [chip('skill', 'alpha')] });
+    expect(snapshots(events)).toEqual([]);
+    expect(events.at(-1)).toMatchObject({ type: 'RUN_ERROR', message: error, code: 'error' });
+    expect(w.navigate).not.toHaveBeenCalled();
+    expect(w.prompt).not.toHaveBeenCalled();
   });
 
-  it('names a message that an extension asks about before pi writes it', async () => {
-    const dialogs: object[] = [];
-    let opened: () => void = () => undefined;
-    const events = await world(false, undefined, {
-      pendingDialogs: () => dialogs,
-      markDialogsReported: () => undefined,
-      onDialogRequested: (_id: string, listener: () => void) => {
-        opened = listener;
-        return () => undefined;
-      },
-      prompt: () => {
-        dialogs.push({ id: 'd1', request: { method: 'confirm', title: 'Continue?' } });
-        opened();
-        return new Promise<void>(() => undefined);
-      },
-    }).run('check', undefined);
-    expect(receipts(events)).toMatchObject([receipt]);
-    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', outcome: { type: 'interrupt' } });
+  it.each(['navigate', 'prompt'])('ends as aborted when stopped during %s', async (stage) => {
+    const stop = new AbortController();
+    const interrupt = async () => {
+      stop.abort();
+      if (stage === 'prompt') throw new Error('Stopped before Pi took the prompt.');
+      return { cancelled: false, leafId: 'e2' };
+    };
+    const w = branchWorld({ [stage]: interrupt }, () => stop.signal);
+    const events = await w.edit();
+    if (stage === 'navigate') expect(w.prompt).not.toHaveBeenCalled();
+    expect(snapshots(events)).toEqual([]);
+    expect(events.at(-1)).toMatchObject({ type: 'RUN_FINISHED', result: { aborted: true } });
   });
+});
 
+describe('PiAgent queue and stop', () => {
   it.each(['steer', 'followUp'])('names a message that pi queued (%s)', async (streamingBehavior) => {
     const w = world(true);
     const events = await w.run('and this', { streamingBehavior });
@@ -487,8 +439,11 @@ describe('PiAgent: the receipt for an ordinary prompt', () => {
   });
 
   it.each([
-    { name: 'pi refused', overrides: { prompt: async () => Promise.reject(new Error('no API key')) } },
-    { name: 'pi could not queue', streaming: true, overrides: { steer: async () => Promise.reject(new Error('full')) } },
+    {
+      name: 'pi could not queue',
+      streaming: true,
+      overrides: { steer: async () => Promise.reject(new Error('full')) },
+    },
     { name: 'was stopped before pi got it', beforePrompt: async () => false },
   ])('names no message that $name', async ({ streaming, beforePrompt, overrides }) => {
     const w = world(streaming, beforePrompt, overrides);

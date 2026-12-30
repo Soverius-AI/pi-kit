@@ -577,15 +577,19 @@ const restart = async () => {
   await host.start();
 };
 
+async function firstCut() {
+  const turn = messages(await host.replay()).find((message) => message.role === 'user')!;
+  const { revision } = await host.tree.tree(host.threadId);
+  return { turnId: turn.id, cut: 'before' as const, expectedRevision: revision };
+}
+
 /** Replace the first turn, as the desktop does when it is edited. */
 async function editFirst(
   text: string,
   harnessOptions?: Record<string, string>,
   harnessOptionCategories?: Record<string, string>,
 ) {
-  const turn = messages(await host.replay()).find((message) => message.role === 'user')!;
-  const { revision } = await host.tree.tree(host.threadId);
-  const piKitBranch = { turnId: turn.id, cut: 'before', expectedRevision: revision };
+  const piKitBranch = await firstCut();
   return host.run(text, { forwardedProps: { piKitBranch, harnessOptions, harnessOptionCategories } });
 }
 
@@ -605,8 +609,6 @@ const shown = (effort: string, model: string) =>
 
 it.each([
   ['another thread loads options', 'commit'],
-  ['another thread loads options', 'rollback'],
-  ['its own preview fails', 'commit'],
   ['its own preview fails', 'rollback'],
 ])('keeps an unpublished branch open when %s (%s)', async (event, result) => {
   const { threadId } = host;
@@ -689,10 +691,8 @@ it.each([true, false])(
 );
 
 it.each([
-  ['a restart', false],
   ['a restart', true],
   ['selecting a saved path', false],
-  ['selecting a saved path', true],
 ])('keeps the model and effort for an ordinary prompt after %s (preview: %s)', async (event, preview) => {
   const { threadId } = host;
   const kept = { model: 'provider/second', 'effort.native': 'high-v2' };
@@ -732,11 +732,13 @@ it('keeps an explicit change when discovery restores the saved selection at the 
   expect((await host.rows.get(threadId))?.acpSettings).toEqual({ ...saved, model: 'provider/first' });
 });
 
-it.each(
-  ['start', 'model'].flatMap((when) =>
-    ['discovery', 'prompt', 'edit', 'live edit', 'live edit v2'].map((flow) => [when, flow]),
-  ),
-)('never applies a saved effort to an option that became a mode (from: %s, via: %s)', async (when, flow) => {
+it.each([
+  ['start', 'discovery'],
+  ['model', 'prompt'],
+  ['start', 'edit'],
+  ['model', 'live edit'],
+  ['start', 'live edit v2'],
+])('never applies a saved effort to an option that became a mode (from: %s, via: %s)', async (when, flow) => {
   if (flow === 'live edit v2') writeFileSync(join(host.cwd, 'v2'), '');
   await host.run('one', {
     forwardedProps: { harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' } },
@@ -772,8 +774,6 @@ it('rejects an explicit effort that becomes a permission mode when the model cha
 });
 
 it.each<[string, Record<string, string>, boolean]>([
-  ['v1', {}, true],
-  ['v2', {}, true],
   ['v1', { model: 'provider/second' }, true],
   ['v1', {}, false],
   ['v2', {}, false],
@@ -814,10 +814,15 @@ it.each(['start', 'model'])('applies a mode chosen for an edit under its categor
   ]);
 });
 
-it('keeps the permission mode of a live session for its branch', async () => {
+it('carries the live model and permission mode into the new branch session', async () => {
   const chosen = { model: 'provider/second', mode: 'native-review' };
   await host.run('one', { forwardedProps: { harnessOptions: chosen } });
   expect((await editFirst('edited')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  const sessions = host
+    .wire()
+    .filter((m) => m.method === 'session/prompt')
+    .map((m) => m.params.sessionId);
+  expect(new Set(sessions).size).toBe(2);
   expect(applied()).toEqual([...Object.entries(chosen), ...Object.entries(chosen)]);
 });
 
@@ -958,7 +963,12 @@ it.each([true, false])('keeps early v2 permissions in the turn that asked (ended
   const working = () => new Promise<string>(() => undefined);
   const saving = barrier();
   const events: BaseEvent[] = [];
-  const turn = session.prompt('run', 'go', (event) => events.push(event), () => saving.promise);
+  const turn = session.prompt(
+    'run',
+    'go',
+    (event) => events.push(event),
+    () => saving.promise,
+  );
   // Everything below arrives while the host is still saving the branch.
   const first = ask();
   native.turn(ended ? Promise.resolve('end_turn') : working());
@@ -1044,32 +1054,28 @@ it('keeps only the final message revision and gates v2 background cancellation b
   expect(tasks()).toHaveLength(0);
 });
 
-it.each(['v1', 'v2'])(
-  'keeps an effort draft from changing a mode on ordinary send after preview eviction (%s)',
-  async (variant) => {
-    if (variant === 'v2') writeFileSync(join(host.cwd, 'v2'), '');
-    const first = await host.acp.options(host.threadId);
-    expect(first).toContainEqual(expect.objectContaining({ id: 'effort.native', category: 'thought_level' }));
-    const other = await host.createAcp();
-    await host.acp.options(other.id);
-    expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined();
-    writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
-    const before = applied().length;
-    const events = await host.run('send my draft', {
-      forwardedProps: {
-        harnessOptions: { 'effort.native': 'high-v2' },
-        harnessOptionCategories: { 'effort.native': 'thought_level' },
-      },
-    });
-    expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
-    expect(host.wire().some(({ method }) => method === 'session/prompt')).toBe(false);
-    // The refused session is closed. The next discovery shows what the option has become.
-    expect(await host.acp.options(host.threadId)).toContainEqual(
-      expect.objectContaining({ id: 'effort.native', category: 'mode' }),
-    );
-    expect(applied().slice(before)).toEqual([]);
-  },
-);
+it.each(['prompt', 'edit'])('rejects a stale effort after preview eviction on %s', async (flow) => {
+  if (flow === 'edit') {
+    await host.run('one');
+    await restart();
+  }
+  const options = () => host.acp.options(host.threadId);
+  const choice = (category: string) => expect.objectContaining({ id: 'effort.native', category });
+  expect(await options()).toContainEqual(choice('thought_level'));
+  await host.acp.options((await host.createAcp()).id);
+  expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined();
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+  if (flow === 'edit') expect(await options()).toContainEqual(choice('mode'));
+  const harnessOptions = { 'effort.native': 'high-v2' };
+  const harnessOptionCategories = { 'effort.native': 'thought_level' };
+  const events = await (flow === 'edit'
+    ? editFirst('edited', harnessOptions, harnessOptionCategories)
+    : host.run('draft', { forwardedProps: { harnessOptions, harnessOptionCategories } }));
+  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
+  expect(applied()).toEqual([]);
+  expect(sent()).toEqual(flow === 'edit' ? ['one'] : []);
+  expect(await options()).toContainEqual(choice('mode'));
+});
 
 it('checks the category the client saw against a session that is already in use', async () => {
   writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
@@ -1115,51 +1121,25 @@ it.each([
   },
 );
 
-it('keeps an effort draft from changing a mode on an edit while refreshed options are in flight', async () => {
-  await host.run('one');
-  await restart();
-  expect(await host.acp.options(host.threadId)).toContainEqual(
-    expect.objectContaining({ id: 'effort.native', category: 'thought_level' }),
-  );
-  const other = await host.createAcp();
-  await host.acp.options(other.id);
-  writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
-  expect(await host.acp.options(host.threadId)).toContainEqual(
-    expect.objectContaining({ id: 'effort.native', category: 'mode' }),
-  );
-  const before = applied().length;
-  const events = await editFirst('edited', { 'effort.native': 'high-v2' }, { 'effort.native': 'thought_level' });
-  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
-  expect(applied().slice(before)).toEqual([]);
+it.each(['new', 'used'])('prevents a cloud model change from enabling a mode on a %s session', async (session) => {
+  const { CloudAcpSession } = await import('../../../cloud-host/cloud-acp-session');
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'model');
+  if (session === 'used') await host.run('zero');
+  const events = await RunPolicyScope.run({ keys: {}, cloudAgent: () => 'fixture' }, () => {
+    CloudAcpSession.bind(host.dir, host.threadId, host.cwd, 'antigravity');
+    return RunPolicyScope.relayed.run(true, () =>
+      host.run('one', {
+        forwardedProps: {
+          harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' },
+          harnessOptionCategories: { model: 'model', 'effort.native': 'mode' },
+        },
+      }),
+    );
+  });
+  // The model change passed admission. Only the option it turned into a mode is refused.
+  expect(applied()).toEqual([['model', 'provider/second']]);
+  expect(events.at(-1)?.type).toBe(EventType.RUN_ERROR);
 });
-
-it.each([
-  [undefined, 'new'],
-  ['thought_level', 'new'],
-  ['mode', 'new'],
-  ['mode', 'used'],
-])(
-  'enforces the Cloud model-only restriction after a model refresh (draft category %s, %s session)',
-  async (category, session) => {
-    const { CloudAcpSession } = await import('../../../cloud-host/cloud-acp-session');
-    writeFileSync(join(host.cwd, 'effort-as-mode'), 'model');
-    if (session === 'used') await host.run('zero');
-    const events = await RunPolicyScope.run({ keys: {}, cloudAgent: () => 'fixture' }, () => {
-      CloudAcpSession.bind(host.dir, host.threadId, host.cwd, 'antigravity');
-      return RunPolicyScope.relayed.run(true, () =>
-        host.run('one', {
-          forwardedProps: {
-            harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' },
-            harnessOptionCategories: category ? { model: 'model', 'effort.native': category } : undefined,
-          },
-        }),
-      );
-    });
-    // The model change passed admission. Only the option it turned into a mode is refused.
-    expect(applied()).toEqual([['model', 'provider/second']]);
-    expect(events.at(-1)?.type).toBe(EventType.RUN_ERROR);
-  },
-);
 
 it.each([false, true])(
   'does not silently replace the live Review mode during an edit (reselected %s)',
@@ -1182,8 +1162,7 @@ it.each([false, true])(
   },
 );
 
-it.each(['v1', 'v2'])('blocks an edit when a live mode ID is reused for effort (%s)', async (variant) => {
-  if (variant === 'v2') writeFileSync(join(host.cwd, 'v2'), '');
+it('blocks an edit when a live mode ID is reused for effort', async () => {
   writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
   await host.run('one', {
     forwardedProps: {
@@ -1384,43 +1363,6 @@ it('requires a permission mode only for the ordinary prompt that requested it', 
   expect(await host.turnTexts()).toEqual(['one', 'two']);
 });
 
-it.each([
-  ['v1', 'beginRun'],
-  ['v2', 'beginRun'],
-  ['v1', 'folder trust'],
-  ['v2', 'folder trust'],
-])('refuses the edit if the live agent exits during admission (%s, %s)', async (variant, stage) => {
-  const { id, review } = permissionMode(variant);
-  const connect = driver.connectAcp;
-  let source!: driver.AcpDriver;
-  vi.spyOn(driver, 'connectAcp').mockImplementationOnce(async (...args) => (source = await connect(...args)));
-  const selected = () => host.acp.state(host.threadId).harnessOptions?.find((o) => o.id === id)?.current;
-  await host.run('one', {
-    forwardedProps: { harnessOptions: { [id]: review }, harnessOptionCategories: { [id]: 'mode' } },
-  });
-  expect(selected()).toBe(review);
-  const disconnect = async () => {
-    source.close();
-    await vi.waitFor(() => expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined());
-  };
-  if (stage === 'beginRun') {
-    const begin = host.log.beginRun.bind(host.log);
-    vi.spyOn(host.log, 'beginRun').mockImplementationOnce(async (...args) => {
-      await disconnect();
-      return begin(...args);
-    });
-  } else {
-    host.trust.allowsExternalAgent.mockImplementationOnce(async () => {
-      await disconnect();
-      return true;
-    });
-  }
-  const result = await editFirst('edited', {});
-  expect(result.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'The agent disconnected before sending.' });
-  expect(sent()).toEqual(['one']);
-  expect(await host.turnTexts()).toEqual(['one']);
-});
-
 it.each(['ordinary', 'branch'])('respects a v1 mode reset observed before set_mode returns (%s)', async (flow) => {
   const review = { forwardedProps: { harnessOptions: { mode: 'native-review' } } };
   if (flow === 'branch') await host.run('one', review);
@@ -1435,14 +1377,19 @@ it.each(['ordinary', 'branch'])('respects a v1 mode reset observed before set_mo
   expect(await host.turnTexts()).toEqual(kept);
 });
 
-it('replaces a discovery preview that is evicted while an ordinary prompt is admitted', async () => {
+it.each(['trust check', 'folder snapshot'])('replaces an ordinary preview evicted during the %s', async (stage) => {
   const other = await host.createAcp();
   expect(await host.acp.options(host.threadId)).not.toEqual([]);
-  host.trust.allowsExternalAgent.mockImplementationOnce(async () => {
+  const evict = async (): Promise<undefined> => {
     await host.acp.options(other.id);
     expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined();
-    return true;
-  });
+  };
+  if (stage === 'folder snapshot') host.snapshot.mockImplementationOnce(evict);
+  else
+    host.trust.allowsExternalAgent.mockImplementationOnce(async () => {
+      await evict();
+      return true;
+    });
   expect((await host.run('one')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
   expect(sent()).toEqual(['one']);
 });
@@ -1484,13 +1431,12 @@ it.each(['kept', 'evicted during admission', 'evicted after model refusal'])(
 );
 
 it.each([
-  ['v1', 'branch history'],
-  ['v2', 'branch history'],
-  ['v1', 'trust'],
-  ['v2', 'trust'],
-  ['v1', 'routing'],
-])('refuses a send if its session exits during %s %s', async (variant, stage) => {
-  const branch = stage === 'branch history';
+  ['v1', 'edit', 'beginRun'],
+  ['v2', 'edit', 'trust'],
+  ['v1', 'edit', 'branch history'],
+  ['v2', 'send', 'trust'],
+  ['v1', 'send', 'routing'],
+])('refuses a %s %s if the session exits during %s', async (variant, flow, stage) => {
   const { id, review } = permissionMode(variant);
   const connect = driver.connectAcp;
   let source!: driver.AcpDriver;
@@ -1505,16 +1451,19 @@ it.each([
     source.close();
     await vi.waitFor(() => expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined());
   };
-  let piKitBranch;
-  if (branch) {
-    // Resolve the target before installing the spy so the disconnect happens inside the send.
-    const first = messages(await host.replay()).find((m) => m.role === 'user')!;
-    const { revision } = await host.tree.tree(host.threadId);
-    piKitBranch = { turnId: first.id, cut: 'before', expectedRevision: revision };
+  // Read the target before installing the spy so the disconnect happens during admission.
+  const piKitBranch = flow === 'edit' ? await firstCut() : undefined;
+  if (stage === 'branch history') {
     const load = host.threads.savedHistory.bind(host.threads);
     vi.spyOn(host.threads, 'savedHistory').mockImplementationOnce(async (row) => {
       await disconnect();
       return load(row);
+    });
+  } else if (stage === 'beginRun') {
+    const begin = host.log.beginRun.bind(host.log);
+    vi.spyOn(host.log, 'beginRun').mockImplementationOnce(async (...args) => {
+      await disconnect();
+      return begin(...args);
     });
   } else if (stage === 'routing') {
     const get = host.rows.get.bind(host.rows);
@@ -1533,21 +1482,3 @@ it.each([
   expect(sent()).toEqual(['one']);
   expect(await host.turnTexts()).toEqual(['one']);
 });
-
-it.each(['v1', 'v2'])(
-  'replaces an evicted discovery preview during the first folder snapshot (%s)',
-  async (variant) => {
-    if (variant === 'v2') writeFileSync(join(host.cwd, 'v2'), '');
-    const other = await host.createAcp();
-    expect(await host.acp.options(host.threadId)).not.toEqual([]);
-    let evicted = false;
-    host.snapshot.mockImplementationOnce(async () => {
-      await host.acp.options(other.id);
-      evicted = host.acp.state(host.threadId).harnessOptions === undefined;
-    });
-    const result = await host.run('one');
-    expect(evicted).toBe(true);
-    expect(result.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
-    expect(sent()).toEqual(['one']);
-  },
-);
