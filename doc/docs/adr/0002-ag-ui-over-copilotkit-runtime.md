@@ -122,12 +122,14 @@ Sends fail until the user picks another value or a retry works.
 
 A branch inherits the live session's permission mode unless the user chooses a
 replacement. If the new session cannot honor that mode, the host refuses the
-edit before publishing the branch. Cloud users can select only model and effort.
-The desktop sends the category of each explicit choice with its ID. Older
-clients can omit categories, in which case the host uses the initial options
-of the receiving session. Changing the model can change the available settings,
-so the host checks each subsequent choice against the updated options before
-applying it.
+edit before publishing the branch. This includes a mode shown by a resumed
+preview. Cloud users can select only model and effort.
+
+The desktop sends the category of each explicit choice with its ID. For older
+clients, the host checks the options shown by the original session. A branch
+cannot infer permission to change modes from an ID on a newly opened session.
+Changing the model can change the available settings, so the host checks each
+subsequent choice against the updated options before applying it.
 
 Switching back to Pi verifies the parked session. A confirmed missing file allows
 explicit recovery from saved messages and branches. A changed file or an inaccessible

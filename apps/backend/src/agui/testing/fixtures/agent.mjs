@@ -178,6 +178,12 @@ for await (const line of createInterface({ input: process.stdin })) {
         break;
       }
       text('duplicate from history');
+      // With "restore-review", come back in the mode the session was left in. A new session starts on the default.
+      if (existsSync('restore-review')) {
+        modes.currentModeId = 'native-review';
+        reply(id, { configOptions, modes });
+        break;
+      }
       reply(id, { configOptions });
       break;
     case 'session/set_mode':

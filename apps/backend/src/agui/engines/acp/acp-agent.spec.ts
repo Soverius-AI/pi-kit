@@ -771,13 +771,15 @@ it('rejects an explicit effort that becomes a permission mode when the model cha
   expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
 });
 
-it.each<[string, Record<string, string>]>([
-  ['v1', {}],
-  ['v2', {}],
-  ['v1', { model: 'provider/second' }],
+it.each<[string, Record<string, string>, boolean]>([
+  ['v1', {}, true],
+  ['v2', {}, true],
+  ['v1', { model: 'provider/second' }, true],
+  ['v1', {}, false],
+  ['v2', {}, false],
 ])(
-  'rejects an explicit effort that the new session of an edit offers as a mode (%s, with %j)',
-  async (variant, model) => {
+  'rejects an explicit effort that the new session of an edit offers as a mode (%s, with %j, category sent: %s)',
+  async (variant, model, named) => {
     if (variant === 'v2') writeFileSync(join(host.cwd, 'v2'), '');
     await host.run('one');
     const current = host.acp.state(host.threadId).harnessOptions;
@@ -786,8 +788,9 @@ it.each<[string, Record<string, string>]>([
     );
     writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
     const before = applied().length;
-    // The client sends the category the user chose from.
-    const seen = { 'effort.native': 'thought_level' };
+    // The client sends the category the user chose from. For an older client, the session the edit started
+    // from says what the option was. The new session never does.
+    const seen = named ? { 'effort.native': 'thought_level' } : undefined;
     const events = await editFirst('edited', { ...model, 'effort.native': 'high-v2' }, seen);
     expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
     expect(applied().slice(before)).toEqual(Object.entries(model));
@@ -1087,14 +1090,30 @@ it('checks the category the client saw against a session that is already in use'
   expect(applied()).toEqual([['effort.native', 'high-v2']]);
 });
 
-it('applies a mode the client saw to an edit after a restart without discovery', async () => {
-  await host.run('one');
-  await restart();
-  writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
-  const events = await editFirst('edited', { 'effort.native': 'high-v2' }, { 'effort.native': 'mode' });
-  expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
-  expect(applied()).toEqual([['effort.native', 'high-v2']]);
-});
+it.each([
+  ['v1', 'mode'],
+  ['v1', undefined],
+  ['v2', undefined],
+])(
+  'applies a mode to an edit after a restart without discovery only if the client saw it (%s, category: %s)',
+  async (variant, category) => {
+    if (variant === 'v2') writeFileSync(join(host.cwd, 'v2'), '');
+    await host.run('one');
+    await restart();
+    writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+    const seen = category ? { 'effort.native': category } : undefined;
+    const events = await editFirst('edited', { 'effort.native': 'high-v2' }, seen);
+    if (category) {
+      expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+      expect(applied()).toEqual([['effort.native', 'high-v2']]);
+      return;
+    }
+    // No session was live to say what the ID was, and an ID alone never selects a mode.
+    expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
+    expect(applied()).toEqual([]);
+    expect(await host.turnTexts()).toEqual(['one']);
+  },
+);
 
 it('keeps an effort draft from changing a mode on an edit while refreshed options are in flight', async () => {
   await host.run('one');
@@ -1427,6 +1446,42 @@ it('replaces a discovery preview that is evicted while an ordinary prompt is adm
   expect((await host.run('one')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
   expect(sent()).toEqual(['one']);
 });
+
+it.each(['kept', 'evicted during admission', 'evicted after model refusal'])(
+  'never drops the mode a restored preview shows from an edit with saved settings (preview %s)',
+  async (preview) => {
+    const { threadId } = host;
+    const other = await host.createAcp();
+    const refused = preview === 'evicted after model refusal';
+    await host.run('one', refused ? { forwardedProps: { harnessOptions: { model: 'provider/second' } } } : {});
+    expect((await host.rows.get(threadId))?.acpSettings).toBeDefined();
+    await restart();
+    if (refused) refuse('provider/second', () => 'Model unavailable');
+    // The agent restores Review with the session. A new session starts on its default.
+    writeFileSync(join(host.cwd, 'restore-review'), '');
+    const review = expect.objectContaining({ id: 'mode', current: 'native-review' });
+    expect(await host.acp.options(threadId)).toContainEqual(review);
+    if (preview === 'kept') {
+      expect((await editFirst('edited')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+      expect(applied()).toEqual([['mode', 'native-review']]);
+      expect(host.acp.state(threadId).harnessOptions).toContainEqual(review);
+      expect(await host.turnTexts()).toEqual(['edited']);
+      return;
+    }
+    host.trust.allowsExternalAgent.mockImplementationOnce(async () => {
+      await host.acp.options(other.id);
+      expect(host.acp.state(threadId).harnessOptions).toBeUndefined();
+      return true;
+    });
+    // Nothing else holds the mode, so the edit is refused instead of running on the default.
+    expect((await editFirst('edited')).at(-1)).toMatchObject({
+      type: EventType.RUN_ERROR,
+      message: 'The agent disconnected before sending.',
+    });
+    expect(sent()).toEqual(['one']);
+    expect(await host.turnTexts()).toEqual(['one']);
+  },
+);
 
 it.each([
   ['v1', 'branch history'],

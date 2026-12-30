@@ -57,7 +57,7 @@ const unrestored = (
     return { ...option, ...(choice && { current: choice.id }), ...(option.id === refused && { error }) };
   });
 
-/** The configured session that was live when the request arrived. Its permission modes are never persisted. */
+/** A preview can show a permission mode even if restoring its model failed. */
 type AcpOrigin = { session: AcpSession; preview: boolean };
 
 /** Process ownership outlives each CopilotKit request, including a run suspended for approval. */
@@ -96,7 +96,7 @@ export class AcpSessions implements EngineProvider {
 
   private origin(id: string): AcpOrigin | undefined {
     const session = this.live.get(id);
-    return session?.configured ? { session, preview: session === this.preview } : undefined;
+    return session ? { session, preview: session === this.preview } : undefined;
   }
 
   captureSession(id: string): EngineProvider['prepare'] | undefined {
@@ -376,22 +376,19 @@ export class AcpSessions implements EngineProvider {
     if (admitted && (!cloud || !admitted.cloudAgent || admitted.skillContext))
       throw new Error(`${provider.name} cannot enforce this run policy.`);
     const existing = this.live.get(threadId);
-    // An ordinary prompt can open another preview. A branch copies its options, unless saved settings outrank them.
-    const replaceable = (preview: boolean) => preview && (!branch || !!row.acpSettings);
     // Saved settings hold no modes, so a new process cannot stand in for the session the request started from.
-    if (origin && origin.session !== existing && !replaceable(origin.preview))
-      throw new Error('The agent disconnected before sending.');
-    // Eviction clears `preview`, so decide this before the folder snapshot.
-    const canReplace = replaceable(existing === this.preview);
-    // Capture the live modes before opening a branch. The source can disconnect during setup.
-    let carried: CarriedOptions = { settings: row.acpSettings };
-    if (branch && existing?.configured && !canReplace) {
-      const source = existing.options;
-      carried = {
-        settings: selection(source.filter(isModelSetting)),
-        modes: selection(source.filter((option) => !isModelSetting(option))),
-      };
-    }
+    // Only an ordinary prompt on a preview can do without it: opening the session again shows the same options.
+    const required = origin && (branch || !origin.preview) ? origin.session : undefined;
+    if (required && required !== existing) throw new Error('The agent disconnected before sending.');
+    // A branch opens a session the user never saw. It copies what the live one shows, a preview included.
+    // Model and effort only count once that session has restored the saved ones.
+    // Copy before opening the branch. The source can disconnect during setup.
+    const shown = branch && (existing?.options ?? []);
+    const carried: CarriedOptions = {
+      settings: shown && existing?.configured ? selection(shown.filter(isModelSetting)) : row.acpSettings,
+      modes: shown && selection(shown.filter((option) => !isModelSetting(option))),
+      shown,
+    };
     const text = newestUserMessage(input.messages)?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error(`${provider.name} requires a text prompt.`);
     // ACP has a text prompt, not a history import API. Keep the durable user message unchanged.
@@ -407,7 +404,8 @@ export class AcpSessions implements EngineProvider {
     const changes = harnessOptions ?? {};
     if (!(await beforePrompt())) return;
     signal.throwIfAborted();
-    if (!branch && existing && !canReplace && existing !== this.live.get(threadId))
+    // A branch holds its copy by now. An ordinary prompt is sent in the session itself.
+    if (!branch && required && required !== this.live.get(threadId))
       throw new Error('The agent disconnected before sending.');
     requireAccess();
     const candidate = branch && this.connectBranch(threadId, cwd, provider, branch);

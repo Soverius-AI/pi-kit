@@ -52,13 +52,16 @@ type FollowUp = { completion: Promise<string>; work: (() => void)[]; stopped?: b
 
 /**
  * Selections of a previous session. `settings` holds model and effort, `modes` the permission modes of a live session.
- * `categories` holds what the client showed for each explicit change. Older clients omit it.
+ * `categories` holds what the client showed for each explicit change. Older clients omit it, so the options the
+ * user chose from stand in. Those are this session's own, unless `shown` names the ones of another session.
+ * A branch sets `shown`, because the user never saw the session it opens.
  * `modelOnly` refuses every explicit permission mode, whatever the client showed. Cloud runs set it.
  */
 export type CarriedOptions = {
   settings?: Record<string, string>;
   modes?: Record<string, string>;
   categories?: Record<string, HarnessOption['category']>;
+  shown?: HarnessOption[];
   modelOnly?: boolean;
 };
 
@@ -175,13 +178,13 @@ export class AcpSession {
   /**
    * Carried settings come from a previous session, so only the first configuration applies them.
    * Discovery and a send can overlap. They take turns, and explicit changes stay on top.
-   * `categories` and `modelOnly` belong to the explicit changes, so they always apply.
+   * `categories`, `shown` and `modelOnly` belong to the explicit changes, so they always apply.
    * The agent can still change a mode afterwards. The returned check throws if it no longer has the requested ones.
    */
   configure(changes: Record<string, string>, carried: CarriedOptions = {}, signal?: AbortSignal) {
-    const { categories, modelOnly } = carried;
+    const { categories, shown, modelOnly } = carried;
     const result = this.configuring.then(async () => {
-      const confirmModes = await this.apply(changes, this.settled ? { categories, modelOnly } : carried, signal);
+      const confirmModes = await this.apply(changes, this.settled ? { categories, shown, modelOnly } : carried, signal);
       this.settled = true;
       return confirmModes;
     });
@@ -192,7 +195,7 @@ export class AcpSession {
   /** Saved model and effort are best effort. A live permission mode must survive the handoff. */
   private async apply(
     changes: Record<string, string>,
-    { settings = {}, modes = {}, categories = {}, modelOnly }: CarriedOptions,
+    { settings = {}, modes = {}, categories = {}, shown, modelOnly }: CarriedOptions,
     signal?: AbortSignal,
   ) {
     const sessionId = this.sessionId;
@@ -209,9 +212,10 @@ export class AcpSession {
     );
     // A new process or a model change can offer the same ID as something else, including a permission mode.
     // An explicit change only applies under the category the user chose it from. Older clients omit the
-    // category, so for them the options from before this change stand in.
+    // category, so for them the options the user chose from stand in: by default the ones from before this change.
+    const offered = shown ?? initial;
     const repurposed = (option: HarnessOption) => {
-      const seen = categories[option.id] ?? initial.find((item) => item.id === option.id)?.category;
+      const seen = categories[option.id] ?? offered.find((item) => item.id === option.id)?.category;
       // Never infer consent to a mode from its ID alone.
       return seen ? seen !== option.category : !isModelSetting(option);
     };
