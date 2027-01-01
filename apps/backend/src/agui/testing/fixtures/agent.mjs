@@ -129,7 +129,7 @@ function review() {
     },
   });
 }
-/** With "reset-after-mode", give up a mode that was just set once the test removes that file. */
+/** Watch before replying because the test can remove the file as soon as it gets the reply. */
 function resetOnRemoval(reset) {
   if (!existsSync('reset-after-mode')) return;
   const timer = setInterval(() => {
@@ -193,22 +193,22 @@ for await (const line of createInterface({ input: process.stdin })) {
         modes.currentModeId = 'native-default';
         update('current_mode_update', { currentModeId: modes.currentModeId });
       }
-      reply(id, {});
       resetOnRemoval(() => {
         modes.currentModeId = 'native-default';
         update('current_mode_update', { currentModeId: modes.currentModeId });
       });
+      reply(id, {});
       break;
     case 'session/set_config_option':
       if (!existsSync('ignore-mode-change'))
         configOptions.find((o) => o.id === params.configId).currentValue = params.value;
       if (effortAsMode === params.configId) configOptions[0].category = 'mode';
-      reply(id, settings());
       if (params.configId === 'effort.native')
         resetOnRemoval(() => {
           configOptions[0].currentValue = 'low';
           update('config_option_update', { configOptions: settings().configOptions });
         });
+      reply(id, settings());
       break;
     case 'session/prompt': {
       prompt = id;

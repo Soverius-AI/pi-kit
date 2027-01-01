@@ -15,7 +15,7 @@ const skill = (over: Partial<LearnedSkill> = {}): LearnedSkill => ({
   retiredAt: null,
   missing: false,
   learnedFrom: { threadId: 't1', title: 'Add six notes', base: null, head: null },
-  verification: { state: 'done', result: 'pass', at: Date.now() - 30 * HOUR, stale: false },
+  verification: { state: 'done', result: 'pass', at: new Date(new Date().getFullYear(), 0, 1).getTime(), stale: false },
   uses: 4,
   mergedAfterUse: 3,
   threads: 3,
@@ -73,9 +73,7 @@ describe('the record of a learned skill in Settings', () => {
   it('says where the skill was learned from, how it was verified, how often it was used and how many threads merged, and when it was last used', () => {
     const f = render();
     expect(q(f, 'learned-record')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Learned from Add six notes · verified ' +
-        new Date(skills()[0].verification?.at ?? 0).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
-        ', pass · used 4 times, merged after 3 · last used 2 h ago',
+      'Learned from Add six notes · verified Jan 1, pass · used 4 times, merged after 3 · last used 2 h ago',
     );
     expect(q(f, 'learned-flag')).toBeNull();
     expect(store.load).toHaveBeenCalled();
