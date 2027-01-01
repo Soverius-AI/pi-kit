@@ -655,8 +655,9 @@ describe('ChangesStore', () => {
     { end: 'HTTP refusal', accepted: false },
     { end: 'reconnect', accepted: false },
     { end: 'reconnect', accepted: true },
+    { end: 'EOF', accepted: false },
     { end: 'EOF', accepted: true },
-  ])('persists the unsent review on $end (accepted: $accepted)', async ({ end, accepted }) => {
+  ])('persists only unconfirmed comments on $end (accepted: $accepted)', async ({ end, accepted }) => {
     const { session, changes, settle } = await openReview();
     const run = vi.spyOn(session.agent(), 'run');
     const { response, stream, emit } = fakeEventStream();
@@ -669,8 +670,13 @@ describe('ChangesStore', () => {
       expect(run).toHaveBeenCalledOnce();
       const input = run.mock.calls[0][0];
       const { threadId, runId } = input;
-      if (accepted) {
-        emit({ type: EventType.RUN_STARTED, threadId, runId, input });
+      if (end === 'EOF') {
+        // A replay without a message or finish confirms nothing and must leave the composer usable.
+        const { EMPTY } = await import('rxjs');
+        vi.spyOn(session.agent(), 'connect').mockReturnValue(EMPTY);
+      }
+      if (accepted || end === 'EOF') {
+        emit({ type: EventType.RUN_STARTED, threadId, runId, ...(accepted && { input }) });
         await settle();
       }
       if (end === 'reconnect') {
@@ -683,6 +689,10 @@ describe('ChangesStore', () => {
       await vi.advanceTimersByTimeAsync(1500);
       expect(run).toHaveBeenCalledOnce();
       expect(api.putReviewComments).toHaveBeenLastCalledWith('t1', accepted ? [] : [comment('c1', 'src/a.ts')]);
+      if (end === 'EOF') {
+        session.setDraft('next message');
+        expect(session.canSend()).toBe(true);
+      }
     } finally {
       http.mockRestore();
     }

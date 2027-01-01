@@ -823,6 +823,8 @@ it('carries the live model and permission mode into the new branch session', asy
     .filter((m) => m.method === 'session/prompt')
     .map((m) => m.params.sessionId);
   expect(new Set(sessions).size).toBe(2);
+  const configured = host.wire().filter((m) => m.method === 'session/set_config_option');
+  expect(configured.map((m) => m.params.sessionId)).toEqual(sessions);
   expect(applied()).toEqual([...Object.entries(chosen), ...Object.entries(chosen)]);
 });
 
@@ -1380,10 +1382,10 @@ it.each(['ordinary', 'branch'])('respects a v1 mode reset observed before set_mo
 it.each(['trust check', 'folder snapshot'])('replaces an ordinary preview evicted during the %s', async (stage) => {
   const other = await host.createAcp();
   expect(await host.acp.options(host.threadId)).not.toEqual([]);
-  const evict = async (): Promise<undefined> => {
+  const evict = vi.fn(async (): Promise<undefined> => {
     await host.acp.options(other.id);
     expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined();
-  };
+  });
   if (stage === 'folder snapshot') host.snapshot.mockImplementationOnce(evict);
   else
     host.trust.allowsExternalAgent.mockImplementationOnce(async () => {
@@ -1391,6 +1393,7 @@ it.each(['trust check', 'folder snapshot'])('replaces an ordinary preview evicte
       return true;
     });
   expect((await host.run('one')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(evict).toHaveBeenCalledOnce();
   expect(sent()).toEqual(['one']);
 });
 

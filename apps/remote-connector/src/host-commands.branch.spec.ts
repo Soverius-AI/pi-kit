@@ -10,7 +10,6 @@ class Run {
   static readonly restored = { type: 'MESSAGES_SNAPSHOT', messages: [] };
   static readonly refused = { type: 'RUN_ERROR', message: 'The conversation changed.', code: 'error' };
   static readonly finished = { type: 'RUN_FINISHED', outcome: { type: 'success' } };
-  static readonly aborted = { type: 'RUN_FINISHED', outcome: { type: 'cancelled' }, result: { aborted: true } };
   static readonly usage = {
     type: 'ACTIVITY_SNAPSHOT',
     messageId: 'usage:m1',
@@ -85,8 +84,26 @@ describe.each([
     }
   });
 
-  it('keeps an unconfirmed prompt on retry without sending it twice', async () => {
-    const { connector, run } = await preparePrompt(() => Connector.pending(Run.restored));
+  it.each([
+    { name: 'a bare start', reply: (runId: string) => FakeBackend.events({ type: 'RUN_STARTED', runId }) },
+    { name: 'an unconfirmed transcript', reply: () => Connector.pending(Run.restored) },
+    {
+      name: 'an oversized edit receipt',
+      extra: { branchFrom: 'entry-7' },
+      reply: (id: string) =>
+        Connector.pending(
+          {
+            ...Run.branched(id),
+            messages: [
+              { id: 'prefix', role: 'assistant', content: 'x'.repeat(BackendClient.maxEventLength) },
+              { id, role: 'user', content: 'replacement' },
+            ],
+          },
+          Run.finished,
+        ),
+    },
+  ])('keeps delivery unknown on retry after $name without resending', async ({ reply, extra }) => {
+    const { connector, run } = await preparePrompt(reply, extra);
     await expect(run(meter)).resolves.toMatchObject(unknown);
     await expect(run(meter)).resolves.toMatchObject(unknown);
     expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
@@ -121,29 +138,12 @@ describe('HostCommands prompt receipts', () => {
     await expect(run()).resolves.toEqual(accepted);
   });
 
-  it('distinguishes cancellation from a missing receipt', async () => {
-    const { run } = await preparePrompt(() => Connector.pending(Run.aborted));
+  it.each([
+    { signal: 'outcome', finish: { outcome: { type: 'cancelled' } } },
+    { signal: 'result', finish: { result: { aborted: true } } },
+  ])('recognizes cancellation from the $signal alone', async ({ finish }) => {
+    const { run } = await preparePrompt(() => Connector.pending({ type: 'RUN_FINISHED', ...finish }));
     await expect(run()).resolves.toEqual({ status: 'rejected', message: 'The host cancelled this operation.' });
-  });
-
-  it('keeps the operation ID if the receipt of a saved edit exceeds the event limit', async () => {
-    const { connector, run } = await preparePrompt(
-      (id) =>
-        Connector.pending(
-          {
-            ...Run.branched(id),
-            messages: [
-              { id: 'prefix', role: 'assistant', content: 'x'.repeat(BackendClient.maxEventLength) },
-              { id, role: 'user', content: 'replacement' },
-            ],
-          },
-          Run.finished,
-        ),
-      { branchFrom: 'entry-7' },
-    );
-    await expect(run()).resolves.toMatchObject(unknown);
-    await expect(run()).resolves.toMatchObject(unknown);
-    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
   });
 
   it('rejects a prompt whose stream exceeds the event limit before the start', async () => {
