@@ -410,7 +410,16 @@ export const ThreadsStore = signalStore(
       },
 
       async changeEngine(id: string, harness: ThreadHarness): Promise<void> {
-        const detail = await send(() => unwrap(threadsPatch({ client: api.client, path: { id }, body: { harness } })));
+        const detail = await send(async () => {
+          const options = { client: api.client, path: { id } };
+          const change = threadsPatch({ ...options, body: { harness } });
+          if (harness.kind === 'pi' && (await change).response?.status === 410) {
+            if (!window.confirm(translate('session-tree.portable.recoverPi'))) return;
+            return unwrap(threadsPatch({ ...options, body: { harness, recoverMissingPi: true } }));
+          }
+          return unwrap(change);
+        });
+        if (!detail) return;
         patchState(store, (state) => ({ threads: state.threads.map((t) => (t.id === id ? detail : t)) }));
       },
 

@@ -1,0 +1,261 @@
+import { REMOTE_COMMAND_RETRY_WINDOW_MS, type RemoteCommandResult } from '@pi-kit/remote-protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BackendClient } from './backend-client';
+import { RunAcceptance } from './run-acceptance';
+import { Connector } from './testing/connector';
+import { FakeBackend, type BackendReply, HeldStream } from './testing/fake-backend';
+import { UsageMeter } from './usage-meter';
+
+class Run {
+  static readonly restored = { type: 'MESSAGES_SNAPSHOT', messages: [] };
+  static readonly refused = { type: 'RUN_ERROR', message: 'The conversation changed.', code: 'error' };
+  static readonly finished = { type: 'RUN_FINISHED', outcome: { type: 'success' } };
+  static readonly usage = {
+    type: 'ACTIVITY_SNAPSHOT',
+    messageId: 'usage:m1',
+    activityType: 'pi.turn_usage',
+    content: { provider: 'anthropic', model: 'claude-x', input: 7, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+  };
+
+  /** The transcript of an edited path. It names the message that made it. */
+  static branched(message: string): Record<string, unknown> {
+    return { ...Run.restored, metadata: { piKitAccepted: message } };
+  }
+
+  /** A start that only shows the message, as a held stream sends it by hand. */
+  static shown(message: string): Record<string, unknown> {
+    return {
+      type: 'RUN_STARTED',
+      runId: message,
+      input: { messages: [{ id: message }] },
+      metadata: { piKitAccepted: false },
+    };
+  }
+
+  /** Starts a metered prompt on a held stream and lets its response time out. Needs fake timers. */
+  static async timedOut(
+    connector: Connector,
+    command: ReturnType<Connector['prompt']>,
+    stream: HeldStream,
+  ): Promise<RemoteCommandResult> {
+    const begun = vi.spyOn(UsageMeter.prototype, 'begin').mockClear();
+    const sent = connector.backend.sent(Connector.runRoute).length;
+    const result = connector.run(command, Connector.policy, true);
+    await connector.backend.received(Connector.runRoute, sent + 1);
+    stream.send(Run.shown(command.operationId));
+    await vi.waitFor(() => expect(begun).toHaveBeenCalled());
+    vi.advanceTimersByTime(BackendClient.commandTimeoutMs);
+    return result;
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const unknown = { status: 'rejected', delivery: 'unknown' };
+const refused = { status: 'rejected', message: 'The host could not start this operation.' };
+const accepted = { status: 'accepted' };
+
+async function preparePrompt(reply: (message: string) => BackendReply, extra: Parameters<Connector['prompt']>[0] = {}) {
+  const connector = await Connector.start({ managed: true });
+  const command = connector.prompt(extra);
+  connector.thread().backend.reply(Connector.runRoute, reply(command.operationId));
+  return { connector, command, run: (meter?: true) => connector.run(command, Connector.policy, meter) };
+}
+
+// The protocol tests cover individual events. Check the two delivery paths and their retry behavior here.
+describe.each([
+  { name: 'ordinary', meter: undefined },
+  { name: 'metered', meter: true as const },
+])('$name delivery', ({ meter }) => {
+  it.each([
+    { name: 'refusal', receipt: false, expected: refused },
+    { name: 'error after acceptance', receipt: true, expected: accepted },
+  ])('reports a $name and accounts for the run', async ({ receipt, expected }) => {
+    const { connector, command, run } = await preparePrompt((id) =>
+      Connector.pending(receipt ? Connector.receipt(id) : Connector.receipt('other'), Run.usage, Run.refused),
+    );
+    await expect(run(meter)).resolves.toMatchObject(expected);
+    if (meter) {
+      await connector.usage.seen(() => true);
+      expect(connector.usage.all).toMatchObject([{ operationId: command.operationId, status: 'measured' }]);
+    }
+  });
+
+  it.each([
+    { name: 'a bare start', reply: (runId: string) => FakeBackend.events({ type: 'RUN_STARTED', runId }) },
+    { name: 'an unconfirmed transcript', reply: () => Connector.pending(Run.restored) },
+    {
+      name: 'an oversized edit receipt',
+      extra: { branchFrom: 'entry-7' },
+      reply: (id: string) =>
+        Connector.pending(
+          {
+            ...Run.branched(id),
+            messages: [
+              { id: 'prefix', role: 'assistant', content: 'x'.repeat(BackendClient.maxEventLength) },
+              { id, role: 'user', content: 'replacement' },
+            ],
+          },
+          Run.finished,
+        ),
+    },
+  ])('keeps delivery unknown on retry after $name without resending', async ({ reply, extra }) => {
+    const { connector, run } = await preparePrompt(reply, extra);
+    await expect(run(meter)).resolves.toMatchObject(unknown);
+    await expect(run(meter)).resolves.toMatchObject(unknown);
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+  });
+
+  it('accepts a prompt as soon as the host names it, while the run goes on', async () => {
+    const stream = new HeldStream();
+    const { connector, command, run } = await preparePrompt(() => stream.reply);
+    const result = run(meter);
+    await connector.backend.received(Connector.runRoute);
+    stream.send(Run.shown(command.operationId), Connector.receipt(command.operationId));
+    await expect(result).resolves.toEqual({ status: 'accepted' });
+    stream.end();
+  });
+});
+
+describe('HostCommands prompt receipts', () => {
+  it.each([
+    { name: 'legacy host start', reply: () => Connector.started(Run.refused) },
+    {
+      name: 'branch snapshot',
+      reply: (id: string) => Connector.pending(Run.branched(id), Run.refused),
+      extra: { branchFrom: 'entry-7' },
+    },
+    {
+      name: 'agent start',
+      reply: (id: string) =>
+        FakeBackend.events({ type: 'RUN_STARTED', runId: id, metadata: { piKitAccepted: id } }, Run.refused),
+    },
+  ])('accepts on a $name even when the run fails', async ({ reply, extra }) => {
+    const { run } = await preparePrompt(reply, extra);
+    await expect(run()).resolves.toEqual(accepted);
+  });
+
+  it.each([
+    { signal: 'outcome', finish: { outcome: { type: 'cancelled' } } },
+    { signal: 'result', finish: { result: { aborted: true } } },
+  ])('recognizes cancellation from the $signal alone', async ({ finish }) => {
+    const { run } = await preparePrompt(() => Connector.pending({ type: 'RUN_FINISHED', ...finish }));
+    await expect(run()).resolves.toEqual({ status: 'rejected', message: 'The host cancelled this operation.' });
+  });
+
+  it('rejects a prompt whose stream exceeds the event limit before the start', async () => {
+    const oversized = { ...Run.restored, padding: 'x'.repeat(BackendClient.maxEventLength) };
+    const { run } = await preparePrompt(() => FakeBackend.events(oversized));
+    await expect(run()).resolves.toEqual({ status: 'rejected', message: 'The host event is too large.' });
+  });
+});
+
+describe('HostCommands retry of a metered prompt whose response timed out', () => {
+  it.each([
+    {
+      name: 'names it',
+      events: (id: string) => [Connector.receipt(id), Run.usage, Run.finished],
+      settled: { status: 'accepted' },
+    },
+    { name: 'finishes it', events: () => [Run.usage, Run.finished], settled: { status: 'accepted' } },
+    { name: 'refuses it', events: () => [Run.usage, Run.refused], settled: refused },
+  ])('stays unknown until the host $name', async ({ events, settled }) => {
+    const connector = await Connector.start({ managed: true });
+    const stream = new HeldStream();
+    connector.thread().backend.reply(Connector.runRoute, stream.reply);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const command = connector.prompt({ branchFrom: 'entry-7' });
+    expect(await Run.timedOut(connector, command, stream)).toMatchObject(unknown);
+    await expect(connector.run(command, Connector.policy, true)).resolves.toMatchObject(unknown);
+    stream.send(...events(command.operationId));
+    await connector.usage.seen(() => true);
+    await expect(connector.run(command, Connector.policy, true)).resolves.toEqual(settled);
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+    expect(connector.usage.all).toMatchObject([{ operationId: command.operationId, status: 'measured' }]);
+  });
+
+  // Pi shows a prompt at once and takes it after its setup, which can outlast the response.
+  it('accepts an ordinary prompt the host has only shown, and a later failure of its run does not refuse it', async () => {
+    const connector = await Connector.start({ managed: true });
+    const stream = new HeldStream();
+    connector.thread().backend.reply(Connector.runRoute, stream.reply);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const command = connector.prompt();
+    expect(await Run.timedOut(connector, command, stream)).toEqual({ status: 'accepted' });
+    stream.send(Run.usage, Run.refused);
+    await connector.usage.seen(() => true);
+    await expect(connector.run(command, Connector.policy, true)).resolves.toEqual({ status: 'accepted' });
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+    expect(connector.usage.all).toMatchObject([{ operationId: command.operationId, status: 'measured' }]);
+  });
+
+  it('stays unknown when the stream ends without a decision', async () => {
+    const connector = await Connector.start({ managed: true });
+    const stream = new HeldStream();
+    connector.thread().backend.reply(Connector.runRoute, stream.reply);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const command = connector.prompt({ branchFrom: 'entry-7' });
+    await Run.timedOut(connector, command, stream);
+    stream.end();
+    await connector.usage.seen(() => true);
+    await expect(connector.run(command, Connector.policy, true)).resolves.toMatchObject(unknown);
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+  });
+
+  it('ignores the decision on a run from an earlier replay window', async () => {
+    const connector = await Connector.start({ managed: true });
+    const [earlier, current] = [new HeldStream(), new HeldStream()];
+    connector.thread().backend.reply(Connector.runRoute, earlier.reply, current.reply);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const command = connector.prompt({ branchFrom: 'entry-7' });
+    await Run.timedOut(connector, command, earlier);
+    vi.setSystemTime(Date.now() + REMOTE_COMMAND_RETRY_WINDOW_MS);
+    await Run.timedOut(connector, command, current);
+    earlier.send(Run.refused);
+    await connector.usage.seen(() => true);
+    await expect(connector.run(command, Connector.policy, true)).resolves.toMatchObject(unknown);
+    current.send(Connector.receipt(command.operationId), Run.finished);
+    await vi.waitFor(() => expect(connector.usage.all).toHaveLength(2));
+    await expect(connector.run(command, Connector.policy, true)).resolves.toEqual({ status: 'accepted' });
+  });
+});
+
+describe('HostCommands response deadline of an ordinary run', () => {
+  /** Sends a prompt on a held stream, shows it unless `started` is false, and lets the response come due. */
+  const overdue = async (extra: Parameters<Connector['prompt']>[0] = {}, started = true) => {
+    const due = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(due.signal);
+    const observed = vi.spyOn(RunAcceptance.prototype, 'observe');
+    const connector = await Connector.start();
+    const stream = new HeldStream();
+    connector.thread().backend.reply(Connector.runRoute, stream.reply);
+    const command = connector.prompt(extra);
+    const result = connector.run(command);
+    await connector.backend.received(Connector.runRoute);
+    if (started) {
+      stream.send(Run.shown(command.operationId));
+      await vi.waitFor(() => expect(observed).toHaveBeenCalled());
+    }
+    due.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    return { connector, command, result: await result };
+  };
+
+  it.each([
+    { name: 'prompt', extra: {}, expected: accepted },
+    { name: 'edit', extra: { branchFrom: 'entry-7' }, expected: unknown },
+  ])('returns the same decision for a slow $name without resending', async ({ extra, expected }) => {
+    const { connector, command, result } = await overdue(extra);
+    expect(result).toMatchObject(expected);
+    await expect(connector.run(command)).resolves.toEqual(result);
+    expect(connector.backend.sent(Connector.runRoute)).toHaveLength(1);
+  });
+
+  it('rejects a prompt whose run has not started', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { result } = await overdue({}, false);
+    expect(result).toEqual({ status: 'rejected', message: 'The host could not perform the operation.' });
+  });
+});

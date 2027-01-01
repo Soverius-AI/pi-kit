@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { AbstractAgent } from '@ag-ui/client';
-import { type AgentCapabilities, type BaseEvent, EventType, type Message, type RunAgentInput } from '@ag-ui/core';
+import { type AgentCapabilities, type BaseEvent, EventType, type UserMessage, type RunAgentInput } from '@ag-ui/core';
 import {
   closeOpenBlocks,
   createMapContext,
@@ -9,7 +9,6 @@ import {
   type MapContext,
   mapEvent,
   mapUiEvent,
-  messagesSnapshot,
   sessionToMessages,
   type PiEvent,
   reviewActivity,
@@ -22,6 +21,7 @@ import {
   type PiDialogAnswer,
   type ProxiedMcpRequest,
   proxiedMcpRequestOf,
+  type ReviewComment,
   reviewBatchOf,
   skillChipsOf,
   TreeEntryIdSchema,
@@ -30,12 +30,13 @@ import { Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { ResumeEntrySchema } from '@ag-ui/core/schemas';
 import { type RunPolicy, RunPolicyScope } from '../pi/run-policy';
-import { type PiImage, PiSessionService } from '../pi/pi-session.service';
+import { type PiImage, PiSessionService, type PromptEntries } from '../pi/pi-session.service';
 import type { DialogAnswer } from '../pi/ui-bridge';
 import type { ThreadsService } from '../threads/threads.service';
+import { branchSnapshot } from './branch';
 import { expandChips } from './chip-expansion';
 import { expandFileRefs, fileRefsOf } from './file-refs';
-import { isFollowRun, streamingBehavior, toAnswer } from './run-input';
+import { isFollowRun, newestUserMessage, promptAccepted, streamingBehavior, toAnswer } from './run-input';
 
 export type ThreadResolver = Pick<ThreadsService, 'prepareRun' | 'sessionOpened'>;
 
@@ -51,19 +52,24 @@ export interface PiAgentOptions {
   carry: Map<string, MapContext>;
   /** Answers an MCP App's request (`forwardedProps.__proxiedMCPRequest`) on pi's own MCP connection. */
   relayMcp: (threadId: string, request: ProxiedMcpRequest, signal?: AbortSignal) => Promise<unknown>;
-  /** Called once a review batch is recorded in the session: the pending comments of the thread are sent, so they are dropped. */
-  reviewRecorded?: (threadId: string) => void | Promise<void>;
+  /** On acceptance, clear only the submitted comments that are still unchanged. */
+  reviewRecorded?: (threadId: string, sent: readonly ReviewComment[]) => void | Promise<void>;
   /**
    * Called when the thread is ready and pi is about to get a prompt (nothing written to the session yet): the folder's snapshot is taken first,
    * so the run has its "before". `false`: the run was stopped meanwhile, and pi never gets the prompt.
    */
   beforePrompt?: (threadId: string) => Promise<boolean>;
+  /** Aborted when the thread's current run is stopped, for the awaits after `beforePrompt`. */
+  signalFor?: (threadId: string) => AbortSignal | undefined;
 }
 
 const logger = new Logger('PiAgent');
 
 /** The window in which several dialogs opened together are reported as one interrupt. */
 const INTERRUPT_BATCH_MS = 30;
+
+/** Where the run that carries a prompt now emits: a dialog can end the run that sent it before pi takes the prompt. */
+const listening = new WeakMap<MapContext, (events: BaseEvent[]) => void>();
 
 /**
  * The AG-UI face of pi: `CopilotRuntime` registers one of these as agent `pi`, calls
@@ -127,12 +133,25 @@ export class PiAgent extends AbstractAgent {
     }
   }
 
+  private async clearSentReview(threadId: string, sent: readonly ReviewComment[]): Promise<void> {
+    try {
+      await this.options.reviewRecorded?.(threadId, sent);
+    } catch (error) {
+      logger.warn(`Could not clear sent review comments for ${threadId}: ${String(error)}`);
+    }
+  }
+
   run(input: RunAgentInput): Observable<BaseEvent> {
     return new Observable<BaseEvent>((subscriber) => {
       const { threadId, runId } = input;
       const unsubscribers: (() => void)[] = [];
       let finished = false;
       let interrupted = false;
+      // Sends the receipt for the prompt once pi holds it: at its insertion, at an interrupt or when an extension handled it.
+      let acknowledge: (() => void) | undefined;
+      // Read once: later the thread's signal may be another run's.
+      const signal = this.options.signalFor?.(threadId);
+      const stopped = (): boolean => subscriber.closed || !!signal?.aborted;
 
       const emit = (events: BaseEvent[]): void => {
         for (const event of events) {
@@ -191,6 +210,8 @@ export class PiAgent extends AbstractAgent {
           );
           interrupted = true;
           this.options.carry.set(threadId, ctx);
+          // An extension asks before the message is written: pi holds the prompt and goes on with it in the run that resumes.
+          acknowledge?.();
           emit([...closeOpenBlocks(ctx), interruptFinished(threadId, runId, dialogs)]);
           onInterrupt();
         };
@@ -205,6 +226,7 @@ export class PiAgent extends AbstractAgent {
               emit(subagentEnvelope(event, mapEvent(event, ctx)));
               // pi hands a message to its listeners before it writes the entry, so the new leaf is read a moment later.
               if (event.type === 'message_end' || (event.type === 'compaction_end' && event['aborted'] !== true)) {
+                if (event.type === 'message_end' && event.message.role === 'user') acknowledge?.();
                 queueMicrotask(() => this.emitTree(threadId, emit));
               }
             } catch (error) {
@@ -216,6 +238,7 @@ export class PiAgent extends AbstractAgent {
           () => timer && clearTimeout(timer),
         );
         this.activeThreadId = threadId;
+        listening.set(ctx, emit);
         // Dialogs that opened before this run was listening (and were not reported) count too.
         if (this.sessions.pendingDialogs(threadId, true).length > 0) schedule();
         return interrupt;
@@ -240,7 +263,10 @@ export class PiAgent extends AbstractAgent {
         ]);
         if (result === 'interrupted' || finished) return;
         // A prompt an extension handled itself starts no run, so pi never settles.
-        if (!ctx.state.finished) emit(mapEvent({ type: 'agent_settled', aborted: false }, ctx));
+        if (!ctx.state.finished) {
+          acknowledge?.();
+          emit(mapEvent({ type: 'agent_settled', aborted: false }, ctx));
+        }
       };
 
       emit([{ type: EventType.RUN_STARTED, threadId, runId } as BaseEvent]);
@@ -348,10 +374,11 @@ export class PiAgent extends AbstractAgent {
             return await settle(ctx, this.sessions.whenPromptDone(threadId), interrupt);
           }
 
-          const prompt = newestUserPrompt(input.messages);
+          const user = newestUserMessage(input.messages);
+          if (!user) return emit([finishedEvent(threadId, runId)]);
+          const prompt = userPrompt(user);
           const governed = RunPolicyScope.current();
-          const chips = !governed && prompt ? skillChipsOf(input.forwardedProps) : [];
-          if (!prompt) return emit([finishedEvent(threadId, runId)]);
+          const chips = governed ? [] : skillChipsOf(input.forwardedProps);
 
           const target = await this.options.threads.prepareRun(threadId, resolveCwd(input, this.options.defaultCwd));
           const info = await this.sessions.open(threadId, target);
@@ -366,29 +393,30 @@ export class PiAgent extends AbstractAgent {
           const refusal = governed ? this.sessions.runRefusal(threadId, governed) : undefined;
           if (refusal) return fail(refusal, 'policy');
 
-          if (this.sessions.isStreaming(threadId)) {
-            if (!behavior || governed) return fail('This thread is already running.', 'busy');
+          const streaming = this.sessions.isStreaming(threadId);
+          if (streaming && (!behavior || governed)) return fail('This thread is already running.', 'busy');
+
+          // Expand before moving the leaf. Queued prompts use the expanded text without writing
+          // chip metadata, which would otherwise attach to the current turn.
+          const body = chips.length
+            ? expandChips(chips, prompt.text, await this.sessions.chipResources(threadId))
+            : prompt.text;
+          const text = expandFileRefs(info.cwd, fileRefsOf(input)) + body;
+          if (stopped()) return emit([finishedEvent(threadId, runId, true)]);
+          if (streaming) {
             const queue = behavior === 'steer' ? this.sessions.steer : this.sessions.followUp;
-            // Chips are expanded here too: pi expands only a leading `/skill:`, and the message is queued as text. A queued message
-            // is not recorded as a `pi-kit.skills` entry (it would sit before the wrong prompt), so it reads as `/skill:name …` after a reload.
-            const queued =
-              chips.length > 0
-                ? expandChips(chips, prompt.text, await this.sessions.chipResources(threadId))
-                : prompt.text;
-            await queue.call(
-              this.sessions,
-              threadId,
-              expandFileRefs(info.cwd, fileRefsOf(input)) + queued,
-              prompt.images,
-            );
-            return emit([finishedEvent(threadId, runId)]);
+            await queue.call(this.sessions, threadId, text, prompt.images);
+            return emit([promptAccepted(user.id), finishedEvent(threadId, runId)]);
           }
 
+          // Asked once everything is prepared, so a Stop during the preparation counts.
           if (this.options.beforePrompt && !(await this.options.beforePrompt(threadId)))
             return emit([finishedEvent(threadId, runId, true)]);
 
+          if (stopped()) return emit([finishedEvent(threadId, runId, true)]);
           const branchFrom = (input.forwardedProps as { piKitBranchFrom?: unknown } | undefined)?.piKitBranchFrom;
-          if (branchFrom !== undefined) {
+          const branching = branchFrom !== undefined;
+          if (branching) {
             const target = TreeEntryIdSchema.safeParse(branchFrom);
             const entry = target.success ? this.sessions.entry(threadId, target.data) : undefined;
             if (
@@ -399,49 +427,24 @@ export class PiAgent extends AbstractAgent {
               return fail('That turn is no longer available to branch from.');
             if (this.sessions.pendingDialogs(threadId).length)
               return fail('Answer or stop the pending request before branching.');
-            if ((await this.sessions.navigate(threadId, target.data, { publish: false })).cancelled)
-              return fail('The host cancelled branching.');
-            const mcpApp = this.sessions.mcpAppLookup(threadId);
-            emit([
-              messagesSnapshot(sessionToMessages(this.sessions.branch(threadId).entries, mcpApp ? { mcpApp } : {})),
-            ]);
+            const { cancelled } = await this.sessions.navigate(threadId, target.data, { publish: false });
+            if (stopped()) return emit([finishedEvent(threadId, runId, true)]);
+            if (cancelled) return fail('The host cancelled branching.');
           }
 
-          // Review comments: the structured batch goes into the session first, as a `custom` entry that pi
-          // never sends to the model; the prompt carries the same comments as text. The transcript shows the batch as a chip.
           const review = reviewBatchOf(input.forwardedProps);
-          if (review) {
-            try {
-              const entryId = this.sessions.appendReview(threadId, review);
-              emit([reviewActivity(entryId, review.comments)]);
-              await this.options.reviewRecorded?.(threadId);
-            } catch (error) {
-              logger.warn(
-                `Could not record the review batch of thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`,
-              );
-            }
-          }
+          const skills = body === prompt.text ? undefined : { chips, text: prompt.text.trim() };
 
-          // Skill and prompt-template chips: pi gets one `<skill>` block per chip and then the sentence; the session records the chips
-          // and the sentence as a `custom` entry, so the transcript draws the chips over the sentence instead of the instructions.
-          let body = prompt.text;
-          if (chips.length > 0) {
-            const expanded = expandChips(chips, prompt.text, await this.sessions.chipResources(threadId));
-            if (expanded !== prompt.text) {
-              body = expanded;
-              try {
-                const entryId = this.sessions.appendSkills(threadId, { chips, text: prompt.text.trim() });
-                emit([skillsActivity(entryId, chips)]);
-              } catch (error) {
-                logger.warn(
-                  `Could not record the chips of thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`,
-                );
-              }
-            }
-          }
-
-          const text = expandFileRefs(info.cwd, fileRefsOf(input)) + body;
+          // The rows drawn under the prompt wait for its receipt, which for a branch replaces the transcript.
+          const held: BaseEvent[] = [];
           const mcpApp = this.sessions.mcpAppLookup(threadId);
+          // Capture the exact prefix once, before Pi can append the prompt or stream a reply.
+          const before =
+            branching && sessionToMessages(this.sessions.branch(threadId).entries, mcpApp ? { mcpApp } : {});
+          acknowledge = () => {
+            acknowledge = undefined;
+            emit([before ? branchSnapshot(before, user) : promptAccepted(user.id), ...held]);
+          };
           // The client already has the prompt (what the user typed, or the message CopilotKit made of a click on a surface), so pi's echo of it is skipped.
           const ctx = createMapContext({
             threadId,
@@ -451,10 +454,21 @@ export class PiAgent extends AbstractAgent {
             skipUserMessages: 1,
             ...(mcpApp ? { mcpApp } : {}),
           });
+          const onAccepted = (entries: PromptEntries): void => {
+            const rows = [
+              ...(review && entries.review ? [reviewActivity(entries.review, review.comments)] : []),
+              ...(skills && entries.skills ? [skillsActivity(entries.skills, chips)] : []),
+            ];
+            if (acknowledge) held.push(...rows);
+            else listening.get(ctx)?.(rows);
+            if (review) void this.clearSentReview(threadId, review.comments);
+          };
           const interrupt = attach(ctx);
-          const start = () => this.sessions.prompt(threadId, text, { images: prompt.images });
+          const start = () =>
+            this.sessions.prompt(threadId, text, { images: prompt.images, review, skills, onAccepted });
           await settle(ctx, policy ? RunPolicyScope.run(policy, start) : start(), interrupt);
         } catch (error) {
+          if (stopped()) return emit([finishedEvent(threadId, runId, true)]);
           fail(error instanceof Error ? error.message : String(error));
         }
       })();
@@ -532,14 +546,11 @@ interface UserPrompt {
   images: PiImage[];
 }
 
-/** The text and inline images of the last message, if that message is from the user. */
-function newestUserPrompt(messages: Message[]): UserPrompt | undefined {
-  const last = messages.at(-1);
-  if (last?.role !== 'user') return undefined;
-  if (typeof last.content === 'string') return { text: last.content, images: [] };
+function userPrompt({ content }: UserMessage): UserPrompt {
+  if (typeof content === 'string') return { text: content, images: [] };
   const text: string[] = [];
   const images: UserPrompt['images'] = [];
-  for (const part of last.content) {
+  for (const part of content) {
     if (part.type === 'text') text.push(part.text);
     else if (part.type === 'image' && part.source.type === 'data') {
       images.push({ data: part.source.value, mimeType: part.source.mimeType });

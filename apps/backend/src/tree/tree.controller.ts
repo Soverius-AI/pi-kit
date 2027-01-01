@@ -35,10 +35,10 @@ export class TreeController {
   @ApiOperation({
     summary: 'Get the session tree',
     description:
-      "Returns the thread's turns in display order with the lane of each already assigned. With `raw=1` it returns pi's entries as they are in the session file instead.",
+      'Returns turns in display order with lanes assigned. Portable trees support selecting saved paths, editing turns and continuing after a turn. Read-only trees allow browsing only. Use raw=1 for native Pi entries.',
   })
   @Responds(SessionTreeSchema.or(RawSessionTreeSchema))
-  @Fails({ 404: NO_THREAD })
+  @Fails({ 404: NO_THREAD, 409: 'Raw entries require a Pi session.' })
   get(
     @Param('id') id: string,
     @Query({ schema: TreeQuerySchema }) query: z.infer<typeof TreeQuerySchema>,
@@ -52,20 +52,19 @@ export class TreeController {
     summary: 'Get an entry',
     description: 'Returns the role and text of one entry of the session, for "Edit and branch".',
   })
-  @ApiParam({ name: 'entryId', description: 'The pi entry id.', schema: { type: 'string' } })
+  @ApiParam({ name: 'entryId', description: 'The message or native entry id.', schema: { type: 'string' } })
   @Responds(EntryTextSchema)
   @Fails({ 404: NO_ENTRY })
   entry(@Param('id') id: string, @Param('entryId') entryId: string): Promise<EntryText> {
     return this.tree.entryText(id, entryId);
   }
 
-  /** Moves the leaf, resets the transcript to the branch (a snapshot in the replay log) and announces `pi.tree`. */
   @Remote()
   @Post('navigate')
   @ApiOperation({
     summary: 'Go to an entry',
     description:
-      'Moves the leaf of the session to an entry, optionally with a summary of the branch being left, and resets the transcript to that branch.',
+      'Selects a saved path using its last turn and the expected tree revision, or moves to a Pi entry. Only Pi can summarize the branch being left. The transcript follows the selected path.',
   })
   @Responds(NavigateResultSchema, { status: 201 })
   @Fails({ 404: NO_ENTRY, 409: NOT_IDLE })
@@ -73,8 +72,8 @@ export class TreeController {
     @Param('id') id: string,
     @Body({ schema: NavigateRequestSchema }) body: z.infer<typeof NavigateRequestSchema>,
   ): Promise<NavigateResult> {
-    const { targetId, summarize, instructions } = body;
-    return this.tree.navigate(id, targetId, { summarize, instructions });
+    const { targetId, summarize, instructions, expectedRevision } = body;
+    return this.tree.navigate(id, targetId, { summarize, instructions, expectedRevision });
   }
 
   /** "Summarize branch": `navigate` with a model-written summary of the branch being left, attached at the target. */

@@ -176,7 +176,16 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "קובץ Pi המקורי חסר. ליצור הפעלת Pi חדשה מההודעות ומהענפים שנשמרו? פרטים ייחודיים ל-Pi עלולים ללכת לאיבוד.",
+      "continueAfter": "המשך אחרי התור הזה",
+      "after": "המשך אחרי תור {{turn}}",
+      "notice": "הפעלה חדשה עם הטקסט הקודם בלבד. הקבצים לא ישתנו.",
+      "stale": "השיחה השתנתה. יש לבחור שוב את התור.",
+      "busy": "לפני יצירת ענף יש להמתין לסיום ההרצה הנוכחית."
+    },
     "sessionPanel": {
+      "readOnly": "קריאה בלבד",
       "session": "הפעלה",
       "view": "תצוגה",
       "turns": "סובב",
@@ -222,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "אין עוד תורים לפגישה הזאת."
     },
     "graphStore": {
+      "branchingCancelled": "יצירת הענף בוטלה.",
       "turn": "\"תפנית {{value1}}\"",
       "systemPrompt": "& הפעלה מערכת",
       "sections": "חלקים {{value1}}",
@@ -881,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "Queue: {{value1}}",
+      "deliveryUnknown": "לא ניתן לאשר שההודעה נמסרה. יש לבדוק את השרשור לפני ניסיון נוסף.",
+      "settingNoLongerOffered": "ההודעה לא נשלחה כי הגדרת הרשאות שנבחרה כבר לא זמינה. יש לבדוק את הרשאות הסוכן לפני השליחה החוזרת.",
       "theShellCommandProducedNoResult": "פקודת המעטפת לא הניבה תוצאות.",
       "regenerate": "רג'נרט: {{value1}}"
     },

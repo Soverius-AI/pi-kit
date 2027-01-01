@@ -15,6 +15,9 @@ import {
 import { type ComposerChip, type QueueItem, endsWithQuestion, queueItems, replyOptions } from '@pi-kit/protocol';
 import { withChatDomainState } from './with-chat-domain-state';
 
+/** One shared empty list: a submission compares the chips by identity to see whether the composer changed meanwhile. */
+const noChips: readonly ComposerChip[] = [];
+
 /** Transcript, model and context projections. */
 export function withChatTranscript<_>() {
   return signalStoreFeature(
@@ -70,7 +73,7 @@ export function withChatTranscript<_>() {
       const running = computed(() => store._agentStore().isRunning() && !store.syncRun());
       const activities = computed(() => activityMap(messages()));
       const chips = computed<readonly ComposerChip[]>(
-        () => store.chipsByThread()[store._threads.selectedId() ?? ''] ?? [],
+        () => store.chipsByThread()[store._threads.selectedId() ?? ''] ?? noChips,
       );
       return {
         /** The skill and prompt-template chips of the open thread's composer, in the order they were added. */

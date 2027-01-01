@@ -23,6 +23,17 @@ pk-engine-logo {
   max-width: 9rem;
   color: var(--pk-muted);
 }
+/* Two lines fit the 32px row; the retry button's tooltip has the full text. */
+.refused {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  max-width: 16rem;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding-inline: 4px;
+}
 .choice {
   line-height: 1;
   max-width: 13rem;

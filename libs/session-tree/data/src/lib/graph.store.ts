@@ -1,4 +1,4 @@
-import { latestBranchEntry, siblingTurns } from '@pi-kit/protocol';
+import { harnessKey, latestBranchEntry, siblingTurns } from '@pi-kit/protocol';
 import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { computed, effect, inject, untracked } from '@angular/core';
@@ -24,17 +24,23 @@ import {
   withSelection,
   writeStorage,
 } from '@pi-kit/data-access';
-import type { SessionContext, SessionTree, TreeRow } from '@pi-kit/protocol';
+import type { BranchIntent, SessionContext, SessionTree, TreeRow } from '@pi-kit/protocol';
 import { footPath, pathCrumbs, positionLine, treeSummary } from '@pi-kit/session-tree/util';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { DEFAULT_TREE_POLICY, TREE_POLICY } from './tree-policy';
 
-/** The turn the composer is about to branch from ("Edit and branch", ↑ in an empty composer). */
+/** The turn the composer is about to branch from ("Edit and branch", "Continue after", ↑ in an empty composer). */
 export interface BranchDraft {
-  /** The user message entry to branch from; the new message becomes its sibling. */
+  /** The user message entry to branch from. */
   entryId: string;
   turn: number;
-  text: string;
+  /** `before`: the new message becomes the turn's sibling. `after`: it follows the turn. */
+  cut: BranchIntent['cut'];
+  /** The branch starts a fresh session with the earlier text. */
+  portable: boolean;
+  /** The engine and tree revision the turn was chosen on; a branch from anything else is refused. Older backends send no revision. */
+  engine: string;
+  revision: string | undefined;
 }
 
 export interface RawTree {
@@ -61,7 +67,8 @@ interface GraphState {
   context: SessionContext | undefined;
   /** What the card is waiting for ("Moving to turn 4"); the buttons are disabled meanwhile. */
   busy: string | undefined;
-  branch: BranchDraft | undefined;
+  /** The pending branch of each thread, kept beside its composer draft. */
+  drafts: Readonly<Record<string, BranchDraft>>;
   /** "Fold side branches" (remembered per thread, on by default), the branches the user unfolded meanwhile, and "Find a turn". */
   fold: boolean;
   expanded: ReadonlySet<string>;
@@ -161,7 +168,7 @@ export const GraphStore = signalStore(
     raw: undefined,
     context: undefined,
     busy: undefined,
-    branch: undefined,
+    drafts: {},
     fold: true,
     expanded: new Set<string>(),
     query: '',
@@ -169,9 +176,23 @@ export const GraphStore = signalStore(
   withProps(() => ({ _policy: inject(TREE_POLICY) })),
   withRequestStatus(),
   withSelection(),
-  withComputed(({ _policy, tree, selectedId, raw }) => {
+  withComputed(({ _policy, tree, selectedId, raw, drafts }) => {
     const translate = inject(Language).t;
+    const threads = inject(ThreadsStore);
+    const mode = computed(() => {
+      const current = tree();
+      // A portable cut needs a revision. Only older Pi hosts can move the leaf without one.
+      if (current?.readOnly || (current?.branchMode === 'portable' && !current.revision)) return 'read-only';
+      if (current?.branchMode) return current.branchMode;
+      return threads.selected()?.harness?.kind === 'acp' ? 'read-only' : 'native';
+    });
     return {
+      readOnly: computed(() => mode() === 'read-only'),
+      /** pi's own session file: raw entries, the context inspector, labels, summaries and forks exist only here. */
+      native: computed(() => mode() === 'native'),
+      portable: computed(() => mode() === 'portable'),
+      /** The branch pending in the composer of the selected thread. */
+      branch: computed<BranchDraft | undefined>(() => drafts()[threads.selectedId() ?? '']),
       selectedRow: computed<TreeRow | undefined>(() => tree()?.rows.find((r) => r.id === selectedId())),
       crumbs: computed(() => pathCrumbs(translate, tree())),
       summary: computed(() => {
@@ -219,6 +240,64 @@ export const GraphStore = signalStore(
     const ui = inject(UiStore);
     let abort: AbortController | undefined;
     let marked: Element[] = [];
+    /** Counts the selections (thread or engine): work that began under an earlier one is dropped. */
+    let epoch = 0;
+    let edits = 0;
+
+    const selection = (): (() => boolean) => {
+      const started = epoch;
+      return () => started === epoch;
+    };
+    const engine = (): string => harnessKey(threads.selected()?.harness);
+
+    /** Runs `work` with the card's buttons disabled; a selection change releases them by itself. */
+    const whileBusy = async <T>(busy: string, work: () => Promise<T>): Promise<T> => {
+      const current = selection();
+      patchState(store, { busy });
+      try {
+        return await work();
+      } finally {
+        if (current()) patchState(store, { busy: undefined });
+      }
+    };
+
+    /** A new action needs the latest revision even if the debounced refresh has not fired yet. */
+    const loadTree = async (threadId: string): Promise<SessionTree | undefined> => {
+      const loaded = store.tree();
+      if (loaded && !loaded.revision) return loaded;
+      const current = selection();
+      const answer = await unwrap(treeGet({ client: api.client, path: { id: threadId } }));
+      if (!current()) return undefined;
+      if (!('rows' in answer))
+        throw new Error(translate('session-tree.graphStore.theBackendAnsweredTheSessionTreeWith'));
+      if (loaded?.revision && !answer.revision) throw new Error(translate('session-tree.portable.stale'));
+      if (store.tree() !== loaded && store.tree()?.revision !== answer.revision)
+        throw new Error(translate('session-tree.portable.stale'));
+      abort?.abort();
+      patchState(store, { tree: answer });
+      return answer;
+    };
+
+    const navigate = async (threadId: string, targetId: string, expectedRevision?: string): Promise<void> => {
+      const { cancelled } = await unwrap(
+        treeNavigate({
+          client: api.client,
+          path: { id: threadId },
+          body: { targetId, ...(expectedRevision ? { expectedRevision } : {}) },
+        }),
+      );
+      if (cancelled) throw new Error(translate('session-tree.graphStore.branchingCancelled'));
+    };
+
+    /** Forgets `draft` only: an edit picked while a request was outstanding stays pending. */
+    const dropDraft = (threadId: string, draft: BranchDraft | undefined): void => {
+      if (!draft || store.drafts()[threadId] !== draft) return;
+      patchState(store, (s) => {
+        const drafts = { ...s.drafts };
+        delete drafts[threadId];
+        return { drafts };
+      });
+    };
 
     // ---- the transcript pointing back (DOM)
 
@@ -276,11 +355,60 @@ export const GraphStore = signalStore(
 
     const rowById = (rowId: string): TreeRow | undefined => store.tree()?.rows.find((r) => r.id === rowId);
 
+    const editTurn = async (id?: string): Promise<boolean | undefined> => {
+      const threadId = threads.selectedId();
+      if (!threadId || store.readOnly()) return false;
+      const selected = selection();
+      const edit = ++edits;
+      const typed = session.draft();
+      const current = (): boolean => selected() && edit === edits && session.draft() === typed && !store.readOnly();
+      try {
+        const tree = await loadTree(threadId);
+        if (!tree || !current()) return undefined;
+        const row =
+          id === undefined
+            ? [...tree.rows].reverse().find((r) => r.kind === 'turn' && r.onActivePath)
+            : tree.rows.find((r) => r.id === id && r.kind === 'turn');
+        if (!row?.turn) {
+          if (id !== undefined) session.say('info', translate('session-tree.graphStore.thatMessageIsNotInTheSession'));
+          return false;
+        }
+        // Reselecting the same stale edit refreshes its target without replacing the unsent draft.
+        const pending = store.branch();
+        if (
+          id &&
+          pending?.entryId === id &&
+          pending.cut === 'before' &&
+          pending.engine === engine() &&
+          pending.revision !== tree.revision
+        ) {
+          beginBranch(row, 'before');
+          return true;
+        }
+        const entry = await unwrap(treeEntry({ client: api.client, path: { id: threadId, entryId: row.id } }));
+        if (!current()) return undefined;
+        if (store.tree()?.revision !== tree.revision) throw new Error(translate('session-tree.portable.stale'));
+        if (!entry.text) {
+          session.say('info', translate('session-tree.graphStore.thatTurnHasNoTextToEdit'));
+          return false;
+        }
+        beginBranch(row, 'before', entry.text);
+        return true;
+      } catch (error) {
+        if (!current()) return undefined;
+        session.say('error', translate('session-tree.graphStore.editAndBranch', { value1: errorMessage(error) }));
+        return false;
+      }
+    };
+
     const methods = {
       /** Starts a thread from nothing: called when the selection changes. */
       reset(threadId: string | undefined): void {
         abort?.abort();
+        clearSync();
+        epoch++;
         patchState(store, {
+          view: threads.selected()?.harness?.kind === 'acp' ? 'turns' : store.view(),
           context: undefined,
           fold: readFold(threadId),
           expanded: new Set<string>(),
@@ -288,13 +416,13 @@ export const GraphStore = signalStore(
           tree: undefined,
           raw: undefined,
           selectedId: undefined,
-          branch: undefined,
+          busy: undefined,
         });
         store.clearError();
       },
 
       async refresh(threadId = threads.selectedId()): Promise<void> {
-        if (!threadId || (threads.selected()?.harness?.kind ?? 'pi') !== 'pi') return;
+        if (!threadId || threadId !== threads.selectedId()) return;
         abort?.abort();
         const current = (abort = new AbortController());
         store.requestStarted();
@@ -305,7 +433,7 @@ export const GraphStore = signalStore(
                 throw new Error(translate('session-tree.graphStore.theBackendAnsweredTheSessionTreeWith'));
               return answer;
             }),
-            store.view() === 'entries'
+            store.native() && store.view() === 'entries'
               ? unwrap(treeGet({ client: api.client, path: { id: threadId }, query: { raw: '1' } })).then((answer) => {
                   if (!('entries' in answer))
                     throw new Error(translate('session-tree.graphStore.theBackendAnsweredTheRawEntriesWith'));
@@ -317,12 +445,13 @@ export const GraphStore = signalStore(
                   };
                 })
               : Promise.resolve(undefined),
-            store.view() === 'context'
+            store.native() && store.view() === 'context'
               ? unwrap(sessionContext({ client: api.client, path: { id: threadId }, signal: current.signal }))
               : Promise.resolve(undefined),
           ]);
           if (current.signal.aborted || threads.selectedId() !== threadId) return;
           patchState(store, { tree, raw, ...(context ? { context } : {}) });
+          if (!store.native()) patchState(store, { view: 'turns' });
           store.requestDone();
           const selected = store.selectedId();
           if (!selected || !tree.rows.some((r) => r.id === selected)) store.setSelected(tree.leafRowId);
@@ -339,10 +468,12 @@ export const GraphStore = signalStore(
         store.setSelected(rowId);
       },
       setView(view: 'turns' | 'entries' | 'context'): void {
+        if (!store.native() && view !== 'turns') return;
         patchState(store, { view });
       },
       /** The composer's context ring asks for the inspector: the Session panel opens on the context view. */
       showContext(): void {
+        if (!store.native()) return;
         patchState(store, { view: 'context' });
         ui.setPanel('tree');
       },
@@ -380,7 +511,9 @@ export const GraphStore = signalStore(
       /** Double click or Enter on a row. */
       goHereById(rowId: string): void {
         const row = rowById(rowId);
-        if (row) void methods.goHere(row);
+        if (!row) return;
+        if (store.readOnly() || (!store.native() && row.onActivePath)) return methods.pick(rowId);
+        void methods.goHere(row);
       },
       /** "Jump to current": the leaf row becomes the selection. */
       jumpToCurrent(): string | undefined {
@@ -391,15 +524,24 @@ export const GraphStore = signalStore(
 
       // ---- the actions of the selected-turn card
 
-      /** Moves the leaf to the end of the row and resets the transcript to that branch. */
+      /** Moves the leaf to the end of the row and resets the transcript to that branch. A portable tree restores the row's whole saved path. */
       async goHere(row: TreeRow): Promise<void> {
-        if (!row.endId || row.isLeaf) return;
-        await move(row.endId, translate('session-tree.graphStore.movingTo', { value1: describe(translate, row) }));
+        if (row.isLeaf || (!store.native() && row.onActivePath)) return;
+        const { endId } = store.native() ? row : latestBranchEntry(store.tree()?.rows ?? [], row);
+        if (!endId) return;
+        await move(endId, translate('session-tree.graphStore.movingTo', { value1: describe(translate, row) }));
+      },
+
+      /** Portable trees: the next message follows the turn, on a branch of its own. Nothing moves until it is sent. */
+      continueAfter(row: TreeRow): void {
+        const target = rowById(row.id);
+        if (!target?.endId || target.isLeaf || !store.portable()) return;
+        beginBranch(target, 'after');
       },
 
       /** "Summarize branch": go to the row, carrying a model-written summary of the branch being left. */
       async summarize(row: TreeRow): Promise<void> {
-        if (!row.endId) return;
+        if (!row.endId || !store.native()) return;
         await move(
           row.endId,
           translate('session-tree.graphStore.summarizingTheBranchAndMovingTo', { value1: describe(translate, row) }),
@@ -407,17 +549,12 @@ export const GraphStore = signalStore(
         );
       },
 
-      /** Puts the user text into the composer; submitting moves to the turn's parent and prompts from there. */
-      async editAndBranch(row: TreeRow): Promise<void> {
-        const threadId = threads.selectedId();
-        if (!threadId || row.kind !== 'turn' || !row.turn) return;
-        try {
-          const entry = await unwrap(treeEntry({ client: api.client, path: { id: threadId, entryId: row.id } }));
-          if (!entry.text) return session.say('info', translate('session-tree.graphStore.thatTurnHasNoTextToEdit'));
-          methods.beginBranch({ entryId: row.id, turn: row.turn, text: entry.text });
-        } catch (error) {
-          session.say('error', translate('session-tree.graphStore.editAndBranch', { value1: errorMessage(error) }));
-        }
+      /**
+       * Puts the user text into the composer; submitting prompts from the turn's parent. Resolves to whether a branch is now pending,
+       * `undefined` when the thread, the draft or the wanted turn changed meanwhile.
+       */
+      editAndBranch(row: TreeRow): Promise<boolean | undefined> {
+        return row.kind === 'turn' && row.turn ? editTurn(row.id) : Promise.resolve(false);
       },
 
       /** Branch navigation: moves to the sibling at `index` and, below it, to the end of the newest line of turns (the branch as it was left). */
@@ -433,49 +570,30 @@ export const GraphStore = signalStore(
 
       /** Edit on a user message: its text goes into the composer, and sending it branches from that turn. */
       async editMessage(userMessageId: string): Promise<void> {
-        const row = store.tree()?.rows.find((r) => r.id === userMessageId && r.kind === 'turn');
-        if (row) return methods.editAndBranch(row);
-        session.say('info', translate('session-tree.graphStore.thatMessageIsNotInTheSession'));
+        await editTurn(userMessageId);
       },
 
-      /** ↑ in an empty composer: the newest turn of the active path. */
-      async recallLast(): Promise<boolean> {
-        const threadId = threads.selectedId();
-        if (!threadId) return false;
-        try {
-          let tree = store.tree();
-          if (!tree) {
-            const answer = await unwrap(treeGet({ client: api.client, path: { id: threadId } }));
-            if (!('rows' in answer))
-              throw new Error(translate('session-tree.graphStore.theBackendAnsweredTheSessionTreeWith'));
-            tree = answer;
-          }
-          const last = [...tree.rows].reverse().find((r) => r.kind === 'turn' && r.onActivePath);
-          if (!last) return false;
-          await methods.editAndBranch(last);
-          return store.branch() !== undefined;
-        } catch {
-          return false;
-        }
-      },
+      /** ↑ in an empty composer uses the newest turn of the active path. */
+      recallLast: () => editTurn(),
 
       /** A new thread with the path up to the row; it becomes the selection. */
       async forkToThread(row: TreeRow): Promise<void> {
         const threadId = threads.selectedId();
-        if (!threadId || !row.endId || row.kind === 'root') return;
-        patchState(store, { busy: translate('session-tree.graphStore.forkingIntoANewThread') });
-        try {
-          const created = await threads.fork(threadId, row.endId);
-          threads.select(created.id);
-          session.say(
-            'info',
-            translate('session-tree.graphStore.forkedIntoANewThread', { value1: describe(translate, row) }),
-          );
-        } catch (error) {
-          session.say('error', translate('session-tree.graphStore.forkToNewThread', { value1: errorMessage(error) }));
-        } finally {
-          patchState(store, { busy: undefined });
-        }
+        const { endId } = row;
+        if (!threadId || !store.native() || !endId || row.kind === 'root') return;
+        const current = selection();
+        await whileBusy(translate('session-tree.graphStore.forkingIntoANewThread'), async () => {
+          try {
+            const created = await threads.fork(threadId, endId);
+            if (current()) threads.select(created.id);
+            session.say(
+              'info',
+              translate('session-tree.graphStore.forkedIntoANewThread', { value1: describe(translate, row) }),
+            );
+          } catch (error) {
+            session.say('error', translate('session-tree.graphStore.forkToNewThread', { value1: errorMessage(error) }));
+          }
+        });
       },
 
       /** The entry a label is written on: a turn's user message, a compaction or summary entry; for the root row its last entry. */
@@ -487,84 +605,149 @@ export const GraphStore = signalStore(
       async label(row: TreeRow): Promise<void> {
         const threadId = threads.selectedId();
         const target = methods.labelTarget(row);
-        if (!threadId || !target) return;
+        if (!threadId || !store.native() || !target) return;
+        const current = selection();
         const answer = await dialogs.askName(
           row.label ?? '',
           translate('session-tree.graphStore.label', { value1: describe(translate, row) }),
           translate('session-tree.graphStore.labelEmptyToClear'),
         );
-        if (answer === undefined) return;
-        patchState(store, { busy: translate('session-tree.graphStore.savingTheLabel') });
-        try {
-          patchState(store, {
-            tree: await unwrap(
+        if (answer === undefined || !current() || !store.native()) return;
+        await whileBusy(translate('session-tree.graphStore.savingTheLabel'), async () => {
+          try {
+            const tree = await unwrap(
               treeLabel({
                 client: api.client,
                 path: { id: threadId },
                 body: { targetId: target, label: answer || null },
               }),
-            ),
-          });
-          void threads.refresh();
-        } catch (error) {
-          session.say('error', translate('session-tree.graphStore.labelcaef6', { value1: errorMessage(error) }));
-        } finally {
-          patchState(store, { busy: undefined });
-        }
+            );
+            if (current()) patchState(store, { tree });
+            void threads.refresh();
+          } catch (error) {
+            session.say('error', translate('session-tree.graphStore.labelcaef6', { value1: errorMessage(error) }));
+          }
+        });
       },
 
       // ---- branching from the composer
 
-      beginBranch(draft: BranchDraft): void {
-        patchState(store, { branch: draft });
-        ui.setComposerText(draft.text);
-        ui.focusComposer();
-        // The overlay would cover the composer the text is waiting in.
-        if (window.innerWidth < OVERLAY_BELOW_PX) ui.closePanel();
-      },
-
       cancelBranch(): void {
-        patchState(store, { branch: undefined });
+        const threadId = threads.selectedId();
+        if (threadId) dropDraft(threadId, store.branch());
       },
 
       /**
-       * Called by the composer when the user submits while a branch is pending: moves the leaf to the edited turn's parent
-       * and waits for the transcript to show that branch, so the prompt that follows becomes its sibling.
+       * Called by the composer when the user submits while a branch is pending. Resolves to the intent that travels with the prompt; the
+       * branch then stays pending until the backend took it (`cancelBranch`). A stale target throws and stays pending too, so that Enter
+       * never turns the edit into an ordinary message.
        */
-      async commitBranch(): Promise<void> {
+      async commitBranch(): Promise<BranchIntent | undefined> {
         const draft = store.branch();
         const threadId = threads.selectedId();
-        if (!draft || !threadId) return;
-        patchState(store, { busy: translate('session-tree.graphStore.branchingFromTurn', { value1: draft.turn }) });
-        try {
-          // A user message as the target puts the leaf on its parent (pi's own rule for `/tree`).
-          await unwrap(treeNavigate({ client: api.client, path: { id: threadId }, body: { targetId: draft.entryId } }));
-          await session.reconnectAndWait();
-          patchState(store, { branch: undefined });
-        } finally {
-          patchState(store, { busy: undefined });
-        }
+        if (!draft || !threadId) return undefined;
+        const tree = store.tree();
+        if (draft.engine !== engine() || (tree && (store.readOnly() || tree.revision !== draft.revision)))
+          throw new Error(translate('session-tree.portable.stale'));
+        if (draft.revision) return { turnId: draft.entryId, cut: draft.cut, expectedRevision: draft.revision };
+        const current = selection();
+        await moveBefore(threadId, draft.entryId, draft.turn);
+        if (current()) dropDraft(threadId, draft);
+        return undefined;
       },
+
+      /** Regenerate: the intent to prompt again in the place of a user message (see `commitBranch`). */
+      async branchBefore(userMessageId: string): Promise<BranchIntent | undefined> {
+        const threadId = threads.selectedId();
+        const tree = threadId ? await loadTree(threadId) : undefined;
+        if (
+          !threadId ||
+          !tree ||
+          !tree.rows.some((row) => row.kind === 'turn' && row.id === userMessageId) ||
+          store.readOnly()
+        )
+          throw new Error(translate('session-tree.portable.stale'));
+        if (tree.revision) return { turnId: userMessageId, cut: 'before', expectedRevision: tree.revision };
+        await moveBefore(threadId, userMessageId, rowById(userMessageId)?.turn ?? undefined);
+        if (threads.selectedId() === threadId) void methods.refresh(threadId);
+        return undefined;
+      },
+    };
+
+    /** Makes the next message branch at `row`; with `text` the composer starts from that text, otherwise its draft stays. */
+    const beginBranch = (row: TreeRow, cut: BranchDraft['cut'], text?: string): void => {
+      const threadId = threads.selectedId();
+      const tree = store.tree();
+      if (!threadId || store.readOnly() || row.kind !== 'turn' || !row.turn) return;
+      const draft: BranchDraft = {
+        entryId: row.id,
+        turn: row.turn,
+        cut,
+        portable: store.portable(),
+        engine: engine(),
+        revision: tree?.revision,
+      };
+      edits++;
+      patchState(store, (s) => ({ drafts: { ...s.drafts, [threadId]: draft } }));
+      if (text !== undefined) ui.setComposerText(text);
+      ui.focusComposer();
+      // The overlay would cover the composer the text is waiting in.
+      if (window.innerWidth < OVERLAY_BELOW_PX) ui.closePanel();
+    };
+
+    /**
+     * Backends without a tree revision: moves the leaf to the parent of a user message (pi's own rule for `/tree`) and waits for the
+     * transcript to show that branch, so the prompt that follows becomes its sibling.
+     */
+    const moveBefore = (threadId: string, entryId: string, turn: number | undefined): Promise<void> => {
+      const current = selection();
+      return whileBusy(translate('session-tree.graphStore.branchingFromTurn', { value1: turn ?? '' }), async () => {
+        await navigate(threadId, entryId);
+        if (current()) await session.reconnectAndWait();
+      });
     };
 
     const move = async (targetId: string, busy: string, summarize = false): Promise<void> => {
       const threadId = threads.selectedId();
-      if (!threadId) return;
-      patchState(store, { busy });
-      try {
-        if (summarize) await unwrap(treeSummarize({ client: api.client, path: { id: threadId }, body: { targetId } }));
-        else await unwrap(treeNavigate({ client: api.client, path: { id: threadId }, body: { targetId } }));
-        patchState(store, { branch: undefined });
-        await session.reconnectAndWait();
-        await methods.refresh(threadId);
-        const leaf = store.tree()?.leafRowId;
-        if (leaf) store.setSelected(leaf);
-        void threads.refresh();
-      } catch (error) {
-        session.say('error', errorMessage(error));
-      } finally {
-        patchState(store, { busy: undefined });
-      }
+      if (!threadId || store.readOnly() || store.busy()) return;
+      const current = selection();
+      const pending = store.branch();
+      await whileBusy(busy, async () => {
+        try {
+          if (summarize) {
+            const { cancelled } = await unwrap(
+              treeSummarize({ client: api.client, path: { id: threadId }, body: { targetId } }),
+            );
+            if (cancelled) throw new Error(translate('session-tree.graphStore.branchingCancelled'));
+          } else {
+            const previous = store.tree();
+            const tree = previous?.branchMode === 'native' && previous.revision ? await loadTree(threadId) : previous;
+            if (!current()) return;
+            if (
+              !tree ||
+              store.readOnly() ||
+              previous?.branchMode !== tree.branchMode ||
+              !tree.rows.some((row) => row.endId === targetId)
+            )
+              throw new Error(translate('session-tree.portable.stale'));
+            await navigate(threadId, targetId, tree.revision);
+          }
+          dropDraft(threadId, pending);
+          if (!current()) return;
+          await session.reconnectAndWait();
+          if (!current()) return;
+          await methods.refresh(threadId);
+          if (!current()) return;
+          const leaf = store.tree()?.leafRowId;
+          if (leaf) store.setSelected(leaf);
+          void threads.refresh();
+        } catch (error) {
+          if (!current()) return;
+          session.say('error', errorMessage(error));
+          // A refused move usually means that this tree is out of date.
+          void methods.refresh(threadId);
+        }
+      });
     };
 
     return methods;
@@ -573,9 +756,11 @@ export const GraphStore = signalStore(
     onInit(store) {
       const threads = inject(ThreadsStore);
       const ui = inject(UiStore);
-      // A different thread starts from nothing.
+      // A switch can replace the entire history without changing the thread id.
+      const engine = computed(() => harnessKey(threads.selected()?.harness));
       effect(() => {
         const id = threads.selectedId();
+        engine();
         untracked(() => store.reset(id));
       });
       // Fetch (and refetch) when the thread changes, pi announces an entry or a new leaf, or the file changed under us.

@@ -67,6 +67,25 @@ export interface BashRun {
   truncated: boolean;
 }
 
+/** The ids of the `custom` entries written for a prompt; pi never sends such entries to the model and the CLI's export keeps them. */
+export interface PromptEntries {
+  review?: string;
+  skills?: string;
+}
+
+export interface PromptOptions {
+  images?: PiImage[];
+  /** The review batch the prompt carries as text. */
+  review?: ReviewBatch;
+  /** The chips and the sentence the person typed, because the user message holds the expanded instructions. */
+  skills?: SkillsEntry;
+  /**
+   * Called when pi took the prompt, never for one it refused. `review` and `skills` are recorded only if the prompt starts a turn: one an
+   * extension handled, or that was queued into a turn, has no user message right after them.
+   */
+  onAccepted?: (entries: PromptEntries) => void;
+}
+
 export interface PiNavigateResult {
   editorText?: string;
   cancelled: boolean;
@@ -147,6 +166,8 @@ export class PiSessionService implements OnModuleDestroy {
   private readonly dialogAnswered = new Listeners<[threadId: string, answer: DialogAnswered]>('dialog answer');
   private readonly unattachedUi = new Listeners<[threadId: string, event: PiUiEvent]>('unattached UI');
   private readonly skillsUsed = new Listeners<[threadId: string, uses: SkillUse[]]>('skill use');
+  /** How often each thread was aborted, so a prompt still on its way to pi sees that it was stopped. */
+  private readonly stops = new WeakMap<OpenThread, number>();
 
   private toolGate?: ToolGate;
   private roomTools: RoomToolsHook | undefined;
@@ -273,8 +294,8 @@ export class PiSessionService implements OnModuleDestroy {
 
   // ---- session files, without an open session (`session-files.ts`)
 
-  readSession(path: string): Promise<PiSessionContents> {
-    return files.readSession(path);
+  readSession(path: string, leafHint?: string): Promise<PiSessionContents> {
+    return files.readSession(path, leafHint);
   }
 
   createSession(cwd: string, id: string): Promise<NewPiSession> {
@@ -313,9 +334,9 @@ export class PiSessionService implements OnModuleDestroy {
   }
 
   /** False if there is no file to write to yet; the title then lives in our database and is applied when the session first opens. */
-  async setName(threadId: string, sessionPath: string, name: string): Promise<boolean> {
+  async setName(threadId: string, sessionPath: string, name: string, leafHint?: string): Promise<boolean> {
     const open = this.lifecycle.threads.get(threadId);
-    if (!open) return files.nameSession(sessionPath, name);
+    if (!open) return files.nameSession(sessionPath, name, leafHint);
     open.session.setSessionName(name);
     return true;
   }
@@ -399,20 +420,20 @@ export class PiSessionService implements OnModuleDestroy {
     return this.toolStart.add(listener);
   }
 
-  /**
-   * Records a review batch in the session before the prompt it is sent: a `custom` entry, which
-   * pi never sends to the model and the CLI's export keeps. Returns the entry id.
-   */
-  appendReview(threadId: string, batch: ReviewBatch): string {
-    return this.lifecycle.get(threadId).session.sessionManager.appendCustomEntry(REVIEW_ENTRY_TYPE, batch);
-  }
-
-  /**
-   * Records the chips of a message before the prompt they are sent with: a `custom` entry, which pi never sends to the model. It
-   * carries the sentence the person typed, because the message after it holds the expanded instructions. Returns the entry id.
-   */
-  appendSkills(threadId: string, entry: SkillsEntry): string {
-    return this.lifecycle.get(threadId).session.sessionManager.appendCustomEntry(SKILLS_ENTRY_TYPE, entry);
+  /** Writes what a prompt carries right before its user message. An entry that cannot be written is logged and left out: the prompt goes on. */
+  private recordPrompt({ info, session }: OpenThread, { review, skills }: PromptOptions): PromptEntries {
+    const append = (type: string, data: unknown): string | undefined => {
+      if (!data) return undefined;
+      try {
+        return session.sessionManager.appendCustomEntry(type, data);
+      } catch (error) {
+        logger.warn(
+          `Could not record the ${type} entry of thread ${info.threadId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return undefined;
+      }
+    };
+    return { review: append(REVIEW_ENTRY_TYPE, review), skills: append(SKILLS_ENTRY_TYPE, skills) };
   }
 
   /** What chips expand: the skills and prompt templates of the open session, and pi's frontmatter stripper. */
@@ -501,12 +522,17 @@ export class PiSessionService implements OnModuleDestroy {
    * Starts a prompt. The returned promise resolves when the run (or the extension command) is done, which
    * may be a long time after the AG-UI run that started it ended, if an extension dialog interrupted it.
    * It is also kept as `whenPromptDone()`, so the run that resumes the dialog can wait for the same thing.
+   * An `abort()` before pi took the prompt holds too: the prompt rejects, or, once pi prepares it, its turn ends before the first request.
    */
-  async prompt(threadId: string, text: string, options: { images?: PiImage[] } = {}): Promise<void> {
-    await this.protection.assertAdmitted(threadId);
+  async prompt(threadId: string, text: string, options: PromptOptions = {}): Promise<void> {
     const thread = this.lifecycle.get(threadId);
+    const stops = this.stops.get(thread);
+    const stopped = (): boolean => this.stops.get(thread) !== stops;
+    await this.protection.assertAdmitted(threadId);
+    if (this.lifecycle.threads.get(threadId) !== thread) throw new Error('The Pi session changed.');
     const { session } = thread;
     await this.noteSkills(threadId, text, thread);
+    if (stopped()) throw new Error('The prompt was stopped before pi took it.');
     applyThreadCompaction(thread);
     return this.track(
       thread,
@@ -514,6 +540,20 @@ export class PiSessionService implements OnModuleDestroy {
         images: options.images?.map((image) => ({ type: 'image' as const, ...image })),
         // A prompt that arrives mid-run is a steering message unless the caller used followUp().
         streamingBehavior: session.isStreaming ? 'steer' : undefined,
+        // The SDK marks this hook internal, so it stays in here. `started` comes right before pi writes the user message, the only point where
+        // the entries cannot end up before another prompt. pi stays busy forever if the hook throws at that point.
+        preflightResult: (disposition) => {
+          try {
+            const entries = disposition === 'started' ? this.recordPrompt(thread, options) : {};
+            // pi forgets an abort from before the turn began.
+            if (disposition === 'started' && stopped()) void session.abort();
+            options.onAccepted?.(entries);
+          } catch (error) {
+            logger.warn(
+              `Accepting a prompt of thread ${threadId} failed: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        },
       }),
     );
   }
@@ -618,6 +658,7 @@ export class PiSessionService implements OnModuleDestroy {
   async abort(threadId: string): Promise<void> {
     const thread = this.lifecycle.threads.get(threadId);
     if (!thread) return;
+    this.stops.set(thread, (this.stops.get(thread) ?? 0) + 1);
     this.plugins.cancel(threadId);
     thread.ui.cancelAll();
     await thread.session.abort();

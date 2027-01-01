@@ -10,6 +10,7 @@ import {
   CopilotChatMessageView,
   CopilotChatToolCallsView,
   CopilotChatUserMessage,
+  CopilotChatUserMessageEditButton,
 } from '@copilotkit/angular';
 import {
   PkDiagnostics,
@@ -99,6 +100,7 @@ function callHint(args: string | undefined, max = 80): string {
     CopilotChatMessageView,
     CopilotChatToolCallsView,
     CopilotChatUserMessage,
+    CopilotChatUserMessageEditButton,
     Interrupts,
     NestedToolCalls,
     NgComponentOutlet,

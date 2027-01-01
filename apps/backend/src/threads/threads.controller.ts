@@ -229,6 +229,7 @@ export class ThreadsController {
     403: 'Engine changes require a local host and an allowed run policy.',
     404: NO_THREAD,
     409: 'A run or pending approval blocks engine changes, or an archive would remove uncommitted changes.',
+    410: 'The original Pi session file is missing. Confirm recovery before retrying.',
   })
   async patch(
     @Param('id') id: string,

@@ -52,17 +52,18 @@ export interface ImportedMessage {
 }
 
 /** Reads a session file without opening an `AgentSession` (no extensions, no MCP servers). */
-export async function readSession(path: string): Promise<PiSessionContents> {
+export async function readSession(path: string, leafHint?: string): Promise<PiSessionContents> {
   const pi = await loadPi();
   const manager = await readOnlySession(pi, path);
+  const leafId = leafHint && manager.getEntry(leafHint) ? leafHint : manager.getLeafId();
   return {
     id: manager.getSessionId(),
     path,
     cwd: manager.getCwd(),
     name: manager.getSessionName(),
-    leafId: manager.getLeafId(),
+    leafId,
     parentSessionPath: manager.getHeader()?.parentSession,
-    entries: manager.getBranch() as unknown as PiSessionEntry[],
+    entries: manager.getBranch(leafId ?? undefined) as unknown as PiSessionEntry[],
   };
 }
 
@@ -230,10 +231,12 @@ export function discardStaged(staged: string): void {
 }
 
 /** Writes `session_info` (what `/name` does); false if there is no file to write to yet. */
-export async function nameSession(sessionPath: string, name: string): Promise<boolean> {
+export async function nameSession(sessionPath: string, name: string, leafHint?: string): Promise<boolean> {
   if (!existsSync(sessionPath)) return false;
   const pi = await loadPi();
-  pi.SessionManager.open(sessionPath).appendSessionInfo(name);
+  const manager = pi.SessionManager.open(sessionPath);
+  if (leafHint) manager.branch(leafHint);
+  manager.appendSessionInfo(name);
   return true;
 }
 

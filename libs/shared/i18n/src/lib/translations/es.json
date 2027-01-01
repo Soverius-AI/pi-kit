@@ -176,7 +176,16 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Falta el archivo original de Pi. ¿Crear una sesión de Pi a partir de los mensajes y las ramas guardados? Es posible que se pierdan algunos detalles de Pi.",
+      "continueAfter": "Continuar después de este turno",
+      "after": "Continuar después del turno {{turn}}",
+      "notice": "Inicia una sesión nueva solo con el texto anterior. Los archivos no cambian.",
+      "stale": "La conversación ha cambiado. Selecciona el turno de nuevo.",
+      "busy": "Espera a que termine la ejecución actual para crear una rama."
+    },
     "sessionPanel": {
+      "readOnly": "De solo lectura",
       "session": "Período de sesiones",
       "view": "Ver",
       "turns": "Giros",
@@ -222,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "Esta sesión no tiene turnos todavía."
     },
     "graphStore": {
+      "branchingCancelled": "Se canceló la creación de la rama.",
       "turn": "Gire {{value1}}",
       "systemPrompt": "sistema de aviso",
       "sections": "secciones {{value1}}",
@@ -881,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "Cola: {{value1}}",
+      "deliveryUnknown": "No se pudo confirmar la entrega. Revisa el hilo antes de volver a intentarlo.",
+      "settingNoLongerOffered": "No se envió tu mensaje porque una opción de permisos seleccionada ya no está disponible. Revisa los permisos del agente antes de volver a enviarlo.",
       "theShellCommandProducedNoResult": "El comando shell no produjo ningún resultado.",
       "regenerate": "Regenerar: {{value1}}"
     },

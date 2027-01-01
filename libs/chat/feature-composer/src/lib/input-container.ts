@@ -58,9 +58,19 @@ import { VoiceHint } from './voice-hint';
         @let branch = tree.branch();
         <pk-chat-composer-frame
           [mode]="chat.shellMode() ? 'shell' : 'prompt'"
-          [branchLabel]="branch ? ('chat.inputContainer.branchingFromTurn' | transloco: { value1: branch.turn }) : ''"
+          [branchLabel]="
+            !branch
+              ? ''
+              : branch.cut === 'after'
+                ? ('session-tree.portable.after' | transloco: { turn: branch.turn })
+                : ('chat.inputContainer.branchingFromTurn' | transloco: { value1: branch.turn })
+          "
           [branchHint]="
-            branch ? ('chat.inputContainer.yourMessageBecomesASiblingOfTurn' | transloco: { value1: branch.turn }) : ''
+            !branch
+              ? ''
+              : branch.portable
+                ? ('session-tree.portable.notice' | transloco)
+                : ('chat.inputContainer.yourMessageBecomesASiblingOfTurn' | transloco: { value1: branch.turn })
           "
           [cancelBranchLabel]="'chat.inputContainer.cancelBranching' | transloco"
           [cancelBranchTitle]="'chat.inputContainer.cancelBranchingEsc' | transloco"

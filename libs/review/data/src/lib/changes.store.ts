@@ -89,6 +89,15 @@ export const ChangesStore = signalStore(
     };
     return {
       threadId: chat.threadId,
+      // Pi accepts steering during an interrupt. ACP needs the pending approval answered first.
+      sendBlockReason: computed(() => {
+        if (chat.localAgentThread()) {
+          const busy = chat.agentBusy();
+          if (busy === 'waiting') return translate('chat.composerToolbar.agentWaiting', { name: chat.agentName() });
+          return busy && translate('chat.withChatComposerView.agentIsRunning');
+        }
+        return chat.running() ? translate('review.reviewTray.piIsRunningSendOnceItHas') : undefined;
+      }),
       outcome,
       hasOutcome: computed(() => outcome() !== null),
       selectedFile: computed(() => files().find((f) => f.path === store.selectedId())),
@@ -256,17 +265,18 @@ export const ChangesStore = signalStore(
         const id = store.threadId();
         const epoch = threadEpoch;
         const comments = store.ordered();
-        if (store.cloudReadOnly || !id || comments.length === 0 || session.running()) return;
+        if (store.cloudReadOnly || !id || comments.length === 0 || store.sendBlockReason()) return;
         const text = buildReviewMessage(comments);
+        const messageId = crypto.randomUUID();
         patchState(store, { mode: 'chat' });
         store._clearComments();
         try {
-          await session.send({ text, images: [], fileRefs: [], review: comments });
+          await session.send({ text, images: [], fileRefs: [], review: comments, messageId });
         } catch (error) {
           // Restore the originating batch, retaining comments written while sending or after navigating away.
-          store._restoreComments(id, comments);
-          if (!destroyRef.destroyed && id === store.threadId() && epoch === threadEpoch)
-            session.setRunError({ message: errorMessage(error) });
+          const current = !destroyRef.destroyed && id === store.threadId() && epoch === threadEpoch;
+          store._restoreComments(id, comments, messageId);
+          if (current) session.setRunError({ message: errorMessage(error) });
         }
       },
 

@@ -2,6 +2,7 @@ import { inject, resource } from '@angular/core';
 import { cloudWorkbenchHost, canRunLocalEngines, acpProvidersOptions, unwrap } from '@pi-kit/api';
 import { AcpActivityStore } from '@pi-kit/threads/api';
 import { ThreadEngines, engineKey } from '@pi-kit/data-access';
+import { isModelSetting } from '@pi-kit/protocol';
 import { Language } from '@pi-kit/i18n';
 import { computed, linkedSignal } from '@angular/core';
 import { type SignalStoreFeatureType, signalStoreFeature, type, withComputed, withLinkedState } from '@ngrx/signals';
@@ -9,7 +10,9 @@ import { fileRefsOf, percentLabel } from '@pi-kit/chat/util';
 import type { PkMenuGroup } from '@pi-kit/design-system';
 import { compactNumber } from '@pi-kit/ui';
 import { type CompletionProvider, type CompletionToken, type ComposerSuggestion } from '../composer-extensions';
+import { ChatTree } from '../ports';
 import { lastUserTextOf } from './chat-state';
+import { reconcileChoices } from './with-chat-composer-state';
 import { withChatTranscript } from './with-chat-transcript';
 
 /** Completion menus, composer hints and send availability. */
@@ -29,6 +32,14 @@ export function withChatComposerView<_>() {
       const remoteAgent = computed(
         () => !!localAgentThread() && !canRunLocalEngines() && !(cloudWorkbenchHost() && localAgentThread()?.cloudAcp),
       );
+      /** Why an ACP agent takes no prompt now. Only Pi can be steered while it works or waits. */
+      const agentBusy = computed<'running' | 'waiting' | undefined>(() => {
+        if (!localAgentThread()) return undefined;
+        if (store.waitingForAnswer()) return 'waiting';
+        return store.running() || store.promptActive() ? 'running' : undefined;
+      });
+      // An unavailable ACP session can still seed a new branch from its saved text.
+      const historyOnly = computed(() => !!localAgentThread()?.historyOnly && !store._injector.get(ChatTree).branch());
       const engines = inject(ThreadEngines);
       const agentName = computed(() => engines.name(localAgentThread()?.harness));
       // Ask only for the selected local session. An engine switch on the same thread
@@ -51,6 +62,33 @@ export function withChatComposerView<_>() {
         params: optionsKey,
         loader: ({ params, abortSignal }) =>
           unwrap(acpProvidersOptions({ client: store._api.client, path: { id: params.id }, signal: abortSignal })),
+      });
+      /** Undefined while the agent's options are unknown. An empty list means that it offers none. */
+      const offeredOptions = computed(() => {
+        const thread = localAgentThread();
+        const options = thread?.harnessOptions ?? (discovery.hasValue() ? discovery.value() : undefined);
+        // Cloud cannot change an agent's permissions, and its host refuses a prompt that asks for one.
+        return cloudWorkbenchHost() && thread?.cloudAcp ? options?.filter(isModelSetting) : options;
+      });
+      const harnessChanges = computed((): Record<string, string> => {
+        const { accepted } = reconcileChoices(store._harnessChoices(), offeredOptions());
+        return Object.fromEntries(accepted.map(([id, { value }]) => [id, value]));
+      });
+      /** A drafted choice waits for discovery. A failed discovery does not hold it, because the host still checks it. */
+      const checkingChoices = computed(() => discovery.isLoading() && Object.keys(store._harnessChoices()).length > 0);
+      // The composer and the sidebar should agree while a change is still part of the draft.
+      const agentOptions = computed(() => {
+        const changes = harnessChanges();
+        return (offeredOptions() ?? []).map((option) => {
+          if (!Object.hasOwn(changes, option.id)) return option;
+          const pending = changes[option.id];
+          // A value that waits for the pending model is sent, so it is shown as well.
+          const choices = option.choices.some((choice) => choice.id === pending)
+            ? option.choices
+            : [...option.choices, { id: pending, name: pending }];
+          // An explicit choice replaces the refused one, so its error no longer applies.
+          return { ...option, choices, current: pending, error: undefined };
+        });
       });
       // ---- the menus: the first provider that recognises the text before the caret decides what the menu shows
       const activity = inject(AcpActivityStore);
@@ -98,21 +136,23 @@ export function withChatComposerView<_>() {
       const hasThread = computed(() => !!store.threadId());
       return {
         localAgentThread,
+        agentBusy,
+        /** The stream of an ACP run ended without a result. Only the host knows if the run goes on, waits or is over. */
+        _runCutOff: computed(() => agentBusy() === 'running' && !store.running()),
         remoteAgent,
         agentName,
-        // The composer and the sidebar should agree while a change is still part of the draft.
-        agentOptions: computed(() => {
-          const options = localAgentThread()?.harnessOptions ?? (discovery.hasValue() ? discovery.value() : []);
-          const changes = store.harnessChanges();
-          return options.map((option) => {
-            const pending = changes[option.id];
-            return pending && option.choices.some((choice) => choice.id === pending)
-              ? { ...option, current: pending }
-              : option;
-          });
-        }),
+        _offeredOptions: offeredOptions,
+        harnessChanges,
+        checkingChoices,
+        agentOptions,
+        /** Why the agent refused a saved choice. The other choices stay available. */
+        agentOptionsError: computed(() => agentOptions().find((option) => option.error)?.error),
         preparingAgent: discovery.isLoading,
-        retryAgentOptions: computed(() => (discovery.error() ? () => discovery.reload() : undefined)),
+        retryAgentOptions: computed(() =>
+          discovery.error() || agentOptions().some((option) => option.error !== undefined)
+            ? () => discovery.reload()
+            : undefined,
+        ),
         /** Advisory text for the main thread only. Attachments, drafts and pending work take precedence. */
         followUp: computed(() => {
           const selected = store._threads.selected();
@@ -187,15 +227,14 @@ export function withChatComposerView<_>() {
                   : translate('chat.withChatComposerView.messagePiTypeForCommandsForFiles');
         }),
         // A pinned chip alone does not make a message: it rides along with the next one.
+        historyOnly,
         canSend: computed(
           () =>
             hasThread() &&
             !remoteAgent() &&
+            !checkingChoices() &&
             (!localAgentThread() ||
-              (!localAgentThread()?.historyOnly &&
-                !store.running() &&
-                !store.images().length &&
-                !store.chips().length)) &&
+              (!historyOnly() && !agentBusy() && !store.images().length && !store.chips().length)) &&
             !store.waitingForAnswer() &&
             (store.draft().trim().length > 0 || store.images().length > 0 || store.chips().some((c) => !c.pinned)),
         ),

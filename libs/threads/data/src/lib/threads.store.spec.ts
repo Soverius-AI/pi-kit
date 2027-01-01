@@ -1,6 +1,7 @@
 import { onTestFinished } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import {
+  ApiClient,
   appSettingsSetSetting,
   appSettingsSettings,
   acpProvidersList,
@@ -415,6 +416,29 @@ describe('ThreadsStore', () => {
     } finally {
       engines.setDefault('pi');
       await engines.acp.remove('freehand');
+    }
+  });
+
+  it('offers to rebuild a missing Pi session only with explicit confirmation', async () => {
+    threads = [thread('t1', '/a', { harness: { kind: 'acp', agentId: 'freehand' } })];
+    const store = make();
+    await store.init();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const patch = vi.spyOn(TestBed.inject(ApiClient).client, 'patch');
+    const missing = { response: new Response(null, { status: 410 }), error: {} } as never;
+    const harness = { kind: 'pi' } as const;
+    try {
+      patch.mockResolvedValueOnce(missing).mockResolvedValueOnce(missing);
+      await store.changeEngine('t1', harness);
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(store.threads()[0].harness?.kind).toBe('acp');
+      api.patch.mockResolvedValueOnce(thread('t1', '/a', { harness }) as never);
+      await store.changeEngine('t1', harness);
+      expect(api.patch).toHaveBeenCalledWith('t1', { harness, recoverMissingPi: true });
+      expect(store.threads()[0].harness?.kind).toBe('pi');
+    } finally {
+      confirm.mockRestore();
+      patch.mockRestore();
     }
   });
 

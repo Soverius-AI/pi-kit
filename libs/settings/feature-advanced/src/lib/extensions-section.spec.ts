@@ -97,7 +97,7 @@ describe('Extensions and Skills sections', () => {
         name: 'pi-subagents',
         version: '0.4.0',
         brings: brings(2, 3),
-        installedAt: Date.UTC(2026, 9, 3, 12),
+        installedAt: new Date(new Date().getFullYear(), 9, 3).getTime(),
         outdated: { current: '0.4.0', latest: '0.5.0' },
       }),
       pkg({

@@ -1,18 +1,23 @@
 import '../../../app/telemetry-off';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BaseEvent, EventType } from '@ag-ui/core';
-import { isTerminal } from '@pi-kit/pi-adapter';
+import { isInterrupt, isTerminal } from '@pi-kit/pi-adapter';
 import { changeCustomAcpAgent } from '@pi-kit/service-host';
 import { acpProviderRegistry } from '@pi-kit/protocol';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { RunPolicyScope } from '../../../pi/run-policy';
 import * as loader from '../../../pi/load-pi';
+import { AcpActivityView } from './acp-activity';
+import * as driver from './acp-driver';
+import type { AcpCallbacks } from './acp-driver';
+import { AcpSession } from './acp-session';
 import { AntigravityActivity } from './antigravity-activity';
 import { AcpProvidersController } from './acp-providers.controller';
 import { AguiService } from '../../agui.service';
-import { type EngineHost, messages, setupEngineHost } from '../../testing/engine-host.testing';
+import { LogCompactor } from '../../log-compactor';
+import { barrier, type EngineHost, messages, setupEngineHost } from '../../testing/engine-host.testing';
 
 vi.mock('node:child_process', async (original) =>
   (await import('../../testing/acp-process.testing')).spawnFixtureAgent(original),
@@ -113,6 +118,38 @@ it.each(['load', 'resume'])('uses session/%s after restart without duplicating h
   ]);
 });
 
+it.each([1, 2])(
+  'reads an ACP v%i outline after log collapse and restart without opening an engine',
+  async (version) => {
+    const id = host.threadId;
+    if (version === 2) writeFileSync(join(host.cwd, 'v2'), '');
+    expect(await host.tree.tree(id)).toMatchObject({ branchMode: 'portable', turns: 0 });
+    expect(existsSync(join(host.cwd, 'wire.log'))).toBe(false);
+    await host.run('one');
+    await host.run('two');
+    const users = messages(await host.replay()).filter((message) => message.role === 'user');
+    const before = await host.tree.tree(id);
+    expect(before.rows.filter((row) => row.kind === 'turn').map((row) => [row.id, row.preview])).toEqual(
+      users.map((message) => [message.id, message.content]),
+    );
+    expect(before).toMatchObject({ leafRowId: users[1].id, turns: 2, branchMode: 'portable' });
+    const collapsed = await new LogCompactor(host.log, { maxRows: 1, keepRuns: 1 }).compact(id);
+    expect(collapsed.collapsed).toBeGreaterThan(0);
+    // The old process may still write its final session/close after the restart.
+    const starts = () => host.wire().filter(({ method }) => method === 'initialize').length;
+    const beforeRestart = starts();
+    await host.runner.onModuleDestroy();
+    await host.start();
+    expect(await host.tree.tree(id)).toEqual(before);
+    await expect(host.tree.raw(id)).rejects.toMatchObject({ status: 409 });
+    await expect(host.tree.entryText(id, users[0].id)).resolves.toMatchObject({ text: 'one' });
+    await expect(host.tree.navigate(id, users[0].id)).rejects.toMatchObject({ status: 409 });
+    await expect(host.tree.label(id, users[0].id, 'test')).rejects.toMatchObject({ status: 409 });
+    expect(starts()).toBe(beforeRestart);
+    expect(host.pi.open).not.toHaveBeenCalled();
+  },
+);
+
 it('retains read-only history after death without resume support', async () => {
   await host.run('one');
   expect((await host.run('die')).at(-1)?.type).toBe(EventType.RUN_ERROR);
@@ -122,6 +159,10 @@ it('retains read-only history after death without resume support', async () => {
     message: expect.stringMatching(/read-only/),
   });
   expect((await host.threads.open(host.threadId)).historyOnly).toBe(true);
+  expect(await host.tree.tree(host.threadId)).toMatchObject({
+    branchMode: 'portable',
+    rows: expect.arrayContaining([expect.objectContaining({ preview: 'one' })]),
+  });
   expect(messages(await host.replay())).toContainEqual(expect.objectContaining({ content: 'answer one' }));
   expect(host.wire().filter(({ method }) => method === 'session/new')).toHaveLength(1);
 });
@@ -470,6 +511,489 @@ it('records each agent-initiated v2 follow-up after idle without sending another
   expect(host.wire().filter((m) => m.method === 'session/prompt')).toHaveLength(1);
 });
 
+it.each(['commit', 'rollback'])('holds early v2 follow-ups behind branch publication (%s)', async (result) => {
+  writeFileSync(join(host.cwd, 'v2'), '');
+  await host.run('one');
+  const start = (await host.log.read(host.threadId)).at(-1)!.seq;
+  const turn = messages(await host.replay()).find((message) => message.role === 'user')!;
+  const { revision } = await host.tree.tree(host.threadId);
+  const saving = barrier();
+  const publishPath = host.rows.publishPath.bind(host.rows);
+  vi.spyOn(host.rows, 'publishPath').mockImplementationOnce((...args) =>
+    saving.promise.then(() => {
+      if (result === 'rollback') throw new Error('injected branch write failure');
+      return publishPath(...args);
+    }),
+  );
+  const updates = vi.spyOn(AcpActivityView.prototype, 'update');
+  const branch = host.run('launch', {
+    forwardedProps: { piKitBranch: { turnId: turn.id, cut: 'before', expectedRevision: revision } },
+  });
+  const idle = () => updates.mock.calls.filter(([, update]) => (update as { state?: unknown }).state === 'idle');
+  try {
+    // The fixture is idle once before it starts, then after the launch and after each report.
+    await vi.waitFor(() => expect(idle()).toHaveLength(4));
+  } finally {
+    saving.resolve();
+  }
+  const events = await branch;
+  if (result === 'rollback') {
+    expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, code: 'EVENT_LOG_ERROR' });
+    await vi.waitFor(() => expect(host.acp.state(host.threadId).running).toBeFalsy());
+    expect(await host.turnTexts()).toEqual(['one']);
+    expect((await host.log.read(host.threadId)).filter(({ seq }) => seq > start)).toEqual([]);
+    await host.run('again');
+    expect(await host.turnTexts()).toEqual(['one', 'again']);
+    return;
+  }
+  const success = expect.objectContaining({
+    type: EventType.RUN_FINISHED,
+    outcome: { type: 'success' },
+    result: { aborted: false },
+  });
+  await vi.waitFor(async () => {
+    const ended = (await host.log.read(host.threadId)).filter(({ seq, event }) => seq > start && isTerminal(event));
+    expect(ended.map(({ event }) => event)).toEqual([success, success, success]);
+    expect(new Set(ended.map(({ runId }) => runId)).size).toBe(3);
+  });
+  await vi.waitFor(async () => expect(await host.runner.isRunning({ threadId: host.threadId } as never)).toBe(false));
+  expect(host.acp.state(host.threadId)).toMatchObject({ running: false, dialogs: [] });
+  expect(messages(await host.replay()).map((m) => 'content' in m && m.content)).toEqual([
+    'launch',
+    'Both running',
+    'First report',
+    'Second report',
+  ]);
+  expect(
+    host
+      .wire()
+      .filter((m) => m.method === 'session/prompt')
+      .map((m) => m.params.prompt[0].text),
+  ).toEqual(['one', 'launch']);
+});
+
+const restart = async () => {
+  await host.runner.onModuleDestroy();
+  await host.start();
+};
+
+async function firstCut() {
+  const turn = messages(await host.replay()).find((message) => message.role === 'user')!;
+  const { revision } = await host.tree.tree(host.threadId);
+  return { turnId: turn.id, cut: 'before' as const, expectedRevision: revision };
+}
+
+/** Replace the first turn, as the desktop does when it is edited. */
+async function editFirst(
+  text: string,
+  harnessOptions?: Record<string, string>,
+  harnessOptionCategories?: Record<string, string>,
+) {
+  const piKitBranch = await firstCut();
+  return host.run(text, { forwardedProps: { piKitBranch, harnessOptions, harnessOptionCategories } });
+}
+
+/** Every setting the agent was asked to change, in order. */
+const applied = () =>
+  host
+    .wire()
+    .filter(({ method }) => method === 'session/set_config_option' || method === 'session/set_mode')
+    .map(({ params }) => [params.configId ?? 'mode', params.value ?? params.modeId]);
+
+/** Matches an option list with this effort and model selected. */
+const shown = (effort: string, model: string) =>
+  expect.arrayContaining([
+    expect.objectContaining({ category: 'thought_level', current: effort }),
+    expect.objectContaining({ category: 'model', current: model }),
+  ]);
+
+it.each([
+  ['another thread loads options', 'commit'],
+  ['its own preview fails', 'rollback'],
+])('keeps an unpublished branch open when %s (%s)', async (event, result) => {
+  const { threadId } = host;
+  const other = await host.createAcp();
+  await host.run('one');
+  await restart();
+  const evicts = event === 'another thread loads options';
+  if (evicts) expect(await host.acp.options(threadId)).not.toEqual([]);
+  const saving = barrier();
+  const entered = barrier();
+  const publishPath = host.rows.publishPath.bind(host.rows);
+  vi.spyOn(host.rows, 'publishPath').mockImplementationOnce(async (...args) => {
+    entered.resolve();
+    await saving.promise;
+    if (result === 'rollback') throw new Error('injected branch write failure');
+    return publishPath(...args);
+  });
+  const branch = editFirst('edited', { model: 'provider/second' });
+  const noLoad = join(host.cwd, 'no-load');
+  try {
+    await entered.promise;
+    if (evicts) expect(await host.acp.options(other.id)).not.toEqual([]);
+    else {
+      writeFileSync(noLoad, '');
+      await expect(host.acp.options(threadId)).rejects.toThrow(/cannot restore/);
+      rmSync(noLoad);
+    }
+    expect(host.acp.state(threadId).running).toBe(true);
+  } finally {
+    saving.resolve();
+  }
+  const events = await branch;
+  const prompts = () =>
+    host
+      .wire()
+      .filter(({ method }) => method === 'session/prompt')
+      .map(({ params }) => ({ sessionId: params.sessionId, text: params.prompt[0].text }));
+  const model = (await host.rows.get(threadId))?.acpSettings?.['model'];
+  if (result === 'commit') {
+    expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+    expect(prompts().map(({ text }) => text)).toEqual(['one', 'edited']);
+    expect(await host.turnTexts()).toEqual(['edited']);
+    expect(model).toBe('provider/second');
+    return;
+  }
+  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, code: 'EVENT_LOG_ERROR' });
+  expect(model).toBe('provider/first');
+  await vi.waitFor(() => expect(host.acp.state(threadId).running).toBeFalsy());
+  expect((await host.run('again')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  // The session that got the unsaved edit is gone. The thread continues in its original one.
+  expect(prompts().at(-1)).toEqual({ sessionId: prompts()[0].sessionId, text: 'again' });
+  expect(await host.turnTexts()).toEqual(['one', 'again']);
+});
+
+it.each([true, false])(
+  'keeps the model and effort for a branch after a restart (restorable: %s)',
+  async (restorable) => {
+    const kept = [
+      ['model', 'provider/second'],
+      ['effort.native', 'high-v2'],
+    ];
+    const mode = ['mode', 'native-review'];
+    await host.run('one', { forwardedProps: { harnessOptions: Object.fromEntries([...kept, mode]) } });
+    expect(applied()).toEqual([...kept, mode]);
+    await restart();
+    if (!restorable) {
+      writeFileSync(join(host.cwd, 'no-load'), '');
+      expect((await host.run('lost')).at(-1)).toMatchObject({ message: expect.stringMatching(/read-only/) });
+    }
+    expect((await editFirst('edited')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+    // Permission modes are not stored, so the agent's own default applies.
+    expect((await host.rows.get(host.threadId))?.acpSettings).toEqual(Object.fromEntries(kept));
+    expect(applied()).toEqual([...kept, mode, ...kept]);
+    await restart();
+    // The composer may discover the options before the edit. The preview then shows what the edit will use.
+    if (restorable) expect(await host.acp.options(host.threadId)).toEqual(shown('high-v2', 'provider/second'));
+    await editFirst('edited again');
+    expect(applied()).toEqual([...kept, mode, ...kept, ...kept, ...(restorable ? kept : [])]);
+  },
+);
+
+it.each([
+  ['a restart', true],
+  ['selecting a saved path', false],
+])('keeps the model and effort for an ordinary prompt after %s (preview: %s)', async (event, preview) => {
+  const { threadId } = host;
+  const kept = { model: 'provider/second', 'effort.native': 'high-v2' };
+  await host.run('one', { forwardedProps: { harnessOptions: { ...kept, mode: 'native-review' } } });
+  if (event === 'a restart') await restart();
+  else {
+    await editFirst('edited');
+    const { rows, revision } = await host.tree.tree(threadId);
+    await host.tree.navigate(threadId, rows.find((row) => row.preview === 'one')!.id, { expectedRevision: revision });
+  }
+  const before = applied().length;
+  if (preview) {
+    expect(await host.acp.options(threadId)).toEqual(shown('high-v2', 'provider/second'));
+    expect((await host.threads.open(threadId)).harnessOptions).toEqual(shown('high-v2', 'provider/second'));
+  }
+  expect((await host.run('two')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  // Applied once, by the preview or by the send, and without the permission mode.
+  expect(applied().slice(before)).toEqual(Object.entries(kept));
+  expect(host.acp.state(threadId).harnessOptions).toEqual(shown('high-v2', 'provider/second'));
+  expect((await host.rows.get(threadId))?.acpSettings).toEqual(kept);
+});
+
+it('keeps an explicit change when discovery restores the saved selection at the same time', async () => {
+  const { threadId } = host;
+  const saved = { model: 'provider/second', 'effort.native': 'high-v2' };
+  await host.run('one', { forwardedProps: { harnessOptions: saved } });
+  await restart();
+  const [, events] = await Promise.all([
+    host.acp.options(threadId),
+    host.run('two', { forwardedProps: { harnessOptions: { model: 'provider/first' } } }),
+  ]);
+  expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  const before = applied().length;
+  // Discovery on a session in use only reads it.
+  expect(await host.acp.options(threadId)).toEqual(shown('high-v2', 'provider/first'));
+  expect(applied()).toHaveLength(before);
+  expect((await host.rows.get(threadId))?.acpSettings).toEqual({ ...saved, model: 'provider/first' });
+});
+
+it.each([
+  ['start', 'discovery'],
+  ['model', 'prompt'],
+  ['start', 'edit'],
+  ['model', 'live edit'],
+  ['start', 'live edit v2'],
+])('never applies a saved effort to an option that became a mode (from: %s, via: %s)', async (when, flow) => {
+  if (flow === 'live edit v2') writeFileSync(join(host.cwd, 'v2'), '');
+  await host.run('one', {
+    forwardedProps: { harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' } },
+  });
+  if (!flow.startsWith('live edit')) await restart();
+  writeFileSync(join(host.cwd, 'effort-as-mode'), when);
+  const before = applied().length;
+  if (flow === 'discovery')
+    expect(await host.acp.options(host.threadId)).toContainEqual(
+      expect.objectContaining({ id: 'effort.native', category: 'mode', current: 'low' }),
+    );
+  else {
+    const events = await (flow === 'prompt' ? host.run('two') : editFirst('edited'));
+    // The v1 fixture also loses its live legacy mode. V2 has no legacy mode to preserve.
+    if (flow === 'live edit') {
+      expect(events.at(-1)).toMatchObject({
+        type: EventType.RUN_ERROR,
+        message: expect.stringContaining('permission mode'),
+      });
+      expect(await host.turnTexts()).toEqual(['one']);
+    } else expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  }
+  expect(applied().slice(before)).toEqual([['model', 'provider/second']]);
+});
+
+it('rejects an explicit effort that becomes a permission mode when the model changes', async () => {
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'model');
+  const events = await host.run('one', {
+    forwardedProps: { harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' } },
+  });
+  expect(applied()).toEqual([['model', 'provider/second']]);
+  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
+});
+
+it.each<[string, Record<string, string>, boolean]>([
+  ['v1', { model: 'provider/second' }, true],
+  ['v1', {}, false],
+  ['v2', {}, false],
+])(
+  'rejects an explicit effort that the new session of an edit offers as a mode (%s, with %j, category sent: %s)',
+  async (variant, model, named) => {
+    if (variant === 'v2') writeFileSync(join(host.cwd, 'v2'), '');
+    await host.run('one');
+    const current = host.acp.state(host.threadId).harnessOptions;
+    expect(current).toContainEqual(
+      expect.objectContaining({ id: 'effort.native', category: 'thought_level', current: 'low' }),
+    );
+    writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+    const before = applied().length;
+    // The client sends the category the user chose from. For an older client, the session the edit started
+    // from says what the option was. The new session never does.
+    const seen = named ? { 'effort.native': 'thought_level' } : undefined;
+    const events = await editFirst('edited', { ...model, 'effort.native': 'high-v2' }, seen);
+    expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
+    expect(applied().slice(before)).toEqual(Object.entries(model));
+    expect(host.acp.state(host.threadId).harnessOptions).toEqual(current);
+    expect(await host.turnTexts()).toEqual(['one']);
+  },
+);
+
+it.each(['start', 'model'])('applies a mode chosen for an edit under its category (from: %s)', async (when) => {
+  writeFileSync(join(host.cwd, 'effort-as-mode'), when);
+  await host.run('one', { forwardedProps: { harnessOptions: { model: 'provider/second' } } });
+  expect(host.acp.state(host.threadId).harnessOptions).toContainEqual(
+    expect.objectContaining({ id: 'effort.native', category: 'mode', current: 'low' }),
+  );
+  const before = applied().length;
+  const events = await editFirst('edited', { 'effort.native': 'high-v2' }, { 'effort.native': 'mode' });
+  expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(applied().slice(before)).toEqual([
+    ['model', 'provider/second'],
+    ['effort.native', 'high-v2'],
+  ]);
+});
+
+it('carries the live model and permission mode into the new branch session', async () => {
+  const chosen = { model: 'provider/second', mode: 'native-review' };
+  await host.run('one', { forwardedProps: { harnessOptions: chosen } });
+  expect((await editFirst('edited')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  const sessions = host
+    .wire()
+    .filter((m) => m.method === 'session/prompt')
+    .map((m) => m.params.sessionId);
+  expect(new Set(sessions).size).toBe(2);
+  const configured = host.wire().filter((m) => m.method === 'session/set_config_option');
+  expect(configured.map((m) => m.params.sessionId)).toEqual(sessions);
+  expect(applied()).toEqual([...Object.entries(chosen), ...Object.entries(chosen)]);
+});
+
+/** Make the agent refuse one value for as long as `refusal` returns a message. */
+function refuse(refused: string, refusal: () => string) {
+  const connect = driver.connectAcp;
+  vi.spyOn(driver, 'connectAcp').mockImplementation(async (...args) => {
+    const connection = await connect(...args);
+    const configure = connection.configure.bind(connection);
+    connection.configure = async (id, configId, value) => {
+      const message = refusal();
+      if (message && value === refused) throw new Error(message);
+      await configure(id, configId, value);
+    };
+    return connection;
+  });
+}
+
+it.each(['another choice', 'a retry'])('reports a refused saved model until %s succeeds', async (recovery) => {
+  const { threadId } = host;
+  await host.run('one', {
+    forwardedProps: { harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' } },
+  });
+  await restart();
+  let refusal = 'Model unavailable';
+  refuse('provider/second', () => refusal);
+  // Without a preview, the send is the first to report the refusal. It never falls back to another model.
+  const refused = { type: EventType.RUN_ERROR, message: 'Model unavailable' };
+  expect((await host.run('two')).at(-1)).toMatchObject(refused);
+  // The composer shows the choice the next send will ask for, why it failed and what else is available.
+  expect(host.acp.state(threadId).harnessOptions).toBeUndefined();
+  const options = await host.acp.options(threadId);
+  expect(options).toEqual(shown('high-v2', 'provider/second'));
+  expect(options.find(({ id }) => id === 'model')).toMatchObject({
+    error: 'Model unavailable',
+    choices: [{ id: 'provider/first' }, { id: 'provider/second' }],
+  });
+  // The saved effort is still pending. The agent was never asked for it, so it did not refuse it.
+  expect(options.find(({ id }) => id === 'effort.native')).not.toHaveProperty('error');
+  expect((await host.run('two')).at(-1)).toMatchObject(refused);
+  expect((await editFirst('edited')).at(-1)).toMatchObject(refused);
+  expect((await host.rows.get(threadId))?.acpSettings).toMatchObject({ model: 'provider/second' });
+  if (recovery === 'a retry') {
+    refusal = 'Model unavailable for Bearer ' + 'x'.repeat(32);
+    const retry = await host.acp.options(threadId);
+    expect(retry.find(({ id }) => id === 'model')?.error).toMatch(/^Model unavailable for \[redacted .*\]$/);
+    refusal = '';
+    const restored = await host.acp.options(threadId);
+    expect(restored).toEqual(shown('high-v2', 'provider/second'));
+    expect(restored.some((option) => 'error' in option)).toBe(false);
+    expect((await host.run('three')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+    return;
+  }
+  const events = await host.run('three', { forwardedProps: { harnessOptions: { model: 'provider/first' } } });
+  expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect((await host.rows.get(threadId))?.acpSettings).toMatchObject({ model: 'provider/first' });
+});
+
+it('reports a refused saved effort on the effort after its model was restored', async () => {
+  const { threadId } = host;
+  await host.run('one', {
+    forwardedProps: { harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' } },
+  });
+  await restart();
+  refuse('high-v2', () => 'Effort unavailable');
+  const before = applied().length;
+  const options = await host.acp.options(threadId);
+  expect(applied().slice(before)).toEqual([['model', 'provider/second']]);
+  expect(options).toEqual(shown('high-v2', 'provider/second'));
+  expect(options.find(({ id }) => id === 'effort.native')).toMatchObject({ error: 'Effort unavailable' });
+  expect(options.find(({ id }) => id === 'model')).not.toHaveProperty('error');
+  const events = await host.run('two', { forwardedProps: { harnessOptions: { 'effort.native': 'low' } } });
+  expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(host.acp.state(threadId).harnessOptions).toEqual(shown('low', 'provider/second'));
+});
+
+it('prefers an explicit change over the saved model', async () => {
+  await host.run('one', { forwardedProps: { harnessOptions: { model: 'provider/second' } } });
+  await restart();
+  // The fixture already starts on this model, so nothing has to be applied.
+  await editFirst('edited', { model: 'provider/first' });
+  expect(applied()).toEqual([['model', 'provider/second']]);
+  expect((await host.rows.get(host.threadId))?.acpSettings).toMatchObject({ model: 'provider/first' });
+});
+
+it('does not carry the saved model to another agent', async () => {
+  vi.stubEnv('PI_KIT_CLAUDE_AGENT_ACP_PATH', process.execPath);
+  await host.run('one', { forwardedProps: { harnessOptions: { model: 'provider/second' } } });
+  await host.threads.patch(host.threadId, { harness: { kind: 'acp', agentId: 'claude-code' } });
+  expect((await host.rows.get(host.threadId))?.acpSettings).toBeUndefined();
+  expect((await editFirst('edited')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(applied()).toEqual([['model', 'provider/second']]);
+});
+
+it.each([true, false])('keeps early v2 permissions in the turn that asked (ended natively: %s)', async (ended) => {
+  let native!: AcpCallbacks;
+  vi.spyOn(driver, 'connectAcp').mockImplementation(async (_provider, _cwd, callbacks) => {
+    native = callbacks;
+    return {
+      version: 2,
+      options: [],
+      busy: false,
+      open: async () => 'native',
+      configure: async () => undefined,
+      prompt: async (_id, _text, inserted) => {
+        await inserted();
+        return 'end_turn';
+      },
+      cancel: async () => undefined,
+      close: () => undefined,
+    };
+  });
+  const reports: BaseEvent[][] = [];
+  const session = new AcpSession(
+    host.threadId,
+    host.cwd,
+    acpProviderRegistry.list()[0],
+    vi.fn(),
+    vi.fn(),
+    (_runId, events) => {
+      const report: BaseEvent[] = [];
+      reports.push(report);
+      events.subscribe((event) => report.push(event));
+    },
+  );
+  onTestFinished(() => session.close());
+  await session.open(null);
+  const ask = () =>
+    native.permission(
+      {
+        sessionId: 'native',
+        title: 'Run tests?',
+        options: [{ name: 'Once', kind: 'allow_once', optionId: 'ok' }],
+      },
+      new AbortController().signal,
+    );
+  const cancelled = { outcome: { outcome: 'cancelled' } };
+  const working = () => new Promise<string>(() => undefined);
+  const saving = barrier();
+  const events: BaseEvent[] = [];
+  const turn = session.prompt(
+    'run',
+    'go',
+    (event) => events.push(event),
+    () => saving.promise,
+  );
+  // Everything below arrives while the host is still saving the branch.
+  const first = ask();
+  native.turn(ended ? Promise.resolve('end_turn') : working());
+  const queued = ask();
+  if (ended) native.turn(working());
+  saving.resolve();
+  await turn;
+
+  // The first turn ended without an answer, so it finishes normally and never shows the question.
+  expect(await first).toEqual(cancelled);
+  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, outcome: { type: 'success' } });
+  await vi.waitFor(() => expect(reports).toHaveLength(ended ? 2 : 1));
+  if (ended) {
+    expect(await queued).toEqual(cancelled);
+    expect(reports[0].at(-1)).toMatchObject({ type: EventType.RUN_FINISHED, outcome: { type: 'success' } });
+    expect(reports[1].some(isTerminal)).toBe(false);
+    expect(session.dialogs).toEqual([]);
+  } else {
+    expect(isInterrupt(reports[0].at(-1)!)).toBe(true);
+    expect(session.dialogs).toHaveLength(1);
+  }
+});
+
 it('waits for v2 idle, renders patches once, resumes and never retries a rejected or failed prompt on v1', async () => {
   writeFileSync(join(host.cwd, 'v2'), '');
   const events = await host.run('hello', { forwardedProps: { harnessOptions: { model: 'provider/second' } } });
@@ -530,4 +1054,434 @@ it('keeps only the final message revision and gates v2 background cancellation b
   await host.acp.act(host.threadId, terminal.id, { type: 'cancel' });
   expect(host.wire().find((item) => item.method === 'terminal/cancel').params.terminalId).toBe('term');
   expect(tasks()).toHaveLength(0);
+});
+
+it.each(['prompt', 'edit'])('rejects a stale effort after preview eviction on %s', async (flow) => {
+  if (flow === 'edit') {
+    await host.run('one');
+    await restart();
+  }
+  const options = () => host.acp.options(host.threadId);
+  const choice = (category: string) => expect.objectContaining({ id: 'effort.native', category });
+  expect(await options()).toContainEqual(choice('thought_level'));
+  await host.acp.options((await host.createAcp()).id);
+  expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined();
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+  if (flow === 'edit') expect(await options()).toContainEqual(choice('mode'));
+  const harnessOptions = { 'effort.native': 'high-v2' };
+  const harnessOptionCategories = { 'effort.native': 'thought_level' };
+  const events = await (flow === 'edit'
+    ? editFirst('edited', harnessOptions, harnessOptionCategories)
+    : host.run('draft', { forwardedProps: { harnessOptions, harnessOptionCategories } }));
+  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
+  expect(applied()).toEqual([]);
+  expect(sent()).toEqual(flow === 'edit' ? ['one'] : []);
+  expect(await options()).toContainEqual(choice('mode'));
+});
+
+it('checks the category the client saw against a session that is already in use', async () => {
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+  await host.run('one');
+  const send = (category: string) =>
+    host.run(category, {
+      forwardedProps: {
+        harnessOptions: { 'effort.native': 'high-v2' },
+        harnessOptionCategories: { 'effort.native': category },
+      },
+    });
+  expect((await send('thought_level')).at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: 'Unsupported agent setting.',
+  });
+  expect(applied()).toEqual([]);
+  expect((await send('mode')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(applied()).toEqual([['effort.native', 'high-v2']]);
+});
+
+it.each([
+  ['v1', 'mode'],
+  ['v1', undefined],
+  ['v2', undefined],
+])(
+  'applies a mode to an edit after a restart without discovery only if the client saw it (%s, category: %s)',
+  async (variant, category) => {
+    if (variant === 'v2') writeFileSync(join(host.cwd, 'v2'), '');
+    await host.run('one');
+    await restart();
+    writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+    const seen = category ? { 'effort.native': category } : undefined;
+    const events = await editFirst('edited', { 'effort.native': 'high-v2' }, seen);
+    if (category) {
+      expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+      expect(applied()).toEqual([['effort.native', 'high-v2']]);
+      return;
+    }
+    // No session was live to say what the ID was, and an ID alone never selects a mode.
+    expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
+    expect(applied()).toEqual([]);
+    expect(await host.turnTexts()).toEqual(['one']);
+  },
+);
+
+it.each(['new', 'used'])('prevents a cloud model change from enabling a mode on a %s session', async (session) => {
+  const { CloudAcpSession } = await import('../../../cloud-host/cloud-acp-session');
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'model');
+  if (session === 'used') await host.run('zero');
+  const events = await RunPolicyScope.run({ keys: {}, cloudAgent: () => 'fixture' }, () => {
+    CloudAcpSession.bind(host.dir, host.threadId, host.cwd, 'antigravity');
+    return RunPolicyScope.relayed.run(true, () =>
+      host.run('one', {
+        forwardedProps: {
+          harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' },
+          harnessOptionCategories: { model: 'model', 'effort.native': 'mode' },
+        },
+      }),
+    );
+  });
+  // The model change passed admission. Only the option it turned into a mode is refused.
+  expect(applied()).toEqual([['model', 'provider/second']]);
+  expect(events.at(-1)?.type).toBe(EventType.RUN_ERROR);
+});
+
+it.each([false, true])(
+  'does not silently replace the live Review mode during an edit (reselected %s)',
+  async (explicit) => {
+    const { threadId } = host;
+    const mode = { mode: 'native-review' };
+    await host.run('one', { forwardedProps: { harnessOptions: mode, harnessOptionCategories: { mode: 'mode' } } });
+    expect(host.acp.state(threadId).harnessOptions).toContainEqual(
+      expect.objectContaining({ id: 'mode', category: 'mode', current: 'native-review' }),
+    );
+    // The replacement process now advertises a different permission control.
+    writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+    const events = await editFirst('edited', explicit ? mode : {}, explicit ? { mode: 'mode' } : undefined);
+    const current = host.acp.state(threadId).harnessOptions?.filter((option) => option.category === 'mode');
+    expect({ terminal: events.at(-1)?.type, turns: await host.turnTexts(), mode: current?.[0]?.current }).toEqual({
+      terminal: EventType.RUN_ERROR,
+      turns: ['one'],
+      mode: 'native-review',
+    });
+  },
+);
+
+it('blocks an edit when a live mode ID is reused for effort', async () => {
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+  await host.run('one', {
+    forwardedProps: {
+      harnessOptions: { 'effort.native': 'high-v2' },
+      harnessOptionCategories: { 'effort.native': 'mode' },
+    },
+  });
+  expect(host.acp.state(host.threadId).harnessOptions).toContainEqual(
+    expect.objectContaining({ id: 'effort.native', category: 'mode', current: 'high-v2' }),
+  );
+  rmSync(join(host.cwd, 'effort-as-mode'));
+  const events = await editFirst('edited', {});
+  expect({ terminal: events.at(-1)?.type, turns: await host.turnTexts() }).toEqual({
+    terminal: EventType.RUN_ERROR,
+    turns: ['one'],
+  });
+});
+
+it('refuses a first prompt if switching the model removes its permission mode', async () => {
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'model');
+  expect(await host.acp.options(host.threadId)).toContainEqual(expect.objectContaining({ id: 'mode' }));
+  const events = await host.run('only with approval', {
+    forwardedProps: {
+      harnessOptions: { model: 'provider/second', mode: 'native-review' },
+      harnessOptionCategories: { model: 'model', mode: 'mode' },
+    },
+  });
+  expect(
+    events.filter(({ type }) =>
+      [EventType.RUN_STARTED, EventType.MESSAGES_SNAPSHOT, EventType.RUN_ERROR].includes(type),
+    ),
+  ).toMatchObject([
+    { type: EventType.RUN_STARTED },
+    { type: EventType.MESSAGES_SNAPSHOT, messages: [] },
+    { type: EventType.RUN_ERROR },
+  ]);
+  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'Unsupported agent setting.' });
+  expect(await host.turnTexts()).toEqual([]);
+  expect(applied()).toEqual([['model', 'provider/second']]);
+});
+
+it.each(['local', 'cloud'])('accepts an effort offered by the requested model (%s)', async (scope) => {
+  const { CloudAcpSession } = await import('../../../cloud-host/cloud-acp-session');
+  writeFileSync(join(host.cwd, 'effort-by-model'), '');
+  // A session starts on the first model, which does not offer the requested effort yet.
+  const other = await host.createAcp();
+  expect(await host.acp.options(other.id)).toContainEqual(
+    expect.objectContaining({ id: 'effort.native', choices: [{ id: 'low', name: 'Low' }] }),
+  );
+  const send = () =>
+    host.run('one', {
+      forwardedProps: {
+        harnessOptions: { model: 'provider/second', 'effort.native': 'high-v2' },
+        harnessOptionCategories: { model: 'model', 'effort.native': 'thought_level' },
+      },
+    });
+  const events =
+    scope === 'local'
+      ? await send()
+      : await RunPolicyScope.run({ keys: {}, cloudAgent: () => 'fixture' }, () => {
+          CloudAcpSession.bind(host.dir, host.threadId, host.cwd, 'antigravity');
+          return RunPolicyScope.relayed.run(true, send);
+        });
+  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+  expect(applied()).toEqual([
+    ['model', 'provider/second'],
+    ['effort.native', 'high-v2'],
+  ]);
+});
+
+it('refuses a branch if the agent acknowledges a replacement mode without applying it', async () => {
+  writeFileSync(join(host.cwd, 'v2'), '');
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+  await host.run('one');
+  writeFileSync(join(host.cwd, 'ignore-mode-change'), '');
+  const events = await editFirst('edited', { 'effort.native': 'high-v2' }, { 'effort.native': 'mode' });
+  expect(events.at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringContaining('permission mode'),
+  });
+  expect(await host.turnTexts()).toEqual(['one']);
+});
+
+/** The permission mode the fixture offers on this ACP version: the one it starts on and the one a test selects. */
+function permissionMode(variant: string) {
+  if (variant === 'v1') return { id: 'mode', initial: 'native-default', review: 'native-review' };
+  writeFileSync(join(host.cwd, 'v2'), '');
+  writeFileSync(join(host.cwd, 'effort-as-mode'), 'start');
+  return { id: 'effort.native', initial: 'low', review: 'high-v2' };
+}
+
+/** Every prompt the agent received, in order. */
+const sent = () =>
+  host
+    .wire()
+    .filter(({ method }) => method === 'session/prompt')
+    .map(({ params }) => params.prompt[0].text);
+
+it.each(['v1', 'v2'])(
+  'keeps the selected permission when the source disconnects during branch setup (%s)',
+  async (variant) => {
+    const { id, review } = permissionMode(variant);
+    const connect = driver.connectAcp;
+    let previous: driver.AcpDriver | undefined;
+    vi.spyOn(driver, 'connectAcp').mockImplementation(async (...args) => {
+      const next = await connect(...args);
+      if (previous) {
+        previous.close();
+        await vi.waitFor(() => expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined());
+      } else previous = next;
+      return next;
+    });
+    const selected = () => host.acp.state(host.threadId).harnessOptions?.find((o) => o.id === id)?.current;
+    await host.run('one', {
+      forwardedProps: { harnessOptions: { [id]: review }, harnessOptionCategories: { [id]: 'mode' } },
+    });
+    expect(selected()).toBe(review);
+    expect((await editFirst('edited', {})).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+    expect({ mode: selected(), turns: await host.turnTexts() }).toEqual({ mode: review, turns: ['edited'] });
+  },
+);
+
+it.each(['v1', 'v2'])('withholds an edit if the agent resets its permission mode first (%s)', async (variant) => {
+  const { id, initial, review } = permissionMode(variant);
+  await host.run('one', {
+    forwardedProps: { harnessOptions: { [id]: review }, harnessOptionCategories: { [id]: 'mode' } },
+  });
+  expect(host.acp.state(host.threadId).harnessOptions).toContainEqual(expect.objectContaining({ id, current: review }));
+  const hold = join(host.cwd, 'reset-after-mode');
+  writeFileSync(hold, '');
+  let candidate: driver.AcpDriver | undefined;
+  const connect = driver.connectAcp;
+  vi.spyOn(driver, 'connectAcp').mockImplementationOnce(async (...args) => {
+    candidate = await connect(...args);
+    return candidate;
+  });
+  let observedReset = false;
+  const reset = async () => {
+    expect(candidate?.options).toContainEqual(expect.objectContaining({ id, current: review }));
+    rmSync(hold);
+    await vi.waitFor(() =>
+      expect(candidate?.options).toContainEqual(expect.objectContaining({ id, current: initial })),
+    );
+    observedReset = true;
+  };
+  const published = vi.spyOn(host.rows, 'publishPath');
+  // The folder snapshot is the last wait before the prompt is sent. The new session has the mode by then.
+  const ready = host.runner.beforePrompt.bind(host.runner);
+  vi.spyOn(host.runner, 'beforePrompt').mockImplementation(async (threadId) => {
+    if (candidate && !observedReset) await reset();
+    return ready(threadId);
+  });
+  const events = await editFirst('edited', {});
+  expect(observedReset).toBe(true);
+  expect(events.at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringContaining('permission mode'),
+  });
+  expect(sent()).toEqual(['one']);
+  expect(published).not.toHaveBeenCalled();
+  expect(await host.turnTexts()).toEqual(['one']);
+  expect((await host.run('next')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(sent()).toEqual(['one', 'next']);
+  expect(await host.turnTexts()).toEqual(['one', 'next']);
+});
+
+it('requires a permission mode only for the ordinary prompt that requested it', async () => {
+  const { id, initial, review } = permissionMode('v1');
+  const hold = join(host.cwd, 'reset-after-mode');
+  const reset = async () => {
+    rmSync(hold);
+    await vi.waitFor(() =>
+      expect(host.acp.state(host.threadId).harnessOptions).toContainEqual(
+        expect.objectContaining({ id, current: initial }),
+      ),
+    );
+  };
+  const inReview = { forwardedProps: { harnessOptions: { [id]: review }, harnessOptionCategories: { [id]: 'mode' } } };
+  writeFileSync(hold, '');
+  expect((await host.run('one', inReview)).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  // The agent may leave the mode between turns. A prompt that does not ask for one is still sent.
+  await reset();
+  expect((await host.run('two')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+
+  writeFileSync(hold, '');
+  const ready = host.runner.beforePrompt.bind(host.runner);
+  vi.spyOn(host.runner, 'beforePrompt')
+    .mockImplementationOnce(ready)
+    .mockImplementationOnce(async (threadId) => {
+      await reset();
+      return ready(threadId);
+    });
+  expect((await host.run('three', inReview)).at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringContaining('permission mode'),
+  });
+  expect(sent()).toEqual(['one', 'two']);
+  expect(await host.turnTexts()).toEqual(['one', 'two']);
+});
+
+it.each(['ordinary', 'branch'])('respects a v1 mode reset observed before set_mode returns (%s)', async (flow) => {
+  const review = { forwardedProps: { harnessOptions: { mode: 'native-review' } } };
+  if (flow === 'branch') await host.run('one', review);
+  writeFileSync(join(host.cwd, 'reset-before-reply'), '');
+  const events = flow === 'ordinary' ? await host.run('first', review) : await editFirst('edited', {});
+  expect(events.at(-1)).toMatchObject({
+    type: EventType.RUN_ERROR,
+    message: expect.stringContaining('permission mode'),
+  });
+  const kept = flow === 'ordinary' ? [] : ['one'];
+  expect(sent()).toEqual(kept);
+  expect(await host.turnTexts()).toEqual(kept);
+});
+
+it.each(['trust check', 'folder snapshot'])('replaces an ordinary preview evicted during the %s', async (stage) => {
+  const other = await host.createAcp();
+  expect(await host.acp.options(host.threadId)).not.toEqual([]);
+  const evict = vi.fn(async (): Promise<undefined> => {
+    await host.acp.options(other.id);
+    expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined();
+  });
+  if (stage === 'folder snapshot') host.snapshot.mockImplementationOnce(evict);
+  else
+    host.trust.allowsExternalAgent.mockImplementationOnce(async () => {
+      await evict();
+      return true;
+    });
+  expect((await host.run('one')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+  expect(evict).toHaveBeenCalledOnce();
+  expect(sent()).toEqual(['one']);
+});
+
+it.each(['kept', 'evicted during admission', 'evicted after model refusal'])(
+  'never drops the mode a restored preview shows from an edit with saved settings (preview %s)',
+  async (preview) => {
+    const { threadId } = host;
+    const other = await host.createAcp();
+    const refused = preview === 'evicted after model refusal';
+    await host.run('one', refused ? { forwardedProps: { harnessOptions: { model: 'provider/second' } } } : {});
+    expect((await host.rows.get(threadId))?.acpSettings).toBeDefined();
+    await restart();
+    if (refused) refuse('provider/second', () => 'Model unavailable');
+    // The agent restores Review with the session. A new session starts on its default.
+    writeFileSync(join(host.cwd, 'restore-review'), '');
+    const review = expect.objectContaining({ id: 'mode', current: 'native-review' });
+    expect(await host.acp.options(threadId)).toContainEqual(review);
+    if (preview === 'kept') {
+      expect((await editFirst('edited')).at(-1)?.type).toBe(EventType.RUN_FINISHED);
+      expect(applied()).toEqual([['mode', 'native-review']]);
+      expect(host.acp.state(threadId).harnessOptions).toContainEqual(review);
+      expect(await host.turnTexts()).toEqual(['edited']);
+      return;
+    }
+    host.trust.allowsExternalAgent.mockImplementationOnce(async () => {
+      await host.acp.options(other.id);
+      expect(host.acp.state(threadId).harnessOptions).toBeUndefined();
+      return true;
+    });
+    // Nothing else holds the mode, so the edit is refused instead of running on the default.
+    expect((await editFirst('edited')).at(-1)).toMatchObject({
+      type: EventType.RUN_ERROR,
+      message: 'The agent disconnected before sending.',
+    });
+    expect(sent()).toEqual(['one']);
+    expect(await host.turnTexts()).toEqual(['one']);
+  },
+);
+
+it.each([
+  ['v1', 'edit', 'beginRun'],
+  ['v2', 'edit', 'trust'],
+  ['v1', 'edit', 'branch history'],
+  ['v2', 'send', 'trust'],
+  ['v1', 'send', 'routing'],
+])('refuses a %s %s if the session exits during %s', async (variant, flow, stage) => {
+  const { id, review } = permissionMode(variant);
+  const connect = driver.connectAcp;
+  let source!: driver.AcpDriver;
+  vi.spyOn(driver, 'connectAcp').mockImplementationOnce(async (...args) => (source = await connect(...args)));
+  await host.run('one', {
+    forwardedProps: { harnessOptions: { [id]: review }, harnessOptionCategories: { [id]: 'mode' } },
+  });
+  const disconnect = async () => {
+    expect(host.acp.state(host.threadId).harnessOptions).toContainEqual(
+      expect.objectContaining({ id, current: review }),
+    );
+    source.close();
+    await vi.waitFor(() => expect(host.acp.state(host.threadId).harnessOptions).toBeUndefined());
+  };
+  // Read the target before installing the spy so the disconnect happens during admission.
+  const piKitBranch = flow === 'edit' ? await firstCut() : undefined;
+  if (stage === 'branch history') {
+    const load = host.threads.savedHistory.bind(host.threads);
+    vi.spyOn(host.threads, 'savedHistory').mockImplementationOnce(async (row) => {
+      await disconnect();
+      return load(row);
+    });
+  } else if (stage === 'beginRun') {
+    const begin = host.log.beginRun.bind(host.log);
+    vi.spyOn(host.log, 'beginRun').mockImplementationOnce(async (...args) => {
+      await disconnect();
+      return begin(...args);
+    });
+  } else if (stage === 'routing') {
+    const get = host.rows.get.bind(host.rows);
+    vi.spyOn(host.rows, 'get').mockImplementationOnce(async (threadId) => {
+      await disconnect();
+      return get(threadId);
+    });
+  } else {
+    host.trust.allowsExternalAgent.mockImplementationOnce(async () => {
+      await disconnect();
+      return true;
+    });
+  }
+  const events = await host.run('two', { forwardedProps: { piKitBranch } });
+  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_ERROR, message: 'The agent disconnected before sending.' });
+  expect(sent()).toEqual(['one']);
+  expect(await host.turnTexts()).toEqual(['one']);
 });

@@ -176,7 +176,16 @@
     }
   },
   "session-tree": {
+    "portable": {
+      "recoverPi": "Orijinal Pi dosyası eksik. Kaydedilen mesaj ve dallardan yeni bir Pi oturumu oluşturulsun mu? Pi’ye özgü bazı ayrıntılar kaybolabilir.",
+      "continueAfter": "Bu turdan sonra devam et",
+      "after": "{{turn}}. turdan sonra devam et",
+      "notice": "Yalnızca önceki metinle yeni bir oturum başlatır. Dosyalar değişmez.",
+      "stale": "Konuşma değişti. Turu tekrar seçin.",
+      "busy": "Dal oluşturmadan önce geçerli işlemin bitmesini bekleyin."
+    },
     "sessionPanel": {
+      "readOnly": "Salt okunur",
       "session": "Oturum",
       "view": "Görünüm",
       "turns": "Dönüşler",
@@ -222,6 +231,7 @@
       "thisSessionHasNoTurnsYet": "Bu oturumun henüz bir dönüşü yok."
     },
     "graphStore": {
+      "branchingCancelled": "Dal oluşturma iptal edildi.",
       "turn": "dönüş {{value1}}",
       "systemPrompt": "sistem istemi",
       "sections": "Bölüm {{value1}}",
@@ -881,6 +891,8 @@
     },
     "withChatActions": {
       "queue": "Sıra: {{value1}}",
+      "deliveryUnknown": "İletinin teslim edildiği doğrulanamadı. Yeniden denemeden önce konuşmayı kontrol edin.",
+      "settingNoLongerOffered": "Seçtiğiniz bir izin ayarı artık kullanılamadığı için mesajınız gönderilmedi. Yeniden göndermeden önce aracının izinlerini kontrol edin.",
       "theShellCommandProducedNoResult": "Shell komutu bir sonuç vermedi.",
       "regenerate": "Yeniden Üretme: {{value1}}"
     },

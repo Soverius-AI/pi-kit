@@ -46,7 +46,7 @@ import {
   type BackendEvent,
   type BackendThread,
 } from './backend-schemas';
-import { HostRefusal } from './host-refusal';
+import { HostRefusal, OversizedEvent } from './host-refusal';
 
 const Navigation = z.object({ cancelled: z.boolean() });
 
@@ -316,13 +316,13 @@ export class BackendClient {
         buffer += row.value;
         let end = buffer.indexOf('\n');
         while (end >= 0) {
-          if (end > BackendClient.maxEventLength) throw new HostRefusal('The host event is too large.');
+          if (end > BackendClient.maxEventLength) throw new OversizedEvent();
           const line = buffer.slice(0, end).trimEnd();
           buffer = buffer.slice(end + 1);
           if (line) yield line;
           end = buffer.indexOf('\n');
         }
-        if (buffer.length > BackendClient.maxEventLength) throw new HostRefusal('The host event is too large.');
+        if (buffer.length > BackendClient.maxEventLength) throw new OversizedEvent();
       }
     } finally {
       await reader.cancel().catch(() => undefined);

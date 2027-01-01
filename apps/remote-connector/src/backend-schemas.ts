@@ -1,4 +1,4 @@
-import { OutcomeKindSchema, ThreadStateSchema, ThreadSummarySchema } from '@pi-kit/protocol';
+import { OutcomeKindSchema, PROMPT_ACCEPTED_METADATA, ThreadStateSchema, ThreadSummarySchema } from '@pi-kit/protocol';
 import { HostRefusalCode, RemoteThreadIdSchema, RemoteTransferOriginSchema } from '@pi-kit/remote-protocol';
 import { z } from 'zod';
 
@@ -53,7 +53,7 @@ export const BackendEventSchema = z.object({
   runId: z.string().optional(),
   message: z.string().optional(),
   value: z.unknown().optional(),
-  outcome: z.unknown().optional(),
+  outcome: z.object({ type: z.string() }).optional().catch(undefined),
   messageId: z.string().optional(),
   delta: z.string().optional(),
   toolCallId: z.string().optional(),
@@ -62,6 +62,16 @@ export const BackendEventSchema = z.object({
   activityType: z.string().optional(),
   content: z.unknown().optional(),
   messages: z.array(z.unknown()).optional(),
+  // What `promptOutcome` reads: the prompt a start shows, and the message the host says it took.
+  input: z
+    .object({ messages: z.array(z.object({ id: z.string() })) })
+    .optional()
+    .catch(undefined),
+  metadata: z
+    .object({ [PROMPT_ACCEPTED_METADATA]: z.union([z.string(), z.literal(false)]).optional() })
+    .optional()
+    .catch(undefined),
+  result: z.object({ aborted: z.boolean() }).optional().catch(undefined),
 });
 export type BackendEvent = z.infer<typeof BackendEventSchema>;
 

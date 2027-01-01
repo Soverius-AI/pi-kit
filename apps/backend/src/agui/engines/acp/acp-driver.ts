@@ -23,7 +23,11 @@ export interface AcpDriver {
   readonly busy: boolean;
   open(cwd: string, existing: string | null): Promise<string>;
   configure(id: string, configId: string, value: string): Promise<void>;
-  prompt(id: string, text: string, inserted: () => void): Promise<string>;
+  /**
+   * `inserted` runs once the agent has the prompt. V1 cannot acknowledge one, so there it runs as the request leaves.
+   * The turn only ends after the promise `inserted` may return, and fails if that promise rejects.
+   */
+  prompt(id: string, text: string, inserted: () => void | Promise<void>): Promise<string>;
   cancel(id: string, work?: NativeWork): Promise<void>;
   close(): void;
 }
@@ -56,7 +60,7 @@ class Foreground {
       this.pending = { resolve, reject };
     });
   }
-  async prompt(send: () => Promise<acp.PromptResponse>, inserted: () => void) {
+  async prompt(send: () => Promise<acp.PromptResponse>, inserted: () => void | Promise<void>) {
     if (this.busy) throw new Error('The session is still active.');
     this.prompted = true;
     const completion = this.waitForIdle();

@@ -26,6 +26,7 @@ export * from './provider-marks';
 export * from './threads';
 export * from './thread-protection';
 export * from './tree';
+export * from './tree-layout';
 export * from './fuzzy';
 export * from './diff-model';
 export * from './review';
@@ -59,6 +60,7 @@ export * from './browser';
 export * from './remote-access';
 export * from './local-runtime';
 export * from './replay';
+export * from './prompt-receipt';
 export * from './llama-swap-yaml';
 
 export * from './provider-groups';

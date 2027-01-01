@@ -88,7 +88,9 @@ export async function connectV1(
     .onNotification('session/update', ({ params: { sessionId, update } }) => {
       if (sessionId === root) {
         if (update.sessionUpdate === 'config_option_update') config = update.configOptions;
-        if (update.sessionUpdate === 'current_mode_update' && modes) modes.currentModeId = update.currentModeId;
+        // A new object tells `configure` that the agent reported a mode, even an unchanged one.
+        if (update.sessionUpdate === 'current_mode_update' && modes)
+          modes = { ...modes, currentModeId: update.currentModeId };
       }
       // A v1 load replays historical child capabilities and messages. Only current commands belong to the draft.
       if (replaying && update.sessionUpdate !== 'available_commands_update') return;
@@ -157,16 +159,22 @@ export async function connectV1(
     },
     async configure(sessionId, configId, value) {
       if (configId === 'mode' && legacyModes() && modes) {
+        const before = modes;
         await agent.request('session/set_mode', { sessionId, modeId: value }, setupTimeout());
-        modes.currentModeId = value;
+        // Some agents acknowledge silently. A mode reported meanwhile outranks the requested one.
+        if (modes === before) before.currentModeId = value;
       } else
         config = (await agent.request('session/set_config_option', { sessionId, configId, value }, setupTimeout()))
           .configOptions;
     },
     async prompt(sessionId, text, inserted) {
-      inserted();
-      const result = await agent.request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
-      return result.stopReason;
+      // V1 has no acknowledgment, so the prompt counts as inserted when the request leaves.
+      const saved = inserted();
+      const [{ stopReason }] = await Promise.all([
+        agent.request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] }),
+        saved,
+      ]);
+      return stopReason;
     },
     cancel: (sessionId) => agent.notify('session/cancel', { sessionId }),
     close: () =>

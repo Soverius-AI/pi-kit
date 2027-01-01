@@ -26,21 +26,27 @@ import { GraphStore } from '@pi-kit/session-tree/data';
       @if (state.tree()) {
         <span class="muted t-sm truncate">{{ state.summary() }}</span>
       }
-      <pk-segmented
-        class="ml-auto"
-        size="xs"
-        toggle
-        [label]="'session-tree.sessionPanel.view' | transloco"
-        [options]="[
-          { value: 'turns', label: 'session-tree.sessionPanel.turns' | transloco },
-          { value: 'entries', label: 'session-tree.sessionPanel.entries' | transloco },
-          { value: 'context', label: 'session-tree.sessionPanel.context' | transloco, testId: 'view-context' },
-        ]"
-        [value]="state.view()"
-        (valueChange)="
-          $event === 'turns' || $event === 'entries' || $event === 'context' ? state.setView($event) : null
-        "
-      />
+      @if (state.readOnly()) {
+        <span class="ml-auto muted t-xs">{{ 'session-tree.sessionPanel.readOnly' | transloco }}</span>
+      } @else if (!state.native()) {
+        <span class="ml-auto"></span>
+      } @else {
+        <pk-segmented
+          class="ml-auto"
+          size="xs"
+          toggle
+          [label]="'session-tree.sessionPanel.view' | transloco"
+          [options]="[
+            { value: 'turns', label: 'session-tree.sessionPanel.turns' | transloco },
+            { value: 'entries', label: 'session-tree.sessionPanel.entries' | transloco },
+            { value: 'context', label: 'session-tree.sessionPanel.context' | transloco, testId: 'view-context' },
+          ]"
+          [value]="state.view()"
+          (valueChange)="
+            $event === 'turns' || $event === 'entries' || $event === 'context' ? state.setView($event) : null
+          "
+        />
+      }
       <button
         type="button"
         class="btn btn-ghost btn-xs btn-square"
@@ -63,15 +69,17 @@ import { GraphStore } from '@pi-kit/session-tree/data';
           (input)="state.setQuery($any($event.target).value)"
           (keydown.escape)="clearFind($event)"
         />
-        <label class="t-xs muted flex items-center gap-1 whitespace-nowrap"
-          ><input
-            type="checkbox"
-            class="toggle toggle-xs"
-            [checked]="state.fold()"
-            (change)="state.setFold($any($event.target).checked)"
-          />
-          {{ 'session-tree.sessionPanel.foldSideBranches' | transloco }}</label
-        >
+        @if (!state.readOnly()) {
+          <label class="t-xs muted flex items-center gap-1 whitespace-nowrap"
+            ><input
+              type="checkbox"
+              class="toggle toggle-xs"
+              [checked]="state.fold()"
+              (change)="state.setFold($any($event.target).checked)"
+            />
+            {{ 'session-tree.sessionPanel.foldSideBranches' | transloco }}</label
+          >
+        }
       </div>
     }
 
@@ -212,7 +220,7 @@ import { GraphStore } from '@pi-kit/session-tree/data';
       <p class="p-4 text-sm text-muted">{{ 'session-tree.sessionPanel.loadingTheSessionGraph' | transloco }}</p>
     }
 
-    @if (more(); as m) {
+    @if (!state.readOnly() && more(); as m) {
       <pk-context-menu
         [items]="m.items"
         [x]="m.x"
@@ -301,14 +309,16 @@ export class SessionPanel {
           x: box.right - 180,
           y: box.bottom + 4,
           row,
-          items: [
-            {
-              id: 'summarize',
-              label: this.i18n.t('session-tree.sessionPanel.summarizeBranch'),
-              disabled: !row.endId || row.isLeaf,
-            },
-            { id: 'entries', label: this.i18n.t('session-tree.sessionPanel.showInEntries') },
-          ],
+          items: this.state.native()
+            ? [
+                {
+                  id: 'summarize',
+                  label: this.i18n.t('session-tree.sessionPanel.summarizeBranch'),
+                  disabled: !row.endId || row.isLeaf,
+                },
+                { id: 'entries', label: this.i18n.t('session-tree.sessionPanel.showInEntries') },
+              ]
+            : [{ id: 'continue', label: this.i18n.t('session-tree.portable.continueAfter') }],
         });
       }
     }
@@ -318,7 +328,8 @@ export class SessionPanel {
     const row = this.more()?.row;
     this.more.set(undefined);
     if (!row) return;
-    if (id === 'summarize') void this.state.summarize(row);
+    if (id === 'continue') this.state.continueAfter(row);
+    else if (id === 'summarize') void this.state.summarize(row);
     else if (id === 'entries') this.state.setView('entries');
   }
 }

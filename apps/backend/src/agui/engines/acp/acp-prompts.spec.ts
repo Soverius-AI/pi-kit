@@ -28,6 +28,23 @@ async function expectPrompts(...expected: string[]) {
   expect(history).toEqual(expected);
 }
 
+it('rejects legacy Pi branch targets before dispatch or logging', async () => {
+  await host.run('one');
+  await host.run('two');
+  const first = messages(await host.replay()).find((message) => message.role === 'user')!;
+  const last = await host.log.lastRun(host.threadId);
+  await expect(host.run('edited', { forwardedProps: { piKitBranchFrom: first.id } })).rejects.toThrow(/cannot branch/);
+  expect(await host.log.lastRun(host.threadId)).toEqual(last);
+  await expectPrompts('one', 'two');
+});
+
+it('refuses reused message ids before dispatch so two prompts cannot collapse into one turn', async () => {
+  const send = (content: string) => host.run(content, { messages: [{ role: 'user', id: 'same', content }] });
+  await send('alpha');
+  await expect(send('beta')).rejects.toThrow(/new message id/);
+  await expectPrompts('alpha');
+});
+
 it('keeps a prompt denied by folder trust out of the stream and subsequent snapshots', async () => {
   await host.run('one');
   host.trust.allowsExternalAgent.mockResolvedValueOnce(false);

@@ -1,7 +1,7 @@
 import { DestroyRef, inject, computed } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { PkMenuItem } from '@pi-kit/design-system';
-import type { ComposerChip, ReviewComment } from '@pi-kit/protocol';
+import type { BranchIntent, ComposerChip, ReviewComment } from '@pi-kit/protocol';
 
 /**
  * What the composer lets code outside it add. One registry per kind; the composer's own parts are
@@ -35,8 +35,12 @@ export interface SubmitInput {
   fileRefs: string[];
   behavior?: 'steer' | 'followUp';
   review?: ReviewComment[];
+  /** The id the message gets in the transcript, for a caller that looks for it there later. */
+  messageId?: string;
   /** The skill and prompt-template chips of the message, in chip order (pinned ones included). */
   skills?: ComposerChip[];
+  /** Where the message branches off, when it does not continue the active path. */
+  branch?: BranchIntent;
   /** A transform dealt with the message itself (a `!command`, a built-in): nothing is sent. */
   handled?: boolean;
   /** The draft is kept and this is said to the user (a transform could not do its part). */

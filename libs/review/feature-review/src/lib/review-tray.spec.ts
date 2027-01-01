@@ -1,7 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { ReviewComment } from '@pi-kit/protocol';
-import { ChatStore } from '@pi-kit/chat/api';
 import { ChangesStore } from '@pi-kit/review/data';
 import { ReviewTray } from './review-tray';
 
@@ -10,9 +9,10 @@ const comment = (id: string, file: string, line: number): ReviewComment =>
 
 describe('ReviewTray', () => {
   const ordered = signal<ReviewComment[]>([]);
-  const running = signal(false);
+  const sendBlockReason = signal<string | undefined>(undefined);
   const review = {
     ordered,
+    sendBlockReason,
     commentCount: () => ordered().length,
     commentFiles: () => new Set(ordered().map((c) => c.file)).size,
     sendLabel: () => (ordered().length === 0 ? 'Send comments to pi' : `Send ${ordered().length} comments to pi`),
@@ -29,17 +29,12 @@ describe('ReviewTray', () => {
 
   beforeEach(() => {
     ordered.set([]);
-    running.set(false);
+    sendBlockReason.set(undefined);
     review.select.mockClear();
     review.discardAll.mockClear();
     review.send.mockClear();
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: ChangesStore, useValue: review },
-        { provide: ChatStore, useValue: { running } },
-      ],
-    });
+    TestBed.configureTestingModule({ providers: [{ provide: ChangesStore, useValue: review }] });
   });
 
   it('uses the full available width for the comment tray', () => {
@@ -73,7 +68,7 @@ describe('ReviewTray', () => {
 
   it('waits for pi to finish before it sends', () => {
     ordered.set([comment('a', 'a.ts', 1)]);
-    running.set(true);
+    sendBlockReason.set('pi is running. Send once it has finished.');
     const el = render();
     expect(el.querySelector<HTMLButtonElement>('.btn-primary')?.disabled).toBe(true);
     expect(el.textContent).toContain('pi is running. Send once it has finished.');

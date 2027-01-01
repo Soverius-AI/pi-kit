@@ -75,16 +75,16 @@ export function registerChatBuiltIns(translate: Translate, store: BuiltInContext
     ext.addTransform({
       id: 'branch',
       order: 30,
-      // "Edit and branch": the leaf moves to the edited turn's parent first, then the prompt is its sibling. The text stays in
-      // the composer until that worked.
+      // "Edit and branch", "Continue after": the prompt carries where it branches off (an older backend moves its leaf there first).
+      // The text stays in the composer until that worked.
       transform: async (input) => {
         if (!tree().branch()) return input;
         try {
-          await tree().commitBranch();
+          const branch = await tree().commitBranch();
+          return branch ? { ...input, branch } : input;
         } catch (error) {
           return { ...input, refuse: translate('chat.chatBuiltIns.branching', { value1: errorText(error) }) };
         }
-        return input;
       },
     });
     ext.addTransform({

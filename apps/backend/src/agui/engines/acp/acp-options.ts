@@ -1,6 +1,7 @@
 import * as acp from '@agentclientprotocol/sdk/experimental/v2';
 import type * as v1 from '@agentclientprotocol/sdk/unstable';
 import type { HarnessOption } from '@pi-kit/protocol';
+
 function selectOption(
   id: string,
   option: (acp.SessionConfigSelect | v1.SessionConfigSelect) & { name: string; category?: string | null },

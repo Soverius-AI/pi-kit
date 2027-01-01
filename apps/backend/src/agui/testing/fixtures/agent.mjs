@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 writeFileSync('args.json', JSON.stringify(process.argv.slice(2)));
@@ -40,19 +40,28 @@ const configOptions = [
     ],
   },
 ];
+// Reuse the effort option as a mode, from the "start" or once a "model" is selected.
+const effortAsMode = existsSync('effort-as-mode') ? readFileSync('effort-as-mode', 'utf8') : undefined;
+if (effortAsMode === 'start') configOptions[0].category = 'mode';
+// Offer the "High" effort only while the second model is selected.
+const effortByModel = existsSync('effort-by-model');
+const offered = () =>
+  effortByModel && configOptions[1].currentValue !== 'provider/second'
+    ? [{ ...configOptions[0], options: configOptions[0].options.slice(0, 1) }, configOptions[1]]
+    : configOptions;
 const v2 = existsSync('v2');
 const availableCommands = [{ name: 'review', description: 'Review changes with subagents', input: { hint: 'scope' } }];
 const settings = () =>
   v2
     ? {
-        configOptions: configOptions.map(({ id, ...option }) => ({ ...option, configId: id })),
+        configOptions: offered().map(({ id, ...option }) => ({ ...option, configId: id })),
         availableCommands: availableCommands.map((command) => ({
           ...command,
           type: 'command',
           input: { ...command.input, type: 'text' },
         })),
       }
-    : { configOptions, modes };
+    : { configOptions: offered(), modes };
 const child = (sessionId, sessionUpdate, data) =>
   write({ method: 'session/update', params: { sessionId, update: { sessionUpdate, ...data } } });
 const state = (state, extra = {}) => update('state_update', { state, ...extra });
@@ -120,6 +129,15 @@ function review() {
     },
   });
 }
+/** Watch before replying because the test can remove the file as soon as it gets the reply. */
+function resetOnRemoval(reset) {
+  if (!existsSync('reset-after-mode')) return;
+  const timer = setInterval(() => {
+    if (existsSync('reset-after-mode')) return;
+    clearInterval(timer);
+    reset();
+  }, 5).unref();
+}
 let prompt;
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line);
@@ -160,14 +178,36 @@ for await (const line of createInterface({ input: process.stdin })) {
         break;
       }
       text('duplicate from history');
+      // With "restore-review", come back in the mode the session was left in. A new session starts on the default.
+      if (existsSync('restore-review')) {
+        modes.currentModeId = 'native-review';
+        reply(id, { configOptions, modes });
+        break;
+      }
       reply(id, { configOptions });
       break;
     case 'session/set_mode':
       modes.currentModeId = params.modeId;
+      if (existsSync('reset-before-reply')) {
+        update('current_mode_update', { currentModeId: modes.currentModeId });
+        modes.currentModeId = 'native-default';
+        update('current_mode_update', { currentModeId: modes.currentModeId });
+      }
+      resetOnRemoval(() => {
+        modes.currentModeId = 'native-default';
+        update('current_mode_update', { currentModeId: modes.currentModeId });
+      });
       reply(id, {});
       break;
     case 'session/set_config_option':
-      configOptions.find((o) => o.id === params.configId).currentValue = params.value;
+      if (!existsSync('ignore-mode-change'))
+        configOptions.find((o) => o.id === params.configId).currentValue = params.value;
+      if (effortAsMode === params.configId) configOptions[0].category = 'mode';
+      if (params.configId === 'effort.native')
+        resetOnRemoval(() => {
+          configOptions[0].currentValue = 'low';
+          update('config_option_update', { configOptions: settings().configOptions });
+        });
       reply(id, settings());
       break;
     case 'session/prompt': {

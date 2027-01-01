@@ -1,3 +1,6 @@
+import { RedactionService } from '../db/redaction.service';
+import { SavedHistory, portableHistory } from './saved-history';
+import { EventType, type BaseEvent, type RunStartedEvent } from '@ag-ui/core';
 import { CloudAcpSession } from '../cloud-host/cloud-acp-session';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
@@ -8,6 +11,7 @@ import type { Message } from '@ag-ui/core';
 import {
   BadRequestException,
   ConflictException,
+  GoneException,
   HttpException,
   Inject,
   Injectable,
@@ -15,8 +19,9 @@ import {
   NotFoundException,
   OnApplicationBootstrap,
   OnModuleDestroy,
+  Optional,
 } from '@nestjs/common';
-import { buildSessionTree } from '@pi-kit/pi-adapter';
+import { buildSessionTree, messagesSnapshot } from '@pi-kit/pi-adapter';
 import { localAcpAgent } from '@pi-kit/service-host';
 import { harnessKey } from '@pi-kit/protocol';
 import type {
@@ -50,6 +55,8 @@ import {
 import { removalFiles, removeSessions, restoreSessions, retireSessions } from './session-removal';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { hydrateThread } from '../agui/thread-hydration';
+import { transcriptFacts } from './transcript';
+import { anchorPiHistory, inactivePaths } from './branched-history';
 import {
   engineTurns,
   importPath,
@@ -59,7 +66,7 @@ import {
   UnverifiedImport,
   verifyPendingImport,
 } from './engine-history';
-import { discardStaged, type ImportedMessage, publishStaged, readTransferOrigin, readTree } from '../pi/session-files';
+import { discardStaged, publishStaged, readTransferOrigin, readTree } from '../pi/session-files';
 import { type NewPiSession, type PiThreadInfo, PiSessionService } from '../pi/pi-session.service';
 import { WorktreeService } from '../worktree/worktree.service';
 import { ThreadProtectionService } from '../pi/thread-protection.service';
@@ -96,6 +103,8 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     (threadId: string, kind: ThreadHarness['kind']) => void | Promise<void>
   >();
   private readonly switching = new Set<string>();
+  private readonly treeEdits = new Set<string>();
+  private runActive?: (id: string) => boolean;
   private engineGate?: (id: string, work: () => Promise<void>) => Promise<void>;
   private readonly deleting = new Map<string, Promise<boolean>>();
   private readonly checkingRemoval = new Set<string>();
@@ -127,6 +136,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly outcomes: OutcomesService,
     @Inject(CONFIG) private readonly config: BackendConfig,
     private readonly protection: ThreadProtectionService,
+    @Optional() private readonly redaction?: RedactionService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -379,6 +389,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (
       !this.engineGate ||
       this.copying.has(id) ||
+      this.treeEdits.has(id) ||
       this.checkingRemoval.has(id) ||
       this.deleting.has(id) ||
       this.switching.has(id)
@@ -402,17 +413,94 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
       throw new BadRequestException('Unknown local agent.');
   }
 
-  useEngineGate(gate: NonNullable<ThreadsService['engineGate']>): void {
+  useEngineGate(gate: NonNullable<ThreadsService['engineGate']>, runActive?: (id: string) => boolean): void {
     this.engineGate = gate;
+    this.runActive = runActive;
   }
 
-  private async engineTurns(id: string) {
+  /** Tree edits and foreground runs claim the same thread synchronously, before their first await. */
+  assertTreeIdle(id: string): void {
+    if (this.treeEdits.has(id)) throw new ConflictException('This thread is changing its tree.');
+  }
+
+  /** Keep a native tree operation on the same session through open, navigation and snapshot publication. */
+  async editNativeTree<T>(id: string, work: () => Promise<T>): Promise<T> {
+    if (
+      this.runActive?.(id) ||
+      this.switching.has(id) ||
+      this.treeEdits.has(id) ||
+      this.checkingRemoval.has(id) ||
+      this.deleting.has(id)
+    )
+      throw new ConflictException('This thread cannot change its tree right now.');
+    this.treeEdits.add(id);
+    try {
+      await this.openSession(id);
+      return await work();
+    } finally {
+      this.treeEdits.delete(id);
+    }
+  }
+
+  historyBinding(id: string) {
+    return this.require(id);
+  }
+
+  async savedHistory(row: ThreadRow) {
+    return new SavedHistory(
+      row,
+      await this.transcript(row.id),
+      await this.threads.branchPaths(row.id),
+      this.redaction?.extraPatterns(),
+    );
+  }
+
+  /** Select a saved path under the same exclusion as an engine change. Retire the old live session after commit. */
+  async selectPath(id: string, turn: string, revision?: string): Promise<void> {
+    RunPolicyScope.assertLocal(this.config);
+    await this.changeSession(id, 'engine', async () => {
+      const row = await this.require(id);
+      if (row.sessionPath || row.origin !== 'app' || (await this.status.stateOf(row)).activity !== 'idle')
+        throw new ConflictException('This thread cannot change paths now.');
+      await this.protection.assertHostCapability(id, 'External agents');
+      const { messages, saved } = (await this.savedHistory(row)).select(turn, revision);
+      const runId = 'path-' + randomUUID();
+      const events = [
+        { type: EventType.RUN_STARTED, threadId: id, runId },
+        messagesSnapshot(messages),
+        { type: EventType.RUN_FINISHED, threadId: id, runId, outcome: { type: 'success' } },
+      ] as BaseEvent[];
+      await this.threads.publishPath(row, saved, null, async () => {
+        await this.events.appendMany(id, runId, events);
+        await this.threads.recordRunEnd(id, transcriptFacts(messages));
+      });
+    });
+    await this.status.touch(id);
+  }
+
+  /** The saved active transcript, including streamed updates since the last snapshot. */
+  async transcript(id: string): Promise<Message[]> {
     const events = await this.events.read(id);
-    return engineTurns(hydrateThread(events.map(({ event }) => event)).messages);
+    return hydrateThread(events.map(({ event }) => event)).messages;
   }
 
-  async engineHistory(id: string): Promise<ImportedMessage[]> {
-    return (await this.engineTurns(id)).map((turn) => turn.portable);
+  async engineHistory(id: string) {
+    return portableHistory(await this.transcript(id), this.redaction?.extraPatterns() ?? []);
+  }
+
+  /** The prompts whose run ended without finishing. If Pi was still opening, its file never got them. */
+  private async failedPromptIds(id: string): Promise<Set<string>> {
+    const unfinished = new Set(
+      (await this.events.runsOf(id))
+        .filter((run) => run.status === 'error' || run.status === 'aborted')
+        .map((run) => run.runId),
+    );
+    const prompts = new Set<string>();
+    for (const { runId, event } of await this.events.read(id)) {
+      if (event.type !== EventType.RUN_STARTED || !runId || !unfinished.has(runId)) continue;
+      for (const message of (event as RunStartedEvent).input?.messages ?? []) prompts.add(message.id);
+    }
+    return prompts;
   }
 
   /** Cover the gap before a new or reactivated agent is visible in the database. */
@@ -444,7 +532,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     await this.withAgentAdmission(id, work);
   }
 
-  private async changeEngine(row: ThreadRow, harness: ThreadHarness): Promise<ThreadDetail> {
+  private async changeEngine(row: ThreadRow, harness: ThreadHarness, recoverMissingPi = false): Promise<ThreadDetail> {
     this.requireLocalEngine(harness);
     const { id } = row;
     if (row.origin !== 'app' || !this.engineGate || this.deleting.has(id) || this.switching.has(id))
@@ -472,26 +560,65 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         if (!(await sessionFilePresent(row.sessionPath))) throw unavailableSession();
         assertSessionIdentity(row.sessionPath, id);
       }
-      const history = await this.engineTurns(id);
+      const transcript = await this.transcript(id);
+      const history = engineTurns(transcript);
       const piCount = row.sessionPath ? history.length : (row.piHistoryCount ?? 0);
+      // The branches Pi keeps in its own file stay selectable while another engine is active.
+      let paths: Message[][] | undefined;
+      let anchor: ThreadRow['piAnchor'];
+      if (row.sessionPath) {
+        const { entries } = await this.treeSource(id);
+        const mcpApp = this.sessions.mcpAppLookup(id);
+        anchor = anchorPiHistory(entries, history);
+        paths = inactivePaths(entries, transcript, await this.threads.engineDisplay(id), mcpApp ? { mcpApp } : {});
+        if (this.redaction) paths = await this.redaction.event(id, paths);
+      }
       let path: string | null = null;
       let staged: Awaited<ReturnType<typeof stageEngineHistory>> | undefined;
       if (harness.kind === 'pi') {
         const pending = await this.threads.pendingImport(id);
         let parked = pending ? undefined : row.parkedSessionPath;
-        if (parked && !(hasPersistedSession(row) ? await sessionFilePresent(parked) : existsSync(parked)))
+        if (
+          parked &&
+          !(row.piAnchor || hasPersistedSession(row) ? await sessionFilePresent(parked) : existsSync(parked))
+        )
           parked = undefined;
+        // A missing file in a readable folder permits explicit reconstruction. A changed
+        // file or an offline volume must never silently discard the parked identity.
+        if (!parked && row.piAnchor && !pending) {
+          if (!row.parkedSessionPath) throw unavailableSession();
+          if (!recoverMissingPi)
+            throw new GoneException(
+              'The original Pi session file is missing. You can rebuild from the saved conversation.',
+            );
+        }
         if (parked) assertSessionIdentity(parked, id);
         path = pending?.path ?? parked ?? (await this.sessions.createSession(row.sessionCwd, id)).path;
-        const added = history.slice(parked ? piCount : 0);
-        if (!parked && !pending && added.length) path = importPath(path, id);
-        if (added.length) staged = await stageEngineHistory(row, path, added, parked ? undefined : { pending });
-        else if (pending) throw new ConflictException('The pending Pi import has no matching history.');
+        const inactive = (await this.threads.branchPaths(id)).map(engineTurns);
+        const patterns = (await this.redaction?.enabledForThread(id)) ? this.redaction?.extraPatterns() : undefined;
+        // Validate the parked prefix by identity, even when both paths have the same number of turns.
+        // Only a count describes a binding from before anchors, and it includes prompts Pi never took.
+        const failedPrompts = parked && !row.piAnchor && piCount ? await this.failedPromptIds(id) : undefined;
+        const branches =
+          inactive.length || (parked && (piCount || row.piAnchor))
+            ? { inactive, parkedTurns: parked ? piCount : 0, patterns, failedPrompts }
+            : undefined;
+        if (!parked && !pending && (branches || history.length)) path = importPath(path, id);
+        if (branches || history.length)
+          staged = await stageEngineHistory(
+            parked ? row : { ...row, piAnchor: undefined },
+            path,
+            history,
+            parked ? undefined : { pending },
+            branches,
+          );
+        if (branches) paths = [];
+        else if (!staged && pending) throw new ConflictException('The pending Pi import has no matching history.');
       }
       try {
         if (staged?.pending && !(await this.threads.rememberImport(id, staged.pending)))
           throw new ConflictException('The thread changed before the Pi import could start.');
-        if (!(await this.threads.changeEngine(row, harness, path, piCount, staged)))
+        if (!(await this.threads.changeEngine(row, harness, path, piCount, staged, paths, anchor)))
           throw new ConflictException('The thread changed. Reopen it before choosing an engine.');
       } finally {
         staged?.cleanup();
@@ -502,9 +629,12 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   async patch(id: string, patch: PatchThread): Promise<ThreadDetail> {
     const row = await this.require(id);
+    if (patch.recoverMissingPi && patch.harness?.kind !== 'pi')
+      throw new BadRequestException('Recovery requires switching to Pi.');
     if (patch.harness) {
-      if (Object.keys(patch).length !== 1) throw new BadRequestException('Change the engine separately.');
-      return this.changeEngine(row, patch.harness);
+      if (Object.keys(patch).some((key) => key !== 'harness' && key !== 'recoverMissingPi'))
+        throw new BadRequestException('Change the engine separately.');
+      return this.changeEngine(row, patch.harness, patch.recoverMissingPi);
     }
     // Archiving can take the thread's worktree with it; a worktree with uncommitted changes is not removed unasked (409 before anything changes).
     if (patch.archived === true && patch.worktree === 'remove' && row.worktreePath)
@@ -512,9 +642,14 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (row.sessionPath && patch.title !== undefined && patch.title !== row.title) {
       const before = sessionMtime(row.sessionPath);
       // pi gets the name too, so `pi --resume` shows it. Without a file yet, it waits in our row.
-      await this.sessions.setName(id, row.sessionPath, patch.title);
+      const hint = row.leafId && before !== null && before === row.leafMtime ? row.leafId : undefined;
+      await this.sessions.setName(id, row.sessionPath, patch.title, hint);
       // Our own write is not an external change: keep the replay log valid across it.
       const after = sessionMtime(row.sessionPath);
+      if (hint && after !== null && before !== after) {
+        const { leafId } = await this.sessions.treeSource(id, row.sessionPath);
+        await this.threads.setLeaf(id, leafId, after);
+      }
       if (before !== null && after !== null && row.logMtime !== null && row.logMtime >= before) {
         await this.threads.setLogMtime(id, after);
       }
@@ -543,6 +678,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** Do the fallible checks before excluding agent completion reports. The SQL claim
    * then checks the binding and foreground run again against concurrent admissions. */
   private async deleteThread(id: string, worktree: WorktreeKeep | 'force', missing: boolean): Promise<boolean> {
+    if (this.treeEdits.has(id)) throw new ConflictException('This thread is changing its tree.');
     if (this.copying.has(id)) throw new ConflictException('This thread is being copied. Retry deletion shortly.');
     if (this.switching.has(id)) throw new ConflictException('The thread is changing its engine or folder.');
     if (this.agentAdmissions.has(id))
@@ -578,7 +714,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
         // A never-written parked draft has a different name from the first import.
         const candidate = importPath((await this.sessions.createSession(row.sessionCwd, id)).path, id);
         if (candidate !== file && !(await sessionFileGone(candidate))) {
-          const proof = legacyImportProof(row, await this.engineTurns(id));
+          const proof = legacyImportProof(row, engineTurns(await this.transcript(id)));
           pending = legacyImport(id, candidate, proof);
           if (!pending) deferred = { path: candidate, proof: JSON.stringify(proof) };
         }
@@ -1036,7 +1172,7 @@ export class ThreadsService implements OnApplicationBootstrap, OnModuleDestroy {
     id: string,
   ): Promise<{ entries: PiSessionEntry[]; leafId: string | null; path: string | undefined }> {
     const row = await this.require(id);
-    if (!row.sessionPath) throw new ConflictException('Only Pi threads have a session tree.');
+    if (!row.sessionPath) throw new ConflictException('Only Pi threads have native session tree entries.');
     const valid = row.leafId !== null && row.leafMtime !== null && sessionMtime(row.sessionPath) === row.leafMtime;
     const source = await this.sessions.treeSource(id, row.sessionPath, valid ? (row.leafId ?? undefined) : undefined);
     const tree = buildSessionTree(source.entries, source.leafId);

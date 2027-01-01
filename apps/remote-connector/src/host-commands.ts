@@ -9,19 +9,21 @@ import type {
 import { BackendClient } from './backend-client';
 import { BackendHydrationSchema, localEngineOf, type BackendThread } from './backend-schemas';
 import type { ChatFollow } from './chat-follow';
-import { CommandReplay, type CommandOutcome } from './command-replay';
+import { CommandReplay, type CommandOutcome, type ReviseResult } from './command-replay';
 import { ConnectorLog } from './connector-log';
 import { HostRefusal } from './host-refusal';
 import type { MeteredRun } from './metered-run';
+import { RunAcceptance } from './run-acceptance';
 import { TranscriptProjection } from './transcript-projection';
 
 type Commands = { [C in RemoteCommand as C['type']]: C };
+/** Only a metered command gets `revise`. Its run is followed past the response, so a late decision can correct it. */
 type Handlers = {
   [T in keyof Commands]: (
     command: Commands[T],
     signal: AbortSignal,
     policy?: RemoteTeamPolicy,
-    meter?: true,
+    revise?: ReviseResult,
   ) => Promise<RemoteCommandResult>;
 };
 
@@ -45,9 +47,9 @@ export class HostCommands {
     setModel: (command, signal, policy) => this.setModel(command, signal, policy),
     archive: (command, signal) => this.archive(command, signal),
     switchBranch: (command, signal) => this.switchBranch(command, signal),
-    prompt: (command, signal, policy, meter) => this.prompt(command, signal, policy, meter),
+    prompt: (command, signal, policy, revise) => this.prompt(command, signal, policy, revise),
     stop: (command, signal) => this.stop(command, signal),
-    answer: (command, signal, _policy, meter) => this.answer(command, signal, meter),
+    answer: (command, signal, _policy, revise) => this.answer(command, signal, revise),
   };
 
   constructor(
@@ -66,8 +68,8 @@ export class HostCommands {
   }
 
   run(command: RemoteCommand, policy?: RemoteTeamPolicy, meter?: true): Promise<RemoteCommandResult> {
-    const perform = (): Promise<CommandOutcome> =>
-      this.dispatch(command.type, command, policy, meter).then(
+    const perform = (revise?: ReviseResult): Promise<CommandOutcome> =>
+      this.dispatch(command.type, command, policy, meter && revise).then(
         (result) => ({ result, settled: true }),
         (error: unknown) => {
           if (error instanceof HostRefusal)
@@ -83,9 +85,9 @@ export class HostCommands {
     type: T,
     command: Commands[T],
     policy?: RemoteTeamPolicy,
-    meter?: true,
+    revise?: ReviseResult,
   ): Promise<RemoteCommandResult> {
-    return this.handlers[type](command, AbortSignal.timeout(BackendClient.commandTimeoutMs), policy, meter);
+    return this.handlers[type](command, AbortSignal.timeout(BackendClient.commandTimeoutMs), policy, revise);
   }
 
   private async delivered<T>(write: Promise<T>): Promise<T> {
@@ -217,13 +219,17 @@ export class HostCommands {
     });
   }
 
-  private answer(command: Commands['answer'], signal: AbortSignal, meter?: true): Promise<RemoteCommandResult> {
+  private answer(
+    command: Commands['answer'],
+    signal: AbortSignal,
+    revise?: ReviseResult,
+  ): Promise<RemoteCommandResult> {
     return this.controlled(command.threadId, signal, (thread) => {
       if (command.interruptId !== thread.state.dialog?.id)
         return HostCommands.rejected('This approval has already been answered or dismissed.');
       const input = BackendClient.runInput(command.threadId, command.operationId);
       const resume = [{ interruptId: command.interruptId, status: 'resolved', payload: command.answer }];
-      return this.start(command, { ...input, resume }, signal, meter);
+      return this.start(command, { ...input, resume }, signal, revise);
     });
   }
 
@@ -231,7 +237,7 @@ export class HostCommands {
     command: Commands['prompt'],
     signal: AbortSignal,
     policy?: RemoteTeamPolicy,
-    meter?: true,
+    revise?: ReviseResult,
   ): Promise<RemoteCommandResult> {
     return this.controlled(command.threadId, signal, (thread) => {
       if (
@@ -266,7 +272,7 @@ export class HostCommands {
         },
       ];
       if (command.branchFrom) input.forwardedProps = { piKitBranchFrom: command.branchFrom };
-      return this.start(command, { ...input, ...(policy ? { piKitRemoteTeamPolicy: policy } : {}) }, signal, meter);
+      return this.start(command, { ...input, ...(policy ? { piKitRemoteTeamPolicy: policy } : {}) }, signal, revise);
     });
   }
 
@@ -274,19 +280,21 @@ export class HostCommands {
     command: Commands['prompt' | 'answer'],
     body: unknown,
     signal: AbortSignal,
-    meter?: true,
+    revise?: ReviseResult,
   ): Promise<RemoteCommandResult> {
-    if (meter && this.backend.enrolled && this.metered)
-      return this.delivered(this.metered.start(command.threadId, command.operationId, body));
-    let accepted = false;
-    await this.delivered(
-      this.backend.run(body, signal, (event) => {
-        if (event.type === 'RUN_ERROR') throw new HostRefusal('The host could not start this operation.');
-        if (event.type !== 'RUN_STARTED') return false;
-        accepted = true;
-        return true;
-      }),
+    // A prompt's message carries the operation ID.
+    const acceptance =
+      command.type === 'prompt' ? new RunAcceptance(command.operationId, !!command.branchFrom) : new RunAcceptance();
+    if (revise && this.backend.enrolled && this.metered)
+      return this.delivered(this.metered.start(command.threadId, command.operationId, body, acceptance, revise));
+    return this.delivered(
+      this.backend
+        .run(body, signal, (event) => acceptance.observe(event))
+        .then(
+          () => acceptance.result(),
+          // The signal aborts only when the response is due.
+          (error) => acceptance.interrupted(error, signal.aborted),
+        ),
     );
-    return accepted ? { status: 'accepted' } : HostCommands.rejected('The host did not start this operation.');
   }
 }
