@@ -40,11 +40,10 @@ describe('the receipt for a prompt in the stored run', () => {
       const ids = { threadId: 't1', runId };
       const agent = {
         run: () =>
-          of(
-            { type: EventType.RUN_STARTED, ...ids } as BaseEvent,
-            ...sent,
-            { type: EventType.RUN_FINISHED, ...ids } as BaseEvent,
-          ),
+          of({ type: EventType.RUN_STARTED, ...ids } as BaseEvent, ...sent, {
+            type: EventType.RUN_FINISHED,
+            ...ids,
+          } as BaseEvent),
       };
       const input = { ...ids, messages, tools: [], state: {}, context: [] };
       return firstValueFrom(runner.run({ threadId: 't1', agent, input } as never).pipe(toArray()));

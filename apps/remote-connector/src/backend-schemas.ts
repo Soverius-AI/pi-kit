@@ -1,9 +1,4 @@
-import {
-  OutcomeKindSchema,
-  PROMPT_ACCEPTED_METADATA,
-  ThreadStateSchema,
-  ThreadSummarySchema,
-} from '@pi-kit/protocol';
+import { OutcomeKindSchema, PROMPT_ACCEPTED_METADATA, ThreadStateSchema, ThreadSummarySchema } from '@pi-kit/protocol';
 import { HostRefusalCode, RemoteThreadIdSchema, RemoteTransferOriginSchema } from '@pi-kit/remote-protocol';
 import { z } from 'zod';
 

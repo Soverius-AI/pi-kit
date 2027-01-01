@@ -19,7 +19,14 @@ import { isDeepStrictEqual } from 'node:util';
 import type { PendingImport, ThreadRow } from '../db/threads.repository';
 import { loadPi } from '../pi/load-pi';
 import { type ImportedMessage, importedMessage } from '../pi/session-files';
-import { appendTurns, type BranchImport, hasDisplay, importBranches, type ImportMarker, importMarker } from './branched-history';
+import {
+  appendTurns,
+  type BranchImport,
+  hasDisplay,
+  importBranches,
+  type ImportMarker,
+  importMarker,
+} from './branched-history';
 import { sessionMtime, unavailableSession } from './session-files';
 import { isTurn, portableText } from './transcript';
 
