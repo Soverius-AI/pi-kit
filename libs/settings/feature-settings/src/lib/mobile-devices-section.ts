@@ -98,7 +98,7 @@ import { SettingsStore } from '@pi-kit/settings/data';
                     </div>
                   }
                 </div>
-                <span class="chip" [class.ok]="row.supported" [class.off]="!row.supported">{{
+                <span class="chip w-fit" [class.ok]="row.supported" [class.off]="!row.supported">{{
                   (row.supported ? 'mobileDevices.settings.available' : 'mobileDevices.settings.unavailable')
                     | transloco
                 }}</span>

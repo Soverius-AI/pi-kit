@@ -152,7 +152,7 @@ describe('the sentences', () => {
     const words = whereWords(english, plan(), git(), settings(), '/Users/me/Development/pi-kit');
     expect(words.sentence).toBe('in ~/Development/pi-kit as it is');
     expect(words.crumb).toBe('runs in this folder on main');
-    expect(words.hint).toBe('Sending starts the thread in ~/Development/pi-kit on main.');
+    expect(words.hint).toBe('');
     expect(whereWords(english, plan({ localBranch: 'develop' }), git(), settings(), '/p').crumb).toBe(
       'switches to develop, runs in this folder',
     );

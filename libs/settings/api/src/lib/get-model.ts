@@ -1,7 +1,7 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import type { LocalServer } from '@pi-kit/protocol';
 import { localServerLine, serverLabel } from '@pi-kit/ui';
 import { ProviderCardsStore } from '@pi-kit/settings/data';
@@ -96,7 +96,7 @@ export type GetModelMethod = 'account' | 'local';
             <ng-container [ngTemplateOutlet]="accountPanel" />
           }
         }
-        <button type="button" class="ob-way" data-testid="add-key-card" (click)="ob.addKey()">
+        <button #keyTrigger type="button" class="ob-way" data-testid="add-key-card" (click)="ob.addKey()">
           <pk-icon name="key" size="16" />
           <span>{{ 'settings.getModel.useAnAPIKey' | transloco }}</span>
           <pk-icon name="chevron-right" size="16" />
@@ -283,6 +283,12 @@ export class GetModel {
     const status = this.ob.statuses();
     return [...status.subscription, ...status.key, ...status.local];
   });
+
+  private readonly keyTrigger = viewChild<ElementRef<HTMLButtonElement>>('keyTrigger');
+
+  focusKeyTrigger(): void {
+    this.keyTrigger()?.nativeElement.focus({ preventScroll: true });
+  }
 
   protected choose(method: GetModelMethod): void {
     this.method.update((current) => (current === method ? undefined : method));

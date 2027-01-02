@@ -1067,16 +1067,18 @@
   display: flex;
   gap: 16px;
 }
-.pk-hint > span:not(.ml-auto),
-.pk-hint .pk-where-hint {
+.pk-hint > span:not(.ml-auto, .pk-where-hint) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A long project path takes the remaining space after the engine hint and shortcuts. */
+/* Branch switches, worktree creation and setup commands must remain readable. */
 .pk-hint .pk-where-hint {
   flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .pk-well textarea:disabled {
   opacity: 0.6;
@@ -1436,15 +1438,18 @@
   white-space: nowrap;
 }
 .pk-status .pk-total {
-  color: inherit;
-  text-decoration: none;
-  border-radius: 4px;
-  padding: 0 4px;
-  margin: 0 -4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-base-content);
+  background: var(--pk-tint);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 .pk-status .pk-total:hover {
-  background: var(--pk-tint);
+  background: var(--pk-hair);
   color: var(--color-base-content);
 }
 @media (max-width: 767px) {
@@ -3550,6 +3555,9 @@
   .pk-settings nav .sec {
     display: none;
   }
+  .pk-settings .pk-tab-list [role='tab'] {
+    padding-inline: 6px;
+  }
   .pk-settings nav [role='tab'] .cnt {
     display: none;
   }
@@ -3658,6 +3666,11 @@ html[data-tool-output='collapsed'] .pk-out pre {
   flex-direction: column;
   min-height: 0;
   position: relative;
+}
+/* pi-kit owns both gutters. CopilotKit also pads the feed on small screens. */
+.pk-chat .cpk-chat-view-scroll-content,
+.pk-chat .cpk-chat-view-suggestions {
+  padding-inline: 0;
 }
 .pk-chat [cdkscrollable] {
   flex: 1;
@@ -5445,7 +5458,7 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
   color: var(--pk-muted);
 }
 /* ── List pages, wizards, tooltips and motion ───────────────────────────────────────────────────────────────────
-   A list page shows what is configured as `.pk-item` rows; the amber square "+" in the group header opens a wizard (`.pk-wf` with its dots), which has its
+   A list page shows what is configured as `.pk-item` rows; the square "+" in the group header opens a wizard (`.pk-wf` with its dots), which has its
    choices as `.pk-choices` / `.pk-gallery` tiles and its details as a `.pk-form`. One control column width for every row (`ctl ctl-w`). */
 .pk-group > header .add {
   margin-left: auto;
@@ -6545,7 +6558,6 @@ pk-queue-bar:has(.pk-queue) + pk-chat-composer-frame .pk-well {
    The page replaces the transcript of a thread that has no message; the row sits directly above the well. One grid for both modes: switching the mode changes
    the values in the three slots (branch, from, setup), never the layout. The menus open upwards: the composer is at the bottom of the window. */
 .pk-start {
-  width: calc(100% - 2 * var(--pk-gutter));
   max-width: var(--pk-measure);
   margin: 10vh auto 0;
   display: flex;

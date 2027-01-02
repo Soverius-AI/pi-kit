@@ -110,7 +110,11 @@ const serverActions = (translate: Translate): Record<string, string> => ({
             >
               <header>
                 <div>
-                  <p>{{ summary() }}</p>
+                  @if (summary(); as text) {
+                    <p>{{ text }}</p>
+                  } @else {
+                    <h4>{{ 'settings.mcpSection.mCPServers' | transloco }}</h4>
+                  }
                 </div>
                 <span class="chip store" [pkTip]="storeTip()">{{ 'settings.mcpSection.piMcpJson' | transloco }}</span>
                 <span [pkTip]="reloadTip()">
@@ -129,7 +133,8 @@ const serverActions = (translate: Translate): Record<string, string> => ({
                 </span>
                 <button
                   type="button"
-                  class="btn btn-sm btn-primary btn-square add"
+                  class="btn btn-sm btn-square add"
+                  [class.btn-primary]="mcp.rows().length > 0"
                   [pkTip]="'settings.mcpSection.addAServer' | transloco"
                   [attr.aria-label]="'settings.mcpSection.addAServer' | transloco"
                   data-testid="add-server"
@@ -601,7 +606,7 @@ export class McpSection {
   });
   protected readonly summary = computed(() => {
     const rows = this.mcp.rows();
-    if (rows.length === 0) return this.i18n.t('settings.mcpSection.nothingIsConfiguredYet');
+    if (!rows.length) return '';
     const on = rows.filter((r) => r.state !== 'off').length;
     const waiting = rows.filter((r) => r.state === 'needs-signin' || r.state === 'error').length;
     return this.i18n.t('settings.mcpSection.onChangesApplyToOpenThreadsAfter', {

@@ -63,8 +63,8 @@ function size(bytes: number): string {
                 </div>
               </header>
               <div class="row" data-testid="about">
-                <div class="flex items-center gap-3 min-w-0">
-                  <pk-logo tone="gold" [size]="32" [wordmark]="true" />
+                <div class="flex flex-col items-start sm:flex-row sm:items-center gap-3 min-w-0">
+                  <pk-logo class="shrink-0 whitespace-nowrap" tone="gold" [size]="32" [wordmark]="true" />
                   <div class="hint">{{ 'settings.advancedSection.builtBySoveriusAIGmbHADesktop' | transloco }}</div>
                 </div>
               </div>

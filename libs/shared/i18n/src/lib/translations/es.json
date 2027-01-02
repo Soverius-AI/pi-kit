@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} barra lateral ( {{value2}} )",
       "show": "Mostrar",
       "hide": "Ocultar",
-      "sidePanels": "Paneles laterales"
+      "sidePanels": "Paneles laterales",
+      "loadingThreads": "Cargando hilos…",
+      "retryThreads": "Volver a intentar"
     },
     "toastHost": {
       "dismiss": "Desestimar"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "Siendo editado por {{value1}}, última edición {{value2}}. Nada te detiene; pi fue dicho.",
       "justNow": "ahora mismo",
       "minAgo": "Hace {{value1}} minutos",
-      "piInATerminal": "pi en una terminal",
       "running": ", corriendo",
       "waiting": ", esperando",
       "preview": "Vista previa",
@@ -1157,9 +1158,10 @@
       "out": "hacia fuera {{value1}}",
       "cacheRead": "lectura de caché {{value1}}",
       "cacheWrite": "cache escribir {{value1}}",
-      "tokens": "{{value1}} + {{value2}} fichas + {{value3}} {{value4}}",
+      "tokens": "{{count}} tokens",
       "turn": "vuelta",
-      "turns": "vueltas"
+      "turns": "vueltas",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Descargando Whistle... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "Nueva conversación",
       "whatAreWeDoingIn": "¿Qué hacemos en el {{value1}}?",
       "thisProject": "Este proyecto",
-      "theFirstMessageStartsTheThreadPick": "El primer mensaje inicia el hilo. Elija donde se ejecuta encima del cuadro de mensaje: Local, en la carpeta de la rama que elija, o un árbol de trabajo que pueda fusionar o entregar más tarde.",
+      "theFirstMessageStartsTheThreadPick": "Elige Local o usa un worktree para mantener los cambios separados.",
       "theFirstMessageStartsTheThreadIt": "El primer mensaje inicia el hilo. Funciona en esta carpeta, que no es un repositorio git."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "General",
-      "howPiCompactsRetriesAndQueuesAnd": "Cómo se compacta el pi, reintentos y colas, y qué se instala.",
       "appearance": "Apariencia",
-      "themeTextSizeTheThreadListAnd": "Tema, tamaño del texto, la lista de temas y lo que muestra la transcripción.",
       "keybindings": "Encuadernación de llaves",
       "piKitSShortcutsAndPiS": "pi-kit ’s y pi ’s, editables, con conflictos marcados.",
       "modelsAndEffort": "Modelos y esfuerzo",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Extensiones y habilidades",
       "whatPiLoadedExtensionsSkillsAndPrompt": "Lo que cargaba el pi: extensiones, habilidades y plantillas de solicitud, y cuáles están activadas.",
       "projects": "Proyectos",
-      "theFoldersInTheSidebarWhatThey": "Las carpetas en la barra lateral, lo que pueden ejecutar y cómo se hacen sus árboles de trabajo.",
       "attendant": "Asistente",
       "anOptionalSecondAgentThatKeepsAn": "Un segundo agente opcional que vigila tus hilos.",
       "advanced": "Avanzado",
-      "diagnosticsThePiReleaseInUseSaved": "Diagnostics, la versión pi en uso, las decisiones de confianza guardadas y lo que está protegido en reposo.",
       "voice": "Voz",
       "dictateIntoTheComposerWhistleRunsOn": "Dicta en el compositor. Whistle se ejecuta en esta máquina y el audio nunca sale de ella.",
       "compactTheContextAutomatically": "Compactar el contexto automáticamente",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Exportación e importación",
       "saveEveryCustomShortcutAsAJSON": "Guarde cada acceso directo personalizado como un archivo JSON o cargue uno desde otra máquina.",
       "defaultModel": "Modelo predeterminado",
-      "theModelANewThreadStartsWith": "El modelo con el que comienza un nuevo hilo. Un hilo mantiene su modelo; cambie eso desde el chip en el compositor.",
+      "theModelANewThreadStartsWith": "Se aplica a los hilos nuevos. Usa el selector de modelos para cambiar el modelo de un hilo abierto.",
       "defaultEffort": "Esfuerzo predeterminado",
       "piSThinkingLevelForANew": "pi ‘s de pensamiento nivel para un nuevo hilo. Modelos sin razonamiento ignorarlo.",
       "pinnedModels": "Modelos anclados",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Reconectar todos los servidores en el hilo abierto",
       "openAThreadFirst": "Abrir un hilo primero",
       "andTheFolderSPiMcpJson": "{{value1}}, y la carpeta.pi/ mcp.json para un servidor de proyecto. Los tokens de inicio de sesión son pi, en mcp-auth.json.",
-      "nothingIsConfiguredYet": "Nada está configurado todavía.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} en {{value3}}. Los cambios se aplican a los hilos abiertos después de la recarga.",
       "aLook": ", {{value1}} {{value2}} a mirar",
       "turnOn": "Activar",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "Cerrar sesión elimina solo la credencial almacenada, no las variables de entorno. pi Mantiene las credenciales en",
       "piSProvidersCouldNotBeRead": "pi proveedores no se pueden leer: {{value1}}",
       "loadingProviders": "Proveedores de carga",
-      "nothingIsSignedInYet": "Todavía no hay nada firmado.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. Cada uno muestra cómo se firma en {{value3}}.",
       "andHowMuchOfItsWindowIs": " y cuánto de su ventana se utiliza",
       "answersAt": "{{value1}} respuestas en {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Compruebe npm y git para las versiones más recientes",
       "checkForUpdates": "Buscar actualizaciones",
       "addAPackage": "Añadir un paquete",
-      "on": "on",
       "off": "apagado",
-      "bundled": "agrupados",
       "project": "proyecto",
       "aNewerVersionIsAvailable": "Una versión más reciente está disponible",
       "piListsItInSettingsButNothing": "pi lo muestra en la configuración, pero no hay nada instalado allí. Retirelo o instálelo de nuevo.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "Nuevos hilos",
       "name": "Motor predeterminado",
-      "description": "Elige qué motor inicia nuevos hilos en este dispositivo."
+      "description": "Inicia los hilos nuevos en este dispositivo."
     },
     "language": {
       "heading": "Idioma",
       "name": "Idioma de interfaz",
-      "description": "Elija el idioma utilizado en pi-kit. Los cambios se aplican inmediatamente.",
+      "description": "Los cambios se aplican de inmediato.",
       "english": "English",
       "german": "Deutsch",
       "loadFailed": "No se pudo cargar el idioma. Inténtalo de nuevo.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Modelo recargado y listo. Los ajustes guardados están activos.",
       "savedToYourExistingConfigEngineOptionsApply": "Las opciones del motor se aplican en la carga del siguiente modelo.",
       "discardChanges": "Descartar cambios",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "Estas configuraciones eligen modelos de chat. Descargas y configuración llama-swap viven en modelos locales.",
       "localModels": "Modelos locales",
       "chatModelSettings": "Configuración del modelo de chat",
       "chatDefaults": "Valores predeterminados de chat",
       "newChatDefaults": "Nuevos valores predeterminados de chat",
-      "appliesWhenYouCreateAChatUseThe": "Se aplica cuando crea un chat. Utilice el selector de modelos para cambiar un chat abierto.",
       "modelDefault": "Modelo predeterminado",
       "clearPins": "Pinzas transparentes",
       "pinnedModelShortcuts": "Accesos directos de modelo anclados",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Actualizar las definiciones de modelos y los precios disponibles.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp conexiones",
-      "qwenTokenPlanConnections": "Alibaba Cloud: Plan de fichas",
       "stoppingWait": "Esperando un momento",
       "stopWaitingForReload": "Deja de esperar por la recarga",
       "removingIncompleteFiles": "Eliminar archivos incompletos",
@@ -4295,10 +4286,6 @@
       "saveYAML": "Guardar YAML",
       "modelReloadFailed": "Fallo en la recarga del modelo",
       "chatModels": "Modelos de chat",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Predeterminados para los chats nuevos, los accesos directos de modelos anclados y el catálogo de modelos.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "Sus modelos descargados, espacio en disco y configuración del llama-swap.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Paquetes instalados, extensiones y plantillas de prompt, y cuáles están activadas.",
-      "createEditAndEnableYourSkillsManageLearned": "Encuentra, instala y gestiona habilidades, incluidas las aprendidas de tus hilos.",
       "reasoningEffort": "Razonamiento de esfuerzo",
       "thinkingEffortForNewChatsHigherLevelsCan": "Pensar en nuevos chats. Los niveles más altos pueden tomar más tiempo; los modelos sin razonar lo ignoran.",
       "yourExtensionsAndPromptTemplates": "Sus extensiones y plantillas de solicitud",
@@ -4794,7 +4781,7 @@
       "active": "Activo",
       "history": "Historia",
       "hostUnavailable": "No se pudieron cargar los agentes. Comprueba la conexión y vuelve a abrir Agentes. Si el problema continúa, actualiza y reinicia pi-kit en el equipo remoto.",
-      "noAgentsYet": "No hay agentes de fondo todavía. El agente principal los inicia para tareas secundarias, con agent_spawn.",
+      "noAgentsYet": "Aún no hay agentes en segundo plano. El agente principal puede iniciar uno para una tarea secundaria.",
       "open": "Abrir",
       "stop": "Detener",
       "delete": "Eliminar",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} recursos",
         "other": "{{count}} recursos"
+      },
+      "terminal": {
+        "one": "{{count}} sesión de terminal",
+        "few": "{{count}} sesiones de terminal",
+        "other": "{{count}} sesiones de terminal"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Idioma",
     "title": "Usa el pi-kit desde tu teléfono",
-    "intro": "pi-kit se ejecuta en su computadora. Su teléfono llega a través de su propia red privada Tailscale. Nada pasa a través de este sitio web.",
-    "privacy": "Esta página solo guía la configuración. Nunca ve su computadora, sus chats o sus códigos de emparejamiento.",
+    "intro": "El teléfono se conecta a pi-kit en tu ordenador a través de tu red privada de Tailscale.",
+    "privacy": "Esta página procesa las direcciones y los códigos de vinculación en tu dispositivo y no tiene acceso a tus chats.",
     "openTitle": "Abrir mi pi-kit",
     "openLabel": "Dirección privada de su ordenador",
     "openButton": "Abrir",

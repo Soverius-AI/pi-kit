@@ -19,12 +19,12 @@ import { GraphStore } from '@pi-kit/session-tree/data';
 @Component({
   selector: 'pk-session-panel',
   imports: [PkSessionGraph, PkContextMenu, PkIcon, PkSegmented, TranslocoPipe],
-  host: { class: 'pk-panel', '[attr.aria-label]': "i18n.t('session-tree.sessionPanel.session')" },
+  host: { class: 'pk-panel pk-panel-with-views', '[attr.aria-label]': "i18n.t('session-tree.sessionPanel.session')" },
   template: `
     <div class="pk-bar">
       <span class="font-medium">{{ 'session-tree.sessionPanel.session' | transloco }}</span>
       @if (state.tree()) {
-        <span class="muted t-sm truncate">{{ state.summary() }}</span>
+        <span class="muted t-sm whitespace-nowrap">{{ state.summary() }}</span>
       }
       @if (state.readOnly()) {
         <span class="ml-auto muted t-xs">{{ 'session-tree.sessionPanel.readOnly' | transloco }}</span>

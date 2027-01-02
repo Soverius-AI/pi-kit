@@ -59,7 +59,7 @@
           size="sm"
           [options]="connections()"
           [value]="status()"
-          (valueChange)="status.set($event ?? 'all')"
+          (valueChange)="view.setFleetStatus($event)"
         />
         <button
           type="button"
@@ -178,7 +178,9 @@
             }}
           </p>
         </div>
-        <span class="badge badge-sm badge-soft" [class.badge-warning]="waiting().length">{{ waiting().length }}</span>
+        @if (waiting().length) {
+          <span class="badge badge-sm badge-soft badge-warning">{{ waiting().length }}</span>
+        }
       </header>
       @if (waiting().length) {
         <pk-scroll-area class="pk-scroll-area-flush" [label]="'cloud.workspace.fleet.waitingSessions' | transloco">

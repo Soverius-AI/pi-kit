@@ -1,7 +1,7 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, ElementRef, effect, inject, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, untracked, viewChild } from '@angular/core';
 import { fileIconKind, PkFileIcon, PkIcon } from '@pi-kit/design-system';
 import { type FileLease, type FileNode, type GitBadge, type OtherAgentInfo } from '@pi-kit/protocol';
 import { PATH_DRAG_TYPE, PkContextMenu } from '@pi-kit/ui';
@@ -89,8 +89,11 @@ const DOT_TONE: Record<GitBadge, keyof typeof DOT_CLASS> = {
     @if (coordination.others().length > 0) {
       <div class="pk-others" data-testid="others" [title]="'files.filesPanel.otherAgentsInThisFolderOrIn' | transloco">
         <span class="muted">{{ 'files.filesPanel.alsoWorkingHere' | transloco }}</span>
-        @for (other of coordination.others(); track $index) {
+        @for (other of namedAgents(); track $index) {
           <span class="pk-agent" [attr.data-state]="other.state">{{ agentLabel(other) }}</span>
+        }
+        @if (terminalSessions()) {
+          <span class="pk-agent" data-state="terminal">{{ terminalLabel() }}</span>
         }
       </div>
     }
@@ -328,6 +331,10 @@ export class FilesPanel {
   protected readonly bus = inject(UiStore);
   protected readonly store = inject(FilesStore);
   protected readonly coordination = inject(CoordinationStore);
+  protected readonly namedAgents = computed(() =>
+    this.coordination.others().filter((other) => other.state !== 'terminal'),
+  );
+  protected readonly terminalSessions = computed(() => this.coordination.others().length - this.namedAgents().length);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly previewDialog = viewChild<ElementRef<HTMLDialogElement>>('previewDialog');
   private readonly filter = viewChild<ElementRef<HTMLInputElement>>('filter');
@@ -399,10 +406,14 @@ export class FilesPanel {
           : this.i18n.t('files.filesPanel.minAgo', { value1: minutes }),
     });
   }
+  protected readonly terminalLabel = computed(() => {
+    const count = this.terminalSessions();
+    const form = new Intl.PluralRules(this.i18n.locale()).select(count);
+    const key = form === 'one' || form === 'few' ? form : 'other';
+    return this.i18n.t('common.counts.terminal.' + key, { count });
+  });
   protected agentLabel(other: OtherAgentInfo): string {
-    return other.state === 'terminal'
-      ? this.i18n.t('files.filesPanel.piInATerminal')
-      : `${other.title}${other.state === 'running' ? this.i18n.t('files.filesPanel.running') : other.state === 'waiting' ? this.i18n.t('files.filesPanel.waiting') : ''}`;
+    return `${other.title}${other.state === 'running' ? this.i18n.t('files.filesPanel.running') : other.state === 'waiting' ? this.i18n.t('files.filesPanel.waiting') : ''}`;
   }
   protected tabIndexOf(path: string): number {
     const selected = this.store.selectedId();

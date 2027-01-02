@@ -30,7 +30,7 @@ export interface SettingsSection {
   label: string;
   group: SettingsNavGroup;
   /** The line under the section title. */
-  intro: string;
+  intro?: string;
   /** Manages the computer itself, so a paired device shows a notice instead of the section. */
   desktopOnly?: true;
 }
@@ -40,13 +40,11 @@ export const settingsSections = (translate: Translate): readonly SettingsSection
     id: 'general',
     label: translate('shared.catalog.general'),
     group: 'App',
-    intro: translate('shared.catalog.howPiCompactsRetriesAndQueuesAnd'),
   },
   {
     id: 'appearance',
     label: translate('shared.catalog.appearance'),
     group: 'App',
-    intro: translate('shared.catalog.themeTextSizeTheThreadListAnd'),
   },
   {
     id: 'keybindings',
@@ -72,13 +70,11 @@ export const settingsSections = (translate: Translate): readonly SettingsSection
     id: 'models',
     label: translate('settings.modelManagement.chatModels'),
     group: 'pi',
-    intro: translate('settings.modelManagement.defaultsForNewChatsPinnedModelShortcutsAnd'),
   },
   {
     id: 'local-models',
     label: translate('settings.modelManagement.localModels'),
     group: 'pi',
-    intro: translate('settings.modelManagement.yourDownloadedModelsDiskSpaceAndLlamaSwap'),
     desktopOnly: true,
   },
   {
@@ -113,21 +109,18 @@ export const settingsSections = (translate: Translate): readonly SettingsSection
     id: 'extensions',
     label: translate('settings.addPackageWizard.extensions'),
     group: 'pi',
-    intro: translate('settings.modelManagement.installedPackagesExtensionsAndPromptTemplatesAndWhich'),
     desktopOnly: true,
   },
   {
     id: 'skills',
     label: translate('shared.catalog.skills'),
     group: 'pi',
-    intro: translate('settings.modelManagement.createEditAndEnableYourSkillsManageLearned'),
     desktopOnly: true,
   },
   {
     id: 'projects',
     label: translate('shared.catalog.projects'),
     group: 'Workspace',
-    intro: translate('shared.catalog.theFoldersInTheSidebarWhatThey'),
     desktopOnly: true,
   },
   {
@@ -141,7 +134,6 @@ export const settingsSections = (translate: Translate): readonly SettingsSection
     id: 'advanced',
     label: translate('shared.catalog.advanced'),
     group: 'Workspace',
-    intro: translate('shared.catalog.diagnosticsThePiReleaseInUseSaved'),
     desktopOnly: true,
   },
   {

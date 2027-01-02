@@ -19,8 +19,7 @@
 <main>
   <section class="hero">
     <h1>{{ 'remoteSite.title' | transloco }}</h1>
-    <p>{{ 'remoteSite.intro' | transloco }}</p>
-    <p class="note">{{ 'remoteSite.privacy' | transloco }}</p>
+    <p>{{ 'remoteSite.intro' | transloco }} {{ 'remoteSite.privacy' | transloco }}</p>
   </section>
 
   <section class="card">
@@ -34,7 +33,7 @@
           inputmode="url"
           autocomplete="off"
           spellcheck="false"
-          placeholder="https://my-mac.tail1234.ts.net:8443"
+          placeholder="https://pc.hq.ts.net:8443"
           [value]="address()"
           (input)="address.set($any($event.target).value)"
           [attr.aria-invalid]="invalid()"

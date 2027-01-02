@@ -492,6 +492,8 @@ describe('ProvidersSection', () => {
   it('offers to add the first provider and opens the wizard from the labeled button', async () => {
     overview.set({ providers: [providers[4]], models: [] });
     const f = render();
+    expect(el(f).querySelector('[data-testid=add-provider].btn-primary')).toBeNull();
+    expect(el(f).querySelector('[data-testid=providers-empty] .btn-primary')?.textContent).toContain('Add a provider');
     expect(el(f).querySelector('[data-testid=providers-empty]')?.textContent).toContain(
       'No providers yet. Add one to get models.',
     );

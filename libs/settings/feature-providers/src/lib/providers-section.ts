@@ -110,18 +110,14 @@ export class ProvidersSection {
   );
   protected readonly summary = computed(() => {
     const n = this.groups().length;
-    return n === 0
-      ? this.i18n.t('settings.providersSection.nothingIsSignedInYet')
-      : this.i18n.t('settings.providersSection.eachShowsHowItIsSignedIn', {
-          value1: n,
-          value2:
-            n === 1
-              ? this.i18n.t('settings.providersSection.provider')
-              : this.i18n.t('settings.providersSection.providerNounPlural'),
-          value3: this.rows().some((r) => r.usage)
-            ? this.i18n.t('settings.providersSection.andHowMuchOfItsWindowIs')
-            : '',
-        });
+    return this.i18n.t('settings.providersSection.eachShowsHowItIsSignedIn', {
+      value1: n,
+      value2:
+        n === 1
+          ? this.i18n.t('settings.providersSection.provider')
+          : this.i18n.t('settings.providersSection.providerNounPlural'),
+      value3: this.rows().some((r) => r.usage) ? this.i18n.t('settings.providersSection.andHowMuchOfItsWindowIs') : '',
+    });
   });
 
   constructor() {

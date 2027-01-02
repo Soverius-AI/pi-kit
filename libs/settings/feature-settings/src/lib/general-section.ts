@@ -35,11 +35,6 @@ import {
               <div class="flex flex-col gap-5">
                 @if (dialog.shows('language')) {
                   <section class="pk-group" [attr.aria-label]="'settings.language.heading' | transloco">
-                    <header>
-                      <div>
-                        <h4>{{ 'settings.language.heading' | transloco }}</h4>
-                      </div>
-                    </header>
                     <div pkSetting="language">
                       <select
                         class="select select-sm"
@@ -66,9 +61,6 @@ import {
                 }
                 @if (engines.local && dialog.shows('default-engine')) {
                   <section class="pk-group" [attr.aria-label]="'settings.threadEngine.heading' | transloco">
-                    <header>
-                      <h4>{{ 'settings.threadEngine.heading' | transloco }}</h4>
-                    </header>
                     <div pkSetting="default-engine">
                       <select
                         #engine

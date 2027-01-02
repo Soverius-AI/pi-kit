@@ -98,6 +98,7 @@ export class UsageOverview {
     });
   });
 
+  protected readonly barStates = computed(() => new Set(this.bars().map((bar) => bar.state)));
   protected readonly seriesSummary = computed(() => {
     const days = this.report().daily ?? [];
     if (!days.length) return null;

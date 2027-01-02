@@ -1,12 +1,13 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { ConnectionScope } from '@pi-kit/remote-access/api';
-import { BrowserFlag } from '@pi-kit/remote-ui';
+import { BrowserFlag, SessionChoice } from '@pi-kit/remote-ui';
 
 @Injectable({ providedIn: 'root' })
 export class WorkspaceView {
   readonly fleetTeam = signal('');
   readonly fleetQuery = signal('');
-  readonly fleetStatus = signal('all');
+  private readonly connection = new SessionChoice('pi-kit.cloud.fleet.status', ['online', 'offline'], 'all');
+  readonly fleetStatus = signal(this.connection.read());
   readonly sessionQuery = signal('');
   readonly showArchived = signal(false);
   readonly computer = signal('');
@@ -40,12 +41,17 @@ export class WorkspaceView {
     this.focusChoice.write(wanted);
   }
 
+  setFleetStatus(value: string | undefined): void {
+    this.fleetStatus.set(value ?? 'all');
+    this.connection.write(value);
+  }
+
   clear(): void {
     this.computer.set('');
     this.session.set('');
     this.fleetTeam.set('');
     this.fleetQuery.set('');
-    this.fleetStatus.set('all');
+    this.setFleetStatus('all');
     this.sessionQuery.set('');
     this.showArchived.set(false);
   }

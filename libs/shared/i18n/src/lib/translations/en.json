@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} sidebar ({{value2}})",
       "show": "Show",
       "hide": "Hide",
-      "sidePanels": "Side panels"
+      "sidePanels": "Side panels",
+      "loadingThreads": "Loading threads…",
+      "retryThreads": "Try again"
     },
     "toastHost": {
       "dismiss": "Dismiss"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "Being edited by {{value1}}, last edit {{value2}}. Nothing stops you; pi was told.",
       "justNow": "just now",
       "minAgo": "{{value1}} min ago",
-      "piInATerminal": "pi in a terminal",
       "running": ", running",
       "waiting": ", waiting",
       "preview": "Preview",
@@ -1157,9 +1158,10 @@
       "out": "out {{value1}}",
       "cacheRead": "cache read {{value1}}",
       "cacheWrite": "cache write {{value1}}",
-      "tokens": "{{value1}} · {{value2}} tokens · {{value3}} {{value4}}",
+      "tokens": "{{count}} tokens",
       "turn": "turn",
-      "turns": "turns"
+      "turns": "turns",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Downloading Whistle… {{value1}}%",
@@ -1350,7 +1352,7 @@
       "newThread": "New thread",
       "whatAreWeDoingIn": "What are we doing in {{value1}}?",
       "thisProject": "this project",
-      "theFirstMessageStartsTheThreadPick": "The first message starts the thread. Pick where it runs above the message box: Local, in the folder on the branch you choose, or a Worktree you can merge back or hand off later.",
+      "theFirstMessageStartsTheThreadPick": "Choose Local or use a worktree to keep changes separate.",
       "theFirstMessageStartsTheThreadIt": "The first message starts the thread. It works in this folder, which is not a git repository."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "General",
-      "howPiCompactsRetriesAndQueuesAnd": "How pi compacts, retries and queues, and what is installed.",
       "appearance": "Appearance",
-      "themeTextSizeTheThreadListAnd": "Theme, text size, the thread list and what the transcript shows.",
       "keybindings": "Keybindings",
       "piKitSShortcutsAndPiS": "pi-kit’s shortcuts and pi’s, editable, with conflicts flagged.",
       "modelsAndEffort": "Models and effort",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Extensions and skills",
       "whatPiLoadedExtensionsSkillsAndPrompt": "What pi loaded: extensions, skills and prompt templates, and which are on.",
       "projects": "Projects",
-      "theFoldersInTheSidebarWhatThey": "The folders in the sidebar, what they may run, and how their worktrees are made.",
       "attendant": "Attendant",
       "anOptionalSecondAgentThatKeepsAn": "An optional second agent that keeps an eye on your threads.",
       "advanced": "Advanced",
-      "diagnosticsThePiReleaseInUseSaved": "Diagnostics, the pi release in use, saved trust decisions and what is protected at rest.",
       "voice": "Voice",
       "dictateIntoTheComposerWhistleRunsOn": "Dictate into the composer. Whistle runs on this machine and the audio never leaves it.",
       "compactTheContextAutomatically": "Compact the context automatically",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Export and import",
       "saveEveryCustomShortcutAsAJSON": "Save every custom shortcut as a JSON file, or load one from another machine.",
       "defaultModel": "Default model",
-      "theModelANewThreadStartsWith": "The model a new thread starts with. A thread keeps its model; change that from the chip in the composer.",
+      "theModelANewThreadStartsWith": "Applies to new threads. Use the model picker to change an open thread.",
       "defaultEffort": "Default effort",
       "piSThinkingLevelForANew": "pi’s thinking level for a new thread. Models without reasoning ignore it.",
       "pinnedModels": "Pinned models",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Reconnect every server in the open thread",
       "openAThreadFirst": "Open a thread first",
       "andTheFolderSPiMcpJson": "{{value1}}, and the folder’s .pi/mcp.json for a project server. Sign-in tokens are pi’s, in mcp-auth.json.",
-      "nothingIsConfiguredYet": "Nothing is configured yet.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} on{{value3}}. Changes apply to open threads after Reload.",
       "aLook": ", {{value1}} {{value2}} a look",
       "turnOn": "Turn on",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "Signing out removes the stored credential only, not environment variables. pi keeps credentials in",
       "piSProvidersCouldNotBeRead": "pi’s providers could not be read: {{value1}}",
       "loadingProviders": "Loading providers",
-      "nothingIsSignedInYet": "Nothing is signed in yet.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. Each shows how it is signed in{{value3}}.",
       "andHowMuchOfItsWindowIs": " and how much of its window is used",
       "answersAt": "{{value1}} answers at {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Check npm and git for newer versions",
       "checkForUpdates": "Check for updates",
       "addAPackage": "Add a package",
-      "on": "on",
       "off": "off",
-      "bundled": "bundled",
       "project": "project",
       "aNewerVersionIsAvailable": "A newer version is available",
       "piListsItInSettingsButNothing": "pi lists it in settings, but nothing is installed there. Remove it, or install it again.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "New threads",
       "name": "Default engine",
-      "description": "Choose which engine starts new threads on this device."
+      "description": "Starts new threads on this device."
     },
     "language": {
       "heading": "Language",
       "name": "Interface language",
-      "description": "Choose the language used throughout pi-kit. Changes apply immediately.",
+      "description": "Changes apply immediately.",
       "english": "English",
       "german": "Deutsch",
       "loadFailed": "The language could not be loaded. Try again.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Model reloaded and ready. The saved settings are active.",
       "savedToYourExistingConfigEngineOptionsApply": "Saved to your existing config. Engine options apply on the next model load.",
       "discardChanges": "Discard changes",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "These settings choose chat models. Downloads and llama-swap configuration live in Local models.",
       "localModels": "Local models",
       "chatModelSettings": "Chat model settings",
       "chatDefaults": "Chat defaults",
       "newChatDefaults": "New chat defaults",
-      "appliesWhenYouCreateAChatUseThe": "Applies when you create a chat. Use the model picker to change an open chat.",
       "modelDefault": "Model default",
       "clearPins": "Clear pins",
       "pinnedModelShortcuts": "Pinned model shortcuts",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Refresh the available model definitions and pricing.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp connections",
-      "qwenTokenPlanConnections": "Alibaba Cloud · Token Plan",
       "stoppingWait": "Stopping wait…",
       "stopWaitingForReload": "Stop waiting for reload",
       "removingIncompleteFiles": "Removing incomplete files…",
@@ -4295,10 +4286,6 @@
       "saveYAML": "Save YAML",
       "modelReloadFailed": "Model reload failed",
       "chatModels": "Chat models",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Defaults for new chats, pinned model shortcuts and the model catalog.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "Your downloaded models, disk space and llama-swap setup.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Installed packages, extensions and prompt templates, and which are on.",
-      "createEditAndEnableYourSkillsManageLearned": "Find, install and manage skills, including those learned from your threads.",
       "reasoningEffort": "Reasoning effort",
       "thinkingEffortForNewChatsHigherLevelsCan": "Thinking effort for new chats. Higher levels can take longer; models without reasoning ignore it.",
       "yourExtensionsAndPromptTemplates": "Your extensions and prompt templates",
@@ -4794,7 +4781,7 @@
       "active": "Active",
       "history": "History",
       "hostUnavailable": "Couldn’t load agents. Check the connection and reopen Agents. If this keeps happening, update and restart pi-kit on the host computer.",
-      "noAgentsYet": "No background agents yet. The main agent starts them for side tasks, with agent_spawn.",
+      "noAgentsYet": "No background agents yet. The main agent can start one for a side task.",
       "open": "Open",
       "stop": "Stop",
       "delete": "Delete",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} resource",
         "other": "{{count}} resources"
+      },
+      "terminal": {
+        "one": "{{count}} terminal session",
+        "few": "{{count}} terminal sessions",
+        "other": "{{count}} terminal sessions"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Language",
     "title": "Use pi-kit from your phone",
-    "intro": "pi-kit runs on your computer. Your phone reaches it over your own private Tailscale network. Nothing goes through this website.",
-    "privacy": "This page only guides the setup. It never sees your computer, your chats or your pairing codes.",
+    "intro": "Your phone connects to pi-kit on your computer over your private Tailscale network.",
+    "privacy": "This page handles addresses and pairing codes on your device and has no access to your chats.",
     "openTitle": "Open my pi-kit",
     "openLabel": "Private address of your computer",
     "openButton": "Open",

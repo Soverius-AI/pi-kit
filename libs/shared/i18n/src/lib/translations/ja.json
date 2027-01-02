@@ -109,7 +109,9 @@
       "sidebar": "{{value1}}サイドバー({{value2}})",
       "show": "ショー",
       "hide": "隠し",
-      "sidePanels": "パネル側"
+      "sidePanels": "パネル側",
+      "loadingThreads": "スレッドを読み込み中…",
+      "retryThreads": "再試行"
     },
     "toastHost": {
       "dismiss": "閉じる"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "編集された{{value1}}、最後の編集{{value2}}. あなたを止めるものは何もありません; piが言われました。",
       "justNow": "たった今",
       "minAgo": "{{value1}} 時間",
-      "piInATerminal": "pi in a Terminal トップページ",
       "running": "走る",
       "waiting": "待つ",
       "preview": "プレビュー",
@@ -1157,9 +1158,10 @@
       "out": "外出{{value1}}",
       "cacheRead": "読書のための{{value1}}",
       "cacheWrite": "キャッシュ書き {{value1}}",
-      "tokens": "{{value1}} · {{value2}}トークン · {{value3}} {{value4}}",
+      "tokens": "{{count}} トークン",
       "turn": "ターン",
-      "turns": "ターン"
+      "turns": "ターン",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "ダウンロード Whistle ... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "新しいスレッド",
       "whatAreWeDoingIn": "{{value1}}で何をやっているのか?",
       "thisProject": "このプロジェクト",
-      "theFirstMessageStartsTheThreadPick": "メッセージボックスの上に実行されている場所を選択します: 選択した分野のフォルダで、ローカル、または後で再合併または解散できるワークツリー。",
+      "theFirstMessageStartsTheThreadPick": "「ローカル」を選ぶか、変更を分離するにはワークツリーを使います。",
       "theFirstMessageStartsTheThreadIt": "最初のメッセージがスレッドを開始します. It works in this folder, which is not a git repository."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "一般",
-      "howPiCompactsRetriesAndQueuesAnd": "piがどのように圧縮し、リトリや列を並べ、何がインストールされているか。",
       "appearance": "外観",
-      "themeTextSizeTheThreadListAnd": "テーマ、テキストサイズ、スレッドリスト、トランスクリプトが表示するもの。",
       "keybindings": "キーバンド",
       "piKitSShortcutsAndPiS": "pi-kit のショートカットと pi の、編集可能な、紛争が表記されている。",
       "modelsAndEffort": "モデルと努力",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "拡張とスキル",
       "whatPiLoadedExtensionsSkillsAndPrompt": "piがロードしたもの:拡張機能、スキル、プロンプトテンプレート、そして何がオンになっているか。",
       "projects": "プロジェクト",
-      "theFoldersInTheSidebarWhatThey": "各所の各所の所に、何があって、何が出来ているのか。",
       "attendant": "待つ",
       "anOptionalSecondAgentThatKeepsAn": "スレッドを見守る補助エージェントです。必要に応じて有効にできます。",
       "advanced": "進歩",
-      "diagnosticsThePiReleaseInUseSaved": "診断、piリリース、保存された信頼決定、そして休憩時に保護されているもの。",
       "voice": "声",
       "dictateIntoTheComposerWhistleRunsOn": "Whistle はこのマシンで実行され、オーディオは決して離れません。",
       "compactTheContextAutomatically": "コンテキストを自動的にコンパクトする",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "輸出・輸入",
       "saveEveryCustomShortcutAsAJSON": "各スクリプトをAとして保存 JSON file, or load one from another machine.",
       "defaultModel": "デフォルトモデル",
-      "theModelANewThreadStartsWith": "A thread keeps its model; change that from the chip in the composer. スレッドはそのモデルを保持し、コンポーネーターのチップからそれを変更します。",
+      "theModelANewThreadStartsWith": "新しいスレッドに適用されます。開いているスレッドではモデル選択から変更できます。",
       "defaultEffort": "失敗した努力",
       "piSThinkingLevelForANew": "piの新しいスレッドの思考レベル 理論なしのモデルはそれを無視する。",
       "pinnedModels": "ピンチモデル",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "オープン・スレッドの各サーバーを再接続する",
       "openAThreadFirst": "まずはスレッドを開く",
       "andTheFolderSPiMcpJson": "{{value1}} 、そしてプロジェクトサーバーのフォルダの .pi/ mcp.json. Sign-in tokens are pi’s, in mcp-auth.json.",
-      "nothingIsConfiguredYet": "まだ何も設定されていない。",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} on {{value3}}. 変更は、リロード後のオープン・スレッドに適用されます。",
       "aLook": "{{value1}} {{value2}} A Look シングル",
       "turnOn": "ターン",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "サインアウトは、保存された認証だけを削除し、環境変数ではなく pi が認証を保存します。",
       "piSProvidersCouldNotBeRead": "piのプロバイダーは読めなかった:{{value1}}",
       "loadingProviders": "充電業者",
-      "nothingIsSignedInYet": "まだ何も署名されていない。",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. それぞれが{{value3}}で署名されている方法を示します。",
       "andHowMuchOfItsWindowIs": " 窓の使い方はどれくらい",
       "answersAt": "{{value2}}で{{value1}}の回答",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "npm と git をチェックして、新しいバージョン",
       "checkForUpdates": "Update チェック",
       "addAPackage": "パッケージを追加",
-      "on": "オン",
       "off": "オフ",
-      "bundled": "バンドル",
       "project": "プロジェクト",
       "aNewerVersionIsAvailable": "新しいバージョンが利用可能",
       "piListsItInSettingsButNothing": "pi は設定にリストを表示しますが、そこに何もインストールされていません。",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "新しいスレッド",
       "name": "デフォルトエンジン",
-      "description": "このデバイスで新しいスレッドを起動するエンジンを選択します。"
+      "description": "このデバイスで新しいスレッドを開始するエンジンです。"
     },
     "language": {
       "heading": "言語",
       "name": "インターフェイス言語",
-      "description": "pi-kit で使用される言語を選択します. 変更はすぐに適用されます。",
+      "description": "変更はすぐに反映されます。",
       "english": "英語",
       "german": "ドイツ語",
       "loadFailed": "言語が表示されないで、再度試してみてください。",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "設定が完了し、保存された設定がアクティブです。",
       "savedToYourExistingConfigEngineOptionsApply": "既存の設定に保存します. Engine options apply on the next model load. エンジンオプションは次のモデルロードに適用されます。",
       "discardChanges": "変更 キャンセル",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "ダウンロードとllama-swap設定は、Local models でライブです。",
       "localModels": "ローカルモデル",
       "chatModelSettings": "チャット モデル設定",
       "chatDefaults": "チャットデフォルト",
       "newChatDefaults": "チャットデフォルト",
-      "appliesWhenYouCreateAChatUseThe": "チャットを作成するときに適用されます. モデルピクターを使用してオープンチャットを変更します。",
       "modelDefault": "デフォルトモデル",
       "clearPins": "クリアピン",
       "pinnedModelShortcuts": "シートショートモデル",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "利用可能なモデル定義と価格を更新します。",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp 接続",
-      "qwenTokenPlanConnections": "Alibaba Cloud トークンプラン",
       "stoppingWait": "待つのを止め...",
       "stopWaitingForReload": "リロードを待つのをやめろ",
       "removingIncompleteFiles": "未完成のファイルを削除する",
@@ -4295,10 +4286,6 @@
       "saveYAML": "セーフ YAML",
       "modelReloadFailed": "リロードモデル失敗",
       "chatModels": "チャットモデル",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "新しいチャット、パインドモデルショートカット、モデルカタログのデフォルト。",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "ダウンロードしたモデル、ディスクスペース、llama-swap設定。",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "インストールされたパッケージ、拡張子、およびスンプト テンプレート、およびそれらがオンになっている。",
-      "createEditAndEnableYourSkillsManageLearned": "あなたのスレッドから学んだものを含むスキルを検索、インストール、管理します。",
       "reasoningEffort": "合理的な努力",
       "thinkingEffortForNewChatsHigherLevelsCan": "より高いレベルはより長くかかることがあります; 理屈のないモデルはそれを無視します。",
       "yourExtensionsAndPromptTemplates": "あなたの拡張とスピードテンプレート",
@@ -4794,7 +4781,7 @@
       "active": "アクティブ",
       "history": "歴史",
       "hostUnavailable": "エージェントを読み込めませんでした。接続を確認し、エージェントパネルを開き直してください。問題が続く場合は、ホスト側で pi-kit を更新して再起動してください。",
-      "noAgentsYet": "主なエージェントは、agent_spawnで、サイドタスクのために、それらを開始します。",
+      "noAgentsYet": "バックグラウンドエージェントはまだいません。メインエージェントはサブタスク用に起動できます。",
       "open": "開く",
       "stop": "停止",
       "delete": "削除",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}}リソース",
         "other": "{{count}}リソース"
+      },
+      "terminal": {
+        "one": "ターミナルセッション {{count}} 件",
+        "few": "ターミナルセッション {{count}} 件",
+        "other": "ターミナルセッション {{count}} 件"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "言語",
     "title": "pi-kit を携帯から使用する",
-    "intro": "pi-kitはあなたのコンピュータで実行されます。あなたの電話は、あなたのプライベートTailscaleネットワークを介してそれにアクセスします。このウェブサイトを通じて何も行きません。",
-    "privacy": "このページは設定のガイドのみです. あなたのコンピュータ、チャット、またはあなたのペアリングコードを見ることはありません。",
+    "intro": "スマートフォンはプライベートな Tailscale ネットワーク経由でパソコンの pi-kit に接続します。",
+    "privacy": "このページではアドレスとペアリングコードを端末上で処理します。チャットにはアクセスできません。",
     "openTitle": "オープンpi-kit",
     "openLabel": "あなたのコンピュータのプライベートアドレス",
     "openButton": "開く",

@@ -262,6 +262,22 @@ describe('ThreadsStore', () => {
     expect(store.error()).toBeUndefined();
   });
 
+  it('waits for the saved thread’s folder trust decision before leaving startup', async () => {
+    saved = { thread: 't1' };
+    let grant!: () => void;
+    trustGate = new Promise<void>((resolve) => {
+      grant = resolve;
+    });
+    const store = make();
+    await store.init();
+    await store.refresh();
+    expect(store.initialized()).toBe(false);
+    grant();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.selectedId()).toBe('t1');
+    expect(store.initialized()).toBe(true);
+  });
+
   it('init asks about trust when there is no thread to restore, and falls back to the first project', async () => {
     saved = { workspace: '/gone' };
     const store = await initialized();
@@ -283,20 +299,39 @@ describe('ThreadsStore', () => {
       await refreshedList.started;
       initialList.resolve(threads);
       await startup;
+      expect(store.initialized()).toBe(false);
       if (navigate) store.select('t1');
       await vi.advanceTimersByTimeAsync(0);
       refreshedList.resolve(threads);
       await refresh;
       await vi.advanceTimersByTimeAsync(0);
+      expect(store.initialized()).toBe(true);
       expect(store.selectedId()).toBe(navigate ? 't1' : 't2');
     },
   );
+
+  it('keeps a failed initial list out of the empty state and recovers on retry', async () => {
+    api.list.mockRejectedValueOnce(new Error('list failed'));
+    const store = make();
+    await store.init();
+    expect(store.initialized()).toBe(false);
+    expect(store.error()).toBe('list failed');
+    await store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.initialized()).toBe(true);
+    expect(store.error()).toBeUndefined();
+  });
 
   it('an init that fails shows the message', async () => {
     api.workspaces.mockRejectedValueOnce(new Error('backend down'));
     const store = await initialized();
     expect(store.error()).toBe('backend down');
     expect(store.failed()).toBe(true);
+    saved = { thread: 't2' };
+    await store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.initialized()).toBe(true);
+    expect(store.selectedId()).toBe('t2');
   });
 
   it('polls the list every five seconds while the status channel is away, and only now and then while it is connected', async () => {

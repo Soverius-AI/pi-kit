@@ -209,6 +209,20 @@ describe('first-run onboarding', () => {
     await wizard.waitFor({ state: 'detached' });
   });
 
+  it('keeps focus in the API key dialog and returns it to setup on Escape', async () => {
+    const trigger = flow().getByTestId('add-key-card');
+    const dialog = app.page.getByTestId('key-workflow');
+    await trigger.click();
+    await dialog.waitFor();
+    for (const key of ['Shift+Tab', 'Tab', 'Shift+Tab']) {
+      await app.page.keyboard.press(key);
+      assert.ok(await dialog.evaluate((node) => node.contains(document.activeElement)), key);
+    }
+    await app.page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    assert.ok(await trigger.evaluate((node) => node === document.activeElement));
+  });
+
   it('adds an API key through the workflow: auth.json (0600) holds it, the screen shows provider and store, never the key', async () => {
     const key = 'sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef7e57';
     await flow().getByTestId('add-key-card').click();

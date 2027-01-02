@@ -108,6 +108,22 @@
       @defer (on immediate) {
         <pk-chat />
       }
+    } @else if (!threads.initialized()) {
+      <div class="pk-ambient row-start-3 row-span-2 grid place-items-center" data-testid="thread-startup">
+        @if (threads.error(); as error) {
+          <div class="p-6 text-center" role="alert">
+            <p class="mb-3">{{ error }}</p>
+            <button type="button" class="btn btn-sm" (click)="threads.init()">
+              {{ 'shell.app.retryThreads' | transloco }}
+            </button>
+          </div>
+        } @else {
+          <div role="status" class="flex items-center gap-2 text-sm text-muted">
+            <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+            {{ 'shell.app.loadingThreads' | transloco }}
+          </div>
+        }
+      </div>
     } @else {
       <div class="pk-ambient row-start-3 row-span-2 min-h-0" data-testid="no-thread">
         <div class="flex h-full overflow-y-auto overscroll-contain p-6">
@@ -240,16 +256,23 @@
           class="pk-total"
           [title]="'shell.app.usageByModelAndByTurn' | transloco"
           data-testid="status-totals"
+          [attr.aria-label]="('chat.dialogHost.usage' | transloco) + ' · ' + shell.totals()"
           (click)="registry.showUsage()"
         >
-          {{ shell.totals() }}
+          @for (part of shell.usage(); track $index) {
+            <span>{{ part }}</span>
+          } @empty {
+            {{ 'chat.dialogHost.usage' | transloco }}
+          }
         </button>
       }
     }
     @for (entry of shell.statusEntries(); track entry[0]) {
       <span class="truncate" [title]="entry[0]"><pk-ansi-text [text]="entry[1]" /></span>
     }
-    <span class="ml-auto">{{ shell.backendLabel() }}</span>
+    @if (threadPane || prefs.sidebarCollapsed() || !shell.backendConnected()) {
+      <span class="ml-auto">{{ shell.backendLabel() }}</span>
+    }
   </footer>
   @if (machines.active(); as machine) {
     <pk-cloud-workbench-bar

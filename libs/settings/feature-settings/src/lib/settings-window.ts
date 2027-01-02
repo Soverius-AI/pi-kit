@@ -12,7 +12,7 @@ import {
 import { AttendantStore } from '@pi-kit/threads/api';
 import { isDeviceConnection } from '@pi-kit/api';
 import { EnvironmentsStore, UiStore } from '@pi-kit/data-access';
-import { keepFocusInside, PkIcon, type PkIconName, PkTip } from '@pi-kit/design-system';
+import { keepFocusInside, PkRevealTab, PkIcon, type PkIconName, PkTip } from '@pi-kit/design-system';
 import { KeyWorkflow, LocalRuntimeWizard } from '@pi-kit/settings/api';
 import { AdvancedSection, ExtensionsSection } from '@pi-kit/settings/feature-advanced';
 import { AppearanceSection } from './appearance-section';
@@ -42,6 +42,7 @@ import { RoomsSection } from './rooms-section';
   selector: 'pk-settings-window',
   imports: [
     CdkTrapFocus,
+    PkRevealTab,
     AppearanceSection,
     ComputerUseSection,
     MobileDevicesSection,
@@ -149,6 +150,7 @@ import { RoomsSection } from './rooms-section';
 
           <nav
             role="tablist"
+            [pkRevealTab]="current()"
             aria-orientation="vertical"
             [attr.aria-label]="'settings.settingsWindow.settingsSections' | transloco"
           >
@@ -158,7 +160,7 @@ import { RoomsSection } from './rooms-section';
                 <button
                   type="button"
                   role="tab"
-                  [attr.aria-selected]="isCurrent(section.id)"
+                  [attr.aria-selected]="current() === section.id"
                   [attr.aria-controls]="'settings-page'"
                   [attr.data-section]="section.id"
                   (click)="selectSection(section.id)"
@@ -198,7 +200,9 @@ import { RoomsSection } from './rooms-section';
               <div class="page" [attr.data-page]="id">
                 <div class="intro">
                   <h3>{{ title(id) }}</h3>
-                  <p>{{ intro(id) }}</p>
+                  @if (intro(id); as description) {
+                    <p>{{ description }}</p>
+                  }
                 </div>
                 @switch (id) {
                   @case ('general') {
@@ -321,14 +325,13 @@ export class SettingsWindow {
     return sectionById(this.i18n.t, id).label;
   }
   protected readonly device = isDeviceConnection();
-  protected intro(id: SettingsSectionId): string {
+  protected intro(id: SettingsSectionId): string | undefined {
     return sectionById(this.i18n.t, id).intro;
   }
 
-  /** The selected tab: the chosen section, or none while a search shows several. */
-  protected isCurrent(id: SettingsSectionId): boolean {
-    return this.store.searching() ? this.store.visibleSections()[0] === id : this.store.section() === id;
-  }
+  protected readonly current = computed(() =>
+    this.store.searching() ? this.store.visibleSections()[0] : this.store.section(),
+  );
 
   /** The count or chip at the right of a nav item. */
   protected count(id: SettingsSectionId): { text: string; warn?: boolean; chip?: boolean } | undefined {

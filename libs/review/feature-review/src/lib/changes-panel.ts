@@ -22,11 +22,11 @@ const changeKindLabels = (translate: Translate): Record<FileStatus, { label: str
 @Component({
   imports: [PkIcon, PkSegmented, TranslocoPipe],
   selector: 'pk-changes-panel',
-  host: { class: 'pk-panel', '[attr.aria-label]': "i18n.t('review.changesPanel.changes')" },
+  host: { class: 'pk-panel pk-panel-with-views', '[attr.aria-label]': "i18n.t('review.changesPanel.changes')" },
   template: `
     <div class="pk-bar">
       <span class="font-medium">{{ 'review.changesPanel.changes' | transloco }}</span>
-      <span class="muted t-sm"
+      <span class="muted t-sm whitespace-nowrap"
         >{{ review.files().length }}
         {{
           review.files().length === 1

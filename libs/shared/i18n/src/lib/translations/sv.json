@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} sidopanel ( {{value2}} )",
       "show": "Visa",
       "hide": "Göm",
-      "sidePanels": "Sidopaneler"
+      "sidePanels": "Sidopaneler",
+      "loadingThreads": "Läser in trådar…",
+      "retryThreads": "Försök igen"
     },
     "toastHost": {
       "dismiss": "Avgå"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "Redigeras av {{value1}}, senast redigerad {{value2}}. Ingenting hindrar dig; pi fick veta.",
       "justNow": "just nu",
       "minAgo": "{{value1}} minuter sedan",
-      "piInATerminal": "pi i en terminal",
       "running": ", kör",
       "waiting": ", väntar",
       "preview": "Förhandsvisning",
@@ -1157,9 +1158,10 @@
       "out": "ut {{value1}}",
       "cacheRead": "cache läsa {{value1}}",
       "cacheWrite": "cache skriva {{value1}}",
-      "tokens": "{{value1}}, {{value2}} Tokens, {{value3}} {{value4}}",
+      "tokens": "{{count}} token",
       "turn": "sväng",
-      "turns": "varv"
+      "turns": "varv",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Laddar ner Whistle... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "Ny tråd",
       "whatAreWeDoingIn": "Vad gör vi i {{value1}}?",
       "thisProject": "Detta projekt",
-      "theFirstMessageStartsTheThreadPick": "Det första meddelandet startar tråden. Välj var det körs ovanför meddelanderutan: Lokal, i mappen på den gren du väljer, eller ett Worktree som du kan slå samman eller lämna senare.",
+      "theFirstMessageStartsTheThreadPick": "Välj Lokalt eller använd ett arbetsträd för att hålla ändringarna åtskilda.",
       "theFirstMessageStartsTheThreadIt": "Det första meddelandet startar tråden. Det fungerar i den här mappen, som inte är en git- lagringsplats."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "Allmänt",
-      "howPiCompactsRetriesAndQueuesAnd": "Hur pi komprimerar, retries och köer och vad som installeras.",
       "appearance": "Utseende",
-      "themeTextSizeTheThreadListAnd": "Tema, textstorlek, trådlista och vad transkriptet visar.",
       "keybindings": "Nyckelbindningar",
       "piKitSShortcutsAndPiS": "pi-kit:s genvägar och pi:s, redigerbara, med konflikter flaggade.",
       "modelsAndEffort": "Modeller och ansträngning",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Extensions och kompetens",
       "whatPiLoadedExtensionsSkillsAndPrompt": "Vad pi laddade: tillägg, färdigheter och snabbmallar, och vilka är på.",
       "projects": "Projekt",
-      "theFoldersInTheSidebarWhatThey": "Mapparna i sidofältet, vad de får köra och hur deras arbetsträd är gjorda.",
       "attendant": "Attendant",
       "anOptionalSecondAgentThatKeepsAn": "En valfri andra agent som håller ett öga på dina trådar.",
       "advanced": "Avancerat",
-      "diagnosticsThePiReleaseInUseSaved": "Diagnostik, pi-utgåvan i bruk, sparade förtroendebeslut och vad som skyddas i vila.",
       "voice": "Röst",
       "dictateIntoTheComposerWhistleRunsOn": "Diktera in i kompositören. Whistle körs på denna maskin och ljudet lämnar aldrig den.",
       "compactTheContextAutomatically": "Komprimera sammanhanget automatiskt",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Export och import",
       "saveEveryCustomShortcutAsAJSON": "Spara alla anpassade genvägar som en JSON-fil eller ladda en från en annan maskin.",
       "defaultModel": "Förvald modell",
-      "theModelANewThreadStartsWith": "Modellen en ny tråd börjar med. En tråd behåller sin modell; ändra det från chipet i kompositören.",
+      "theModelANewThreadStartsWith": "Gäller nya trådar. Använd modellväljaren för att byta modell i en öppen tråd.",
       "defaultEffort": "Standardinsats",
       "piSThinkingLevelForANew": "pi:s tankenivå för en ny tråd. Modeller utan resonemang ignorerar det.",
       "pinnedModels": "Fäste modeller",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Anslut varje server i den öppna tråden igen",
       "openAThreadFirst": "Öppna en tråd först",
       "andTheFolderSPiMcpJson": "{{value1}}, och mappen är.pi/ mcp.json för ett projekt server. Inloggningstokens är pi talet, i mcp-auth.json.",
-      "nothingIsConfiguredYet": "Inget är konfigurerat än.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} på {{value3}}. Ändringar gäller för öppna trådar efter Reload.",
       "aLook": ", {{value1}} {{value2}} en titt",
       "turnOn": "Slå på",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "Om du loggar ut tas endast de lagrade autentiseringsuppgifterna bort, inte miljövariablerna. pi behåller autentiseringen i",
       "piSProvidersCouldNotBeRead": "pi:s leverantörer kunde inte läsas: {{value1}}",
       "loadingProviders": "Lastningsleverantörer",
-      "nothingIsSignedInYet": "Inget är signerat än.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. Varje visar hur det är undertecknat i {{value3}}.",
       "andHowMuchOfItsWindowIs": " Hur mycket av fönstret som används",
       "answersAt": "{{value1}} svar vid {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Kontrollera npm och git för nyare versioner",
       "checkForUpdates": "Sök efter uppdateringar",
       "addAPackage": "Lägg till ett paket",
-      "on": "på",
       "off": "av",
-      "bundled": "bunta",
       "project": "projekt",
       "aNewerVersionIsAvailable": "En nyare version finns tillgänglig",
       "piListsItInSettingsButNothing": "pi listar det i inställningar, men ingenting är installerat där. Ta bort det eller installera det igen.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "Nya trådar",
       "name": "Standardmotor",
-      "description": "Välj vilken motor som startar nya trådar på den här enheten."
+      "description": "Startar nya trådar på den här enheten."
     },
     "language": {
       "heading": "Språk",
       "name": "Gränssnittsspråk",
-      "description": "Välj det språk som används under pi-kit. Ändringar gäller omedelbart.",
+      "description": "Ändringar gäller direkt.",
       "english": "Svenska",
       "german": "Svenska",
       "loadFailed": "Språket kunde inte laddas. Försök igen.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Modellen laddas om och är klar. De sparade inställningarna är aktiva.",
       "savedToYourExistingConfigEngineOptionsApply": "Sparas i din befintliga konfiguration. Motoralternativ gäller vid nästa modellbelastning.",
       "discardChanges": "Kassera ändringar",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "Dessa inställningar väljer chattmodeller. Nedladdningar och llama-swap-konfiguration live i lokala modeller.",
       "localModels": "Lokala modeller",
       "chatModelSettings": "Chattmodellinställningar",
       "chatDefaults": "Chattinställningar",
       "newChatDefaults": "Nya chattinställningar",
-      "appliesWhenYouCreateAChatUseThe": "Gäller när du skapar en chatt. Använd modellväljaren för att ändra en öppen chatt.",
       "modelDefault": "Förvald modell",
       "clearPins": "Klara stift",
       "pinnedModelShortcuts": "Fasta modellgenvägar",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Uppdatera tillgängliga modelldefinitioner och prissättning.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp anslutningar",
-      "qwenTokenPlanConnections": "Alibaba Cloud: tokenplan",
       "stoppingWait": "Stoppar väntan",
       "stopWaitingForReload": "Sluta vänta på reload",
       "removingIncompleteFiles": "Ta bort ofullständiga filer",
@@ -4295,10 +4286,6 @@
       "saveYAML": "Spara YAML",
       "modelReloadFailed": "Modellåterladdning misslyckades",
       "chatModels": "Chattmodeller",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Standard för nya chattar, fästa modellgenvägar och modellkatalogen.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "Dina nedladdade modeller, diskutrymme och llama-swap-inställning.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Installerade paket, tillägg och snabbmallar, och vilka som är på.",
-      "createEditAndEnableYourSkillsManageLearned": "Hitta, installera och hantera färdigheter, inklusive de som lärt sig från dina trådar.",
       "reasoningEffort": "Motiverande insatser",
       "thinkingEffortForNewChatsHigherLevelsCan": "Tänkande ansträngning för nya chattar. Högre nivåer kan ta längre tid; modeller utan resonemang ignorerar det.",
       "yourExtensionsAndPromptTemplates": "Dina tillägg och snabbmallar",
@@ -4794,7 +4781,7 @@
       "active": "Aktiv",
       "history": "Historik",
       "hostUnavailable": "Det gick inte att läsa in agenterna. Kontrollera anslutningen och öppna agentpanelen igen. Om problemet kvarstår, uppdatera och starta om pi-kit på värddatorn.",
-      "noAgentsYet": "Ingen bakgrundsagent än, huvudagenten startar dem för sidouppgifter, med agent_spawn.",
+      "noAgentsYet": "Inga bakgrundsagenter än. Huvudagenten kan starta en för en sidouppgift.",
       "open": "Öppna",
       "stop": "Stoppa",
       "delete": "Radera",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} resurs",
         "other": "{{count}} resurser"
+      },
+      "terminal": {
+        "one": "{{count}} terminalsession",
+        "few": "{{count}} terminalsessioner",
+        "other": "{{count}} terminalsessioner"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Språk",
     "title": "Använd pi-kit från din telefon",
-    "intro": "pi-kit körs på din dator. Din telefon når den via ditt eget privata Tailscale nätverk. Ingenting går igenom denna webbplats.",
-    "privacy": "Den här sidan styr bara installationen. Det ser aldrig din dator, dina chattar eller dina parningskoder.",
+    "intro": "Telefonen ansluter till pi-kit på din dator via ditt privata Tailscale-nätverk.",
+    "privacy": "Den här sidan hanterar adresser och parkopplingskoder på din enhet och har inte tillgång till dina chattar.",
     "openTitle": "Öppna min pi-kit",
     "openLabel": "Din dators privata adress",
     "openButton": "Öppna",
