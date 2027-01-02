@@ -28,32 +28,23 @@ const keyOf = (m: Pick<SettingsModel, 'provider' | 'id'>): string => `${m.provid
   template: `
     @if (store.models() && store.settings(); as settings) {
       <div class="flex flex-col gap-5" data-testid="section-models">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="t-sm muted m-0">
-            {{ 'settings.modelManagement.theseSettingsChooseChatModelsDownloadsAndLlama' | transloco }}
-          </p>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-sm" (click)="dialog.select('providers')">
-              {{ 'shared.catalog.providers' | transloco }}
-            </button>
-            <button type="button" class="btn btn-sm" (click)="dialog.select('local-models')">
-              {{ 'settings.modelManagement.localModels' | transloco }}
-            </button>
-          </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm" (click)="dialog.select('providers')">
+            {{ 'shared.catalog.providers' | transloco }}
+          </button>
+          <button type="button" class="btn btn-sm" (click)="dialog.select('local-models')">
+            {{ 'settings.modelManagement.localModels' | transloco }}
+          </button>
         </div>
         <pk-tabs [label]="'settings.modelManagement.chatModelSettings' | transloco" [(value)]="tab">
           @if (dialog.shows('default-model', 'default-effort')) {
             <pk-tab-panel value="defaults" [label]="'settings.modelManagement.chatDefaults' | transloco">
               <section class="pk-group" [attr.aria-label]="'settings.modelManagement.newChatDefaults' | transloco">
-                <header>
-                  <div>
-                    <p>{{ 'settings.modelManagement.appliesWhenYouCreateAChatUseThe' | transloco }}</p>
-                  </div>
-                </header>
                 <div pkSetting="default-model">
                   <select
                     class="select select-sm"
                     aria-labelledby="lbl-default-model"
+                    aria-describedby="hint-default-model"
                     data-testid="default-model"
                     (change)="setDefaultModel($any($event.target).value)"
                   >

@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} kenar çubuğu ( {{value2}} )",
       "show": "Göster",
       "hide": "Gizle",
-      "sidePanels": "Yan paneller"
+      "sidePanels": "Yan paneller",
+      "loadingThreads": "Konular yükleniyor…",
+      "retryThreads": "Tekrar dene"
     },
     "toastHost": {
       "dismiss": "Dağılın"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "{{value1}} tarafından düzenlendi, son düzenleme {{value2}}. Hiçbir şey sizi durduramaz; pi söylendi.",
       "justNow": "şimdi",
       "minAgo": "{{value1}} dakika önce",
-      "piInATerminal": "pi Bir terminalde",
       "running": ", koşuyor",
       "waiting": ", bekliyor",
       "preview": "Önizleme",
@@ -1157,9 +1158,10 @@
       "out": "dışarı {{value1}}",
       "cacheRead": "önbellek okuma {{value1}}",
       "cacheWrite": "önbellek yazma {{value1}}",
-      "tokens": "{{value1}}. {{value2}} jeton. {{value3}} {{value4}}",
+      "tokens": "{{count}} jeton",
       "turn": "dön",
-      "turns": "dönüşler"
+      "turns": "dönüşler",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Whistle indiriliyor... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "Yeni sohbet",
       "whatAreWeDoingIn": "{{value1}}'te ne yapıyoruz?",
       "thisProject": "bu proje",
-      "theFirstMessageStartsTheThreadPick": "İlk ileti iş parçacığını başlatır. İleti kutusunun üzerinde nerede çalıştığını seçin: Yerel, seçtiğiniz şubedeki klasörde veya daha sonra bir araya getirebileceğiniz veya el atabileceğiniz bir Worktree.",
+      "theFirstMessageStartsTheThreadPick": "Yerel seçeneğini belirleyin veya değişiklikleri ayrı tutmak için bir çalışma ağacı kullanın.",
       "theFirstMessageStartsTheThreadIt": "İlk ileti iş parçacığını başlatır. Bu klasörde çalışır, ki bu bir git deposu değildir."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "Genel",
-      "howPiCompactsRetriesAndQueuesAnd": "pi kompakt, tekrar ve kuyruklar ve ne yüklü nasıl.",
       "appearance": "Görünüm",
-      "themeTextSizeTheThreadListAnd": "Tema, metin boyutu, konu listesi ve transkript ne gösteriyor.",
       "keybindings": "Anahtar Bağlamalar",
       "piKitSShortcutsAndPiS": "pi-kit'ün kısayolları ve pi'in, düzenlenebilir, çatışmaların işaretlendiği.",
       "modelsAndEffort": "Modeller ve çaba",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Uzantılar ve beceriler",
       "whatPiLoadedExtensionsSkillsAndPrompt": "pi ne yükledi: uzantılar, beceriler ve hızlı şablonlar ve hangileri açık.",
       "projects": "Projeler",
-      "theFoldersInTheSidebarWhatThey": "Kenar çubuğundaki klasörler, ne çalıştırılabilirler ve çalışma ağaçlarını nasıl yapılır.",
       "attendant": "Uzman",
       "anOptionalSecondAgentThatKeepsAn": "İpliklerinize göz kulak olan isteğe bağlı ikinci bir ajan.",
       "advanced": "Gelişmiş",
-      "diagnosticsThePiReleaseInUseSaved": "Teşhis, pi kullanımda serbest bırakma, güven kararlarını ve dinlenmede neyin korunduğunu kaydetti.",
       "voice": "Ses",
       "dictateIntoTheComposerWhistleRunsOn": "Besteciye dikte et. Whistle bu makinede çalışır ve ses asla onu bırakmaz.",
       "compactTheContextAutomatically": "Bağlamını otomatik olarak sıkıştır",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Aktarma ve içe aktarma",
       "saveEveryCustomShortcutAsAJSON": "Her özel kısayolu JSON dosyası olarak kaydedin veya başka bir makineden yükleyin.",
       "defaultModel": "Öntanımlı model",
-      "theModelANewThreadStartsWith": "Model yeni bir iplik ile başlar. Bir iplik modelini korur; bunu bestecideki çipten değiştirin.",
+      "theModelANewThreadStartsWith": "Yeni konular için geçerlidir. Açık bir konuda modeli değiştirmek için model seçiciyi kullanın.",
       "defaultEffort": "Varsayılan çaba",
       "piSThinkingLevelForANew": "pi'ün yeni bir iplik için düşünme seviyesi. Akıl yürütmeden modeller bunu görmezden gelir.",
       "pinnedModels": "Pimlenmiş modeller",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Açık iplikteki her sunucuyu yeniden bağlayın",
       "openAThreadFirst": "Önce bir thread aç",
       "andTheFolderSPiMcpJson": "{{value1}}, ve klasörün.pi/ mcp.json bir proje sunucusu için. Giriş jetonları pi s, mcp-auth.json içinde.",
-      "nothingIsConfiguredYet": "Henüz hiçbir şey yapılandırılmamış.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} {{value3}}'de. Değişiklikler Reload'dan sonra açık iplikler için geçerlidir.",
       "aLook": ", {{value1}} {{value2}} bir görünüm",
       "turnOn": "Aç",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "İmzalama, depolanan kimlik belgesini yalnızca ortam değişkenlerini değil, kaldırır. pi kimlik bilgilerini saklar",
       "piSProvidersCouldNotBeRead": "pi'ün sağlayıcıları okunamadı: {{value1}}",
       "loadingProviders": "Yükleme sağlayıcıları",
-      "nothingIsSignedInYet": "Henüz hiçbir şey imzalanmadı.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. Her biri {{value3}}'de nasıl imzalandığını gösterir.",
       "andHowMuchOfItsWindowIs": " Pencerenin ne kadarının kullanıldığı",
       "answersAt": "{{value1}} cevap {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Daha yeni sürümler için npm ve git'i kontrol edin",
       "checkForUpdates": "Güncellemeleri kontrol edin",
       "addAPackage": "Paket ekle",
-      "on": "üzerinde",
       "off": "kapalı",
-      "bundled": "paketlenmiş",
       "project": "proje",
       "aNewerVersionIsAvailable": "Daha yeni bir versiyon mevcut",
       "piListsItInSettingsButNothing": "pi ayarlarda listeler, ancak orada hiçbir şey yüklenmez. Kaldırın veya tekrar yükleyin.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "Yeni iplikler",
       "name": "Varsayılan motor",
-      "description": "Bu cihazda hangi motorun yeni iplikleri başlattığını seçin."
+      "description": "Bu cihazda yeni konuları başlatır."
     },
     "language": {
       "heading": "Dil",
       "name": "Arayüz dili",
-      "description": "pi-kit boyunca kullanılan dili seçin. Değişiklikler hemen uygulanır.",
+      "description": "Değişiklikler hemen uygulanır.",
       "english": "İngilizce",
       "german": "Türkçe",
       "loadFailed": "Dil yüklenemedi. Tekrar deneyin.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Model yeniden yüklenmiş ve hazır. Kaydedilen ayarlar aktif.",
       "savedToYourExistingConfigEngineOptionsApply": "Mevcut yapılandırmanıza kaydedildi. Bir sonraki model yükünde motor seçenekleri geçerlidir.",
       "discardChanges": "Değişiklikleri sil",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "Bu ayarlar sohbet modellerini seçer. İndirmeler ve llama-swap yapılandırması Yerel modellerde canlı olarak bulunur.",
       "localModels": "Yerel modeller",
       "chatModelSettings": "Sohbet modeli ayarları",
       "chatDefaults": "Sohbet varsayılanları",
       "newChatDefaults": "Yeni sohbet varsayılanları",
-      "appliesWhenYouCreateAChatUseThe": "Sohbet oluşturduğunuzda geçerlidir. Açık bir sohbeti değiştirmek için model seçiciyi kullanın.",
       "modelDefault": "Model varsayılan",
       "clearPins": "Pimi temizle",
       "pinnedModelShortcuts": "Pinned model kısayolları",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Mevcut model tanımlarını ve fiyatlandırmasını yenileyin.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp bağlantı",
-      "qwenTokenPlanConnections": "Alibaba Bulut. Token Planı",
       "stoppingWait": "Durmak, beklemek",
       "stopWaitingForReload": "Yeniden yüklemeyi beklemeyi bırak",
       "removingIncompleteFiles": "Eksik dosyalar siliniyor",
@@ -4295,10 +4286,6 @@
       "saveYAML": "Kaydet YAML",
       "modelReloadFailed": "Model yeniden yükleme başarısız oldu",
       "chatModels": "Sohbet modelleri",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Yeni sohbetler, sabitlenmiş model kısayolları ve model kataloğu için öntanımlılar.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "İndirilen modelleriniz, disk alanı ve llama-swap kurulumu.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Yüklü paketler, uzantılar ve hızlı şablonlar ve bunlar açık.",
-      "createEditAndEnableYourSkillsManageLearned": "İpliklerinizden öğrenilenler de dahil olmak üzere becerileri bulun, kurun ve yönetin.",
       "reasoningEffort": "Mantıklı çaba",
       "thinkingEffortForNewChatsHigherLevelsCan": "Yeni sohbetler için düşünme çabası. Daha yüksek seviyeler daha uzun sürebilir; akıl yürütmeden modeller bunu görmezden gelir.",
       "yourExtensionsAndPromptTemplates": "Eklentileriniz ve hızlı şablonlarınız",
@@ -4794,7 +4781,7 @@
       "active": "Etkin",
       "history": "Tarihçe",
       "hostUnavailable": "Ajanlar yüklenemedi. Bağlantıyı kontrol edin ve ajan panelini yeniden açın. Sorun devam ederse ana bilgisayarda pi-kit’i güncelleyip yeniden başlatın.",
-      "noAgentsYet": "Henüz arka plan ajanları yok. Ana ajan onları agent_spawn ile yan görevler için başlatır.",
+      "noAgentsYet": "Henüz arka plan aracısı yok. Ana aracı, bir yan görev için bir tane başlatabilir.",
       "open": "Aç",
       "stop": "Durdur",
       "delete": "Sil",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} kaynak",
         "other": "{{count}} kaynak"
+      },
+      "terminal": {
+        "one": "{{count}} terminal oturumu",
+        "few": "{{count}} terminal oturumu",
+        "other": "{{count}} terminal oturumu"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Dil",
     "title": "Telefonunuzdan pi-kit kullanın",
-    "intro": "pi-kit bilgisayarınızda çalışır. Telefonunuz kendi özel Tailscale ağınız üzerinden ona ulaşır. Bu web sitesinden hiçbir şey geçmez.",
-    "privacy": "Bu sayfa sadece kuruluma rehberlik eder. Bilgisayarınızı, sohbetlerinizi veya eşleştirme kodlarınızı asla görmez.",
+    "intro": "Telefonunuz, özel Tailscale ağınız üzerinden bilgisayarınızdaki pi-kit’e bağlanır.",
+    "privacy": "Bu sayfa adresleri ve eşleme kodlarını cihazınızda işler ve sohbetlerinize erişemez.",
     "openTitle": "pi-kit'ümü aç",
     "openLabel": "Bilgisayarınızın özel adresi",
     "openButton": "Aç",

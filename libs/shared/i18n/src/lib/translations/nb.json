@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} sidebar ( {{value2}} )",
       "show": "Vis",
       "hide": "Skjul",
-      "sidePanels": "Sidepaneler"
+      "sidePanels": "Sidepaneler",
+      "loadingThreads": "Laster inn tråder…",
+      "retryThreads": "Prøv igjen"
     },
     "toastHost": {
       "dismiss": "Avvis"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "Å bli redigert av {{value1}}, siste redigering {{value2}}. Ingenting stopper deg; pi ble fortalt.",
       "justNow": "akkurat nå",
       "minAgo": "{{value1}} minutter siden",
-      "piInATerminal": "pi i en terminal",
       "running": ", løping",
       "waiting": ", venter",
       "preview": "Forhåndsvisning",
@@ -1157,9 +1158,10 @@
       "out": "ut {{value1}}",
       "cacheRead": "cache lese {{value1}}",
       "cacheWrite": "cache skrive {{value1}}",
-      "tokens": "{{value1}}, {{value2}} polletter, {{value3}} {{value4}}",
+      "tokens": "{{count}} tokener",
       "turn": "sving",
-      "turns": "svinger"
+      "turns": "svinger",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Laster ned Whistle... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "Ny tråd",
       "whatAreWeDoingIn": "Hva gjør vi i {{value1}}?",
       "thisProject": "Dette prosjektet",
-      "theFirstMessageStartsTheThreadPick": "Velg hvor den skal kjøres over meldingsboksen: Lokal, i mappen på grenen du velger, eller et Worktree du kan slå sammen eller levere senere.",
+      "theFirstMessageStartsTheThreadPick": "Velg Lokal eller bruk et arbeidstre for å holde endringene atskilt.",
       "theFirstMessageStartsTheThreadIt": "Den første meldingen starter tråden. Den fungerer i denne mappen, som ikke er et git- repository."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "Generelt",
-      "howPiCompactsRetriesAndQueuesAnd": "Hvordan pi komprimerer, prøver og køer, og hva som er installert.",
       "appearance": "Utseende",
-      "themeTextSizeTheThreadListAnd": "Tema, tekststørrelse, trådliste og hva transkripsjonen viser.",
       "keybindings": "Nøkkelbindinger",
       "piKitSShortcutsAndPiS": "pi-kit snarveier og pi snarveier, redigerbare, med konflikter flagget.",
       "modelsAndEffort": "Modeller og innsats",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Utvidelser og ferdigheter",
       "whatPiLoadedExtensionsSkillsAndPrompt": "Hva pi lastet: utvidelser, ferdigheter og raske maler, og som er på.",
       "projects": "Prosjekter",
-      "theFoldersInTheSidebarWhatThey": "Mappene i sidepanelet, hva de kan kjøre, og hvordan deres arbeidstre er laget.",
       "attendant": "Deltaker",
       "anOptionalSecondAgentThatKeepsAn": "En valgfri andre agent som holder øye med trådene dine.",
       "advanced": "Avansert",
-      "diagnosticsThePiReleaseInUseSaved": "Diagnostikk, pi-utgivelsen i bruk, lagret tillitsbeslutninger og hva som er beskyttet i ro.",
       "voice": "Stemme",
       "dictateIntoTheComposerWhistleRunsOn": "Dikter inn i komponisten. Whistle kjører på denne maskinen og lyden forlater den aldri.",
       "compactTheContextAutomatically": "Komprimer konteksten automatisk",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Eksport og import",
       "saveEveryCustomShortcutAsAJSON": "Lagre hver egendefinert snarvei som en JSON-fil, eller last en fra en annen maskin.",
       "defaultModel": "Standard modell",
-      "theModelANewThreadStartsWith": "Modellen en ny tråd starter med. En tråd beholder sin modell; endre det fra chipen i komponisten.",
+      "theModelANewThreadStartsWith": "Gjelder nye tråder. Bruk modellvelgeren for å bytte modell i en åpen tråd.",
       "defaultEffort": "Standardinnsats",
       "piSThinkingLevelForANew": "pis tenkningsnivå for en ny tråd. Modeller uten resonnement ignorerer det.",
       "pinnedModels": "Festede modeller",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Koble til hver server på nytt i den åpne tråden",
       "openAThreadFirst": "Åpne en tråd først",
       "andTheFolderSPiMcpJson": "{{value1}}, og mappen er.pi/ mcp.json for et prosjekt server. Påloggings tokens er pi s, i mcp-auth.json.",
-      "nothingIsConfiguredYet": "Ingenting er konfigurert ennå.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} på {{value3}}. Endringer gjelder for åpne tråder etter Reload.",
       "aLook": ", {{value1}} {{value2}} en titt",
       "turnOn": "Slå på",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "Logge ut fjerner bare de lagrede legitimasjonsinformasjonen, ikke miljøvariabler. pi beholder legitimasjon i",
       "piSProvidersCouldNotBeRead": "pis leverandører kunne ikke leses: {{value1}}",
       "loadingProviders": "Lasteleverandører",
-      "nothingIsSignedInYet": "Ingenting er signert ennå.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. Hver viser hvordan det er signert i {{value3}}.",
       "andHowMuchOfItsWindowIs": " Hvor mye av vinduet brukes",
       "answersAt": "{{value1}} svar på {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Sjekk npm og git for nyere versjoner",
       "checkForUpdates": "Se etter oppdateringer",
       "addAPackage": "Legg til en pakke",
-      "on": "på",
       "off": "av",
-      "bundled": "buntet",
       "project": "prosjekt",
       "aNewerVersionIsAvailable": "En nyere versjon er tilgjengelig",
       "piListsItInSettingsButNothing": "pi lister det i innstillinger, men ingenting er installert der. Fjern det, eller installer det igjen.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "Nye tråder",
       "name": "Standard motor",
-      "description": "Velg hvilken motor som starter nye tråder på denne enheten."
+      "description": "Starter nye tråder på denne enheten."
     },
     "language": {
       "heading": "Språk",
       "name": "Språk:",
-      "description": "Velg språket som brukes i pi-kit. Endringer gjelder umiddelbart.",
+      "description": "Endringer trer i kraft med én gang.",
       "english": "Norsk",
       "german": "Norsk",
       "loadFailed": "Språket kunne ikke lastes. Prøv igjen.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Modellen er lastet på nytt og klar. De lagrede innstillingene er aktive.",
       "savedToYourExistingConfigEngineOptionsApply": "Lagret i din eksisterende konfigurasjon. Motoralternativer gjelder for neste modellbelastning.",
       "discardChanges": "Kast endringer",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "Disse innstillingene velger chat-modeller. Nedlastinger og llama-swap konfigurasjon live i lokale modeller.",
       "localModels": "Lokale modeller",
       "chatModelSettings": "Chat modell innstillinger",
       "chatDefaults": "Chat-standard",
       "newChatDefaults": "Nye standardinnstillinger for chat",
-      "appliesWhenYouCreateAChatUseThe": "Gjelder når du oppretter en chat. Bruk modellvelgeren til å endre en åpen chat.",
       "modelDefault": "Standard modell",
       "clearPins": "Klare pinner",
       "pinnedModelShortcuts": "Festede modellsnarveier",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Oppdatere tilgjengelige modelldefinisjoner og priser.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp tilkoblinger",
-      "qwenTokenPlanConnections": "Alibaba Cloud: Token Plan",
       "stoppingWait": "Stopper venting",
       "stopWaitingForReload": "Slutt å vente på reload",
       "removingIncompleteFiles": "Fjerner ufullstendige filer",
@@ -4295,10 +4286,6 @@
       "saveYAML": "Lagre YAML",
       "modelReloadFailed": "Modellen ble ikke lastet på nytt",
       "chatModels": "Chatmodeller",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Standard for nye samtaler, festet modell snarveier og modellkatalogen.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "Nedlastede modeller, diskplass og llama-swap oppsett.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Installerte pakker, utvidelser og hurtigmaler, og som er på.",
-      "createEditAndEnableYourSkillsManageLearned": "Finn, installer og administrer ferdigheter, inkludert de som læres fra trådene dine.",
       "reasoningEffort": "Begrunnelsesinnsats",
       "thinkingEffortForNewChatsHigherLevelsCan": "Tenkeinnsats for nye samtaler. Høyere nivåer kan ta lengre tid; modeller uten resonnement ignorerer det.",
       "yourExtensionsAndPromptTemplates": "Utvidelser og hurtigmaler",
@@ -4794,7 +4781,7 @@
       "active": "Aktiv",
       "history": "Historie",
       "hostUnavailable": "Kunne ikke laste inn agentene. Sjekk tilkoblingen og åpne agentpanelet på nytt. Hvis problemet vedvarer, oppdater pi-kit på vertsmaskinen og start det på nytt.",
-      "noAgentsYet": "Ingen bakgrunnsagenter ennå. Hovedagenten starter dem for sideoppgaver, med agent_spawn.",
+      "noAgentsYet": "Ingen bakgrunnsagenter ennå. Hovedagenten kan starte en for en deloppgave.",
       "open": "Åpne",
       "stop": "Stopp",
       "delete": "Slett",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} ressurs",
         "other": "{{count}} ressurser"
+      },
+      "terminal": {
+        "one": "{{count}} terminaløkt",
+        "few": "{{count}} terminaløkter",
+        "other": "{{count}} terminaløkter"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Språk",
     "title": "Bruk pi-kit fra telefonen",
-    "intro": "pi-kit kjører på datamaskinen. Telefonen når den over din egen private Tailscale nettverk. Ingenting går gjennom dette nettstedet.",
-    "privacy": "Denne siden styrer bare oppsettet. Det ser aldri datamaskinen, chattene dine eller sammenkoblingskodene dine.",
+    "intro": "Telefonen kobler seg til pi-kit på datamaskinen via det private Tailscale-nettverket ditt.",
+    "privacy": "Denne siden behandler adresser og sammenkoblingskoder på enheten din og har ikke tilgang til samtalene dine.",
     "openTitle": "Åpne min pi-kit",
     "openLabel": "Privat adresse på datamaskinen din",
     "openButton": "Åpne",

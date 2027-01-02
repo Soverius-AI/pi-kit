@@ -1,5 +1,6 @@
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { PkIcon, PkTip } from '@pi-kit/design-system';
@@ -28,7 +29,7 @@ function whenText(at: number | undefined): string {
  */
 @Component({
   selector: 'pk-key-workflow',
-  imports: [NgTemplateOutlet, PkTip, TranslocoPipe, PkIcon],
+  imports: [CdkTrapFocus, NgTemplateOutlet, PkTip, TranslocoPipe, PkIcon],
   host: { '[class.contents]': 'embedded()' },
   template: `
     @if (store.keyWorkflow(); as wf) {
@@ -48,6 +49,9 @@ function whenText(at: number | undefined): string {
           ></button>
           <div
             #win
+            cdkTrapFocus
+            [cdkTrapFocusAutoCapture]="true"
+            cdkFocusInitial
             class="win"
             role="dialog"
             aria-modal="true"
@@ -321,6 +325,7 @@ export class KeyWorkflow {
   private readonly cards = inject(ProviderCardsStore);
   protected readonly secrets = inject(SecretsStore);
   private readonly win = viewChild<ElementRef<HTMLElement>>('win');
+  readonly dialogOpen = computed(() => !!this.win());
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('keyInput');
 
   /**

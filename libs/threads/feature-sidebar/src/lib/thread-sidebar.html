@@ -726,7 +726,9 @@
                 <ng-container *ngTemplateOutlet="threadItem; context: { $implicit: thread }" />
               }
             }
-            @if (view.threads.length === 0 && !query()) {
+            @if (!store.initialized() && !store.failed() && !view.threads.length) {
+              <div aria-hidden="true" class="mx-2 my-3 h-3 w-2/3 rounded bg-base-300"></div>
+            } @else if (store.initialized() && view.threads.length === 0 && !query()) {
               <p class="text-xs text-muted px-2 py-2">
                 {{ 'threads.threadSidebar.noThreadsYetStartOneWith' | transloco }}
               </p>
@@ -735,7 +737,7 @@
         }
       </div>
     } @empty {
-      @if (!roomsMode() && !unified()) {
+      @if (!roomsMode() && !unified() && store.initialized()) {
         <p class="text-sm text-muted pt-3 px-2">
           @if (store.workspaces().length === 0) {
             {{ 'threads.threadSidebar.noProjectYetStartTheBackendIn' | transloco }}

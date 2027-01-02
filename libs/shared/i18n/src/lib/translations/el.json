@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} πλευρική μπάρα ( {{value2}} )",
       "show": "Εμφάνιση",
       "hide": "Απόκρυψη",
-      "sidePanels": "Πλευρικά πάνελ"
+      "sidePanels": "Πλευρικά πάνελ",
+      "loadingThreads": "Φόρτωση νημάτων…",
+      "retryThreads": "Δοκιμάστε ξανά"
     },
     "toastHost": {
       "dismiss": "Απόρριψη"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "Επεξεργάστηκε από το {{value1}}, τελευταία επεξεργασία {{value2}}. Τίποτα δεν σας σταματά; pi ειπώθηκε.",
       "justNow": "μόλις τώρα",
       "minAgo": "{{value1}} λεπτά πριν",
-      "piInATerminal": "pi σε ένα τερματικό",
       "running": ", τρέχει",
       "waiting": ", περιμένοντας",
       "preview": "Προεπισκόπηση",
@@ -1157,9 +1158,10 @@
       "out": "έξω {{value1}}",
       "cacheRead": "cache διαβασμένο {{value1}}",
       "cacheWrite": "cache γράφουν {{value1}}",
-      "tokens": "{{value1}} · {{value2}} μάρκες · {{value3}} {{value4}}",
+      "tokens": "{{count}} token",
       "turn": "στροφή",
-      "turns": "στροφές"
+      "turns": "στροφές",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Λήψη Whistle... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "Νέα συνομιλία",
       "whatAreWeDoingIn": "Τι κάνουμε στο {{value1}};",
       "thisProject": "αυτό το έργο",
-      "theFirstMessageStartsTheThreadPick": "Το πρώτο μήνυμα ξεκινά το νήμα. Επιλέξτε το σημείο που θα τρέξει πάνω από το πλαίσιο μηνύματος: Τοπικό, στο φάκελο του κλάδου που θα επιλέξετε ή ένα Worktree μπορείτε να συγχωνεύσετε ξανά ή να το παραδώσετε αργότερα.",
+      "theFirstMessageStartsTheThreadPick": "Επιλέξτε Τοπικά ή χρησιμοποιήστε ένα worktree για να διατηρήσετε τις αλλαγές χωριστά.",
       "theFirstMessageStartsTheThreadIt": "Το πρώτο μήνυμα ξεκινά το νήμα. Λειτουργεί σε αυτόν το φάκελο, ο οποίος δεν είναι ένα αποθετήριο git."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "Γενικά",
-      "howPiCompactsRetriesAndQueuesAnd": "Πώς pi συμπαγείς, retrys και ουρές, και τι είναι εγκατεστημένο.",
       "appearance": "Εμφάνιση",
-      "themeTextSizeTheThreadListAnd": "Θέμα, μέγεθος κειμένου, η λίστα νημάτων και τι δείχνει το μεταγραφικό.",
       "keybindings": "Κλειδιά",
       "piKitSShortcutsAndPiS": "Συντομεύσεις του pi-kit και του pi, επεξεργάσιμες, με σημαδεμένες συγκρούσεις.",
       "modelsAndEffort": "Μοντέλα και προσπάθεια",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Επεκτάσεις και δεξιότητες",
       "whatPiLoadedExtensionsSkillsAndPrompt": "Τι φορτώθηκε το pi: επεκτάσεις, δεξιότητες και προτρεπτικά πρότυπα, και τα οποία είναι ενεργοποιημένα.",
       "projects": "Έργα",
-      "theFoldersInTheSidebarWhatThey": "Οι φάκελοι στην πλαϊνή μπάρα, τι μπορεί να τρέχουν και πώς φτιάχνονται τα δέντρα εργασίας τους.",
       "attendant": "Παρόντες",
       "anOptionalSecondAgentThatKeepsAn": "Ένας προαιρετικός δεύτερος πράκτορας που παρακολουθεί τα νήματα σας.",
       "advanced": "Προχωρημένο",
-      "diagnosticsThePiReleaseInUseSaved": "Η διάγνωση, η pi απελευθέρωση σε χρήση, έσωσε τις αποφάσεις εμπιστοσύνης και ό,τι προστατεύεται σε ηρεμία.",
       "voice": "Φωνή",
       "dictateIntoTheComposerWhistleRunsOn": "Δικτυωτός στο συνθέτη. Το Whistle τρέχει σε αυτό το μηχάνημα και ο ήχος δεν το αφήνει ποτέ.",
       "compactTheContextAutomatically": "Συμπύκνωση του πλαισίου αυτόματα",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Εξαγωγή και εισαγωγή",
       "saveEveryCustomShortcutAsAJSON": "Αποθήκευση κάθε προσαρμοσμένης συντόμευσης ως αρχείο JSON, ή φόρτωση ενός από άλλο μηχάνημα.",
       "defaultModel": "Προκαθορισμένο μοντέλο",
-      "theModelANewThreadStartsWith": "Το μοντέλο ξεκινά με ένα νέο νήμα. Ένα νήμα κρατά το μοντέλο του· αλλάξτε το αυτό από το τσιπ στο συνθέτη.",
+      "theModelANewThreadStartsWith": "Ισχύει για νέα νήματα. Χρησιμοποιήστε τον επιλογέα μοντέλου για να αλλάξετε το μοντέλο σε ανοιχτό νήμα.",
       "defaultEffort": "Προκαθορισμένη προσπάθεια",
       "piSThinkingLevelForANew": "pi's thinking level for a new thread. Μοντέλα χωρίς συλλογισμό το αγνοούν.",
       "pinnedModels": "Καρφωτά μοντέλα",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Επανασύνδεση κάθε εξυπηρετητή στο ανοιχτό νήμα",
       "openAThreadFirst": "Άνοιγμα ενός νήματος πρώτα",
       "andTheFolderSPiMcpJson": "{{value1}}, και το φάκελο.pi/ mcp.json για ένα διακομιστή έργου. Τα διακριτικά σύνδεσης είναι pi, στο mcp-auth.json.",
-      "nothingIsConfiguredYet": "Τίποτα δεν έχει ρυθμιστεί ακόμα.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} στο {{value3}}. Οι αλλαγές ισχύουν για τα ανοιχτά νήματα μετά την Επαναφόρτωση.",
       "aLook": ", {{value1}} {{value2}} μια ματιά",
       "turnOn": "Ενεργοποίηση",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "Η υπογραφή αφαιρεί μόνο τα αποθηκευμένα διαπιστευτήρια, όχι τις μεταβλητές περιβάλλοντος. pi διατηρεί τα διαπιστευτήρια μέσα",
       "piSProvidersCouldNotBeRead": "Οι πάροχοι του pi δεν μπορούσαν να διαβαστούν: {{value1}}",
       "loadingProviders": "Πάροχοι φόρτωσης",
-      "nothingIsSignedInYet": "Τίποτα δεν έχει υπογραφεί ακόμα.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. Κάθε μία δείχνει πώς είναι υπογεγραμμένη στο {{value3}}.",
       "andHowMuchOfItsWindowIs": " και πόσο από το παράθυρό του χρησιμοποιείται",
       "answersAt": "{{value1}} απαντήσεις στο {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Ελέγξτε npm και git για νεότερες εκδόσεις",
       "checkForUpdates": "Έλεγχος για ενημερώσεις",
       "addAPackage": "Προσθήκη πακέτου",
-      "on": "επί",
       "off": "εκτός",
-      "bundled": "δέσμες",
       "project": "έργο",
       "aNewerVersionIsAvailable": "Μια νεότερη έκδοση είναι διαθέσιμη",
       "piListsItInSettingsButNothing": "Το pi το παραθέτει στις ρυθμίσεις, αλλά δεν υπάρχει εγκατεστημένο εκεί. Αφαίρεσέ το, ή εγκαταστήστε το ξανά.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "Νέα νήματα",
       "name": "Προκαθορισμένη μηχανή",
-      "description": "Επιλέξτε ποια μηχανή ξεκινά νέα νήματα σε αυτή τη συσκευή."
+      "description": "Ξεκινά νέα νήματα σε αυτή τη συσκευή."
     },
     "language": {
       "heading": "Γλώσσα",
       "name": "Γλώσσα διεπαφής",
-      "description": "Επιλέξτε τη γλώσσα που χρησιμοποιείται σε όλο το pi-kit. Οι αλλαγές ισχύουν αμέσως.",
+      "description": "Οι αλλαγές ισχύουν αμέσως.",
       "english": "Αγγλικά",
       "german": "Ελληνικά",
       "loadFailed": "Η γλώσσα δεν ήταν δυνατό να φορτωθεί. Δοκιμάστε ξανά.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Το μοντέλο επαναφορτώθηκε και είναι έτοιμο. Οι αποθηκευμένες ρυθμίσεις είναι ενεργές.",
       "savedToYourExistingConfigEngineOptionsApply": "Αποθηκεύονται στο υπάρχον config σας. Οι επιλογές κινητήρα ισχύουν για το επόμενο φορτίο μοντέλου.",
       "discardChanges": "Απόρριψη αλλαγών",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "Αυτές οι ρυθμίσεις επιλέγουν μοντέλα συνομιλίας. Οι λήψεις και οι ρυθμίσεις llama-swap ζουν σε τοπικά μοντέλα.",
       "localModels": "Τοπικά μοντέλα",
       "chatModelSettings": "Ρυθμίσεις μοντέλου συνομιλίας",
       "chatDefaults": "Προεπιλογές συνομιλίας",
       "newChatDefaults": "Προεπιλογές νέας συνομιλίας",
-      "appliesWhenYouCreateAChatUseThe": "Ισχύει όταν δημιουργείτε μια συνομιλία. Χρησιμοποιήστε το εργαλείο επιλογής μοντέλων για να αλλάξετε μια ανοιχτή συνομιλία.",
       "modelDefault": "Προκαθορισμένο μοντέλο",
       "clearPins": "Καθαρές ακίδες",
       "pinnedModelShortcuts": "Συντομεύσεις μοντέλου με καρφιτσωτή",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Ανανέωση των διαθέσιμων ορισμών και τιμολόγησης μοντέλων.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp συνδέσεις",
-      "qwenTokenPlanConnections": "Alibaba Cloud · Σχέδιο Token",
       "stoppingWait": "Σταματάμε",
       "stopWaitingForReload": "Διακοπή αναμονής για επαναφόρτωση",
       "removingIncompleteFiles": "Αφαίρεση ελλιπών αρχείων",
@@ -4295,10 +4286,6 @@
       "saveYAML": "Αποθήκευση YAML",
       "modelReloadFailed": "Αποτυχία επαναφόρτωσης μοντέλου",
       "chatModels": "Μοντέλα συνομιλίας",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Προεπιλογές για νέες συνομιλίες, καρφιτσωμένες συντομεύσεις μοντέλων και τον κατάλογο μοντέλων.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "Τα μοντέλα που κατεβάσατε, ο χώρος στο δίσκο και η εγκατάσταση llama-swap.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Εγκαταστάθηκαν πακέτα, επεκτάσεις και προτρεπτικά πρότυπα, και τα οποία είναι ενεργοποιημένα.",
-      "createEditAndEnableYourSkillsManageLearned": "Βρείτε, εγκαταστήστε και διαχειριστείτε δεξιότητες, συμπεριλαμβανομένων εκείνων που μαθαίνονται από τα νήματα σας.",
       "reasoningEffort": "Λογική προσπάθεια",
       "thinkingEffortForNewChatsHigherLevelsCan": "Η προσπάθεια σκέψης για νέες συνομιλίες. Τα υψηλότερα επίπεδα μπορεί να διαρκέσουν περισσότερο· τα μοντέλα χωρίς συλλογισμό το αγνοούν.",
       "yourExtensionsAndPromptTemplates": "Οι επεκτάσεις και τα προτρεπτικά πρότυπα σας",
@@ -4794,7 +4781,7 @@
       "active": "Ενεργό",
       "history": "Ιστορικό",
       "hostUnavailable": "Δεν ήταν δυνατή η φόρτωση των πρακτόρων. Ελέγξτε τη σύνδεση και ανοίξτε ξανά το πλαίσιο πρακτόρων. Αν το πρόβλημα επιμένει, ενημερώστε και επανεκκινήστε το pi-kit στον απομακρυσμένο υπολογιστή.",
-      "noAgentsYet": "Δεν υπάρχουν ακόμα πράκτορες ιστορικού. Ο κύριος πράκτορας τους ξεκινά για πλευρικές εργασίες, με agent_spawn.",
+      "noAgentsYet": "Δεν υπάρχουν ακόμη πράκτορες παρασκηνίου. Ο κύριος πράκτορας μπορεί να ξεκινήσει έναν για μια δευτερεύουσα εργασία.",
       "open": "Άνοιγμα",
       "stop": "Διακοπή",
       "delete": "Διαγραφή",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} πόρος",
         "other": "{{count}} πόροι"
+      },
+      "terminal": {
+        "one": "{{count}} συνεδρία τερματικού",
+        "few": "{{count}} συνεδρίες τερματικού",
+        "other": "{{count}} συνεδρίες τερματικού"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Γλώσσα",
     "title": "Χρήση pi-kit από το τηλέφωνό σας",
-    "intro": "Το pi-kit εκτελείται στον υπολογιστή σας. Το τηλέφωνό σας το φτάνει μέσω του δικού σας ιδιωτικού δικτύου Tailscale. Τίποτα δεν περνάει από αυτή την ιστοσελίδα.",
-    "privacy": "Αυτή η σελίδα καθοδηγεί μόνο τη ρύθμιση. Ποτέ δεν βλέπει τον υπολογιστή σας, τις συνομιλίες σας ή τους κωδικούς ζεύξης.",
+    "intro": "Το τηλέφωνό σας συνδέεται με το pi-kit στον υπολογιστή σας μέσω του ιδιωτικού δικτύου Tailscale.",
+    "privacy": "Η σελίδα επεξεργάζεται διευθύνσεις και κωδικούς σύζευξης στη συσκευή σας και δεν έχει πρόσβαση στις συνομιλίες σας.",
     "openTitle": "Άνοιξε το pi-kit μου",
     "openLabel": "Ιδιωτική διεύθυνση του υπολογιστή σας",
     "openButton": "Άνοιγμα",

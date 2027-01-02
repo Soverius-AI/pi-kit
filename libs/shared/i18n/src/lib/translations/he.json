@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} סרגל צד ({{value2}})",
       "show": "הצג",
       "hide": "הסתר",
-      "sidePanels": "לוחות צד"
+      "sidePanels": "לוחות צד",
+      "loadingThreads": "טוען שרשורים…",
+      "retryThreads": "ניסיון נוסף"
     },
     "toastHost": {
       "dismiss": "משוחררים"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "עריכה של {{value1}}, עריכה אחרונה {{value2}}. שום דבר לא עוצר בעדך; pi נאמר.",
       "justNow": "רק עכשיו",
       "minAgo": "לפני {{value1}} דקות",
-      "piInATerminal": "pi בטרמינל",
       "running": ", רץ",
       "waiting": "מחכה",
       "preview": "תצוגה מקדימה",
@@ -1157,9 +1158,10 @@
       "out": "מתוך {{value1}}",
       "cacheRead": "מטמון נקרא {{value1}}",
       "cacheWrite": "מטמון לכתוב {{value1}}",
-      "tokens": "{{value1}} É {{value2}} אסימונים É {{value3}} {{value4}}",
+      "tokens": "{{count}} אסימונים",
       "turn": "סיבוב",
-      "turns": "סיבוב"
+      "turns": "סיבוב",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "מוריד Whistle... {{value1}}%",
@@ -1350,7 +1352,7 @@
       "newThread": "שיחה חדשה",
       "whatAreWeDoingIn": "מה אנחנו עושים ב-{{value1}}?",
       "thisProject": "פרוייקט זה",
-      "theFirstMessageStartsTheThreadPick": "ההודעה הראשונה מתחילה את החוט. בחר היכן היא פועלת מעל תיבת ההודעות: מקומי, בתיקייה על הסניף שתבחר, או עץ עבודה שתוכל להתמזג בו או להעביר מאוחר יותר.",
+      "theFirstMessageStartsTheThreadPick": "אפשר לבחור במצב מקומי או להשתמש ב־worktree כדי להפריד בין השינויים.",
       "theFirstMessageStartsTheThreadIt": "ההודעה הראשונה מתחילה את החוט. היא עובדת בתיקייה זו, שהיא לא מאגר git."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "כללי",
-      "howPiCompactsRetriesAndQueuesAnd": "איך pi קומפקטיות, החזרות ותור, ומה מותקן.",
       "appearance": "מראה",
-      "themeTextSizeTheThreadListAnd": "ערכת נושא, גודל טקסט, רשימת החוטים ומה תמליל מראה.",
       "keybindings": "Keybindings",
       "piKitSShortcutsAndPiS": "pi-kit □ קיצורי דרך ו-pi □s, editable, with conflictions signed.",
       "modelsAndEffort": "מודלים ומאמצים",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "הרחבות וכישורים",
       "whatPiLoadedExtensionsSkillsAndPrompt": "מה pi טעון: סיומות, כישורים ותבניות מיידיות, ואשר הן על.",
       "projects": "פרויקטים",
-      "theFoldersInTheSidebarWhatThey": "התיקיות בצד, מה שהם יכולים לרוץ, ואיך עץ העבודה שלהם מיוצר.",
       "attendant": "משתתף",
       "anOptionalSecondAgentThatKeepsAn": "סוכן שני אופציונלי ששומר עין על החוטים שלך.",
       "advanced": "מתקדם",
-      "diagnosticsThePiReleaseInUseSaved": "אבחון, שחרור pi בשימוש, שמירת החלטות אמון ומה מוגן במנוחה.",
       "voice": "קול",
       "dictateIntoTheComposerWhistleRunsOn": "Whistle פועל על המכונה הזאת והאודיו לא עוזב אותה.",
       "compactTheContextAutomatically": "תחבר את ההקשר אוטומטית",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "ייצא ויבוא",
       "saveEveryCustomShortcutAsAJSON": "שמור כל קיצור דרך מותאם אישית כקובץ JSON, או לטעון אחד ממכונה אחרת.",
       "defaultModel": "מודל ברירת מחדל",
-      "theModelANewThreadStartsWith": "הדוגמן מתחיל עם חוט חדש. החוט שומר על המודל שלו; משנה את זה מהשבב שבמלחין.",
+      "theModelANewThreadStartsWith": "חל על שרשורים חדשים. כדי לשנות את המודל בשרשור פתוח, יש להשתמש בבורר המודלים.",
       "defaultEffort": "מאמץ ברירת מחדל",
       "piSThinkingLevelForANew": "pi □ רמת חשיבה עבור חוט חדש. מודלים ללא חשיבה מתעלמים ממנו.",
       "pinnedModels": "דוגמניות מכוסות",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "שחזר כל שרת בחוט הפתוח",
       "openAThreadFirst": "פתח קודם חוט",
       "andTheFolderSPiMcpJson": "{{value1}}, והתיקיות.pi/mcp.json עבור שרת פרויקט. pi’s, in mcp-auth.json.",
-      "nothingIsConfiguredYet": "שום דבר לא מוגדר עדיין.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} On{{value3}}. שינויים חלים על פתיל פתוח לאחר טעינה מחדש.",
       "aLook": ", {{value1}} {{value2}} מבט",
       "turnOn": "הפעל",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "החתימה על המסך מסירה את האישורים המאוחסנים בלבד, לא את משתני הסביבה. pi שומר את האישורים",
       "piSProvidersCouldNotBeRead": "לא ניתן היה לקרוא את ספקי pi □: {{value1}}",
       "loadingProviders": "טוען ספקים",
-      "nothingIsSignedInYet": "שום דבר לא חתום עדיין.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. כל אחד מראה כיצד הוא חתום{{value3}}.",
       "andHowMuchOfItsWindowIs": " וכמה חלון זה משמש",
       "answersAt": "{{value1}} משיב ב{{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "בדוק את npm ו-git עבור גרסאות חדשות יותר",
       "checkForUpdates": "בדוק עדכונים",
       "addAPackage": "הוסף חבילה",
-      "on": "On",
       "off": "כבוי",
-      "bundled": "ארוז",
       "project": "פרוייקט",
       "aNewerVersionIsAvailable": "גרסה חדשה יותר זמינה",
       "piListsItInSettingsButNothing": "pi מפרט את זה בהגדרות, אבל אין שם דבר שמותקן. הסר את זה, או להתקין את זה שוב.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "אשכולות חדשים",
       "name": "מנוע ברירת מחדל",
-      "description": "בחר איזה מנוע מתחיל חוטים חדשים על המכשיר הזה."
+      "description": "מפעיל שרשורים חדשים במכשיר זה."
     },
     "language": {
       "heading": "שפה",
       "name": "שפת ממשק",
-      "description": "בחר את השפה בה משתמשים לאורך pi-kit. שינויים חלים באופן מיידי.",
+      "description": "השינויים נכנסים לתוקף מיד.",
       "english": "אנגלית",
       "german": "דויטש",
       "loadFailed": "לא ניתן לטעון את השפה. נסה שוב.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "דגם טעון ומוכן. הגדרות שמורות פעילות.",
       "savedToYourExistingConfigEngineOptionsApply": "שמורה להגדרה הקיימות שלך. אפשרויות מנוע חלות על עומס המודל הבא.",
       "discardChanges": "& בטל שינויים",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "הגדרות אלו בוחרות מודלים צ'אטים. הורדות ו- llama-swap תצורה חיים במודלים מקומיים.",
       "localModels": "מודלים מקומיים",
       "chatModelSettings": "הגדרות מודל צ'אט",
       "chatDefaults": "ברירת מחדל של שיחה",
       "newChatDefaults": "ברירת מחדל של שיחה חדשה",
-      "appliesWhenYouCreateAChatUseThe": "תתקבלי כשתעשי שיחה, תשתמשי במפרט המודלים כדי לשנות שיחה פתוחה.",
       "modelDefault": "ברירת מחדל של דגם",
       "clearPins": "נקה סיכות",
       "pinnedModelShortcuts": "קיצורי דרך ממודלים מוצמדים",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "רענן את הגדרות המודלים והתמורה הזמינים.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp חיבורים",
-      "qwenTokenPlanConnections": "תוכנית עליבה ענן É טוקן",
       "stoppingWait": "-עוצרים את ההמתנה",
       "stopWaitingForReload": "עצור מחכה לטעינה מחדש",
       "removingIncompleteFiles": "מסיר קבצים לא שלמים",
@@ -4295,10 +4286,6 @@
       "saveYAML": "שמור YAML",
       "modelReloadFailed": "טעינה של דגם נכשלה",
       "chatModels": "מודלים לשיחה",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "ברירת מחדל לשיחות חדשות, קיצורי דרך מוצמדים וקטלוג המודלים.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "מודלים הורדו, שטח דיסק ו -llama-swap התקנה.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "חבילות מותקנות, תוספות ותבניות מהירות, והן פועלות.",
-      "createEditAndEnableYourSkillsManageLearned": "מצא, להתקין וניהול כישורים, כולל אלה למדו מהחוטים שלך.",
       "reasoningEffort": "מאמץ להיגיון",
       "thinkingEffortForNewChatsHigherLevelsCan": "מאמצים לחשוב על שיחות חדשות, רמות גבוהות יותר יכולות להימשך יותר זמן; מודלים מבלי לחשוב להתעלם מהן.",
       "yourExtensionsAndPromptTemplates": "התוספות שלך ותבניות מהירות",
@@ -4794,7 +4781,7 @@
       "active": "פעיל",
       "history": "היסטוריה",
       "hostUnavailable": "לא ניתן לטעון את הסוכנים. יש לבדוק את החיבור ולפתוח שוב את חלונית הסוכנים. אם הבעיה נמשכת, יש לעדכן את pi-kit במחשב המארח ולהפעיל אותו מחדש.",
-      "noAgentsYet": "הסוכן הראשי מתחיל אותם למשימות צדדיות, עם agent_spawn.",
+      "noAgentsYet": "עדיין אין סוכני רקע. הסוכן הראשי יכול להפעיל סוכן למשימה משנית.",
       "open": "פתיחה",
       "stop": "עצירה",
       "delete": "מחיקה",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "משאב {{count}}",
         "other": "{{count}} משאבים"
+      },
+      "terminal": {
+        "one": "{{count}} הפעלת מסוף",
+        "few": "{{count}} הפעלות מסוף",
+        "other": "{{count}} הפעלות מסוף"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "שפה",
     "title": "השתמש pi-kit מהטלפון שלך",
-    "intro": "pi-kit הטלפון שלך מגיע אליו מעל הפרטי שלך. Tailscale רשת, שום דבר לא עובר דרך האתר הזה..",
-    "privacy": "העמוד הזה רק מדריך את ההתקנה, הוא אף פעם לא רואה את המחשב, את השיחות או את קודי הזיווג שלך.",
+    "intro": "הטלפון מתחבר ל־pi-kit במחשב דרך רשת Tailscale הפרטית שלך.",
+    "privacy": "הדף מעבד כתובות וקודי צימוד במכשיר שלך ואין לו גישה לשיחות שלך.",
     "openTitle": "פתח את pi-kit שלי",
     "openLabel": "כתובת פרטית של המחשב שלך",
     "openButton": "פתיחה",

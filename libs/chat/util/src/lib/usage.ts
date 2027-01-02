@@ -48,12 +48,18 @@ export function usageLine(translate: Translate, usage: BlockUsage): string {
 
 /** `$0.84 · 112k tokens · 9 turns`, the status bar's totals. */
 export function totalsLine(translate: Translate, cost: number, tokens: number, turns: number): string {
-  return translate('chat.usage.tokens', {
-    value1: formatCost(cost),
-    value2: compactNumber(tokens),
-    value3: turns,
-    value4: turns === 1 ? translate('chat.usage.turn') : translate('chat.usage.turns'),
-  });
+  return totalsParts(translate, cost, tokens, turns).join(' · ');
+}
+
+export function totalsParts(translate: Translate, cost: number, tokens: number, turns: number): string[] {
+  return [
+    formatCost(cost),
+    translate('chat.usage.tokens', { count: compactNumber(tokens) }),
+    translate('chat.usage.turnCount', {
+      count: turns,
+      unit: turns === 1 ? translate('chat.usage.turn') : translate('chat.usage.turns'),
+    }),
+  ];
 }
 
 /** `18%`, `7.4%`: one decimal below ten percent so a small context does not read as zero. */

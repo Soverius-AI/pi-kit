@@ -956,7 +956,7 @@ describe('local models in Settings', () => {
       await page.getByTestId('default-model').waitFor();
       assert.match(
         await page.getByRole('tabpanel', { name: 'Chat defaults' }).innerText(),
-        /Applies when you create a chat/,
+        /Applies to new threads. Use the model picker to change an open thread/,
       );
       assert.equal(await page.locator('[data-testid^="provider-default-"]').count(), 0);
       if (process.env.E2E_CAPTURE_SETTINGS)
@@ -1193,7 +1193,7 @@ describe('Add a package: From a folder', () => {
     assert.equal(piSettings().packages.length, 1);
     assert.match(String(piSettings().packages[0].source ?? piSettings().packages[0]), /demo-pkg$/);
     const r = row('demo-pkg');
-    assert.equal(await r.locator('.nm .chip.ok').innerText(), 'on');
+    assert.equal(await r.getByTestId('package-toggle-demo-pkg').isChecked(), true);
     assert.match(
       (await r.locator('.ds').innerText()).replace(/\s+/g, ' '),
       /^1 extension, 1 skill, 1 prompt · .*demo-pkg/,

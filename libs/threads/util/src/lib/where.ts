@@ -172,7 +172,7 @@ export function whereWords(
         : plan.localBranch && plan.localBranch !== git?.branch
           ? translate('threads.where.switchesToRunsInThisFolder', { value1: plan.localBranch })
           : translate('threads.where.runsInThisFolderOn', { value1: branch }),
-      hint: start,
+      hint: to || script ? start : '',
     };
   }
   const root = tildePath(settings?.root ?? settings?.defaultRoot ?? '~/.pi-kit/worktrees');

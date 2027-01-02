@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} бічна панель ( {{value2}} )",
       "show": "Показати",
       "hide": "Сховати",
-      "sidePanels": "Бічні панелі"
+      "sidePanels": "Бічні панелі",
+      "loadingThreads": "Завантаження гілок…",
+      "retryThreads": "Спробувати ще раз"
     },
     "toastHost": {
       "dismiss": "Відхилити"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "Редагування {{value1}}, останнє редагування {{value2}}. Ніщо не зупиняє вас; pi було сказано.",
       "justNow": "тільки що",
       "minAgo": "{{value1}} хв тому",
-      "piInATerminal": "pi в терміналі",
       "running": ", працює",
       "waiting": ", чекати",
       "preview": "Попередній перегляд",
@@ -1157,9 +1158,10 @@
       "out": "з {{value1}}",
       "cacheRead": "кеш прочитано {{value1}}",
       "cacheWrite": "кеш запис {{value1}}",
-      "tokens": "{{value1}} х {{value2}} жетонів х {{value3}} {{value4}}",
+      "tokens": "{{count}} токенів",
       "turn": "Контакти",
-      "turns": "Контакти"
+      "turns": "Контакти",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Завантаження Whistle... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "Нова розмова",
       "whatAreWeDoingIn": "Що ми робимо в {{value1}} році?",
       "thisProject": "цього проекту",
-      "theFirstMessageStartsTheThreadPick": "Перше повідомлення запускає гілку. Виберіть, де воно працює над полем повідомлення: локальне, у теці на обраній вами гілці, або у Worktree, яке ви можете об’єднати або передати пізніше.",
+      "theFirstMessageStartsTheThreadPick": "Виберіть локальний режим або скористайтеся окремим робочим деревом, щоб ізолювати зміни.",
       "theFirstMessageStartsTheThreadIt": "Перше повідомлення запускає гілку. Вона працює у цій теці, яка не є сховищем git."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "Загальні",
-      "howPiCompactsRetriesAndQueuesAnd": "Як pi компакти, ретриви і черги, і що встановлено.",
       "appearance": "Вигляд",
-      "themeTextSizeTheThreadListAnd": "Тема, розмір тексту, список потоків і що показує транскрипт.",
       "keybindings": "клавіатурні зв'язки",
       "piKitSShortcutsAndPiS": "pi-kit shortcuts і pi, редаговані, з позначеними конфліктами.",
       "modelsAndEffort": "Моделі та зусилля",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Розширення та навички",
       "whatPiLoadedExtensionsSkillsAndPrompt": "Що завантажили pi: розширення, навички та шаблони підказок, і які є.",
       "projects": "Проєкти",
-      "theFoldersInTheSidebarWhatThey": "Теки в бічній панелі, що вони можуть запускатися, і як їх робочі дерева зроблені.",
       "attendant": "Аудиторія",
       "anOptionalSecondAgentThatKeepsAn": "Необов'язковий другий агент, який стежить за вашими нитками.",
       "advanced": "Додатково",
-      "diagnosticsThePiReleaseInUseSaved": "Діагностика, реліз pi у використанні, збережені рішення про довіру і те, що захищено в стані спокою.",
       "voice": "Голос",
       "dictateIntoTheComposerWhistleRunsOn": "Диктувати на композитора. Whistle працює на цій машині і аудіо ніколи не залишає його.",
       "compactTheContextAutomatically": "Автоматично стискати контекст",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Експорт та імпорт",
       "saveEveryCustomShortcutAsAJSON": "Збережіть кожен власний ярлик як файл JSON або завантажте його з іншої машини.",
       "defaultModel": "Типова модель",
-      "theModelANewThreadStartsWith": "Модель, з якої починається нова нитка. Нитка зберігає свою модель; змініть її з чіпа в композіаторі.",
+      "theModelANewThreadStartsWith": "Застосовується до нових гілок. Щоб змінити модель у відкритій гілці, скористайтеся меню вибору моделі.",
       "defaultEffort": "Типове зусилля",
       "piSThinkingLevelForANew": "pi рівень мислення для нової нитки. Моделі без міркувань ігнорують його.",
       "pinnedModels": "Закріплені моделі",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Повторно підключити кожен сервер у відкритій гілці",
       "openAThreadFirst": "Спочатку відкрийте нитку",
       "andTheFolderSPiMcpJson": "{{value1}}, а папка.pi/ mcp.json для сервера проекту. Токени входу pi, в mcp-auth.json.",
-      "nothingIsConfiguredYet": "Ще нічого не сформовано.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} на {{value3}}. Зміни стосуються відкритих ниток після Reload.",
       "aLook": ", {{value1}} {{value2}} переглядів",
       "turnOn": "Увімкнути",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "Вихід видаляє збережені облікові дані, а не змінні середовища. pi зберігає облікові дані в",
       "piSProvidersCouldNotBeRead": "pi постачальників не вдалося прочитати: {{value1}}",
       "loadingProviders": "Постачальники завантажень",
-      "nothingIsSignedInYet": "Нічого ще не підписано.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. Кожна показує, як вона підписана в {{value3}}.",
       "andHowMuchOfItsWindowIs": " Скільки вікон використовується",
       "answersAt": "{{value1}} відповіді на {{value2}} питання.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Перевірте npm і git для нових версій",
       "checkForUpdates": "Перевірити оновлення",
       "addAPackage": "Додати пакет",
-      "on": "на",
       "off": "вимкнено",
-      "bundled": "в комплекті",
       "project": "проект",
       "aNewerVersionIsAvailable": "Доступна нова версія",
       "piListsItInSettingsButNothing": "pi перераховує його в налаштуваннях, але нічого не встановлено. Вилучіть його або встановіть знову.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "Нові теми",
       "name": "Типовий рушій",
-      "description": "Виберіть, який рушій запускає нові потоки на цьому пристрої."
+      "description": "Запускає нові гілки на цьому пристрої."
     },
     "language": {
       "heading": "Мова",
       "name": "Мова інтерфейсу",
-      "description": "Виберіть мову, яка використовується протягом pi-kit. Зміни вступають в силу негайно.",
+      "description": "Зміни набувають чинності відразу.",
       "english": "Українська",
       "german": "Німецька",
       "loadFailed": "Не вдалося завантажити мову. Спробуйте знову.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Модель перезавантажена і готова. Збережені параметри активні.",
       "savedToYourExistingConfigEngineOptionsApply": "Збережено до існуючого налаштування. Параметри двигуна застосовуються до наступного завантаження моделі.",
       "discardChanges": "Відкинути зміни",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "Ці налаштування вибирають моделі чату. Завантаження та налаштування llama-swap живуть у локальних моделях.",
       "localModels": "Локальні моделі",
       "chatModelSettings": "Параметри моделі чату",
       "chatDefaults": "Типові параметри чату",
       "newChatDefaults": "Нові типові чати",
-      "appliesWhenYouCreateAChatUseThe": "Застосовується при створенні чату. Використовуйте інструмент вибору моделі для зміни відкритого чату.",
       "modelDefault": "Типова модель",
       "clearPins": "Очистити шпильки",
       "pinnedModelShortcuts": "Закріплені ярлики моделей",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Оновити наявні визначення моделі та ціноутворення.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp підключення",
-      "qwenTokenPlanConnections": "Alibaba Cloud & Електронний",
       "stoppingWait": "Зупинка очікування",
       "stopWaitingForReload": "Припинити чекати перезавантаження",
       "removingIncompleteFiles": "Вилучення неповних файлів",
@@ -4295,10 +4286,6 @@
       "saveYAML": "Зберегти YAML",
       "modelReloadFailed": "Не вдалося перезавантажити модель",
       "chatModels": "Моделі чату",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Типові значення для нових чатів, закріплених ярликів моделей та каталогу моделей.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "Ваші завантажені моделі, дисковий простір і налаштування llama-swap.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Встановлені пакунки, розширення та шаблони підказок, які є.",
-      "createEditAndEnableYourSkillsManageLearned": "Знайдіть, встановіть та керуйте навичками, в тому числі тими, які ви дізналися з ваших тем.",
       "reasoningEffort": "Роздуми",
       "thinkingEffortForNewChatsHigherLevelsCan": "Мислення зусиль для нових чатів. Більш високі рівні можуть зайняти більше часу; моделі без міркувань ігнорують його.",
       "yourExtensionsAndPromptTemplates": "Ваші розширення та шаблони підказок",
@@ -4794,7 +4781,7 @@
       "active": "Активний",
       "history": "Історія",
       "hostUnavailable": "Не вдалося завантажити агентів. Перевірте з’єднання й знову відкрийте панель агентів. Якщо проблема не зникне, оновіть і перезапустіть pi-kit на віддаленому комп’ютері.",
-      "noAgentsYet": "Немає фонових агентів. Головний агент запускає їх для побічних завдань, з agent_spawn.",
+      "noAgentsYet": "Фонових агентів ще немає. Головний агент може запустити одного для додаткового завдання.",
       "open": "Відкрити",
       "stop": "Зупинити",
       "delete": "Видалити",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} ресурс",
         "other": "{{count}} ресурси"
+      },
+      "terminal": {
+        "one": "{{count}} сеанс термінала",
+        "few": "{{count}} сеанси термінала",
+        "other": "{{count}} сеансів термінала"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Мова",
     "title": "Використовуйте pi-kit з телефону",
-    "intro": "pi-kit працює на вашому комп'ютері. Ваш телефон досягає його через власну приватну мережу Tailscale. Нічого не проходить через цей веб-сайт.",
-    "privacy": "Ця сторінка лише направляє налаштування. Вона ніколи не бачить ваш комп'ютер, чати або коди пар.",
+    "intro": "Телефон підключається до pi-kit на комп’ютері через вашу приватну мережу Tailscale.",
+    "privacy": "Ця сторінка обробляє адреси й коди сполучення на вашому пристрої та не має доступу до чатів.",
     "openTitle": "Відкрити мій pi-kit",
     "openLabel": "Приватна адреса вашого комп'ютера",
     "openButton": "Відкрити",

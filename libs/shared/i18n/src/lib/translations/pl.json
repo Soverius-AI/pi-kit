@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} sidebar ( {{value2}} )",
       "show": "Show",
       "hide": "ukryć",
-      "sidePanels": "Panele boczne"
+      "sidePanels": "Panele boczne",
+      "loadingThreads": "Wczytywanie wątków…",
+      "retryThreads": "Spróbuj ponownie"
     },
     "toastHost": {
       "dismiss": "Odmówienie"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "Być edytowane przez {{value1}}, ostatnia edycja {{value2}}. nic cię nie powstrzymuje; pi zostało powiedziane.",
       "justNow": "właśnie teraz",
       "minAgo": "{{value1}} min temu",
-      "piInATerminal": "pi w terminalu",
       "running": "Biegnij",
       "waiting": "Czekając",
       "preview": "Podgląd",
@@ -1157,9 +1158,10 @@
       "out": "Wyjście {{value1}}",
       "cacheRead": "Cache czytania {{value1}}",
       "cacheWrite": "Cache pisanie {{value1}}",
-      "tokens": "{{value1}} · Tokeny {{value2}} · {{value3}} {{value4}}",
+      "tokens": "Tokeny {{count}}",
       "turn": "Wróć",
-      "turns": "Turnieje"
+      "turns": "Turnieje",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Pobierz Whistle... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "Nowy wątek",
       "whatAreWeDoingIn": "Co robimy w {{value1}}?",
       "thisProject": "Ten projekt",
-      "theFirstMessageStartsTheThreadPick": "Wybierz miejsce, w którym działa nad polem wiadomości: Lokalne, w folderze na wybranej gałęzi lub w drzewie roboczym, które można zjednoczyć lub odłożyć później.",
+      "theFirstMessageStartsTheThreadPick": "Wybierz tryb lokalny lub użyj osobnego drzewa roboczego, aby odizolować zmiany.",
       "theFirstMessageStartsTheThreadIt": "W tym folderze działa, co nie jest repozytorium git"
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "Ogólne",
-      "howPiCompactsRetriesAndQueuesAnd": "Jak pi kompaktowy, retry i kolejki, i co jest zainstalowane.",
       "appearance": "Wygląd",
-      "themeTextSizeTheThreadListAnd": "Temat, rozmiar tekstu, lista threadów i co pokazuje transkrypcja.",
       "keybindings": "kluczowe wiązania",
       "piKitSShortcutsAndPiS": "pi-kit i pi z możliwością edycji, z konfliktami oznaczonymi.",
       "modelsAndEffort": "Modele i wysiłki",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Rozszerzenia i umiejętności",
       "whatPiLoadedExtensionsSkillsAndPrompt": "Co pi załadowano: rozszerzenia, umiejętności i szablony wskazane, a które są włączone.",
       "projects": "Projekty",
-      "theFoldersInTheSidebarWhatThey": "W tym samym czasie, w których są one wyświetlane, a w których są wyświetlane.",
       "attendant": "Czekając",
       "anOptionalSecondAgentThatKeepsAn": "Opcjonalny drugi agent, który trzyma oko na twoje paski.",
       "advanced": "zaawansowane",
-      "diagnosticsThePiReleaseInUseSaved": "Diagnostyka, wydanie pi w użyciu, zachowały decyzje o zaufaniu i to, co jest chronione w spoczynku.",
       "voice": "Głos",
       "dictateIntoTheComposerWhistleRunsOn": "Whistle działa na tej maszynie i audio nigdy jej nie opuszcza.",
       "compactTheContextAutomatically": "Automatyczne skompilowanie kontekstu",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Eksport i import",
       "saveEveryCustomShortcutAsAJSON": "Zapisz każdy niestandardowy skrót jako plik JSON lub załaduj jeden z innej maszyny.",
       "defaultModel": "Default model",
-      "theModelANewThreadStartsWith": "Przewód zachowuje swój model; zmienić to z chipu w kompozytorze.",
+      "theModelANewThreadStartsWith": "Dotyczy nowych wątków. Aby zmienić model w otwartym wątku, użyj selektora modeli.",
       "defaultEffort": "Default wysiłek",
       "piSThinkingLevelForANew": "pi poziom myślenia dla nowego sznurka.",
       "pinnedModels": "Pinned modele",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Ponowne podłączenie każdego serwera w otwartym thread",
       "openAThreadFirst": "Najpierw otwórz thread",
       "andTheFolderSPiMcpJson": "{{value1}}, a folder jest.pi/ mcp.json dla serwera projektu. tokeny logowania są pi 's, w mcp-auth.json.",
-      "nothingIsConfiguredYet": "Nic jeszcze nie skonfigurowano.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} na {{value3}}. Zmiany mają zastosowanie do otwartych nić po ponownym załadowaniu.",
       "aLook": "{{value1}} {{value2}} a look, czyli jak wyglądać",
       "turnOn": "Wróć do",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "Wyłączenie usuwa tylko zapisane dane osobowe, a nie zmienne środowiska. pi zachowuje dane osobowe w",
       "piSProvidersCouldNotBeRead": "Dostawców pi nie można było odczytać: {{value1}}",
       "loadingProviders": "dostawcy ładowania",
-      "nothingIsSignedInYet": "Nic jeszcze nie podpisano.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. każdy pokazuje, jak jest podpisany w {{value3}}.",
       "andHowMuchOfItsWindowIs": " Ile czasu poświęca na okno",
       "answersAt": "{{value1}} odpowiada na {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Sprawdź npm i git dla nowszych wersji",
       "checkForUpdates": "Sprawdź aktualizacje",
       "addAPackage": "Dodaj pakiet",
-      "on": "Jest",
       "off": "off",
-      "bundled": "Łącząc",
       "project": "Projekt",
       "aNewerVersionIsAvailable": "Dostępna jest nowa wersja",
       "piListsItInSettingsButNothing": "pi wyświetla go w ustawieniach, ale nic tam nie jest zainstalowane.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "Nowe trasy",
       "name": "Default silnik",
-      "description": "Wybierz silnik, który uruchamia nowe paski na tym urządzeniu."
+      "description": "Uruchamia nowe wątki na tym urządzeniu."
     },
     "language": {
       "heading": "Język",
       "name": "Język interfejsu",
-      "description": "Wybierz język używany w całej pi-kit. Zmiany obowiązują natychmiast.",
+      "description": "Zmiany obowiązują od razu.",
       "english": "angielski",
       "german": "Niemiecki",
       "loadFailed": "Nie można było pobrać języka. spróbuj ponownie.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Model ponownie załadowany i gotowy. Zapisane ustawienia są aktywne.",
       "savedToYourExistingConfigEngineOptionsApply": "Zapisano do istniejącej konfiguracji. Opcje silnika są stosowane w następnym obciążeniu modelu.",
       "discardChanges": "Zmiany odrzucone",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "Te ustawienia wybierają modele czatu.Pobieranie i konfiguracja llama-swap na żywo w modelach lokalnych.",
       "localModels": "Modele lokalne",
       "chatModelSettings": "Modele czatu ustawień",
       "chatDefaults": "Chat Default",
       "newChatDefaults": "Nowy chat z defektami",
-      "appliesWhenYouCreateAChatUseThe": "Stosuje się, gdy tworzysz czat. Użyj selektora modelu, aby zmienić otwarty czat.",
       "modelDefault": "Model Default",
       "clearPins": "Jasne piny",
       "pinnedModelShortcuts": "Model krótkich skrótów",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Odśwież dostępne definicje modeli i ceny.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "Złącza llama.cpp",
-      "qwenTokenPlanConnections": "Alibaba Cloud · Token Plan",
       "stoppingWait": "Zatrzymaj się czekając",
       "stopWaitingForReload": "Nie czekaj na reboot",
       "removingIncompleteFiles": "Usuwanie niekompletnych plików",
@@ -4295,10 +4286,6 @@
       "saveYAML": "Zostaw YAML",
       "modelReloadFailed": "Model Reload nie powiodł się",
       "chatModels": "Modele czatu",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Domyślne dla nowych czatów, skróty do modeli i katalog modelu.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "Pobrane modele, miejsce na dysku i ustawienia llama-swap",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Zainstalowane pakiety, rozszerzenia i szablony, które są włączone.",
-      "createEditAndEnableYourSkillsManageLearned": "Znajdź, zainstaluj i zarządzaj umiejętnościami, w tym tymi, które nauczyłeś się z swoich przewodów.",
       "reasoningEffort": "Rozumne wysiłki",
       "thinkingEffortForNewChatsHigherLevelsCan": "Wyższe poziomy mogą trwać dłużej; modele bez uzasadnienia ignorują to.",
       "yourExtensionsAndPromptTemplates": "Twoje rozszerzenia i szybkie szablony",
@@ -4794,7 +4781,7 @@
       "active": "Aktywny",
       "history": "Historia",
       "hostUnavailable": "Nie udało się wczytać agentów. Sprawdź połączenie i ponownie otwórz panel agentów. Jeśli problem nie ustąpi, zaktualizuj i uruchom ponownie pi-kit na komputerze zdalnym.",
-      "noAgentsYet": "Główny agent rozpoczyna ich na zadania boczne, z agent_spawn.",
+      "noAgentsYet": "Nie ma jeszcze agentów w tle. Główny agent może uruchomić jednego do zadania pobocznego.",
       "open": "Otwórz",
       "stop": "Zatrzymaj",
       "delete": "Usuń",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "zasoby {{count}}",
         "other": "Zasoby {{count}}"
+      },
+      "terminal": {
+        "one": "{{count}} sesja terminala",
+        "few": "{{count}} sesje terminala",
+        "other": "{{count}} sesji terminala"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Język",
     "title": "Użyj pi-kit z telefonu",
-    "intro": "pi-kit działa na Twoim komputerze. Twój telefon dociera do niego za pośrednictwem własnej prywatnej sieci Tailscale.",
-    "privacy": "Ta strona tylko prowadzi instalację. nigdy nie widzi komputera, czatów ani kodów parowania.",
+    "intro": "Telefon łączy się z pi-kit na komputerze przez prywatną sieć Tailscale.",
+    "privacy": "Ta strona przetwarza adresy i kody parowania na Twoim urządzeniu i nie ma dostępu do Twoich czatów.",
     "openTitle": "Otwórz pi-kit",
     "openLabel": "Prywatny adres Twojego komputera",
     "openButton": "Otwórz",

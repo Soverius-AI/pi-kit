@@ -182,7 +182,7 @@ describe('the new-thread page and the Where row', () => {
   it('the hint under the well says what Send will do, and follows the mode', async () => {
     const row = await render(WhereRow);
     const hint = await render(WhereHint);
-    expect(text(hint, 'where-hint')).toBe('Sending starts the thread in ~/Development/pi-kit on main.');
+    expect(hint.nativeElement.querySelector('[data-testid=where-hint]')).toBeNull();
     click(row, 'where-worktree');
     hint.detectChanges();
     expect(text(hint, 'where-hint')).toBe(

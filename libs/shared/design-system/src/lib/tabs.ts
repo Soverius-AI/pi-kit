@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  Directive,
   ElementRef,
+  afterRenderEffect,
   computed,
   contentChildren,
   forwardRef,
@@ -10,6 +12,48 @@ import {
   model,
   viewChildren,
 } from '@angular/core';
+
+/** Reveal restored and search-driven selections without moving focus out of the search field. */
+@Directive({ selector: '[pkRevealTab]', host: { '(scroll)': 'updateEdges()' } })
+export class PkRevealTab {
+  readonly pkRevealTab = input.required<string | undefined>();
+  private readonly list = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  constructor() {
+    afterRenderEffect((onCleanup) => {
+      this.pkRevealTab();
+      const tab = this.list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      const reveal = () => {
+        if (tab && this.list.clientWidth) {
+          const bounds = this.list.getBoundingClientRect();
+          const item = tab.getBoundingClientRect();
+          if (this.list.scrollWidth > this.list.clientWidth) {
+            this.list.scrollLeft +=
+              Math.min(0, item.left - bounds.left - 24) + Math.max(0, item.right - bounds.right + 24);
+          }
+          if (this.list.scrollHeight > this.list.clientHeight) {
+            this.list.scrollTop += Math.min(0, item.top - bounds.top) + Math.max(0, item.bottom - bounds.bottom);
+          }
+        }
+        this.updateEdges();
+      };
+      reveal();
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(reveal);
+      observer.observe(this.list);
+      if (tab) observer.observe(tab);
+      onCleanup(() => observer.disconnect());
+    });
+  }
+
+  protected updateEdges(): void {
+    const list = this.list;
+    const max = list.scrollWidth - list.clientWidth;
+    const left = getComputedStyle(list).direction === 'rtl' ? max + list.scrollLeft : list.scrollLeft;
+    list.classList.toggle('pk-more-left', left > 1);
+    list.classList.toggle('pk-more-right', left < max - 1);
+  }
+}
 
 let nextTabsId = 0;
 
@@ -20,10 +64,11 @@ export type PkTabsVariant = 'segmented' | 'line';
  * stays mounted so switching panels preserves form drafts and scroll positions. */
 @Component({
   selector: 'pk-tabs',
+  imports: [PkRevealTab],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'pk-tabs', '[class.pk-tabs-line]': "variant() === 'line'" },
   template: `
-    <div class="pk-tab-list" role="tablist" [attr.aria-label]="label()">
+    <div class="pk-tab-list" role="tablist" [pkRevealTab]="selected()" [attr.aria-label]="label()">
       @for (panel of panels(); track panel.value()) {
         <button
           #tab

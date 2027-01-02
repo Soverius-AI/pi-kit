@@ -50,27 +50,17 @@
 .llama-title strong {
   font-size: 14px;
 }
-.llama-subtitle {
-  display: block;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--pk-muted);
-}
 .llama-metrics {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 5px;
-  flex: none;
+  gap: 2px 12px;
+  margin-top: 3px;
   color: var(--pk-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
-.llama-metrics strong {
-  color: var(--color-base-content);
-  font-size: 14px;
-}
-.llama-metrics .separator {
-  margin: 0 4px;
-  color: var(--pk-muted);
+.llama-metrics > span {
+  white-space: nowrap;
 }
 .llama-chevron {
   width: 16px;
@@ -105,14 +95,6 @@
   }
   .llama-connections {
     padding-left: 8px;
-  }
-  .llama-metrics {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    max-width: 108px;
-  }
-  .llama-metrics .separator {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -240,7 +240,8 @@ describe('Extensions and Skills sections', () => {
     const f = render();
     const row = q(f, '[data-testid=package-pi-subagents]') as HTMLElement;
     expect(row.querySelector('.nm')?.textContent).toContain('pi-subagents');
-    expect(row.querySelector('.nm .chip.ok')?.textContent).toBe('on');
+    expect(row.querySelector<HTMLInputElement>('[data-testid=package-toggle-pi-subagents]')?.checked).toBe(true);
+    expect(row.querySelector('.nm .chip.ok')).toBeNull();
     expect(row.querySelector('.ds')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       '2 extensions, 3 skills · npm:pi-subagents · installed Oct 3 2020',
     );
@@ -253,7 +254,7 @@ describe('Extensions and Skills sections', () => {
     expect(off.classList.contains('off')).toBe(true);
     expect(off.querySelector('.nm .chip.off')?.textContent).toBe('off');
     const bundled = q(f, '[data-testid="package-@pi-kit/learn"]') as HTMLElement;
-    expect(bundled.querySelector('.nm')?.textContent).toContain('bundled');
+    expect(bundled.querySelector('.nm')?.textContent).not.toContain('bundled');
     expect(bundled.querySelector('.ds')?.textContent).toContain('ships with pi-kit');
     const toggle = q<HTMLInputElement>(f, '[data-testid=package-toggle-git-guard]') as HTMLInputElement;
     expect(toggle.checked).toBe(false);

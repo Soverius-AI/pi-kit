@@ -68,6 +68,7 @@ describe('TeamUsage', () => {
   };
 
   beforeEach(() => {
+    sessionStorage.clear();
     calls.length = 0;
     give.mockClear();
     exportStatus = 200;
@@ -86,6 +87,22 @@ describe('TeamUsage', () => {
     TestBed.resetTestingModule();
     CloudHttp.setMobileSession();
     vi.unstubAllGlobals();
+  });
+
+  it('restores a relative period on reload and ignores invalid stored values', async () => {
+    sessionStorage.setItem('pi-kit.cloud.usage.period', 'invalid');
+    await mount(false);
+    const period = (days: number) => element.querySelector<HTMLButtonElement>('[aria-label="Last ' + days + ' days"]')!;
+    expect(period(30).getAttribute('aria-checked')).toBe('true');
+    period(7).click();
+    await fixture.whenStable();
+    fixture.destroy();
+    calls.length = 0;
+    TestBed.resetTestingModule();
+    await mount(false);
+    expect(period(7).getAttribute('aria-checked')).toBe('true');
+    period(30).click();
+    expect(sessionStorage.getItem('pi-kit.cloud.usage.period')).toBeNull();
   });
 
   it('keeps the report it shows when the team is read again, and reads the report of another team', async () => {

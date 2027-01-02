@@ -32,7 +32,7 @@ export class Fleet {
   readonly setupRequested = output<{ team: string; host: string; only?: ComputerExtension }>();
 
   protected readonly policyLabel = HostPolicy.label;
-  private readonly view = inject(WorkspaceView);
+  protected readonly view = inject(WorkspaceView);
   protected readonly team = this.view.fleetTeam;
   protected readonly query = this.view.fleetQuery;
   protected readonly status = this.view.fleetStatus;
@@ -115,6 +115,6 @@ export class Fleet {
   protected reset(): void {
     this.query.set('');
     this.team.set('');
-    this.status.set('all');
+    this.view.setFleetStatus('all');
   }
 }

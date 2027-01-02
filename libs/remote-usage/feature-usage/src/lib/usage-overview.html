@@ -30,7 +30,9 @@
       <div class="usage-kpi panel">
         <h3>{{ 'cloud.usage.overview.estimatedCost' | transloco }}</h3>
         <p class="usage-kpi-value">{{ costSummary.value }}</p>
-        <p class="usage-kpi-note">{{ costSummary.detail }}</p>
+        @if (costSummary.detail) {
+          <p class="usage-kpi-note">{{ costSummary.detail }}</p>
+        }
         @if (costDelta) {
           <p class="usage-delta" [attr.data-tone]="costDelta.tone">{{ costDelta.text }}</p>
         }
@@ -114,16 +116,18 @@
           </div>
         </div>
         <ul class="usage-legend" [attr.aria-label]="'cloud.usage.daily.legend.label' | transloco">
-          @if (metric() === 'operations') {
+          @if (barStates().has('complete')) {
             <li>
-              <span class="usage-swatch" data-state="complete"></span
-              >{{ 'cloud.usage.daily.legend.operations' | transloco }}
+              <span class="usage-swatch" data-state="complete"></span>
+              {{
+                (metric() === 'operations'
+                  ? 'cloud.usage.daily.legend.operations'
+                  : 'cloud.usage.daily.legend.measured'
+                ) | transloco
+              }}
             </li>
-          } @else {
-            <li>
-              <span class="usage-swatch" data-state="complete"></span
-              >{{ 'cloud.usage.daily.legend.measured' | transloco }}
-            </li>
+          }
+          @if (barStates().has('partial')) {
             <li>
               <span class="usage-swatch" data-state="partial"></span>
               {{
@@ -133,12 +137,18 @@
                 ) | transloco
               }}
             </li>
+          }
+          @if (barStates().has('unknown')) {
             <li>
               <span class="usage-swatch" data-state="unknown"></span
               >{{ 'cloud.usage.daily.legend.unavailable' | transloco }}
             </li>
           }
-          <li><span class="usage-swatch" data-state="idle"></span>{{ 'cloud.usage.daily.legend.idle' | transloco }}</li>
+          @if (barStates().has('idle')) {
+            <li>
+              <span class="usage-swatch" data-state="idle"></span>{{ 'cloud.usage.daily.legend.idle' | transloco }}
+            </li>
+          }
         </ul>
         <details class="usage-details">
           <summary>{{ 'cloud.usage.daily.values' | transloco }}</summary>

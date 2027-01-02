@@ -484,8 +484,24 @@ button.pk-count:hover {
   width: 16px;
   height: 16px;
 }
+/* Let the timestamp and quick actions share the same two grid cells. */
+.pk-thread .acts:has(.opt) {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(22px, auto)) auto;
+}
+.pk-thread .acts:has(.opt) .when {
+  grid-area: 1 / 1 / 2 / 3;
+  justify-self: end;
+}
 .pk-thread .acts .opt {
-  display: none;
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.pk-thread .acts .opt + .opt {
+  grid-column: 2;
+}
+.pk-thread .acts:has(.opt) details {
+  grid-area: 1 / 3;
 }
 .pk-thread .acts .opt.on {
   color: var(--color-primary);
@@ -497,17 +513,18 @@ button.pk-count:hover {
 .pk-thread:hover .acts .opt,
 .pk-thread:focus-within .acts .opt,
 .pk-thread .acts:has([open]) .opt {
-  display: inline-grid;
+  visibility: visible;
 }
 .pk-thread:hover .acts .more,
 .pk-thread:focus-within .acts .more,
 .pk-thread .acts .more:hover {
   opacity: 1;
 }
+.pk-thread .acts[data-actions-visible]:has(.opt) .when,
 .pk-thread:hover .acts:has(.opt) .when,
 .pk-thread:focus-within .acts:has(.opt) .when,
 .pk-thread .acts:has([open]) .when {
-  display: none;
+  visibility: hidden;
 }
 html:not([data-density='compact']) .pk-thread {
   flex-flow: row wrap;

@@ -4,7 +4,7 @@ import { signalStore, withComputed, withMethods } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { BackendService, EntryApiClient, failureText } from '@pi-kit/api';
 import { ChatStore, CommandRegistry } from '@pi-kit/chat/api';
-import { totalsLine } from '@pi-kit/chat/util';
+import { totalsLine, totalsParts } from '@pi-kit/chat/util';
 import {
   DialogStore,
   HealthStore,
@@ -55,6 +55,7 @@ export const ShellStore = signalStore(
         // Once the summary has messages, do not subscribe to streaming transcript changes.
         return !chat.connecting() && !chat.running() && chat.messages().length === 0;
       }),
+      backendConnected: computed(() => health.state() === 'ok'),
       backendLabel: computed(() => {
         switch (health.state()) {
           case 'ok':
@@ -78,6 +79,12 @@ export const ShellStore = signalStore(
         return chat.running() ? translate('shell.shellStore.running') : translate('shell.shellStore.idle');
       }),
       /** `$0.84 · 112k tokens · 9 turns`; it opens the usage dialog. */
+      usage: computed(() => {
+        const cost = chat.totalCost();
+        const tokens = chat.totalTokens();
+        const turns = chat.totalTurns();
+        return cost || tokens || turns ? totalsParts(translate, cost, tokens, turns) : [];
+      }),
       totals: computed(() => totalsLine(translate, chat.totalCost(), chat.totalTokens(), chat.totalTurns())),
       sessionLabel: computed(() => {
         const id = chat.stats()?.sessionId ?? threads.selectedId();

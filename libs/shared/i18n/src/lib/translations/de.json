@@ -109,7 +109,9 @@
       "sidebar": "{{value1}}-Seitenleiste ({{value2}})",
       "show": "Anzeigen",
       "hide": "Ausblenden",
-      "sidePanels": "Seitenleisten"
+      "sidePanels": "Seitenleisten",
+      "loadingThreads": "Threads werden geladen…",
+      "retryThreads": "Erneut versuchen"
     },
     "toastHost": {
       "dismiss": "Schließen"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "Wird gerade von {{value1}} bearbeitet, letzte Änderung: {{value2}}. Nichts hält dich auf; pi wurde informiert.",
       "justNow": "gerade eben",
       "minAgo": "vor {{value1}} Min.",
-      "piInATerminal": "pi in einem Terminal",
       "running": ", läuft",
       "waiting": ", wartet",
       "preview": "Vorschau",
@@ -1157,9 +1158,10 @@
       "out": "aus {{value1}}",
       "cacheRead": "Cache-Lesezugriff {{value1}}",
       "cacheWrite": "Cache-Schreibzugriff {{value1}}",
-      "tokens": "{{value1}} · {{value2}} Token · {{value3}} {{value4}}",
+      "tokens": "{{count}} Token",
       "turn": "Durchgang",
-      "turns": "Durchgänge"
+      "turns": "Durchgänge",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "Whistle wird heruntergeladen… {{value1}}%",
@@ -1350,7 +1352,7 @@
       "newThread": "Neuer Chat",
       "whatAreWeDoingIn": "Was machen wir in {{value1}}?",
       "thisProject": "dieses Projekt",
-      "theFirstMessageStartsTheThreadPick": "Die erste Nachricht startet den Chat. Wähle über dem Nachrichtenfeld aus, wo er ausgeführt wird: Lokal, im Ordner des gewählten Branches oder in einem Worktree, den du später mergen oder übergeben kannst.",
+      "theFirstMessageStartsTheThreadPick": "Wähle Lokal oder nutze einen Worktree, um Änderungen getrennt zu halten.",
       "theFirstMessageStartsTheThreadIt": "Die erste Nachricht startet den Chat. Er läuft in diesem Ordner, der kein Git-Repository ist."
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "Allgemein",
-      "howPiCompactsRetriesAndQueuesAnd": "Kontextkomprimierung, Wiederholungsversuche, Nachrichtenwarteschlangen und installierte Versionen.",
       "appearance": "Erscheinungsbild",
-      "themeTextSizeTheThreadListAnd": "Design, Textgröße, Chatliste und Anzeige im Transkript.",
       "keybindings": "Tastenkombinationen",
       "piKitSShortcutsAndPiS": "Tastenkombinationen für pi-kit und pi. Du kannst sie ändern; Konflikte werden markiert.",
       "modelsAndEffort": "Modelle und Denkaufwand",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "Erweiterungen und Skills",
       "whatPiLoadedExtensionsSkillsAndPrompt": "Geladene Erweiterungen, Skills und Prompt-Vorlagen sowie ihr Aktivierungsstatus.",
       "projects": "Projekte",
-      "theFoldersInTheSidebarWhatThey": "Projektordner in der Seitenleiste, ihre Ausführungsrechte und Worktree-Einstellungen.",
       "attendant": "Assistent",
       "anOptionalSecondAgentThatKeepsAn": "Ein optionaler zweiter Agent, der deine Chats im Auge behält.",
       "advanced": "Erweitert",
-      "diagnosticsThePiReleaseInUseSaved": "Diagnose, verwendete pi-Version, gespeicherte Vertrauensentscheidungen und Schutz gespeicherter Daten.",
       "voice": "Spracheingabe",
       "dictateIntoTheComposerWhistleRunsOn": "Diktiere Nachrichten ins Eingabefeld. Whistle läuft auf diesem Gerät; die Audiodaten bleiben lokal.",
       "compactTheContextAutomatically": "Kontext automatisch komprimieren",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "Exportieren und importieren",
       "saveEveryCustomShortcutAsAJSON": "Speichere jede benutzerdefinierte Tastenkombination als JSON-Datei oder lade eine von einem anderen Rechner.",
       "defaultModel": "Standardmodell",
-      "theModelANewThreadStartsWith": "Das Modell für neue Chats. Jeder Chat behält sein Modell; du kannst es über die Modellauswahl im Eingabefeld ändern.",
+      "theModelANewThreadStartsWith": "Gilt für neue Threads. In einem offenen Thread kannst du das Modell über die Modellauswahl ändern.",
       "defaultEffort": "Standard-Denkaufwand",
       "piSThinkingLevelForANew": "Der Denkaufwand für neue Chats. Modelle ohne unterstützte Denkstufen ignorieren diese Einstellung.",
       "pinnedModels": "Angeheftete Modelle",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "Alle Server im offenen Chat neu verbinden",
       "openAThreadFirst": "Öffne zuerst einen Chat",
       "andTheFolderSPiMcpJson": "{{value1}} und der Ordner .pi/mcp.json für einen Projektserver. Sign-in-Token sind in pi, in mcp-auth.json.",
-      "nothingIsConfiguredYet": "Es ist noch nichts konfiguriert.",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} auf{{value3}}. Änderungen werden in offenen Chats nach einem Reload angewendet.",
       "aLook": ", {{value1}} {{value2}} einen Blick",
       "turnOn": "Einschalten",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "Das Abmelden entfernt nur die gespeicherten Anmeldedaten, nicht die Umgebungsvariablen. pi speichert Anmeldedaten in",
       "piSProvidersCouldNotBeRead": "Die pi-Provider konnten nicht gelesen werden: {{value1}}",
       "loadingProviders": "Provider werden geladen",
-      "nothingIsSignedInYet": "Es ist noch nichts angemeldet.",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}}. Jedes zeigt an, wie es angemeldet ist{{value3}}.",
       "andHowMuchOfItsWindowIs": " und wie viel seines Fensters genutzt wird",
       "answersAt": "{{value1}} Antworten bei {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "Prüfe npm und git auf neuere Versionen",
       "checkForUpdates": "Auf Updates prüfen",
       "addAPackage": "Ein Paket hinzufügen",
-      "on": "an",
       "off": "aus",
-      "bundled": "eingebunden",
       "project": "Projekt",
       "aNewerVersionIsAvailable": "Eine neuere Version ist verfügbar",
       "piListsItInSettingsButNothing": "pi zeigt es in den Einstellungen an, aber es ist nichts installiert. Entferne es oder installiere es erneut.",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "Neue Chats",
       "name": "Standard-Engine",
-      "description": "Wähle die Engine für neue Chats auf diesem Gerät."
+      "description": "Startet neue Threads auf diesem Gerät."
     },
     "language": {
       "heading": "Sprache",
       "name": "Sprache der Oberfläche",
-      "description": "Wähle die Sprache für pi-kit. Änderungen werden sofort übernommen.",
+      "description": "Änderungen gelten sofort.",
       "english": "English",
       "german": "Deutsch",
       "loadFailed": "Die Sprache konnte nicht geladen werden. Versuche es erneut.",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "Modell neu geladen und bereit. Die gespeicherten Einstellungen sind aktiv.",
       "savedToYourExistingConfigEngineOptionsApply": "In deiner vorhandenen Konfiguration gespeichert. Engine-Optionen gelten beim nächsten Laden des Modells.",
       "discardChanges": "Änderungen verwerfen",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "Hier wählst du Chatmodelle aus. Downloads und die llama-swap-Konfiguration findest du unter Lokale Modelle.",
       "localModels": "Lokale Modelle",
       "chatModelSettings": "Chatmodelleinstellungen",
       "chatDefaults": "Chatvorgaben",
       "newChatDefaults": "Vorgaben für neue Chats",
-      "appliesWhenYouCreateAChatUseThe": "Gilt beim Erstellen eines Chats. Verwende die Modellauswahl, um das Modell in einem offenen Chat zu ändern.",
       "modelDefault": "Modellstandard",
       "clearPins": "Anheftungen entfernen",
       "pinnedModelShortcuts": "Angeheftete Modellverknüpfungen",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "Verfügbare Modelldefinitionen und Preise aktualisieren.",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp-Verbindungen",
-      "qwenTokenPlanConnections": "Alibaba Cloud · Token-Plan",
       "stoppingWait": "Warten wird beendet…",
       "stopWaitingForReload": "Warten auf Neuladen beenden",
       "removingIncompleteFiles": "Unvollständige Dateien werden entfernt…",
@@ -4295,10 +4286,6 @@
       "saveYAML": "YAML speichern",
       "modelReloadFailed": "Neuladen des Modells fehlgeschlagen",
       "chatModels": "Chatmodelle",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "Vorgaben für neue Chats, angeheftete Modellverknüpfungen und der Modellkatalog.",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "Deine heruntergeladenen Modelle, Speicherplatz und die llama-swap-Einrichtung.",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "Installierte Pakete, Erweiterungen und Promptvorlagen sowie deren Aktivierungsstatus.",
-      "createEditAndEnableYourSkillsManageLearned": "Skills suchen, installieren und verwalten, einschließlich der aus deinen Chats gelernten Skills.",
       "reasoningEffort": "Reasoning-Aufwand",
       "thinkingEffortForNewChatsHigherLevelsCan": "Denkaufwand für neue Chats. Höhere Stufen können länger dauern; Modelle ohne Reasoning ignorieren diese Einstellung.",
       "yourExtensionsAndPromptTemplates": "Deine Erweiterungen und Promptvorlagen",
@@ -4794,7 +4781,7 @@
       "active": "Aktiv",
       "history": "Verlauf",
       "hostUnavailable": "Agenten konnten nicht geladen werden. Prüfe die Verbindung und öffne die Agenten erneut. Falls das Problem weiterhin besteht, aktualisiere pi-kit auf dem Host und starte es neu.",
-      "noAgentsYet": "Noch keine Hintergrund-Agenten. Der Haupt-Agent startet sie für Nebenaufgaben, mit agent_spawn.",
+      "noAgentsYet": "Noch keine Hintergrundagenten. Der Hauptagent kann einen für eine Teilaufgabe starten.",
       "open": "Öffnen",
       "stop": "Stoppen",
       "delete": "Löschen",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} Ressource",
         "other": "{{count}} Ressourcen"
+      },
+      "terminal": {
+        "one": "{{count}} Terminalsitzung",
+        "few": "{{count}} Terminalsitzungen",
+        "other": "{{count}} Terminalsitzungen"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "Sprache",
     "title": "pi-kit vom Handy aus nutzen",
-    "intro": "pi-kit läuft auf deinem Computer. Dein Handy erreicht ihn über dein eigenes privates Tailscale-Netz. Nichts läuft über diese Website.",
-    "privacy": "Diese Seite führt nur durch die Einrichtung. Sie sieht weder deinen Computer noch deine Chats oder Kopplungscodes.",
+    "intro": "Dein Smartphone verbindet sich über dein privates Tailscale-Netzwerk mit pi-kit auf deinem Computer.",
+    "privacy": "Diese Seite verarbeitet Adressen und Kopplungscodes auf deinem Gerät und hat keinen Zugriff auf deine Chats.",
     "openTitle": "Mein pi-kit öffnen",
     "openLabel": "Private Adresse deines Computers",
     "openButton": "Öffnen",

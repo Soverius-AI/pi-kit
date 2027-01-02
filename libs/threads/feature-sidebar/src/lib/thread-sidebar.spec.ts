@@ -74,6 +74,8 @@ describe('ThreadSidebar', () => {
   let projects: ReturnType<typeof signal<Project[]>>;
   let selectedId: ReturnType<typeof signal<string | undefined>>;
   const store = {
+    initialized: signal(true),
+    failed: signal(false),
     select: vi.fn(),
     visibleProjects: () => projects().filter((p) => !p.workspace.hidden),
     hiddenProjects: () => projects().filter((p) => p.workspace.hidden),

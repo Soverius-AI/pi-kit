@@ -89,6 +89,21 @@ describe('tabs and scroll areas', () => {
     expect(document.activeElement).toBe(buttons()[0]);
   });
 
+  it('reveals a restored selection without taking focus away from another control', () => {
+    const { fixture, root, buttons } = render();
+    const list = root.querySelector<HTMLElement>('[role=tablist]')!;
+    const control = root.querySelector<HTMLButtonElement>('pk-scroll-area button')!;
+    control.focus();
+    Object.defineProperties(list, { clientWidth: { value: 200 }, scrollWidth: { value: 500 } });
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 200, 30));
+    vi.spyOn(buttons()[3], 'getBoundingClientRect').mockReturnValue(new DOMRect(340, 0, 100, 30));
+    fixture.componentInstance.selected.set('machine');
+    fixture.detectChanges();
+    expect(list.scrollLeft).toBeGreaterThanOrEqual(230);
+    expect(list.classList.contains('pk-more-left')).toBe(true);
+    expect(document.activeElement).toBe(control);
+  });
+
   it('draws the line variant as a class on the host and keeps the roles', () => {
     const { root } = render();
     const tabs = root.querySelectorAll<HTMLElement>('pk-tabs');

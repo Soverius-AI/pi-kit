@@ -96,6 +96,21 @@ select.select:not([multiple], [size]):disabled {
   display: block;
   min-width: 0;
 }
+[role='tablist']:is(.pk-more-left, .pk-more-right) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--tab-left, 0px),
+    black calc(100% - var(--tab-right, 0px)),
+    transparent
+  );
+}
+.pk-more-left {
+  --tab-left: 24px;
+}
+.pk-more-right {
+  --tab-right: 24px;
+}
 .pk-tab-list {
   display: flex;
   gap: 2px;

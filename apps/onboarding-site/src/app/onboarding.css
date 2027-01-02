@@ -194,6 +194,12 @@ footer {
   font-size: 14px;
 }
 @media (max-width: 480px) {
+  .address input {
+    padding-inline: 10px;
+  }
+  .address input::placeholder {
+    font-size: 14px;
+  }
   .steps > li {
     padding-left: 20px;
     padding-top: 60px;

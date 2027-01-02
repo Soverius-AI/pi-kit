@@ -1459,12 +1459,14 @@ export class BrowserSignIn {
       );
       await BrowserSignIn.capture(owner.page, 'team-usage-chart', chart);
       const legend = chart.getByRole('list', { name: 'Chart legend' });
-      assert.match(await legend.innerText(), /Lower bound \(unmeasured work\)/);
+      const lowerBound = legend.getByText('Lower bound (unmeasured work)', { exact: true });
+      await lowerBound.waitFor();
       await chart.getByRole('radio', { name: 'Operations', exact: true }).click();
       await legend.getByText('Operations recorded', { exact: true }).waitFor();
       assert.doesNotMatch(await legend.innerText(), /Lower bound/);
       await chart.getByRole('radio', { name: 'Tokens', exact: true }).click();
-      await legend.getByText('Measured', { exact: true }).waitFor();
+      await lowerBound.waitFor();
+      assert.doesNotMatch(await legend.innerText(), /Measured|Operations recorded/);
 
       if (mailboxUrl) {
         const endpoint = a + '/usage/email';

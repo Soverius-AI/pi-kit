@@ -59,6 +59,8 @@ import { withFolderChanges } from './with-folder-changes';
 import { TrustStore } from './trust.store';
 
 interface ThreadsState {
+  /** The startup list and any saved selection have both settled. */
+  initialized: boolean;
   /** Every known project (folder), in the order of the sidebar. */
   workspaces: Workspace[];
   /** The current project's folder (`cwd`): where the selected thread lives, else the last one picked. */
@@ -101,6 +103,7 @@ const withThreadState = (thread: ThreadSummary, state: ThreadState): ThreadSumma
 export const ThreadsStore = signalStore(
   { providedIn: 'root' },
   withState<ThreadsState>({
+    initialized: false,
     workspaces: [],
     workspace: undefined,
     threads: [],
@@ -229,7 +232,6 @@ export const ThreadsStore = signalStore(
             token,
           };
           await methods.refresh();
-          store.requestDone();
         } catch (error) {
           store.requestFailed(error);
         }
@@ -241,6 +243,9 @@ export const ThreadsStore = signalStore(
       },
 
       async refresh(): Promise<void> {
+        // If startup failed before getting the saved selection, a list-only poll
+        // would clear the error without ever restoring the workspace.
+        if (!store.initialized() && !initialSelection && store.failed()) return methods.init();
         const showArchived = store.showArchived();
         await store._request(
           'threads',
@@ -264,10 +269,15 @@ export const ThreadsStore = signalStore(
               // Startup's read may be superseded by a status-channel refresh. Restore only after the winning read publishes the list.
               const restore = initialSelection;
               initialSelection = undefined;
-              if (restore?.token === selectToken) {
-                if (restore.threadId && threads.some((thread) => thread.id === restore.threadId))
+              if (restore) {
+                const current = restore.token === selectToken;
+                if (current && restore.threadId && threads.some((thread) => thread.id === restore.threadId)) {
+                  // select() finishes startup after the folder trust prompt, if any.
                   methods.select(restore.threadId);
-                else if (store.workspace()) void trust.ensure(store.workspace() as string);
+                } else {
+                  patchState(store, { initialized: true });
+                  if (current && store.workspace()) void trust.ensure(store.workspace() as string);
+                }
               }
               store.requestDone();
               methods.noticeLooking();
@@ -280,7 +290,7 @@ export const ThreadsStore = signalStore(
       /** The project the next thread, the panels and the Files tree work in. Nothing is open in it until a thread is picked. */
       async selectWorkspace(cwd: string): Promise<void> {
         if (cwd === store.workspace() && !store.selectedId()) return;
-        patchState(store, { workspace: cwd, selectedId: undefined });
+        patchState(store, { workspace: cwd, selectedId: undefined, initialized: true });
         rememberRef(undefined, cwd);
         selectToken += 1;
         void remember('workspace', cwd);
@@ -332,7 +342,7 @@ export const ThreadsStore = signalStore(
       select(id: string | undefined): void {
         const token = ++selectToken;
         if (!id) {
-          store.setSelected(undefined);
+          patchState(store, { initialized: true, selectedId: undefined });
           rememberRef();
           void remember('thread', null);
           return;
@@ -340,7 +350,7 @@ export const ThreadsStore = signalStore(
         const cwd = store.threads().find((t) => t.id === id)?.cwd ?? store.workspace();
         void (cwd ? trust.ensure(cwd) : Promise.resolve()).then(() => {
           if (token !== selectToken) return;
-          store.setSelected(id);
+          patchState(store, { initialized: true, selectedId: id });
           const openedAt = Date.now();
           patchState(store, (s) => ({
             threads: s.threads.map((t) => (t.id === id ? { ...t, lastOpenedAt: openedAt } : t)),

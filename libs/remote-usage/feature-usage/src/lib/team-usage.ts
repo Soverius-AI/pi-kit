@@ -24,7 +24,7 @@ import {
   type UsageScope,
 } from '@pi-kit/remote-protocol';
 import { CloudUsageApi } from '@pi-kit/remote-usage/data';
-import { CloudDialog, CloudTextPipe } from '@pi-kit/remote-ui';
+import { CloudDialog, CloudTextPipe, SessionChoice } from '@pi-kit/remote-ui';
 import { UsageBreakdown } from './usage-breakdown';
 import type { UsageDrillDown } from './usage-drill-down';
 import { UsageEmailButton } from './usage-email-button';
@@ -76,6 +76,7 @@ export class TeamUsage {
     { value: 'mine', label: this.language.t('cloud.usage.scope.mine') },
   ]);
   private readonly presets = ['7', '30', '90', 'month', 'last-month'];
+  private readonly savedPreset = new SessionChoice('pi-kit.cloud.usage.period', this.presets, '30');
   protected readonly presetOptions = computed<readonly PkSegmentOption[]>(() => [
     ...[7, 30, 90].map((count) => ({
       value: String(count),
@@ -90,7 +91,7 @@ export class TeamUsage {
   protected readonly filters = linkedSignal({
     source: () => ({ team: this.membership(), scope: this.reportScope() }),
     computation: (next, previous): Omit<UsageQuery, 'scope'> => {
-      if (!previous || previous.source.team !== next.team) return this.presetRange('30');
+      if (!previous || previous.source.team !== next.team) return this.presetRange(this.savedPreset.read());
       const current = previous.value;
       return next.scope === 'mine' && current.source === 'local' ? { ...current, source: undefined } : current;
     },
@@ -208,11 +209,13 @@ export class TeamUsage {
     const { from, to, project, source, provider } = result.data;
     this.problem.set(null);
     this.filters.set({ from, to, project, source, provider, model: result.data.model });
+    this.savedPreset.write(this.preset());
     this.editingFilters.set(false);
   }
 
   protected applyPreset(value: string | undefined): void {
-    if (!value) return;
+    if (!value || !this.presets.includes(value)) return;
+    this.savedPreset.write(value);
     this.problem.set(null);
     this.filters.update((current) => ({ ...current, ...this.presetRange(value) }));
   }
@@ -236,6 +239,7 @@ export class TeamUsage {
 
   protected resetFilters(): void {
     this.problem.set(null);
+    this.savedPreset.write(undefined);
     this.filters.set(this.presetRange('30'));
   }
 

@@ -109,7 +109,9 @@
       "sidebar": "{{value1}} 侧面栏({{value2}})",
       "show": "展览",
       "hide": "隐藏",
-      "sidePanels": "面板 侧面"
+      "sidePanels": "面板 侧面",
+      "loadingThreads": "正在加载会话…",
+      "retryThreads": "重试"
     },
     "toastHost": {
       "dismiss": "关闭"
@@ -319,7 +321,6 @@
       "beingEditedByLastEditNothingStops": "被{{value1}}编辑,最后编辑{{value2}}. 没有什么可以阻止你;pi被告知。",
       "justNow": "现在才",
       "minAgo": "{{value1}} 分钟前",
-      "piInATerminal": "pi 在一个终端中",
       "running": "跑步",
       "waiting": "等待",
       "preview": "预览",
@@ -1157,9 +1158,10 @@
       "out": "外出{{value1}}",
       "cacheRead": "阅读{{value1}}的记忆",
       "cacheWrite": "记忆力写{{value1}}",
-      "tokens": "{{value1}} · {{value2}} 代币 · {{value3}} {{value4}}",
+      "tokens": "{{count}} 个令牌",
       "turn": "转",
-      "turns": "转"
+      "turns": "转",
+      "turnCount": "{{count}} {{unit}}"
     },
     "voice": {
       "downloadingWhistle": "下载 Whistle ... {{value1}} %",
@@ -1350,7 +1352,7 @@
       "newThread": "新建对话",
       "whatAreWeDoingIn": "在{{value1}}中我们在做什么?",
       "thisProject": "这个项目",
-      "theFirstMessageStartsTheThreadPick": "选择它在消息框上方运行的地方:本地,在您选择的分支的文件夹中,或者您可以稍后合并或分发的工作树。",
+      "theFirstMessageStartsTheThreadPick": "选择“本地”，或使用工作树将更改隔离。",
       "theFirstMessageStartsTheThreadIt": "第一条消息启动了线程,它在这个文件夹中工作,而不是一个git存储库。"
     },
     "trustDialog": {
@@ -2167,9 +2169,7 @@
     },
     "catalog": {
       "general": "通用",
-      "howPiCompactsRetriesAndQueuesAnd": "pi 如何压缩,重新排队和排队,以及安装了什么。",
       "appearance": "外观",
-      "themeTextSizeTheThreadListAnd": "主题、文本大小、线程列表以及转录显示的内容。",
       "keybindings": "关键链接",
       "piKitSShortcutsAndPiS": "pi-kit 的短语和 pi 的短语,可编辑,与冲突标志。",
       "modelsAndEffort": "模型和努力",
@@ -2181,11 +2181,9 @@
       "extensionsAndSkills": "扩展和技能",
       "whatPiLoadedExtensionsSkillsAndPrompt": "pi加载了什么:扩展、技能和提示模板,以及哪些是打开的。",
       "projects": "项目",
-      "theFoldersInTheSidebarWhatThey": "其中的文本,其中的文物,其中的经典,其中的经典,其所作所为。",
       "attendant": "等待",
       "anOptionalSecondAgentThatKeepsAn": "可选的第二代理,监视您的线程。",
       "advanced": "先进",
-      "diagnosticsThePiReleaseInUseSaved": "诊断,使用pi释放,保存信任决策以及休息时保护的内容。",
       "voice": "声音",
       "dictateIntoTheComposerWhistleRunsOn": "Whistle在这个机器上运行,音频从不离开它。",
       "compactTheContextAutomatically": "自动缩放文本",
@@ -2219,7 +2217,7 @@
       "exportAndImport": "出口与进口",
       "saveEveryCustomShortcutAsAJSON": "将每个自定义快捷捷捷捷列保存为JSON文件,或从另一个机器上载一个。",
       "defaultModel": "缺陷模型",
-      "theModelANewThreadStartsWith": "一个线条保持其模型;从编译器中的芯片改变。",
+      "theModelANewThreadStartsWith": "适用于新会话。要更改已打开会话的模型，请使用模型选择器。",
       "defaultEffort": "缺陷努力",
       "piSThinkingLevelForANew": "pi 对于新线程的思维水平. 没有推理的模型忽略了它。",
       "pinnedModels": "模型 模型",
@@ -2712,7 +2710,6 @@
       "reconnectEveryServerInTheOpenThread": "重新连接开放线程中的每个服务器",
       "openAThreadFirst": "首先打开一个对话",
       "andTheFolderSPiMcpJson": "{{value1}}；项目服务器使用该文件夹中的 .pi/mcp.json。登录令牌由 pi 保存在 mcp-auth.json 中。",
-      "nothingIsConfiguredYet": "没有什么东西已经配置了。",
       "onChangesApplyToOpenThreadsAfter": "{{value1}} {{value2}} on {{value3}}. 更改适用于重新加载后打开的线程。",
       "aLook": ", {{value1}} {{value2}} 一个看",
       "turnOn": "转身",
@@ -2886,7 +2883,6 @@
       "signingOutRemovesTheStoredCredentialOnly": "退出只删除存储的凭证,而不是环境变量. pi 保持信誉在",
       "piSProvidersCouldNotBeRead": "pi的提供商无法读取:{{value1}}",
       "loadingProviders": "充电供应商",
-      "nothingIsSignedInYet": "还没有什么签字。",
       "eachShowsHowItIsSignedIn": "{{value1}} {{value2}} . 每一个显示它是如何在{{value3}}签名的。",
       "andHowMuchOfItsWindowIs": " 窗户使用多少",
       "answersAt": "{{value1}} 答案在 {{value2}}.",
@@ -3193,9 +3189,7 @@
       "checkNpmAndGitForNewerVersions": "查看npm和git新版本",
       "checkForUpdates": "查看更新",
       "addAPackage": "添加一个包",
-      "on": "开启",
       "off": "关闭",
-      "bundled": "包装",
       "project": "项目",
       "aNewerVersionIsAvailable": "新版本可用",
       "piListsItInSettingsButNothing": "pi 列出它在设置中,但没有任何东西安装在那里. 删除它,或重新安装它。",
@@ -3824,12 +3818,12 @@
     "threadEngine": {
       "heading": "新三角形",
       "name": "故障发动机",
-      "description": "选择哪个引擎在该设备上启动新线程。"
+      "description": "在此设备上启动新会话。"
     },
     "language": {
       "heading": "语言",
       "name": "界面语言",
-      "description": "选择在整个 pi-kit 中使用的语言. 更改立即生效。",
+      "description": "更改立即生效。",
       "english": "英文",
       "german": "德语",
       "loadFailed": "语言无法加载. 试一次。",
@@ -4199,12 +4193,10 @@
       "modelReloadedAndReadyTheSavedSettingsAre": "模式已重新加载并准备好. 已保存的设置已启用。",
       "savedToYourExistingConfigEngineOptionsApply": "保存到现有配置. 引擎选项适用于下一个模型加载。",
       "discardChanges": "排除变更",
-      "theseSettingsChooseChatModelsDownloadsAndLlama": "这些设置选择聊天模型. 下载和llama-swap配置在本地模型中实时。",
       "localModels": "本地模型",
       "chatModelSettings": "聊天模式设置",
       "chatDefaults": "卡特 缺陷",
       "newChatDefaults": "新闻 黑客 缺陷",
-      "appliesWhenYouCreateAChatUseThe": "应用于创建聊天时. 使用模型选择器来更改开放的聊天。",
       "modelDefault": "模型 故障",
       "clearPins": "清晰的PIN",
       "pinnedModelShortcuts": "短片模型",
@@ -4221,7 +4213,6 @@
       "refreshTheAvailableModelDefinitionsAndPricing": "更新可用的模型定义和定价。",
       "llamaCpp": "llama.cpp",
       "llamaCppConnections": "llama.cpp 连接",
-      "qwenTokenPlanConnections": "阿里巴巴云 · 代币计划",
       "stoppingWait": "停止等待...",
       "stopWaitingForReload": "停止等待重装",
       "removingIncompleteFiles": "删除不完整的文件",
@@ -4295,10 +4286,6 @@
       "saveYAML": "保存YAML",
       "modelReloadFailed": "模型重装失败",
       "chatModels": "聊天模型",
-      "defaultsForNewChatsPinnedModelShortcutsAnd": "新的聊天,插入模型快捷捷捷捷径和模型目录的默认设置。",
-      "yourDownloadedModelsDiskSpaceAndLlamaSwap": "您的下载的模型、磁盘空间和llama-swap设置。",
-      "installedPackagesExtensionsAndPromptTemplatesAndWhich": "已安装的包、扩展和提示模板,以及已启用的。",
-      "createEditAndEnableYourSkillsManageLearned": "找到,安装和管理技能,包括从您的线程中学到的技能。",
       "reasoningEffort": "合理努力",
       "thinkingEffortForNewChatsHigherLevelsCan": "思考新聊天的努力.更高的水平可能需要更长时间;模型没有推理忽略它。",
       "yourExtensionsAndPromptTemplates": "您的扩展和快速模板",
@@ -4794,7 +4781,7 @@
       "active": "活跃",
       "history": "历史",
       "hostUnavailable": "无法加载智能体。请检查连接并重新打开智能体面板。如果问题仍然存在，请在主机上更新并重启 pi-kit。",
-      "noAgentsYet": "没有背景代理,主要代理开始为副任务,用agent_spawn。",
+      "noAgentsYet": "暂无后台智能体。主智能体可以启动一个后台智能体来处理支线任务。",
       "open": "打开",
       "stop": "停止",
       "delete": "删除",
@@ -5595,6 +5582,11 @@
       "resource": {
         "one": "{{count}} 资源",
         "other": "{{count}}资源"
+      },
+      "terminal": {
+        "one": "{{count}} 个终端会话",
+        "few": "{{count}} 个终端会话",
+        "other": "{{count}} 个终端会话"
       }
     },
     "state": {
@@ -5645,8 +5637,8 @@
   "remoteSite": {
     "language": "语言",
     "title": "使用pi-kit从您的手机",
-    "intro": "pi-kit 运行在您的计算机上. 您的手机通过自己的私人 Tailscale 网络访问它. 没有任何东西通过这个网站。",
-    "privacy": "此页面只指导安装,它永远不会看到您的计算机、聊天或对配代码。",
+    "intro": "手机通过你的 Tailscale 专用网络连接到电脑上的 pi-kit。",
+    "privacy": "此页面在你的设备上处理地址和配对码，无法访问你的聊天记录。",
     "openTitle": "打开我的 pi-kit",
     "openLabel": "您的计算机的私人地址",
     "openButton": "打开",

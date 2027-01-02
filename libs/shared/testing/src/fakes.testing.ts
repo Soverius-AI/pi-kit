@@ -210,6 +210,7 @@ export function fakeThreads(initial: { selected?: ThreadSummary; workspace?: str
   const workspace = signal<string | undefined>(initial.workspace ?? initial.selected?.cwd);
   const statusListeners = new Set<(event: ThreadsEvent) => void>();
   return {
+    initialized: signal(true),
     selected,
     workspace,
     selectedId: () => selected()?.id,

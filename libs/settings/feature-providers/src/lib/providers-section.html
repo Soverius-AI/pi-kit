@@ -155,13 +155,18 @@
     >
       <header>
         <div>
-          <h4>{{ 'settings.providersSection.signedIn' | transloco }}</h4>
-          <p>{{ summary() }}</p>
+          @if (groups().length) {
+            <h4>{{ 'settings.providersSection.signedIn' | transloco }}</h4>
+            <p>{{ summary() }}</p>
+          } @else {
+            <h4>{{ 'settings.providersSection.providers' | transloco }}</h4>
+          }
         </div>
         <span class="chip store" [pkTip]="authTip()">{{ 'settings.providersSection.piAuthJson' | transloco }}</span>
         <button
           type="button"
-          class="btn btn-sm btn-primary btn-square add"
+          class="btn btn-sm btn-square add"
+          [class.btn-primary]="groups().length > 0"
           [pkTip]="'settings.providersSection.addAProvider' | transloco"
           [attr.aria-label]="'settings.providersSection.addAProvider' | transloco"
           data-testid="add-provider"
@@ -187,26 +192,19 @@
                       <span class="chip ok">{{ 'chat.modelPicker.local' | transloco }}</span>
                     }
                   </span>
-                  <span class="llama-subtitle">{{
-                    (group.id === 'qwen-token-plan'
-                      ? 'settings.modelManagement.qwenTokenPlanConnections'
-                      : 'settings.modelManagement.llamaCppConnections'
-                    ) | transloco
-                  }}</span>
-                </span>
-                <span class="llama-metrics">
-                  <strong>{{ group.models }}</strong>
-                  {{
-                    group.models === 1
-                      ? ('settings.getModel.model' | transloco)
-                      : ('settings.getModel.models' | transloco)
-                  }}
-                  <span class="separator" aria-hidden="true">·</span>
-                  {{
-                    group.connections.length === 1
-                      ? ('settings.modelManagement.oneConnection' | transloco)
-                      : ('settings.modelManagement.connectionCount' | transloco: { count: group.connections.length })
-                  }}
+                  <span class="llama-metrics">
+                    <span
+                      ><strong>{{ group.models }}</strong>
+                      {{
+                        (group.models === 1 ? 'settings.getModel.model' : 'settings.getModel.models') | transloco
+                      }}</span
+                    >
+                    <span>{{
+                      group.connections.length === 1
+                        ? ('settings.modelManagement.oneConnection' | transloco)
+                        : ('settings.modelManagement.connectionCount' | transloco: { count: group.connections.length })
+                    }}</span>
+                  </span>
                 </span>
                 <pk-icon class="llama-chevron" name="chevron-down" />
               </summary>

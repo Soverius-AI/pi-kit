@@ -7,6 +7,7 @@ import {
   Component,
   ElementRef,
   TemplateRef,
+  afterRenderEffect,
   contentChild,
   computed,
   effect,
@@ -35,6 +36,8 @@ export class OnboardingWindow {
   readonly ob = inject(OnboardingStore);
   protected readonly cloudPanel = contentChild(TemplateRef);
   protected readonly ui = inject(UiStore);
+  private readonly model = viewChild(GetModel);
+  private readonly keys = viewChild(KeyWorkflow);
   private readonly root = viewChild<ElementRef<HTMLElement>>('root');
   protected readonly found = computed(() => {
     const info = this.ob.info();
@@ -60,6 +63,17 @@ export class OnboardingWindow {
   protected readonly manualPath = signal(false);
 
   constructor() {
+    // The setup trap surrounds both windows. While the key dialog owns focus,
+    // take the underlying card out of the tab order and accessibility tree.
+    afterRenderEffect((onCleanup) => {
+      const card = this.root()?.nativeElement;
+      if (!card || !this.keys()?.dialogOpen()) return;
+      card.inert = true;
+      onCleanup(() => {
+        card.inert = false;
+        this.model()?.focusKeyTrigger();
+      });
+    });
     effect(() => {
       if (this.manualPath()) this.pathInput()?.nativeElement.focus();
     });

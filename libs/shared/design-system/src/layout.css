@@ -167,6 +167,32 @@ html[data-sidebar] .pk-shell[data-thread-pane],
   height: 28px;
   border-radius: 8px;
 }
+.pk-panel-with-views {
+  container: panel / inline-size;
+}
+@container panel (max-width: 560px) {
+  .pk-panel-with-views > .pk-bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 8px;
+  }
+  .pk-panel-with-views > .pk-bar > .btn {
+    margin-inline-start: auto;
+  }
+  .pk-panel-with-views > .pk-bar > pk-segmented {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .pk-panel-with-views > .pk-bar .pk-seg {
+    display: flex;
+    height: auto;
+    flex-wrap: wrap;
+  }
+  .pk-panel-with-views > .pk-bar .pk-segmented-item {
+    flex-grow: 1;
+    min-height: 24px;
+  }
+}
 .pk-header {
   container: chat-header / inline-size;
   display: flex;

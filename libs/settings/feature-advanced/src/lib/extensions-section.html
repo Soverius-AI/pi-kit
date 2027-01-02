@@ -95,14 +95,10 @@
                   </ng-container>
                   <ng-container nm>
                     {{ row.name }}
-                    <span class="chip" [class.ok]="row.item.enabled" [class.off]="!row.item.enabled">{{
-                      row.item.enabled
-                        ? ('settings.extensionsSection.on' | transloco)
-                        : ('settings.extensionsSection.off' | transloco)
-                    }}</span>
-                    @if (row.originChip === 'bundled') {
-                      <span class="chip off">{{ 'settings.extensionsSection.bundled' | transloco }}</span>
-                    } @else if (row.item.scope === 'project') {
+                    @if (!row.item.enabled) {
+                      <span class="chip off">{{ 'settings.extensionsSection.off' | transloco }}</span>
+                    }
+                    @if (row.item.scope === 'project') {
                       <span class="chip">{{ 'settings.extensionsSection.project' | transloco }}</span>
                     }
                     @if (row.item.version) {

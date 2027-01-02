@@ -66,7 +66,7 @@ export class CloudUsageFormatter {
     const detail = this.language.t(CloudUsageFormatter.estimates[spend.kind]);
     switch (spend.kind) {
       case 'estimated':
-        return { value: amount, detail };
+        return { value: amount, detail: '' };
       case 'partial':
         return { value: spend.lowerBound ? `≥ ${amount}` : amount, detail };
       case 'unknown':

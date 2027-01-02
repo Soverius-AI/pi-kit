@@ -182,6 +182,8 @@ describe('McpSection', () => {
     expect(mcp.openWizard).toHaveBeenCalled();
     servers.set([]);
     f.detectChanges();
+    expect(q(f, '[data-testid=add-server].btn-primary')).toBeNull();
+    expect(q(f, '[data-testid=mcp-empty] .btn-primary')?.textContent).toContain('Add a server');
     expect(q(f, '[data-testid=mcp-empty]')?.textContent).toContain('No MCP servers yet');
   });
 

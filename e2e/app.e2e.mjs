@@ -939,7 +939,15 @@ describe('usage and context', () => {
     assert.equal(usage.totals.turns, stats.userMessages);
     assert.equal(usage.totals.input, 1000 + 190_000);
     // The status bar shows the totals, and clicking them opens the dialog.
-    assert.match(await page.getByTestId('status-totals').innerText(), /\$0\.0400 · 192k tokens · 2 turns/);
+    assert.deepEqual(await page.getByTestId('status-totals').locator('span').allTextContents(), [
+      '$0.0400',
+      '192k tokens',
+      '2 turns',
+    ]);
+    assert.match(
+      await page.getByTestId('status-totals').getAttribute('aria-label'),
+      /\$0\.0400 · 192k tokens · 2 turns/,
+    );
     await page.getByTestId('status-totals').click();
     const dialog = page.getByRole('dialog', { name: 'Usage' });
     await dialog.waitFor();

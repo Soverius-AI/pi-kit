@@ -104,7 +104,9 @@ describe('chat model settings', () => {
     expect(panels[0].hidden).toBe(false);
     expect(panels[1].hidden).toBe(true);
     expect(panels[2].hidden).toBe(true);
-    expect(panels[0].textContent).toContain('Applies when you create a chat');
+    expect(panels[0].querySelector('#hint-default-model')?.textContent).toContain(
+      'Applies to new threads. Use the model picker to change an open thread.',
+    );
     expect(element.querySelector('[data-testid^=provider-default-]')).toBeNull();
     const chooser = element.querySelector<HTMLSelectElement>('[data-testid=default-model]')!;
     expect([...chooser.options].map((item) => item.value)).toEqual(['fixture|alpha', 'fixture|beta']);

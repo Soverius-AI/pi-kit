@@ -11,7 +11,10 @@ describe('WorkspaceView', () => {
     return TestBed.inject(WorkspaceView);
   };
 
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
   afterEach(() => vi.restoreAllMocks());
 
   it('fills the tab only when asked, and only for a session on a computer at desktop width', () => {
@@ -53,6 +56,19 @@ describe('WorkspaceView', () => {
     expect(view().focused()).toBe(false);
   });
 
+  it('restores only a valid Fleet connection filter within the tab', () => {
+    const first = view();
+    first.setFleetStatus('offline');
+    first.fleetQuery.set('private search');
+    const restored = view();
+    expect(restored.fleetStatus()).toBe('offline');
+    expect(restored.fleetQuery()).toBe('');
+    restored.clear();
+    expect(view().fleetStatus()).toBe('all');
+    sessionStorage.setItem('pi-kit.cloud.fleet.status', 'invalid');
+    expect(view().fleetStatus()).toBe('all');
+  });
+
   it('works for this visit when the browser storage is unavailable', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('Storage is disabled.');
@@ -64,6 +80,8 @@ describe('WorkspaceView', () => {
       throw new Error('Storage is disabled.');
     });
     const workspace = view();
+    workspace.setFleetStatus('online');
+    expect(workspace.fleetStatus()).toBe('online');
     workspace.offerFocus('host-1', false);
     expect(workspace.focused()).toBe(false);
     workspace.toggleFocus();
