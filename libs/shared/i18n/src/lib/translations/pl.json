@@ -416,6 +416,7 @@
       "files": "Pliki",
       "of": "{{value1}} lub {{value2}} {{value3}}",
       "nextFile": "Następny wpis: {{value1}}",
+      "nextUnreviewed": "Następny niesprawdzony plik",
       "thisFileCouldNotBeCompared": "Nie można porównać tego pliku: {{value1}}",
       "loadingTheDiff": "Ładowanie DIF"
     },
@@ -439,6 +440,9 @@
       "source": "Źródło",
       "thisThread": "Ten thread",
       "workingTree": "Drewno robocze",
+      "lastTurn": "Ostatnia tura",
+      "commitsSinceBranch": "Commity od rozgałęzienia",
+      "allChangesSinceBranch": "Wszystkie zmiany od rozgałęzienia",
       "theCommitsThatAreThisThreadS": "Wymagania, które są wynikiem tego thread",
       "thisThreadHasNoOutcomeYetIt": "Ten wątek nie ma jeszcze żadnego wyniku: otrzymuje go, gdy jego drzewo robocze jest łączone, otwiera się żądanie wyciągania lub komitet zawiera pliki, które zmienił.",
       "outcome": "Wynik",

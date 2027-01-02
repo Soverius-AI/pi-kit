@@ -416,6 +416,7 @@
       "files": "αρχεία",
       "of": "{{value1}} του {{value2}} {{value3}}",
       "nextFile": "Επόμενο αρχείο, {{value1}} #",
+      "nextUnreviewed": "Επόμενο αρχείο για έλεγχο",
       "thisFileCouldNotBeCompared": "Αυτό το αρχείο δεν μπορεί να συγκριθεί: {{value1}}",
       "loadingTheDiff": "Φόρτωση της diff"
     },
@@ -439,6 +440,9 @@
       "source": "Πηγή",
       "thisThread": "Αυτό το νήμα",
       "workingTree": "Εργαζόμενο δέντρο",
+      "lastTurn": "Τελευταίος γύρος",
+      "commitsSinceBranch": "Commit από τη διακλάδωση",
+      "allChangesSinceBranch": "Όλες οι αλλαγές από τη διακλάδωση",
       "theCommitsThatAreThisThreadS": "Οι υποβολές που είναι αποτέλεσμα αυτού του νήματος",
       "thisThreadHasNoOutcomeYetIt": "Αυτό το νήμα δεν έχει αποτέλεσμα ακόμα: παίρνει ένα όταν το δέντρο εργασίας του συγχωνεύεται, ανοίγει μια αίτηση έλξης, ή μια υποβολή περιέχει αρχεία που άλλαξε.",
       "outcome": "Αποτέλεσμα",

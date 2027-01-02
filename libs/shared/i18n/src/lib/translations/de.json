@@ -416,6 +416,7 @@
       "files": "Dateien",
       "of": "{{value1}} von {{value2}} {{value3}}",
       "nextFile": "Nächste Datei, {{value1}} ›",
+      "nextUnreviewed": "Nächste ungeprüfte Datei",
       "thisFileCouldNotBeCompared": "Diese Datei konnte nicht verglichen werden: {{value1}}",
       "loadingTheDiff": "Diff wird geladen"
     },
@@ -439,6 +440,9 @@
       "source": "Quelle",
       "thisThread": "Dieser Chat",
       "workingTree": "Working Tree",
+      "lastTurn": "Letzter Gesprächsschritt",
+      "commitsSinceBranch": "Commits seit der Abzweigung",
+      "allChangesSinceBranch": "Alle Änderungen seit der Abzweigung",
       "theCommitsThatAreThisThreadS": "Die Commits, die das Ergebnis dieses Chats sind",
       "thisThreadHasNoOutcomeYetIt": "Dieser Chat hat noch kein Ergebnis: Er erhält eines, wenn sein Worktree gemergt wird, ein Pull Request geöffnet wird oder ein Commit Dateien enthält, die er geändert hat.",
       "outcome": "Ergebnis",

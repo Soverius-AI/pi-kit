@@ -97,7 +97,7 @@ import { ChangesStore } from '@pi-kit/review/data';
               <ng-container diffActions>
                 @if (model.reviewKey) {
                   <button diffActions type="button" class="btn btn-ghost btn-xs" (click)="review.nextUnreviewed()">
-                    Next unreviewed
+                    {{ 'review.reviewView.nextUnreviewed' | transloco }}
                   </button>
                   <button
                     diffActions

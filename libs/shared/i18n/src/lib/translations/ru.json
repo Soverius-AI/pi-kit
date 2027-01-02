@@ -416,6 +416,7 @@
       "files": "файлы",
       "of": "{{value1}} из {{value2}} {{value3}}",
       "nextFile": "Следующее досье, {{value1}}?",
+      "nextUnreviewed": "Следующий непроверенный файл",
       "thisFileCouldNotBeCompared": "Этот файл не может быть сравнен: {{value1}}",
       "loadingTheDiff": "Загрузка diff"
     },
@@ -439,6 +440,9 @@
       "source": "Источник",
       "thisThread": "Эта нить",
       "workingTree": "Рабочее дерево",
+      "lastTurn": "Последний ход",
+      "commitsSinceBranch": "Коммиты с момента ветвления",
+      "allChangesSinceBranch": "Все изменения с момента ветвления",
       "theCommitsThatAreThisThreadS": "Коммиты, которые являются результатом этой темы",
       "thisThreadHasNoOutcomeYetIt": "Эта ветка еще не имеет результата: она получает его, когда ее рабочее дерево сливается, открывается запрос на извлечение или коммит содержит файлы, которые он изменил.",
       "outcome": "Итог",

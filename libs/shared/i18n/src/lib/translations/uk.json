@@ -416,6 +416,7 @@
       "files": "файли",
       "of": "{{value1}} з {{value2}} {{value3}}",
       "nextFile": "Наступний файл, {{value1}} ххх",
+      "nextUnreviewed": "Наступний неперевірений файл",
       "thisFileCouldNotBeCompared": "Цей файл не можна порівняти: {{value1}}",
       "loadingTheDiff": "Завантаження diff"
     },
@@ -439,6 +440,9 @@
       "source": "Джерело",
       "thisThread": "Ця нитка",
       "workingTree": "Робоче дерево",
+      "lastTurn": "Останній хід",
+      "commitsSinceBranch": "Коміти з моменту розгалуження",
+      "allChangesSinceBranch": "Усі зміни з моменту розгалуження",
       "theCommitsThatAreThisThreadS": "Коміти, що є результатом цієї нитки",
       "thisThreadHasNoOutcomeYetIt": "Ця нитка ще не має результату: вона отримує один, коли її робоче дерево об'єднано, відкрито запит на витяг або комміт містить файли, які вона змінила.",
       "outcome": "Результат",

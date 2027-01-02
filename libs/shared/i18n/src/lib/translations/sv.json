@@ -416,6 +416,7 @@
       "files": "filer",
       "of": "{{value1}} av {{value2}} {{value3}}",
       "nextFile": "Nästa fil, {{value1}}",
+      "nextUnreviewed": "Nästa ogranskade fil",
       "thisFileCouldNotBeCompared": "Denna fil kunde inte jämföras: {{value1}}",
       "loadingTheDiff": "Laddar diff"
     },
@@ -439,6 +440,9 @@
       "source": "Källa",
       "thisThread": "Denna tråd",
       "workingTree": "Arbetsträd",
+      "lastTurn": "Senaste omgången",
+      "commitsSinceBranch": "Commits sedan förgreningen",
+      "allChangesSinceBranch": "Alla ändringar sedan förgreningen",
       "theCommitsThatAreThisThreadS": "De åtaganden som är denna tråd resultat",
       "thisThreadHasNoOutcomeYetIt": "Den här tråden har inget resultat ännu: den får en när dess arbetsträd slås samman, en pull-begäran öppnas eller en commit innehåller filer som den ändrats.",
       "outcome": "Resultat",

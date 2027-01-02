@@ -416,6 +416,7 @@
       "files": "קבצים",
       "of": "{{value1}} מ {{value2}} {{value3}}",
       "nextFile": "הקובץ הבא, {{value1}} □",
+      "nextUnreviewed": "הקובץ הבא שטרם נבדק",
       "thisFileCouldNotBeCompared": "אין להשוות בין הקובץ הזה: {{value1}}",
       "loadingTheDiff": "טוען את ההבדל"
     },
@@ -439,6 +440,9 @@
       "source": "מקור",
       "thisThread": "החוט הזה",
       "workingTree": "עץ עובד",
+      "lastTurn": "התור האחרון",
+      "commitsSinceBranch": "קומיטים מאז הפיצול",
+      "allChangesSinceBranch": "כל השינויים מאז הפיצול",
       "theCommitsThatAreThisThreadS": "המחויבות שהן החוט הזה, התוצאה",
       "thisThreadHasNoOutcomeYetIt": "לחוט זה אין עדיין תוצאה: הוא מקבל אחד כאשר עץ העבודה שלו מתמזג, בקשת משיכה נפתחת, או התחייבות מכילה קבצים שהוא שינה.",
       "outcome": "Outcome",

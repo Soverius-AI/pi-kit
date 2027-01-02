@@ -416,6 +416,7 @@
       "files": "ファイル",
       "of": "{{value1}} は {{value2}} {{value3}}",
       "nextFile": "次のファイル、{{value1}} ›",
+      "nextUnreviewed": "次の未確認ファイル",
       "thisFileCouldNotBeCompared": "このファイルは比較できません: {{value1}}",
       "loadingTheDiff": "ディフをロード"
     },
@@ -439,6 +440,9 @@
       "source": "源泉",
       "thisThread": "このスレッド",
       "workingTree": "働く木",
+      "lastTurn": "直近のターン",
+      "commitsSinceBranch": "分岐点以降のコミット",
+      "allChangesSinceBranch": "分岐点以降のすべての変更",
       "theCommitsThatAreThisThreadS": "スレッドの結果となるコミットメント",
       "thisThreadHasNoOutcomeYetIt": "このスレッドの成果はまだありません。ワークツリーのマージ、プルリクエストの作成、または変更したファイルのコミット後に表示されます。",
       "outcome": "結果",

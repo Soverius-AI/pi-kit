@@ -416,6 +416,7 @@
       "files": "archivos",
       "of": "{{value1}} de {{value2}} {{value3}}",
       "nextFile": "Siguiente archivo, {{value1}} ‘",
+      "nextUnreviewed": "Siguiente archivo sin revisar",
       "thisFileCouldNotBeCompared": "Este archivo no se pudo comparar: {{value1}}",
       "loadingTheDiff": "Cargando el diff"
     },
@@ -439,6 +440,9 @@
       "source": "Fuente",
       "thisThread": "Este hilo",
       "workingTree": "Árbol de trabajo",
+      "lastTurn": "Último turno",
+      "commitsSinceBranch": "Commits desde la bifurcación",
+      "allChangesSinceBranch": "Todos los cambios desde la bifurcación",
       "theCommitsThatAreThisThreadS": "Los commits que son el resultado de este thread",
       "thisThreadHasNoOutcomeYetIt": "Este subproceso aún no tiene resultado: obtiene uno cuando se fusiona su árbol de trabajo, se abre una solicitud de extracción o una confirmación contiene los archivos que cambió.",
       "outcome": "Resultado",

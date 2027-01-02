@@ -19,9 +19,9 @@ import { branchSource, type ChangeSource } from '@pi-kit/protocol';
     >
       <option value="thread">{{ 'review.changesPanel.thisThread' | transloco }}</option>
       <option value="worktree">{{ 'review.changesPanel.workingTree' | transloco }}</option>
-      <option value="last">Last turn</option>
-      <option value="base">Commits since branch</option>
-      <option value="combined">All changes since branch</option>
+      <option value="last">{{ 'review.changesPanel.lastTurn' | transloco }}</option>
+      <option value="base">{{ 'review.changesPanel.commitsSinceBranch' | transloco }}</option>
+      <option value="combined">{{ 'review.changesPanel.allChangesSinceBranch' | transloco }}</option>
       <option value="outcome" [disabled]="!review.hasOutcome()">{{ 'review.changesPanel.outcome' | transloco }}</option>
     </select>
     <div class="pk-review-navigation">

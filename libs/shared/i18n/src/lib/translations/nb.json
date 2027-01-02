@@ -416,6 +416,7 @@
       "files": "filer",
       "of": "{{value1}} av {{value2}} {{value3}}",
       "nextFile": "Neste fil, {{value1}}",
+      "nextUnreviewed": "Neste fil som ikke er gjennomgått",
       "thisFileCouldNotBeCompared": "Denne filen kunne ikke sammenlignes: {{value1}}",
       "loadingTheDiff": "Laster inn diff"
     },
@@ -439,6 +440,9 @@
       "source": "Kilde",
       "thisThread": "Denne tråden",
       "workingTree": "Arbeidstre",
+      "lastTurn": "Siste runde",
+      "commitsSinceBranch": "Commits siden forgreningen",
+      "allChangesSinceBranch": "Alle endringer siden forgreningen",
       "theCommitsThatAreThisThreadS": "De commits som er denne trådens resultat",
       "thisThreadHasNoOutcomeYetIt": "Denne tråden har ingen utfall ennå: den får en når arbeidstreet er slått sammen, en pull-forespørsel åpnes, eller en commit inneholder filer den har endret.",
       "outcome": "Utfall",

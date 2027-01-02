@@ -416,6 +416,7 @@
       "files": "file",
       "of": "{{value1}} di {{value2}} {{value3}}",
       "nextFile": "File successivo, {{value1}} *",
+      "nextUnreviewed": "Prossimo file da esaminare",
       "thisFileCouldNotBeCompared": "Questo file non può essere confrontato: {{value1}}",
       "loadingTheDiff": "Caricamento del diff"
     },
@@ -439,6 +440,9 @@
       "source": "Fonte",
       "thisThread": "Questo thread",
       "workingTree": "Alberi di lavoro",
+      "lastTurn": "Ultimo turno",
+      "commitsSinceBranch": "Commit dalla diramazione",
+      "allChangesSinceBranch": "Tutte le modifiche dalla diramazione",
       "theCommitsThatAreThisThreadS": "I commit che sono il risultato di questo thread",
       "thisThreadHasNoOutcomeYetIt": "Questo thread non ha ancora un risultato: ne ottiene uno quando il suo albero di lavoro viene unito, una richiesta di pull viene aperta o un commit contiene file che è stato modificato.",
       "outcome": "Risultato",

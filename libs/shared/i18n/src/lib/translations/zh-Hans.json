@@ -416,6 +416,7 @@
       "files": "文件",
       "of": "{{value1}} 或 {{value2}} {{value3}}",
       "nextFile": "下一篇:{{value1}}的文件",
+      "nextUnreviewed": "下一个未审阅的文件",
       "thisFileCouldNotBeCompared": "此文件无法比较: {{value1}}",
       "loadingTheDiff": "加载DIF"
     },
@@ -439,6 +440,9 @@
       "source": "来源",
       "thisThread": "当前对话",
       "workingTree": "工作树",
+      "lastTurn": "上一轮对话",
+      "commitsSinceBranch": "自分叉点以来的提交",
+      "allChangesSinceBranch": "自分叉点以来的所有更改",
       "theCommitsThatAreThisThreadS": "此对话产生的提交",
       "thisThreadHasNoOutcomeYetIt": "此线程尚未得到结果:当其工作树合并,打开拉动请求或组合包含它所更改的文件时,它就会得到一个。",
       "outcome": "结果",

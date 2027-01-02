@@ -416,6 +416,7 @@
       "files": "dosyalar",
       "of": "{{value1}} hakkında {{value2}} {{value3}}",
       "nextFile": "Sonraki dosya, {{value1}}",
+      "nextUnreviewed": "İncelenmemiş sonraki dosya",
       "thisFileCouldNotBeCompared": "Bu dosya karşılaştırılamadı: {{value1}}",
       "loadingTheDiff": "Diff yükleniyor"
     },
@@ -439,6 +440,9 @@
       "source": "Kaynak",
       "thisThread": "Bu iplik",
       "workingTree": "Çalışma ağacı",
+      "lastTurn": "Son tur",
+      "commitsSinceBranch": "Dallanma sonrası commit’ler",
+      "allChangesSinceBranch": "Dallanma sonrası tüm değişiklikler",
       "theCommitsThatAreThisThreadS": "Bu ipliğin sonucu olan taahhütler",
       "thisThreadHasNoOutcomeYetIt": "Bu iş parçacığının henüz bir sonucu yoktur: çalışma ağacı birleştirildiğinde, bir çekme isteği açıldığında veya bir işlem değiştirdiği dosyaları içerdiğinde bir tane alır.",
       "outcome": "Sonuç",
