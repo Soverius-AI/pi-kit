@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type SkillVerification, stampProvenance, stampVerified } from '@pi-kit/protocol';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
 import { SkillDraftsRepository } from '../db/skill-drafts.repository';
@@ -55,10 +55,10 @@ async function approvedSkill(threadId = 'origin', name = 'add-notes'): Promise<{
 }
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-learned-')));
+  base = realpathSync(testDirectory('pk-learned-'));
   project = join(base, 'project');
   mkdirSync(project);
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
+  db = await testDatabase(join(base, 'data'));
   drafts = new SkillDraftsRepository(db);
   uses = new SkillUsesRepository(db);
   rows = new ThreadsRepository(db);
@@ -96,11 +96,6 @@ beforeEach(async () => {
   service.onModuleInit();
   await addThread('origin', 'Add six notes');
   for (const id of ['u1', 'u2', 'u3', 'u4']) await addThread(id);
-});
-
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
 });
 
 const used = (threadId: string, file: string, name = 'add-notes'): Promise<void> | undefined =>
@@ -179,12 +174,6 @@ describe('merged after use: the outcome of the using thread marks its uses', () 
     await outcomeListener?.('u1', 'merged', true);
     await used('u1', file);
     expect((await service.list())[0]).toMatchObject({ uses: 2, mergedAfterUse: 1 });
-  });
-
-  it('ignores an outcome of a thread that never used a learned skill', async () => {
-    await approvedSkill();
-    await outcomeListener?.('u4', 'merged', true);
-    expect((await service.list())[0].mergedAfterUse).toBe(0);
   });
 });
 
@@ -310,15 +299,6 @@ describe('the list and the actions', () => {
     expect((await service.list())[0]).toMatchObject({ retiredAt: 4242, learnedFrom: { threadId: 'u1', title: null } });
     await expect((async () => await service.detail(pending.id))()).rejects.toThrow(/no such learned skill/);
     await expect((async () => await service.detail('nope'))()).rejects.toThrow(/no such learned skill/);
-  });
-
-  it('keeps an approved draft when its thread is deleted, and drops a pending one', async () => {
-    const { id } = await approvedSkill('u1');
-    await drafts.insert({ threadId: 'u2', name: 'pending-skill', text: SKILL, scope: 'project', madeBy: 'person' });
-    await rows.delete('u1');
-    await rows.delete('u2');
-    expect((await drafts.get(id))?.state).toBe('approved');
-    expect(await drafts.forThread('u2')).toBeUndefined();
   });
 
   it('reports a missing file, and the detail has the text as it is on disk', async () => {

@@ -26,7 +26,7 @@ describe('ModelStore (the consented, pinned download of Whistle)', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('is missing until someone asks: creating the store and reading its status writes nothing', () => {
+  it('starts without writing and shares a single verified download between requests', async () => {
     const store = new ModelStore(join(dir, 'data'), spec());
     expect(store.status()).toMatchObject({
       state: 'missing',
@@ -38,11 +38,8 @@ describe('ModelStore (the consented, pinned download of Whistle)', () => {
     });
     expect(store.present).toBe(false);
     expect(existsSync(join(dir, 'data'))).toBe(false);
-  });
-
-  it('downloads into the data folder, checks size and SHA-256, and reports ready', async () => {
-    const store = new ModelStore(join(dir, 'data'), spec());
     const done = store.download();
+    expect(store.download()).toBe(done);
     expect(store.status().state).toBe('downloading');
     await done;
     expect(store.status()).toMatchObject({
@@ -53,13 +50,6 @@ describe('ModelStore (the consented, pinned download of Whistle)', () => {
     expect(statSync(store.path).mode & 0o777).toBe(0o600);
     expect(readdirSync(join(dir, 'data', 'models', 'whistle'))).toEqual(['whistle.cact']);
     expect(await store.verify()).toBe(true);
-  });
-
-  it('joins a second request made during the download instead of starting another', async () => {
-    const store = new ModelStore(join(dir, 'data'), spec());
-    const first = store.download();
-    expect(store.download()).toBe(first);
-    await first;
   });
 
   it('throws a download away when the hash is not the pinned one', async () => {

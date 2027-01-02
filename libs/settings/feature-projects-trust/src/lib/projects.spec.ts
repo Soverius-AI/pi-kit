@@ -1,3 +1,4 @@
+import { deferNext, worktreeSettings } from '@pi-kit/testing';
 import { english } from '@pi-kit/i18n/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -19,24 +20,16 @@ import { type OpenWorktreeRow, baseOptions, draftOf } from '@pi-kit/settings/uti
 import { ProjectPage } from './project-page';
 import { ProjectsSection } from './projects-section';
 
-const settings = (over: Partial<WorktreeSettings> = {}): WorktreeSettings => ({
-  root: null,
-  base: null,
-  setup: null,
-  defaultRoot: '/home/me/.pi-kit/worktrees',
-  git: true,
-  start: 'worktree',
-  allowBranchSwitch: true,
-  carryChanges: 'ask',
-  branchMode: 'named',
-  branchPrefix: 'pi-kit/',
-  removeFolder: 'ask',
-  setupScripts: [
-    { id: 'node', name: 'Node', command: 'npm ci', copy: ['.env.local'] },
-    { id: 'full', name: 'Full', command: 'npm ci && npx playwright install chromium' },
-  ],
-  ...over,
-});
+const settings = (over: Partial<WorktreeSettings> = {}) =>
+  worktreeSettings({
+    defaultRoot: '/home/me/.pi-kit/worktrees',
+    start: 'worktree',
+    setupScripts: [
+      { id: 'node', name: 'Node', command: 'npm ci', copy: ['.env.local'] },
+      { id: 'full', name: 'Full', command: 'npm ci && npx playwright install chromium' },
+    ],
+    ...over,
+  });
 const workspace = (cwd: string, over: Partial<Workspace> = {}): Workspace => ({
   cwd,
   name: cwd.split('/').pop() as string,
@@ -252,7 +245,7 @@ describe('Settings › Projects', () => {
       return f;
     };
 
-    it('has a row for every project with its trust chip, branch, path, counts and where a thread starts', () => {
+    it('lists projects, opens from a row or chevron and hides the project page for search', () => {
       const f = render();
       const items = Array.from(el(f).querySelectorAll('[data-testid=projects-list] .pk-item'));
       expect(items.map((i) => i.getAttribute('data-project'))).toEqual(['pi-kit', 'form-api-spec', 'notes']);
@@ -265,19 +258,13 @@ describe('Settings › Projects', () => {
       expect(texts(spec, '.nm .chip')).toEqual(['waiting', 'master', 'hidden']);
       expect(spec.classList.contains('off')).toBe(true);
       expect(texts(q(el(f), '[data-testid=project-notes]'), '.nm .chip')).toEqual(['nothing to trust', 'not git']);
-    });
 
-    it('opens a project’s page from its row, and from the chevron by keyboard', () => {
-      const f = render();
       click(el(f), '[data-testid=project-pi-kit]');
       expect(store.openProject).toHaveBeenCalledWith(KIT);
       store.openProject.mockClear();
       click(el(f), '[data-testid=open-project-notes]');
       expect(store.openProject).toHaveBeenCalledWith(NOTES);
-    });
 
-    it('shows the page instead of the list while one is open', () => {
-      const f = render();
       project.set(KIT);
       f.detectChanges();
       expect(el(f).querySelector('[data-testid=projects-list]')).toBeNull();
@@ -367,7 +354,7 @@ describe('Settings › Projects', () => {
       return f;
     };
 
-    it('has one back link, the project’s name, path, branch and trust, and the three tabs with General open', () => {
+    it('shows the active project, its trust and tabs, adding the environment when peers appear', () => {
       const f = render();
       expect(texts(el(f), '[data-testid=project-back]')).toEqual(['Projects']);
       expect(el(f).querySelector('.pk-project-heading h3')?.textContent).toBe('pi-kit');
@@ -378,20 +365,10 @@ describe('Settings › Projects', () => {
       expect(q(el(f), '[role=tab][aria-selected=true]').textContent?.trim()).toBe('General');
       expect(q(el(f), '[data-testid=project-general]').closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(false);
       expect(q(el(f), '[data-testid=project-worktrees]').closest('[role=tabpanel]')?.hasAttribute('hidden')).toBe(true);
-      // nothing of the page has a width of its own: every row's control is in the control column
-      const rowsWithControls = Array.from(el(f).querySelectorAll('[data-testid=project-general] .row')).filter(
-        (row) => row.querySelector(':scope > .ctl') !== null,
-      );
-      expect(rowsWithControls.length).toBeGreaterThan(3);
-      for (const row of rowsWithControls)
-        expect(row.querySelector(':scope > .ctl.ctl-w'), row.textContent ?? '').not.toBeNull();
       expect(el(f).querySelector('[data-testid=project-environment]')).toBeNull();
-    });
-
-    it('keeps the environment the settings belong to as a quiet line when there are peers', () => {
       environments.hasPeers.set(true);
       environments.ownerName.set('MBP M5 Max');
-      const f = render();
+      f.detectChanges();
       expect(el(f).querySelector('[data-testid=project-environment]')?.textContent?.trim()).toBe('MBP M5 Max');
     });
 
@@ -974,18 +951,12 @@ describe('Settings › Projects', () => {
 
       it('ignores an old import when the user leaves a project and returns before it completes', async () => {
         threads.findExternalSessions.mockResolvedValue({ sessions: [session()], unavailable: [], skipped: 0 });
-        let finish!: (value: { id: string }) => void;
-        threads.importExternalSession.mockImplementationOnce(
-          () =>
-            new Promise((resolve) => {
-              finish = resolve;
-            }),
-        );
+        const { resolve: finish, started } = deferNext<{ id: string }>(threads.importExternalSession);
         const f = open();
         await openDialog(f);
         pick(f, session().key);
         click(el(f), '[data-testid=import-selected]');
-        await vi.waitFor(() => expect(finish).toBeDefined());
+        await started;
         page.workspace.set(workspace(SPEC));
         f.detectChanges();
         expect(el(f).querySelector('[data-testid=import-dialog]')).toBeNull();
@@ -1002,13 +973,7 @@ describe('Settings › Projects', () => {
       });
 
       it('drops discovery results for a project the user has left', async () => {
-        let finish!: (value: ExternalSessions) => void;
-        threads.findExternalSessions.mockImplementationOnce(
-          () =>
-            new Promise((resolve) => {
-              finish = resolve;
-            }),
-        );
+        const { resolve: finish } = deferNext<ExternalSessions>(threads.findExternalSessions);
         const f = open();
         await vi.waitFor(() => expect(threads.findExternalSessions).toHaveBeenCalledWith(KIT));
         page.workspace.set(workspace(SPEC));

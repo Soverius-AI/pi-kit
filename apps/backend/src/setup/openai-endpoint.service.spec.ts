@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isOpenAiEndpoint, redactSecrets, SaveOpenAiEndpointSchema } from '@pi-kit/protocol';
+import { testDirectory } from '../testing';
 import type { SecretsService } from '../secrets/secrets.service';
 import { refreshExistingLocalProviders } from './local-models';
 import { OpenAiEndpointService } from './openai-endpoint.service';
@@ -17,7 +17,7 @@ describe('manual OpenAI-compatible endpoints', () => {
   const service = new OpenAiEndpointService({ keep, forget } as unknown as SecretsService);
   const file = () => JSON.parse(readFileSync(path, 'utf8'));
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'pk-manual-'));
+    dir = testDirectory('pk-manual-');
     path = join(dir, 'models.json');
     vi.stubEnv('PI_CODING_AGENT_DIR', dir);
     vi.stubEnv('PI_OFFLINE', '1');
@@ -25,7 +25,6 @@ describe('manual OpenAI-compatible endpoints', () => {
   });
   afterEach(() => {
     vi.unstubAllEnvs();
-    rmSync(dir, { recursive: true, force: true });
   });
 
   it('sends an authenticated chat completion to a single-model server without discovery', async () => {

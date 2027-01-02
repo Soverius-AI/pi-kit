@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { DialogStore } from '@pi-kit/data-access';
 import type { ResourceItem } from '@pi-kit/protocol';
@@ -86,13 +87,7 @@ describe('DeleteSkillDialog', () => {
   });
 
   it('does not submit twice while deletion is running', async () => {
-    let finish!: (value: { ok: true }) => void;
-    pkgs.removeSkill.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<{ ok: true }>(pkgs.removeSkill);
     const { f } = open();
     const pending = f.componentInstance.remove();
     await f.componentInstance.remove();

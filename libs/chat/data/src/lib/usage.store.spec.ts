@@ -61,7 +61,7 @@ describe('UsageStore (the popover of the context ring)', () => {
     expect(usageStore.open()).toBe(false);
   });
 
-  it('shows a free local model when it is the only one, and says nothing about the cache before anything was sent', async () => {
+  it('shows a free local model when it is the only one, and clears usage on thread change', async () => {
     api.usage.mockResolvedValueOnce(
       usage({
         byModel: [{ provider: 'llama-swap', model: 'gemma-4-26b', ...row, cost: 0 }] as ThreadUsage['byModel'],
@@ -73,12 +73,6 @@ describe('UsageStore (the popover of the context ring)', () => {
     await vi.waitFor(() => expect(usageStore.usage()).toBeDefined());
     expect(usageStore.models()).toEqual([{ key: 'llama-swap/gemma-4-26b', model: 'gemma-4-26b', cost: 0, free: true }]);
     expect(usageStore.cacheHit()).toBeUndefined();
-  });
-
-  it('another thread closes it and forgets the numbers of the old one', async () => {
-    const usageStore = TestBed.inject(UsageStore);
-    usageStore.toggle();
-    await vi.waitFor(() => expect(usageStore.usage()).toBeDefined());
     threadId.set('t2');
     expect(usageStore.open()).toBe(false);
     expect(usageStore.usage()).toBeUndefined();

@@ -9,6 +9,7 @@ import { firstValueFrom, from, toArray } from 'rxjs';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
 import { describe, expect, it, vi } from 'vitest';
+import { deferred } from '../testing';
 import { isPlainDatabase } from '../db/database-file-guards';
 import { EventLogRepository } from '../db/event-log.repository';
 import type { BgAgentRow } from './bg-agents.repository';
@@ -293,10 +294,7 @@ describe('BgAgentsService', () => {
   });
 
   it('cancels a caller status wait without stopping the agent', async () => {
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: pending, resolve: release } = deferred();
     const { models, model } = faux([
       async () => {
         await pending;
@@ -327,10 +325,7 @@ describe('BgAgentsService', () => {
 
   it('lets more than four agents generate concurrently and records every request', async () => {
     let generating = 0;
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: pending, resolve: release } = deferred();
     const { models, model } = faux(
       Array.from({ length: 5 }, () => async () => {
         generating++;

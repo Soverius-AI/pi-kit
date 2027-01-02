@@ -14,7 +14,7 @@
         "tsConfig": "apps/remote-api/tsconfig.app.json",
         "platform": "node",
         "format": ["cjs"],
-        "target": "node24",
+        "target": "node26",
         "bundle": true,
         "thirdParty": true,
         "generatePackageJson": false,

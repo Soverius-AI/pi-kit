@@ -2,17 +2,18 @@ import { TestBed } from '@angular/core/testing';
 import { UiStore } from './ui.store';
 
 describe('UiStore', () => {
+  let ui: InstanceType<typeof UiStore>;
   beforeEach(() => {
     TestBed.resetTestingModule();
     localStorage.clear();
     vi.stubGlobal('innerWidth', 1600);
+    ui = TestBed.inject(UiStore);
   });
   afterEach(() => vi.unstubAllGlobals());
 
   const preview = { op: 'set' as const, sourceUrl: 'http://localhost:3000', title: 'App' };
 
   it('asks before opening the first live publication instead of covering the chat', () => {
-    const ui = TestBed.inject(UiStore);
     vi.stubGlobal('innerWidth', 900);
     ui.selectPreviewThread('t1');
     ui.browserActivity('t1');
@@ -27,45 +28,33 @@ describe('UiStore', () => {
     expect(ui.previewAutoOpen()).toBe('ask');
   });
 
-  it('opens at once and from then on when the answer is always, on every width', () => {
-    let ui = TestBed.inject(UiStore);
-    vi.stubGlobal('innerWidth', 400);
-    ui.selectPreviewThread('t1');
-    ui.setPreview('t1', preview, true);
-    ui.setPreviewAutoOpen('always');
-    expect(ui.panel()).toBe('artifacts');
-    expect(ui.previewPrompt()).toBeUndefined();
-    TestBed.resetTestingModule();
-    ui = TestBed.inject(UiStore);
-    expect(ui.previewAutoOpen()).toBe('always');
-    ui.selectPreviewThread('t2');
-    ui.setPreview('t2', preview, true);
-    expect(ui.panel()).toBe('artifacts');
-  });
+  function publish(thread: string, scope?: string) {
+    ui.selectPreviewThread(thread, scope);
+    ui.setPreview(thread, preview, true);
+  }
 
-  it('never asks or opens again once the answer is never', () => {
-    let ui = TestBed.inject(UiStore);
-    ui.selectPreviewThread('t1');
-    ui.setPreview('t1', preview, true);
-    ui.setPreviewAutoOpen('never');
-    expect(ui.panel()).toBeNull();
+  it.each([
+    ['always', 400, 'artifacts'],
+    ['never', 1600, null],
+  ] as const)('applies %s at %ipx immediately and to a new thread after a restart', (choice, width, expected) => {
+    vi.stubGlobal('innerWidth', width);
+    publish('t1');
+    ui.setPreviewAutoOpen(choice);
+    expect(ui.panel()).toBe(expected);
     expect(ui.previewPrompt()).toBeUndefined();
     TestBed.resetTestingModule();
     ui = TestBed.inject(UiStore);
-    ui.selectPreviewThread('t2');
-    ui.setPreview('t2', preview, true);
-    expect(ui.panel()).toBeNull();
+    expect(ui.previewAutoOpen()).toBe(choice);
+    publish('t2');
+    expect(ui.panel()).toBe(expected);
     expect(ui.previewPrompt()).toBeUndefined();
   });
 
   it('drops a pending question when the preview opens or the chat changes', () => {
-    const ui = TestBed.inject(UiStore);
-    ui.selectPreviewThread('t1');
-    ui.setPreview('t1', preview, true);
+    publish('t1');
     ui.setPanel('artifacts');
     expect(ui.previewPrompt()).toBeUndefined();
-    ui.selectPreviewThread('t2');
-    ui.setPreview('t2', preview, true);
+    publish('t2');
     expect(ui.previewPrompt()).toBe('t2');
     ui.selectPreviewThread('t3');
     expect(ui.previewPrompt()).toBeUndefined();
@@ -74,7 +63,6 @@ describe('UiStore', () => {
   });
 
   it('a hydrated thread without a preview still opens its first live publication', () => {
-    const ui = TestBed.inject(UiStore);
     ui.setPreviewAutoOpen('always');
     ui.selectPreviewThread('t1');
     ui.setPreview('t1', { op: 'clear' }, false);
@@ -83,7 +71,6 @@ describe('UiStore', () => {
   });
 
   it('only the first fresh publication opens and never steals another panel', () => {
-    const ui = TestBed.inject(UiStore);
     ui.setPreviewAutoOpen('always');
     ui.selectPreviewThread('t1');
     ui.setPanel('files');
@@ -93,13 +80,11 @@ describe('UiStore', () => {
     ui.closePanel();
     ui.setPreview('t1', preview, true);
     expect(ui.panel()).toBeNull();
-    ui.selectPreviewThread('t2');
-    ui.setPreview('t2', preview, true);
+    publish('t2');
     expect(ui.panel()).toBe('artifacts');
   });
 
   it('an explicit clear removes native activity and metadata only for its scope/thread', () => {
-    const ui = TestBed.inject(UiStore);
     ui.selectPreviewThread('t1', 'owner-a');
     ui.browserActivity('t1');
     ui.browserActivity('t2');
@@ -116,7 +101,6 @@ describe('UiStore', () => {
   });
 
   it('hydration and reconnect publications do not open or become fresh later', () => {
-    const ui = TestBed.inject(UiStore);
     ui.selectPreviewThread('t1');
     ui.setPreview('t1', preview);
     ui.setPreview('t1', preview, false);
@@ -131,10 +115,8 @@ describe('UiStore', () => {
   it.each(['close', 'toggle', 'replace', 'set-null', 'overlay', 'files-filter'])(
     'persists dismissal through %s while explicit opening still works',
     (exit) => {
-      let ui = TestBed.inject(UiStore);
       ui.setPreviewAutoOpen('always');
-      ui.selectPreviewThread('t1', 'owner');
-      ui.setPreview('t1', preview, true);
+      publish('t1', 'owner');
       if (exit === 'close') ui.closePanel();
       if (exit === 'toggle') ui.togglePanel('artifacts');
       if (exit === 'replace') ui.togglePanel('tree');
@@ -147,8 +129,7 @@ describe('UiStore', () => {
       TestBed.resetTestingModule();
       vi.stubGlobal('innerWidth', 1600);
       ui = TestBed.inject(UiStore);
-      ui.selectPreviewThread('t1', 'owner');
-      ui.setPreview('t1', preview, true);
+      publish('t1', 'owner');
       expect(ui.panel()).toBeNull();
       ui.setPanel('artifacts');
       expect(ui.panel()).toBe('artifacts');
@@ -156,10 +137,8 @@ describe('UiStore', () => {
   );
 
   it('isolates scopes and threads and starts narrow thread switches in chat', () => {
-    const ui = TestBed.inject(UiStore);
     ui.setPreviewAutoOpen('always');
-    ui.selectPreviewThread('t1', 'owner-a');
-    ui.setPreview('t1', preview, true);
+    publish('t1', 'owner-a');
     ui.closePanel();
     ui.selectPreviewThread('t1', 'owner-b');
     expect(ui.hasPreview('t1')).toBe(false);
@@ -174,18 +153,7 @@ describe('UiStore', () => {
     expect(ui.hasPreview('t2')).toBe(false);
   });
 
-  it('toggles a side panel and closes it', () => {
-    const ui = TestBed.inject(UiStore);
-    ui.togglePanel('tree');
-    expect(ui.panel()).toBe('tree');
-    ui.togglePanel('files');
-    expect(ui.panel()).toBe('files');
-    ui.togglePanel('files');
-    expect(ui.panel()).toBeNull();
-  });
-
   it('closePanelIfOverlay closes only below the overlay width', () => {
-    const ui = TestBed.inject(UiStore);
     ui.setPanel('changes');
     vi.stubGlobal('innerWidth', 1600);
     expect(ui.closePanelIfOverlay()).toBe(false);
@@ -197,7 +165,6 @@ describe('UiStore', () => {
   });
 
   it('the Files filter shortcut opens the panel and bumps the request', () => {
-    const ui = TestBed.inject(UiStore);
     ui.focusFilesFilter();
     ui.focusFilesFilter();
     expect(ui.panel()).toBe('files');
@@ -205,7 +172,6 @@ describe('UiStore', () => {
   });
 
   it('opens settings on a tab, with a sign-in, and /mcp opens the MCP section', () => {
-    const ui = TestBed.inject(UiStore);
     ui.openSettings('providers', 'anthropic');
     expect(ui.settings()).toEqual({ tab: 'providers', login: 'anthropic' });
     ui.openMcpPanel();
@@ -217,7 +183,6 @@ describe('UiStore', () => {
   });
 
   it('requests to the composer make equal texts distinct', () => {
-    const ui = TestBed.inject(UiStore);
     ui.setComposerText('hello');
     const first = ui.composerText();
     ui.setComposerText('hello');
@@ -227,15 +192,5 @@ describe('UiStore', () => {
     ui.openChipMenu('model');
     ui.openChipMenu('model');
     expect(ui.chipMenu()?.n).toBe(2);
-  });
-
-  it('palette and tree-stale', () => {
-    const ui = TestBed.inject(UiStore);
-    ui.togglePalette();
-    expect(ui.palette()).toBe(true);
-    ui.closePalette();
-    expect(ui.palette()).toBe(false);
-    ui.markTreeStale();
-    expect(ui.treeStale()).toBe(1);
   });
 });

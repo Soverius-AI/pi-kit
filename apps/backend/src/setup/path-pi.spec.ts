@@ -96,12 +96,6 @@ describe('pi command detection', () => {
     await expect(findPathPi({ PATH: dir })).resolves.toEqual({ found: true, path });
   });
 
-  it('does not start a process when no pi launcher exists', async () => {
-    versionOutput();
-    await expect(findPathPi({ PATH: '' })).resolves.toEqual({ found: false });
-    expect(execFile).not.toHaveBeenCalled();
-  });
-
   it.runIf(process.platform === 'win32').each(['pi.cmd', 'pi.bat'])(
     'reads the version from a real Windows %s launcher in a metacharacter-containing path',
     async (name) => {

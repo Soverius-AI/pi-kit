@@ -1,5 +1,6 @@
+import { baseOf, localBranchOf, type WherePlan } from '@pi-kit/protocol';
 import type { Translate } from '@pi-kit/i18n';
-import type { ProjectGit, StartMode, ThreadPlacement, ThreadSummary, WorktreeSettings } from '@pi-kit/protocol';
+import type { ProjectGit, ThreadSummary, WorktreeSettings } from '@pi-kit/protocol';
 import { threadLabel } from './thread-groups';
 import { shortTime } from './thread-state';
 
@@ -8,104 +9,15 @@ import { shortTime } from './thread-state';
  * menus, the sentences it shows, and the request that applies it at the first Send. Pure functions; `NewThreadStore` keeps the plans, the row component draws them.
  */
 
-export type WhereMode = 'local' | 'worktree';
-
-export interface WherePlan {
-  /** `ask`: the project wants the choice made each time; nothing is selected and Send waits. */
-  mode: WhereMode | 'ask';
-  /** Local: switch to this branch first (null: stay on the checked-out one). */
-  localBranch: string | null;
-  /** Local: make this branch from the checked-out one ("New branch from main…"). */
-  newBranch: string | null;
-  /** Local: a setup script to type into the folder's terminal first (null: none). */
-  localSetup: string | null;
-  /** Worktree: the base (null: the project's, else the checked-out branch). `origin/main` is fetched first. */
-  from: string | null;
-  /** Worktree: carry the folder's uncommitted changes. */
-  carry: boolean;
-  /** Worktree: the branch is named `<prefix><name>` from the first message, left off (detached), or typed. */
-  naming: 'named' | 'detached' | 'typed';
-  typed: string;
-  /** Worktree: a setup script id; `undefined` is the project's first (default), `null` none. */
-  setup: string | null | undefined;
-  /** Keep this choice as the project's default when the thread starts. */
-  remember: boolean;
-}
-
-/** The plan a new thread starts from: the project's defaults (Start, Carry, Branch). A folder that is not a repository is Local only. */
-export function initialPlan(settings: WorktreeSettings | undefined, git: ProjectGit | undefined): WherePlan {
-  const repo = git?.git ?? settings?.git ?? false;
-  const start: StartMode = !repo ? 'local' : (settings?.start ?? 'local');
-  return {
-    mode: start,
-    localBranch: null,
-    newBranch: null,
-    localSetup: null,
-    from: settings?.base ?? null,
-    carry: settings?.carryChanges === 'always' && (git?.dirty ?? 0) > 0,
-    naming: settings?.branchMode === 'detached' ? 'detached' : 'named',
-    typed: '',
-    setup: undefined,
-    remember: false,
-  };
-}
-
-/** The base a worktree is cut from, as the plan or the project says; the checked-out branch otherwise. */
-export const baseOf = (plan: WherePlan, git: ProjectGit | undefined): string =>
-  plan.from ?? git?.branch ?? git?.head ?? 'HEAD';
-
-/** The branch a Local thread will be on when it starts. */
-export const localBranchOf = (plan: WherePlan, git: ProjectGit | undefined): string =>
-  plan.newBranch ?? plan.localBranch ?? git?.branch ?? git?.head ?? 'HEAD';
-
-/** A name the first message gives the worktree: its first line, without a command prefix, cut at 80 characters. */
-export function nameFromMessage(text: string): string | undefined {
-  const line =
-    text
-      .trim()
-      .split('\n')[0]
-      ?.replace(/^[/!]+\S*\s*/, '')
-      .trim() ?? '';
-  return line ? line.slice(0, 80) : undefined;
-}
-
-/**
- * The request that applies the plan to the thread, or `undefined` when there is nothing to apply (Local, on the branch that is checked out, no script). `ask` has no
- * request: Send waits for a choice.
- */
-export function placementOf(
-  plan: WherePlan,
-  git: ProjectGit | undefined,
-  message: string,
-): ThreadPlacement | undefined {
-  if (plan.mode === 'ask' || !git?.git) return undefined;
-  if (plan.mode === 'local') {
-    const switchTo = plan.newBranch ?? (plan.localBranch && plan.localBranch !== git.branch ? plan.localBranch : null);
-    if (!switchTo && !plan.localSetup) return undefined;
-    return {
-      local: {
-        ...(switchTo ? { branch: switchTo } : {}),
-        ...(plan.newBranch ? { create: true } : {}),
-        ...(plan.localSetup ? { setup: plan.localSetup } : {}),
-      },
-    };
-  }
-  const name = nameFromMessage(message);
-  return {
-    worktree: {
-      ...(plan.from ? { base: plan.from } : {}),
-      // The checkbox exists only while the folder has changes; a project rule of "never" is the server's to keep.
-      ...(git.dirty > 0 ? { carryChanges: plan.carry } : {}),
-      ...(plan.naming === 'detached'
-        ? { branch: null }
-        : plan.naming === 'typed' && plan.typed.trim()
-          ? { branch: plan.typed.trim() }
-          : {}),
-      ...(plan.setup !== undefined ? { setup: plan.setup } : {}),
-      ...(name ? { name } : {}),
-    },
-  };
-}
+export {
+  type WhereMode,
+  type WherePlan,
+  initialPlan,
+  baseOf,
+  localBranchOf,
+  nameFromMessage,
+  placementOf,
+} from '@pi-kit/protocol';
 
 /** Send has to wait: the project asks each time and nothing was chosen, or a typed branch is empty. */
 export function sendBlocker(translate: Translate, plan: WherePlan): string | undefined {

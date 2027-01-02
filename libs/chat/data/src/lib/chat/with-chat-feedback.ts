@@ -8,7 +8,8 @@ import {
   withState,
   type SignalStoreFeatureType,
 } from '@ngrx/signals';
-import { threadsListFeedback, threadsPutFeedback, unwrap } from '@pi-kit/api';
+import { sessionActions, OrderedSends } from '@pi-kit/agent-client';
+import { threadsListFeedback, unwrap } from '@pi-kit/api';
 import type { FeedbackRating } from '@pi-kit/protocol';
 import { initialFeedback } from './chat-state';
 import { withChatState } from './with-chat-state';
@@ -32,7 +33,7 @@ export function withChatFeedback<_>() {
       const destroyRef = inject(DestroyRef);
       const revisions = new Map<string, number>();
       const confirmed = new Map<string, FeedbackRating | undefined>();
-      const writes = new Map<string, Promise<void>>();
+      const writes = new OrderedSends();
       const setRating = (messageId: string, rating: FeedbackRating | undefined): void =>
         patchState(store, (s) => {
           const feedback = { ...s.feedback };
@@ -83,13 +84,7 @@ export function withChatFeedback<_>() {
             !destroyRef.destroyed && id === store._threads.selectedId() && epoch === store._internal.threadEpoch;
           const write = async (): Promise<void> => {
             try {
-              await unwrap(
-                threadsPutFeedback({
-                  client: store._api.client,
-                  path: { id },
-                  body: { messageId, rating: next ?? null },
-                }),
-              );
+              await sessionActions({ client: store._api.client }, id).rate({ messageId, rating: next ?? null });
               if (current()) confirmed.set(key, next);
             } catch (error) {
               if (current() && revisions.get(key) === version) {
@@ -103,14 +98,7 @@ export function withChatFeedback<_>() {
               }
             }
           };
-          const previous = writes.get(key);
-          const pending = previous ? previous.then(write) : write();
-          writes.set(key, pending);
-          try {
-            await pending;
-          } finally {
-            if (writes.get(key) === pending) writes.delete(key);
-          }
+          await writes.send(key, write);
         },
       };
     }),

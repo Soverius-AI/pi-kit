@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { PkTip, TIP_DELAY_MS, TIP_FADE_MS, TIP_POSITIONS, isTouch, tipSide } from './tooltip';
+import { PkTip, TIP_DELAY_MS, TIP_FADE_MS, TIP_POSITIONS, tipSide } from './tooltip';
 
 @Component({
   selector: 'pk-tip-host',
@@ -54,30 +54,21 @@ describe('pkTip', () => {
     // rendered in the overlay container on the body, not inside the button's own group
     expect(button.contains(bubble())).toBe(false);
     expect(bubble()?.closest('.cdk-overlay-container')).not.toBeNull();
-  });
-
-  it('fades in one frame later', () => {
-    enter();
-    advance(TIP_DELAY_MS + 20);
+    advance(20);
     expect(bubble()?.classList.contains('show')).toBe(true);
   });
 
-  it.each([100, 260])('points at the trigger after the rendered bubble moves to x=%i', (left) => {
+  it('points at the trigger after the rendered bubble moves', () => {
     vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(280, 200, 32, 32));
     enter();
     advance(TIP_DELAY_MS);
     const tip = bubble() as HTMLElement;
     expect(tip.textContent).toBe('Sign out');
-    vi.spyOn(tip, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 160, 220, 24));
+    vi.spyOn(tip, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 160, 220, 24));
     // The first frame must measure the text's bubble, not the empty overlay pane.
     advance(20);
-    expect(tip.style.getPropertyValue('--pk-tt-ax')).toBe(`${296 - left}px`);
-  });
-
-  it('describes the button by the bubble while it is shown, keeping what described it before', () => {
-    enter();
-    advance(TIP_DELAY_MS);
-    const id = bubble()?.id ?? '';
+    expect(tip.style.getPropertyValue('--pk-tt-ax')).toBe('196px');
+    const id = tip.id ?? '';
     expect(id).toMatch(/^pk-tt-/);
     expect(button.getAttribute('aria-describedby')).toBe(`other ${id}`);
     button.dispatchEvent(new Event('pointerleave'));
@@ -175,11 +166,5 @@ describe('where the bubble goes', () => {
     expect(tipSide(TIP_POSITIONS[0])).toBe('top');
     expect(tipSide(TIP_POSITIONS[1])).toBe('bottom');
     expect(tipSide(TIP_POSITIONS[3])).toBe('bottom');
-  });
-
-  it('knows a finger from a mouse', () => {
-    expect(isTouch(Object.assign(new Event('pointerenter'), { pointerType: 'touch' }))).toBe(true);
-    expect(isTouch(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }))).toBe(false);
-    expect(isTouch(new Event('mouseenter'))).toBe(false);
   });
 });

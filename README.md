@@ -58,11 +58,12 @@ Provider usage and billing are separate from the desktop app.
 
 ## Develop
 
-Use **Node.js 24** and **pnpm 11** (the exact pnpm version is pinned in `package.json`).
+Use **Node.js 26 LTS** (see `.nvmrc`) and **pnpm 11** (the exact pnpm version is pinned in `package.json`).
 From the repository root:
 
 ```sh
-corepack enable
+nvm install
+npm install -g "$(node -p 'require("./package.json").packageManager')"
 pnpm install --frozen-lockfile
 pnpm run dev          # Electron app with live development builds
 ```

@@ -39,29 +39,26 @@ async function verify(events: BaseEvent[]) {
   return firstValueFrom(from([started, ...events]).pipe(verifyEvents(false), toArray()));
 }
 
-describe.each(['tool-run', 'abort', 'queue'])('recorded pi run: %s', (name) => {
-  const events = fixture(name);
+const activities = (events: BaseEvent[]) =>
+  only(events, EventType.ACTIVITY_SNAPSHOT) as unknown as {
+    messageId: string;
+    activityType: string;
+    content: Record<string, unknown>;
+  }[];
 
-  it('maps to events AG-UI accepts and its stream verifier passes', async () => {
-    const { out } = run(events);
-    for (const e of out) expect(() => EventSchemas.parse(e)).not.toThrow();
-    await expect(verify(out)).resolves.toBeTruthy();
-  });
-
-  it('ends with exactly one terminal event', () => {
-    const { out } = run(events);
-    const terminal = out.filter((e) => e.type === EventType.RUN_FINISHED || e.type === EventType.RUN_ERROR);
-    expect(terminal).toHaveLength(1);
-    expect(out.at(-1)).toBe(terminal[0]);
-  });
-
-  it('emits only valid pi.* custom events', () => {
-    const { out } = run(events);
-    for (const e of only(out, EventType.CUSTOM)) {
-      expect(parsePiCustomEvent(e as unknown as { name: string; value: unknown })).toBeDefined();
-    }
-  });
-});
+async function verifyRecording(out: BaseEvent[]) {
+  for (const e of out) expect(() => EventSchemas.parse(e)).not.toThrow();
+  await expect(verify(out)).resolves.toBeTruthy();
+  for (const a of activities(out)) {
+    expect(() => PI_ACTIVITY_TYPES[a.activityType as keyof typeof PI_ACTIVITY_TYPES].parse(a.content)).not.toThrow();
+  }
+  const terminal = out.filter((e) => e.type === EventType.RUN_FINISHED || e.type === EventType.RUN_ERROR);
+  expect(terminal).toHaveLength(1);
+  expect(out.at(-1)).toBe(terminal[0]);
+  for (const e of only(out, EventType.CUSTOM)) {
+    expect(parsePiCustomEvent(e as unknown as { name: string; value: unknown })).toBeDefined();
+  }
+}
 
 describe('tool run (text, thinking, tool call)', () => {
   const { out } = run(fixture('tool-run'));
@@ -80,18 +77,18 @@ describe('tool run (text, thinking, tool call)', () => {
     const result = only(out, EventType.TOOL_CALL_RESULT)[0] as unknown as Record<string, string>;
     expect(result['content']).toBe('hello pi-kit\n');
     expect(result['toolCallId']).toBe(start['toolCallId']);
+    const firstTurn = activities(out).find((a) => a.activityType === 'pi.turn_usage');
+    expect(firstTurn?.messageId).toBe(`usage:${start['parentMessageId']}`);
   });
 
-  it('attaches the tool call to the assistant message of its turn', () => {
-    const start = only(out, EventType.TOOL_CALL_START)[0] as unknown as Record<string, string>;
-    expect(start['parentMessageId']).toMatch(/^id-\d+$/);
-  });
-
-  it('maps thinking to reasoning events and text to text events', () => {
-    expect(only(out, EventType.REASONING_START).length).toBe(2);
+  it('streams reasoning and text and finishes a valid AG-UI run', async () => {
+    const starts = only(out, EventType.REASONING_START) as unknown as { timestamp: number }[];
+    const ends = only(out, EventType.REASONING_END) as unknown as { timestamp: number }[];
+    expect(starts).toHaveLength(2);
+    expect(ends).toHaveLength(2);
+    starts.forEach((start, index) => expect(ends[index].timestamp).toBeGreaterThan(start.timestamp));
     expect(only(out, EventType.REASONING_MESSAGE_START).length).toBe(2);
     expect(only(out, EventType.REASONING_MESSAGE_END).length).toBe(2);
-    expect(only(out, EventType.REASONING_END).length).toBe(2);
     const text = only(out, EventType.TEXT_MESSAGE_CONTENT)
       .map((e) => (e as unknown as { delta: string }).delta)
       .join('');
@@ -104,9 +101,7 @@ describe('tool run (text, thinking, tool call)', () => {
     expect(text).toBe(final[0]);
     expect(only(out, EventType.TEXT_MESSAGE_START)).toHaveLength(1);
     expect(only(out, EventType.TEXT_MESSAGE_END)).toHaveLength(1);
-  });
-
-  it('finishes the run successfully with the thread and run ids', () => {
+    await verifyRecording(out);
     expect(out.at(-1)).toMatchObject({
       type: EventType.RUN_FINISHED,
       threadId: 't1',
@@ -116,29 +111,21 @@ describe('tool run (text, thinking, tool call)', () => {
   });
 
   it('reports usage once per completed assistant message and the model once', () => {
-    expect(custom(out, 'pi.usage')).toHaveLength(2);
+    const events = custom(out, 'pi.usage');
+    expect(events).toHaveLength(2);
+    for (const e of events) {
+      expect((e as unknown as { value: { contextTokens: number } }).value.contextTokens).toBeGreaterThan(0);
+    }
     expect(custom(out, 'pi.model')).toHaveLength(1);
     expect(custom(out, 'pi.model')[0]).toMatchObject({ value: { provider: 'llama-swap' } });
-  });
-
-  it('puts each completed request in the transcript as a pi.turn_usage activity next to its assistant message', () => {
-    const usage = (
-      only(out, EventType.ACTIVITY_SNAPSHOT) as unknown as {
-        activityType: string;
-        messageId: string;
-        content: unknown;
-      }[]
-    ).filter((a) => a.activityType === 'pi.turn_usage');
+    const usage = activities(out).filter((a) => a.activityType === 'pi.turn_usage');
     expect(usage).toHaveLength(2);
     for (const a of usage) {
-      expect(() => PI_ACTIVITY_TYPES['pi.turn_usage'].parse(a.content)).not.toThrow();
-      expect(a.messageId).toMatch(/^usage:/);
       expect(a.content).toMatchObject({ provider: 'llama-swap', elapsedMs: expect.any(Number) });
     }
-    const starts = only(out, EventType.TEXT_MESSAGE_START).map(
-      (e) => (e as unknown as { messageId: string }).messageId,
-    );
-    expect(starts.some((id) => usage[1].messageId === `usage:${id}`)).toBe(true);
+    expect(only(out, EventType.TEXT_MESSAGE_START)[0]).toMatchObject({
+      messageId: usage[1].messageId.slice('usage:'.length),
+    });
   });
 
   it('does not emit pi.model again when the run starts on the same model', () => {
@@ -169,33 +156,29 @@ describe('tool run (text, thinking, tool call)', () => {
   });
 });
 
-describe('aborted run', () => {
+it('closes reasoning and cancels a valid AG-UI run on abort', async () => {
   const { out } = run(fixture('abort'));
-  it('closes the open reasoning block and ends with RUN_FINISHED carrying result.aborted', () => {
-    expect(only(out, EventType.REASONING_END)).toHaveLength(1);
-    expect(out.at(-1)).toMatchObject({
-      type: EventType.RUN_FINISHED,
-      outcome: { type: 'cancelled' },
-      result: { aborted: true },
-    });
-    expect(only(out, EventType.RUN_ERROR)).toHaveLength(0);
+  await verifyRecording(out);
+  expect(only(out, EventType.REASONING_END)).toHaveLength(1);
+  expect(out.at(-1)).toMatchObject({
+    type: EventType.RUN_FINISHED,
+    outcome: { type: 'cancelled' },
+    result: { aborted: true },
   });
+  expect(only(out, EventType.RUN_ERROR)).toHaveLength(0);
 });
 
-describe('queue run', () => {
+it('drains a follow-up from the queue and replays it as a user message in the same run', async () => {
   const { out } = run(fixture('queue'));
-  it('maps queue_update to pi.queue with the queue lengths and the queued texts', () => {
-    expect(custom(out, 'pi.queue').map((e) => (e as unknown as { value: unknown }).value)).toEqual([
-      { steer: 0, followUp: 1, steerTexts: [], followUpTexts: ['Now say the word two.'] },
-      { steer: 0, followUp: 0, steerTexts: [], followUpTexts: [] },
-    ]);
-  });
-  it('produces two assistant text messages, the follow-up as a user message, and one run', () => {
-    const roles = only(out, EventType.TEXT_MESSAGE_START).map((e) => (e as unknown as { role: string }).role);
-    expect(roles.filter((r) => r === 'assistant')).toHaveLength(2);
-    expect(roles.filter((r) => r === 'user')).toHaveLength(1);
-    expect(only(out, EventType.RUN_FINISHED)).toHaveLength(1);
-  });
+  await verifyRecording(out);
+  expect(custom(out, 'pi.queue').map((e) => (e as unknown as { value: unknown }).value)).toEqual([
+    { steer: 0, followUp: 1, steerTexts: [], followUpTexts: ['Now say the word two.'] },
+    { steer: 0, followUp: 0, steerTexts: [], followUpTexts: [] },
+  ]);
+  const roles = only(out, EventType.TEXT_MESSAGE_START).map((e) => (e as unknown as { role: string }).role);
+  expect(roles.filter((r) => r === 'assistant')).toHaveLength(2);
+  expect(roles.filter((r) => r === 'user')).toHaveLength(1);
+  expect(only(out, EventType.RUN_FINISHED)).toHaveLength(1);
 });
 
 describe('events without a recording (shapes from pi docs/json.md)', () => {
@@ -360,12 +343,6 @@ describe('events without a recording (shapes from pi docs/json.md)', () => {
 });
 
 describe('tool activities', () => {
-  const activities = (events: BaseEvent[]) =>
-    only(events, EventType.ACTIVITY_SNAPSHOT) as unknown as {
-      messageId: string;
-      activityType: string;
-      content: Record<string, unknown>;
-    }[];
   const byId = (events: BaseEvent[], id: string) => activities(events).filter((a) => a.messageId === id);
 
   it('gives every tool call a pi.tool activity that runs, streams a sub-line and ends with its duration', () => {
@@ -493,14 +470,6 @@ describe('tool activities', () => {
     });
     expect(byId(out, 'diff:f')).toHaveLength(0);
   });
-
-  it('every activity validates against the protocol schemas and the whole run against AG-UI', async () => {
-    const { out } = run(fixture('tool-run'));
-    for (const a of activities(out)) {
-      expect(() => PI_ACTIVITY_TYPES[a.activityType as keyof typeof PI_ACTIVITY_TYPES].parse(a.content)).not.toThrow();
-    }
-    await expect(verify(out)).resolves.toBeTruthy();
-  });
 });
 
 describe('steering, compaction marker and usage', () => {
@@ -561,21 +530,6 @@ describe('steering, compaction marker and usage', () => {
       activityType: 'pi.compaction',
       content: { tokensBefore: 90, tokensAfter: 30, summary: 's' },
     });
-  });
-
-  it('reports the tokens in context with usage', () => {
-    const { out } = run(fixture('tool-run'));
-    for (const e of custom(out, 'pi.usage')) {
-      expect((e as unknown as { value: { contextTokens: number } }).value.contextTokens).toBeGreaterThan(0);
-    }
-  });
-
-  it('puts a timestamp on reasoning start and end so the UI can say how long pi thought', () => {
-    const { out } = run(fixture('tool-run'));
-    const starts = only(out, EventType.REASONING_START) as unknown as { timestamp: number }[];
-    const ends = only(out, EventType.REASONING_END) as unknown as { timestamp: number }[];
-    expect(starts.every((e) => typeof e.timestamp === 'number')).toBe(true);
-    expect(ends[0].timestamp).toBeGreaterThan(starts[0].timestamp);
   });
 });
 

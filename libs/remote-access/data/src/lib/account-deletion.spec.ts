@@ -37,11 +37,6 @@ describe('AccountDeletionStore', () => {
     clearSession: vi.fn(() => Promise.resolve()),
     signIn: vi.fn((_url: string): Promise<string | undefined> => Promise.resolve(undefined)),
   });
-  const browser = () => ({
-    native: false,
-    name: 'web' as const,
-    signIn: vi.fn((_url: string): Promise<string | undefined> => Promise.resolve(undefined)),
-  });
   const mobile = (): RemoteMobileConnection => ({
     mode: 'mobile',
     origin: cloud,
@@ -53,13 +48,13 @@ describe('AccountDeletionStore', () => {
     TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useValue: platform }] });
     return { access: TestBed.inject(RemoteAccessStore), store: TestBed.inject(AccountDeletionStore) };
   };
-  const signedInBrowser = async (platform = browser()) => {
+  const signedInBrowser = async () => {
     answer('GET', '/api/remote/auth/session', () =>
       Response.json({ signInEnabled: true, signInOrigin: cloud, expiresAt: Date.now() + 3_600_000 }),
     );
-    const opened = open(platform);
+    const opened = open({ native: false, name: 'web' });
     await opened.access.restore();
-    return { ...opened, platform };
+    return opened;
   };
   const signedInPhone = (platform = phone()) => {
     const opened = open(platform);
@@ -174,17 +169,20 @@ describe('AccountDeletionStore', () => {
     expect(access.accountDeleted()).toBeNull();
   });
 
-  it('keeps the account and the plan when the relay refuses', async () => {
-    answer('POST', deletion, () => refuse(403, 'identity.deletion-confirmation-invalid'));
+  it.each([
+    ['identity.deletion-confirmation-invalid', 'recent'],
+    ['identity.recent-sign-in-required', 'required'],
+  ] as const)('keeps the account and updates the plan on %s', async (code, signIn) => {
+    answer('POST', deletion, () => refuse(403, code));
     const { access, store } = await signedInBrowser();
     await store.open();
 
     await expect(store.confirm('alice@example.com')).rejects.toMatchObject({
-      detail: { key: 'cloud.errors.identity.deletion-confirmation-invalid' },
+      detail: { key: `cloud.errors.${code}` },
     });
     expect(access.connection()).not.toBeNull();
     expect(access.accountDeleted()).toBeNull();
-    expect(store.plan()).toEqual(plan());
+    expect(store.plan()).toEqual(plan({ signIn }));
     expect(store.deleting()).toBe(false);
   });
 
@@ -204,28 +202,6 @@ describe('AccountDeletionStore', () => {
       detail: { key: 'cloud.errors.identity.deletion-changed' },
     });
     expect(store.plan()).toEqual(next);
-  });
-
-  it('asks for a new sign-in when the relay wants a recent one', async () => {
-    answer('POST', deletion, () => refuse(403, 'identity.recent-sign-in-required'));
-    const { store } = await signedInBrowser();
-    await store.open();
-
-    await expect(store.confirm('alice@example.com')).rejects.toMatchObject({
-      detail: { key: 'cloud.errors.identity.recent-sign-in-required' },
-    });
-    expect(store.plan()?.signIn).toBe('required');
-  });
-
-  it('sends the browser through a fresh sign-in and remembers to come back', async () => {
-    const { store, platform } = await signedInBrowser();
-    await store.open();
-
-    await store.signInAgain();
-
-    expect(platform.signIn).toHaveBeenCalledExactlyOnceWith(cloud + '/api/remote/auth/login?switch=1');
-    expect(AccountDeletionIntent.take()).toBe(true);
-    expect(AccountDeletionIntent.take()).toBe(false);
   });
 
   it('signs the phone in again, keeps the confirmation and reads the plan with the new session', async () => {

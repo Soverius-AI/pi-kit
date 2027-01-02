@@ -1,10 +1,8 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { calculateJwkThumbprint } from 'jose';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { PeerIdentitySchema, type PeerIdentity, type ReviewComment } from '@pi-kit/protocol';
+import { testDatabase } from '../testing';
 import { AttendantRepository } from './attendant.repository';
 import { ChangesRepository } from './changes.repository';
 import { DatabaseService } from './database.service';
@@ -14,15 +12,9 @@ import { MetaRepository } from './meta.repository';
 import { PeersRepository } from './peers.repository';
 import { SkillDraftsRepository } from './skill-drafts.repository';
 
-let dir: string;
 let db: DatabaseService;
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-async-repositories-'));
-  db = await DatabaseService.create({ dataDir: dir });
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
+  db = await testDatabase();
 });
 const comment = (id: string): ReviewComment => ({
   id,
@@ -62,13 +54,15 @@ describe('async repository atomicity', () => {
     await db.db.exec(
       "CREATE TRIGGER reject_comment BEFORE INSERT ON review_comments WHEN NEW.id = 'bad' BEGIN SELECT RAISE(ABORT, 'bad comment'); END",
     );
-    await expect(changes.replaceComments('t', [comment('first'), comment('bad')])).rejects.toThrow('bad comment');
+    await expect(
+      changes.replaceComments('t', [comment('first'), comment('bad')], [comment('original')]),
+    ).rejects.toThrow('bad comment');
     expect(await changes.comments('t')).toEqual([comment('original')]);
     await Promise.all([
       changes.replaceComments('t', [comment('a'), comment('b')]),
       changes.replaceComments('t', [comment('c')]),
     ]);
-    expect(await changes.comments('t')).toEqual([comment('c')]);
+    expect(await changes.comments('t')).toEqual(['original', 'a', 'b', 'c'].map(comment));
   });
 
   it('keeps concurrent lease renewals and metadata marks from losing the first write', async () => {

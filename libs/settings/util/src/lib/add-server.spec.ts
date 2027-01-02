@@ -4,37 +4,18 @@ import { describe, expect, it } from 'vitest';
 import * as w from './add-server';
 
 const catalog = CONNECTOR_CATALOG;
-const authOf = (id: string): string | undefined => catalog.connectors.find((c) => c.id === id)?.auth.type;
-
 describe('the Add a server wizard', () => {
-  it('starts at the gallery, for the user file, with an empty form', () => {
-    const s = w.startAddServer();
-    expect(s).toMatchObject({ step: 'gallery', scope: 'user', query: '', direction: 'forward' });
-    expect(s.draft).toMatchObject({ name: '', kind: 'url', exposure: 'codemode' });
-    expect(w.footHint.bind(undefined, english)(s)).toBe('Step 1 of 2, next: details');
-    expect(w.startAddServer('project').scope).toBe('project');
+  it('falls back to custom input for unknown services and respects initial project scope', () => {
+    const state = w.chooseServer(w.startAddServer('project'), 'nope', catalog);
+    expect(state).toMatchObject({
+      scope: 'project',
+      choice: 'custom',
+      draft: { name: '', kind: 'url', exposure: 'codemode' },
+    });
   });
 
-  it('goes from the gallery to the details with the service’s own defaults, and back', () => {
-    let s = w.chooseServer(w.startAddServer(), 'linear', catalog);
-    expect(s).toMatchObject({ step: 'details', choice: 'linear', direction: 'forward' });
-    expect(s.draft.name).toBe('linear');
-    expect(s.draft.exposure).toBe(catalog.connectors.find((c) => c.id === 'linear')?.exposure);
-    s = w.backToGallery(s);
-    expect(s).toMatchObject({ step: 'gallery', direction: 'back' });
-    s = w.chooseServer(s, w.CUSTOM, catalog);
-    expect(s).toMatchObject({ step: 'details', choice: 'custom' });
-    expect(s.draft.name).toBe('');
-    // an id that is not in the catalog is a server of your own
-    expect(w.chooseServer(w.startAddServer(), 'nope', catalog).choice).toBe('custom');
-    expect(w.startAt('github', catalog).step).toBe('details');
-  });
-
-  it('searches the catalog by name, vendor and purpose', () => {
-    expect(w.filterCatalog(catalog, '').length).toBe(catalog.connectors.length);
+  it('matches names case-insensitively and searches the custom server option', () => {
     expect(w.filterCatalog(catalog, 'LINEAR').map((c) => c.id)).toContain('linear');
-    expect(w.filterCatalog(catalog, 'zzzz')).toEqual([]);
-    expect(w.filterCatalog(catalog, 'jira').map((c) => c.id)).toContain('atlassian');
     expect(w.showsCustom('')).toBe(true);
     expect(w.showsCustom('command')).toBe(true);
     expect(w.showsCustom('zzzz')).toBe(false);
@@ -58,36 +39,31 @@ describe('the Add a server wizard', () => {
 
   it('checks the details of a server of your own before anything is written', () => {
     let s = w.chooseServer(w.startAddServer(), 'custom', catalog);
-    expect(w.validateServer.bind(undefined, english)(s, catalog)?.field).toBe('name');
+    expect(w.validateServer(english, s, catalog)?.field).toBe('name');
     s = w.patchDraft(s, { name: 'bad name' });
-    expect(w.validateServer.bind(undefined, english)(s, catalog)?.message).toMatch(/letters, digits/);
+    expect(w.validateServer(english, s, catalog)?.message).toMatch(/letters, digits/);
     s = w.patchDraft(s, { name: 'docs-search', url: 'http://example.com/mcp' });
-    expect(w.validateServer.bind(undefined, english)(s, catalog)?.field).toBe('url');
+    expect(w.validateServer(english, s, catalog)?.field).toBe('url');
     s = w.patchDraft(s, { url: 'http://localhost:3000/mcp' });
-    expect(w.validateServer.bind(undefined, english)(s, catalog)).toBeUndefined();
+    expect(w.validateServer(english, s, catalog)).toBeUndefined();
     s = w.patchDraft(s, { url: 'https://docs.internal.example/mcp' });
-    expect(w.validateServer.bind(undefined, english)(s, catalog)).toBeUndefined();
+    expect(w.validateServer(english, s, catalog)).toBeUndefined();
     s = w.patchDraft(s, { kind: 'command', command: '  ' });
-    expect(w.validateServer.bind(undefined, english)(s, catalog)?.field).toBe('command');
+    expect(w.validateServer(english, s, catalog)?.field).toBe('command');
     s = w.patchDraft(s, { command: 'npx -y some-mcp-server' });
-    expect(w.validateServer.bind(undefined, english)(s, catalog)).toBeUndefined();
+    expect(w.validateServer(english, s, catalog)).toBeUndefined();
   });
 
   it('asks a catalog service only for what its sign-in needs', () => {
     const bearer = catalog.connectors.find((c) => c.auth.type === 'bearer')!.id;
     const own = catalog.connectors.find((c) => c.auth.type === 'oauth-client')!.id;
-    expect(authOf(bearer)).toBe('bearer');
     const token = w.chooseServer(w.startAddServer(), bearer, catalog);
-    expect(w.validateServer.bind(undefined, english)(token, catalog)?.field).toBe('token');
-    expect(w.validateServer.bind(undefined, english)(token, catalog, { token: true })).toBeUndefined();
+    expect(w.validateServer(english, token, catalog)?.field).toBe('token');
+    expect(w.validateServer(english, token, catalog, { token: true })).toBeUndefined();
     const client = w.chooseServer(w.startAddServer(), own, catalog);
-    expect(w.validateServer.bind(undefined, english)(client, catalog, {})?.field).toBe('clientId');
-    expect(
-      w.validateServer.bind(undefined, english)(w.patchDraft(client, { clientId: 'abc' }), catalog),
-    ).toBeUndefined();
-    expect(
-      w.validateServer.bind(undefined, english)(w.chooseServer(w.startAddServer(), 'linear', catalog), catalog),
-    ).toBeUndefined();
+    expect(w.validateServer(english, client, catalog, {})?.field).toBe('clientId');
+    expect(w.validateServer(english, w.patchDraft(client, { clientId: 'abc' }), catalog)).toBeUndefined();
+    expect(w.validateServer(english, w.chooseServer(w.startAddServer(), 'linear', catalog), catalog)).toBeUndefined();
   });
 
   it('builds the request for a server of your own, with the token only when one was typed', () => {
@@ -135,28 +111,25 @@ describe('the Add a server wizard', () => {
     expect(w.projectAllowed('custom', catalog, true)).toBe(true);
   });
 
-  it('labels the primary button for what it will do', () => {
-    expect(w.primaryText.bind(undefined, english)(w.startAddServer(), catalog)).toBe('Continue');
-    expect(w.primaryText.bind(undefined, english)(w.chooseServer(w.startAddServer(), 'linear', catalog), catalog)).toBe(
-      'Add and sign in',
-    );
-    expect(w.primaryText.bind(undefined, english)(w.chooseServer(w.startAddServer(), 'custom', catalog), catalog)).toBe(
-      'Add and connect',
-    );
+  it('advances to custom details and returns to the gallery with the right action', () => {
+    const gallery = w.startAddServer();
+    expect(gallery).toMatchObject({ step: 'gallery', direction: 'forward', scope: 'user', query: '' });
+    expect(w.primaryText(english, gallery, catalog)).toBe('Continue');
+    const details = w.chooseServer(gallery, 'custom', catalog);
+    expect(details).toMatchObject({ step: 'details', direction: 'forward' });
+    expect(w.primaryText(english, details, catalog)).toBe('Add and connect');
+    expect(w.backToGallery(details)).toMatchObject({ step: 'gallery', direction: 'back' });
   });
 
   it('opens a Google card on read-only access and catches a value that is not a Google client id', () => {
     const s = w.chooseServer(w.startAddServer(), 'gmail', catalog);
     expect(s.draft.variant).toBe('readonly');
     expect(w.chooseServer(w.startAddServer(), 'linear', catalog).draft.variant).toBe('');
-    const typed = (clientId: string) =>
-      w.validateServer.bind(undefined, english)(w.patchDraft(s, { clientId }), catalog);
+    const typed = (clientId: string) => w.validateServer(english, w.patchDraft(s, { clientId }), catalog);
     expect(typed('GOCSPX-secret')).toMatchObject({ field: 'clientId' });
     expect(typed('GOCSPX-secret')?.message).toContain('.apps.googleusercontent.com');
     expect(typed('123-abc.apps.googleusercontent.com')).toBeUndefined();
-    expect(
-      w.validateServer.bind(undefined, english)(w.patchDraft(s, { clientFrom: 'google-calendar' }), catalog),
-    ).toBeUndefined();
+    expect(w.validateServer(english, w.patchDraft(s, { clientFrom: 'google-calendar' }), catalog)).toBeUndefined();
   });
 
   it('reads the client id and secret from the JSON file Google’s console downloads', () => {

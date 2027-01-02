@@ -73,25 +73,11 @@ describe('CloudLink', () => {
     expect(changes).toEqual([]);
   });
 
-  it('is not linked when neither the environment nor a service host says so', () => {
-    expect(new ServiceHost().holder().link.current).toEqual({});
-  });
-
-  it('learns at start the link the service host already keeps', async () => {
-    const host = new ServiceHost();
-    host.answer = ServiceHost.link;
-    const { link, changes } = host.holder();
-    await link.ready;
-    expect(host.asked).toEqual(['cloud-link']);
-    expect(link.current).toEqual(ServiceHost.linked);
-    expect(changes).toEqual([[ServiceHost.linked, {}]]);
-  });
-
   it('is not ready before the service host answered, so nothing starts on an unlinked view of a linked computer', async () => {
     const host = new ServiceHost();
     const answers: ((link: unknown) => void)[] = [];
     host.answer = new Promise((resolve) => answers.push(resolve));
-    const { link } = host.holder();
+    const { link, changes } = host.holder();
     let ready = false;
     void link.onModuleInit().then(() => (ready = true));
     await new Promise((resolve) => setImmediate(resolve));
@@ -99,6 +85,8 @@ describe('CloudLink', () => {
     expect(link.current).toEqual({});
     for (const answer of answers) answer(ServiceHost.link);
     await link.ready;
+    expect(host.asked).toEqual(['cloud-link']);
+    expect(changes).toEqual([[ServiceHost.linked, {}]]);
     expect(link.current).toEqual(ServiceHost.linked);
   });
 

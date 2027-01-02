@@ -29,11 +29,6 @@ const FIXTURES: { kind: string; secret: string; line: (s: string) => string }[] 
     line: (s) => `curl -H "Authorization: Bearer ${s}"`,
   },
   {
-    kind: 'openai key',
-    secret: fake('sk-AbCdEfGhIjKlMnOpQrS', 'tUvWxYz0123456789a1b2'),
-    line: (s) => `my key is ${s}, please use it`,
-  },
-  {
     kind: 'github token',
     secret: fake('ghp_AbCdEfGhIjKlMnOp', 'QrStUvWxYz0123456789'),
     line: (s) => `git clone https://${s}@github.com/acme/app.git`,

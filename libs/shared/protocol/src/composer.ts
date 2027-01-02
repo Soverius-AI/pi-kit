@@ -102,3 +102,14 @@ export const ComposerRegistrationSchema = z
 export type ComposerRegistration = z.infer<typeof ComposerRegistrationSchema>;
 export type ComposerAction = z.infer<typeof ComposerActionSchema>;
 export type ComposerSuggestion = z.infer<typeof ComposerSuggestionSchema>;
+
+/** The `@path` tokens of a message, without the `@`. */
+export function fileRefsOf(text: string): string[] {
+  return [...text.matchAll(/(?:^|\s)@(\S+)/g)].map((m) => m[1].replace(/[.,;:!?)]+$/, '')).filter(Boolean);
+}
+
+/** The leading `/name` and the rest of a slash message, or `undefined` when the text is not a slash message. */
+export function parseSlash(text: string): { name: string; args: string } | undefined {
+  const m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text);
+  return m ? { name: m[1], args: m[2] ?? '' } : undefined;
+}

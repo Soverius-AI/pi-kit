@@ -132,20 +132,17 @@ describe('MobileDevicesView', () => {
     expect(store.loadDevices).not.toHaveBeenCalled();
   });
 
-  it('shows how far the runtime download is', () => {
+  it('shows progress and explains a failed runtime download', () => {
     state.set({ ...base, runtime: { status: 'installing', done: 40, total: 141, error: null } });
-    const { find } = render();
+    const { find, element, fixture } = render();
     expect(find('mobile-devices-installing')?.textContent).toContain('40 of 141');
-  });
-
-  it('says why the runtime could not be installed', () => {
     state.set({ ...base, runtime: { status: 'failed', done: 0, total: 0, error: 'relay does not match' } });
-    const { element } = render();
+    fixture.detectChanges();
     expect(element.textContent).toContain('The device runtime could not be installed');
     expect(element.textContent).toContain('relay does not match');
   });
 
-  it('lists the devices and starts the chosen one', () => {
+  it('starts the chosen device and enables controls until pi takes over', () => {
     const { fixture, element, find } = render();
     expect(store.load).toHaveBeenCalled();
     expect(store.loadDevices).toHaveBeenCalled();
@@ -163,11 +160,6 @@ describe('MobileDevicesView', () => {
     expect(find('mobile-device-starting')?.textContent).toContain('Starting Pixel 9');
     expect(find('mobile-device-screen')).not.toBeNull();
     expect(picker.disabled).toBe(true);
-  });
-
-  it('sends the hardware buttons while live and pauses them while pi drives', () => {
-    const { fixture, element, find } = render();
-    find('mobile-device-start')?.click();
     session.status.set('live');
     fixture.detectChanges();
     expect(find('mobile-device-starting')).toBeNull();

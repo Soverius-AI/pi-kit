@@ -1,3 +1,4 @@
+import { RUNTIME_PATH, threadAgent } from '@pi-kit/agent-client';
 import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
 import {
   OpenRoomStore,
@@ -20,7 +21,6 @@ import {
   ChatTree,
   EMPTY_THREAD_PAGE,
   NEW_THREAD_COMPOSER,
-  ThreadReplayAgent,
   TRANSCRIPT_VIEW,
   AGENT_INPUT_VIEW,
   VoiceStore,
@@ -46,7 +46,7 @@ export interface BackendEndpoint {
 }
 
 /** The runtime mounted by the backend; the renderer never talks to pi directly. */
-export const RUNTIME_PATH = '/api/copilotkit';
+export { RUNTIME_PATH };
 
 export function buildAppConfig(
   backend: BackendEndpoint,
@@ -67,21 +67,8 @@ export function buildAppConfig(
         runtimeUrl: `${backend.url}${RUNTIME_PATH}`,
         headers: authorization,
         selfManagedAgents: {
-          pi: new ThreadReplayAgent({
-            runtimeUrl: `${backend.url}${RUNTIME_PATH}`,
-            agentId: 'pi',
-            headers: authorization,
-            transport: 'rest',
-            runtimeMode: 'sse',
-          }),
-          // A background agent's transcript: the same replay transport, the agent's id as thread id.
-          'pi-bg': new ThreadReplayAgent({
-            runtimeUrl: `${backend.url}${RUNTIME_PATH}`,
-            agentId: 'pi-bg',
-            headers: authorization,
-            transport: 'rest',
-            runtimeMode: 'sse',
-          }),
+          pi: threadAgent(backend.url, authorization),
+          'pi-bg': threadAgent(backend.url, authorization, 'pi-bg'),
         },
         // <cpk-web-inspector> covers part of the page and takes pointer events, so it is off unless Settings › Advanced turns it on (read at load).
         enableInspector: inspector,

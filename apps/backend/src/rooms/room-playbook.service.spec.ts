@@ -1,9 +1,9 @@
+import { deferred, testDatabase, testDirectory } from '../testing';
 import { RoomParticipantsRepository } from '../db/room-participants.repository';
 import { RoomParticipants } from './room-participants.service';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Message, SendMessageRequest, StreamResponse, Task } from '@a2a-js/sdk';
 import { A2A_ROOM_EXTENSION, A2aRoomConsultSchema, type RoomStreamLine } from '@pi-kit/protocol';
@@ -149,7 +149,7 @@ const git = (...args: string[]): string =>
   }).trim();
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-playbook-')));
+  base = realpathSync(testDirectory('pk-playbook-'));
   project = join(base, 'pi-kit');
   mkdirSync(join(project, '.pi', 'skills', 'pr-review'), { recursive: true });
   git('init', '-q', '-b', 'main');
@@ -172,7 +172,7 @@ beforeEach(async () => {
   );
   process.env['PK_HELLO'] = 'hi';
   process.env['PI_CODING_AGENT_DIR'] = agentDir;
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
+  db = await testDatabase(join(base, 'data'));
   rooms = new RoomsRepository(db);
   store = new RoomPlaybooksRepository(db);
   const meta = new MetaRepository(db);
@@ -256,15 +256,30 @@ beforeEach(async () => {
   await rooms.setLead(roomId, 'lead');
 });
 
-afterEach(async () => {
+afterEach(() => {
   delete process.env['PI_CODING_AGENT_DIR'];
   service.onApplicationShutdown();
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
 });
 
 describe('room playbooks', () => {
-  it('lists skills with a room block as playbooks and starts the room assisted at the first stage', async () => {
+  function setPlaybook(yaml: string) {
+    writeFileSync(join(project, '.pi', 'skills', 'pr-review', 'room.yaml'), yaml);
+  }
+
+  async function draftComment() {
+    await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
+    const [action] = await store.actions(roomId);
+    if (!action) throw new Error('Missing fixture action.');
+    return action;
+  }
+
+  function sentConsult() {
+    const sent = SendMessageRequest.toJSON(a2a.sendMessage.mock.calls[0]?.[1] as SendMessageRequest) as {
+      message: { metadata: Record<string, unknown> };
+    };
+    return sent.message.metadata[A2A_ROOM_EXTENSION];
+  }
+  it('discovers the assisted playbook and reports stage, readiness and upcoming triggers', async () => {
     expect(new RoomPlaybookFiles().list({ project })).toEqual([
       expect.objectContaining({
         name: 'pr-review',
@@ -279,6 +294,24 @@ describe('room playbooks', () => {
     const found = await rooms.get(roomId);
     expect(found).toMatchObject({ playbook: 'pr-review', stage: 'review', mode: 'assisted' });
     expect(await service.briefing(found!)).toContain('room_consult');
+    const monday = new Date(2026, 10, 23, 7, 30).getTime();
+    const detail = await editor.detail(roomId, monday);
+    expect(detail).toMatchObject({ name: 'pr-review', folder: join('.pi', 'skills', 'pr-review'), stage: 'review' });
+    expect(detail.yaml).toBe(ROOM);
+    expect(detail.triggers.find((trigger) => trigger.id === 'brief')?.nextRun).toBe(
+      new Date(2026, 10, 23, 8, 0).getTime(),
+    );
+    expect(detail.checks).toEqual(
+      expect.arrayContaining([
+        { level: 'ok', subject: 'mcp tracker', message: 'Ready.' },
+        expect.objectContaining({
+          level: 'error',
+          subject: 'mcp mail',
+          message: expect.stringContaining('not signed in'),
+        }),
+        { level: 'ok', subject: 'command node', message: 'Found.' },
+      ]),
+    );
   });
 
   it('reports a playbook that does not parse instead of hiding it, and skips skills without room.yaml', () => {
@@ -298,6 +331,7 @@ describe('room playbooks', () => {
 
   it('runs tools at once, drafts safe outputs, and refuses what the playbook does not name', async () => {
     expect(await service.call('lead', { tool: 'show', params: { pr: '7' }, reason: 'Read it.' })).toBe('pr 7');
+    await expect(service.call('lead', { tool: 'show', params: { pr: '--help' }, reason: 'x' })).rejects.toThrow('dash');
     await expect(service.call('lead', { tool: 'merge', params: {}, reason: 'Merge.' })).rejects.toThrow('no tool');
     const drafted = await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
     expect(drafted).toContain('Nothing ran');
@@ -317,22 +351,25 @@ describe('room playbooks', () => {
     await expect(service.decide(roomId, action!.id, { decision: 'discard' })).rejects.toThrow('decided already');
   });
 
-  it('rolls back the decision and events when durable continuation fails, then queues one continuation', async () => {
-    await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
-    const [action] = await store.actions(roomId);
+  it('rolls back a failed discard, then atomically discards and blocks competing execution', async () => {
+    const action = await draftComment();
     const before = (await rooms.events(roomId)).length;
     const fault = vi.spyOn(rooms, 'enqueueWake').mockRejectedValueOnce(new Error('disk fault'));
     await expect(service.decide(roomId, action!.id, { decision: 'discard' })).rejects.toThrow('disk fault');
     expect((await store.action(roomId, action!.id))?.state).toBe('pending');
     expect((await rooms.events(roomId)).length).toBe(before);
     fault.mockRestore();
-    await service.decide(roomId, action!.id, { decision: 'discard' });
+    const run = vi.spyOn(tools, 'run');
+    expect(await service.decide(roomId, action.id, { decision: 'discard' })).toMatchObject({ state: 'discarded' });
+    expect(await store.claimExecution(roomId, action.id)).toBe(false);
+    await expect(service.decide(roomId, action.id, { decision: 'approve' })).rejects.toThrow('decided already');
+    expect(await store.execution(roomId, action.id)).toBeUndefined();
+    expect(run).not.toHaveBeenCalled();
     expect(await rooms.wakeBySource(roomId, `action:${action!.id}`)).toMatchObject({ state: 'queued' });
   });
 
   it('settles a saved external outcome after an enqueue fault without executing the tool twice', async () => {
-    await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
-    const [action] = await store.actions(roomId);
+    const action = await draftComment();
     const fault = vi.spyOn(rooms, 'enqueueWake').mockRejectedValueOnce(new Error('disk fault'));
     await expect(service.decide(roomId, action!.id, { decision: 'approve' })).rejects.toThrow('disk fault');
     expect((await store.execution(roomId, action!.id))?.settlement).toMatchObject({
@@ -350,8 +387,7 @@ describe('room playbooks', () => {
   });
 
   it('recovers an ambiguous approved operation as failed without executing it after restart', async () => {
-    await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
-    const [action] = await store.actions(roomId);
+    const action = await draftComment();
     expect(await store.claimExecution(roomId, action!.id)).toBe(true);
     await expect(service.decide(roomId, action!.id, { decision: 'discard' })).rejects.toThrow('already be executing');
     await db.db.prepare('UPDATE room_actions SET payload_json=? WHERE id=?').run('{}', action!.id);
@@ -365,25 +401,11 @@ describe('room playbooks', () => {
   });
 
   it('does not let a stale discard overwrite an approval reservation while its tool is running', async () => {
-    await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
-    const action = (await store.actions(roomId))[0];
-    if (!action) throw new Error('Missing fixture action.');
-    let sawUnclaimed!: () => void;
-    let resumeDiscard!: () => void;
-    let toolStarted!: () => void;
-    let finishTool!: () => void;
-    const readDone = new Promise<void>((resolve) => {
-      sawUnclaimed = resolve;
-    });
-    const releaseDiscard = new Promise<void>((resolve) => {
-      resumeDiscard = resolve;
-    });
-    const started = new Promise<void>((resolve) => {
-      toolStarted = resolve;
-    });
-    const toolResult = new Promise<void>((resolve) => {
-      finishTool = resolve;
-    });
+    const action = await draftComment();
+    const { promise: readDone, resolve: sawUnclaimed } = deferred();
+    const { promise: releaseDiscard, resolve: resumeDiscard } = deferred();
+    const { promise: started, resolve: toolStarted } = deferred();
+    const { promise: toolResult, resolve: finishTool } = deferred();
     const execution = store.execution.bind(store);
     vi.spyOn(store, 'execution').mockImplementationOnce(async (...args) => {
       const previous = await execution(...args);
@@ -415,22 +437,9 @@ describe('room playbooks', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it('atomically discards an unclaimed action so a competing approval never starts its external tool', async () => {
-    await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
-    const action = (await store.actions(roomId))[0];
-    if (!action) throw new Error('Missing fixture action.');
-    const run = vi.spyOn(tools, 'run');
-    expect(await service.decide(roomId, action.id, { decision: 'discard' })).toMatchObject({ state: 'discarded' });
-    expect(await store.claimExecution(roomId, action.id)).toBe(false);
-    await expect(service.decide(roomId, action.id, { decision: 'approve' })).rejects.toThrow('decided already');
-    expect(await store.execution(roomId, action.id)).toBeUndefined();
-    expect(run).not.toHaveBeenCalled();
-  });
-
   it.each(['tool', 'editor', 'cwd'] as const)(
     'settles an unexpected %s failure immediately without replaying the approved operation',
     async (kind) => {
-      if (kind !== 'editor') await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
       const action =
         kind === 'editor'
           ? await store.insertAction({
@@ -441,8 +450,7 @@ describe('room playbooks', () => {
               summary: 'Apply the approved edit',
               payload: {},
             })
-          : (await store.actions(roomId))[0];
-      if (!action) throw new Error('Missing fixture action.');
+          : await draftComment();
       const run = vi.spyOn(tools, 'run');
       const apply = vi.spyOn(editor, 'apply');
       const fail = async () => {
@@ -529,9 +537,7 @@ describe('room playbooks', () => {
   });
 
   it('recovers an invalid legacy discarded journal as unknown owner review without blocking startup or running the action', async () => {
-    await service.call('lead', { tool: 'comment', params: { pr: '7' }, reason: 'Post it.' });
-    const action = (await store.actions(roomId))[0];
-    if (!action) throw new Error('Missing fixture action.');
+    const action = await draftComment();
     await store.claimExecution(roomId, action.id);
     await db.db
       .prepare('UPDATE room_action_executions SET settlement_json=? WHERE action_id=?')
@@ -576,14 +582,11 @@ describe('room playbooks', () => {
       state: 'failed',
       result: expect.stringContaining('Blocked by room policy'),
     });
-    writeFileSync(
-      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
-      ROOM.replace('tool: open_prs', 'tool: issue\n      with: { ticket: T-1 }'),
-    );
+    setPlaybook(ROOM.replace('tool: open_prs', 'tool: issue\n      with: { ticket: T-1 }'));
     await expect(service.fireNow(roomId, 'prs', false)).rejects.toThrow('Blocked by room policy');
   });
 
-  it('calls MCP tools of the user’s servers as connectors', async () => {
+  it('runs approved tracker calls and rejects the unsigned mail connector', async () => {
     expect(await service.call('lead', { tool: 'issue', params: { ticket: 'T-1' }, reason: 'Read it.' })).toBe(
       'get_issue {"id":"T-1","full":true} hi',
     );
@@ -594,12 +597,9 @@ describe('room playbooks', () => {
       state: 'done',
       result: 'close_issue {"id":"T-1"} hi',
     });
-  });
-
-  it('uses a server signed in with OAuth only once it is signed in', async () => {
     await service.call('lead', { tool: 'mail_draft', params: { to: 'a@example.com' }, reason: 'Reply.' });
-    const action = (await store.actions(roomId)).find((candidate) => candidate.name === 'mail_draft');
-    expect(await service.decide(roomId, action!.id, { decision: 'approve' })).toMatchObject({
+    const mail = (await store.actions(roomId)).find((candidate) => candidate.name === 'mail_draft');
+    expect(await service.decide(roomId, mail!.id, { decision: 'approve' })).toMatchObject({
       state: 'failed',
       result: expect.stringContaining('mail is not signed in yet'),
     });
@@ -648,33 +648,17 @@ describe('room playbooks', () => {
     const monday = new Date(2026, 10, 23, 8, 0, 10).getTime();
     await service.tick(monday);
     await service.tick(monday + 15_000);
-    expect(
-      (
-        await db.db
-          .prepare(
-            "SELECT count(*) AS n FROM room_wakeups WHERE room_id=? AND json_extract(cause_json,'$.trigger')='brief'",
-          )
-          .get<{ n: number }>(roomId)
-      )?.n,
-    ).toBe(1);
+    const briefWakes = db.db.prepare(
+      "SELECT count(*) AS n FROM room_wakeups WHERE room_id=? AND json_extract(cause_json,'$.trigger')='brief'",
+    );
+    expect(await briefWakes.get(roomId)).toEqual({ n: 1 });
     expect((await store.lastRuns(roomId)).get('brief')).toBe(Math.floor(monday / 60_000) * 60_000);
     await service.tick(new Date(2026, 10, 22, 8, 0, 10).getTime());
-    expect(
-      (
-        await db.db
-          .prepare(
-            "SELECT count(*) AS n FROM room_wakeups WHERE room_id=? AND json_extract(cause_json,'$.trigger')='brief'",
-          )
-          .get<{ n: number }>(roomId)
-      )?.n,
-    ).toBe(1);
+    expect(await briefWakes.get(roomId)).toEqual({ n: 1 });
   });
 
   function setTimer(id: string, every: string) {
-    writeFileSync(
-      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
-      `on:\n  schedule:\n    - { id: ${id}, every: ${every} }\n`,
-    );
+    setPlaybook(`on:\n  schedule:\n    - { id: ${id}, every: ${every} }\n`);
   }
 
   it('keeps the previous scheduled minute through an interval edit, delayed ticks and an offline gap', async () => {
@@ -736,10 +720,7 @@ describe('room playbooks', () => {
   });
 
   it('keeps one fresh check per timer while a previous check waits for approval', async () => {
-    writeFileSync(
-      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
-      'on:\n  schedule:\n    - { id: check, every: 5m }\n    - { id: brief, every: 10m }\n',
-    );
+    setPlaybook('on:\n  schedule:\n    - { id: check, every: 5m }\n    - { id: brief, every: 10m }\n');
     const interval = 300_000;
     const start = Date.parse('2026-12-19T07:00:00Z'); // Both schedules start on this boundary.
     await service.tick(start);
@@ -784,10 +765,6 @@ describe('room playbooks', () => {
     expect((await rooms.wakeBySource(roomId, 'schedule:check:0'))?.id).toBe(retry);
   });
 
-  it('keeps connector values from becoming options', async () => {
-    await expect(service.call('lead', { tool: 'show', params: { pr: '--help' }, reason: 'x' })).rejects.toThrow('dash');
-  });
-
   it('wakes the lead only for items it has not seen, by their key', async () => {
     const sunday = new Date(2026, 10, 22, 12, 0).getTime();
     await service.tick(sunday);
@@ -807,8 +784,7 @@ describe('room playbooks', () => {
       detail: number === 6 ? 'tail-' + '.'.repeat(25000) : 'small',
     }));
     writeFileSync(join(project, 'poll-items.json'), JSON.stringify(items));
-    writeFileSync(
-      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
+    setPlaybook(
       ROOM.replace(
         "console.log(JSON.stringify([{number: 1, head: 'a'}, {number: 2, head: 'b'}]))",
         "console.log(require('node:fs').readFileSync('poll-items.json','utf8'))",
@@ -821,16 +797,26 @@ describe('room playbooks', () => {
     expect(queued).toHaveLength(2);
     expect(queued[1].text).toContain('head-6');
     expect(queued[1].text).toContain('tail-' + '.'.repeat(25000));
-    expect((await service.fireNow(roomId, 'prs', true)).items.every((item) => !item.fresh)).toBe(true);
+    expect((await service.fireNow(roomId, 'prs', true)).items).toEqual(
+      items.map(({ number, head }) => ({ key: `${number}/${head}`, fresh: false })),
+    );
   });
-  it('does not consume polling seen keys if durable enqueue fails', async () => {
+  it('keeps dry polls and failed deliveries fresh until the first durable enqueue', async () => {
+    const dry = await service.fireNow(roomId, 'prs', true);
+    expect(dry.items).toEqual([
+      { key: '1/a', fresh: true },
+      { key: '2/b', fresh: true },
+    ]);
+    expect(nudge).not.toHaveBeenCalled();
     const enqueue = vi.spyOn(rooms, 'enqueueWake').mockRejectedValueOnce(new Error('Simulated queue failure'));
     await expect(service.fireNow(roomId, 'prs', false)).rejects.toThrow('Simulated queue failure');
     expect(await rooms.pendingWakes(roomId)).toBe(0);
-    expect((await service.fireNow(roomId, 'prs', true)).items.every((item) => item.fresh)).toBe(true);
+    expect((await service.fireNow(roomId, 'prs', true)).items.map((item) => item.fresh)).toEqual([true, true]);
     enqueue.mockRestore();
     await service.fireNow(roomId, 'prs', false);
     expect(await rooms.pendingWakes(roomId)).toBe(1);
+    expect((await rooms.nextWake(roomId))?.cause).toMatchObject({ kind: 'owner', trigger: 'prs' });
+    expect((await service.fireNow(roomId, 'prs', true)).items.map((item) => item.fresh)).toEqual([false, false]);
   });
   it('consults participants and records their answers under their role', async () => {
     const answer = await service.discuss('lead', { question: 'Is PR 7 safe?' });
@@ -843,8 +829,7 @@ describe('room playbooks', () => {
   });
 
   it('reads a model and thinking effort for the lead, the workers and each participant, hands them on and checks them', async () => {
-    writeFileSync(
-      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
+    setPlaybook(
       [
         'lead: { model: anthropic/claude-opus-5-5, thinking: high }',
         'workers: { model: local/gemma, thinking: medium }',
@@ -869,16 +854,13 @@ describe('room playbooks', () => {
       }),
       expect.objectContaining({ level: 'error', subject: 'model participant security' }),
     ]);
-    writeFileSync(join(project, '.pi', 'skills', 'pr-review', 'room.yaml'), 'lead: { model: no-slash }\n');
+    setPlaybook('lead: { model: no-slash }\n');
     expect(new RoomPlaybookFiles().list({ project })[0]?.error).toContain('lead.model');
   });
 
   it('omits optional consultation settings when using defaults so strict older peers can accept the request', async () => {
     paired = [{ peerId: 'peer-1', name: 'Desktop', state: 'active' }];
-    writeFileSync(
-      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
-      'participants:\n  - { role: security, agent: { machine: Desktop } }\n',
-    );
+    setPlaybook('participants:\n  - { role: security, agent: { machine: Desktop } }\n');
     a2a.sendMessage.mockResolvedValue(
       Message.fromJSON({ messageId: 'reply', role: 'ROLE_AGENT', parts: [{ text: 'Looks fine.' }] }),
     );
@@ -888,16 +870,12 @@ describe('room playbooks', () => {
     expect(denied).toContain('limited to this computer');
     expect(a2a.sendMessage).not.toHaveBeenCalled();
     expect(await service.consult('lead', { role: 'security', question: 'Any secrets?' })).toBe('Looks fine.');
-    const sent = SendMessageRequest.toJSON(a2a.sendMessage.mock.calls[0]?.[1] as SendMessageRequest) as {
-      message: { metadata: Record<string, unknown> };
-    };
-    expect(sent.message.metadata[A2A_ROOM_EXTENSION]).not.toHaveProperty('settings');
+    expect(sentConsult()).not.toHaveProperty('settings');
   });
 
   it('asks a participant on a paired computer with a message its pi-kit accepts, and shows what it writes meanwhile', async () => {
     paired = [{ peerId: 'peer-1', name: 'Desktop', state: 'active' }];
-    writeFileSync(
-      join(project, '.pi', 'skills', 'pr-review', 'room.yaml'),
+    setPlaybook(
       'participants:\n  - { role: security, agent: { machine: Desktop }, model: anthropic/claude-opus-5-5, thinking: high }\n',
     );
     const task = (state: string, artifacts: Record<string, unknown>[] = []) =>
@@ -931,10 +909,7 @@ describe('room playbooks', () => {
     expect(await service.consult('lead', { role: 'security', question: 'Any secrets?' })).toBe(
       'No secrets found in the diff.',
     );
-    const sent = SendMessageRequest.toJSON(a2a.sendMessage.mock.calls[0]?.[1] as SendMessageRequest) as {
-      message: { metadata: Record<string, unknown> };
-    };
-    expect(A2aRoomConsultSchema.safeParse(sent.message.metadata[A2A_ROOM_EXTENSION]).success).toBe(true);
+    expect(A2aRoomConsultSchema.safeParse(sentConsult()).success).toBe(true);
     expect(
       live.map((piece) => [piece.actor, piece.role, piece.environmentId, piece.text, piece.reset, piece.done]),
     ).toEqual([
@@ -966,28 +941,7 @@ describe('room playbooks', () => {
     expect((await rooms.get(roomId))?.stage).toBe('verdict');
     expect(await service.advance('lead', { stage: 'review', summary: 'Again.' })).toContain('now at review');
   });
-  it('shows the playbook with when its triggers run next and what is not ready', async () => {
-    const monday = new Date(2026, 10, 23, 7, 30).getTime();
-    const detail = await editor.detail(roomId, monday);
-    expect(detail).toMatchObject({ name: 'pr-review', folder: join('.pi', 'skills', 'pr-review'), stage: 'review' });
-    expect(detail.yaml).toBe(ROOM);
-    expect(detail.triggers.find((trigger) => trigger.id === 'brief')?.nextRun).toBe(
-      new Date(2026, 10, 23, 8, 0).getTime(),
-    );
-    expect(detail.checks).toEqual(
-      expect.arrayContaining([
-        { level: 'ok', subject: 'mcp tracker', message: 'Ready.' },
-        expect.objectContaining({
-          level: 'error',
-          subject: 'mcp mail',
-          message: expect.stringContaining('not signed in'),
-        }),
-        { level: 'ok', subject: 'command node', message: 'Found.' },
-      ]),
-    );
-  });
-
-  it('tries a tool but only shows the call a safe output would make', async () => {
+  it('previews tools without drafting and suppresses automatic and approved outputs during rehearsal', async () => {
     expect(await editor.try(roomId, { tool: 'show', params: { pr: '7' } })).toMatchObject({
       ran: true,
       ok: true,
@@ -999,22 +953,6 @@ describe('room playbooks', () => {
       output: '',
     });
     expect(await store.actions(roomId)).toEqual([]);
-  });
-
-  it('lists what a dry poll would bring without using it up', async () => {
-    const dry = await service.fireNow(roomId, 'prs', true);
-    expect(dry.items).toEqual([
-      { key: '1/a', fresh: true },
-      { key: '2/b', fresh: true },
-    ]);
-    expect(nudge).not.toHaveBeenCalled();
-    await service.fireNow(roomId, 'prs', false);
-    expect(await rooms.pendingWakes(roomId)).toBe(1);
-    expect((await rooms.nextWake(roomId))?.cause).toMatchObject({ kind: 'owner', trigger: 'prs' });
-    expect((await service.fireNow(roomId, 'prs', true)).items.every((item) => !item.fresh)).toBe(true);
-  });
-
-  it('lets nothing go out in a rehearsal, not even a safe output that runs at once', async () => {
     await rooms.setRehearsal(roomId, true);
     expect(await service.call('lead', { tool: 'label', params: { pr: '7' }, reason: 'Label it.' })).toContain(
       'Rehearsal: label did not run',

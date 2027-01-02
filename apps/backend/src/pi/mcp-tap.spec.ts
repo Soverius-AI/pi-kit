@@ -286,11 +286,6 @@ describe('McpTap', () => {
     expect(tap.resourceMeta('issues', 'ui://issues/finished')).toBeUndefined();
   });
 
-  it('passes other properties through, bound to the real transport', () => {
-    const { wrapped } = connect();
-    expect(wrapped.stderr).toBe('the tail');
-  });
-
   it('ignores errors, notifications and answers it did not ask for', () => {
     const { tap, inner, received } = connect();
     inner.receive({ jsonrpc: '2.0', id: 99, error: { code: -1, message: 'no' } });

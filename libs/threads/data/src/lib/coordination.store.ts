@@ -2,7 +2,8 @@ import { computed, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { tap } from 'rxjs';
-import { ApiClient, coordinationGet, unwrap } from '@pi-kit/api';
+import { sessionActions } from '@pi-kit/agent-client';
+import { ApiClient } from '@pi-kit/api';
 import { withLatestRequest, withPolling } from '@pi-kit/data-access';
 import type { FileLease, OtherAgentInfo } from '@pi-kit/protocol';
 import { THREADS_POLICY } from './threads-policy';
@@ -66,7 +67,7 @@ export const CoordinationStore = signalStore(
         }
         await store._request(
           'coordination',
-          (requestSignal) => unwrap(coordinationGet({ client: api.client, signal: requestSignal, path: { id } })),
+          (requestSignal) => sessionActions({ client: api.client, signal: requestSignal }, id).coordination(),
           {
             signal,
             valid: () => id === threads.selectedId(),

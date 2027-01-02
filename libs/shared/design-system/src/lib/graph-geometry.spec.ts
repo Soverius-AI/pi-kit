@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  GRAPH_BAND,
-  GRAPH_LANE,
-  GRAPH_ROW,
-  type PkGraphNode,
-  graphCell,
-  graphCellWidth,
-  graphLaneX,
-  ringLevel,
-} from './graph-geometry';
+import { type PkGraphNode, graphCell, graphCellWidth, graphLaneX, ringLevel } from './graph-geometry';
 
 const node = (patch: Partial<PkGraphNode> = {}): PkGraphNode => ({
   kind: 'turn',
@@ -24,8 +15,6 @@ const node = (patch: Partial<PkGraphNode> = {}): PkGraphNode => ({
 
 describe('graph geometry v2', () => {
   it('uses 28px lanes and 36px rows, nodes centred in the lane and the row', () => {
-    expect(GRAPH_LANE).toBe(28);
-    expect(GRAPH_ROW).toBe(36);
     expect(graphLaneX(0)).toBe(14);
     expect(graphLaneX(1)).toBe(42);
     const cell = graphCell(node(), 2);
@@ -35,7 +24,7 @@ describe('graph geometry v2', () => {
   });
 
   it('is never narrower than two lanes', () => {
-    expect(graphCellWidth(1)).toBe(graphCellWidth(2));
+    expect(graphCellWidth(1)).toBe(64);
     expect(graphCellWidth(3)).toBe(3 * 28 + 8);
   });
 
@@ -66,7 +55,7 @@ describe('graph geometry v2', () => {
 
   it('draws a compaction as a square in a 28px band', () => {
     const cell = graphCell(node({ kind: 'compaction' }), 2);
-    expect(cell.height).toBe(GRAPH_BAND);
+    expect(cell.height).toBe(28);
     expect(cell.glyph).toMatchObject({ shape: 'square', x: 9, y: 9, size: 10 });
     expect(cell.paths).toEqual([{ d: 'M14 0 V 28', on: true }]);
   });

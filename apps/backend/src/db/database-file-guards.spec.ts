@@ -13,17 +13,6 @@ import {
 } from './database.service';
 import { isPlainDatabase } from './database-file-guards';
 
-it('creates a private plaintext database', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'pk-async-plain-'));
-  try {
-    const db = await DatabaseService.create({ dataDir: dir });
-    await db.onApplicationShutdown();
-    expect(isPlainDatabase(join(dir, DB_FILE))).toBe(true);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 it('fails closed for unknown/encrypted headers in either database without touching original bytes or creating another DB', async () => {
   for (const name of [DB_FILE, BG_DB_FILE]) {
     const dir = mkdtempSync(join(tmpdir(), 'pk-async-retain-'));

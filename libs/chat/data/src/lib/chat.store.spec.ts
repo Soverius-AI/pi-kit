@@ -1,4 +1,5 @@
 import { EventType, HttpAgent, type AgentSubscriber } from '@ag-ui/client';
+import { sideConversation, sendQueued, PromptStash, type RunRejoin } from '@pi-kit/agent-client';
 import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CopilotKit, provideCopilotKit } from '@copilotkit/angular';
@@ -25,7 +26,7 @@ import {
 import { CONTEXT_POLICY, HealthStore, ProviderUsageStore, ToastStore, UiStore } from '@pi-kit/data-access';
 import type { Command, HarnessOption, ModelList, SessionStats } from '@pi-kit/protocol';
 import { AGENT_LIVE_SYNC_RUN, PROMPT_ACCEPTED_METADATA, THREAD_HYDRATION_EVENT } from '@pi-kit/protocol';
-import { fakeEventStream, fakeThreads, thread } from '@pi-kit/testing';
+import { deferred, deferNext, fakeEventStream, fakeThreads, model, thread, flushEffects } from '@pi-kit/testing';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { onTestFinished } from 'vitest';
 import { CHAT_AGENT } from './chat-policy';
@@ -91,6 +92,56 @@ const queued = (message: { id: string }) =>
     { headers: { 'Content-Type': 'text/event-stream' } },
   );
 
+describe('Shared conversation actions', () => {
+  it('surfaces AG-UI errors even on HTTP 200 and announces a late durable run once', async () => {
+    const announce = vi.fn();
+    const send = (...events: object[]) =>
+      sendQueued(
+        async () =>
+          new Response(events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
+            headers: { 'Content-Type': 'text/event-stream' },
+          }),
+        'pi',
+        't1',
+        { id: 'm', role: 'user', content: 'steer' },
+        {},
+        announce,
+      );
+    const start = { type: 'RUN_STARTED', runId: 'new-run', threadId: 't1', metadata: named(false) };
+    const failure = { type: 'RUN_ERROR', message: 'queue full' };
+    expect((await send(start)).outcome).toBe('unknown');
+    expect(await send(start, failure)).toMatchObject({ outcome: 'refused', reason: 'queue full' });
+    const late = { ...start, metadata: { piKitReplayCursor: 'cursor', ...named('m') } };
+    expect((await send(late, failure)).outcome).toBe('accepted');
+    expect(announce).toHaveBeenCalledExactlyOnceWith('new-run');
+  });
+  it('never sends or deletes from an ambiguous or missing side id', async () => {
+    const api = { sides: async () => [{ id: 'faceabcd-0000-4000-8000-000000000000', turns: [{ answer: 'one' }] }] };
+    for (const arg of ['send', 'delete', 'face question'])
+      await expect(sideConversation(api as never, arg, {} as never)).rejects.toThrow('unique side thread ID');
+  });
+  it('scopes side tools to one confirmed question', async () => {
+    const api = { sides: async () => [], sideQuestion: vi.fn(async () => ({ answer: 'ok' })) };
+    const ui = { refs: () => [], approve: vi.fn(async () => false) };
+    await sideConversation(api as never, 'tools new inspect', ui as never);
+    expect(api.sideQuestion).not.toHaveBeenCalled();
+    ui.approve.mockResolvedValue(true);
+    await sideConversation(api as never, 'tools new inspect', ui as never);
+    expect(api.sideQuestion).toHaveBeenLastCalledWith('inspect', expect.anything(), [], true);
+    await sideConversation(api as never, 'new normal', ui as never);
+    expect(api.sideQuestion).toHaveBeenLastCalledWith('normal', expect.anything(), [], undefined);
+  });
+  it('isolates prompt stashes and leaves entries intact on invalid picks', () => {
+    const stash = new PromptStash();
+    stash.act('a', 'save one');
+    stash.act('a', 'save two');
+    expect(stash.list('b')).toEqual([]);
+    expect(() => stash.act('a', 'pop 3')).toThrow();
+    expect(stash.act('a', 'pop 2')).toBe('one');
+    expect(stash.act('a', 'pop')).toBe('two');
+    expect(stash.list('a')).toEqual([]);
+  });
+});
 describe('ChatStore', () => {
   const api = {
     stats: vi.fn(async (id: string) => (void id, stats())),
@@ -98,19 +149,24 @@ describe('ChatStore', () => {
     commands: vi.fn(async (id: string) => (void id, commands())),
     agentOptions: vi.fn(async (id: string): Promise<HarnessOption[]> => (void id, [])),
     feedback: vi.fn(async (id: string) => (void id, [])),
-    rate: vi.fn(
-      async (id: string, message: string, rating: string | null) => (
-        void [id, message, rating],
-        [{ messageId: message, rating }]
-      ),
-    ),
+    rate: vi.fn(async () => undefined),
     setModel: vi.fn(async (id: string, change: unknown) => (void [id, change], stats({ thinkingLevel: 'high' }))),
     setPinnedModels: vi.fn(async (patterns: string[] | null) => void patterns),
     composer: vi.fn(async (id: string) => (void id, [])),
     complete: vi.fn(),
     acceptFollowUp: vi.fn(async (): Promise<void> => undefined),
     dismissFollowUp: vi.fn(async () => undefined),
-    queue: vi.fn(async (_thread: string, message: { id: string }): Promise<Response | undefined> => queued(message)),
+    queue: vi
+      .fn<
+        (
+          id: string,
+          message: { id: string; content: string },
+          behavior: string,
+          fileRefs: string[],
+          skills: unknown[],
+        ) => Promise<Response | undefined>
+      >()
+      .mockImplementation(async (_id, message) => queued(message)),
     queueSnapshot: vi.fn(async (id: string) => (void id, { steering: ['a'], followUp: ['b'] })),
     promoteQueued: vi.fn(
       async (id: string, target: unknown) => (void [id, target], { steering: ['a', 'b'], followUp: [] }),
@@ -123,8 +179,7 @@ describe('ChatStore', () => {
 
   const make = async () => {
     const chat = TestBed.inject(ChatStore);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     return chat;
   };
 
@@ -133,6 +188,10 @@ describe('ChatStore', () => {
     for (const fn of Object.values(api)) fn.mockClear();
     localStorage.clear();
     threads = fakeThreads({ selected: thread('t1') });
+    configure();
+  });
+
+  function configure() {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -185,7 +244,7 @@ describe('ChatStore', () => {
         ),
       ],
     });
-  });
+  }
   afterEach(() => vi.useRealTimers());
 
   it('lets Freehand ACP use its configured model without a pi-kit model selection', async () => {
@@ -194,8 +253,7 @@ describe('ChatStore', () => {
     const chat = await make();
     expect(api.models).not.toHaveBeenCalled();
     expect(api.stats).not.toHaveBeenCalled();
-    const run = vi.fn(async () => undefined);
-    (chat as unknown as { _copilotKit: { core: { runAgent: unknown } } })._copilotKit.core.runAgent = run;
+    const run = watchRun();
     chat.setDraft('!read the file');
     expect(chat.shellMode()).toBe(false);
     expect(chat.canSend()).toBe(true);
@@ -313,14 +371,18 @@ describe('ChatStore', () => {
     expect(chat.harnessChanges()).toEqual({});
   });
 
-  it('restores attached images only in the originating thread and forgets them on clear', async () => {
+  it('isolates a 24 MiB attachment by thread and forgets it on clear', async () => {
     const chat = await make();
     vi.useRealTimers();
-    expect(await chat.addImages([new File(['test'], 'private.png', { type: 'image/png' })])).toBe(true);
+    const file = new File([new Uint8Array(24 * 1024 * 1024)], 'large-screenshot.png', { type: 'image/png' });
+    expect(await chat.addImages([file])).toBe(true);
+    expect(chat.images()).toHaveLength(1);
+    expect(chat.images()[0]).toMatchObject({ mimeType: 'image/png', name: 'large-screenshot.png' });
+    expect(atob(chat.images()[0].data).length).toBe(file.size);
     threads.open(thread('t2'));
     expect(chat.images()).toEqual([]);
     threads.open(thread('t1'));
-    expect(chat.images().map((image) => image.name)).toEqual(['private.png']);
+    expect(chat.images().map((image) => image.name)).toEqual(['large-screenshot.png']);
     chat.clearDraft();
     threads.open(thread('t2'));
     threads.open(thread('t1'));
@@ -344,8 +406,7 @@ describe('ChatStore', () => {
       TestBed.tick();
       expect(chat.remoteAgent()).toBe(true);
       threads.open(thread('pi'));
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       chat.setDraft('hello');
       expect(chat.remoteAgent()).toBe(false);
       expect(chat.canSend()).toBe(true);
@@ -355,7 +416,8 @@ describe('ChatStore', () => {
     }
   });
 
-  it('loads the stats, the commands and the models of the selected thread', async () => {
+  it('loads the selected thread’s model and commands and honors injected context thresholds', async () => {
+    TestBed.overrideProvider(CONTEXT_POLICY, { useValue: { warning: 5, error: 8 } });
     const chat = await make();
     expect(chat.threadId()).toBe('t1');
     expect(api.stats).toHaveBeenCalledWith('t1', expect.any(AbortSignal));
@@ -363,6 +425,8 @@ describe('ChatStore', () => {
     expect(chat.model()).toEqual({ provider: 'anthropic', id: 'opus' });
     expect(chat.contextPercent()).toBe(10);
     expect(chat.canThink()).toBe(true);
+    expect(chat.contextLevel()).toBe('error');
+    expect(chat.contextNearlyFull()).toBe(true);
   });
 
   it('shows the load diagnostics redacted, hides a dismissed set and shows a new one for the same session', async () => {
@@ -401,8 +465,7 @@ describe('ChatStore', () => {
     expect(chat.transcriptMessages()[0].content).toBe('Already rendered');
     chat.requestDone();
     chat.agent().setMessages([{ id: 'optimistic', role: 'user', content: 'My next message' }]);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(chat.messages()[0].content).toBe('My next message');
   });
 
@@ -430,7 +493,7 @@ describe('ChatStore', () => {
     // Another thread's run is not this transcript's business, and a run this transcript saw start (its own, or one joined) is no news.
     chat.requestDone();
     running('t2', 'running');
-    (chat as unknown as { _internal: { seenRuns: Set<string> } })._internal.seenRuns.add('turn-own');
+    (chat as unknown as { _internal: { rejoin: RunRejoin } })._internal.rejoin.started('turn-own');
     running('t1', 'running', 'turn-own');
     expect(chat.reconnects()).toBe(before + 2);
     // Announced while a replay is still going: joined once that replay is over, not twice.
@@ -442,10 +505,8 @@ describe('ChatStore', () => {
     (chat as unknown as { _copilotKit: { core: { connectAgent: unknown } } })._copilotKit.core.connectAgent =
       async () => undefined;
     chat.reconnect();
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
+    await flushEffects();
     expect(chat.reconnects()).toBe(before + 5);
   });
 
@@ -476,7 +537,7 @@ describe('ChatStore', () => {
     chat.requestDone();
     runningHere(true);
     announce('turn-own', 'running');
-    (chat as unknown as { _internal: { seenRuns: Set<string> } })._internal.seenRuns.add('turn-own');
+    (chat as unknown as { _internal: { rejoin: RunRejoin } })._internal.rejoin.started('turn-own');
     runningHere(false);
     expect(chat.reconnects()).toBe(before + 1);
     // A very fast report can finish before the status worker reads the row. Only the completed id reaches us.
@@ -489,190 +550,176 @@ describe('ChatStore', () => {
     chat.requestDone();
     completed('report');
     expect(chat.reconnects()).toBe(before + 2);
+    // The status stream recovered after a short turn. Only its new snapshot carries the id.
+    threads.pushStatus({ type: 'snapshot', states: { t1: { ...thread('t1').state, lastRunId: 'offline-turn' } } });
+    expect(chat.reconnects()).toBe(before + 3);
   });
 
+  function watchRun() {
+    const run = vi.spyOn(TestBed.inject(CopilotKit).core, 'runAgent').mockImplementation(async ({ agent }) => {
+      for (const s of [...agent.subscribers]) await s.onEvent?.({ event: { type: EventType.RUN_FINISHED } } as never);
+      return { result: undefined, newMessages: [] };
+    });
+    onTestFinished(() => {
+      run.mockRestore();
+    });
+    return run;
+  }
+
+  function observeSubscribers(order: 'first' | 'latest' = 'first') {
+    const spy = vi.spyOn(HttpAgent.prototype, 'subscribe');
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+    return (...hooks: (keyof AgentSubscriber)[]) => {
+      const subscribers = spy.mock.calls.map(([value]) => value);
+      if (order === 'latest') subscribers.reverse();
+      const match = subscribers.find(
+        (value): value is AgentSubscriber =>
+          !!value && typeof value === 'object' && hooks.every((hook) => hook in value),
+      );
+      if (!match) throw new Error('No subscriber for ' + hooks.join(', '));
+      return match;
+    };
+  }
+
+  function runLifecycle(chat: InstanceType<typeof ChatStore>) {
+    const agent = chat.agent() as unknown as {
+      isRunning: boolean;
+      subscribers: Record<string, ((params: unknown) => void) | undefined>[];
+    };
+    return (hook: 'onRunInitialized' | 'onRunFinalized'): void => {
+      agent.isRunning = hook === 'onRunInitialized';
+      for (const subscriber of agent.subscribers) subscriber[hook]?.({ agent, messages: [], state: {}, input: {} });
+      TestBed.tick();
+    };
+  }
+
   it('never shows a live-state sync run or a sync reconnect as busy, and keeps what the last real run left', async () => {
-    const subscribe = vi.spyOn(HttpAgent.prototype, 'subscribe');
-    try {
-      const chat = await make();
-      chat.requestDone();
-      const ours = subscribe.mock.calls
-        .map(([value]) => value)
-        .find(
-          (value): value is AgentSubscriber =>
-            !!value && typeof value === 'object' && 'onSubagentStartedEvent' in value && 'onRunFinishedEvent' in value,
-        )!;
-      const agent = chat.agent() as unknown as {
-        isRunning: boolean;
-        subscribers: Record<string, ((params: unknown) => void) | undefined>[];
-      };
-      const lifecycle = (hook: 'onRunInitialized' | 'onRunFinalized'): void => {
-        agent.isRunning = hook === 'onRunInitialized';
-        for (const subscriber of agent.subscribers) subscriber[hook]?.({ agent, messages: [], state: {}, input: {} });
-        TestBed.tick();
-      };
-      const started = (runId: string): void => {
-        ours.onRunStartedEvent?.({ event: { type: 'RUN_STARTED', threadId: 't1', runId } } as never);
-        TestBed.tick();
-      };
-      chat.setRunError({ message: 'model failed' });
-      lifecycle('onRunInitialized');
-      started(`${AGENT_LIVE_SYNC_RUN}7`);
-      expect(chat.running()).toBe(false);
-      expect(chat.runError()).toEqual({ message: 'model failed' });
-      ours.onRunFinishedEvent?.({
-        event: { type: 'RUN_FINISHED', threadId: 't1', runId: `${AGENT_LIVE_SYNC_RUN}7` },
-      } as never);
-      expect(chat.running()).toBe(false);
-      started('turn-8');
-      expect(chat.running()).toBe(true);
-      lifecycle('onRunFinalized');
-
-      let close!: () => void;
-      (chat as unknown as { _copilotKit: { core: { connectAgent: unknown } } })._copilotKit.core.connectAgent = () =>
-        new Promise<void>((resolve) => (close = resolve));
-      chat.reconnect({ sync: true });
+    const findSubscriber = observeSubscribers();
+    const chat = await make();
+    chat.requestDone();
+    const ours = findSubscriber('onSubagentStartedEvent', 'onRunFinishedEvent');
+    const lifecycle = runLifecycle(chat);
+    const started = (runId: string): void => {
+      ours.onRunStartedEvent?.({ event: { type: 'RUN_STARTED', threadId: 't1', runId } } as never);
       TestBed.tick();
-      lifecycle('onRunInitialized');
-      expect(chat.running()).toBe(false);
-      expect(chat.connecting()).toBe(false);
-      started(`${AGENT_LIVE_SYNC_RUN}9`);
-      expect(chat.running()).toBe(false);
-      started('turn-10');
-      expect(chat.running()).toBe(true);
-      lifecycle('onRunFinalized');
-      close();
-      await vi.advanceTimersByTimeAsync(0);
+    };
+    chat.setRunError({ message: 'model failed' });
+    lifecycle('onRunInitialized');
+    started(`${AGENT_LIVE_SYNC_RUN}7`);
+    expect(chat.running()).toBe(false);
+    expect(chat.runError()).toEqual({ message: 'model failed' });
+    ours.onRunFinishedEvent?.({
+      event: { type: 'RUN_FINISHED', threadId: 't1', runId: `${AGENT_LIVE_SYNC_RUN}7` },
+    } as never);
+    expect(chat.running()).toBe(false);
+    started('turn-8');
+    expect(chat.running()).toBe(true);
+    lifecycle('onRunFinalized');
 
-      chat.reconnect();
-      TestBed.tick();
-      lifecycle('onRunInitialized');
-      expect(chat.running()).toBe(true);
-      expect(chat.connecting()).toBe(true);
-    } finally {
-      subscribe.mockRestore();
-    }
+    let close!: () => void;
+    (chat as unknown as { _copilotKit: { core: { connectAgent: unknown } } })._copilotKit.core.connectAgent = () =>
+      new Promise<void>((resolve) => (close = resolve));
+    chat.reconnect({ sync: true });
+    TestBed.tick();
+    lifecycle('onRunInitialized');
+    expect(chat.running()).toBe(false);
+    expect(chat.connecting()).toBe(false);
+    started(`${AGENT_LIVE_SYNC_RUN}9`);
+    expect(chat.running()).toBe(false);
+    started('turn-10');
+    expect(chat.running()).toBe(true);
+    lifecycle('onRunFinalized');
+    close();
+    await vi.advanceTimersByTimeAsync(0);
+
+    chat.reconnect();
+    TestBed.tick();
+    lifecycle('onRunInitialized');
+    expect(chat.running()).toBe(true);
+    expect(chat.connecting()).toBe(true);
   });
 
   it('regression: replaying an idle thread is not a finished run, so the list, stats and tree are not read again', async () => {
-    const subscribe = vi.spyOn(HttpAgent.prototype, 'subscribe');
-    try {
-      const chat = await make();
-      chat.requestDone();
-      const ours = subscribe.mock.calls
-        .map(([value]) => value)
-        .find(
-          (value): value is AgentSubscriber =>
-            !!value && typeof value === 'object' && 'onSubagentStartedEvent' in value && 'onRunFinishedEvent' in value,
-        )!;
-      const agent = chat.agent() as unknown as {
-        isRunning: boolean;
-        subscribers: Record<string, ((params: unknown) => void) | undefined>[];
-      };
-      const lifecycle = (hook: 'onRunInitialized' | 'onRunFinalized'): void => {
-        agent.isRunning = hook === 'onRunInitialized';
-        for (const subscriber of agent.subscribers) subscriber[hook]?.({ agent, messages: [], state: {}, input: {} });
-        TestBed.tick();
-      };
-      const replay = (value: { reset: boolean; running: boolean }): void => {
-        ours.onCustomEvent?.({ event: { type: 'CUSTOM', name: 'pi.replay', value } } as never);
-        TestBed.tick();
-      };
-      const started = (runId: string): void => {
-        ours.onRunStartedEvent?.({ event: { type: 'RUN_STARTED', threadId: 't1', runId } } as never);
-        TestBed.tick();
-      };
-      const ui = TestBed.inject(UiStore);
-      threads.refresh.mockClear();
-      api.stats.mockClear();
-      const stale = ui.treeStale();
+    const findSubscriber = observeSubscribers();
+    const chat = await make();
+    chat.requestDone();
+    const ours = findSubscriber('onSubagentStartedEvent', 'onRunFinishedEvent');
+    const lifecycle = runLifecycle(chat);
+    const replay = (value: { reset: boolean; running: boolean }): void => {
+      ours.onCustomEvent?.({ event: { type: 'CUSTOM', name: 'pi.replay', value } } as never);
+      TestBed.tick();
+    };
+    const started = (runId: string): void => {
+      ours.onRunStartedEvent?.({ event: { type: 'RUN_STARTED', threadId: 't1', runId } } as never);
+      TestBed.tick();
+    };
+    const ui = TestBed.inject(UiStore);
+    threads.refresh.mockClear();
+    api.stats.mockClear();
+    const stale = ui.treeStale();
 
-      lifecycle('onRunInitialized');
-      replay({ reset: true, running: false });
-      started('history-1');
-      expect(chat.running()).toBe(true);
-      lifecycle('onRunFinalized');
-      await vi.advanceTimersByTimeAsync(0);
-      expect(threads.refresh).not.toHaveBeenCalled();
-      expect(api.stats).not.toHaveBeenCalled();
-      expect(ui.treeStale()).toBe(stale);
+    lifecycle('onRunInitialized');
+    replay({ reset: true, running: false });
+    started('history-1');
+    expect(chat.running()).toBe(true);
+    lifecycle('onRunFinalized');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(threads.refresh).not.toHaveBeenCalled();
+    expect(api.stats).not.toHaveBeenCalled();
+    expect(ui.treeStale()).toBe(stale);
 
-      lifecycle('onRunInitialized');
-      started('turn-2');
-      lifecycle('onRunFinalized');
-      await vi.advanceTimersByTimeAsync(0);
-      expect(threads.refresh).toHaveBeenCalledTimes(1);
-      expect(api.stats).toHaveBeenCalledWith('t1', expect.any(AbortSignal));
-      expect(ui.treeStale()).toBe(stale + 1);
+    lifecycle('onRunInitialized');
+    started('turn-2');
+    lifecycle('onRunFinalized');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(threads.refresh).toHaveBeenCalledTimes(1);
+    expect(api.stats).toHaveBeenCalledWith('t1', expect.any(AbortSignal));
+    expect(ui.treeStale()).toBe(stale + 1);
 
-      lifecycle('onRunInitialized');
-      replay({ reset: false, running: true });
-      started('turn-3');
-      lifecycle('onRunFinalized');
-      await vi.advanceTimersByTimeAsync(0);
-      expect(threads.refresh).toHaveBeenCalledTimes(2);
-      expect(ui.treeStale()).toBe(stale + 2);
-    } finally {
-      subscribe.mockRestore();
-    }
+    lifecycle('onRunInitialized');
+    replay({ reset: false, running: true });
+    started('turn-3');
+    lifecycle('onRunFinalized');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(threads.refresh).toHaveBeenCalledTimes(2);
+    expect(ui.treeStale()).toBe(stale + 2);
   });
 
   it('remembers the names of the background agents the stream announces', async () => {
-    const subscribe = vi.spyOn(HttpAgent.prototype, 'subscribe');
-    try {
-      const chat = await make();
-      const subscriber = subscribe.mock.calls
-        .map(([value]) => value)
-        .find(
-          (value): value is AgentSubscriber =>
-            !!value && typeof value === 'object' && 'onSubagentStartedEvent' in value && 'onRunFinishedEvent' in value,
-        );
-      subscriber?.onSubagentStartedEvent?.({ event: { subagentRunId: '7/spawn', name: 'tester' } } as never);
-      subscriber?.onSubagentStartedEvent?.({ event: { subagentRunId: '7/rep-1', name: 'tester' } } as never);
-      subscriber?.onSubagentStartedEvent?.({ event: { subagentRunId: '8/spawn', name: 'reviewer' } } as never);
-      expect(chat.agentNames()).toEqual({ t1: { '7': 'tester', '8': 'reviewer' } });
-      threads.open(thread('t2'));
-      TestBed.tick();
-      subscriber?.onSubagentStartedEvent?.({ event: { subagentRunId: '9/spawn', name: 'docs' } } as never);
-      expect(chat.agentNames()).toEqual({ t1: { '7': 'tester', '8': 'reviewer' }, t2: { '9': 'docs' } });
-    } finally {
-      subscribe.mockRestore();
-    }
+    const findSubscriber = observeSubscribers();
+    const chat = await make();
+    const subscriber = findSubscriber('onSubagentStartedEvent', 'onRunFinishedEvent');
+    subscriber?.onSubagentStartedEvent?.({ event: { subagentRunId: '7/spawn', name: 'tester' } } as never);
+    subscriber?.onSubagentStartedEvent?.({ event: { subagentRunId: '7/rep-1', name: 'tester' } } as never);
+    subscriber?.onSubagentStartedEvent?.({ event: { subagentRunId: '8/spawn', name: 'reviewer' } } as never);
+    expect(chat.agentNames()).toEqual({ t1: { '7': 'tester', '8': 'reviewer' } });
+    threads.open(thread('t2'));
+    TestBed.tick();
+    subscriber?.onSubagentStartedEvent?.({ event: { subagentRunId: '9/spawn', name: 'docs' } } as never);
+    expect(chat.agentNames()).toEqual({ t1: { '7': 'tester', '8': 'reviewer' }, t2: { '9': 'docs' } });
   });
 
   it('marks native browser activity without opening or replacing a panel', async () => {
-    const subscribe = vi.spyOn(HttpAgent.prototype, 'subscribe');
-    try {
-      await make();
-      const subscriber = subscribe.mock.calls
-        .map(([value]) => value)
-        .find(
-          (value): value is AgentSubscriber =>
-            !!value && typeof value === 'object' && 'onToolCallStartEvent' in value && 'onRunFinishedEvent' in value,
-        );
-      expect(subscriber?.onToolCallStartEvent).toBeDefined();
-      const bus = TestBed.inject(UiStore);
-      bus.setPanel('files');
-      subscriber?.onToolCallStartEvent?.({ event: { toolCallName: 'bash' } } as never);
-      expect(bus.panel()).toBe('files');
-      subscriber?.onToolCallStartEvent?.({ event: { toolCallName: 'pi_browser' } } as never);
-      expect(bus.panel()).toBe('files');
-      expect(bus.hasPreview('t1')).toBe(true);
-    } finally {
-      subscribe.mockRestore();
-    }
+    const findSubscriber = observeSubscribers();
+    await make();
+    const subscriber = findSubscriber('onToolCallStartEvent', 'onRunFinishedEvent');
+    expect(subscriber?.onToolCallStartEvent).toBeDefined();
+    const bus = TestBed.inject(UiStore);
+    bus.setPanel('files');
+    subscriber?.onToolCallStartEvent?.({ event: { toolCallName: 'bash' } } as never);
+    expect(bus.panel()).toBe('files');
+    subscriber?.onToolCallStartEvent?.({ event: { toolCallName: 'pi_browser' } } as never);
+    expect(bus.panel()).toBe('files');
+    expect(bus.hasPreview('t1')).toBe(true);
   });
 
   it('asks about a fresh preview publication, treats stale stamps as replay and ignores stale subscriptions', async () => {
-    const subscribe = vi.spyOn(HttpAgent.prototype, 'subscribe');
+    const findSubscriber = observeSubscribers();
     try {
       await make();
-      const subscriber = subscribe.mock.calls
-        .map(([value]) => value)
-        .find(
-          (value): value is AgentSubscriber =>
-            !!value && typeof value === 'object' && 'onToolCallStartEvent' in value && 'onCustomEvent' in value,
-        );
+      const subscriber = findSubscriber('onToolCallStartEvent', 'onCustomEvent');
       const bus = TestBed.inject(UiStore);
       vi.stubGlobal('innerWidth', 1600);
       const setPreview = vi.spyOn(bus, 'setPreview');
@@ -699,51 +746,27 @@ describe('ChatStore', () => {
       expect(bus.hasPreview('t2')).toBe(false);
     } finally {
       vi.unstubAllGlobals();
-      subscribe.mockRestore();
     }
   });
 
   it('refreshes Radius credits after a completed run without polling other providers after each run', async () => {
     const refresh = vi.fn(async () => undefined);
     TestBed.overrideProvider(ProviderUsageStore, { useValue: { refresh } });
-    const subscribe = vi.spyOn(HttpAgent.prototype, 'subscribe');
-    try {
-      await make();
-      const subscriber = subscribe.mock.calls
-        .map(([value]) => value)
-        .reverse()
-        .find(
-          (value): value is AgentSubscriber =>
-            !!value &&
-            typeof value === 'object' &&
-            'onRunFinishedEvent' in value &&
-            'onReasoningStartEvent' in value &&
-            'onRunFailed' in value,
-        );
-      expect(subscriber?.onRunFinishedEvent).toBeDefined();
-      subscriber?.onRunFinishedEvent?.({ event: { result: {} } } as never);
-      expect(refresh).not.toHaveBeenCalled();
-      api.stats.mockResolvedValueOnce(
-        stats({ model: { provider: 'radius', id: 'balanced' } } as Partial<SessionStats>),
-      );
-      await TestBed.inject(ChatStore).refreshStats();
-      expect(TestBed.inject(ChatStore).model()?.provider).toBe('radius');
-      subscriber?.onRunStartedEvent?.({} as never);
-      // Choosing a different provider for the next message must not lose the completed Radius run's credit update.
-      api.stats.mockResolvedValueOnce(stats());
-      await TestBed.inject(ChatStore).refreshStats();
-      subscriber?.onRunFinishedEvent?.({ event: { result: {} } } as never);
-      expect(refresh).toHaveBeenCalledWith(['radius'], true);
-    } finally {
-      subscribe.mockRestore();
-    }
-  });
-
-  it('uses injected context thresholds throughout the composed features', async () => {
-    TestBed.overrideProvider(CONTEXT_POLICY, { useValue: { warning: 5, error: 8 } });
-    const chat = await make();
-    expect(chat.contextLevel()).toBe('error');
-    expect(chat.contextNearlyFull()).toBe(true);
+    const findSubscriber = observeSubscribers('latest');
+    await make();
+    const subscriber = findSubscriber('onRunFinishedEvent', 'onReasoningStartEvent', 'onRunFailed');
+    expect(subscriber?.onRunFinishedEvent).toBeDefined();
+    subscriber?.onRunFinishedEvent?.({ event: { result: {} } } as never);
+    expect(refresh).not.toHaveBeenCalled();
+    api.stats.mockResolvedValueOnce(stats({ model: { provider: 'radius', id: 'balanced' } } as Partial<SessionStats>));
+    await TestBed.inject(ChatStore).refreshStats();
+    expect(TestBed.inject(ChatStore).model()?.provider).toBe('radius');
+    subscriber?.onRunStartedEvent?.({} as never);
+    // Choosing a different provider for the next message must not lose the completed Radius run's credit update.
+    api.stats.mockResolvedValueOnce(stats());
+    await TestBed.inject(ChatStore).refreshStats();
+    subscriber?.onRunFinishedEvent?.({ event: { result: {} } } as never);
+    expect(refresh).toHaveBeenCalledWith(['radius'], true);
   });
 
   it('the / menu has a group for a connected connector, before the commands, and picking it starts the prompt', async () => {
@@ -770,10 +793,11 @@ describe('ChatStore', () => {
     expect(chat.menuGroups().map((g) => g.title)).toEqual(['Connectors']);
   });
 
-  it("regression: a background agent's transcript store leaves the thread's / menu to the thread", async () => {
+  it('regression: background agents leave slash commands and preview events scoped to the main thread', async () => {
     TestBed.overrideProvider(ChatConnectors, { useValue: { menuGroups: () => [] } });
     const chat = await make();
     // The Agents panel's transcript: a ChatStore of its own on `pi-bg`, with the agent as its "thread" (agent-transcript.ts).
+    const findSubscriber = observeSubscribers();
     const agentScope = createEnvironmentInjector(
       [
         { provide: CHAT_AGENT, useValue: { agentId: 'pi-bg', session: false } },
@@ -783,47 +807,23 @@ describe('ChatStore', () => {
       ],
       TestBed.inject(EnvironmentInjector),
     );
-    const agentChat = agentScope.get(ChatStore);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(
-      TestBed.inject(ComposerExtensions)
-        .completionProviders()
-        .filter((p) => p.id === 'slash'),
-    ).toHaveLength(1);
-    chat.setDraft('/', 1);
-    await vi.advanceTimersByTimeAsync(10);
-    expect(chat.menuGroups().flatMap((g) => g.items.map((i) => i.id))).toEqual(['new', 'compact']);
-    // The agent's registry stays empty: its composer offers none of the thread's menus.
-    expect(agentScope.get(ComposerExtensions).completionProviders()).toEqual([]);
-    agentChat.setDraft('/', 1);
-    expect(agentChat.menuOpen()).toBe(false);
-    agentScope.destroy();
-  });
-
-  it('background-agent preview events never affect the shared UI', async () => {
-    await make();
-    const subscribe = vi.spyOn(HttpAgent.prototype, 'subscribe');
-    const scope = createEnvironmentInjector(
-      [
-        { provide: CHAT_AGENT, useValue: { agentId: 'pi-bg', session: false } },
-        { provide: ThreadsStore, useValue: fakeThreads({ selected: thread('agent-1') }) },
-        ComposerExtensions,
-        ChatStore,
-      ],
-      TestBed.inject(EnvironmentInjector),
-    );
     try {
-      scope.get(ChatStore);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
-      const subscriber = subscribe.mock.calls
-        .map(([value]) => value)
-        .find(
-          (value): value is AgentSubscriber =>
-            !!value && typeof value === 'object' && 'onToolCallStartEvent' in value && 'onCustomEvent' in value,
-        );
+      const agentChat = agentScope.get(ChatStore);
+      await flushEffects();
+
+      expect(
+        TestBed.inject(ComposerExtensions)
+          .completionProviders()
+          .filter((p) => p.id === 'slash'),
+      ).toHaveLength(1);
+      chat.setDraft('/', 1);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(chat.menuGroups().flatMap((g) => g.items.map((i) => i.id))).toEqual(['new', 'compact']);
+      // The agent's registry stays empty: its composer offers none of the thread's menus.
+      expect(agentScope.get(ComposerExtensions).completionProviders()).toEqual([]);
+      agentChat.setDraft('/', 1);
+      expect(agentChat.menuOpen()).toBe(false);
+      const subscriber = findSubscriber('onToolCallStartEvent', 'onCustomEvent');
       expect(subscriber).toBeDefined();
       subscriber?.onToolCallStartEvent?.({ event: { toolCallName: 'pi_browser' } } as never);
       subscriber?.onCustomEvent?.({
@@ -835,8 +835,7 @@ describe('ChatStore', () => {
       expect(ui.hasPreview('t1')).toBe(false);
       expect(ui.panel()).toBeNull();
     } finally {
-      scope.destroy();
-      subscribe.mockRestore();
+      agentScope.destroy();
     }
   });
 
@@ -896,17 +895,6 @@ describe('ChatStore', () => {
     expect(chat.draft()).toContain('fresh context');
   });
 
-  it('attaches a 24 MiB image without an application byte cap', async () => {
-    const chat = await make();
-    vi.useRealTimers();
-    const file = new File([new Uint8Array(24 * 1024 * 1024)], 'large-screenshot.png', { type: 'image/png' });
-    expect(await chat.addImages([file])).toBe(true);
-    expect(chat.images()).toHaveLength(1);
-    expect(chat.images()[0]).toMatchObject({ mimeType: 'image/png', name: 'large-screenshot.png' });
-    expect(atob(chat.images()[0].data).length).toBe(file.size);
-    TestBed.resetTestingModule();
-  });
-
   it('does not attach a file to a different chat while FileReader is preparing it', async () => {
     const chat = await make();
     // FileReader uses real asynchronous file I/O; this assertion needs no polling-clock control.
@@ -927,62 +915,51 @@ describe('ChatStore', () => {
     expect(chat.notices()).toEqual([]);
   });
 
-  it('setEffort asks the backend and takes the stats it answers', async () => {
+  it('uses the effort accepted by the backend when it differs from the requested level', async () => {
     const chat = await make();
-    expect(await chat.setEffort('high')).toBe(true);
-    expect(api.setModel).toHaveBeenCalledWith('t1', expect.objectContaining({ thinkingLevel: 'high' }));
+    expect(await chat.setEffort('max')).toBe(true);
+    expect(api.setModel).toHaveBeenCalledWith('t1', expect.objectContaining({ thinkingLevel: 'max' }));
     expect(chat.effort()).toBe('high');
   });
 
-  it('the pin on a picker row writes the pinned set in order and reloads the models; a failure is a toast', async () => {
-    const list = {
-      models: [
-        { provider: 'anthropic', id: 'opus' },
-        { provider: 'anthropic', id: 'sonnet' },
-      ],
+  it('saves pins in order and reports failures to save or switch models', async () => {
+    const opus = { provider: 'anthropic', id: 'opus', thinkingLevel: 'high' as const };
+    const gemini = { provider: 'google', id: 'gemini' };
+    const list: ModelList = {
+      ...models(),
+      models: [model('anthropic', 'opus'), model('google', 'gemini')],
       providers: [{ id: 'anthropic', name: 'Anthropic', kind: 'subscription' }],
-      pinned: [{ provider: 'anthropic', id: 'opus' }],
-    } as unknown as ModelList;
-    api.models.mockImplementation(async () => list);
+      pinned: [opus],
+    };
+    api.models.mockResolvedValueOnce(list);
     const chat = await make();
-    expect(chat.pinned()).toEqual([{ provider: 'anthropic', id: 'opus' }]);
+    expect(chat.pinned()).toEqual([opus]);
     expect(chat.modelProviders().map((p) => p.kind)).toEqual(['subscription']);
-    api.models.mockClear();
-    expect(await chat.togglePinnedModel({ provider: 'anthropic', id: 'sonnet' })).toBe(true);
-    expect(api.setPinnedModels).toHaveBeenLastCalledWith(['anthropic/opus', 'anthropic/sonnet']);
+    api.models.mockClear().mockResolvedValueOnce({ ...list, pinned: [opus, gemini] });
+    expect(await chat.togglePinnedModel(gemini)).toBe(true);
+    expect(api.setPinnedModels).toHaveBeenLastCalledWith(['anthropic/opus:high', 'google/gemini']);
     expect(api.models).toHaveBeenCalledTimes(1);
-    expect(await chat.togglePinnedModel({ provider: 'anthropic', id: 'opus' })).toBe(true);
+    api.models.mockResolvedValueOnce({ ...list, pinned: [gemini] });
+    expect(await chat.togglePinnedModel(opus)).toBe(true);
+    expect(api.setPinnedModels).toHaveBeenLastCalledWith(['google/gemini']);
+    expect(await chat.togglePinnedModel(gemini)).toBe(true);
     expect(api.setPinnedModels).toHaveBeenLastCalledWith(null);
     api.setPinnedModels.mockRejectedValueOnce(new Error('pi could not save its settings'));
-    expect(await chat.togglePinnedModel({ provider: 'anthropic', id: 'sonnet' })).toBe(false);
+    expect(await chat.togglePinnedModel(gemini)).toBe(false);
     expect(TestBed.inject(ToastStore).items().at(-1)?.text).toBe('pi could not save its settings');
-    api.models.mockImplementation(async (id: string) => (void id, models()));
-  });
-
-  it('a failed model change is a toast', async () => {
-    const chat = await make();
     api.setModel.mockRejectedValueOnce(new Error('no key'));
     expect(await chat.chooseModel({ provider: 'anthropic', id: 'sonnet' })).toBe(false);
     expect(TestBed.inject(ToastStore).items().at(-1)?.text).toBe('no key');
   });
 
-  it('rating a message keeps the thumb', async () => {
-    const chat = await make();
-    await chat.rate('m1', 'up');
-    expect(chat.feedback()['m1']).toBe('up');
-  });
-
-  it('shows pi’s queue after the replay, steering first', async () => {
+  it('replays steering first, then promotes, removes, merges and clears queued messages', async () => {
     const chat = await make();
     expect(api.queueSnapshot).toHaveBeenCalledWith('t1');
     expect(chat.queueRows()).toEqual([
       { kind: 'steer', index: 0, text: 'a' },
       { kind: 'followUp', index: 0, text: 'b' },
     ]);
-  });
 
-  it('queue actions answer with pi’s queue: Steer now, Remove, Merge, Clear all', async () => {
-    const chat = await make();
     expect(await chat.steerQueued({ kind: 'followUp', index: 0, text: 'b' })).toBe(true);
     expect(api.promoteQueued).toHaveBeenCalledWith('t1', { kind: 'followUp', index: 0, text: 'b' });
     expect(chat.queue()).toEqual({ steering: ['a', 'b'], followUp: [] });
@@ -1028,8 +1005,7 @@ describe('ChatStore', () => {
         },
       });
       if (streaming) api.stats.mockResolvedValue(stats({ streaming: true } as never));
-      const chat = await make();
-      return chat;
+      return make();
     };
     afterEach(() => {
       api.commands.mockImplementation(async (id: string) => (void id, commands()));
@@ -1037,96 +1013,78 @@ describe('ChatStore', () => {
     });
 
     it('starts a normal run after idle hydration even if cached statistics still say streaming', async () => {
-      const subscribe = vi.spyOn(HttpAgent.prototype, 'subscribe');
-      try {
-        const chat = await makeWithSkills(true);
-        const subscriber = subscribe.mock.calls
-          .map(([value]) => value)
-          .find(
-            (value): value is AgentSubscriber =>
-              !!value && typeof value === 'object' && 'onToolCallStartEvent' in value && 'onRunFinishedEvent' in value,
-          );
-        subscriber?.onCustomEvent?.({
-          event: {
-            name: THREAD_HYDRATION_EVENT,
-            value: {
-              messages: [],
-              state: {},
-              composers: [],
-              running: false,
-              view: { promptActive: false },
-            },
+      const findSubscriber = observeSubscribers();
+      const chat = await makeWithSkills(true);
+      const subscriber = findSubscriber('onToolCallStartEvent', 'onRunFinishedEvent');
+      subscriber?.onCustomEvent?.({
+        event: {
+          name: THREAD_HYDRATION_EVENT,
+          value: {
+            messages: [],
+            state: {},
+            composers: [],
+            running: false,
+            view: { promptActive: false },
           },
-        } as never);
-        expect(chat.stats()?.streaming).toBe(true);
-        expect(chat.promptActive()).toBe(false);
-        api.queue.mockClear();
-        const run = vi
-          .spyOn(TestBed.inject(CopilotKit).core, 'runAgent')
-          .mockResolvedValue({ result: undefined, newMessages: [] });
-        try {
-          chat.setDraft('Continue the new branch');
-          await chat.submit();
-          expect(run).toHaveBeenCalledOnce();
-          expect(api.queue).not.toHaveBeenCalled();
-        } finally {
-          run.mockRestore();
-        }
-      } finally {
-        subscribe.mockRestore();
-      }
+        },
+      } as never);
+      expect(chat.stats()?.streaming).toBe(true);
+      expect(chat.promptActive()).toBe(false);
+      api.queue.mockClear();
+      const run = watchRun();
+      chat.setDraft('Continue the new branch');
+      await chat.submit();
+      expect(run).toHaveBeenCalledOnce();
+      expect(api.queue).not.toHaveBeenCalled();
     });
 
     it.each([false, true])(
       'keeps rapid steering requests ordered when the first request fails (%s)',
       async (failFirst) => {
         const chat = await makeWithSkills(true);
-        let finish!: () => void;
-        api.queue.mockImplementationOnce(
-          () =>
-            new Promise<undefined>((resolve, reject) => {
-              finish = () => (failFirst ? reject(new Error('first request failed')) : resolve(undefined));
-            }),
-        );
+        const pending = deferNext(api.queue);
         chat.setDraft('alpha steer');
         const first = chat.submit();
-        await vi.advanceTimersByTimeAsync(0);
+        await pending.started;
         chat.setDraft('bravo steer');
         const second = chat.submit();
         await vi.advanceTimersByTimeAsync(0);
         expect(api.queue).toHaveBeenCalledTimes(1);
-        finish();
+        chat.setDraft('newer unsent text');
+        if (failFirst) pending.reject(new Error('first request failed'));
+        else pending.resolve(queued(api.queue.mock.calls[0][1]));
         await Promise.all([first, second]);
-        expect(
-          api.queue.mock.calls.map((args) => (args as unknown as [string, { content: string }])[1].content),
-        ).toEqual(['alpha steer', 'bravo steer']);
+        expect(chat.draft()).toBe(failFirst ? 'newer unsent text\n\nalpha steer' : 'newer unsent text');
+        expect(api.queue.mock.calls.map(([, message]) => message.content)).toEqual(['alpha steer', 'bravo steer']);
       },
     );
 
     it('preserves the next draft when an asynchronous input transform finishes', async () => {
       const chat = await makeWithSkills(true);
-      let finish!: () => void;
+      const pending = deferred();
       TestBed.inject(ComposerExtensions).addTransform({
         id: 'delayed',
         order: 100,
-        transform: (input) =>
-          new Promise((resolve) => {
-            finish = () => resolve(input);
-          }),
+        transform: async (input) => {
+          await pending.promise;
+          return input;
+        },
       });
       chat.setDraft('alpha steer');
       const sending = chat.submit();
       await vi.advanceTimersByTimeAsync(0);
       chat.setDraft('bravo steer');
-      finish();
+      pending.resolve();
       await sending;
       expect(chat.draft()).toBe('bravo steer');
-      expect((api.queue.mock.calls[0] as unknown as [string, { content: string }])[1].content).toBe('alpha steer');
+      expect(api.queue.mock.calls[0][1].content).toBe('alpha steer');
     });
 
-    it('adds a chip once, in order, and takes it away again', async () => {
+    it('adds distinct chips in order and needs text when only a pinned chip remains', async () => {
       const chat = await makeWithSkills();
+      expect(chat.canSend()).toBe(false);
       expect(chat.addChip(alpha)).toBe(true);
+      expect(chat.canSend()).toBe(true);
       expect(chat.addChip(alpha)).toBe(false);
       expect(chat.addCommandChip('skill:beta')).toBe(true);
       expect(chat.addCommandChip('review')).toBe(true);
@@ -1134,13 +1092,7 @@ describe('ChatStore', () => {
       expect(chat.chips().map((c) => `${c.kind}:${c.name}`)).toEqual(['skill:alpha', 'skill:beta', 'prompt:review']);
       chat.removeChip({ kind: 'skill', name: 'beta' });
       expect(chat.chips().map((c) => c.name)).toEqual(['alpha', 'review']);
-    });
-
-    it('a chip alone makes a message; a pinned one alone does not', async () => {
-      const chat = await makeWithSkills();
-      expect(chat.canSend()).toBe(false);
-      chat.addChip(alpha);
-      expect(chat.canSend()).toBe(true);
+      chat.removeChip({ kind: 'prompt', name: 'review' });
       chat.togglePin(alpha);
       expect(chat.canSend()).toBe(false);
       chat.setDraft('go', 2);
@@ -1171,44 +1123,39 @@ describe('ChatStore', () => {
       const chat = await makeWithSkills(true);
       chat.addChip(alpha);
       chat.addCommandChip('skill:beta');
+      chat.addCommandChip('review');
       chat.togglePin(alpha);
       chat.setDraft('check the parser', 16);
       await chat.submit();
-      expect(api.queue).toHaveBeenCalledTimes(1);
-      const [threadId, message, behavior, fileRefs, skills] = api.queue.mock.calls[0] as unknown as [
-        string,
-        { content: string },
-        string,
-        string[],
-        unknown[],
-      ];
-      expect([threadId, message.content, behavior, fileRefs]).toEqual(['t1', 'check the parser', 'steer', []]);
-      expect(skills).toEqual([
-        { kind: 'skill', name: 'alpha', pinned: true, scope: 'project' },
-        { kind: 'skill', name: 'beta', pinned: false, scope: 'user' },
-      ]);
+      const pinned = { ...alpha, pinned: true };
+      expect(api.queue).toHaveBeenCalledExactlyOnceWith(
+        't1',
+        expect.objectContaining({ content: 'check the parser' }),
+        'steer',
+        [],
+        [
+          pinned,
+          { kind: 'skill', name: 'beta', pinned: false, scope: 'user' },
+          { kind: 'prompt', name: 'review', pinned: false, scope: 'user' },
+        ],
+      );
       expect(chat.chips().map((c) => [c.name, c.pinned])).toEqual([['alpha', true]]);
       expect(chat.draft()).toBe('');
 
       // The next message carries the pinned chip again, and the person can let it go.
       chat.setDraft('and again', 9);
       await chat.submit();
-      expect((api.queue.mock.calls[1] as unknown[])[4]).toEqual([
-        { kind: 'skill', name: 'alpha', pinned: true, scope: 'project' },
-      ]);
+      expect(api.queue.mock.calls[1][4]).toEqual([pinned]);
       chat.togglePin(alpha);
       chat.setDraft('last one', 8);
       await chat.submit();
-      expect((api.queue.mock.calls[2] as unknown[])[4]).toEqual([
-        { kind: 'skill', name: 'alpha', pinned: false, scope: 'project' },
-      ]);
+      expect(api.queue.mock.calls[2][4]).toEqual([{ ...alpha, pinned: false }]);
       expect(chat.chips()).toEqual([]);
     });
 
     it('a run carries the chips in forwardedProps.skills', async () => {
       const chat = await makeWithSkills();
-      const run = vi.fn(async () => undefined);
-      (chat as unknown as { _copilotKit: { core: { runAgent: unknown } } })._copilotKit.core.runAgent = run;
+      const run = watchRun();
       chat.addChip(alpha);
       chat.addCommandChip('review');
       await chat.submit();
@@ -1220,73 +1167,23 @@ describe('ChatStore', () => {
       ]);
     });
 
-    it('chips belong to a thread: another thread has its own, and the first is still there', async () => {
+    it('isolates chips by thread and restores only pinned ones on reload', async () => {
       const chat = await makeWithSkills();
       chat.addChip(alpha);
       threads.open(thread('t2'));
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       expect(chat.chips()).toEqual([]);
       chat.addCommandChip('skill:beta');
       threads.open(thread('t1'));
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       expect(chat.chips().map((c) => c.name)).toEqual(['alpha']);
-    });
 
-    it('remembers the pinned chips of a thread between launches, and only those', async () => {
-      const chat = await makeWithSkills();
-      chat.addChip(alpha);
       chat.addCommandChip('skill:beta');
       chat.togglePin(alpha);
-      const saved = JSON.parse(localStorage.getItem('pi-kit.pinned-chips') ?? '{}') as Record<
-        string,
-        { name: string }[]
-      >;
-      expect(saved['t1'].map((c) => c.name)).toEqual(['alpha']);
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [
-          provideCopilotKit({ selfManagedAgents: { pi: new HttpAgent({ url: 'http://127.0.0.1:1/agent/pi/run' }) } }),
-          { provide: ThreadsStore, useValue: threads },
-          { provide: HealthStore, useValue: { state: () => 'ok', epoch: () => 0 } },
-          ...provideMockApi(
-            [
-              [sessionStats, api.stats, (o) => [o.path?.['id'], o.signal]],
-              [sessionModels, api.models, (o) => [o.query?.['thread'], o.signal]],
-              [sessionListCommands, api.commands, (o) => [o.path?.['id'], o.signal]],
-              [threadsListFeedback, api.feedback, (o) => [o.path?.['id'], o.signal]],
-              [threadsPutFeedback, api.rate, (o) => [o.path?.['id'], o.body?.['messageId'], o.body?.['rating']]],
-              [sessionSetModel, api.setModel, (o) => [o.path?.['id'], o.body]],
-              [settingsPatch, api.setPinnedModels, (o) => [o.body?.['enabledModels']]],
-              [composerComposer, api.composer, (o) => [o.path?.['id'], o.signal]],
-              [composerComplete, api.complete, (o) => [o.path?.['id'], o.body?.['text'], o.body?.['cursor'], o.signal]],
-              [queueQueue, api.queueSnapshot, (o) => [o.path?.['id']]],
-              [queuePromote, api.promoteQueued, (o) => [o.path?.['id'], o.body]],
-              [queueRemove, api.removeQueued, (o) => [o.path?.['id'], o.body]],
-              [queueMerge, api.mergeQueued, (o) => [o.path?.['id']]],
-              [queueClear, api.clearQueued, (o) => [o.path?.['id']]],
-            ],
-            [],
-            [
-              [
-                /^\/api\/copilotkit\/agent\/pi\/run$/,
-                api.queue,
-                (_path, body) => {
-                  const forwarded = body['forwardedProps'] as Record<string, unknown>;
-                  return [
-                    body['threadId'],
-                    (body['messages'] as unknown[])[0],
-                    forwarded['streamingBehavior'],
-                    forwarded['fileRefs'] ?? [],
-                    forwarded['skills'] ?? [],
-                  ];
-                },
-              ],
-            ],
-          ),
-        ],
+      expect(JSON.parse(localStorage.getItem('pi-kit.pinned-chips') ?? '{}')).toEqual({
+        t1: [expect.objectContaining({ name: 'alpha' })],
       });
+      configure();
       const again = await make();
       expect(again.chips().map((c) => [c.name, c.pinned])).toEqual([['alpha', true]]);
     });
@@ -1341,14 +1238,16 @@ describe('ChatStore', () => {
   it('regression: a thread switch reads the model list once, and again only when the model really changes', async () => {
     const chat = await make();
     const settle = async (): Promise<void> => {
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
+      await flushEffects();
     };
+    chat.setRunError({ message: 'boom' });
     api.models.mockClear();
     threads.open(thread('t2'));
     await settle();
+    expect(chat.threadId()).toBe('t2');
+    expect(chat.runError()).toBeUndefined();
+    expect(api.stats).toHaveBeenLastCalledWith('t2', expect.any(AbortSignal));
     expect(chat.model()).toEqual({ provider: 'anthropic', id: 'opus' });
     expect(api.models).toHaveBeenCalledExactlyOnceWith('t2', expect.any(AbortSignal));
     await chat.refreshStats();
@@ -1366,10 +1265,8 @@ describe('ChatStore', () => {
   it('regression: a reconnect of the same thread that lands on another model reads the model list again', async () => {
     const chat = await make();
     const settle = async (): Promise<void> => {
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
+      await flushEffects();
     };
     await settle();
     api.models.mockClear();
@@ -1387,10 +1284,8 @@ describe('ChatStore', () => {
   it('regression: a reconnect that restores the same model from the replay cache reads the model list again', async () => {
     const chat = await make();
     const settle = async (): Promise<void> => {
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
+      await flushEffects();
     };
     await settle();
     expect(chat.modelList()).toBeDefined();
@@ -1408,30 +1303,13 @@ describe('ChatStore', () => {
     expect(chat.modelList()).toBeDefined();
   });
 
-  it('starts over when another thread opens', async () => {
-    const chat = await make();
-    chat.setRunError({ message: 'boom' });
-    threads.open(thread('t2'));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(chat.threadId()).toBe('t2');
-    expect(chat.runError()).toBeUndefined();
-    expect(api.stats).toHaveBeenLastCalledWith('t2', expect.any(AbortSignal));
-  });
   it('does not apply a model mutation after another thread becomes current', async () => {
     const chat = await make();
-    let finish!: (value: SessionStats) => void;
-    api.setModel.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<SessionStats>(api.setModel);
     const saving = chat.setEffort('high');
     await vi.advanceTimersByTimeAsync(0);
     threads.open(thread('t2'));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     chat.setStats(stats({ model: { provider: 'other', id: 'thread-b', name: 'B' } }));
     finish(stats({ model: { provider: 'anthropic', id: 'thread-a', name: 'A' }, thinkingLevel: 'high' }));
     expect(await saving).toBe(false);
@@ -1441,17 +1319,10 @@ describe('ChatStore', () => {
 
   it('ignores a model-list error from the previous thread', async () => {
     const chat = await make();
-    let fail!: (error: Error) => void;
-    api.models.mockImplementationOnce(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    const { reject: fail } = deferNext(api.models);
     const loading = chat.loadModels();
     threads.open(thread('t2'));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     fail(new Error('thread-a failed'));
     await loading;
     expect(chat.modelError()).toBeUndefined();
@@ -1459,15 +1330,11 @@ describe('ChatStore', () => {
 
   it('rolls back only the failed rating, preserving another successful rating', async () => {
     const chat = await make();
-    let fail!: (error: Error) => void;
-    api.rate.mockImplementationOnce(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    const { reject: fail } = deferNext(api.rate);
     const first = chat.rate('a', 'up');
     await chat.rate('b', 'down');
+    expect(api.rate).toHaveBeenCalledWith('t1', 'a', 'up');
+    expect(chat.feedback()).toEqual({ a: 'up', b: 'down' });
     fail(new Error('offline'));
     await first;
     expect(chat.feedback()).toEqual({ b: 'down' });
@@ -1476,17 +1343,10 @@ describe('ChatStore', () => {
   it('does not roll back ratings into a different thread', async () => {
     const chat = await make();
     await chat.rate('old', 'up');
-    let fail!: (error: Error) => void;
-    api.rate.mockImplementationOnce(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    const { reject: fail } = deferNext(api.rate);
     const saving = chat.rate('a', 'up');
     threads.open(thread('t2'));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     await chat.rate('b', 'down');
     fail(new Error('offline'));
     await saving;
@@ -1509,13 +1369,7 @@ describe('ChatStore', () => {
 
   it('orders ratings of the same message and restores the confirmed rating when both saves fail', async () => {
     const chat = await make();
-    let fail!: (error: Error) => void;
-    api.rate.mockImplementationOnce(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    const { reject: fail } = deferNext(api.rate);
     api.rate.mockRejectedValueOnce(new Error('second failed'));
     const first = chat.rate('a', 'up');
     const second = chat.rate('a', 'down');
@@ -1527,17 +1381,10 @@ describe('ChatStore', () => {
   });
 
   it('regression: reconnect restarts cancelled command hydration', async () => {
-    let finish!: (value: Command[]) => void;
-    api.commands.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<Command[]>(api.commands);
     const chat = await make();
     chat.reconnect();
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     finish(commands());
     await vi.advanceTimersByTimeAsync(0);
     expect(chat.commands().map((c) => c.name)).toEqual(['new', 'compact']);
@@ -1545,13 +1392,7 @@ describe('ChatStore', () => {
 
   it('regression: latest effort selection wins while an earlier save is pending', async () => {
     const chat = await make();
-    let finish!: (value: SessionStats) => void;
-    api.setModel.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<SessionStats>(api.setModel);
     const first = chat.setEffort('high');
     await vi.advanceTimersByTimeAsync(0);
     api.setModel.mockResolvedValueOnce(stats({ thinkingLevel: 'off' }));
@@ -1564,35 +1405,23 @@ describe('ChatStore', () => {
   it.each([false, true])(
     'regression: a delayed branch submission is invalid after navigation (return to original: %s)',
     async (returnToOriginal) => {
-      let finish!: () => void;
-      let started = false;
-      const commitBranch = vi.fn(() => {
-        started = true;
-        return new Promise<void>((resolve) => {
-          finish = resolve;
-        });
-      });
-      TestBed.configureTestingModule({
-        providers: [{ provide: ChatTree, useValue: { branch: () => ({}), commitBranch } }],
-      });
+      const pending = deferred();
+      const commitBranch = vi.fn(() => pending.promise);
+      TestBed.overrideProvider(ChatTree, { useValue: { branch: () => ({}), commitBranch } });
       const chat = await make();
-      const run = vi
-        .spyOn(TestBed.inject(CopilotKit).core, 'runAgent')
-        .mockResolvedValue({ newMessages: [], result: undefined });
+      const run = watchRun();
       chat.setDraft('prompt for thread A');
       const sending = chat.submit();
       await vi.advanceTimersByTimeAsync(0);
-      expect(started).toBe(true);
+      expect(commitBranch).toHaveBeenCalledOnce();
       threads.open(thread('t2'));
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       if (returnToOriginal) {
         threads.open(thread('t1'));
-        TestBed.tick();
-        await vi.advanceTimersByTimeAsync(0);
+        await flushEffects();
       }
       chat.setDraft('a newer draft');
-      finish();
+      pending.resolve();
       await sending;
       expect(run).not.toHaveBeenCalled();
       expect(chat.draft()).toBe('a newer draft');
@@ -1600,26 +1429,17 @@ describe('ChatStore', () => {
   );
 
   it('submits a branch after replaying the same thread', async () => {
-    TestBed.configureTestingModule({
-      providers: [
-        {
-          provide: ChatTree,
-          useValue: {
-            branch: () => ({}),
-            commitBranch: async () => {
-              TestBed.inject(ChatStore).reconnect();
-              TestBed.tick();
-              await vi.advanceTimersByTimeAsync(0);
-            },
-          },
+    TestBed.overrideProvider(ChatTree, {
+      useValue: {
+        branch: () => ({}),
+        commitBranch: async () => {
+          TestBed.inject(ChatStore).reconnect();
+          await flushEffects();
         },
-      ],
+      },
     });
     const chat = await make();
-    const run = vi.spyOn(TestBed.inject(CopilotKit).core, 'runAgent').mockImplementation(async ({ agent }) => {
-      for (const s of [...agent.subscribers]) await s.onEvent?.({ event: { type: EventType.RUN_FINISHED } } as never);
-      return { newMessages: [], result: undefined };
-    });
+    const run = watchRun();
     chat.setDraft('a valid branch prompt');
     await chat.submit();
     expect(run).toHaveBeenCalledTimes(1);
@@ -2436,13 +2256,7 @@ describe('ChatStore', () => {
 
   it('queues a return to the displayed model while another model is being saved', async () => {
     const chat = await make();
-    let finish!: (value: SessionStats) => void;
-    api.setModel.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<SessionStats>(api.setModel);
     api.setModel.mockResolvedValueOnce(stats());
     const first = chat.chooseModel({ provider: 'anthropic', id: 'sonnet' });
     const second = chat.chooseModel({ provider: 'anthropic', id: 'opus' });
@@ -2457,7 +2271,9 @@ describe('ChatStore', () => {
   describe('contextual follow-ups', () => {
     beforeEach(() => api.queueSnapshot.mockResolvedValue({ steering: [], followUp: [] }));
     afterEach(() => api.queueSnapshot.mockResolvedValue({ steering: ['a'], followUp: ['b'] }));
-    const show = () => {
+    const show = async () => {
+      const chat = await make();
+      chat.requestDone();
       const selected = threads.selected()!;
       threads.open({
         ...selected,
@@ -2467,13 +2283,17 @@ describe('ChatStore', () => {
           suggestions: [{ id: 42, kind: 'prompt', target: 'opaque', text: 'Compare the reviewer reports' }],
         },
       });
+      return chat;
     };
 
-    it('Right Arrow inserts an editable draft and never sends it', async () => {
-      const chat = await make();
-      chat.requestDone();
-      show();
+    it('ignores Enter on an empty editor and inserts the prediction on Right Arrow without sending', async () => {
+      const chat = await show();
       expect(chat.followUp()?.id).toBe(42);
+      chat.handleKey(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(chat.draft()).toBe('');
+      expect(api.acceptFollowUp).not.toHaveBeenCalled();
+      expect(api.queue).not.toHaveBeenCalled();
       const event = new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true });
       expect(chat.handleKey(event)).toBe(true);
       await vi.advanceTimersByTimeAsync(0);
@@ -2485,9 +2305,7 @@ describe('ChatStore', () => {
     });
 
     it('Escape dismisses the prediction and typing hides it', async () => {
-      const chat = await make();
-      chat.requestDone();
-      show();
+      const chat = await show();
       chat.setDraft('My own request');
       expect(chat.followUp()).toBeUndefined();
       chat.setDraft('');
@@ -2498,55 +2316,33 @@ describe('ChatStore', () => {
       expect(api.dismissFollowUp).toHaveBeenCalledWith(42);
     });
 
-    it('Enter on an empty editor does not accept or send ghost text', async () => {
-      const chat = await make();
-      chat.requestDone();
-      show();
-      chat.handleKey(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
-      await vi.advanceTimersByTimeAsync(0);
-      expect(chat.draft()).toBe('');
-      expect(api.acceptFollowUp).not.toHaveBeenCalled();
-      expect(api.queue).not.toHaveBeenCalled();
-    });
-
-    it('an acceptance roundtrip cannot replace a draft typed and cleared meanwhile', async () => {
-      const chat = await make();
-      chat.requestDone();
-      show();
-      let release!: () => void;
-      api.acceptFollowUp.mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            release = resolve;
-          }),
-      );
-      const accepting = chat.acceptFollowUp();
-      await vi.advanceTimersByTimeAsync(0);
-      chat.setDraft('My own text');
-      chat.setDraft('');
-      release();
-      await accepting;
-      expect(chat.draft()).toBe('');
-    });
-
-    it('does not insert a suggestion after the user selects another thread', async () => {
-      const chat = await make();
-      chat.requestDone();
-      show();
-      let release!: () => void;
-      api.acceptFollowUp.mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            release = resolve;
-          }),
-      );
-      const accepting = chat.acceptFollowUp();
-      await vi.advanceTimersByTimeAsync(0);
-      threads.open(thread('t2'));
-      TestBed.tick();
-      release();
-      await accepting;
-      expect(chat.draft()).toBe('');
-    });
+    it.each([
+      [
+        'typing and clearing a draft',
+        (chat) => {
+          chat.setDraft('My own text');
+          chat.setDraft('');
+        },
+      ],
+      [
+        'switching threads',
+        () => {
+          threads.open(thread('t2'));
+          TestBed.tick();
+        },
+      ],
+    ] satisfies [string, (chat: InstanceType<typeof ChatStore>) => void][])(
+      'discards a pending suggestion after %s',
+      async (_, change) => {
+        const chat = await show();
+        const pending = deferNext(api.acceptFollowUp);
+        const accepting = chat.acceptFollowUp();
+        await pending.started;
+        change(chat);
+        pending.resolve();
+        await accepting;
+        expect(chat.draft()).toBe('');
+      },
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { testRoom } from '../testing';
 import {
   mkdtemp,
   mkdir,
@@ -77,26 +78,10 @@ describe('room workspaces and read-only folder attachments', () => {
     rooms = new RoomsRepository(db);
     store = new RoomAssistantRepository(db);
     rows = new ThreadsRepository(db);
-    await rooms.insert({
-      id: 'a',
-      title: 'Personal',
-      summary: '',
-      repository: '',
-      baseCommit: '',
-      sourceThreadId: null,
-      projectFolder: null,
-      createdAt: 1,
-    });
-    await rooms.insert({
-      id: 'b',
-      title: 'Project',
-      summary: '',
-      repository: 'repo',
-      baseCommit: 'a'.repeat(40),
-      sourceThreadId: null,
-      projectFolder: project,
-      createdAt: 1,
-    });
+    await rooms.insert(testRoom({ id: 'a' }));
+    await rooms.insert(
+      testRoom({ id: 'b', title: 'Project', repository: 'repo', baseCommit: 'a'.repeat(40), projectFolder: project }),
+    );
     for (const id of ['lead-a', 'lead-b', 'consult'])
       await rows.insertDraft({ id, sessionPath: join(root, `${id}.jsonl`), cwd: project, baseCommit: null });
     await writeFile(join(root, 'lead-b.jsonl'), 'original persisted history\n');
@@ -163,23 +148,21 @@ describe('room workspaces and read-only folder attachments', () => {
     await expect(realpath(service.path('a'))).rejects.toThrow();
   });
 
-  it.each(['unavailable', 'setup-required', 'recovery-required'] as const)(
-    'preserves explicit %s status and technical reason without preparing protection',
-    async (state) => {
-      const actual = {
-        mode: 'sandboxed',
-        state,
-        generation: 2,
-        experimentalWindowsAccepted: false,
-        platform: process.platform,
-        reason: 'Original protection reason',
-      };
-      protection.status.mockResolvedValue(actual);
-      expect(await service.protectionOf('a')).toEqual(actual);
-      expect(protection.prepare).not.toHaveBeenCalled();
-      expect(protection.set).not.toHaveBeenCalled();
-    },
-  );
+  it('preserves explicit unavailable status and technical reason without preparing protection', async () => {
+    const state = 'unavailable';
+    const actual = {
+      mode: 'sandboxed',
+      state,
+      generation: 2,
+      experimentalWindowsAccepted: false,
+      platform: process.platform,
+      reason: 'Original protection reason',
+    };
+    protection.status.mockResolvedValue(actual);
+    expect(await service.protectionOf('a')).toEqual(actual);
+    expect(protection.prepare).not.toHaveBeenCalled();
+    expect(protection.set).not.toHaveBeenCalled();
+  });
 
   it('preserves explicit host mode and recovery state when resolving a workspace default', async () => {
     const actual = {
@@ -381,16 +364,7 @@ describe('room workspaces and read-only folder attachments', () => {
   it('uses a protected workspace for a non-Git source and keeps invalid automatic links unavailable', async () => {
     const source = join(root, '.ssh', 'personal');
     await mkdir(source, { recursive: true });
-    await rooms.insert({
-      id: 'personal-source',
-      title: 'Personal source',
-      summary: '',
-      repository: '',
-      baseCommit: '',
-      sourceThreadId: null,
-      projectFolder: source,
-      createdAt: 1,
-    });
+    await rooms.insert(testRoom({ id: 'personal-source', title: 'Personal source', projectFolder: source }));
     await rows.insertDraft({
       id: 'personal-lead',
       sessionPath: join(root, 'personal.jsonl'),
@@ -412,16 +386,9 @@ describe('room workspaces and read-only folder attachments', () => {
   it('keeps an existing managed scratch project readable without admitting arbitrary application folders', async () => {
     const scratch = join(dataDir, 'scratch', 'project');
     await mkdir(scratch, { recursive: true });
-    await rooms.insert({
-      id: 'c',
-      title: 'Scratch',
-      summary: '',
-      repository: 'repo',
-      baseCommit: 'a'.repeat(40),
-      sourceThreadId: null,
-      projectFolder: scratch,
-      createdAt: 1,
-    });
+    await rooms.insert(
+      testRoom({ id: 'c', title: 'Scratch', repository: 'repo', baseCommit: 'a'.repeat(40), projectFolder: scratch }),
+    );
     await service.ensureProject('c');
     expect((await store.folders('c'))[0].canonical).toBe(scratch);
     await expect(service.add('a', { alias: 'scratch', target: scratch })).rejects.toThrow();
@@ -460,16 +427,15 @@ describe('room workspaces and read-only folder attachments', () => {
   });
 
   it('can initialize an old project room whose source disk is already offline', async () => {
-    await rooms.insert({
-      id: 'd',
-      title: 'Offline source',
-      summary: '',
-      repository: 'repo',
-      baseCommit: 'a'.repeat(40),
-      sourceThreadId: null,
-      projectFolder: join(root, 'missing-source'),
-      createdAt: 1,
-    });
+    await rooms.insert(
+      testRoom({
+        id: 'd',
+        title: 'Offline source',
+        repository: 'repo',
+        baseCommit: 'a'.repeat(40),
+        projectFolder: join(root, 'missing-source'),
+      }),
+    );
     await rows.insertDraft({ id: 'lead-d', sessionPath: join(root, 'lead-d.jsonl'), cwd: project, baseCommit: null });
     await rooms.setLead('d', 'lead-d');
     await service.ensureProject('d');

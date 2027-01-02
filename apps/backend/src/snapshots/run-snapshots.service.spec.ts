@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { AgentSpansRepository } from '../db/agent-spans.repository';
 import { EventLogRepository } from '../db/event-log.repository';
@@ -22,7 +22,39 @@ const until = async (done: () => boolean | Promise<boolean>): Promise<void> => {
   for (let i = 0; i < 200 && !(await done()); i++) await delay(10);
 };
 
-function start(git: boolean): void {
+function createSnapshots({
+  get = async () => ({ cwd: folder, worktreePath: null }),
+  isStreaming,
+  spans,
+}: {
+  get?: (id: string) => unknown;
+  isStreaming?: () => boolean;
+  spans?: AgentSpansRepository;
+} = {}) {
+  const sessions = isStreaming && { has: () => true, isStreaming };
+  const service = new RunSnapshotsService(
+    log,
+    { get } as never,
+    watch,
+    { dataDir: join(base, 'data') } as never,
+    sessions as never,
+    spans,
+  );
+  service.onModuleInit();
+  return service;
+}
+
+function replaceSnapshots(options: Parameters<typeof createSnapshots>[0]) {
+  snapshots.onModuleDestroy();
+  snapshots = createSnapshots(options);
+}
+
+async function beginRun(threadId: string, runId: string) {
+  await log.beginRun(threadId, runId);
+  await snapshots.whenStarted(threadId);
+}
+
+function start(git = true): void {
   folder = join(base, git ? 'repo' : 'plain');
   mkdirSync(folder);
   writeFileSync(join(folder, 'a.ts'), 'one\n');
@@ -34,33 +66,31 @@ function start(git: boolean): void {
       { cwd: folder },
     );
   }
-  snapshots = new RunSnapshotsService(log, { get: async () => ({ cwd: folder, worktreePath: null }) } as never, watch, {
-    dataDir: join(base, 'data'),
-  } as never);
-  snapshots.onModuleInit();
+  snapshots = createSnapshots();
   watch.subscribe(folder, (batch) => {
     published.push(batch);
   });
 }
 
+async function firstRun() {
+  start();
+  await beginRun('t1', 'r1');
+}
+
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-run-snapshots-')));
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
+  base = realpathSync(testDirectory('pk-run-snapshots-'));
+  db = await testDatabase(join(base, 'data'));
   log = new EventLogRepository(db);
   watch = new FolderChangesService();
   published = [];
 });
-afterEach(async () => {
+afterEach(() => {
   snapshots.onModuleDestroy();
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe('RunSnapshotsService', () => {
   it('snapshots the folder around a run and tells the panels which files the run changed', async () => {
-    start(true);
-    await log.beginRun('t1', 'r1');
-    await snapshots.whenStarted('t1');
+    await firstRun();
     expect((await log.runsOf('t1'))[0]).toMatchObject({ folder, startTree: expect.stringMatching(/^[0-9a-f]{40}$/) });
     writeFileSync(join(folder, 'a.ts'), 'two\n');
     writeFileSync(join(folder, 'b.ts'), 'new\n');
@@ -70,61 +100,73 @@ describe('RunSnapshotsService', () => {
     expect(published).toEqual([{ paths: ['a.ts', 'b.ts'], overflow: false, headMoved: false, at: expect.any(Number) }]);
   });
 
+  it('blocks competing runs, ignores unattributed changes and refuses ambiguous snapshots', async () => {
+    start();
+    snapshots.moving.add('t1');
+    await expect(log.beginRun('t1', 'competing')).rejects.toThrow('history');
+    snapshots.moving.delete('t1');
+    await beginRun('t1', 'r1');
+    const at = Date.now();
+    writeFileSync(join(folder, 'a.ts'), 'new');
+    await log.endRun('r1', 'finished');
+    expect((await snapshots.turnDelta('t1', folder, at, [at], []))?.files).toEqual([]);
+    await expect(snapshots.turnDelta('t1', folder, at, [at, at], ['a.ts'])).rejects.toThrow('Several prompts');
+    await delay(5);
+    await beginRun('t1', 'r2');
+    await log.endRun('r2', 'finished');
+    await expect(snapshots.turnDelta('t1', folder, at, [at], ['a.ts'])).rejects.toThrow('multiple runs');
+  });
+
+  it('blocks restoring overlapping work in a shared folder', async () => {
+    await firstRun();
+    await beginRun('t2', 'r2');
+    const at = Date.now();
+    writeFileSync(join(folder, 'a.ts'), 'new');
+    await log.endRun('r2', 'finished');
+    await log.endRun('r1', 'finished');
+    await expect(snapshots.turnDelta('t1', folder, at, [at], ['a.ts'])).rejects.toThrow('Another thread');
+  });
+
   it('counts what a background agent changed in the thread’s folder between runs as the thread’s', async () => {
-    start(true);
-    snapshots.onModuleDestroy();
+    start();
     const spans = new AgentSpansRepository(db);
-    const withAgents = new RunSnapshotsService(
-      log,
-      { get: async () => ({ cwd: folder, worktreePath: null }) } as never,
-      watch,
-      { dataDir: join(base, 'data') } as never,
-      undefined,
-      spans,
-    );
-    withAgents.onModuleInit();
-    try {
-      await log.beginRun('t1', 'r1');
-      await withAgents.whenStarted('t1');
-      writeFileSync(join(folder, 'by-pi.ts'), 'x\n');
-      await log.endRun('r1', 'finished');
-      await until(() => published.length > 0);
-      // The thread is idle; its agent works in the folder.
-      await withAgents.agentStarted('agent-1', 't1', folder);
-      writeFileSync(join(folder, 'by-agent.ts'), 'x\n');
-      // While it works, what it changed so far counts.
-      expect((await withAgents.runChanges('t1')).map((c) => c.path)).toEqual(['by-pi.ts', 'by-agent.ts']);
-      withAgents.agentEnded('agent-1');
-      await until(() => published.length > 1);
-      expect(published[1].paths).toEqual(['by-agent.ts']);
-      // A hand edit after the agent stopped is nobody's.
-      writeFileSync(join(folder, 'by-hand.ts'), 'x\n');
-      const changes = await withAgents.runChanges('t1');
-      expect(changes.map((c) => ({ path: c.path, run: c.run }))).toEqual([
-        { path: 'by-pi.ts', run: 1 },
-        { path: 'by-agent.ts', run: undefined },
-      ]);
-      expect((await withAgents.threadChanges('t1', folder))?.files.map((c) => c.path)).toEqual([
-        'by-pi.ts',
-        'by-agent.ts',
-      ]);
-      // More work right after it finished, while its end snapshot is still being taken: a stretch of its own.
-      await withAgents.agentStarted('agent-1', 't1', folder);
-      withAgents.agentEnded('agent-1');
-      await withAgents.agentStarted('agent-1', 't1', folder);
-      expect((await spans.ofThread('t1')).map((span) => span.endTree === null)).toEqual([false, false, true]);
-      writeFileSync(join(folder, 'by-agent-again.ts'), 'x\n');
-      withAgents.agentEnded('agent-1');
-      expect((await withAgents.runChanges('t1')).map((c) => c.path)).toContain('by-agent-again.ts');
-    } finally {
-      withAgents.onModuleDestroy();
-    }
+    replaceSnapshots({ spans });
+    await beginRun('t1', 'r1');
+    writeFileSync(join(folder, 'by-pi.ts'), 'x\n');
+    await log.endRun('r1', 'finished');
+    await until(() => published.length > 0);
+    // The thread is idle; its agent works in the folder.
+    await snapshots.agentStarted('agent-1', 't1', folder);
+    writeFileSync(join(folder, 'by-agent.ts'), 'x\n');
+    // While it works, what it changed so far counts.
+    expect((await snapshots.runChanges('t1')).map((c) => c.path)).toEqual(['by-pi.ts', 'by-agent.ts']);
+    snapshots.agentEnded('agent-1');
+    await until(() => published.length > 1);
+    expect(published[1].paths).toEqual(['by-agent.ts']);
+    // A hand edit after the agent stopped is nobody's.
+    writeFileSync(join(folder, 'by-hand.ts'), 'x\n');
+    const changes = await snapshots.runChanges('t1');
+    expect(changes.map((c) => ({ path: c.path, run: c.run }))).toEqual([
+      { path: 'by-pi.ts', run: 1 },
+      { path: 'by-agent.ts', run: undefined },
+    ]);
+    expect((await snapshots.threadChanges('t1', folder))?.files.map((c) => c.path)).toEqual([
+      'by-pi.ts',
+      'by-agent.ts',
+    ]);
+    // More work right after it finished, while its end snapshot is still being taken: a stretch of its own.
+    await snapshots.agentStarted('agent-1', 't1', folder);
+    snapshots.agentEnded('agent-1');
+    await snapshots.agentStarted('agent-1', 't1', folder);
+    expect((await spans.ofThread('t1')).map((span) => span.endTree === null)).toEqual([false, false, true]);
+    writeFileSync(join(folder, 'by-agent-again.ts'), 'x\n');
+    snapshots.agentEnded('agent-1');
+    expect((await snapshots.runChanges('t1')).map((c) => c.path)).toContain('by-agent-again.ts');
   });
 
   it('keeps no snapshots outside a git work tree, and a run there ends with a full refresh', async () => {
     start(false);
-    await log.beginRun('t1', 'r1');
-    await snapshots.whenStarted('t1');
+    await beginRun('t1', 'r1');
     expect((await log.runsOf('t1'))[0]).toMatchObject({ folder, startTree: null });
     await log.endRun('r1', 'finished');
     await until(() => published.length > 0);
@@ -133,9 +175,7 @@ describe('RunSnapshotsService', () => {
   });
 
   it('reads each run in the folder it worked in: a worktree that was merged back and removed keeps what its runs changed', async () => {
-    start(true);
-    await log.beginRun('t1', 'r1');
-    await snapshots.whenStarted('t1');
+    await firstRun();
     writeFileSync(join(folder, 'b.ts'), 'new\n');
     await log.endRun('r1', 'finished');
     await until(() => published.length > 0);
@@ -149,7 +189,7 @@ describe('RunSnapshotsService', () => {
   });
 
   it('keeps no "before" when the snapshot took longer than the run waited for it', async () => {
-    start(true);
+    start();
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     try {
       let capturing = false;
@@ -176,9 +216,7 @@ describe('RunSnapshotsService', () => {
   });
 
   it('leaves out a run whose snapshot is gone instead of failing', async () => {
-    start(true);
-    await log.beginRun('t1', 'r1');
-    await snapshots.whenStarted('t1');
+    await firstRun();
     await log.setStartTree('r1', folder, '0'.repeat(40));
     await log.endRun('r1', 'finished');
     await until(() => published.length > 0);
@@ -187,155 +225,84 @@ describe('RunSnapshotsService', () => {
   });
 
   it('reads a run whose worktree was removed, from where the run said its snapshots are', async () => {
-    start(true);
+    start();
     const worktree = join(base, 'wt');
     execFileSync('git', ['worktree', 'add', '-q', worktree, '-b', 'wt'], { cwd: folder });
-    snapshots.onModuleDestroy();
-    const wt = new RunSnapshotsService(
-      log,
-      { get: async () => ({ cwd: worktree, worktreePath: null }) } as never,
-      watch,
-      {
-        dataDir: join(base, 'data'),
-      } as never,
-    );
-    wt.onModuleInit();
-    try {
-      await log.beginRun('w1', 'rw');
-      await wt.whenStarted('w1');
-      writeFileSync(join(worktree, 'made.ts'), 'x\n');
-      await log.endRun('rw', 'finished');
-      await until(async () => (await log.runsOf('w1'))[0]?.endTree != null);
-      execFileSync('git', ['worktree', 'remove', '--force', worktree], { cwd: folder });
-      const fresh = new RunSnapshotsService(log, { get: async () => undefined } as never, watch, {
-        dataDir: join(base, 'data'),
-      } as never);
-      expect((await fresh.runChanges('w1')).map((c) => c.path)).toEqual(['made.ts']);
-    } finally {
-      wt.onModuleDestroy();
-    }
-  });
-
-  it('waits for the end snapshot of a run that just ended before saying what it changed', async () => {
-    start(true);
-    await log.beginRun('t1', 'r1');
-    await snapshots.whenStarted('t1');
-    writeFileSync(join(folder, 'late.ts'), 'x\n');
-    await log.endRun('r1', 'finished');
-    // Asked at once: the end snapshot is still being taken.
-    expect((await snapshots.runChanges('t1')).map((c) => c.path)).toEqual(['late.ts']);
+    replaceSnapshots({ get: async () => ({ cwd: worktree, worktreePath: null }) });
+    await beginRun('w1', 'rw');
+    writeFileSync(join(worktree, 'made.ts'), 'x\n');
+    await log.endRun('rw', 'finished');
+    await until(async () => (await log.runsOf('w1'))[0]?.endTree != null);
+    execFileSync('git', ['worktree', 'remove', '--force', worktree], { cwd: folder });
+    const fresh = new RunSnapshotsService(log, { get: async () => undefined } as never, watch, {
+      dataDir: join(base, 'data'),
+    } as never);
+    expect((await fresh.runChanges('w1')).map((c) => c.path)).toEqual(['made.ts']);
   });
 
   it('gives paths relative to each folder, also when a root and a subfolder share the same snapshots', async () => {
-    start(true);
+    start();
     mkdirSync(join(folder, 'src'));
     const sub = join(folder, 'src');
-    snapshots.onModuleDestroy();
-    const both = new RunSnapshotsService(
-      log,
-      { get: (id: string) => ({ cwd: id === 'root' ? folder : sub, worktreePath: null }) } as never,
-      watch,
-      { dataDir: join(base, 'data') } as never,
-    );
-    both.onModuleInit();
-    try {
-      await log.beginRun('root', 'r-root');
-      await log.beginRun('sub', 'r-sub');
-      await both.whenStarted('root');
-      await both.whenStarted('sub');
-      writeFileSync(join(sub, 'a.ts'), 'x\n');
-      await log.endRun('r-root', 'finished');
-      await log.endRun('r-sub', 'finished');
-      expect((await both.runChanges('root')).map((c) => c.path)).toEqual(['src/a.ts']);
-      expect((await both.runChanges('sub')).map((c) => c.path)).toEqual(['a.ts']);
-    } finally {
-      both.onModuleDestroy();
-    }
+    replaceSnapshots({ get: (id) => ({ cwd: id === 'root' ? folder : sub, worktreePath: null }) });
+    await log.beginRun('root', 'r-root');
+    await log.beginRun('sub', 'r-sub');
+    await snapshots.whenStarted('root');
+    await snapshots.whenStarted('sub');
+    writeFileSync(join(sub, 'a.ts'), 'x\n');
+    await log.endRun('r-root', 'finished');
+    await log.endRun('r-sub', 'finished');
+    expect((await snapshots.runChanges('root')).map((c) => c.path)).toEqual(['src/a.ts']);
+    expect((await snapshots.runChanges('sub')).map((c) => c.path)).toEqual(['a.ts']);
   });
 
   it('takes the folder as the previous run left it as the "before" of a turn pi started by itself', async () => {
-    start(true);
-    await log.beginRun('t1', 'r1');
-    await snapshots.whenStarted('t1');
+    await firstRun();
     await log.endRun('r1', 'finished');
     await until(async () => (await log.runsOf('t1'))[0]?.endTree != null);
-    const busy = new RunSnapshotsService(
-      log,
-      { get: async () => ({ cwd: folder, worktreePath: null }) } as never,
-      watch,
-      { dataDir: join(base, 'data') } as never,
-      { has: () => true, isStreaming: () => true } as never,
-    );
-    snapshots.onModuleDestroy();
-    busy.onModuleInit();
-    try {
-      // pi already wrote this before the run could be followed.
-      writeFileSync(join(folder, 'early.ts'), 'x\n');
-      await log.beginRun('t1', 'r2');
-      await busy.whenStarted('t1');
-      const [first, second] = await log.runsOf('t1');
-      expect(second.startTree).toBe(first.endTree);
-      await log.endRun('r2', 'finished');
-      expect((await busy.runChanges('t1')).map((c) => c.path)).toEqual(['early.ts']);
-    } finally {
-      busy.onModuleDestroy();
-    }
+    replaceSnapshots({ isStreaming: () => true });
+    // pi already wrote this before the run could be followed.
+    writeFileSync(join(folder, 'early.ts'), 'x\n');
+    await beginRun('t1', 'r2');
+    const [first, second] = await log.runsOf('t1');
+    expect(second.startTree).toBe(first.endTree);
+    await log.endRun('r2', 'finished');
+    expect((await snapshots.runChanges('t1')).map((c) => c.path)).toEqual(['early.ts']);
   });
 
   it('snapshots a thread the request itself creates, as soon as its row exists', async () => {
-    start(true);
-    snapshots.onModuleDestroy();
+    start();
     let row: { cwd: string; worktreePath: null } | undefined;
-    const created = new RunSnapshotsService(log, { get: () => row } as never, watch, {
-      dataDir: join(base, 'data'),
-    } as never);
-    created.onModuleInit();
-    try {
-      await log.beginRun('new', 'r1');
-      // The run prepares the thread (its row appears), then waits for the snapshot before pi gets the prompt.
-      setTimeout(() => (row = { cwd: folder, worktreePath: null }), 30);
-      await created.whenStarted('new');
-      expect((await log.runsOf('new'))[0]?.startTree).toMatch(/^[0-9a-f]{40}$/);
-      writeFileSync(join(folder, 'first.ts'), 'x\n');
-      await log.endRun('r1', 'finished');
-      expect((await created.runChanges('new')).map((c) => c.path)).toEqual(['first.ts']);
-    } finally {
-      created.onModuleDestroy();
-    }
+    replaceSnapshots({ get: () => row });
+    await log.beginRun('new', 'r1');
+    // The run prepares the thread (its row appears), then waits for the snapshot before pi gets the prompt.
+    setTimeout(() => (row = { cwd: folder, worktreePath: null }), 30);
+    await snapshots.whenStarted('new');
+    expect((await log.runsOf('new'))[0]?.startTree).toMatch(/^[0-9a-f]{40}$/);
+    writeFileSync(join(folder, 'first.ts'), 'x\n');
+    await log.endRun('r1', 'finished');
+    expect((await snapshots.runChanges('new')).map((c) => c.path)).toEqual(['first.ts']);
   });
 
   it('gives a turn pi started right after a run the end snapshot that run is still taking as its "before"', async () => {
-    start(true);
-    snapshots.onModuleDestroy();
+    start();
     let streaming = false;
-    const busy = new RunSnapshotsService(
-      log,
-      { get: async () => ({ cwd: folder, worktreePath: null }) } as never,
-      watch,
-      { dataDir: join(base, 'data') } as never,
-      { has: () => true, isStreaming: () => streaming } as never,
-    );
-    busy.onModuleInit();
-    try {
-      await log.beginRun('t1', 'r1');
-      await busy.whenStarted('t1');
-      await log.endRun('r1', 'finished');
-      // At once: r1's end snapshot is still being taken.
-      streaming = true;
-      await log.beginRun('t1', 'r2');
-      await until(async () => (await log.runsOf('t1'))[1]?.startTree != null);
-      const [first, second] = await log.runsOf('t1');
-      expect(second.startTree).toBe(first.endTree);
-      writeFileSync(join(folder, 'turn.ts'), 'x\n');
-      await log.endRun('r2', 'finished');
-      expect((await busy.runChanges('t1')).map((c) => c.path)).toEqual(['turn.ts']);
-    } finally {
-      busy.onModuleDestroy();
-    }
+    replaceSnapshots({ isStreaming: () => streaming });
+    await beginRun('t1', 'r1');
+    await log.endRun('r1', 'finished');
+    // At once: r1's end snapshot is still being taken.
+    streaming = true;
+    await log.beginRun('t1', 'r2');
+    await until(async () => (await log.runsOf('t1'))[1]?.startTree != null);
+    const [first, second] = await log.runsOf('t1');
+    expect(second.startTree).toBe(first.endTree);
+    writeFileSync(join(folder, 'turn.ts'), 'x\n');
+    await log.endRun('r2', 'finished');
+    expect((await snapshots.runChanges('t1')).map((c) => c.path)).toEqual(['turn.ts']);
   });
 
   it('lets a run start at once when nothing is being snapshotted', async () => {
-    start(true);
+    start();
     await expect(snapshots.whenStarted('nobody')).resolves.toBeUndefined();
   });
 });

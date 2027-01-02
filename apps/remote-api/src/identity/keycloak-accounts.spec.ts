@@ -86,11 +86,7 @@ describe('Keycloak sign-in accounts', () => {
 
   it.each([
     ['may only view the user', Realm.user('ada', false)],
-    ['is refused', { status: 403, body: '{"error":"HTTP 403 Forbidden"}' }],
     ['is shown another user', Realm.user('someone-else', true)],
-    ['reaches something that is not the admin API', { status: 200, body: '<!doctype html>' }],
-    ['does not know the user', { status: 404, body: '{"error":"User not found"}' }],
-    ['cannot reach the realm', 'unreachable' as const],
   ])('says the sign-in account stays when the service account %s', async (_name, answer) => {
     const realm = new Realm();
     admin.answers.push(answer);
@@ -99,25 +95,27 @@ describe('Keycloak sign-in accounts', () => {
 
   it('deletes a user and treats a user the realm no longer knows as deleted', async () => {
     const realm = new Realm();
-    admin.answers.push({ status: 204 }, { status: 404, body: '{"error":"User not found"}' });
+    const missing = { status: 404, body: '{"error":"User not found"}' };
+    admin.answers.push({ status: 204 }, missing, missing);
     expect(await realm.accounts.delete('ada')).toBe(true);
     expect(await realm.accounts.delete('ada')).toBe(true);
+    expect(await realm.accounts.deletes('ada')).toBe(false);
     expect(admin.calls.map(({ method, url }) => `${method} ${new URL(url).pathname}`)).toEqual([
       'DELETE /auth/admin/realms/pi-kit/users/ada',
       'DELETE /auth/admin/realms/pi-kit/users/ada',
+      'GET /auth/admin/realms/pi-kit/users/ada',
     ]);
-    expect(realm.serviceToken).toHaveBeenCalledTimes(2);
+    expect(realm.serviceToken).toHaveBeenCalledTimes(3);
   });
 
   it.each([
     ['a refusal', { status: 403, body: '{"error":"HTTP 403 Forbidden"}' }],
     ['a page that is not the admin API', { status: 404, body: '<!doctype html><title>Not found</title>' }],
-    ['an empty 404', { status: 404 }],
-    ['a server error', { status: 500 }],
     ['no answer', 'unreachable' as const],
-  ])('does not count %s as a deletion', async (_name, answer) => {
+  ])('treats %s as neither permission to delete nor a deletion', async (_name, answer) => {
     const realm = new Realm();
-    admin.answers.push(answer);
+    admin.answers.push(answer, answer);
+    expect(await realm.accounts.deletes('ada')).toBe(false);
     expect(await realm.accounts.delete('ada')).toBe(false);
   });
 

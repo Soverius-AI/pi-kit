@@ -1,35 +1,34 @@
+import {
+  type Delivery,
+  type HarnessChoices,
+  harnessPropsFor,
+  observePrompt,
+  sendQueued,
+  restoreChips,
+  recoverStoppedQueue,
+  editQueue,
+  appendToDraft,
+  interruptAnswer,
+  sessionActions,
+  OrderedSends,
+  promptMessage,
+  promptProps,
+} from '@pi-kit/agent-client';
 import { Language } from '@pi-kit/i18n';
-import { EventType, type Message } from '@ag-ui/client';
+import { type Message } from '@ag-ui/client';
 import { DestroyRef, effect, inject } from '@angular/core';
 import { type SignalStoreFeatureType, patchState, signalStoreFeature, type, withMethods } from '@ngrx/signals';
-import {
-  composerComposer,
-  attendantAccept,
-  attendantDismiss,
-  failureText,
-  queueClear,
-  queueMerge,
-  queuePromote,
-  queueQueue,
-  queueRemove,
-  sessionBash,
-  sessionListCommands,
-  sessionStats,
-  unwrap,
-} from '@pi-kit/api';
+import { attendantAccept, attendantDismiss, failureText, sessionBash, sessionStats, unwrap } from '@pi-kit/api';
 import { fileRefsOf, pinnedChips, withPinToggled, withoutChip, withoutFileRef } from '@pi-kit/chat/util';
 import {
+  commandBlock,
   type BranchIntent,
   type Command,
   type ComposerChip,
   PiActivityContent,
-  type PromptRunEvent,
   type QueueItem,
-  type QueueSnapshot,
   type SessionStats,
-  createSseParser,
   parsePiCustomEvent,
-  promptOutcome,
 } from '@pi-kit/protocol';
 import type { PiDialogAnswer } from '@pi-kit/protocol';
 import { type ComposerSuggestion, type SubmitInput } from '../composer-extensions';
@@ -37,28 +36,8 @@ import { ChatTree } from '../ports';
 import { registerChatBuiltIns } from './chat-built-ins';
 import { createChatComposerActions } from './chat-composer-actions';
 import { type ChatStoreState, type Notice, adaptCommand, errorText, lastUserTextOf, userContent } from './chat-state';
-import { type HarnessChoices, reconcileChoices } from './with-chat-composer-state';
+import { reconcileChoices } from './with-chat-composer-state';
 import { withChatComposerView } from './with-chat-composer-view';
-
-/** Delivery stays unknown if the stream ends before the host takes or refuses the message. */
-interface Delivery {
-  outcome: 'accepted' | 'refused' | 'unknown';
-  reason?: string;
-}
-
-/** Reads the answer to a queued message, which is the whole stream of a short run. The run it joins goes on elsewhere. */
-function queuedDelivery(body: string, messageId: string): Delivery {
-  let delivery: Delivery = { outcome: 'unknown' };
-  const parser = createSseParser(({ data }) => {
-    if (delivery.outcome !== 'unknown' || !data || data === '[DONE]') return;
-    const event = JSON.parse(data) as PromptRunEvent & { message?: string };
-    const outcome = promptOutcome(event, messageId);
-    if (outcome) delivery = { outcome, reason: outcome === 'refused' ? event.message : undefined };
-  });
-  parser.push(body);
-  parser.end();
-  return delivery;
-}
 
 /** Orchestrates sending, queue edits, models and feedback. */
 export function withChatActions<_>() {
@@ -71,7 +50,8 @@ export function withChatActions<_>() {
       const bus = store._bus;
       const internal = store._internal;
       const tree = () => store._injector.get(ChatTree);
-      const queuedSends = new Map<string, Promise<Delivery>>();
+      const queuedSends = new OrderedSends();
+      const actions = (id: string) => sessionActions({ client: api.client }, id);
       const branching = new Map<string, () => void>();
 
       // Acknowledgement can release the composer long before the run finishes. Its finalizer
@@ -118,23 +98,23 @@ export function withChatActions<_>() {
       // ---- the queue
 
       /** Runs one queue action; the answer is pi's queue afterwards. A stale click (409) or a failure shows a notice and re-reads the queue. */
-      async function queueEdit(run: (threadId: string) => Promise<QueueSnapshot>): Promise<boolean> {
+      async function queueEdit(verb: string, item?: QueueItem): Promise<boolean> {
         const threadId = store.threadId();
         if (!threadId) return false;
         try {
-          const queue = await run(threadId);
-          if (store.threadId() === threadId) patchState(store, { queue });
-          return true;
+          await editQueue(actions(threadId), verb, item, (queue) => {
+            if (store.threadId() === threadId) patchState(store, { queue });
+          });
+          return store.threadId() === threadId;
         } catch (error) {
           say('error', translate('chat.withChatActions.queue', { value1: errorText(error) }));
-          void loadQueueOf(threadId);
           return false;
         }
       }
 
       async function loadQueueOf(threadId: string): Promise<void> {
         try {
-          const queue = await unwrap(queueQueue({ client: api.client, path: { id: threadId } }));
+          const queue = await actions(threadId).queue();
           if (store.threadId() === threadId) patchState(store, { queue });
         } catch {
           // The bar keeps what the events said.
@@ -165,13 +145,7 @@ export function withChatActions<_>() {
           store._forgetHarnessChoices(Object.fromEntries(refused));
           throw new Error(translate('chat.withChatActions.settingNoLongerOffered'));
         }
-        return {
-          harnessOptions: Object.fromEntries(accepted.map(([id, { value }]) => [id, value])),
-          // The host checks the categories again when it applies the values.
-          ...(accepted.length
-            ? { harnessOptionCategories: Object.fromEntries(accepted.map(([id, { category }]) => [id, category])) }
-            : {}),
-        };
+        return harnessPropsFor(accepted);
       }
 
       /** Adds an activity message that never went through a run (a `!command`'s output). */
@@ -183,49 +157,16 @@ export function withChatActions<_>() {
         else agent.setMessages([...agent.messages, message]);
       }
 
-      // Pi processes input handlers asynchronously. Serialize steers and follow-ups per thread
-      // so a slow request cannot be overtaken and a failed one does not block the rest.
-      async function queueMessage(threadId: string, message: Message, input: SubmitInput): Promise<Delivery> {
-        const write = async (): Promise<Delivery> => {
-          try {
-            const res = await store._backend.fetch(`/api/copilotkit/agent/${store._agent.agentId}/run`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-              body: JSON.stringify({
-                threadId,
-                runId: crypto.randomUUID(),
-                state: {},
-                tools: [],
-                context: [],
-                messages: [message],
-                forwardedProps: {
-                  streamingBehavior: input.behavior ?? 'steer',
-                  ...(input.fileRefs.length ? { fileRefs: input.fileRefs } : {}),
-                  ...(input.skills?.length ? { skills: input.skills } : {}),
-                },
-              }),
-            });
-            if (!res.ok) return { outcome: res.status < 500 ? 'refused' : 'unknown', reason: await failureText(res) };
-            return queuedDelivery(await res.text(), message.id);
-          } catch (error) {
-            return { outcome: 'unknown', reason: errorText(error) };
-          }
-        };
-        const previous = queuedSends.get(threadId);
-        const pending = previous ? previous.then(write) : write();
-        queuedSends.set(threadId, pending);
-        const delivery = await pending;
-        if (queuedSends.get(threadId) === pending) queuedSends.delete(threadId);
-        return delivery;
-      }
-
       /**
        * Release ordinary drafts on submission and branch drafts when the host saves the new path.
        * Report unknown delivery here so regeneration and composer sends show the same warning.
        */
       async function deliver(
         input: SubmitInput,
-        { choices = store._harnessChoices(), onRelease }: { choices?: HarnessChoices; onRelease?: () => void } = {},
+        {
+          choices = store._harnessChoices(),
+          onRelease,
+        }: { choices?: HarnessChoices; onRelease?: (queued?: boolean) => void } = {},
       ): Promise<Delivery> {
         const threadId = store.threadId();
         if (!threadId) return { outcome: 'refused' };
@@ -237,21 +178,8 @@ export function withChatActions<_>() {
         // Only Pi supports steering an active prompt.
         if (busy && local) throw new Error(translate('chat.withChatComposerView.agentIsRunning'));
         const harness = local ? harnessProps(choices) : {};
-        if (!input.branch) onRelease?.();
-        const message: Message = {
-          id: input.messageId ?? crypto.randomUUID(),
-          role: 'user',
-          content:
-            input.images.length === 0
-              ? input.text
-              : [
-                  ...(input.text ? [{ type: 'text' as const, text: input.text }] : []),
-                  ...input.images.map((i) => ({
-                    type: 'image' as const,
-                    source: { type: 'data' as const, value: i.data, mimeType: i.mimeType },
-                  })),
-                ],
-        };
+        if (!input.branch) onRelease?.(!!busy);
+        const message = promptMessage(input.text, input.images, input.messageId);
         patchState(store, { runError: undefined, lastAborted: false });
         if (busy) {
           // A background agent records a queued message only when it picks it up (its next step); the transcript shows it from now on and
@@ -260,7 +188,23 @@ export function withChatActions<_>() {
             store._agentStore().agent.addMessage(message);
             patchState(store, (s) => ({ optimisticIds: [...s.optimisticIds, message.id].slice(-50) }));
           }
-          const delivery = await queueMessage(threadId, message, input);
+          const delivery = await queuedSends.send(threadId, () =>
+            sendQueued(
+              (path, init) => store._backend.fetch(path, init),
+              store._agent.agentId,
+              threadId,
+              message,
+              promptProps({ ...input, behavior: input.behavior ?? 'steer' }),
+              (run) => {
+                if (!current()) return;
+                internal.rejoin.announce(run);
+                if (!store.running() && internal.rejoin.take()) {
+                  if (store.loading()) internal.rejoinWanted = true;
+                  else reconnect();
+                }
+              },
+            ),
+          );
           if (delivery.outcome === 'unknown') delivery.reason ??= translate('chat.withChatActions.deliveryUnknown');
           // A queued message has no run here whose events would show a refusal.
           if (delivery.reason && current()) patchState(store, { runError: { message: delivery.reason } });
@@ -273,38 +217,10 @@ export function withChatActions<_>() {
         // Skill and prompt-template chips travel the same way; the backend expands them and records them as a `pi-kit.skills` entry.
         const forwardedProps = {
           ...harness,
-          // A background agent takes the Deliver choice on an idle run too: its runner turns the message into a follow-up or a steer.
-          ...(!store._agent.session && input.behavior ? { streamingBehavior: input.behavior } : {}),
-          ...(input.fileRefs.length ? { fileRefs: input.fileRefs } : {}),
-          ...(input.review?.length ? { review: { comments: input.review } } : {}),
-          ...(input.skills?.length ? { skills: input.skills } : {}),
-          ...(input.branch ? { piKitBranch: input.branch } : {}),
+          ...promptProps({ ...input, behavior: store._agent.session ? undefined : input.behavior }),
         };
-        let delivery: Delivery = { outcome: 'unknown' };
-        // The first answer counts: a failure after the host took the message is not a refusal.
-        const settle = (outcome: 'accepted' | 'refused', reason?: string): void => {
-          if (delivery.outcome !== 'unknown') return;
-          delivery = { outcome, reason };
-          // A branch keeps its draft until the host has saved the new path.
-          if (outcome === 'accepted' && input.branch) onRelease?.();
-        };
-        let awaitingEnd = false;
-        const admission = agent.subscribe({
-          // The typed handlers get no metadata, and the store consumes the snapshot, so read the raw events.
-          onEvent: ({ event }) => {
-            const ended = event.type === EventType.RUN_ERROR || event.type === EventType.RUN_FINISHED;
-            if (event.type === EventType.RUN_STARTED) awaitingEnd = true;
-            else if (ended) awaitingEnd = false;
-            // Leaving the thread or an abort ends the run here, not on the host. That end says nothing about the message.
-            if (ended && (!current() || event['code'] === 'abort')) return;
-            const outcome = promptOutcome(event, message.id);
-            if (outcome) settle(outcome, outcome === 'refused' ? (event['message'] as string | undefined) : undefined);
-          },
-          onRunFailed: ({ error }) => {
-            const { status = 0 } = error as Error & { status?: number };
-            if (status >= 400 && status < 500) settle('refused', error.message);
-          },
-        });
+        const admission = observePrompt(agent, message.id, current, input.branch ? onRelease : undefined);
+        const { delivery, settle } = admission;
         try {
           await store._copilotKit.core.runAgent({ agent, forwardedProps });
         } finally {
@@ -322,7 +238,7 @@ export function withChatActions<_>() {
           }
         }
         // The host may still be running after a disconnect. Rejoin once without resending.
-        if (awaitingEnd && current() && !store.loading()) {
+        if (admission.awaitingEnd && current() && !store.loading()) {
           await reconnectAndWait();
           // Only ACP preserves the submitted ID in its accepted history. Pi can show it before acceptance.
           if (local && current() && agent.messages.some((m) => m.id === message.id)) settle('accepted');
@@ -390,7 +306,9 @@ export function withChatActions<_>() {
         let consumed = false;
         // Restore chips only if the user left the remaining selection untouched.
         let kept: readonly ComposerChip[] | undefined;
-        const onRelease = (): void => {
+        let queued = false;
+        const onRelease = (steering = false): void => {
+          queued = steering;
           release?.();
           if (!current()) return;
           // An asynchronous transform may finish after the user started the next draft. Consume only the composer snapshot that was submitted.
@@ -406,6 +324,14 @@ export function withChatActions<_>() {
           const { outcome } = await deliver({ ...input, branch }, { choices, onRelease });
           // A draft with uncertain delivery must stay with its on-screen warning.
           if (outcome === 'accepted' || !consumed || (outcome === 'unknown' && !current())) return;
+          if (queued && current()) {
+            // A failed steer can return after another draft or steer has started.
+            const next = appendToDraft(store.draft(), draft);
+            setDraft(next, next.length);
+            if (images.length) store._updateDraft({ images: [...images, ...store.images()] });
+            if (unpinned) setChips(restoreChips(store.chips(), chips));
+            return;
+          }
           const written = store._drafts().get(threadId);
           if (written?.draft || written?.images.length) return;
           if (current()) setDraft(draft, draft.length);
@@ -637,21 +563,18 @@ export function withChatActions<_>() {
         patchState(store, { commandsLoading: true });
         await store._request(
           'commands',
-          async (signal) => {
-            const commands = await unwrap(sessionListCommands({ client: api.client, signal, path: { id: threadId } }));
-            const registrations = await unwrap(
-              composerComposer({ client: api.client, signal, path: { id: threadId } }),
-            ).catch(() => []);
-            return { commands, registrations };
-          },
+          (signal) => sessionActions({ client: api.client, signal }, threadId).catalog(),
           {
             valid: () => store.threadId() === threadId,
             next: ({ commands, registrations }) => {
               patchState(store, {
-                commands: commands.map(adaptCommand.bind(undefined, translate)),
+                commands: commands.map((c) => {
+                  const reason = c.kind === 'action' && commandBlock(c.name, { acp: !!store.localAgentThread() });
+                  return adaptCommand(translate, reason ? { ...c, disabled: true, disabledReason: reason } : c);
+                }),
                 commandsError: undefined,
               });
-              for (const registration of registrations) applyRegistration(registration);
+              for (const registration of registrations ?? []) applyRegistration(registration);
               // pi always has commands (/learn, /setup, …): an empty list means the session was not open yet, right after a start. Ask again.
               if (commands.length === 0) retryCommands(threadId);
               else commandAttempts.delete(threadId);
@@ -715,9 +638,39 @@ export function withChatActions<_>() {
           const threadId = store.threadId();
           if (!threadId) return;
           const waiting = store.waitingForAnswer();
-          await store._backend
+          const epoch = internal.selectionEpoch;
+          const before = store.queue();
+          const response = await store._backend
             .fetch(`/api/copilotkit/agent/pi/stop/${encodeURIComponent(threadId)}`, { method: 'POST' })
             .catch(() => undefined);
+          const current = () =>
+            store.threadId() === threadId && internal.selectionEpoch === epoch && !destroyRef.destroyed;
+          if (
+            response?.ok &&
+            current() &&
+            before &&
+            !store.localAgentThread() &&
+            (before.steering.length || before.followUp.length)
+          ) {
+            try {
+              if ((await response.json()).stopped === true)
+                await recoverStoppedQueue(
+                  actions(threadId),
+                  before,
+                  current,
+                  (text) => {
+                    if (destroyRef.destroyed) return;
+                    const draft = appendToDraft(store._drafts().get(threadId)?.draft ?? '', text);
+                    if (current()) setDraft(draft, draft.length);
+                    else store._updateDraft({ draft, caret: draft.length }, threadId);
+                  },
+                  (queue) => patchState(store, { queue }),
+                );
+            } catch (error) {
+              if (current()) say('error', errorText(error));
+            }
+          }
+          if (!current()) return;
           if (waiting && store.localAgentThread()) return reconnect();
           if (waiting) await store.interrupt.cancel().catch(() => undefined);
         },
@@ -728,10 +681,7 @@ export function withChatActions<_>() {
         async answerAgentQuestion(questionId: string, answer: PiDialogAnswer | 'cancelled'): Promise<void> {
           const threadId = store.threadId();
           if (!threadId) return;
-          const entry =
-            answer === 'cancelled'
-              ? { interruptId: questionId, status: 'cancelled' }
-              : { interruptId: questionId, status: 'resolved', payload: answer };
+          const entry = interruptAnswer(questionId, answer);
           const res = await store._backend.fetch('/api/copilotkit/agent/pi/run', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
@@ -809,21 +759,18 @@ export function withChatActions<_>() {
         loadQueue: (threadId = store.threadId()): Promise<void> =>
           threadId ? loadQueueOf(threadId) : Promise.resolve(),
         /** Steer now: a follow-up is delivered after the current turn instead of after the run. */
-        steerQueued: (item: QueueItem) =>
-          queueEdit((id) => unwrap(queuePromote({ client: api.client, path: { id }, body: item }))),
-        removeQueued: (item: QueueItem) =>
-          queueEdit((id) => unwrap(queueRemove({ client: api.client, path: { id }, body: item }))),
+        steerQueued: (item: QueueItem) => queueEdit('promote', item),
+        removeQueued: (item: QueueItem) => queueEdit('remove', item),
         /** Edit: out of the queue and back into the composer (below what is already typed there). */
         async editQueued(item: QueueItem): Promise<void> {
-          const done = await queueEdit((id) => unwrap(queueRemove({ client: api.client, path: { id }, body: item })));
+          const done = await queueEdit('remove', item);
           if (!done) return;
-          const typed = store.draft();
-          const next = typed.trim() ? `${typed.replace(/\s+$/, '')}\n\n${item.text}` : item.text;
+          const next = appendToDraft(store.draft(), item.text);
           setDraft(next, next.length);
           bus.focusComposer();
         },
-        mergeQueued: () => queueEdit((id) => unwrap(queueMerge({ client: api.client, path: { id } }))),
-        clearQueued: () => queueEdit((id) => unwrap(queueClear({ client: api.client, path: { id } }))),
+        mergeQueued: () => queueEdit('merge'),
+        clearQueued: () => queueEdit('clear'),
         /** Regenerate: prompts the same text again as a sibling of the user message. */
         async regenerate(userMessageId: string): Promise<void> {
           const threadId = store.threadId();

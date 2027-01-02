@@ -6,7 +6,7 @@ The add-on stays opt-in. The desktop and direct remote paths start as before. Th
 
 ## Verify locally
 
-From the repository root, with Node 24, pnpm, OpenSSL and Docker Compose available, run:
+From the repository root, with Node 26 LTS, pnpm, OpenSSL and Docker Compose available, run:
 
 ```sh
 pnpm install --frozen-lockfile

@@ -24,17 +24,12 @@ describe('the control column rule', () => {
       '  <select class="select select-sm w-44" (change)="a(b > c)">',
       '  <input',
       '    class="input w-[22rem] mono" />',
+      '<input class="input w-full"><select class="select flex-1 min-w-48 max-w-full"><span class="w-2 h-2 rounded-full"></span><div class="w-80"></div><button class="btn btn-sm">w-36</button>',
     ].join('\n');
     expect(controlWidthProblems(source).map((p) => [p.line, p.rule])).toEqual([
       [2, 'control-width'],
       [3, 'control-width'],
     ]);
-  });
-
-  it('leaves alone widths that fill, spans and the min and max widths of a flex row', () => {
-    const source =
-      '<input class="input w-full"><select class="select flex-1 min-w-48 max-w-full"><span class="w-2 h-2 rounded-full"></span><div class="w-80"></div><button class="btn btn-sm">w-36</button>';
-    expect(controlWidthProblems(source)).toEqual([]);
   });
 
   it('wants every control column to be ctl ctl-w', () => {

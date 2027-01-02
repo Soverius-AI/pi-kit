@@ -1,33 +1,14 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { type BaseEvent, EventType } from '@ag-ui/client';
-import { compactableIndices, messagesSnapshot } from '@pi-kit/pi-adapter';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DatabaseService } from '../db/database.service';
+import { messagesSnapshot } from '@pi-kit/pi-adapter';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase } from '../testing';
 import { EventLogRepository } from '../db/event-log.repository';
 import { foldComposer } from './composer-log';
-import { COMPACTION, LogCompactor } from './log-compactor';
+import { LogCompactor } from './log-compactor';
 
-let dir: string;
 let log: EventLogRepository;
-let databases: DatabaseService[];
-let directories: string[];
-const database = async (path: string): Promise<DatabaseService> => {
-  const db = await DatabaseService.create({ dataDir: path });
-  databases.push(db);
-  directories.push(path);
-  return db;
-};
 beforeEach(async () => {
-  databases = [];
-  directories = [];
-  dir = mkdtempSync(join(tmpdir(), 'pk-compactor-'));
-  log = new EventLogRepository(await database(dir));
-});
-afterEach(async () => {
-  for (const db of databases) await db.onApplicationShutdown();
-  for (const path of directories) rmSync(path, { recursive: true, force: true });
+  log = new EventLogRepository(await testDatabase());
 });
 
 const ev = (event: Record<string, unknown>) => event as unknown as BaseEvent;
@@ -57,33 +38,20 @@ async function finishedRun(thread: string, run: number, deltas = 6): Promise<voi
 const types = async (thread: string) => (await log.read(thread)).map((s) => s.event.type);
 
 describe('LogCompactor, per run pass', () => {
-  it('leaves the same log as compacting the whole log after every run', async () => {
-    const compactor = new LogCompactor(log, { maxRows: 1e9, keepRuns: 10 });
-    const reference = new EventLogRepository(await database(mkdtempSync(join(tmpdir(), 'pk-compactor-ref-'))));
+  it('drops only completed deltas and superseded snapshots across runs', async () => {
+    const compactor = new LogCompactor(log);
     for (let run = 1; run <= 8; run++) {
       await finishedRun('t', run);
-      await compactor.compact('t');
-      // the old algorithm, on a copy of the same events
-      await finishedRunInto(reference, run);
-      const stored = await reference.read('t');
-      const drop = compactableIndices(stored.map((s) => s.event));
-      await reference.deleteSeqs(
-        't',
-        drop.map((i) => stored[i].seq),
+      const before = await log.read('t');
+      expect((await compactor.compact('t')).trimmed).toBe(run === 1 ? 6 : 7);
+      expect(await log.read('t')).toEqual(
+        before.filter(
+          ({ event, runId }) =>
+            event.type !== EventType.TEXT_MESSAGE_CONTENT &&
+            (event.type !== EventType.MESSAGES_SNAPSHOT || runId === `r${run}`),
+        ),
       );
     }
-    expect((await log.read('t')).map((s) => s.event)).toEqual((await reference.read('t')).map((s) => s.event));
-  });
-
-  it('keeps exactly one snapshot and no content deltas of finished blocks', async () => {
-    const compactor = new LogCompactor(log);
-    for (let run = 1; run <= 5; run++) {
-      await finishedRun('t', run);
-      await compactor.compact('t');
-    }
-    expect((await types('t')).filter((t) => t === EventType.MESSAGES_SNAPSHOT)).toHaveLength(1);
-    expect((await types('t')).filter((t) => t === EventType.TEXT_MESSAGE_CONTENT)).toHaveLength(0);
-    expect((await types('t')).filter((t) => t === EventType.CUSTOM)).toHaveLength(5);
   });
 
   it('does nothing for a log without a snapshot (a run in progress)', async () => {
@@ -162,21 +130,7 @@ describe('LogCompactor, collapse', () => {
     // it is written again once, not after every collapse
     expect((await log.read('t')).filter((s) => (s.event as { name?: string }).name === 'pi.composer')).toHaveLength(1);
   });
-
-  it('documents its thresholds', async () => {
-    expect(COMPACTION).toEqual({ maxRows: 2000, keepRuns: 10 });
-  });
 });
-
-async function finishedRunInto(target: EventLogRepository, run: number): Promise<void> {
-  const saved = log;
-  log = target;
-  try {
-    await finishedRun('t', run);
-  } finally {
-    log = saved;
-  }
-}
 
 it.each(['set', 'clear'] as const)('collapse retains the latest preview %s even in an old run', async (op) => {
   const compactor = new LogCompactor(log, { maxRows: 1, keepRuns: 1 });

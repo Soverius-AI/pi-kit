@@ -10,7 +10,7 @@
     "max": "1.x"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "postinstall": "node scripts/postinstall.mjs",
@@ -150,6 +150,7 @@
     "@earendil-works/pi-durable": "1.10.0",
     "@earendil-works/pi-mcp": "1.10.0",
     "@earendil-works/pi-schema": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
     "@jetbrains/websandbox": "1.4.3",
     "@jsverse/transloco": "8.4.0",
     "@napi-rs/keyring": "2.1.1",
@@ -165,6 +166,7 @@
     "@tanstack/angular-virtual": "6.1.8",
     "@trycua/cua-driver": "0.73.7",
     "@xterm/addon-fit": "0.11.0",
+    "@xterm/headless": "6.0.0",
     "@xterm/xterm": "6.0.0",
     "baileys": "7.0.0-rc14",
     "cactus-needle": "0.3.0",

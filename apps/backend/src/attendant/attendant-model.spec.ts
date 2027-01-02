@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import { AttendantModel, type ModelChoice } from './attendant-model';
 
 // The backend loads pi through a native `import()` that a test runner's sandbox does not offer. That load is the first step of a request's setup: `onLoad` lets a test act during it.
@@ -23,7 +23,7 @@ let base: string;
 let model: AttendantModel;
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), 'pk-attendant-model-'));
+  base = testDirectory('pk-attendant-model-');
   const agent = join(base, 'agent');
   mkdirSync(agent, { recursive: true });
   // A provider pi can select but never reach: a request that got as far as the model would fail on the connection, not on its abort.
@@ -49,7 +49,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  rmSync(base, { recursive: true, force: true });
 });
 
 it('a signal that is aborted already makes no request: pi is not even loaded, and nothing is counted', async () => {

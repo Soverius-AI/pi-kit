@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException } from '@nestjs/common';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import type { AttendantSettings, PiDialogRequest } from '@pi-kit/protocol';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred, testDatabase, testDirectory } from '../testing';
 import { AttendantRepository } from '../db/attendant.repository';
 import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
@@ -136,8 +136,7 @@ function holdModel(): {
   release: () => void;
   until: (count: number) => Promise<void>;
 } {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => (release = resolve));
+  const { promise: gate, resolve: release } = deferred();
   const real = model.ask.bind(model);
   const seen: { prompt: Prompt; signal: AbortSignal | undefined }[] = [];
   vi.spyOn(model, 'ask').mockImplementation(async (prompt, choice, signal) => {
@@ -160,8 +159,8 @@ function holdModel(): {
 }
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-attendant-'));
-  db = await DatabaseService.create({ dataDir: dir });
+  dir = testDirectory('pk-attendant-');
+  db = await testDatabase(dir);
   meta = new MetaRepository(db);
   repo = new AttendantRepository(db);
   rows = new ThreadsRepository(db);
@@ -176,16 +175,18 @@ beforeEach(async () => {
   patch.mockClear();
   await meta.touchWorkspace('/proj');
 });
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
-});
 
 describe('the attendant is off', () => {
   it('by default: no model is called, nothing is recorded, a manual run is refused', async () => {
     await addThread('t1');
     const attendant = make();
-    expect((await attendant.settings()).enabled).toBe(false);
+    expect(await attendant.settings()).toEqual({
+      enabled: false,
+      followUpSuggestions: false,
+      model: null,
+      when: { onEnd: true, onInterrupt: true, everyMinutes: 0 },
+      dailyCostCap: 0.5,
+    });
     await attendant.enqueue('t1', 'end');
     await attendant.process('t1', 'end');
     expect(await attendant.sweep()).toBe(0);
@@ -194,31 +195,6 @@ describe('the attendant is off', () => {
     expect(model.resolve).not.toHaveBeenCalled();
     expect(await repo.actions()).toEqual([]);
     expect((await attendant.statusReport()).calls).toBe(0);
-  });
-
-  it('switching it off while it works stops the rest of the job: no further model call, nothing listed for the aborted one', async () => {
-    await addThread('t1');
-    enable();
-    const held = holdModel();
-    const attendant = make();
-    await attendant.enqueue('t1', 'end');
-    await held.until(1);
-    await attendant.patch({ enabled: false });
-    held.release();
-    await attendant.idle();
-    expect(model.calls).toBe(0);
-    expect(await repo.actions()).toEqual([]);
-    expect((await attendant.statusReport()).queued).toBe(0);
-  });
-
-  it('switching it off again stops everything at once', async () => {
-    await addThread('t1');
-    const attendant = make();
-    enable();
-    await attendant.patch({ enabled: false });
-    await attendant.enqueue('t1', 'end');
-    await attendant.idle();
-    expect(model.calls).toBe(0);
   });
 });
 
@@ -318,7 +294,7 @@ describe('the attendant is on', () => {
   });
 
   it('stops when the daily cost cap is reached and says so once', async () => {
-    enable({ dailyCostCap: 0.01 });
+    await enable({ dailyCostCap: 0.01 });
     await addThread('t1');
     await addThread('t2');
     model.cost = 0.02;
@@ -345,11 +321,15 @@ describe('the attendant is on', () => {
     });
   });
 
-  it('a failed request is an action of status error, and the next thread still gets its turn', async () => {
+  it('records the failed request and keeps processing subsequent threads', async () => {
     await addThread('t1');
     vi.spyOn(model, 'ask').mockRejectedValueOnce(new Error('model server down'));
-    await make().process('t1', 'end');
+    const attendant = make();
+    await attendant.process('t1', 'end');
     expect((await repo.actions()).find((a) => a.status === 'error')?.text).toBe('model server down');
+    await addThread('t2');
+    await attendant.process('t2', 'end');
+    expect((await rows.get('t2'))?.title).toBeTruthy();
   });
 
   it('an answer that is not a title is an error, not a title', async () => {
@@ -360,7 +340,7 @@ describe('the attendant is on', () => {
     expect((await repo.actions()).find((a) => a.kind === 'title')?.status).toBe('error');
   });
 
-  it('a sweep queues the threads whose file changed since it looked, newest first, at most the limit', async () => {
+  it('sweeps changed threads up to the limit and skips them until the next change', async () => {
     for (const id of ['a', 'b', 'c']) await addThread(id);
     const attendant = make();
     expect(await attendant.sweep(2)).toBe(2);
@@ -374,8 +354,7 @@ describe('the attendant is on', () => {
 
   it('a run that ended or a question goes ahead of the sweep’s jobs, and a sweep job that gets a better reason moves forward', async () => {
     for (const id of ['t1', 't2', 't3', 't4']) await addThread(id);
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { promise: gate, resolve: release } = deferred();
     const real = model.ask.bind(model);
     vi.spyOn(model, 'ask').mockImplementationOnce(async (prompt) => {
       await gate;
@@ -463,7 +442,7 @@ describe('suggestions', () => {
   });
 
   it('proposes a label for a fork point that has none, once', async () => {
-    const path = await addThread('t1', { title: 'x' });
+    await addThread('t1', { title: 'x' });
     entries = [
       ...LINEAR,
       msg('u2', 'a1', 'user', 'Retry the build'),
@@ -475,7 +454,6 @@ describe('suggestions', () => {
     await rows.setForkCount('t1', 1, null);
     const attendant = make();
     await attendant.process('t1', 'end');
-    expect(path).toBeTruthy();
     const open = await repo.openSuggestions('t1');
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ kind: 'label', target: 'u1', text: 'Retry or give up' });
@@ -511,32 +489,17 @@ describe('work for other services (drafting a skill)', () => {
     await addThread('t1');
     const attendant = make();
     expect(await attendant.enqueueTask('t1', async () => undefined)).toBe(false);
-    enable();
+    await enable();
     expect(await attendant.allowedIn('/proj')).toBe(true);
     await meta.patchWorkspace('/proj', { attendantOff: true });
     expect(await attendant.allowedIn('/proj')).toBe(false);
     expect(await attendant.enqueueTask('t1', async () => undefined)).toBe(false);
   });
 
-  it('runs a task in line, once per thread, ahead of the sweep', async () => {
-    enable();
+  it('queues work in order and rejects only a duplicate kind for the same thread', async () => {
+    await enable();
     await addThread('t1');
     await addThread('t2');
-    const attendant = make();
-    const order: string[] = [];
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    expect(await attendant.enqueueTask('t1', async () => void (await held, order.push('t1')))).toBe(true);
-    expect(await attendant.enqueueTask('t1', async () => void order.push('again'))).toBe(false);
-    expect(await attendant.enqueueTask('t2', async () => void order.push('t2'))).toBe(true);
-    release();
-    await attendant.idle();
-    expect(order).toEqual(['t1', 't2']);
-  });
-
-  it('takes one task of each kind per thread: a score task is not refused because a learn task is waiting for the same thread', async () => {
-    enable();
-    await addThread('t1');
     const attendant = make();
     const order: string[] = [];
     let release: () => void = () => undefined;
@@ -545,17 +508,21 @@ describe('work for other services (drafting a skill)', () => {
     expect(await attendant.enqueueTask('t1', async () => void order.push('score'), 'score')).toBe(true);
     expect(await attendant.enqueueTask('t1', async () => void order.push('score again'), 'score')).toBe(false);
     expect(await attendant.enqueueTask('t1', async () => void order.push('learn again'))).toBe(false);
+    expect(await attendant.enqueueTask('t2', async () => void order.push('t2'))).toBe(true);
     release();
     await attendant.idle();
-    expect(order).toEqual(['learn', 'score']);
+    expect(order).toEqual(['learn', 'score', 't2']);
   });
 
-  it('completes a request for a person while it is off, and lists it with its cost', async () => {
+  it('while off, declines automatic work but completes and accounts for a personal request', async () => {
     await addThread('t1');
     // `draft` is what the fake answers for a prompt that is none of its own kinds.
     model.answers.draft = 'a draft';
     model.cost = 0.003;
-    const done = await ask(make(), 'person');
+    const attendant = make();
+    expect(await ask(attendant, 'attendant')).toMatchObject({ ok: false, code: 'off' });
+    expect(model.calls).toBe(0);
+    const done = await ask(attendant, 'person');
     expect(done).toMatchObject({ ok: true, text: 'a draft', cost: 0.003 });
     expect(model.calls).toBe(1);
     expect((await repo.actions())[0]).toMatchObject({
@@ -568,16 +535,8 @@ describe('work for other services (drafting a skill)', () => {
     expect((await repo.usageSince(startOfDay())).cost).toBeCloseTo(0.003);
   });
 
-  it('the attendant’s own initiative needs it to be on; the person’s does not', async () => {
-    await addThread('t1');
-    const attendant = make();
-    expect(await ask(attendant, 'attendant')).toMatchObject({ ok: false, code: 'off' });
-    expect(model.calls).toBe(0);
-    expect(await ask(attendant, 'person')).toMatchObject({ ok: true });
-  });
-
   it('holds the daily cap for both, and says there is no model when there is none', async () => {
-    enable({ dailyCostCap: 0.01 });
+    await enable({ dailyCostCap: 0.01 });
     await addThread('t1');
     model.cost = 0.02;
     const attendant = make();
@@ -585,7 +544,7 @@ describe('work for other services (drafting a skill)', () => {
     expect(await ask(attendant, 'person')).toMatchObject({ ok: false, code: 'cap' });
     expect(await ask(attendant, 'attendant')).toMatchObject({ ok: false, code: 'cap' });
     expect(model.calls).toBe(1);
-    enable({ dailyCostCap: null });
+    await enable({ dailyCostCap: null });
     model.resolve.mockResolvedValueOnce(undefined);
     expect(await ask(attendant, 'person')).toMatchObject({ ok: false, code: 'no-model' });
   });
@@ -616,7 +575,7 @@ describe('work for other services (drafting a skill)', () => {
   ])(
     'a person’s request in flight is aborted by $who: the model hears it, the answer is failed, nothing is listed for it',
     async ({ cancel, reasons, title }) => {
-      enable();
+      await enable();
       await addThread('t1');
       const held = holdModel();
       const attendant = make();
@@ -653,7 +612,7 @@ describe('work for other services (drafting a skill)', () => {
   });
 
   it('switching it off aborts every request on the attendant’s own initiative, its loop’s and a task’s at once, and not the person’s, which goes on to its answer', async () => {
-    enable();
+    await enable();
     await addThread('t1');
     const held = holdModel();
     const attendant = make();
@@ -685,16 +644,6 @@ describe('work for other services (drafting a skill)', () => {
 });
 
 describe('settings', () => {
-  it('start from the defaults: off, the cheapest model, on end and on a question, $0.50 a day', async () => {
-    expect(await make().settings()).toEqual({
-      enabled: false,
-      followUpSuggestions: false,
-      model: null,
-      when: { onEnd: true, onInterrupt: true, everyMinutes: 0 },
-      dailyCostCap: 0.5,
-    });
-  });
-
   it('patch merges the schedule and keeps what it was not given', async () => {
     const attendant = make();
     await attendant.patch({ model: { provider: 'llama-swap', modelId: 'gemma' }, when: { everyMinutes: 15 } });

@@ -8,6 +8,6 @@ export * from './lib/ports';
 export * from './lib/usage.store';
 export * from './lib/voice-policy';
 export * from './lib/voice.store';
-export * from './lib/thread-replay-agent';
+export { ThreadReplayAgent, type ThreadReplayCachePort } from '@pi-kit/agent-client';
 export * from './lib/thread-replay-cache.store';
 export * from './lib/thread-protection.store';

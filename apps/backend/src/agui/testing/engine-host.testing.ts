@@ -7,6 +7,7 @@ import { isTerminal } from '@pi-kit/pi-adapter';
 import { firstValueFrom, toArray } from 'rxjs';
 import { expect, onTestFinished, vi } from 'vitest';
 import { DatabaseService } from '../../db/database.service';
+import { ChangesRepository } from '../../db/changes.repository';
 import { EventLogRepository } from '../../db/event-log.repository';
 import { MetaRepository } from '../../db/meta.repository';
 import { ThreadsRepository } from '../../db/threads.repository';
@@ -128,7 +129,7 @@ export class EngineHost {
     const trust = this.trust as never;
     this.acp = new AcpSessions(this.rows, this.threads, pi, trust, this.status, this.config as never);
     const engines = createEngineRegistry(this.status, pi, this.acp);
-    this.tree = new TreeService(this.threads, pi, engines);
+    this.tree = new TreeService(this.db, { moving: new Set() } as never, this.threads, pi, {} as never, engines);
     this.runner = new PiAgentRunner(
       this.log,
       this.rows,
@@ -136,6 +137,7 @@ export class EngineHost {
       engines,
       { whenStarted: this.snapshot } as never,
       this.threads,
+      new ChangesRepository(this.db),
     );
     return this.runner.onModuleInit();
   };

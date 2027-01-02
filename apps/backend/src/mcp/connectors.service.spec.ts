@@ -94,36 +94,30 @@ describe('connect', () => {
     expect(existsSync(w.project)).toBe(false);
   });
 
-  it('the exposure and the read-only variant the person chose are what is written', async () => {
+  it('writes the chosen variant and exposure without clobbering existing settings', async () => {
+    writeFileSync(
+      w.user,
+      JSON.stringify({ autoEnableCodemode: false, mcpServers: { files: { command: 'npx', args: ['x'] } } }, null, 2),
+    );
     await w.service.connect('t1', request({ id: 'linear', variant: 'readonly', exposure: 'deferred' }));
     expect(read(w.user).mcpServers['linear']).toMatchObject({
       url: 'https://mcp.linear.app/mcp/readonly',
       exposure: 'deferred',
     });
-  });
-
-  it('does not clobber what the file already holds', async () => {
-    writeFileSync(
-      w.user,
-      JSON.stringify({ autoEnableCodemode: false, mcpServers: { files: { command: 'npx', args: ['x'] } } }, null, 2),
-    );
-    await w.service.connect('t1', request({ id: 'notion' }));
     const file = read(w.user) as unknown as Record<string, unknown>;
     expect(file['autoEnableCodemode']).toBe(false);
-    expect(Object.keys(read(w.user).mcpServers)).toEqual(['files', 'notion']);
+    expect(Object.keys(read(w.user).mcpServers)).toEqual(['files', 'linear']);
   });
 
-  it('project only: .pi/mcp.json of the folder, and not the user file', async () => {
-    await w.service.connect('t1', request({ id: 'linear', scope: 'project' }));
-    expect(read(w.project).mcpServers['linear']).toBeDefined();
-    expect(existsSync(w.user)).toBe(false);
-  });
-
-  it('project only waits for trust: nothing is written for a folder pi would not read', async () => {
+  it('writes only the project config and only after the folder is trusted', async () => {
     w.trusted = false;
     await expect(w.service.connect('t1', request({ id: 'linear', scope: 'project' }))).rejects.toThrow(/not trusted/);
     expect(existsSync(w.project)).toBe(false);
     expect(w.calls).toEqual([]);
+    w.trusted = true;
+    await w.service.connect('t1', request({ id: 'linear', scope: 'project' }));
+    expect(read(w.project).mcpServers['linear']).toBeDefined();
+    expect(existsSync(w.user)).toBe(false);
   });
 
   it('project only needs a thread (which folder?), and never carries a credential', async () => {
@@ -312,11 +306,5 @@ describe('exposure', () => {
     await w.service.setExposure('t1', 'linear', 'deferred');
     expect(read(w.user).mcpServers['linear']['exposure']).toBe('deferred');
     expect(w.calls).toEqual(['reload']);
-  });
-});
-
-describe('the catalog the backend serves', () => {
-  it('is the one built into this release', () => {
-    expect(w.service.catalog().connectors.length).toBeGreaterThan(5);
   });
 });

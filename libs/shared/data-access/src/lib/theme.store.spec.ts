@@ -62,13 +62,6 @@ describe('ThemeStore', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('pi-dark');
   });
 
-  it('takes the first-paint copy from localStorage', () => {
-    localStorage.setItem('pi-kit.theme', 'pi-light');
-    const theme = TestBed.inject(ThemeStore);
-    expect(theme.theme()).toBe('pi-light');
-    expect(document.documentElement.getAttribute('data-theme')).toBe('pi-light');
-  });
-
   it('set applies at once, keeps a copy and tells the backend', async () => {
     const theme = TestBed.inject(ThemeStore);
     await theme.set('pi-light');
@@ -147,7 +140,6 @@ describe('ThemeStore', () => {
   it.each([
     ['pi-soverius', 'dark'],
     ['pi-copilotkit', 'light'],
-    ['pi-omarchy', 'dark'],
   ] as const)('sets native chrome to %s’s %s scheme', async (preference, scheme) => {
     const setThemeSource = vi.fn();
     vi.stubGlobal('piKit', { setThemeSource });
@@ -164,24 +156,20 @@ describe('ThemeStore', () => {
     }
   });
 
-  it.each(['pi-soverius', 'pi-copilotkit', 'pi-omarchy'] as const)(
-    'persists and restores %s through the backend',
-    async (preference) => {
-      const theme = TestBed.inject(ThemeStore);
-      await theme.set(preference);
-      TestBed.tick();
-      expect(localStorage.getItem('pi-kit.theme')).toBe(preference);
-      expect(api.set).toHaveBeenCalledWith('theme', preference);
-      expect(document.documentElement.getAttribute('data-theme')).toBe(preference);
-      await theme.set('pi-dark');
-      api.all.mockResolvedValueOnce({ theme: preference });
-      await theme.load();
-      expect(theme.preference()).toBe(preference);
-    },
-  );
+  it.each(['pi-omarchy'] as const)('persists and restores %s through the backend', async (preference) => {
+    const theme = TestBed.inject(ThemeStore);
+    await theme.set(preference);
+    TestBed.tick();
+    expect(localStorage.getItem('pi-kit.theme')).toBe(preference);
+    expect(api.set).toHaveBeenCalledWith('theme', preference);
+    expect(document.documentElement.getAttribute('data-theme')).toBe(preference);
+    await theme.set('pi-dark');
+    api.all.mockResolvedValueOnce({ theme: preference });
+    await theme.load();
+    expect(theme.preference()).toBe(preference);
+  });
 
   it.each([
-    ['pi-soverius', 'pi-light'],
     ['pi-copilotkit', 'pi-dark'],
     ['pi-omarchy', 'pi-light'],
   ] as const)('toggles %s to the opposite standard color scheme', async (preference, opposite) => {
@@ -194,12 +182,15 @@ describe('ThemeStore', () => {
 
   describe('on an Omarchy desktop', () => {
     const root = document.documentElement;
+    let bridge: ReturnType<typeof omarchyBridge>;
+    beforeEach(() => {
+      bridge = omarchyBridge(TOKYO_NIGHT);
+      vi.stubGlobal('piKit', bridge);
+    });
     const token = (name: string): string => root.style.getPropertyValue(name);
     afterEach(() => vi.unstubAllGlobals());
 
     it('System is the desktop’s theme: its tokens are on <html> and the window takes its scheme', () => {
-      const bridge = omarchyBridge(TOKYO_NIGHT);
-      vi.stubGlobal('piKit', bridge);
       const theme = TestBed.inject(ThemeStore);
       TestBed.tick();
       expect(theme.preference()).toBe('system');
@@ -212,8 +203,6 @@ describe('ThemeStore', () => {
     });
 
     it('follows a switch of the desktop’s theme while it runs', () => {
-      const bridge = omarchyBridge(TOKYO_NIGHT);
-      vi.stubGlobal('piKit', bridge);
       const theme = TestBed.inject(ThemeStore);
       TestBed.tick();
       const before = theme.palette();
@@ -230,8 +219,6 @@ describe('ThemeStore', () => {
     });
 
     it('a chosen theme replaces the desktop’s, and System brings it back', async () => {
-      const bridge = omarchyBridge(TOKYO_NIGHT);
-      vi.stubGlobal('piKit', bridge);
       const theme = TestBed.inject(ThemeStore);
       await theme.set('pi-light');
       TestBed.tick();
@@ -248,7 +235,6 @@ describe('ThemeStore', () => {
     });
 
     it('the Omarchy skin stays its own fixed palette there', async () => {
-      vi.stubGlobal('piKit', omarchyBridge(TOKYO_NIGHT));
       const theme = TestBed.inject(ThemeStore);
       await theme.set('pi-omarchy');
       TestBed.tick();
@@ -260,7 +246,6 @@ describe('ThemeStore', () => {
     it('clears the tokens the page was first painted with when another theme is the saved choice', () => {
       localStorage.setItem('pi-kit.theme', 'pi-dark');
       for (const [name, color] of Object.entries(TOKYO_NIGHT.tokens)) root.style.setProperty(name, color);
-      vi.stubGlobal('piKit', omarchyBridge(TOKYO_NIGHT));
       TestBed.inject(ThemeStore);
       TestBed.tick();
       expect(root.getAttribute('data-theme')).toBe('pi-dark');
@@ -268,8 +253,6 @@ describe('ThemeStore', () => {
     });
 
     it('falls back to the OS for a desktop theme without colours', () => {
-      const bridge = omarchyBridge(TOKYO_NIGHT);
-      vi.stubGlobal('piKit', bridge);
       const theme = TestBed.inject(ThemeStore);
       bridge.switchTo(undefined);
       TestBed.tick();

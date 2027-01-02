@@ -2,12 +2,14 @@ import type { Serializable } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { ConsoleTransferSchema } from '@pi-kit/remote-protocol';
 import { InstanceKeyRequestSchema } from '@pi-kit/protocol';
 import type { BackendEndpoint, Health, RunningBackend, SpawnOptions } from './backend';
 import type { HostLevel } from './discovery';
 import { DatabaseReset } from './database-reset';
 import { CloudLinkStore } from './cloud-link-store';
 import { RpcError, type RpcPeer } from './host-channel';
+import { ConsoleCreate, consoleHost, consoleMachines, consoleTarget } from './host-process';
 import {
   type DesktopAnswer,
   detachedAnswer,
@@ -211,6 +213,17 @@ export class ServiceHost {
       if (!answer?.['result']) throw new RpcError('The desktop did not answer the update request.');
       return answer['result'];
     });
+    // `pi-kit console` hands a thread to the desktop's window. Only this socket reaches these: the backend's requests cannot.
+    peer.handle('console.transfer', (target) =>
+      this.askDesktop('console.transfer', ConsoleTransferSchema.parse(target)),
+    );
+    peer.handle('console.projects', (target) => this.askDesktop('console.projects', { host: consoleHost(target) }));
+    peer.handle('console.create', (target) => this.askDesktop('console.create', ConsoleCreate.parse(target)));
+    peer.handle('console.connect', (target) => this.askDesktop('console.connect', { host: consoleHost(target) }));
+    peer.handle('console.directory', async () => consoleMachines(await this.askDesktop('console.directory')));
+    peer.handle('console.open', async (target) => {
+      await this.askDesktop('console.open', consoleTarget(target));
+    });
     peer.handle('watchdog.status', () => this.watchdogSettings());
     peer.handle('watchdog.set', (enabled) => {
       if (typeof enabled !== 'boolean') throw new RpcError('Invalid watchdog preference.');
@@ -281,6 +294,15 @@ export class ServiceHost {
     if (this.watchdog) return Promise.resolve(this.bootId ? { bootId: this.bootId } : {});
     this.starting ??= this.firstStart().finally(() => (this.starting = undefined));
     return this.starting;
+  }
+
+  private askDesktop(method: string, params?: unknown): Promise<unknown> {
+    if (!this.desktop) return Promise.reject(new RpcError('No desktop app is attached.'));
+    return this.desktop.call(method, params).catch((error: Error) => {
+      throw error.message.startsWith('Unknown method')
+        ? new RpcError('The attached desktop app is still starting, or too old for pi-kit console.')
+        : error;
+    });
   }
 
   private async connectCloud(value: unknown): Promise<void> {

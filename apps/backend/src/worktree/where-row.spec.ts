@@ -1,98 +1,27 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DatabaseService } from '../db/database.service';
-import { MetaRepository } from '../db/meta.repository';
-import { type ThreadRow, ThreadsRepository } from '../db/threads.repository';
-import type { PiSessionService } from '../pi/pi-session.service';
-import type { TrustService } from '../pi/trust.service';
-import type { TerminalService } from '../terminal/terminal.service';
-import type { OutcomesService } from '../threads/outcomes.service';
-import type { ThreadStatusService } from '../threads/thread-status.service';
-import { WorktreeService } from './worktree.service';
+import { describe, expect, it, vi } from 'vitest';
+import type { ThreadRow } from '../db/threads.repository';
+import {
+  base,
+  project,
+  meta,
+  threads,
+  service,
+  terminals,
+  sessions,
+  git,
+  write,
+  worktreeThread,
+  useWorktree,
+} from './worktree.testing';
 import * as wtGit from './worktree-git';
 
 // The Where row of the new-thread page against real git repositories in temporary folders: the branch rules of a Local thread, a new worktree
 // (named, detached, typed, carrying changes, from a remote branch, with a setup script), a hand off in both directions, a branch for a detached worktree.
 
-let base: string;
-let project: string;
-let db: DatabaseService;
-let meta: MetaRepository;
-let threads: ThreadsRepository;
-let service: WorktreeService;
-let terminals: { start: ReturnType<typeof vi.fn>; write: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn> };
-let sessions: { has: () => boolean; isStreaming: () => boolean; dispose: ReturnType<typeof vi.fn> };
-const oldRoot = process.env['PI_KIT_WORKTREE_ROOT'];
-const oldGh = process.env['PI_KIT_GH'];
-
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-    encoding: 'utf8',
-  });
-const write = (cwd: string, file: string, text: string): void => {
-  mkdirSync(join(cwd, file, '..'), { recursive: true });
-  writeFileSync(join(cwd, file), text);
-};
-
-beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-where-')));
-  project = join(base, 'proj');
-  mkdirSync(project);
-  git(project, 'init', '-q', '-b', 'main');
-  write(project, 'a.txt', 'one\n');
-  write(project, 'b.txt', 'bee\n');
-  git(project, 'add', '-A');
-  git(project, 'commit', '-q', '-m', 'first');
-  process.env['PI_KIT_WORKTREE_ROOT'] = join(base, 'worktrees');
-  process.env['PI_KIT_GH'] = 'none';
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
-  meta = new MetaRepository(db);
-  await meta.touchWorkspace(project);
-  threads = new ThreadsRepository(db);
-  terminals = { start: vi.fn(), write: vi.fn(), kill: vi.fn() };
-  sessions = { has: () => false, isStreaming: () => false, dispose: vi.fn() };
-  const trust = { useWorktrees: vi.fn() } as unknown as TrustService;
-  const status = { touch: vi.fn(), listChanged: vi.fn() } as unknown as ThreadStatusService;
-  const outcomes = { recordMerged: vi.fn(), recordPullRequest: vi.fn() } as unknown as OutcomesService;
-  service = new WorktreeService(
-    meta,
-    threads,
-    sessions as unknown as PiSessionService,
-    terminals as unknown as TerminalService,
-    trust,
-    status,
-    outcomes,
-  );
-});
-
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
-  if (oldRoot === undefined) delete process.env['PI_KIT_WORKTREE_ROOT'];
-  else process.env['PI_KIT_WORKTREE_ROOT'] = oldRoot;
-  if (oldGh === undefined) delete process.env['PI_KIT_GH'];
-  else process.env['PI_KIT_GH'] = oldGh;
-});
-
-/** A thread in a worktree, made as `ThreadsService.create` makes it. */
-async function worktreeThread(
-  id: string,
-  request: Parameters<WorktreeService['create']>[1]['request'] = {},
-  title?: string,
-): Promise<ThreadRow> {
-  const facts = await service.create(project, { threadId: id, ...(title ? { title } : {}), request });
-  await threads.insertDraft({
-    id,
-    sessionPath: join(base, `${id}.jsonl`),
-    cwd: facts.path,
-    ...(title ? { title } : {}),
-    worktree: facts,
-  });
-  return (await threads.get(id)) as ThreadRow;
-}
+useWorktree();
 
 /** A thread in the project folder. */
 async function localThread(id: string, title?: string): Promise<ThreadRow> {
@@ -171,25 +100,19 @@ describe('Local on another branch', () => {
     expect(await service.switchLocal(project, { branch: 'main' })).toBe('main');
   });
 
-  it('makes a new branch from the checked-out one, and not over an existing name', async () => {
+  it('creates a new branch at the current tip with local changes and refuses an existing name', async () => {
     write(project, 'later.txt', 'l\n');
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'later');
     const tip = git(project, 'rev-parse', 'HEAD').trim();
+    write(project, 'a.txt', 'one\nwip\n');
+    write(project, 'untracked.txt', 'u\n');
     expect(await service.switchLocal(project, { branch: 'feature/x', create: true })).toBe('feature/x');
     expect(git(project, 'rev-parse', 'HEAD').trim()).toBe(tip);
     expect(git(project, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('feature/x');
-    await expect(service.switchLocal(project, { branch: 'main', create: true })).rejects.toThrow(/exists already/);
-  });
-
-  it('takes the uncommitted changes along to a new branch (switching to another branch is what needs them out of the way)', async () => {
-    write(project, 'a.txt', 'one\nwip\n');
-    write(project, 'untracked.txt', 'u\n');
-    expect(await service.switchLocal(project, { branch: 'feature/with-changes', create: true })).toBe(
-      'feature/with-changes',
-    );
     expect(readFileSync(join(project, 'a.txt'), 'utf8')).toBe('one\nwip\n');
     expect(existsSync(join(project, 'untracked.txt'))).toBe(true);
+    await expect(service.switchLocal(project, { branch: 'main', create: true })).rejects.toThrow(/exists already/);
   });
 
   it("types a Local thread's setup script into the folder's own terminal, and nothing for none", async () => {
@@ -346,6 +269,7 @@ describe('a new worktree from the Where row', () => {
 
   it("copies a script's files and types its command; the first script is the default, null is none, a bad id is refused", async () => {
     write(project, '.env.local', 'SECRET=1\n');
+    write(project, 'pnpm-lock.yaml', '');
     await meta.setWorktreeSettings(project, {
       scripts: [
         { id: 'node', name: 'Node', command: 'npm ci', copy: ['.env.local'] },
@@ -367,6 +291,9 @@ describe('a new worktree from the Where row', () => {
   });
 
   it('suggests the script of the lockfile when nothing is configured, and the single setup command wins', async () => {
+    expect((await service.settingsOf(project)).setupScripts).toEqual([]);
+    await service.create(project, { threadId: '34343434-empty', request: {} });
+    expect(terminals.write).not.toHaveBeenCalled();
     writeFileSync(join(project, 'pnpm-lock.yaml'), '');
     expect((await service.settingsOf(project)).setupScripts).toEqual([
       { id: 'pnpm', name: 'pnpm', command: 'pnpm install --frozen-lockfile' },
@@ -508,7 +435,7 @@ describe('hand off to local', () => {
     expect(((await threads.get(row.id)) as ThreadRow).worktreePath).toBe(row.worktreePath);
   });
 
-  it('refuses while a run holds the thread, a merge waits in the worktree, or the thread has no worktree', async () => {
+  it('refuses a handoff while the thread runs or when it has no worktree', async () => {
     const row = await worktreeThread('90909090-2', {}, 'Busy');
     sessions.has = () => true;
     sessions.isStreaming = () => true;
@@ -599,6 +526,13 @@ describe('move into a worktree', () => {
 describe('a branch for a detached worktree', () => {
   it('gives it the name and records it; refuses a worktree that has one, a taken name and a bad one', async () => {
     const row = await worktreeThread('c3c3c3c3-1', { branch: null, name: 'Detached' }, 'Detached');
+    expect(service.describe(row)).toEqual({
+      path: row.worktreePath,
+      branch: null,
+      base: 'main',
+      exists: true,
+      detached: true,
+    });
     await expect(service.createBranch(row, 'a..b')).rejects.toThrow(/not a branch name/);
     await expect(service.createBranch(row, 'main')).rejects.toThrow(/exists already/);
     expect(await service.createBranch(row, 'pi-kit/now-named')).toEqual({ branch: 'pi-kit/now-named' });
@@ -607,17 +541,6 @@ describe('a branch for a detached worktree', () => {
     expect(after.branch).toBe('pi-kit/now-named');
     expect(service.describe(after)).toMatchObject({ branch: 'pi-kit/now-named' });
     await expect(service.createBranch(after, 'other')).rejects.toThrow(/has a branch already/);
-  });
-
-  it('describes a detached worktree without a branch', async () => {
-    const row = await worktreeThread('c3c3c3c3-2', { branch: null }, 'Loose');
-    expect(service.describe(row)).toEqual({
-      path: row.worktreePath,
-      branch: null,
-      base: 'main',
-      exists: true,
-      detached: true,
-    });
   });
 });
 

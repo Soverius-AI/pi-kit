@@ -8,6 +8,7 @@ import { changeCustomAcpAgent } from '@pi-kit/service-host';
 import { acpProviderRegistry } from '@pi-kit/protocol';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { RunPolicyScope } from '../../../pi/run-policy';
+import { ChangesRepository } from '../../../db/changes.repository';
 import * as loader from '../../../pi/load-pi';
 import { AcpActivityView } from './acp-activity';
 import * as driver from './acp-driver';
@@ -27,6 +28,8 @@ let host: EngineHost;
 beforeEach(async () => {
   host = await setupEngineHost();
 });
+const createThread = (agentId: string) =>
+  host.threads.create(host.cwd, undefined, undefined, undefined, { harness: { kind: 'acp', agentId } });
 
 it('discovers choices before sending and uses the same unbound session for the first prompt', async () => {
   const [options] = await Promise.all([host.acp.options(host.threadId), host.acp.options(host.threadId)]);
@@ -62,13 +65,13 @@ it('uses only a saved local command for custom ACP threads', async () => {
   expect(controller.list().at(-1)).toEqual({ id: agent.id, installed: true });
   expect(() => changeCustomAcpAgent(host.dir, { add })).toThrow(/name/);
   expect(() => changeCustomAcpAgent(host.dir, { add: { ...add, executable: './workspace' } })).toThrow(/absolute/);
-  const harness = { kind: 'acp' as const, agentId: agent.id };
-  host.threadId = (await host.threads.create(host.cwd, undefined, undefined, undefined, { harness })).id;
+  host.threadId = (await createThread(agent.id)).id;
   await host.run('hello', { forwardedProps: { command: 'ignored', args: ['ignored'] } });
   expect(JSON.parse(readFileSync(join(host.cwd, 'args.json'), 'utf8'))).toEqual(['acp']);
   changeCustomAcpAgent(host.dir, { remove: agent.id });
   expect(controller.list().some((item) => item.id === agent.id)).toBe(false);
-  await expect(host.threads.create(host.cwd, undefined, undefined, undefined, { harness })).rejects.toThrow(/Unknown/);
+  await expect(createThread(agent.id)).rejects.toThrow(/Unknown local agent/);
+  await expect(createThread('./untrusted')).rejects.toThrow(/Unknown local agent/);
 });
 
 it('still lists built-ins without overwriting unreadable custom agent definitions', () => {
@@ -165,6 +168,18 @@ it('retains read-only history after death without resume support', async () => {
   });
   expect(messages(await host.replay())).toContainEqual(expect.objectContaining({ content: 'answer one' }));
   expect(host.wire().filter(({ method }) => method === 'session/new')).toHaveLength(1);
+});
+
+it('consumes only unchanged review comments after the agent accepts a prompt', async () => {
+  const changes = new ChangesRepository(host.db);
+  const sent = { id: 'a', file: 'x.ts', side: 'new' as const, line: 2, endLine: 4, snippet: 'foo', text: 'change' };
+  const edited = { ...sent, id: 'b', text: 'new edit' };
+  await changes.replaceComments(host.threadId, [sent, edited]);
+  const review = { comments: [sent, { ...edited, text: 'old edit' }] };
+  await host.run('refused', { forwardedProps: { review, harnessOptions: { invented: 'value' } } });
+  expect(await changes.comments(host.threadId)).toEqual([sent, edited]);
+  await host.run('review', { forwardedProps: { review } });
+  expect(await changes.comments(host.threadId)).toEqual([edited]);
 });
 
 it('rejects relayed prompts, governed and untrusted runs and unsupported settings', async () => {
@@ -297,7 +312,7 @@ it('detects registered agents and launches only the provider bound to the thread
 
   vi.stubEnv('PI_KIT_FREEHAND_ACP_PATH', process.execPath);
   const harness = { kind: 'acp', agentId: 'freehand' } as const;
-  const target = await host.threads.create(host.cwd, undefined, undefined, undefined, { harness });
+  const target = await createThread(harness.agentId);
   host.threadId = target.id;
   const events = await host.run('ask', { forwardedProps: { agentId: 'antigravity', command: 'ignored' } });
   expect(JSON.stringify(events.at(-1))).toContain('Freehand');
@@ -306,20 +321,9 @@ it('detects registered agents and launches only the provider bound to the thread
   await host.runner.stop({ threadId: host.threadId } as never);
 });
 
-it('refuses arbitrary commands as provider IDs', async () => {
-  await expect(
-    host.threads.create(host.cwd, undefined, undefined, undefined, {
-      harness: { kind: 'acp', agentId: './untrusted' },
-    }),
-  ).rejects.toThrow(/Unknown local agent/);
-});
-
 it('keeps two threads with the same agent in the same folder independent', async () => {
   vi.stubEnv('PI_KIT_CLAUDE_AGENT_ACP_PATH', process.execPath);
-  const create = () =>
-    host.threads.create(host.cwd, undefined, undefined, undefined, {
-      harness: { kind: 'acp', agentId: 'claude-code' },
-    });
+  const create = () => createThread('claude-code');
   const first = await create();
   host.threadId = first.id;
   const events = await host.run('ask', { forwardedProps: { agentId: 'antigravity', command: 'ignored' } });

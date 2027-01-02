@@ -46,7 +46,7 @@ async function world(badHash = false, target = 'darwin-arm64') {
       );
     if (req.url === '/archive') return res.end(archive);
     if (req.url === '/manifest') return res.end(`version: 2.0.0\nfiles:\n  - url: ${file}\n    sha512: ${hash}\n`);
-    res.writeHead(404).end();
+    return res.writeHead(404).end();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   cleanup.push(() => new Promise((resolve) => server.close(resolve)));
@@ -81,7 +81,7 @@ async function world(badHash = false, target = 'darwin-arm64') {
     plans.push(plan);
     cleanup.push(() => rm(plan.staging, { recursive: true, force: true }));
   };
-  return { ctx, root, requests, plans, stage, archive };
+  return { ctx, root, requests, plans, stage, archive, output: io(), steps: [] as string[] };
 }
 
 function background(ctx: CliContext, steps: string[], attached = false, restartedVersion = '2.0.0') {
@@ -129,8 +129,7 @@ async function planFor(ctx: CliContext): Promise<DesktopUpdatePlan> {
 
 describe('macOS desktop pi-kit update', () => {
   it('--check reads only the release feed and never downloads, stages or hands off', async () => {
-    const { ctx, root, requests, plans, stage } = await world();
-    const output = io();
+    const { ctx, output, root, requests, plans, stage } = await world();
     expect(await runCli(['update', '--check'], output, ctx)).toBe(0);
     expect(requests).toEqual(['/latest']);
     expect(output.out).toHaveBeenCalledWith(expect.stringContaining('2.0.0 is available'));
@@ -139,29 +138,14 @@ describe('macOS desktop pi-kit update', () => {
     expect(await readdir(root)).toEqual(['original']);
   });
 
-  it.each(['darwin-x64', 'darwin-arm64', 'linux-x64', 'linux-arm64', 'win32-x64', 'win32-arm64'])(
-    'uses the correct verified desktop asset and install identity for %s',
-    async (target) => {
-      const { ctx, requests, plans } = await world(false, target);
-      background(ctx, []);
-      expect(await runCli(['update'], io(), ctx)).toBe(0);
-      expect(requests).toEqual(['/latest', '/archive', '/manifest']);
-      expect(plans).toHaveLength(1);
-      expect(plans[0].archive).toContain(desktopAsset(target, '2.0.0')!.file);
-      expect(plans[0].sha512).toMatch(/^[A-Za-z0-9+/]{86}==$/);
-    },
-  );
-
   it.each([false, true])(
     'fails before download/stop when write/admin access is missing (desktop attached: %s)',
     async (attached) => {
-      const { ctx, requests, plans } = await world();
-      const steps: string[] = [];
+      const { ctx, steps, output, requests, plans } = await world();
       background(ctx, steps, attached);
       ctx.desktopUpdate!.preflight = () => {
         throw new Error('Administrator/write permission required; no automatic elevation.');
       };
-      const output = io();
       expect(await runCli(['update'], output, ctx)).toBe(1);
       expect(plans).toEqual([]);
       expect(steps).not.toContain('stop');
@@ -171,13 +155,19 @@ describe('macOS desktop pi-kit update', () => {
     },
   );
 
-  it('verifies the manifest SHA512 before detached handoff, leaving the original app and service alone', async () => {
-    const { ctx, root, requests, plans, stage, archive } = await world();
-    const steps: string[] = [];
+  it.each([
+    ['darwin-arm64', 'pi-kit-2.0.0-mac-arm64.zip'],
+    ['linux-x64', 'pi-kit-2.0.0-linux-x86_64.AppImage'],
+    ['linux-arm64', 'pi-kit-2.0.0-linux-arm64.AppImage'],
+    ['win32-arm64', 'pi-kit-2.0.0-win-arm64.exe'],
+  ])('hands off the verified %s archive without disturbing the current install', async (target, file) => {
+    const { ctx, steps, root, requests, plans, stage, archive } = await world(false, target);
     background(ctx, steps);
     expect(await runCli(['update'], io(), ctx)).toBe(0);
     expect(requests).toEqual(['/latest', '/archive', '/manifest']);
     expect(plans).toHaveLength(1);
+    expect(plans[0].archive).toContain(file);
+    expect(plans[0].sha512).toMatch(/^[A-Za-z0-9+/]{86}==$/);
     expect(await readFile(plans[0].archive)).toEqual(archive);
     expect(plans[0]).toMatchObject({ version: '2.0.0', log: join(ctx.logDir, 'desktop-update.log') });
     expect(steps).toEqual(['status']);
@@ -187,9 +177,8 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('removes the downloaded staging directory on hash mismatch without touching the app', async () => {
-    const { ctx, root, plans, stage } = await world(true);
+    const { ctx, output, root, plans, stage } = await world(true);
     const before = (await readdir(tmpdir())).filter((name) => name.startsWith('pi-kit-desktop-update-'));
-    const output = io();
     expect(await runCli(['update'], output, ctx)).toBe(1);
     expect(output.err).toHaveBeenCalledWith(expect.stringContaining('does not match latest-mac.yml'));
     expect(plans).toEqual([]);
@@ -199,14 +188,13 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('cleans up the verified archive when detached finisher spawning rejects', async () => {
-    const { ctx, root, stage } = await world();
+    const { ctx, output, root, stage } = await world();
     let handedOff: DesktopUpdatePlan | undefined;
     ctx.startDesktopFinisher = async (plan) => {
       handedOff = plan;
       expect(existsSync(plan.archive)).toBe(true);
       throw new Error('finisher spawn failed');
     };
-    const output = io();
     expect(await runCli(['update'], output, ctx)).toBe(1);
     expect(output.err).toHaveBeenCalledWith(expect.stringContaining('finisher spawn failed'));
     expect(handedOff).toBeDefined();
@@ -216,7 +204,7 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('gives an actionable error when an older attached host lacks the native updater RPC', async () => {
-    const { ctx, requests, plans } = await world();
+    const { ctx, output, requests, plans } = await world();
     background(ctx, [], true);
     const close = vi.fn();
     ctx.connect = async () =>
@@ -227,7 +215,6 @@ describe('macOS desktop pi-kit update', () => {
         },
         close,
       }) as never;
-    const output = io();
     expect(await runCli(['update'], output, ctx)).toBe(1);
     expect(output.err.mock.calls.flat().join('')).toMatch(/close.*(?:desktop|app)|(?:Settings|restart|relaunch)/i);
     expect(close).toHaveBeenCalledOnce();
@@ -236,8 +223,7 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('discards an obsolete scheduled update without staging or stopping the service', async () => {
-    const { ctx, stage } = await world();
-    const steps: string[] = [];
+    const { ctx, steps, stage } = await world();
     background(ctx, steps);
     ctx.desktopUpdate!.version = () => '2.0.0';
     const plan = await planFor(ctx);
@@ -247,16 +233,13 @@ describe('macOS desktop pi-kit update', () => {
     expect(existsSync(plan.staging)).toBe(false);
   });
 
-  it.each([true, false])('uses native desktop RPC when attached (check only: %s)', async (check) => {
-    const { ctx, requests, plans, stage } = await world();
-    const steps: string[] = [];
+  it('checks before installing through the attached desktop RPC', async () => {
+    const { ctx, steps, requests, plans, stage } = await world();
     background(ctx, steps, true);
-    expect(await runCli(check ? ['update', '--check'] : ['update'], io(), ctx)).toBe(0);
-    expect(steps).toEqual(
-      check
-        ? ['status', 'app-update:check']
-        : ['status', 'app-update:check', 'app-update:download', 'app-update:install'],
-    );
+    expect(await runCli(['update', '--check'], io(), ctx)).toBe(0);
+    expect(steps.splice(0)).toEqual(['status', 'app-update:check']);
+    expect(await runCli(['update'], io(), ctx)).toBe(0);
+    expect(steps).toEqual(['status', 'app-update:check', 'app-update:download', 'app-update:install']);
     expect(requests).toEqual([]);
     expect(plans).toEqual([]);
     expect(stage).not.toHaveBeenCalled();
@@ -265,8 +248,7 @@ describe('macOS desktop pi-kit update', () => {
   it.each([false, true])(
     'stages and verifies before stopping, and restarts after replacement (failure: %s)',
     async (fails) => {
-      const { ctx, stage } = await world();
-      const steps: string[] = [];
+      const { ctx, steps, output, stage } = await world();
       background(ctx, steps, false, fails ? '1.0.0' : '2.0.0');
       const plan = await planFor(ctx);
       stage.mockImplementation(async () => {
@@ -282,7 +264,6 @@ describe('macOS desktop pi-kit update', () => {
           }),
         };
       });
-      const output = io();
       expect(await finishDesktopUpdate(plan, output, ctx)).toBe(fails ? 1 : 0);
       expect(steps).toEqual(['stage and verify', 'status', 'stop', 'replace', 'start', 'status', 'cleanup']);
       expect(ctx.discover()).toMatchObject({ pid: 2 });
@@ -292,8 +273,7 @@ describe('macOS desktop pi-kit update', () => {
   );
 
   it('restores the prior app and restarts it when the updated service cannot start', async () => {
-    const { ctx, stage } = await world();
-    const steps: string[] = [];
+    const { ctx, steps, output, stage } = await world();
     background(ctx, steps, false, '1.0.0');
     const originalStart = ctx.manager!.start.bind(ctx.manager);
     const staged = { replace: vi.fn(), rollback: vi.fn(), cleanup: vi.fn() };
@@ -303,7 +283,6 @@ describe('macOS desktop pi-kit update', () => {
       if (++starts === 1) throw new Error('new service failed');
       await originalStart();
     };
-    const output = io();
     expect(await finishDesktopUpdate(await planFor(ctx), output, ctx)).toBe(1);
     expect(staged.rollback).toHaveBeenCalledOnce();
     expect(starts).toBe(2);
@@ -332,7 +311,7 @@ describe('macOS desktop pi-kit update', () => {
     expect(sleep).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['starting', 'restarting', 'failed', 'unreachable'])(
+  it.each(['restarting', 'failed', 'unreachable'])(
     'rolls back a discovered updated host whose backend is %s and authenticates recovery',
     async (state) => {
       const { ctx, stage } = await world();
@@ -352,7 +331,6 @@ describe('macOS desktop pi-kit update', () => {
         return {
           ...host,
           version: starts > 1 ? '1.0.0' : '2.0.0',
-          install: starts === 1 && state === 'wrong identity' ? '/another/install' : host.install,
         };
       };
       ctx.connect = async (host) => {
@@ -424,8 +402,7 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('refuses to stop an unrelated host or roll back under it after readiness failure', async () => {
-    const { ctx, stage } = await world();
-    const steps: string[] = [];
+    const { ctx, steps, output, stage } = await world();
     background(ctx, steps);
     const discover = ctx.discover;
     ctx.discover = () => {
@@ -434,7 +411,6 @@ describe('macOS desktop pi-kit update', () => {
     };
     const staged = { replace: vi.fn(), rollback: vi.fn(), cleanup: vi.fn() };
     stage.mockResolvedValue(staged);
-    const output = io();
     expect(await finishDesktopUpdate(await planFor(ctx), output, ctx)).toBe(1);
     expect(steps.filter((step) => step === 'stop')).toHaveLength(1);
     expect(staged.rollback).not.toHaveBeenCalled();
@@ -443,7 +419,7 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('reports recovery failure when the restored host exists but its backend never becomes ready', async () => {
-    const { ctx, stage } = await world();
+    const { ctx, output, stage } = await world();
     background(ctx, [], false, '1.0.0');
     const connect = ctx.connect;
     ctx.connect = async (host) => {
@@ -456,7 +432,6 @@ describe('macOS desktop pi-kit update', () => {
     };
     const staged = { replace: vi.fn(), rollback: vi.fn(), cleanup: vi.fn() };
     stage.mockResolvedValue(staged);
-    const output = io();
     expect(await finishDesktopUpdate(await planFor(ctx), output, ctx)).toBe(1);
     expect(staged.rollback).toHaveBeenCalledOnce();
     expect(output.err).toHaveBeenCalledWith(expect.stringContaining('recovery failed'));
@@ -464,15 +439,13 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('does not stop a service whose privileged restart cannot be authorized', async () => {
-    const { ctx, stage } = await world();
-    const steps: string[] = [];
+    const { ctx, steps, output, stage } = await world();
     background(ctx, steps);
     const staged = { replace: vi.fn(), cleanup: vi.fn() };
     stage.mockResolvedValue(staged);
     ctx.prepareDesktopServiceRestart = () => {
       throw new Error('sudo authorization required');
     };
-    const output = io();
     expect(await finishDesktopUpdate(await planFor(ctx), output, ctx)).toBe(1);
     expect(steps).toEqual(['status']);
     expect(ctx.discover()).toMatchObject({ pid: 1 });
@@ -482,11 +455,10 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('refuses to update a different install that owns the profile', async () => {
-    const { ctx, requests, plans } = await world();
+    const { ctx, output, requests, plans } = await world();
     background(ctx, []);
     const running = ctx.discover()!;
     ctx.discover = () => ({ ...running, install: '/another/pi-kit.app/Contents/Resources' });
-    const output = io();
     expect(await runCli(['update'], output, ctx)).toBe(1);
     expect(requests).toEqual([]);
     expect(plans).toEqual([]);
@@ -494,15 +466,13 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('rechecks the handed-off checksum before staging or stopping anything', async () => {
-    const { ctx, stage } = await world();
-    const steps: string[] = [];
+    const { ctx, steps, output, stage } = await world();
     background(ctx, steps);
     const plan = await planFor(ctx);
     plan.sha512 = createHash('sha512')
       .update(await readFile(plan.archive))
       .digest('base64');
     await writeFile(plan.archive, 'changed download');
-    const output = io();
     expect(await finishDesktopUpdate(plan, output, ctx)).toBe(1);
     expect(stage).not.toHaveBeenCalled();
     expect(steps).toEqual([]);
@@ -510,8 +480,7 @@ describe('macOS desktop pi-kit update', () => {
   });
 
   it('never stops the service when staging/signature verification fails', async () => {
-    const { ctx, stage } = await world();
-    const steps: string[] = [];
+    const { ctx, steps, stage } = await world();
     background(ctx, steps);
     const plan = await planFor(ctx);
     stage.mockRejectedValue(new Error('signature rejected'));

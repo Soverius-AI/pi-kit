@@ -41,8 +41,8 @@ describe('PkWizard', () => {
     return { fixture, root: fixture.nativeElement as HTMLElement };
   }
 
-  it('lists the steps with the one in progress marked and a check on the finished one', () => {
-    const { root } = render();
+  it('marks completed and current steps and only lets the user revisit reachable steps', () => {
+    const { fixture, root } = render();
     const steps = [...root.querySelectorAll('.pk-wizard-step')];
     expect(steps.map((step) => step.getAttribute('data-step-id'))).toEqual(['where', 'connect', 'models']);
     expect(steps[0].classList.contains('done')).toBe(true);
@@ -51,10 +51,6 @@ describe('PkWizard', () => {
     expect(steps[2].querySelector('.num')?.textContent?.trim()).toBe('3');
     expect(root.querySelector('nav')?.getAttribute('aria-label')).toBe('Setup steps');
     expect(root.querySelector('.pk-wizard-brand')?.textContent).toBe('Add a computer');
-  });
-
-  it('offers a reachable step as a button, and neither the current one nor an unreachable one', () => {
-    const { fixture, root } = render();
     const buttons = [...root.querySelectorAll<HTMLButtonElement>('.pk-wizard-step button')];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual(['WhereDesktop or server']);
     buttons[0].click();

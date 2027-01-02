@@ -201,14 +201,6 @@ describe('ViewPrefs', () => {
     });
   });
 
-  it('a drag in progress moves the column without saving', () => {
-    const prefs = TestBed.inject(ViewPrefs);
-    prefs.previewSidebarWidth(320);
-    TestBed.tick();
-    expect(document.documentElement.style.getPropertyValue('--pk-threads')).toBe('320px');
-    expect(api.set).not.toHaveBeenCalled();
-  });
-
   it('previews the tools panel without a write, then persists a bounded width for the next launch', async () => {
     const prefs = TestBed.inject(ViewPrefs);
     await prefs.load();

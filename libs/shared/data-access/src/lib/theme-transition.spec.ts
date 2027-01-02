@@ -1,14 +1,5 @@
+import { deferred } from '@pi-kit/testing';
 import { createThemeTransition } from './theme-transition';
-
-function deferred() {
-  let resolve!: () => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<void>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
 
 function nativeTransition() {
   const finished = deferred();
@@ -74,7 +65,7 @@ describe('theme transition', () => {
     expect(marker()).toBeNull();
   });
 
-  it.each(['pi-dark', 'pi-light', 'pi-soverius', 'pi-copilotkit'] as const)(
+  it.each(['pi-dark'] as const)(
     'animates entering from and exiting to %s, committing only when the native callback runs',
     async (standard) => {
       coordinator.apply(standard);

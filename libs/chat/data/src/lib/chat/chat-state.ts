@@ -1,3 +1,4 @@
+import { userContent } from '@pi-kit/agent-client';
 import type { Translate } from '@pi-kit/i18n';
 import { isLocalExecution } from '@pi-kit/api';
 import { type Message } from '@ag-ui/client';
@@ -133,21 +134,7 @@ export const initial: ChatSessionState = {
 
 export const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The text of a user message and its attached images (as base64 attachments). */
-export function userContent(message: Message): { text: string; images: { mimeType: string; data: string }[] } {
-  const content = (message as { content?: unknown }).content;
-  if (typeof content === 'string') return { text: content, images: [] };
-  const parts = Array.isArray(content)
-    ? (content as { type: string; text?: string; source?: { type: string; value?: string; mimeType?: string } }[])
-    : [];
-  const text = parts.map((p) => (p.type === 'text' ? (p.text ?? '') : '')).join('');
-  const images = parts.flatMap((p) =>
-    p.type === 'image' && p.source?.type === 'data' && p.source.value
-      ? [{ mimeType: p.source.mimeType ?? 'image/png', data: p.source.value }]
-      : [],
-  );
-  return { text, images };
-}
+export { userContent };
 
 export function lastUserTextOf(messages: readonly Message[]): string | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {

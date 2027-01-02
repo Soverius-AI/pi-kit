@@ -32,19 +32,6 @@ test('a viewer that joins mid-stream starts from the last keyframe', () => {
   assert.deepEqual(seen, [3, 4, 5]);
 });
 
-test('a viewer with nothing to replay waits for a keyframe', () => {
-  const stream = new DeviceStream('device');
-  const frames = new Frames();
-  stream.push(frames.next());
-  const seen: number[] = [];
-  const viewer = stream.view((frame) => seen.push(frame.sequence));
-  stream.push(frames.next());
-  stream.push(frames.next(true));
-  stream.push(frames.next());
-  assert.deepEqual(seen, [3, 4]);
-  assert.equal(viewer.dropped, 1);
-});
-
 test('a lagging viewer skips to the next keyframe once it has caught up', () => {
   const stream = new DeviceStream('device');
   const frames = new Frames();

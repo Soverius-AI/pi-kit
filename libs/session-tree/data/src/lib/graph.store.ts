@@ -1,19 +1,10 @@
+import { sessionActions } from '@pi-kit/agent-client';
 import { harnessKey, latestBranchEntry, siblingTurns } from '@pi-kit/protocol';
 import type { Translate } from '@pi-kit/i18n';
 import { Language } from '@pi-kit/i18n';
 import { computed, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import {
-  ApiClient,
-  errorMessage,
-  treeEntry,
-  sessionContext,
-  treeGet,
-  treeLabel,
-  treeNavigate,
-  treeSummarize,
-  unwrap,
-} from '@pi-kit/api';
+import { ApiClient, errorMessage, treeEntry, sessionContext, treeGet, treeSummarize, unwrap } from '@pi-kit/api';
 import { ChatStore } from '@pi-kit/chat/api';
 import {
   DialogStore,
@@ -279,13 +270,10 @@ export const GraphStore = signalStore(
     };
 
     const navigate = async (threadId: string, targetId: string, expectedRevision?: string): Promise<void> => {
-      const { cancelled } = await unwrap(
-        treeNavigate({
-          client: api.client,
-          path: { id: threadId },
-          body: { targetId, ...(expectedRevision ? { expectedRevision } : {}) },
-        }),
-      );
+      const { cancelled } = await sessionActions({ client: api.client }, threadId).navigate({
+        targetId,
+        ...(expectedRevision ? { expectedRevision } : {}),
+      });
       if (cancelled) throw new Error(translate('session-tree.graphStore.branchingCancelled'));
     };
 
@@ -615,13 +603,10 @@ export const GraphStore = signalStore(
         if (answer === undefined || !current() || !store.native()) return;
         await whileBusy(translate('session-tree.graphStore.savingTheLabel'), async () => {
           try {
-            const tree = await unwrap(
-              treeLabel({
-                client: api.client,
-                path: { id: threadId },
-                body: { targetId: target, label: answer || null },
-              }),
-            );
+            const tree = await sessionActions({ client: api.client }, threadId).label({
+              targetId: target,
+              label: answer || null,
+            });
             if (current()) patchState(store, { tree });
             void threads.refresh();
           } catch (error) {

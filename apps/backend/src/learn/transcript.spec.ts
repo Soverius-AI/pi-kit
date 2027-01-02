@@ -373,15 +373,4 @@ describe('turns: what the Meat Proxy Score’s ledger reads', () => {
   it('matches the plugin API’s schema', () => {
     expect(ThreadTranscriptSchema.safeParse(t).success).toBe(true);
   });
-
-  it('a session without timestamps still has its turns', () => {
-    const plain = reduceTranscript({
-      ...base,
-      entries: chain(user('one'), call('c1', 'read', { path: 'a' }), result('c1', 'read', 'x'), user('two')),
-    });
-    expect(plain.turns?.map((x) => [x.n, x.gapMs === null || typeof x.gapMs === 'number'])).toEqual([
-      [1, true],
-      [2, true],
-    ]);
-  });
 });

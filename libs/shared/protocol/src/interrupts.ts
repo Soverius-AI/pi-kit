@@ -30,6 +30,29 @@ export const PiDialogRequestSchema = z.object({
   /** Epoch milliseconds when `timeoutMs` runs out, counted from the moment the extension asked (so a reload keeps the countdown). */
   expiresAt: z.number().optional(),
 });
+// A portable extension form is a sequence of ordinary AG-UI interrupts.
+export const ExtensionFormSchema = z
+  .object({
+    fields: z
+      .array(
+        PiDialogRequestSchema.pick({
+          method: true,
+          title: true,
+          options: true,
+          message: true,
+          placeholder: true,
+          prefill: true,
+        })
+          .extend({ name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/) })
+          .strict()
+          .refine((f) => f.method !== 'select' || !!f.options?.length),
+      )
+      .min(1)
+      .max(16),
+  })
+  .strict()
+  .refine((form) => new Set(form.fields.map((f) => f.name)).size === form.fields.length);
+
 export type PiDialogRequest = z.infer<typeof PiDialogRequestSchema>;
 
 export const PiDialogAnswerSchema = z.union([z.object({ confirmed: z.boolean() }), z.object({ value: z.string() })]);

@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { Component, input, Pipe, PipeTransform, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -110,13 +111,7 @@ describe('MermaidDiagram progressive rendering', () => {
   });
 
   it('ignores stale async completion and rerenders for theme changes', async () => {
-    let resolveOld!: (image: string) => void;
-    render.mockImplementationOnce(
-      () =>
-        new Promise<string>((resolve) => {
-          resolveOld = resolve;
-        }),
-    );
+    const { resolve: resolveOld } = deferNext<string>(render);
     await update('graph TD; old', false);
     await update('graph TD; new', false);
     await Promise.resolve();
@@ -160,43 +155,23 @@ describe('MermaidDiagram progressive rendering', () => {
     await vi.advanceTimersByTimeAsync(0);
   });
 
-  it('invalidates a slow streaming completion when the source is replaced', async () => {
-    let complete!: (image: string) => void;
-    render.mockImplementationOnce(
-      () =>
-        new Promise<string>((resolve) => {
-          complete = resolve;
-        }),
-    );
-    await update('graph TD; old');
-    await advance();
-    await update('graph TD; replacement');
-    complete('data:image/svg+xml,obsolete');
-    await vi.advanceTimersByTimeAsync(0);
-    fixture.detectChanges();
-    expect(root().querySelector('img')).toBeNull();
-    await advance();
-    expect(root().querySelector('img')?.getAttribute('src')).toBe(IMAGE);
-  });
-
-  it('invalidates an in-flight streaming result immediately on theme changes', async () => {
-    let complete!: (image: string) => void;
-    render.mockImplementationOnce(
-      () =>
-        new Promise<string>((resolve) => {
-          complete = resolve;
-        }),
-    );
+  it.each(['source', 'theme'])('discards an in-flight render immediately when the %s changes', async (change) => {
+    const pending = deferNext<string>(render);
     await update('graph TD; A');
     await advance();
-    dark.set(true);
-    fixture.detectChanges();
-    complete('data:image/svg+xml,light');
+    await pending.started;
+    if (change === 'source') await update('graph TD; replacement');
+    else {
+      dark.set(true);
+      fixture.detectChanges();
+    }
+    pending.resolve('data:image/svg+xml,obsolete');
     await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
     expect(root().querySelector('img')).toBeNull();
     await advance();
-    expect(render).toHaveBeenLastCalledWith('graph TD; A', true, true);
+    const expected = change === 'source' ? 'graph TD; replacement' : 'graph TD; A';
+    expect(render).toHaveBeenLastCalledWith(expected, change === 'theme', true);
     expect(root().querySelector('img')?.getAttribute('src')).toBe(IMAGE);
   });
 

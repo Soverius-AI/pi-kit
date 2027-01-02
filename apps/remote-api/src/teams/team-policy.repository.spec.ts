@@ -1,7 +1,7 @@
 import { ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { RemoteSkillInstall } from '@pi-kit/remote-protocol';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CloudConfig } from '../app/cloud-config';
 import { SessionArchiveRepository } from '../archive/session-archive.repository';
 import { SessionArchiveService } from '../archive/session-archive.service';
@@ -15,7 +15,7 @@ import { TeamsFixture } from './teams.fixture';
 
 describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
   const keys = { first: randomBytes(32).toString('base64url'), second: randomBytes(32).toString('base64url') };
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let relay: CloudDatabase;
   let settings: TeamPolicyRepository;
   let policies: TeamPolicyService;
@@ -56,8 +56,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
       select (select count(*)::int from remote_team_key where encrypted like ${`v1.${id}.%`})
         + (select count(*)::int from remote_workspace_git_credential where encrypted like ${`v1.${id}.%`})
         + (select count(*)::int from remote_session_archive where sealed like ${`v1.${id}.%`}) as sealed`;
-  const audit = (id = team) =>
-    fixture.seed`select actor, action, target from remote_team_audit where team_id=${id} order by id`;
   const revision = async () =>
     (
       await fixture.seed<
@@ -68,13 +66,8 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
     sql`update remote_team_member set role='operator' where team_id=${team} and subject='owner-a'`;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     relay = await fixture.relay();
     ({ policyRepository: settings, policies } = new TeamsFixture(relay, vault('first', { first: keys.first })));
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {
@@ -102,7 +95,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
     expect(await policies.changeSkills(team, 'owner-a', { remove: 'lint' })).toBe('saved');
     expect(await settings.skillPolicy(team)).toEqual({ requiredSkills: ['review'], skillInstalls: [] });
     expect(await revision()).toBe(5);
-    expect(await audit()).toEqual([
+    expect(await fixture.audit(team)).toEqual([
       { actor: 'owner-a', action: 'skills.updated', target: team },
       { actor: 'owner-a', action: 'skills.installation.saved', target: 'lint' },
       { actor: 'owner-a', action: 'skills.updated', target: team },
@@ -147,7 +140,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
       directAccessLocked: true,
     });
     expect(await revision()).toBe(3);
-    expect(await audit()).toEqual([
+    expect(await fixture.audit(team)).toEqual([
       { actor: 'owner-a', action: 'host-policy.updated', target: team },
       { actor: 'owner-a', action: 'host-policy.updated', target: team },
     ]);
@@ -213,7 +206,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
     await policies.dropKey(team, 'owner-a', 'openai');
     expect(await settings.keyProviders(team)).toEqual(['anthropic']);
     expect(await settings.keyProviders(randomUUID())).toEqual([]);
-    expect(await audit()).toEqual([
+    expect(await fixture.audit(team)).toEqual([
       { actor: 'owner-a', action: 'credential.saved', target: 'openai' },
       { actor: 'owner-a', action: 'credential.saved', target: 'anthropic' },
       { actor: 'owner-a', action: 'credential.saved', target: 'openai' },
@@ -245,7 +238,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
     await expect(after.kit.policies.rewrap(team, 'operator-b')).rejects.toBeInstanceOf(ForbiddenException);
     expect(await after.kit.policies.rewrap(team, 'owner-a')).toEqual({ rewrapped: 37 });
     expect(await after.kit.policies.rewrap(team, 'owner-a')).toEqual({ rewrapped: 0 });
-    expect(await audit()).toEqual([{ actor: 'owner-a', action: 'credential.rewrapped', target: '37' }]);
+    expect(await fixture.audit(team)).toEqual([{ actor: 'owner-a', action: 'credential.rewrapped', target: '37' }]);
     expect(await sealedWith('first')).toEqual([{ sealed: 0 }]);
     expect(await sealedWith('second')).toEqual([{ sealed: 74 }]);
     const rotated = services(vault('second', { second: keys.second }));
@@ -274,7 +267,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
     await expect(after.kit.policies.rewrap(team, 'owner-a')).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(await sealedWith('second')).toEqual([{ sealed: 0 }]);
     expect(await sealedWith('first')).toEqual([{ sealed: 1 }]);
-    expect(await audit()).toEqual([]);
+    expect(await fixture.audit(team)).toEqual([]);
   });
 
   describe('owner writes after a concurrent demotion', () => {
@@ -285,7 +278,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
       const raced = await fixture.whileTeamLocked(team, () => policies.setHostPolicy(team, 'owner-a', policy), demote);
       expect(raced).toMatchObject({ status: 'rejected', reason: expect.any(ForbiddenException) });
       expect(await settings.hostPolicy(team)).toEqual({ roomsDisabled: false, attendantDisabled: false });
-      expect(await audit()).toEqual([]);
+      expect(await fixture.audit(team)).toEqual([]);
     });
 
     it('refuses to save or remove a provider key', async () => {
@@ -299,7 +292,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team policy repository', () => {
       const removed = await fixture.whileTeamLocked(team, () => policies.dropKey(team, 'owner-a', 'openai'), demote);
       expect(removed).toMatchObject({ status: 'rejected', reason: expect.any(ForbiddenException) });
       expect((await policies.get(team)).keys).toEqual({ openai: 'key-1' });
-      expect(await audit()).toHaveLength(1);
+      expect(await fixture.audit(team)).toHaveLength(1);
     });
   });
 });

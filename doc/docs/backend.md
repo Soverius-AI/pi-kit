@@ -5,7 +5,7 @@ sidebar_position: 2
 
 # Backend
 
-`apps/backend` is one NestJS 12 process on Node 24. The service host starts it with a random loopback port and a
+`apps/backend` is one NestJS 12 process on Node 26 LTS for servers and Electron’s embedded Node 24 for desktop installs. The service host starts it with a random loopback port and a
 per-host-start token, and clients reach it over HTTP. It owns pi's SDK, workspace operations and credential policy;
 the service host and Electron also perform file, network and OS integration work ([Architecture](architecture.md)). This page is the map of that process for the
 people who change it: how the code is cut, what each folder owns, what a request goes through, and the steps for the
@@ -410,7 +410,7 @@ factory parameters match `inject`, injectable provided tokens, route parameter n
 `no-floating-promises`, `await-thenable` and `no-misused-promises`. A promise that is deliberately not awaited is
 written `void this.reconcile()` with a comment that says why.
 
-**Build.** One CommonJS esbuild bundle (`nx build backend`, target `node24`) with the native packages external
+**Build.** One CommonJS esbuild bundle (`nx build backend`, target `node24` for compatibility with Electron 44) with the native packages external
 (`@appthreat/sqlite3`, `node-pty`, `@napi-rs/keyring`, `keychain-store`); `apps/backend-runtime`
 provisions those per platform for the packaged app. Nest 12's packages are ESM and are loaded through Node's
 `require(esm)`; pi is loaded with a dynamic `import()`. The second entry of the bundle,

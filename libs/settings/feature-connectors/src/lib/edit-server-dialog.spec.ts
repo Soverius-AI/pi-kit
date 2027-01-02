@@ -94,7 +94,7 @@ describe('EditServerDialog', () => {
     expect(stored.getAttribute('aria-label')).toContain('keychain');
   });
 
-  it('opens with the form prefilled from the file: name, URL, headers, tools, description, scope fixed', async () => {
+  it('prefills the server form and saves without leaking or overwriting its stored secret', async () => {
     const f = await open();
     expect(store.serverDetail).toHaveBeenCalledWith('docs', 'user');
     expect(q(f, 'h2')?.textContent).toBe('docs');
@@ -109,10 +109,6 @@ describe('EditServerDialog', () => {
     expect(q<HTMLInputElement>(f, '[data-testid=headers-key-0]')?.value).toBe('X-Team');
     expect(q<HTMLInputElement>(f, '[data-testid=headers-value-0]')?.value).toBe('core');
     expect(q(f, '[data-testid=kept-keys]')?.textContent).toContain('oauth, timeout');
-  });
-
-  it('a stored secret shows as stored, its value is nowhere, and the file keeps it unless something is typed over it', async () => {
-    const f = await open();
     const stored = q<HTMLInputElement>(f, '[data-testid=headers-value-1]') as HTMLInputElement;
     expect(stored.type).toBe('password');
     expect(stored.value).toBe('');

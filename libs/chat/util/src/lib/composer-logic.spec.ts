@@ -7,10 +7,8 @@ import {
   commandGroups,
   fileRefsOf,
   parseSlash,
-  pinnedChips,
   readPinnedChips,
   withChip,
-  withPinToggled,
   withoutChip,
   withoutFileRef,
   withoutSlashToken,
@@ -102,18 +100,8 @@ describe('chips', () => {
     expect(withChip(one, alpha)).toBe(one);
     expect(withChip(one, { ...alpha, kind: 'prompt' }).map(chipKey)).toEqual(['skill:alpha', 'prompt:alpha']);
     expect(withoutChip(withChip(one, review), alpha).map(chipKey)).toEqual(['prompt:review']);
-  });
-
-  it('stops at the most a message carries', () => {
     const full = Array.from({ length: 12 }, (_, i) => ({ ...alpha, name: `s${i}` }));
     expect(withChip(full, { ...alpha, name: 'one-more' })).toBe(full);
-  });
-
-  it('pins and unpins one chip; what stays after a send is the pinned ones', () => {
-    const chips = withPinToggled([alpha, review], alpha);
-    expect(chips.map((c) => c.pinned)).toEqual([true, false]);
-    expect(pinnedChips(chips).map(chipKey)).toEqual(['skill:alpha']);
-    expect(withPinToggled(chips, alpha).map((c) => c.pinned)).toEqual([false, false]);
   });
 
   it('takes the /query the menu completed out of the text without leaving a gap', () => {

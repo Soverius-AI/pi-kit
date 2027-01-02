@@ -36,48 +36,30 @@ const color: AutocompleteProviderFactory = (current) => ({
   },
 });
 
-describe('baseProvider', () => {
-  it('suggests nothing', async () => {
-    await expect(
-      baseProvider.getSuggestions(['/x '], 0, 3, { signal: new AbortController().signal }),
-    ).resolves.toBeNull();
-  });
-
-  it('replaces the prefix before the cursor with the item value and puts the caret after it', () => {
-    const result = baseProvider.applyCompletion(['/pk-fruit ap tail'], 0, 12, { value: 'apple', label: 'apple' }, 'ap');
-    expect(result).toEqual({ lines: ['/pk-fruit apple tail'], cursorLine: 0, cursorCol: 15 });
-  });
-});
-
 describe('completeThroughChain', () => {
   it('maps the suggestions to items that carry the whole text and caret after applying them', async () => {
-    const text = '/pk-fruit ap';
-    const response = await completeThroughChain([fruit], text, text.length);
+    const response = await completeThroughChain([fruit], '/pk-fruit ap tail', 12);
     expect(response).toEqual({
       prefix: 'ap',
       items: [
-        { value: 'apple', label: 'apple', description: 'fruit', insert: { text: '/pk-fruit apple', cursor: 15 } },
-        { value: 'apricot', label: 'apricot', description: 'fruit', insert: { text: '/pk-fruit apricot', cursor: 17 } },
+        { value: 'apple', label: 'apple', description: 'fruit', insert: { text: '/pk-fruit apple tail', cursor: 15 } },
+        {
+          value: 'apricot',
+          label: 'apricot',
+          description: 'fruit',
+          insert: { text: '/pk-fruit apricot tail', cursor: 17 },
+        },
       ],
     });
     expect(CompleteResponseSchema.safeParse(response).success).toBe(true);
   });
 
-  it('keeps the text after the caret', async () => {
-    const response = await completeThroughChain([fruit], '/pk-fruit b and more', 11);
-    expect(response.items.map((i) => i.insert)).toEqual([
-      { text: '/pk-fruit banana and more', cursor: 16 },
-      { text: '/pk-fruit blueberry and more', cursor: 19 },
-    ]);
-  });
-
   it('asks the factory added last first, and it delegates to the one below when it has nothing', async () => {
     const stacked = [fruit, color];
     expect((await completeThroughChain(stacked, '/pk-color ', 10)).items.map((i) => i.value)).toEqual(['red']);
-    expect((await completeThroughChain(stacked, '/pk-fruit b', 11)).items.map((i) => i.value)).toEqual([
-      'banana',
-      'blueberry',
-    ]);
+    const delegated = await completeThroughChain(stacked, '/pk-fruit b', 99);
+    expect(delegated.items.map((i) => i.value)).toEqual(['banana', 'blueberry']);
+    expect(delegated.items[0].insert).toEqual({ text: '/pk-fruit banana', cursor: 16 });
     expect(await completeThroughChain(stacked, '/other ', 7)).toEqual({ prefix: '', items: [] });
   });
 
@@ -175,10 +157,5 @@ describe('completeThroughChain', () => {
     caller.abort();
     expect(await pending).toEqual({ prefix: '', items: [] });
     expect(seen?.aborted).toBe(true);
-  });
-
-  it('clamps a caret past the end of the text', async () => {
-    const response = await completeThroughChain([fruit], '/pk-fruit a', 99);
-    expect(response.items[0].insert.text).toBe('/pk-fruit apple');
   });
 });

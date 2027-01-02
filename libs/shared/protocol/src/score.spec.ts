@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   AnnotateRequestSchema,
   AttendantRunRequestSchema,
-  BaselineFileSchema,
   OutcomeRequestSchema,
   PLUGIN_CHANNELS,
   PLUGIN_CHANNEL_LIST,
@@ -151,10 +150,6 @@ describe('the events 10e added to the plugin API', () => {
     expect(
       AttendantRunRequestSchema.safeParse({ requestId: 'r', task: 'wander', system: 's', user: 'u' }).success,
     ).toBe(false);
-  });
-
-  it('baselines carry paths and times, never content', () => {
-    expect(BaselineFileSchema.safeParse({ path: 'a.ts', existed: false, at: 1, turn: 1, edits: 2 }).success).toBe(true);
   });
 
   it('a turn is a message with its timing, tool calls, chips, review comments and answers', () => {

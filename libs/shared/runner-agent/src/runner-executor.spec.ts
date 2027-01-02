@@ -181,48 +181,37 @@ describe('runRunner execute', () => {
       expect(await workspace.entries()).toEqual(['checkout', 'work.json']);
     });
 
-    it('prefers PI_KIT_RUNNER_BACKEND over the default and --backend over both', async () => {
+    it.each(['environment', 'flag'])('selects the backend from the %s', async (source) => {
       const fromEnv = await FakeBackend.install(sandbox.path('env-backend'), {
         body: JSON.stringify(RunnerJob.result),
       });
       const fromFlag = await workspace.backend();
       vi.stubEnv('PI_KIT_RUNNER_BACKEND', fromEnv.script);
-
       await workspace.offer();
-      await sandbox.runner('execute', '--workspace', workspace.root);
-      expect((await fromEnv.started())!.script).toBe(fromEnv.script);
-      expect(await fromFlag.started()).toBeUndefined();
-    });
-
-    it('prefers --backend over PI_KIT_RUNNER_BACKEND', async () => {
-      const fromEnv = await FakeBackend.install(sandbox.path('env-backend'));
-      const fromFlag = await workspace.backend();
-      vi.stubEnv('PI_KIT_RUNNER_BACKEND', fromEnv.script);
-      await workspace.offer();
-      await workspace.execute(fromFlag);
-      expect((await fromFlag.started())!.script).toBe(fromFlag.script);
-      expect(await fromEnv.started()).toBeUndefined();
+      const byFlag = source === 'flag';
+      if (byFlag) await workspace.execute(fromFlag);
+      else await sandbox.runner('execute', '--workspace', workspace.root);
+      const [chosen, ignored] = byFlag ? [fromFlag, fromEnv] : [fromEnv, fromFlag];
+      expect((await chosen.started())?.script).toBe(chosen.script);
+      expect(await ignored.started()).toBeUndefined();
     });
   });
 
   describe('the work message', () => {
-    it('writes a failed result without starting the backend when there is no work', async () => {
+    it.each([
+      { reason: 'missing work', issue: { code: 'invalid_type', expected: 'object', path: [] } },
+      {
+        reason: 'an invalid repository',
+        issue: { path: ['repository'] },
+        work: { ...RunnerJob.work, repository: 'git@github.com:acme/widgets.git' },
+      },
+    ])('reports $reason without exposing work or starting the backend', async ({ work, issue }) => {
       const backend = await workspace.backend();
+      if (work) await workspace.offer(work);
       await workspace.execute(backend);
       const result = await workspace.result();
       expect(result).toEqual({ status: 'failed', report: expect.any(String), diff: '', check: 'skipped', logs: [] });
-      expect(JSON.parse(result.report)).toMatchObject([{ code: 'invalid_type', expected: 'object', path: [] }]);
-      expect(await backend.started()).toBeUndefined();
-      expect(await workspace.entries()).toEqual(['checkout', 'result.json']);
-    });
-
-    it('consumes work that does not match the schema and reports the issue without its values', async () => {
-      const backend = await workspace.backend();
-      await workspace.offer({ ...RunnerJob.work, repository: 'git@github.com:acme/widgets.git' });
-      await workspace.execute(backend);
-      const result = await workspace.result();
-      expect(result).toEqual({ status: 'failed', report: expect.any(String), diff: '', check: 'skipped', logs: [] });
-      expect(JSON.parse(result.report)).toMatchObject([{ path: ['repository'] }]);
+      expect(JSON.parse(result.report)).toMatchObject([issue]);
       expect(result.report).not.toContain(RunnerJob.secret);
       expect(await backend.started()).toBeUndefined();
       expect(await workspace.entries()).toEqual(['checkout', 'result.json']);
@@ -266,13 +255,6 @@ describe('runRunner execute', () => {
       expect(await backend.started()).toBeUndefined();
     });
 
-    it('accepts a work message of exactly the upload limit', async () => {
-      const backend = await workspace.backend();
-      await workspace.offer(JSON.stringify(RunnerJob.work).padEnd(RUNNER_RESULT_MAX_BYTES));
-      await workspace.execute(backend);
-      expect(await workspace.result()).toEqual(RunnerJob.result);
-    });
-
     it('fails with the parser error on a work message that is not JSON', async () => {
       const backend = await workspace.backend();
       await workspace.offer('{"repository":');
@@ -282,81 +264,57 @@ describe('runRunner execute', () => {
   });
 
   describe('a failing backend', () => {
-    it('reports a backend that exits before it is healthy', async () => {
-      const backend = await workspace.backend({ exit: 1 });
+    async function failure(plan: BackendPlan, report: unknown = expect.any(String)) {
+      const backend = await workspace.backend(plan);
       await workspace.offer();
       await workspace.execute(backend);
-      expect(await workspace.result()).toEqual({
-        status: 'failed',
-        report: 'The job-local pi-kit backend did not start.',
-        diff: '',
-        check: 'skipped',
-        logs: [],
-      });
+      const result = await workspace.result();
+      expect(result).toEqual({ status: 'failed', report, diff: '', check: 'skipped', logs: [] });
+      return { backend, report: result.report };
+    }
+
+    it('reports a backend that exits before it is healthy', async () => {
+      const { backend } = await failure({ exit: 1 }, 'The job-local pi-kit backend did not start.');
       expect(await backend.started()).toBeDefined();
       expect(await workspace.entries()).toEqual(['checkout', 'home', 'result.json']);
     });
 
-    it.each([400, 404, 500])('reports a backend that answers the work with %i', async (status) => {
-      const backend = await workspace.backend({ status, body: JSON.stringify({ message: RunnerJob.secret }) });
-      await workspace.offer();
-      await workspace.execute(backend);
-      expect(await workspace.result()).toEqual({
-        status: 'failed',
-        report: 'The job-local backend refused the task.',
-        diff: '',
-        check: 'skipped',
-        logs: [],
-      });
+    it('rejects even a 201 instead of 200 without exposing the response', async () => {
+      const { backend } = await failure(
+        { status: 201, body: JSON.stringify({ message: RunnerJob.secret }) },
+        'The job-local backend refused the task.',
+      );
       expect(await backend.signals()).toEqual(['SIGTERM']);
     });
 
     it('reports the schema issues of a result it cannot accept', async () => {
-      const backend = await workspace.backend({ body: JSON.stringify({ ...RunnerJob.result, status: 'done' }) });
-      await workspace.offer();
-      await workspace.execute(backend);
-      const result = await workspace.result();
-      expect(result).toEqual({ status: 'failed', report: expect.any(String), diff: '', check: 'skipped', logs: [] });
-      expect(JSON.parse(result.report)).toMatchObject([{ path: ['status'] }]);
+      const { report } = await failure({ body: JSON.stringify({ ...RunnerJob.result, status: 'done' }) });
+      expect(JSON.parse(report)).toMatchObject([{ path: ['status'] }]);
     });
 
     it('cuts the report of a failure to 8000 characters', async () => {
       const extras = Object.fromEntries(Array.from({ length: 900 }, (_, index) => [`extra${index}`, index]));
-      const backend = await workspace.backend({ body: JSON.stringify({ ...RunnerJob.result, ...extras }) });
-      await workspace.offer();
-      await workspace.execute(backend);
-      const result = await workspace.result();
-      expect(result.status).toBe('failed');
-      expect(result.report).toHaveLength(8000);
-      expect(result.report).toContain('unrecognized_keys');
+      const { report } = await failure({ body: JSON.stringify({ ...RunnerJob.result, ...extras }) });
+      expect(report).toHaveLength(8000);
+      expect(report).toContain('unrecognized_keys');
     });
 
     it('reports the parser error of a result that is not JSON', async () => {
-      const backend = await workspace.backend({ body: 'Internal error' });
-      await workspace.offer();
-      await workspace.execute(backend);
-      const result = await workspace.result();
-      expect(result).toEqual({ status: 'failed', report: expect.any(String), diff: '', check: 'skipped', logs: [] });
-      expect(result.report).toContain('is not valid JSON');
+      const { report } = await failure({ body: 'Internal error' });
+      expect(report).toContain('is not valid JSON');
     });
 
     it('reports a result above the upload limit', async () => {
-      const backend = await workspace.backend({ body: JSON.stringify(RunnerJob.sized(RUNNER_RESULT_MAX_BYTES + 1)) });
-      await workspace.offer();
-      await workspace.execute(backend);
-      expect(await workspace.result()).toEqual({
-        status: 'failed',
-        report: 'The result exceeds the runner upload limit.',
-        diff: '',
-        check: 'skipped',
-        logs: [],
-      });
+      await failure(
+        { body: JSON.stringify(RunnerJob.sized(RUNNER_RESULT_MAX_BYTES + 1)) },
+        'The result exceeds the runner upload limit.',
+      );
     });
 
-    it('accepts a result of exactly the upload limit', async () => {
+    it('accepts both work and result at exactly the upload limit', async () => {
       const result = RunnerJob.sized(RUNNER_RESULT_MAX_BYTES);
       const backend = await workspace.backend({ body: JSON.stringify(result) });
-      await workspace.offer();
+      await workspace.offer(JSON.stringify(RunnerJob.work).padEnd(RUNNER_RESULT_MAX_BYTES));
       await workspace.execute(backend);
       expect(await workspace.result()).toEqual(result);
     });

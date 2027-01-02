@@ -320,7 +320,7 @@ export type ChangeRoomCommitment = {
 };
 
 export type ChangesList = {
-    source: 'thread' | 'worktree' | 'outcome';
+    source: 'thread' | 'worktree' | 'outcome' | 'base' | 'last' | 'combined';
     cwd: string;
     git: boolean;
     files: Array<ChangedFile>;
@@ -690,6 +690,8 @@ export type Diagnostics = {
 };
 
 export type DiffModel = {
+    reviewKey?: string;
+    reviewed?: boolean;
     path: string;
     status: 'M' | 'A' | 'D';
     added: number;
@@ -2464,6 +2466,7 @@ export type PutFeedback = {
 };
 
 export type PutReviewComments = {
+    base?: Array<ReviewComment>;
     comments: Array<ReviewComment>;
 };
 
@@ -2576,6 +2579,11 @@ export type ReviewComment = {
     endLine?: number;
     snippet: string;
     text: string;
+};
+
+export type ReviewMark = {
+    key: string;
+    reviewed: boolean;
 };
 
 export type ReviewRoomPhone = {
@@ -3334,6 +3342,26 @@ export type SetupScript = {
     copy?: Array<string>;
 };
 
+export type SideAnswer = {
+    answer: string;
+};
+
+export type SideQuestion = {
+    question: string;
+    conversation?: string;
+    tools?: true;
+    revision?: number;
+    fileRefs?: Array<string>;
+};
+
+export type SideThread = {
+    id: string;
+    turns: Array<{
+        question: string;
+        answer: string;
+    }>;
+};
+
 export type SignInPasteRequest = {
     url: string;
 };
@@ -3900,6 +3928,19 @@ export type TrustState = {
         path: string;
         servers?: number;
     }>;
+};
+
+export type TurnHistory = {
+    revision: string;
+    files: Array<string>;
+    applied: boolean;
+    prompt: string;
+    snapshot: boolean;
+};
+
+export type TurnHistoryRequest = {
+    direction: 'undo' | 'redo';
+    confirm?: string;
 };
 
 export type UnattendedKeys = {
@@ -7262,7 +7303,8 @@ export type ChangesListData = {
         id: string;
     };
     query?: {
-        source?: 'thread' | 'worktree' | 'outcome';
+        source?: 'thread' | 'worktree' | 'outcome' | 'base' | 'last' | 'combined';
+        base?: string;
     };
     url: '/api/threads/{id}/changes';
 };
@@ -7306,7 +7348,8 @@ export type ChangesFileData = {
         file: string;
     };
     query?: {
-        source?: 'thread' | 'worktree' | 'outcome';
+        source?: 'thread' | 'worktree' | 'outcome' | 'base' | 'last' | 'combined';
+        base?: string;
     };
     url: '/api/threads/{id}/changes/{file}';
 };
@@ -7421,6 +7464,44 @@ export type ChangesStageResponses = {
 
 export type ChangesStageResponse = ChangesStageResponses[keyof ChangesStageResponses];
 
+export type ChangesMarkData = {
+    body: ReviewMark;
+    path: {
+        /**
+         * The thread id (the pi session id).
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/threads/{id}/review-mark';
+};
+
+export type ChangesMarkErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * There is no such thread.
+     */
+    404: Problem;
+};
+
+export type ChangesMarkError = ChangesMarkErrors[keyof ChangesMarkErrors];
+
+export type ChangesMarkResponses = {
+    /**
+     * Review status saved.
+     */
+    204: void;
+};
+
+export type ChangesMarkResponse = ChangesMarkResponses[keyof ChangesMarkResponses];
+
 export type ChangesCommentsData = {
     body?: never;
     path: {
@@ -7480,15 +7561,19 @@ export type ChangesPutCommentsErrors = {
      * There is no such thread.
      */
     404: Problem;
+    /**
+     * Conflicting review changes.
+     */
+    409: Problem;
 };
 
 export type ChangesPutCommentsError = ChangesPutCommentsErrors[keyof ChangesPutCommentsErrors];
 
 export type ChangesPutCommentsResponses = {
     /**
-     * The batch is stored.
+     * OK
      */
-    204: void;
+    200: Array<ReviewComment>;
 };
 
 export type ChangesPutCommentsResponse = ChangesPutCommentsResponses[keyof ChangesPutCommentsResponses];
@@ -8626,6 +8711,164 @@ export type SecretsSaveRedactionResponses = {
 };
 
 export type SecretsSaveRedactionResponse = SecretsSaveRedactionResponses[keyof SecretsSaveRedactionResponses];
+
+export type TreeHistoryData = {
+    body: TurnHistoryRequest;
+    path: {
+        /**
+         * The thread id (the pi session id).
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/threads/{id}/turn-history';
+};
+
+export type TreeHistoryErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * There is no such thread.
+     */
+    404: Problem;
+    /**
+     * A run holds the thread: stop it first.
+     */
+    409: Problem;
+};
+
+export type TreeHistoryError = TreeHistoryErrors[keyof TreeHistoryErrors];
+
+export type TreeHistoryResponses = {
+    /**
+     * Created
+     */
+    201: TurnHistory;
+};
+
+export type TreeHistoryResponse = TreeHistoryResponses[keyof TreeHistoryResponses];
+
+export type TreeSideData = {
+    body: SideQuestion;
+    path: {
+        /**
+         * The thread id (the pi session id).
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/threads/{id}/side-question';
+};
+
+export type TreeSideErrors = {
+    /**
+     * The request is not valid. `message` lists each problem as `path: reason`.
+     */
+    400: Problem;
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * There is no such thread.
+     */
+    404: Problem;
+    /**
+     * The current model could not answer this question.
+     */
+    409: Problem;
+};
+
+export type TreeSideError = TreeSideErrors[keyof TreeSideErrors];
+
+export type TreeSideResponses = {
+    /**
+     * Created
+     */
+    201: SideAnswer;
+};
+
+export type TreeSideResponse = TreeSideResponses[keyof TreeSideResponses];
+
+export type TreeSidesData = {
+    body?: never;
+    path: {
+        /**
+         * The thread id (the pi session id).
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/threads/{id}/side-threads';
+};
+
+export type TreeSidesErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * There is no such thread.
+     */
+    404: Problem;
+};
+
+export type TreeSidesError = TreeSidesErrors[keyof TreeSidesErrors];
+
+export type TreeSidesResponses = {
+    /**
+     * OK
+     */
+    200: Array<SideThread>;
+};
+
+export type TreeSidesResponse = TreeSidesResponses[keyof TreeSidesResponses];
+
+export type TreeForgetSideData = {
+    body?: never;
+    path: {
+        /**
+         * The thread id (the pi session id).
+         */
+        id: string;
+        conversation: string;
+        revision: string;
+    };
+    query?: never;
+    url: '/api/threads/{id}/side-threads/{conversation}/{revision}';
+};
+
+export type TreeForgetSideErrors = {
+    /**
+     * The bearer token is missing or wrong.
+     */
+    401: Problem;
+    /**
+     * There is no such thread.
+     */
+    404: Problem;
+    /**
+     * The conversation changed.
+     */
+    409: Problem;
+};
+
+export type TreeForgetSideError = TreeForgetSideErrors[keyof TreeForgetSideErrors];
+
+export type TreeForgetSideResponses = {
+    /**
+     * OK
+     */
+    200: Array<SideThread>;
+};
+
+export type TreeForgetSideResponse = TreeForgetSideResponses[keyof TreeForgetSideResponses];
 
 export type TreeGetData = {
     body?: never;

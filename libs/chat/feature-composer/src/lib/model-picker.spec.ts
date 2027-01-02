@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -213,13 +214,7 @@ describe('ModelPicker effort slider', () => {
   });
 
   it('does not let a failed request reset a newer preview', async () => {
-    let finish!: (saved: boolean) => void;
-    session.setEffort.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<boolean>(session.setEffort);
     const { fixture, slider, preview, commit } = await draw();
     await preview(2);
     await commit();

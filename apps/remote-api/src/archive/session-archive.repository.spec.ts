@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CloudConfig } from '../app/cloud-config';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { TeamsFixture } from '../teams/teams.fixture';
@@ -8,7 +8,7 @@ import { SessionArchiveRepository } from './session-archive.repository';
 import { SessionArchiveService } from './session-archive.service';
 
 describe.skipIf(!SchemaTestDatabase.url)('Session archive repository', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let archive: SessionArchiveService;
   let team: string;
   let host: { id: string; digest: string };
@@ -30,7 +30,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Session archive repository', () => {
       from remote_session_archive order by thread_id`;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     const relay = await fixture.relay();
     const kit = new TeamsFixture(
       relay,
@@ -45,10 +44,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Session archive repository', () => {
       relay,
       kit.audit,
     );
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {

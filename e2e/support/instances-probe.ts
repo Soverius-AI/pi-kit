@@ -1,3 +1,8 @@
+import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { promisify, stripVTControlCharacters } from 'node:util';
+import { hostSocketPath, listenHostChannel, type RpcPeer } from '../../libs/shared/service-host/src/host-channel';
+import { writeDiscovery } from '../../libs/shared/service-host/src/discovery';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile, access, mkdir, writeFile } from 'node:fs/promises';
@@ -22,6 +27,130 @@ async function instance(label: string) {
 const step = (label: string) => console.log('STEP ' + label);
 // Without a listener Electron quits with code 0 as soon as the phone window is destroyed during cleanup, before the failure is printed.
 app.on('window-all-closed', () => undefined);
+async function checkConsole(alpha: FixtureInstance, beta: FixtureInstance, threadId: string, localId: string) {
+  // Only service discovery is simulated. Both backends, pairing, the proxy and the terminal are real.
+  const dir = join(scratch, 'console');
+  await mkdir(dir);
+  const socket = hostSocketPath(dir),
+    token = randomUUID();
+  let stall = false;
+  let stalledPeer: RpcPeer | undefined;
+  const server = await listenHostChannel(socket, token, (peer) =>
+    peer.handle('backend', async () => {
+      if (stall) {
+        stall = false;
+        stalledPeer = peer;
+        await new Promise<void>((resolve) => peer.onClose(resolve));
+      }
+      return { url: alpha.url, token: alpha.token, port: Number(new URL(alpha.url).port) };
+    }),
+  );
+  let terminal: import('node-pty').IPty | undefined;
+  let output = '';
+  try {
+    writeDiscovery(dir, {
+      socket,
+      token,
+      pid: process.pid,
+      level: 'serve',
+      version: '1.0.0',
+      startedAt: new Date().toISOString(),
+    });
+    const env = {
+      ...process.env,
+      PI_KIT_DATA_DIR: dir,
+      PI_KIT_SMOKE: '1',
+      ELECTRON_RUN_AS_NODE: '1',
+      TERM: 'xterm-256color',
+    };
+    const cli = join(root, 'dist/apps/cli/pi-kit.cjs');
+    const list = async (name: string) =>
+      (
+        await promisify(execFile)(process.execPath, [cli, 'console', '--machine', name, '--list'], {
+          env,
+          timeout: 12000,
+        })
+      ).stdout;
+    assert.ok((await list('beta')).includes(threadId));
+    assert.ok(!(await list('local')).includes(threadId));
+    await assert.rejects(list('Gamma'), /Unknown machine/);
+    const pty = createRequire(join(root, 'package.json'))('node-pty') as typeof import('node-pty');
+    const start = (...args: string[]) => {
+      output = '';
+      const active = pty.spawn(process.execPath, [cli, 'console', '--machine', beta.id, ...args], {
+        env,
+        cwd: alpha.project,
+        cols: 130,
+        rows: 42,
+      });
+      terminal = active;
+      active.onData((chunk) => (output += stripVTControlCharacters(chunk)));
+      return new Promise<number>((resolve) => active.onExit(({ exitCode }) => resolve(exitCode)));
+    };
+    const see = async (label: string, keys?: string) => {
+      if (keys) {
+        output = '';
+        terminal?.write(keys);
+      }
+      await until(async () => output.includes(label), label, 12000);
+    };
+    const cancel = start();
+    await see('Select project');
+    terminal?.write('\x1b');
+    assert.equal(await cancel, 0);
+    const fromPicker = start();
+    await see('Select project');
+    await see('Select thread', '\r');
+    await see('Beta [remote', '\x1b[B\r');
+    await see('ready');
+    assert.ok(output.includes(threadId));
+    terminal?.write('/quit\r');
+    assert.equal(await fromPicker, 0);
+    const quit = start('--resume', threadId);
+    await see('ready');
+    assert.ok(output.includes('Beta [remote'));
+    output = '';
+    await alpha.restart();
+    await see('reconnecting');
+    await see('ready');
+    await see('ready', '!pwd > console-proof.txt\r');
+    assert.equal((await readFile(join(beta.project, 'console-proof.txt'), 'utf8')).trim(), beta.project);
+    await assert.rejects(access(join(alpha.project, 'console-proof.txt')));
+    await see('Unknown thread on this machine', '/resume ' + localId + '\r');
+    await see('Resume thread', '/switch\r');
+    await see('Already on this thread', '\r');
+    stall = true;
+    await see('Loading…', '/machine\r');
+    await until(async () => !!stalledPeer, 'picker host lookup');
+    output = '';
+    terminal?.write('\x1b');
+    await until(async () => !!stalledPeer?.isClosed, 'cancelled lookup');
+    await see('Unknown machine', '/machine Gamma\r');
+    await see('Select machine', '/machine\r');
+    await see('Select project', '\r');
+    await see('Select thread', '\r');
+    await see('Alpha [local]', '\x1b[B\r');
+    await see('ready');
+    assert.ok(output.includes(localId));
+    await see('ready', '!pwd > console-proof.txt\r');
+    assert.equal((await readFile(join(alpha.project, 'console-proof.txt'), 'utf8')).trim(), alpha.project);
+    await see('Select project', '/machine Beta\r');
+    await see('Select thread', '\r');
+    await see('Beta [remote', '\x1b[B\r');
+    await see('ready');
+    assert.ok(output.includes(threadId));
+    terminal?.write('/quit\r');
+    assert.equal(await quit, 0);
+    terminal = undefined;
+    step('console lists, resumes and switches between paired and local owners');
+  } catch (error) {
+    throw new Error(String(error) + '\n' + output.slice(-1600), { cause: error });
+  } finally {
+    terminal?.kill();
+    server.close();
+  }
+}
+
 async function main() {
   await app.whenReady();
   let phone: BrowserWindow | undefined,
@@ -71,6 +200,8 @@ async function main() {
     assert.equal((await readFile(join(beta.project, 'owner-proof.txt'), 'utf8')).trim(), beta.project);
     await assert.rejects(access(join(alpha.project, 'owner-proof.txt')));
     console.log('STEP reciprocal control, target-local execution and one-hop rejection');
+    const local = await alpha.owner('/api/threads', 'POST', { cwd: alpha.project, title: 'Only Alpha' });
+    await checkConsole(alpha, beta, thread.id, local.id);
     phone = new BrowserWindow({
       show: false,
       width: 390,
@@ -123,7 +254,6 @@ async function main() {
     step('approved PWA');
     const inboxPage = phone.webContents;
     await gamma.owner('/api/threads', 'POST', { cwd: gamma.project, title: 'Only Gamma' });
-    const local = await alpha.owner('/api/threads', 'POST', { cwd: alpha.project, title: 'Only Alpha' });
     // Switching just the conversation must keep the original document and sidebar.
     const run = (source: string) => inboxPage.executeJavaScript(source);
     const peerRow = `document.querySelector('.machine-thread[data-thread="${thread.id}"]')`;

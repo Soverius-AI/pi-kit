@@ -1,22 +1,11 @@
+import { sideConversation, PromptStash, sessionActions, matchModel } from '@pi-kit/agent-client';
 import { Language } from '@pi-kit/i18n';
 import { Injectable, inject } from '@angular/core';
-import {
-  ApiClient,
-  isLocalExecution,
-  sessionChangelog,
-  sessionCompact,
-  sessionExport,
-  sessionModels,
-  sessionReload,
-  sessionStats,
-  sessionUsage,
-  settingsImportSession,
-  unwrap,
-} from '@pi-kit/api';
-import { commandGroups } from '@pi-kit/chat/util';
+import { cloudWorkbenchHost, ApiClient, isLocalExecution, sessionChangelog, unwrap } from '@pi-kit/api';
+import { fileRefsOf, commandGroups } from '@pi-kit/chat/util';
 import { DialogStore, type SettingsTab, UiStore } from '@pi-kit/data-access';
 import type { PkMenuGroup, PkMenuItem } from '@pi-kit/design-system';
-import { type Command, THINKING_LEVELS, type ThinkingLevel } from '@pi-kit/protocol';
+import { commandBlock, type Command, THINKING_LEVELS, type ThinkingLevel } from '@pi-kit/protocol';
 import { AttendantStore, NewThreadStore, ThreadsStore, TrustStore, WorktreeStore } from '@pi-kit/threads/api';
 import { ChatStore, errorText } from './chat.store';
 
@@ -29,7 +18,11 @@ import { ChatStore, errorText } from './chat.store';
 @Injectable({ providedIn: 'root' })
 export class CommandRegistry {
   protected readonly i18n = inject(Language);
+  private readonly stash = new PromptStash();
   private readonly api = inject(ApiClient);
+  private actions(id: string) {
+    return sessionActions({ client: this.api.client }, id);
+  }
   private readonly threads = inject(ThreadsStore);
   private readonly chat = inject(ChatStore);
   private readonly dialogs = inject(DialogStore);
@@ -61,6 +54,8 @@ export class CommandRegistry {
     const arg = args.trim();
     const chat = this.chat;
     try {
+      const block = commandBlock(command.name, { acp: !!this.chat.localAgentThread?.() });
+      if (block) return chat.say('error', block);
       switch (command.name) {
         case 'new':
           return await this.newThread(arg === 'worktree' ? 'worktree' : undefined);
@@ -108,7 +103,7 @@ export class CommandRegistry {
             arg ||
             (await this.dialogs.askName('', this.i18n.t('chat.commands.importASession'), '/path/to/session.jsonl'));
           if (!path) return;
-          const thread = await unwrap(settingsImportSession({ client: this.api.client, body: { path, cwd } }));
+          const thread = await this.actions(id ?? '').import(path, cwd);
           await this.threads.refresh();
           this.threads.select(thread.id);
           return;
@@ -123,6 +118,71 @@ export class CommandRegistry {
       }
       if (!id) return chat.say('info', this.i18n.t('chat.commands.openAThreadFirst'));
       switch (command.name) {
+        case 'side': {
+          const result = await sideConversation(this.actions(id), arg, {
+            pick: async (list) => {
+              if (!list.length) return 'new';
+              this.dialogs.show({
+                kind: 'side',
+                text: [
+                  '/side new <question>',
+                  ...list.map((s) => '/side ' + s.id.slice(0, 8) + ' · ' + s.turns[0].question),
+                ].join('\n'),
+              });
+              return undefined;
+            },
+            ask: async () => (await this.dialogs.askName('', 'New saved side thread', 'Question')) || undefined,
+            approve: async (question) => this.threads.selectedId() === id && window.confirm(question),
+            refs: fileRefsOf,
+          });
+          if (this.threads.selectedId() !== id) return;
+          if (result?.draft) this.bus.setComposerText('Side answer:\n' + result.draft);
+          if (result?.text) this.dialogs.show({ kind: 'side', text: result.text });
+          return;
+        }
+        case 'stash': {
+          const key = JSON.stringify([cloudWorkbenchHost(), id]);
+          if (!arg || arg === 'list') {
+            const items = this.stash.list(key);
+            if (!items.length) return chat.say('info', 'Use /stash save <prompt>');
+            const number = await this.dialogs.askName(
+              '1',
+              'Restore prompt',
+              items.map((x, i) => i + 1 + ' ' + x.slice(0, 40)).join(' · '),
+            );
+            if (!number || this.threads.selectedId() !== id) return;
+            args = 'pop ' + number;
+          }
+          const text = this.stash.act(key, args.trim());
+          if (text) this.bus.setComposerText(text);
+          else chat.say('info', 'Stash updated');
+          return;
+        }
+        case 'btw': {
+          const question = arg || (await this.dialogs.askName('', '/btw', 'Ask a temporary question'));
+          if (!question || this.threads.selectedId() !== id) return;
+          const { answer } = await this.actions(id).sideQuestion(question);
+          if (this.threads.selectedId() === id) this.dialogs.show({ kind: 'side', text: answer });
+          return;
+        }
+        case 'undo':
+        case 'redo': {
+          const direction = command.name;
+          const current = () => this.threads.selectedId() === id && chat.threadId() === id;
+          const result = await this.actions(id).history(
+            direction,
+            async (plan, label, scope) =>
+              current() &&
+              window.confirm([label + ' turn?', scope, ...plan.files, plan.prompt.slice(0, 120)].join('\n')),
+          );
+          if (!result || !current()) return;
+          await chat.reconnectAndWait();
+          if (!current()) return;
+          if (direction === 'undo' && !chat.draft() && !/^[!/]/.test(result.prompt.trim()))
+            this.bus.setComposerText(result.prompt);
+          if (direction === 'redo' && chat.draft() === result.prompt) this.bus.setComposerText('');
+          return;
+        }
         case 'model':
         case 'thinking':
           return await this.model(id, command.name, arg);
@@ -139,13 +199,7 @@ export class CommandRegistry {
         }
         case 'compact': {
           chat.say('info', this.i18n.t('chat.commands.compactingTheContext'));
-          const result = await unwrap(
-            sessionCompact({
-              client: this.api.client,
-              path: { id },
-              body: arg || undefined ? { instructions: arg || undefined } : {},
-            }),
-          );
+          const result = await this.actions(id).compact(arg);
           chat.reconnect();
           return chat.say(
             'info',
@@ -161,23 +215,17 @@ export class CommandRegistry {
         case 'session':
           return this.dialogs.show({
             kind: 'session',
-            stats: await unwrap(sessionStats({ client: this.api.client, signal: undefined, path: { id } })),
+            stats: await this.actions(id).stats(),
           });
         case 'cost':
           return await this.showUsage();
         case 'reload': {
-          const result = await unwrap(sessionReload({ client: this.api.client, path: { id } }));
+          const result = await this.actions(id).reload();
           await chat.loadCommands(id);
           return chat.say('info', this.i18n.t('chat.commands.reloadedCommandsAvailable', { value1: result.commands }));
         }
         case 'export': {
-          const result = await unwrap(
-            sessionExport({
-              client: this.api.client,
-              path: { id },
-              body: arg || undefined ? { path: arg || undefined } : {},
-            }),
-          );
+          const result = await this.actions(id).export(arg);
           return chat.say('info', this.i18n.t('chat.commands.exportedTheSessionTo', { value1: result.path }));
         }
         case 'copy': {
@@ -201,7 +249,7 @@ export class CommandRegistry {
     try {
       this.dialogs.show({
         kind: 'usage',
-        usage: await unwrap(sessionUsage({ client: this.api.client, path: { id } })),
+        usage: await this.actions(id).cost(),
       });
     } catch (error) {
       this.chat.say('error', this.i18n.t('chat.commands.usage', { value1: errorText(error) }));
@@ -275,12 +323,8 @@ export class CommandRegistry {
       await this.chat.setEffort(arg as ThinkingLevel);
       return;
     }
-    const list = await unwrap(sessionModels({ client: this.api.client, signal: undefined, query: { thread: id } }));
-    const [provider, ...rest] = arg.split('/');
-    const wanted = rest.length > 0 ? { provider, id: rest.join('/') } : undefined;
-    const match = list.models.find((m) =>
-      wanted ? m.provider === wanted.provider && m.id === wanted.id : m.id === arg,
-    );
+    const list = await this.actions(id).models();
+    const match = matchModel(list.models, arg);
     if (!match)
       return this.chat.say('warning', this.i18n.t('chat.commands.noAvailableModelPickOneFromThe', { value1: arg }));
     await this.chat.chooseModel(match);

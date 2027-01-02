@@ -1,19 +1,10 @@
+import { sessionActions, workspaceActions } from '@pi-kit/agent-client';
 import { Language } from '@pi-kit/i18n';
 import { computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { filter, pairwise, pipe, tap } from 'rxjs';
-import {
-  ApiClient,
-  changesFile,
-  changesList,
-  changesRevert,
-  changesStage,
-  errorMessage,
-  sessionOpenInEditor,
-  unwrap,
-  workspaceStatusInitGit,
-} from '@pi-kit/api';
+import { ApiClient, errorMessage } from '@pi-kit/api';
 import { ChatStore } from '@pi-kit/chat/api';
 import {
   coalescedRunner,
@@ -24,7 +15,7 @@ import {
   withRequestStatus,
   withSelection,
 } from '@pi-kit/data-access';
-import type { ChangeSource, DiffModel } from '@pi-kit/protocol';
+import { nextPatch, branchSource, editableSource, type ChangeSource, type DiffModel } from '@pi-kit/protocol';
 import { buildReviewMessage } from '@pi-kit/review/util';
 import { type FolderChange, outcomeSummary, ThreadsStore } from '@pi-kit/threads/api';
 import { REVIEW_POLICY } from './review-policy';
@@ -35,6 +26,7 @@ import { type CommentInput, withReviewComments } from './with-review-comments';
 interface ChangesState {
   /** `review` swaps the transcript and the composer for the diff and the comment tray; the columns stay. */
   mode: 'chat' | 'review';
+  baseBranch: string;
   layout: 'unified' | 'split';
   model: DiffModel | undefined;
   modelLoading: boolean;
@@ -57,6 +49,7 @@ export const ChangesStore = signalStore(
   { providedIn: 'root' },
   withState<ChangesState>({
     mode: 'chat',
+    baseBranch: 'main',
     layout: 'unified',
     model: undefined,
     modelLoading: false,
@@ -119,7 +112,11 @@ export const ChangesStore = signalStore(
             ? translate('review.changesStore.fromThisThread')
             : store.source() === 'worktree'
               ? translate('review.changesStore.inTheWorkingTree')
-              : inOutcome();
+              : store.source() === 'last'
+                ? 'Last turn'
+                : branchSource(store.source())
+                  ? (store.source() === 'combined' ? 'All changes since ' : 'Commits since ') + store.baseBranch()
+                  : inOutcome();
         return `${files().length} ${files().length === 1 ? translate('common.words.file') : translate('common.words.files')}, +${added} −${removed}, ${where}`;
       }),
       /** The diff viewer's subtitle under the file name. */
@@ -142,6 +139,7 @@ export const ChangesStore = signalStore(
 
     const destroyRef = inject(DestroyRef);
     let threadEpoch = 0;
+    let approving = false;
     let activeAction: symbol | undefined;
     let listReloadSelected = false;
     // A small LRU makes revisiting files immediate; each visit still checks the current contents.
@@ -155,7 +153,11 @@ export const ChangesStore = signalStore(
       store.requestStarted();
       await store._request(
         'list',
-        (signal) => unwrap(changesList({ client: api.client, path: { id }, query: { source }, signal })),
+        (signal) =>
+          sessionActions({ client: api.client, signal }, id).changes(
+            source,
+            branchSource(source) ? store.baseBranch() : undefined,
+          ),
         {
           valid: () => id === store.threadId() && source === store.source(),
           next: (list) => {
@@ -206,11 +208,13 @@ export const ChangesStore = signalStore(
       },
 
       exit(): void {
+        store._cancelRequest('scan');
         patchState(store, { mode: 'chat' });
       },
 
       select(path: string): void {
         if (path === store.selectedId()) return;
+        store._cancelRequest('scan');
         store._cancelRequest('model');
         patchState(store, {
           model: models.get(`${store.source()}:${path}`),
@@ -230,8 +234,56 @@ export const ChangesStore = signalStore(
         patchState(store, { layout });
       },
 
-      setSource(source: ChangeSource): void {
-        if (store.source() === source) return;
+      async nextUnreviewed() {
+        const id = store.threadId(),
+          file = store.selectedId(),
+          source = store.source(),
+          base = store.baseBranch();
+        if (!id || !file || store._requestStates()['scan']?.status === 'loading') return;
+        await store._request(
+          'scan',
+          (signal) => {
+            const actions = sessionActions({ client: api.client, signal }, id);
+            return nextPatch(
+              store.files().map((f) => f.path),
+              file,
+              1,
+              (path) => actions.diff(path, source, branchSource(source) ? base : undefined),
+              (m) => !!m.reviewKey && !m.reviewed,
+              signal,
+            );
+          },
+          {
+            valid: () =>
+              id === store.threadId() &&
+              file === store.selectedId() &&
+              source === store.source() &&
+              base === store.baseBranch(),
+            next: (found) => (found ? methods.select(found.path) : toasts.show('info', 'No other unreviewed patches.')),
+            error: (e) => toasts.show('error', errorMessage(e)),
+          },
+        );
+      },
+
+      async toggleReviewed() {
+        const model = store.model(),
+          id = store.threadId();
+        if (!id || !model?.reviewKey || store.cloudReadOnly) return;
+        try {
+          await sessionActions({ client: api.client }, id).mark(model.reviewKey, !model.reviewed);
+          if (id === store.threadId() && store.model() === model)
+            patchState(store, { model: { ...model, reviewed: !model.reviewed } });
+        } catch (e) {
+          toasts.show('error', errorMessage(e));
+        }
+      },
+      setSource(source: ChangeSource, base?: string): void {
+        if (store.source() === source && (!base || base === store.baseBranch())) return;
+        if (branchSource(source)) {
+          if (!base) return;
+          patchState(store, { baseBranch: base });
+          models.clear();
+        }
         store._cancelRequests();
         listReloadSelected = false;
         store._source.set(source);
@@ -264,8 +316,17 @@ export const ChangesStore = signalStore(
       async send(): Promise<void> {
         const id = store.threadId();
         const epoch = threadEpoch;
-        const comments = store.ordered();
-        if (store.cloudReadOnly || !id || comments.length === 0 || store.sendBlockReason()) return;
+        if (approving || store.cloudReadOnly || !id || !store.comments().length || store.sendBlockReason()) return;
+        approving = true;
+        let comments;
+        try {
+          comments = await store._approveReview(id);
+        } catch (e) {
+          toasts.show('error', errorMessage(e));
+        } finally {
+          approving = false;
+        }
+        if (!comments || id !== store.threadId() || epoch !== threadEpoch || store.sendBlockReason()) return;
         const text = buildReviewMessage(comments);
         const messageId = crypto.randomUUID();
         patchState(store, { mode: 'chat' });
@@ -291,15 +352,13 @@ export const ChangesStore = signalStore(
       async revert(path: string, source: ChangeSource = store.source()): Promise<boolean> {
         const id = store.threadId();
         // The outcome is history in git: there is nothing on disk to put back.
-        if (store.cloudReadOnly || !id || source === 'outcome') return false;
+        if (store.cloudReadOnly || !id || !editableSource(source)) return false;
         const epoch = threadEpoch;
         const action = (activeAction = Symbol());
         const current = (): boolean => !destroyRef.destroyed && id === store.threadId() && epoch === threadEpoch;
         patchState(store, { busy: translate('review.changesStore.reverting', { value1: path }) });
         try {
-          await unwrap(
-            changesRevert({ client: api.client, path: { id }, body: { file: path, source, confirm: true } }),
-          );
+          await sessionActions({ client: api.client }, id).revert({ file: path, source, confirm: true });
           // The changed lines and their comments belong to the original thread, even after navigation.
           const dropped = store._dropCommentsOn(id, path);
           if (current()) {
@@ -340,7 +399,7 @@ export const ChangesStore = signalStore(
         const epoch = threadEpoch;
         patchState(store, { busy: translate('review.changesStore.initialisingGit') });
         try {
-          await unwrap(workspaceStatusInitGit({ client: api.client, path: { id: cwd } }));
+          await workspaceActions({ client: api.client }, cwd).initGit();
           if (!destroyRef.destroyed && epoch === threadEpoch) await methods.refresh();
         } catch (error) {
           if (!destroyRef.destroyed)
@@ -362,13 +421,10 @@ export const ChangesStore = signalStore(
         patchState(store, { busy: translate('review.changesStore.staging') });
         try {
           const files = store.source() === 'thread' ? store.files().map((f) => f.path) : undefined;
-          const result = await unwrap(
-            changesStage({
-              client: api.client,
-              path: { id },
-              body: { source: store.source() as 'thread' | 'worktree', ...(files ? { files } : {}) },
-            }),
-          );
+          const result = await sessionActions({ client: api.client }, id).stage({
+            source: store.source() as 'thread' | 'worktree',
+            ...(files ? { files } : {}),
+          });
           if (current())
             toasts.show(
               'success',
@@ -391,7 +447,7 @@ export const ChangesStore = signalStore(
         const cwd = threads.folder();
         if (!cwd) return;
         try {
-          const result = await unwrap(sessionOpenInEditor({ client: api.client, path: { id: cwd }, body: { path } }));
+          const result = await workspaceActions({ client: api.client }, cwd).open(path);
           if (!result.opened)
             toasts.show('info', result.reason ?? translate('review.changesStore.couldNotOpenTheFile'));
         } catch (error) {
@@ -442,7 +498,12 @@ export const ChangesStore = signalStore(
         });
         await store._request(
           'model',
-          (signal) => unwrap(changesFile({ client: api.client, path: { id, file: path }, query: { source }, signal })),
+          (signal) =>
+            sessionActions({ client: api.client, signal }, id).diff(
+              path,
+              source,
+              branchSource(source) ? store.baseBranch() : undefined,
+            ),
           {
             valid: () => id === store.threadId() && source === store.source() && path === store.selectedId(),
             next: (model) => {
@@ -477,11 +538,21 @@ export const ChangesStore = signalStore(
           if (id) void store.loadComments(id);
         });
       });
+      const session = inject(ChatStore);
+      const refresh = setInterval(() => {
+        const id = store.threadId();
+        if (id && shown() && !document.hidden) {
+          if (!session.running()) void store.syncComments(id);
+          if (store.model() && !store.modelLoading()) void store.loadModel(store.selectedId());
+        }
+      }, 8000);
+      inject(DestroyRef).onDestroy(() => clearInterval(refresh));
       // The list follows the panel (or review mode), the source and the thread.
       effect(() => {
         const open = shown();
         const id = store.threadId();
         const source = store.source();
+        if (branchSource(source)) store.baseBranch();
         if (open && id) untracked(() => void store.refresh(source));
       });
       // The Changes panel and review mode follow the folder live: the stream is shared with the Files panel.

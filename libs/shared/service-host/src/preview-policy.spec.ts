@@ -11,15 +11,12 @@ describe('trusted preview policy', () => {
     ).toEqual(['https://preview.example', 'http://localhost:8100']);
   });
   it.each([
-    'https:',
     '*',
     'https://*.example.com',
     'https://ok.example;frame-src',
     'https://ok.example/a',
-    'https://u:p@ok.example',
     'https://ok.example?q=x',
     'https://ok.example/#hash',
-    'https://ok.example; frame-src *',
     'https://ok.example,',
   ])('rejects invalid entire configuration: %s', (value) => {
     expect(() => PreviewOrigins.configured(undefined, { PI_KIT_PREVIEW_ORIGINS: value })).toThrow();

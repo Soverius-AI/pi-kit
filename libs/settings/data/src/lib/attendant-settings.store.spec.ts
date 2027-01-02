@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideMockApi, settingsModels } from '@pi-kit/api';
@@ -32,8 +33,7 @@ describe('AttendantSettingsStore', () => {
     const first = TestBed.inject(AttendantSettingsStore);
     await vi.advanceTimersByTimeAsync(0);
     expect(first.models()?.map((m) => m.id)).toEqual(['a']);
-    let finish!: (value: SettingsModel[]) => void;
-    models.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const { resolve: finish } = deferNext<SettingsModel[]>(models);
     const reopened = Injector.create({ providers: [AttendantSettingsStore], parent: TestBed.inject(Injector) }).get(
       AttendantSettingsStore,
     );

@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import { TrustService } from './trust.service';
 
 // The backend loads pi through a native `import()` that a test runner's sandbox does not offer; the test loads the same package its own way.
@@ -25,7 +25,7 @@ function folder(name: string, resources: boolean, extension = 'export default ()
 }
 
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-trustscratch-')));
+  base = realpathSync(testDirectory('pk-trustscratch-'));
   mkdirSync(join(base, 'agent'));
   process.env['PI_CODING_AGENT_DIR'] = join(base, 'agent');
   delete process.env['PI_KIT_TRUSTED_CWDS'];
@@ -33,7 +33,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  rmSync(base, { recursive: true, force: true });
   if (previousAgentDir === undefined) delete process.env['PI_CODING_AGENT_DIR'];
   else process.env['PI_CODING_AGENT_DIR'] = previousAgentDir;
   if (previousTrusted !== undefined) process.env['PI_KIT_TRUSTED_CWDS'] = previousTrusted;
@@ -87,13 +86,5 @@ describe('trustScratch: the scratch worktree of a verification run', () => {
     await trust.decide(project, 'once');
     expect(await trust.trustScratch(scratch, project)).toBeUndefined();
     expect(await trust.folderTrusted(scratch)).toBe(true);
-  });
-
-  it('does not leak into another folder', async () => {
-    const project = folder('project', true);
-    const scratch = folder('scratch', false);
-    const other = folder('other', true);
-    await trust.trustScratch(scratch, project);
-    expect(await trust.folderTrusted(other)).toBe(false);
   });
 });

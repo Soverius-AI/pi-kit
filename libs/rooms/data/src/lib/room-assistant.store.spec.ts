@@ -1,6 +1,7 @@
-import { inject, signal } from '@angular/core';
+import { deferred } from '@pi-kit/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ApiClient, EntryApiClient, provideMockApi, roomAssistantMemory, roomAssistantStatus } from '@pi-kit/api';
+import { provideMockEntry, provideMockApi, roomAssistantMemory, roomAssistantStatus } from '@pi-kit/api';
 import type { Room, RoomAssistantStatus } from '@pi-kit/protocol';
 import { OpenRoomStore } from './open-room.store';
 import { RoomAssistantStore } from './room-assistant.store';
@@ -14,14 +15,6 @@ const value: RoomAssistantStatus = {
   work: [],
   files: [],
 };
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 
 describe('room assistant request ownership', () => {
   const room = signal<Room | undefined>(undefined);
@@ -48,13 +41,7 @@ describe('room assistant request ownership', () => {
           [roomAssistantStatus, status, () => []],
           [roomAssistantMemory, memory, (options) => [options.path, options.body]],
         ]),
-        {
-          provide: EntryApiClient,
-          useFactory: () => {
-            const api = inject(ApiClient);
-            return { forOwner: () => api.client };
-          },
-        },
+        provideMockEntry(),
       ],
     });
   });

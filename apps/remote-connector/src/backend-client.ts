@@ -16,6 +16,10 @@ import {
   treeNavigate,
 } from '@pi-kit/api/generated';
 import {
+  WORKBENCH_CONNECT,
+  REPLAY_CURSOR_METADATA,
+  REPLAY_CURSOR_HEADER,
+  workbenchCursor,
   THREAD_HYDRATION_HEADER,
   ModelListSchema,
   SessionTreeSchema,
@@ -229,13 +233,23 @@ export class BackendClient {
   }
 
   forward(method: string, path: string, body: unknown, keyed: boolean, signal: AbortSignal): Promise<Response> {
+    const connect = path === WORKBENCH_CONNECT;
+    let cursor: string | undefined;
+    if (connect && body && typeof body === 'object' && REPLAY_CURSOR_METADATA in body) {
+      const { [REPLAY_CURSOR_METADATA]: value, ...input } = body;
+      cursor = workbenchCursor(value);
+      body = input;
+    }
     return this.request(path, signal, {
       method,
       // The embedded renderer expects the same snapshot as desktop, including A2UI activity messages.
-      headers:
-        path === '/api/copilotkit/agent/pi/connect'
-          ? { ...BackendClient.json, [THREAD_HYDRATION_HEADER]: '1' }
-          : BackendClient.json,
+      headers: connect
+        ? {
+            ...BackendClient.json,
+            [THREAD_HYDRATION_HEADER]: '1',
+            ...(cursor ? { [REPLAY_CURSOR_HEADER]: cursor } : {}),
+          }
+        : BackendClient.json,
       body: method === 'GET' ? undefined : body,
       keyed,
     });

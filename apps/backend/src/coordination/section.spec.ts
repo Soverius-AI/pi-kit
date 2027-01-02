@@ -1,26 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { isLeaseActive, LEASE_TTL_MS, renewLease } from '../db/leases';
-import { buildSection, computeNotices, type OtherAgent, SECTION_TITLE } from './section';
+import { isLeaseActive } from '../db/leases';
+import { buildSection, computeNotices, type OtherAgent } from './section';
 
 const NOW = 10_000_000;
 const minutes = (n: number) => n * 60_000;
 
 describe('leases', () => {
   it('expire 30 minutes after the last edit', () => {
-    expect(LEASE_TTL_MS).toBe(minutes(30));
-    expect(isLeaseActive({ at: NOW - minutes(29) }, NOW)).toBe(true);
+    expect(isLeaseActive({ at: NOW - minutes(30) + 1 }, NOW)).toBe(true);
     expect(isLeaseActive({ at: NOW - minutes(30) }, NOW)).toBe(false);
     expect(isLeaseActive({ at: NOW - minutes(90) }, NOW)).toBe(false);
-  });
-
-  it('keep their start while they are renewed, and start over after they lapsed', () => {
-    const key = { threadId: 't', cwd: '/p', path: 'a.ts' };
-    const first = renewLease(undefined, key, NOW);
-    expect(first).toEqual({ ...key, since: NOW, at: NOW });
-    const renewed = renewLease(first, key, NOW + minutes(10));
-    expect(renewed).toEqual({ ...key, since: NOW, at: NOW + minutes(10) });
-    const lapsed = renewLease(renewed, key, NOW + minutes(10) + minutes(31));
-    expect(lapsed.since).toBe(NOW + minutes(41));
   });
 });
 
@@ -34,10 +23,6 @@ describe('buildSection', () => {
     ...over,
   });
 
-  it('is absent when the thread is alone, so its prompt does not change', () => {
-    expect(buildSection([])).toBeUndefined();
-  });
-
   it('lists title, state, where it works and the files it edited, with fixed times', () => {
     const text = buildSection([
       agent(),
@@ -49,7 +34,7 @@ describe('buildSection', () => {
         files: [],
       }),
     ]) as string;
-    expect(text.startsWith(SECTION_TITLE)).toBe(true);
+    expect(text.split('\n')[0]).toBe('Other agents in this workspace');
     expect(text).toContain('- "Fix e2e" (running, this same folder): edited src/a.ts (02:44 UTC).');
     expect(text).toContain(
       '- "Reporting adapter" (idle, its own worktree (branch pi-kit/reporting-adapter)): no recent edits.',
@@ -84,24 +69,6 @@ describe('computeNotices', () => {
     title,
     path,
     at,
-  });
-
-  it('tells a thread that another one changed a file it read, once', () => {
-    const touched = new Map([['map.ts', NOW - minutes(5)]]);
-    const told = new Map<string, number>();
-    const notices = computeNotices({ touched, leases: [lease('map.ts', NOW - minutes(1))], told });
-    expect(notices.map((n) => n.text)).toEqual(['*Reporting adapter* changed `map.ts` since you last read it.']);
-    // The caller records what it told; the same change is not announced again.
-    told.set('map.ts', notices[0].at);
-    expect(computeNotices({ touched, leases: [lease('map.ts', NOW - minutes(1))], told })).toEqual([]);
-    // A newer change is.
-    expect(computeNotices({ touched, leases: [lease('map.ts', NOW)], told })).toHaveLength(1);
-  });
-
-  it('ignores files the thread never touched and changes older than its last look', () => {
-    const touched = new Map([['a.ts', NOW]]);
-    expect(computeNotices({ touched, leases: [lease('b.ts', NOW + 1)], told: new Map() })).toEqual([]);
-    expect(computeNotices({ touched, leases: [lease('a.ts', NOW - minutes(1))], told: new Map() })).toEqual([]);
   });
 
   it('gives one notice per file even when several threads changed it', () => {

@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -66,14 +67,7 @@ describe('account dialogs', () => {
         { provide: CloudPlatform, useClass: WebCloudPlatform },
       ],
     });
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
     TestBed.inject(RemoteAccessStore).activate({
       mode: 'browser',
       origin,

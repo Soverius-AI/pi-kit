@@ -84,7 +84,7 @@ describe('buildSessionTree: collapsing', () => {
         assistant('a1', 'u1', 200),
         toolResult('t1', 'a1'),
         assistant('a2', 't1', 300),
-        user('u2', 'a2', 'second question'),
+        user('u2', 'a2', `line one\n\n${'word '.repeat(40)}`),
         assistant('a3', 'u2', 50),
       ],
       'a3',
@@ -95,12 +95,16 @@ describe('buildSessionTree: collapsing', () => {
       ['turn', 'u2', '2', 2],
       ['ghost', 'ghost', '', 0],
     ]);
-    const turn1 = tree.rows[1];
-    expect(turn1.preview).toBe('first question');
-    expect(turn1.endId).toBe('a2');
-    expect(turn1.tokens).toBe(200 + 300);
-    expect(turn1.model).toBe('m1');
-    expect(turn1.thinking).toBe('high');
+    expect(tree.rows[1]).toMatchObject({
+      preview: 'first question',
+      endId: 'a2',
+      tokens: 500,
+      model: 'm1',
+      thinking: 'high',
+    });
+    expect(tree.rows[2].preview.startsWith('line one word word')).toBe(true);
+    expect(tree.rows[2].preview.length).toBe(81);
+    expect(tree.rows[2].preview.endsWith('…')).toBe(true);
     expect(tree.rows[0].preview).toBe('Start, system prompt');
     expect(tree.turns).toBe(2);
     expect(tree.forks).toBe(0);
@@ -129,16 +133,10 @@ describe('buildSessionTree: collapsing', () => {
     const base = [user('u1', null, 'one'), assistant('a1', 'u1')];
     const set = buildSessionTree([...base, label('l1', 'a1', 'u1', 'x'), label('l2', 'l1', 'u1', 'y')], 'l2');
     expect(set.rows[1].label).toBe('y');
+    expect(set.leafRowId).toBe('u1');
+    expect(set.rows.at(-1)).toMatchObject({ kind: 'ghost', parentId: 'u1' });
     const cleared = buildSessionTree([...base, label('l1', 'a1', 'u1', 'x'), label('l2', 'l1', 'u1', undefined)], 'l2');
     expect(cleared.rows[1].label).toBeUndefined();
-  });
-
-  it('truncates the preview to 80 characters and collapses whitespace', () => {
-    const long = `line one\n\n${'word '.repeat(40)}`;
-    const row = buildSessionTree([user('u1', null, long)], 'u1').rows[1];
-    expect(row.preview.startsWith('line one word word')).toBe(true);
-    expect(row.preview.length).toBe(81);
-    expect(row.preview.endsWith('…')).toBe(true);
   });
 
   it('draws compactions and branch summaries as their own rows', () => {
@@ -193,14 +191,14 @@ describe('buildSessionTree: lanes', () => {
 
   it('keeps the active path in lane 0 and sends the abandoned branch to lane 1, before the continuing branch', () => {
     const tree = buildSessionTree(forked, 'a3');
-    expect(tree.rows.map((r) => [r.id, r.lane])).toEqual([
-      ['root', 0],
-      ['u1', 0],
-      ['u2b', 1],
-      ['u2c', 1],
-      ['u2', 0],
-      ['u3', 0],
-      ['ghost', 0],
+    expect(tree.rows.map((r) => [r.id, r.lane, r.number, r.turn])).toEqual([
+      ['root', 0, '', null],
+      ['u1', 0, '1', 1],
+      ['u2b', 1, '2a', 2],
+      ['u2c', 1, '3a', 3],
+      ['u2', 0, '2', 2],
+      ['u3', 0, '3', 3],
+      ['ghost', 0, '', null],
     ]);
     expect(tree.forks).toBe(1);
     expect(tree.lanes).toBe(2);
@@ -220,17 +218,6 @@ describe('buildSessionTree: lanes', () => {
     expect(tree.rows[4]).toMatchObject({ lane: 0, through: [], parentLane: 0, onActivePath: true });
   });
 
-  it('numbers the active path 1, 2, 3 and the side branch with its letter', () => {
-    const tree = buildSessionTree(forked, 'a3');
-    expect(tree.rows.filter((r) => r.kind === 'turn').map((r) => [r.id, r.number, r.turn])).toEqual([
-      ['u1', '1', 1],
-      ['u2b', '2a', 2],
-      ['u2c', '3a', 3],
-      ['u2', '2', 2],
-      ['u3', '3', 3],
-    ]);
-  });
-
   it('puts the leaf row on the abandoned branch in lane 0 when that is the active path, and the old path aside', () => {
     const tree = buildSessionTree(forked, 'u2c');
     expect(tree.rows.map((r) => [r.id, r.lane, r.isLeaf])).toEqual([
@@ -243,6 +230,8 @@ describe('buildSessionTree: lanes', () => {
       ['ghost', 0, false],
     ]);
     expect(tree.rows.find((r) => r.id === 'u3')?.onActivePath).toBe(false);
+    expect(tree.rows[1].childCount).toBe(2);
+    expect(tree.rows.filter((r) => r.onActivePath).map((r) => r.id)).toEqual(['root', 'u1', 'u2b', 'u2c', 'ghost']);
     expect(tree.leafRowId).toBe('u2c');
   });
 
@@ -314,20 +303,6 @@ describe('buildSessionTree: lanes', () => {
     expect(tree.rows.map((r) => r.id)).toEqual(['root', 'orphan', 'u1', 'ghost']);
   });
 
-  it('uses the nearest node when the leaf is a transparent entry', () => {
-    const tree = buildSessionTree([user('u1', null, 'one'), assistant('a1', 'u1'), label('l', 'a1', 'u1', 'x')], 'l');
-    expect(tree.leafRowId).toBe('u1');
-    expect(tree.rows.at(-1)).toMatchObject({ kind: 'ghost', parentId: 'u1' });
-  });
-
-  it('shows a sibling created by prompting from an earlier node as a second child of that row', () => {
-    const before = [user('u1', null, 'one'), assistant('a1', 'u1'), user('u2', 'a1', 'two'), assistant('a2', 'u2')];
-    const after = [...before, user('u2n', 'a1', 'two, edited'), assistant('a2n', 'u2n')];
-    const tree = buildSessionTree(after, 'a2n');
-    expect(tree.rows.find((r) => r.id === 'u1')?.childCount).toBe(2);
-    expect(tree.rows.filter((r) => r.onActivePath).map((r) => r.id)).toEqual(['root', 'u1', 'u2n', 'ghost']);
-  });
-
   it('keeps edited user messages as siblings when the system prompt changes on the new branch', () => {
     const entries = [
       system('s', null),
@@ -385,7 +360,7 @@ describe('buildSessionTree: graph v2 facts', () => {
     },
   });
 
-  it("lists a turn's tool calls with the file or program each was about, repeats folded", () => {
+  it("lists a turn's tool calls with the file or program each was about, repeats folded before the eight-call limit", () => {
     const tree = buildSessionTree(
       [
         user('u1', null, 'go'),
@@ -397,6 +372,9 @@ describe('buildSessionTree: graph v2 facts', () => {
           { name: 'bash', arguments: { command: 'npm test' } },
           { name: 'grep', arguments: { pattern: 'TODO' } },
           { name: 'mcp__issues__open', arguments: {} },
+          { name: 'read', arguments: { path: 'a.ts' } },
+          { name: 'read', arguments: { path: 'b.ts' } },
+          { name: 'read', arguments: { path: 'overflow.ts' } },
         ]),
       ],
       'a1',
@@ -408,14 +386,11 @@ describe('buildSessionTree: graph v2 facts', () => {
       { name: 'bash', target: 'npm test' },
       { name: 'grep', target: 'TODO' },
       { name: 'mcp__issues__open' },
+      { name: 'read', target: 'a.ts' },
+      { name: 'read', target: 'b.ts' },
     ]);
     expect(tree.rows[0].sub).toEqual([]);
     expect(tree.rows.at(-1)?.sub).toEqual([]);
-  });
-
-  it('caps the sub line at eight calls', () => {
-    const calls = Array.from({ length: 12 }, (_, i) => ({ name: 'read', arguments: { path: `f${i}.ts` } }));
-    expect(buildSessionTree([user('u1', null, 'go'), call('a1', 'u1', calls)], 'a1').rows[1].sub).toHaveLength(8);
   });
 
   it('knows what program a shell command runs', () => {
@@ -426,20 +401,16 @@ describe('buildSessionTree: graph v2 facts', () => {
   });
 
   it('gives a turn the time its last entry was written, and marks a model change against the turn before', () => {
-    const tree = buildSessionTree(
-      [
-        user('u1', null, 'one'),
-        call('a1', 'u1', [], 'm1'),
-        user('u2', 'a1', 'two'),
-        call('a2', 'u2', [], 'm1'),
-        user('u3', 'a2', 'three'),
-        call('a3', 'u3', [], 'm2'),
-      ],
-      'a3',
-    );
-    const [, one, two, three] = tree.rows;
-    expect(one.time).toBe(Date.parse(one.timestamp as string) < Date.parse(one.time as string) ? one.time : undefined);
-    expect(one.time).not.toBe(one.timestamp);
+    const entries = [
+      user('u1', null, 'one'),
+      call('a1', 'u1', [], 'm1'),
+      user('u2', 'a1', 'two'),
+      call('a2', 'u2', [], 'm1'),
+      user('u3', 'a2', 'three'),
+      call('a3', 'u3', [], 'm2'),
+    ];
+    const [, one, two, three] = buildSessionTree(entries, 'a3').rows;
+    expect(one).toMatchObject({ timestamp: entries[0].timestamp, time: entries[1].timestamp });
     expect([one, two, three].map((r) => r.modelChanged)).toEqual([false, false, true]);
   });
 
@@ -517,7 +488,8 @@ describe('buildSessionTree: graph v2 facts', () => {
         [
           user('u1', null, 'one'),
           call('a1', 'u1', [], 'm1', { input: 200, output: 50, cacheRead: 600, cacheWrite: 0 }),
-          user('u2', 'a1', 'two'),
+          compaction('c', 'a1'),
+          user('u2', 'c', 'two'),
           call('a2', 'u2', [], 'm1', { input: 20, output: 10, cacheRead: 40, cacheWrite: 0 }),
         ],
         'a2',
@@ -525,7 +497,9 @@ describe('buildSessionTree: graph v2 facts', () => {
       );
       expect(tree.rows[1]).toMatchObject({ contextTokens: 850, contextWindow: 1000, contextPct: 85 });
       // after a compaction the next turn starts from a short context again: the arc drops
-      expect(tree.rows[2]).toMatchObject({ contextTokens: 70, contextPct: 7 });
+      expect(tree.rows.find((r) => r.kind === 'compaction')?.contextPct).toBeUndefined();
+      expect(tree.rows[0].contextPct).toBeUndefined();
+      expect(tree.rows[3]).toMatchObject({ contextTokens: 70, contextPct: 7 });
     });
     it("uses the message's own total when it has one, caps at 100 and leaves the ring off for an unknown window", () => {
       const withTotal = call('a1', 'u1', [], 'm1', { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 });
@@ -540,13 +514,6 @@ describe('buildSessionTree: graph v2 facts', () => {
       expect(
         buildSessionTree([user('u1', null, 'one'), call('a1', 'u1', [])], 'a1').rows[1].contextPct,
       ).toBeUndefined();
-    });
-    it('is only drawn for turns', () => {
-      const tree = buildSessionTree([user('u1', null, 'one'), call('a1', 'u1', [], 'm1'), compaction('c', 'a1')], 'c', {
-        contextWindow: windows,
-      });
-      expect(tree.rows.find((r) => r.kind === 'compaction')?.contextPct).toBeUndefined();
-      expect(tree.rows[0].contextPct).toBeUndefined();
     });
   });
 });

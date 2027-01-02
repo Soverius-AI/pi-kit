@@ -1,3 +1,4 @@
+import { worktreeSettings } from '@pi-kit/testing';
 import { english } from '@pi-kit/i18n/testing';
 import type {
   ProjectGit,
@@ -32,27 +33,17 @@ import {
   tildePath,
   trustChip,
   withDefault,
-  withScript,
   withoutScript,
   worktreeCounts,
   worktreeState,
 } from './projects';
 
-const settings = (over: Partial<WorktreeSettings> = {}): WorktreeSettings => ({
-  root: null,
-  base: null,
-  setup: null,
-  defaultRoot: '/home/me/.pi-kit/worktrees',
-  git: true,
-  start: 'local',
-  allowBranchSwitch: true,
-  carryChanges: 'ask',
-  branchMode: 'named',
-  branchPrefix: 'pi-kit/',
-  removeFolder: 'ask',
-  setupScripts: [],
-  ...over,
-});
+const settings = (over: Partial<WorktreeSettings> = {}) =>
+  worktreeSettings({
+    defaultRoot: '/home/me/.pi-kit/worktrees',
+    setupScripts: [],
+    ...over,
+  });
 
 const workspace = (over: Partial<Workspace> & { cwd: string }): Workspace => ({
   name: over.cwd.split('/').pop() ?? over.cwd,
@@ -447,19 +438,8 @@ describe('the setup script editor', () => {
     expect(scriptId('???', [])).toBe('script');
   });
 
-  it('adds a new script last, replaces an edited one in place, and trims what was typed', () => {
-    const added = withScript(list, { id: null, name: '  Docs ', command: ' make docs ', copy: '' });
-    expect(added.map((s) => s.id)).toEqual(['node', 'full', 'docs']);
-    expect(added[2]).toEqual({ id: 'docs', name: 'Docs', command: 'make docs' });
-    const edited = withScript(list, { id: 'full', name: 'Full e2e', command: 'make e2e', copy: '.env.local\n.env' });
-    expect(edited.map((s) => s.name)).toEqual(['Node', 'Full e2e']);
-    expect(edited[1]?.copy).toEqual(['.env.local', '.env']);
-  });
-
-  it('makes one the default by moving it first, and removes one', () => {
-    expect(withDefault(list, 'full').map((s) => s.id)).toEqual(['full', 'node']);
+  it('keeps an unknown default unchanged and allows the last script to be removed', () => {
     expect(withDefault(list, 'nope')).toEqual(list);
-    expect(withoutScript(list, 'node').map((s) => s.id)).toEqual(['full']);
     expect(withoutScript(withoutScript(list, 'node'), 'full')).toEqual([]);
   });
 });

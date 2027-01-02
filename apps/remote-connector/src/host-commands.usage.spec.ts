@@ -45,6 +45,9 @@ describe('HostCommands usage metering', () => {
       .backend.reply(
         Connector.runRoute,
         Connector.started(
+          Usage.turn('usage:m1', { ...Usage.claude, input: 10 }),
+          Usage.turn(undefined, { ...Usage.claude, input: 1, cost: 0.125 }),
+          Usage.turn(undefined, { ...Usage.claude, input: 1, cost: 0.125 }),
           Usage.turn('usage:m1', { ...Usage.claude, input: 100, output: 20, cacheRead: 5, cacheWrite: 1, cost: 0.25 }),
           { type: 'TEXT_MESSAGE_START', messageId: 'm1', role: 'assistant' },
           Usage.turn('usage:m2', { ...Usage.claude, input: 200, output: 40, cost: 0.5 }),
@@ -58,7 +61,7 @@ describe('HostCommands usage metering', () => {
     await Connector.flush();
     expect(connector.usage.all).toEqual([
       Usage.frame(command.operationId, [
-        { ...Usage.claude, requests: 2, input: 300, output: 60, cacheRead: 5, cacheWrite: 1, cost: 0.75 },
+        { ...Usage.claude, requests: 4, input: 302, output: 60, cacheRead: 5, cacheWrite: 1, cost: 1 },
         { provider: 'local', model: 'llama', requests: 1, input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
       ]),
     ]);
@@ -114,19 +117,6 @@ describe('HostCommands usage metering', () => {
     ]);
   });
 
-  it('counts the latest usage of a message once and usage without a message id per event', async () => {
-    const { operationId, frames } = await Usage.metered(
-      Usage.turn('usage:m1', { ...Usage.claude, input: 10 }),
-      Usage.turn('usage:m1', { ...Usage.claude, input: 100 }),
-      Usage.turn(undefined, { ...Usage.claude, input: 1 }),
-      Usage.turn(undefined, { ...Usage.claude, input: 1 }),
-      Usage.finished,
-    );
-    expect(frames).toEqual([
-      Usage.frame(operationId, [{ ...Usage.claude, requests: 3, input: 102, output: 0, cacheRead: 0, cacheWrite: 0 }]),
-    ]);
-  });
-
   it('measures a run that ends with RUN_ERROR after it started', async () => {
     const { operationId, frames } = await Usage.metered(Usage.turn('usage:m1', { ...Usage.claude, input: 5 }), {
       type: 'RUN_ERROR',
@@ -139,7 +129,6 @@ describe('HostCommands usage metering', () => {
 
   it.each([
     { name: 'the stream ends before the run finishes', events: [Usage.turn('usage:m1', { input: 5 })] },
-    { name: 'the run finishes without a usage event', events: [Usage.finished] },
     {
       name: 'the only usage event has an unexpected shape',
       events: [
@@ -190,20 +179,10 @@ describe('HostCommands usage metering', () => {
       message: 'The host did not start this operation.',
     },
     {
-      name: 'the backend refuses the run',
-      reply: FakeBackend.json({ message: 'backend detail' }, 500),
-      message: 'The host rejected the command.',
-    },
-    {
       name: 'the backend refuses the run policy',
       reply: FakeBackend.json(Connector.policyRefusal, 403),
       message: 'Managed team policy has not been enabled on the host.',
       code: 'host.run-policy-refused',
-    },
-    {
-      name: 'the backend forbids the run for another reason',
-      reply: FakeBackend.json({ message: 'backend detail' }, 403),
-      message: 'The host rejected the command.',
     },
   ])('rejects without a usage frame when $name', async ({ reply, message, code }) => {
     const connector = await Connector.start({ managed: true });

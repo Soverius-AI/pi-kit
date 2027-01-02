@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import type { TeamAuditRepository } from './team-audit.repository';
@@ -7,20 +7,15 @@ import type { TeamAudit } from './team-audit.service';
 import { TeamsFixture } from './teams.fixture';
 
 describe.skipIf(!SchemaTestDatabase.url)('Team audit repository', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let relay: CloudDatabase;
   let entries: TeamAuditRepository;
   let auditLog: TeamAudit;
   let team: string;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     relay = await fixture.relay();
     ({ auditRepository: entries, audit: auditLog } = new TeamsFixture(relay));
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {

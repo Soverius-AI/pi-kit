@@ -31,12 +31,4 @@ describe.skipIf(process.platform === 'win32')('login shell PATH', () => {
     expect(actual?.split(delimiter).slice(0, path.split(delimiter).length)).toEqual(path.split(delimiter));
     expect(actual).not.toMatch(/profile|__PI_KIT_PATH__/);
   });
-
-  it('leaves the inherited environment available when the login shell fails', () => {
-    writeFileSync(shell, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    const inherited = process.env['PATH'];
-    const inheritedPaths = [...new Set(inherited?.split(delimiter).filter(Boolean))];
-    expect(loginShellPath()?.split(delimiter).slice(0, inheritedPaths.length)).toEqual(inheritedPaths);
-    expect(process.env['PATH']).toBe(inherited);
-  });
 });

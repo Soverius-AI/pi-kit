@@ -1,22 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { sessionFixture, settlesNow, serveModel, provider } from './pi-session.testing';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { LiteLlmService } from '../setup/litellm.service';
-import { PiPluginService } from './pi-plugin.service';
+import { beforeEach, expect, it } from 'vitest';
 import { PiSessionService, QueueStaleError } from './pi-session.service';
-import { ThreadProtectionTesting } from './thread-protection.testing';
-import { TrustService } from './trust.service';
 
-// The installed SDK queues and delivers messages; the shared HTTP fixture only answers model requests.
-vi.mock('./load-pi', () => ({
-  loadPi: () => import('@earendil-works/pi-coding-agent'),
-  loadPiMcp: () => import('@earendil-works/pi-mcp'),
-}));
-const { startFakeModel } = await import(new URL('../../../../e2e/support/fake-model.mjs', import.meta.url).href);
-
-let base: string;
 let sessions: PiSessionService;
 let id: string;
 let model: { url: string; requests: unknown[]; stop(): Promise<void> };
@@ -43,20 +30,12 @@ const textOf = (message: UserMessage) =>
         .map((part) => part.text)
         .join('');
 const imageUrl = `data:image/png;base64,${image.data}`;
-/** Whether `promise` settles before the next macrotask: a queue edit, or a message no extension holds, waits for nothing but microtasks. */
-const settlesNow = (promise: Promise<unknown>): Promise<boolean> =>
-  Promise.race([
-    promise.then(
-      () => true,
-      () => true,
-    ),
-    new Promise<boolean>((resolve) => setImmediate(() => resolve(false))),
-  ]);
 
 beforeEach(async () => {
-  base = mkdtempSync(join(tmpdir(), 'pk-session-queue-'));
-  const agent = join(base, 'agent');
-  mkdirSync(agent);
+  model = await serveModel();
+  const fixture = sessionFixture();
+  ({ sessions, id } = fixture);
+  const { base, agent } = fixture;
   mkdirSync(join(agent, 'prompts'));
   writeFileSync(join(agent, 'prompts', 'picture.md'), 'Expanded picture');
   // An input extension that asks before it lets a message through, the way one that confirms or looks something up holds every send.
@@ -72,40 +51,11 @@ beforeEach(async () => {
     }
   `,
   );
-  vi.stubEnv('PI_CODING_AGENT_DIR', agent);
-  vi.stubEnv('PI_OFFLINE', '1');
-  model = await startFakeModel({ answer: () => 'Done.' });
-  writeFileSync(
-    join(agent, 'models.json'),
-    JSON.stringify({
-      providers: {
-        fixture: {
-          baseUrl: model.url,
-          api: 'openai-completions',
-          apiKey: 'fixture',
-          models: [{ id: 'queue', input: ['text', 'image'], contextWindow: 8192 }],
-        },
-      },
-    }),
+  fixture.configure(
+    { fixture: provider(model.url, 'fixture', 'queue', ['text', 'image']) },
+    { defaultProvider: 'fixture', defaultModel: 'queue' },
   );
-  writeFileSync(join(agent, 'settings.json'), JSON.stringify({ defaultProvider: 'fixture', defaultModel: 'queue' }));
-  sessions = new PiSessionService(
-    new TrustService(),
-    new PiPluginService(),
-    {
-      refreshCatalog: async () => undefined,
-    } as unknown as LiteLlmService,
-    ThreadProtectionTesting.bypass(),
-  );
-  id = randomUUID();
   await sessions.open(id, { cwd: base });
-});
-
-afterEach(async () => {
-  sessions?.onModuleDestroy();
-  await model?.stop();
-  vi.unstubAllEnvs();
-  rmSync(base, { recursive: true, force: true });
 });
 
 it.each(['plain', 'template'])(

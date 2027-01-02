@@ -73,9 +73,11 @@ describe('This thread: what its runs changed, from the snapshots around them', (
     sh(ctx.cwd, 'commit', '-q', '-m', 'init');
   });
 
-  it('lists the files its runs changed, with the run that first changed each, and diffs one', async () => {
-    await ctx.run(() => ctx.write('a.ts', 'one\nTWO\nthree\nfour\n'));
+  it('shows later edits only for files changed during the thread and tracks their first run', async () => {
+    await ctx.run(() => ctx.write('a.ts', 'one\nTWO\nthree\n'));
     await ctx.run(() => ctx.write('new.ts', 'x\ny\n'));
+    ctx.write('a.ts', 'one\nTWO\nthree\nfour\n');
+    ctx.write('other.ts', 'changed by hand\n');
     const list = await ctx.service.list('t1', 'thread');
     expect(list.git).toBe(true);
     expect(list.files).toEqual([
@@ -87,15 +89,6 @@ describe('This thread: what its runs changed, from the snapshots around them', (
       'del:two',
       'add:TWO',
       'add:four',
-    ]);
-  });
-
-  it('compares with the folder now: a later edit by hand to the same file shows, a file only the person changed does not', async () => {
-    await ctx.run(() => ctx.write('a.ts', 'one\nTWO\nthree\n'));
-    ctx.write('a.ts', 'one\nTWO\nthree\nmine\n');
-    ctx.write('other.ts', 'changed by hand\n');
-    expect((await ctx.service.list('t1', 'thread')).files).toEqual([
-      { path: 'a.ts', status: 'M', added: 2, removed: 1, run: 1 },
     ]);
   });
 
@@ -165,7 +158,11 @@ describe('Working tree: git diff of the folder', () => {
     ctx.write('a.ts', 'changed\n');
     ctx.write('u.ts', 'u\n');
 
+    const note = { id: 'a', file: 'a.ts', side: 'new' as const, line: 1, snippet: 'changed', text: 'revise' };
+    const other = { ...note, file: 'u.ts', id: 'u' };
+    await ctx.service.putComments('t1', [note, other]);
     await ctx.service.revert('t1', 'worktree', 'a.ts');
+    expect(await ctx.service.comments('t1')).toEqual([other]);
     expect(readFileSync(join(ctx.cwd, 'a.ts'), 'utf8')).toBe('orig\n');
     await ctx.service.revert('t1', 'worktree', 'u.ts');
     expect(existsSync(join(ctx.cwd, 'u.ts'))).toBe(false);
@@ -214,6 +211,15 @@ describe('Outcome: git diff base..head of the thread outcome', () => {
     return { ctx, base, head };
   }
 
+  it('compares the branch merge base with committed HEAD, excluding working files', async () => {
+    const { ctx, base } = await twoCommits();
+    sh(ctx.cwd, 'branch', 'review-base', base);
+    ctx.write('untracked', 'skip');
+    const changes = await ctx.service.list('t1', 'base', 'review-base');
+    expect(changes.files.map((f) => f.path)).toEqual(['fresh.ts', 'gone.ts', 'later.ts', 'src/mod.ts']);
+    expect((await ctx.service.file('t1', 'base', 'later.ts', 'review-base')).added).toBe(1);
+    await expect(ctx.service.list('t1', 'base', '../bad')).rejects.toThrow('branch');
+  });
   it('lists the files the two commits differ in, with the numbers git gives, and diffs one', async () => {
     const { ctx, base, head } = await twoCommits();
     ctx.setRange({ base, head });
@@ -257,14 +263,52 @@ describe('Outcome: git diff base..head of the thread outcome', () => {
   });
 });
 
+it('combines commits with working edits against the merge base without double counting', async () => {
+  const { cwd, write, service } = await setup();
+  write('demo', 'start\n');
+  sh(cwd, 'add', '.');
+  sh(cwd, 'commit', '-m', 'base');
+  sh(cwd, 'branch', 'before');
+  write('demo', 'middle\n');
+  sh(cwd, 'commit', '-am', 'commit');
+  write('demo', 'end\n');
+  write('extra', 'new\n');
+  const list = await service.list('t1', 'combined', 'before');
+  expect(list.files.map((f) => [f.path, f.added, f.removed])).toEqual([
+    ['demo', 1, 1],
+    ['extra', 1, 0],
+  ]);
+  expect((await service.file('t1', 'combined', 'demo', 'before')).hunks[0].lines.map((l) => l.text)).toEqual([
+    'start',
+    'end',
+  ]);
+  expect((await service.file('t1', 'combined', 'extra', 'before')).added).toBe(1);
+});
+
 describe('pending review comments', () => {
+  it('merges stale independent writes atomically and rejects stale edits and deletes', async () => {
+    const { service, repo } = await setup({ git: false });
+    const a = { id: 'a', file: 'x.ts', side: 'new' as const, line: 1, snippet: 'x', text: 'a' };
+    const b = { ...a, id: 'b' };
+    await Promise.all([service.putComments('t1', [a], []), service.putComments('t1', [b], [])]);
+    const both = await service.comments('t1');
+    expect(both).toHaveLength(2);
+    const c = { ...a, text: 'changed' };
+    await service.putComments('t1', [c, b], both);
+    await expect(service.putComments('t1', [b], both)).rejects.toThrow(/changed elsewhere/);
+    await expect(service.putComments('t1', [{ ...a, text: 'stale' }, b], both)).rejects.toThrow(/changed elsewhere/);
+    await repo.clearComments('t1', [b]);
+    expect(await service.putComments('t1', [a, b], both)).toEqual([c]);
+    expect(await service.putComments('t1', [])).toEqual([c]);
+    await expect(service.putComments('t1', [a])).rejects.toThrow(/changed elsewhere/);
+  });
   it('are replaced as a whole and come back in order', async () => {
     const ctx = await setup({ git: false });
-    const a = { id: 'a', file: 'x.ts', side: 'new' as const, line: 3, snippet: 's', text: 'one' };
+    const a = { id: 'a', file: 'x.ts', side: 'new' as const, line: 3, endLine: 5, snippet: 's', text: 'one' };
     const b = { id: 'b', file: 'y.ts', side: 'old' as const, line: 1, snippet: 't', text: 'two' };
     await ctx.service.putComments('t1', [b, a]);
     expect(await ctx.service.comments('t1')).toEqual([b, a]);
-    await ctx.service.putComments('t1', [a]);
+    await ctx.service.putComments('t1', [a], [b, a]);
     expect(await ctx.service.comments('t1')).toEqual([a]);
     await ctx.repo.clearComments('t1', [a]);
     expect(await ctx.service.comments('t1')).toEqual([]);
@@ -278,8 +322,9 @@ describe('pending review comments', () => {
     const newer = { ...sent, id: 'c', text: 'three' };
     await ctx.service.putComments('t1', [sent, edited, newer]);
     await ctx.service.putComments('t2', [sent]);
-    // A range's last line is not stored, so it does not keep a sent comment pending.
     await ctx.repo.clearComments('t1', [{ ...sent, endLine: 5 }, original]);
+    expect(await ctx.service.comments('t1')).toEqual([sent, edited, newer]);
+    await ctx.repo.clearComments('t1', [sent, original]);
     expect(await ctx.service.comments('t1')).toEqual([edited, newer]);
     expect(await ctx.service.comments('t2')).toEqual([sent]);
   });

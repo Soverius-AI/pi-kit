@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { RemoteAccessStore } from '@pi-kit/remote-access/api';
@@ -136,14 +137,7 @@ describe('TeamSettings', () => {
     requests.length = 0;
     refuse = false;
     TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useClass: WebCloudPlatform }] });
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
   });
 
   afterEach(() => {

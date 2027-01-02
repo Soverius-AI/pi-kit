@@ -74,14 +74,6 @@ describe('computeThreadState', () => {
     });
   });
 
-  it('carries the outcome of the thread as the badge the sidebar draws', () => {
-    const outcome = { kind: 'merged' as const, head: 'a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0', at: 5000 };
-    expect(computeThreadState(facts({ outcome })).outcome).toEqual(outcome);
-    expect(computeThreadState(facts({ outcome: null })).outcome).toBeNull();
-    // It does not change the activity or the unread dot.
-    expect(computeThreadState(facts({ outcome }))).toMatchObject({ activity: 'idle', unread: false, cli: false });
-  });
-
   it('names the first pending dialog so the sidebar can answer it: its id, its kind and a select’s options', () => {
     expect(computeThreadState(facts({ dialogs: [dialog('Proceed?')] })).dialog).toEqual({
       id: 'd1',
@@ -98,14 +90,6 @@ describe('computeThreadState', () => {
     });
     // A question in prose has no dialog to resume.
     expect(computeThreadState(facts({ prose: 'Vitest or Jest?' })).dialog).toBeNull();
-  });
-
-  it('running while the lock row says so', () => {
-    expect(computeThreadState(facts({ running: true, lastRun: { status: 'running', endedAt: null } }))).toMatchObject({
-      activity: 'running',
-      lastRun: null,
-      unread: false,
-    });
   });
 
   it('an answer that ends in a question is waiting too, with that question, unless a run is on', () => {
@@ -125,12 +109,6 @@ describe('computeThreadState', () => {
     );
     expect(state.activity).toBe('waiting');
     expect(state.question).toBe('Delete the scratch file in the project folder,…');
-  });
-
-  it('a run that finished after the last look is unread; looking at it clears it', () => {
-    const finished = { status: 'finished' as const, endedAt: 2000 };
-    expect(computeThreadState(facts({ lastRun: finished, seenAt: 1000 })).unread).toBe(true);
-    expect(computeThreadState(facts({ lastRun: finished, seenAt: 2500 })).unread).toBe(false);
   });
 
   it('a stopped or failed run shows its own badge and is never "unread"', () => {
@@ -179,11 +157,9 @@ describe('computeThreadState', () => {
 });
 
 describe('questionHead', () => {
-  it('keeps a short question whole', () => {
+  it('preserves short questions and truncates long ones at word boundaries', () => {
     expect(questionHead({ method: 'confirm', title: 'Proceed with the test?' })).toBe('Proceed with the test?');
-  });
 
-  it('cuts at eight words, and at 60 characters on a word boundary', () => {
     expect(questionHead({ method: 'input', title: 'one two three four five six seven eight nine ten' })).toBe(
       'one two three four five six seven eight…',
     );

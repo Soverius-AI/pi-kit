@@ -1,3 +1,4 @@
+import { backgroundAgent } from '@pi-kit/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ChatStore, TRANSCRIPT_VIEW } from '@pi-kit/chat/api';
@@ -17,31 +18,12 @@ class TranscriptPage {
   };
 
   static agent(over: Partial<BgAgent> = {}): BgAgent {
-    return {
+    return backgroundAgent({
       id: 'a1',
-      threadId: 't1',
-      name: 'tester',
-      role: 'tests',
-      model: null,
-      permission: 'edit',
-      tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      context: null,
-      brief: 'Test.',
-      status: 'active',
-      blocked: null,
-      createdAt: 1,
-      finishedAt: null,
-      cost: 0,
-      report: null,
       activity: 'idle',
-      tool: null,
-      question: null,
-      answered: null,
-      turns: 0,
-      worktree: null,
-      liveSyncs: 0,
+      tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       ...over,
-    };
+    });
   }
 
   static async render() {

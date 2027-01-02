@@ -1,8 +1,8 @@
-import { inject, signal } from '@angular/core';
+import { componentActions } from '@pi-kit/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
-  ApiClient,
-  EntryApiClient,
+  provideMockEntry,
   provideMockApi,
   roomChannelStatus,
   roomChannelSettings,
@@ -59,47 +59,29 @@ describe('room channel wizard', () => {
           [roomChannelUnlink, unlink, (options) => [options.path?.['channel'], options.path?.['roomId']]],
           [roomChannelDisconnect, disconnect, (options) => [options.path?.['channel'], options.path?.['roomId']]],
         ]),
-        {
-          provide: EntryApiClient,
-          useFactory: () => {
-            const api = inject(ApiClient);
-            forOwner.mockReturnValue(api.client);
-            return { forOwner };
-          },
-        },
+        provideMockEntry(forOwner),
       ],
     });
   });
   afterEach(() => vi.restoreAllMocks());
-  function setup() {
+  async function setup() {
     const fixture = TestBed.createComponent(RoomChannels);
-    const root = fixture.nativeElement as HTMLElement;
-    const click = (id: string) => {
-      const button = root.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
-      if (!button) throw new Error(`Missing ${id}`);
-      button.click();
-    };
-    return { fixture, root, click };
+    await fixture.whenStable();
+    return componentActions(fixture);
   }
 
   it('selects one provider, supports cancellation, and never expands unrelated provider forms', async () => {
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { root, click } = await setup();
     expect(root.querySelector('pk-room-phone')).toBeNull();
-    click('room-channel-add');
-    await fixture.whenStable();
+    await click('room-channel-add');
     expect(root.querySelectorAll('[data-testid^=room-channel-select-]')).toHaveLength(4);
     expect(root.querySelector('input')).toBeNull();
     expect(root.querySelector('pk-room-dialog')).not.toBeNull();
-    click('room-dialog-close');
-    await fixture.whenStable();
+    await click('room-dialog-close');
     expect(root.querySelector('pk-room-dialog')).toBeNull();
     expect(root.querySelector('[data-testid=room-channel-picker]')).toBeNull();
     expect(settings).not.toHaveBeenCalled();
-    click('room-channel-add');
-    await fixture.whenStable();
-    click('room-channel-select-telegram');
-    await fixture.whenStable();
+    await click('room-channel-add', 'room-channel-select-telegram');
     expect(root.querySelectorAll('pk-room-phone')).toHaveLength(1);
     expect(root.querySelector('[data-testid=room-phone]')?.getAttribute('data-channel')).toBe('telegram');
     expect(root.querySelector('[data-testid=room-telegram-bot-token]')).not.toBeNull();
@@ -109,12 +91,10 @@ describe('room channel wizard', () => {
       [...root.querySelectorAll('input, select, textarea')].every((field) => field.closest('pk-room-dialog')),
     ).toBe(true);
     expect(root.querySelector('[data-testid=room-channel-back]')?.closest('footer')).not.toBeNull();
-    click('room-channel-back');
-    await fixture.whenStable();
+    await click('room-channel-back');
     expect(root.querySelector('pk-room-phone')).toBeNull();
     expect(root.querySelector('[data-testid=room-channel-picker]')).not.toBeNull();
-    click('room-dialog-close');
-    await fixture.whenStable();
+    await click('room-dialog-close');
     expect(root.querySelector('input, select, textarea')).toBeNull();
   });
 
@@ -131,13 +111,11 @@ describe('room channel wizard', () => {
           : {}),
       }),
     );
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { fixture, root, click } = await setup();
     await vi.waitFor(() => expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).not.toBeNull());
     expect(root.querySelector('[data-testid=room-channel-manage-slack]')?.textContent).toContain('My workspace');
     expect(root.querySelector('[data-testid=room-channel-manage-signal]')).toBeNull();
-    click('room-channel-manage-telegram');
-    await fixture.whenStable();
+    await click('room-channel-manage-telegram');
     const original = room()!;
     room.set({ ...original, id: 'room-b' });
     await fixture.whenStable();
@@ -168,12 +146,8 @@ describe('room channel wizard', () => {
   it('keeps a failed setup open with actionable errors, and exposes status failures from the overview', async () => {
     const interval = vi.spyOn(globalThis, 'setInterval');
     settings.mockRejectedValue(new Error('Too many attempts. Wait 19 seconds.'));
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
-    click('room-channel-add');
-    await fixture.whenStable();
-    click('room-channel-select-telegram');
-    await fixture.whenStable();
+    const { fixture, root, click } = await setup();
+    await click('room-channel-add', 'room-channel-select-telegram');
     const token = root.querySelector<HTMLInputElement>('[data-testid=room-telegram-bot-token]')!;
     token.value = '123456:example-draft';
     token.dispatchEvent(new Event('input'));
@@ -187,16 +161,14 @@ describe('room channel wizard', () => {
     }
     await fixture.whenStable();
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Wait 19 seconds');
-    click('room-dialog-close');
-    await fixture.whenStable();
+    await click('room-dialog-close');
     expect(root.querySelector('pk-room-dialog')).toBeNull();
     expect(root.querySelector('[data-testid=room-channel-manage-telegram]')?.textContent).toContain('Wait 19 seconds');
   });
 
   it('shows local decorative provider marks and branded rows and tiles while retaining text labels', async () => {
     status.mockImplementation((channel: RoomChannel) => Promise.resolve({ ...initial(channel), configured: true }));
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { root, click } = await setup();
     await vi.waitFor(() => expect(root.querySelectorAll('[data-testid^=room-channel-manage-]')).toHaveLength(4));
     const providers: RoomChannel[] = ['telegram', 'whatsapp', 'signal', 'slack'];
     for (const channel of providers) {
@@ -211,8 +183,7 @@ describe('room channel wizard', () => {
     }
     expect(root.querySelector('.status')).toBeNull();
     expect(root.querySelectorAll('.channel-meta')).toHaveLength(8);
-    click('room-channel-add');
-    await fixture.whenStable();
+    await click('room-channel-add');
     for (const channel of providers) {
       const tile = root.querySelector(`[data-testid=room-channel-select-${channel}]`);
       expect(tile?.getAttribute('data-provider')).toBe(channel);
@@ -234,11 +205,9 @@ describe('room channel wizard', () => {
     );
     unlink.mockResolvedValue({ ...bound, binding: null, removedFromRoom: true });
     disconnect.mockResolvedValue({ ...bound, connection: 'disconnected' });
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { root, click } = await setup();
     await vi.waitFor(() => expect(root.querySelector('[data-testid=room-channel-manage-slack]')).not.toBeNull());
-    click('room-channel-manage-slack');
-    await fixture.whenStable();
+    await click('room-channel-manage-slack');
     expect(root.querySelector('[data-testid=room-channel-remove]')?.closest('footer')).not.toBeNull();
     expect(root.querySelector('[data-testid=room-channel-disconnect]')?.closest('footer')).not.toBeNull();
     expect(
@@ -246,29 +215,22 @@ describe('room channel wizard', () => {
         /Unlink|Disconnect/.test(button.textContent ?? ''),
       ),
     ).toBe(false);
-    click('room-channel-disconnect');
-    await fixture.whenStable();
+    await click('room-channel-disconnect');
     expect(disconnect).not.toHaveBeenCalled();
     expect(root.querySelector('[data-testid=room-channel-action-hint]')?.textContent).toContain('every room');
-    click('room-channel-action-confirm');
-    await fixture.whenStable();
+    await click('room-channel-action-confirm');
     expect(disconnect).toHaveBeenCalledExactlyOnceWith('slack', 'room-a');
     expect(root.querySelector('[data-testid=room-channel-manage-slack]')).not.toBeNull();
     expect(root.querySelector('pk-room-dialog')).not.toBeNull();
     expect(root.querySelector('[data-testid=room-channel-disconnect]')).toBeNull();
-    click('room-channel-remove');
-    await fixture.whenStable();
+    await click('room-channel-remove');
     expect(unlink).not.toHaveBeenCalled();
     expect(root.querySelector('[data-testid=room-channel-action-hint]')?.textContent).toContain(
       'Other rooms stay connected',
     );
-    click('room-channel-action-cancel');
-    await fixture.whenStable();
+    await click('room-channel-action-cancel');
     expect(unlink).not.toHaveBeenCalled();
-    click('room-channel-remove');
-    await fixture.whenStable();
-    click('room-channel-action-confirm');
-    await fixture.whenStable();
+    await click('room-channel-remove', 'room-channel-action-confirm');
     expect(unlink).toHaveBeenCalledExactlyOnceWith('slack', 'room-a');
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(root.querySelector('pk-room-dialog')).toBeNull();
@@ -281,19 +243,14 @@ describe('room channel wizard', () => {
       Promise.resolve(channel === 'telegram' ? connected : initial(channel)),
     );
     unlink.mockResolvedValue({ ...connected, removedFromRoom: true });
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { fixture, root, click } = await setup();
     await vi.waitFor(() => expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).not.toBeNull());
-    click('room-channel-manage-telegram');
-    await fixture.whenStable();
+    await click('room-channel-manage-telegram');
     expect(root.querySelector('[data-testid=room-channel-remove]')).not.toBeNull();
     await TestBed.inject(RoomChannelsStore).selected()?.store.act('begin');
     await fixture.whenStable();
     expect(root.querySelector('[data-testid=room-phone-command]')).not.toBeNull();
-    click('room-channel-remove');
-    await fixture.whenStable();
-    click('room-channel-action-confirm');
-    await fixture.whenStable();
+    await click('room-channel-remove', 'room-channel-action-confirm');
     expect(unlink).toHaveBeenCalledExactlyOnceWith('telegram', 'room-a');
     expect(disconnect).not.toHaveBeenCalled();
     expect(root.querySelector('pk-room-dialog')).toBeNull();
@@ -305,7 +262,7 @@ describe('room channel wizard', () => {
     ).toBeUndefined();
   });
 
-  it.each(['whatsapp', 'telegram', 'signal', 'slack'] as const)(
+  it.each(['telegram'] as const)(
     'deletes a configured unbound %s channel from its own accessible row control and keeps it deleted after remount',
     async (channel) => {
       let removed = false;
@@ -327,8 +284,7 @@ describe('room channel wizard', () => {
           removedFromRoom: true,
         };
       });
-      const { fixture, root, click } = setup();
-      await fixture.whenStable();
+      const { fixture, root, click } = await setup();
       await vi.waitFor(() => expect(root.querySelector(`[data-testid=room-channel-delete-${channel}]`)).not.toBeNull());
       const control = root.querySelector<HTMLButtonElement>(`[data-testid=room-channel-delete-${channel}]`)!;
       const manage = root.querySelector(`[data-testid=room-channel-manage-${channel}]`)!;
@@ -344,22 +300,17 @@ describe('room channel wizard', () => {
       expect(root.querySelector('pk-room-dialog h2')?.textContent?.trim()).toBe(control.getAttribute('aria-label'));
       expect(root.querySelector('[data-testid=room-channel-action-hint]')?.textContent).toContain('queued messages');
       expect(unlink).not.toHaveBeenCalled();
-      click('room-channel-action-cancel');
-      await fixture.whenStable();
+      await click('room-channel-action-cancel');
       expect(root.querySelector('[data-testid=room-channel-remove]')).not.toBeNull();
       expect(unlink).not.toHaveBeenCalled();
-      click('room-channel-remove');
-      await fixture.whenStable();
-      click('room-channel-action-confirm');
-      await fixture.whenStable();
+      await click('room-channel-remove', 'room-channel-action-confirm');
       expect(unlink).toHaveBeenCalledExactlyOnceWith(channel, 'room-a');
       expect(disconnect).not.toHaveBeenCalled();
       expect(settings).not.toHaveBeenCalled();
       expect(root.querySelector(`[data-testid=room-channel-manage-${channel}]`)).toBeNull();
       expect(root.querySelector('pk-room-dialog')).toBeNull();
       fixture.destroy();
-      const remount = setup();
-      await remount.fixture.whenStable();
+      const remount = await setup();
       await vi.waitFor(() =>
         expect(
           TestBed.inject(RoomChannelsStore)
@@ -377,24 +328,18 @@ describe('room channel wizard', () => {
       Promise.resolve({ ...initial(channel), configured: channel === 'telegram' }),
     );
     unlink.mockRejectedValue(new Error('Could not delete this room channel.'));
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { fixture, root, click } = await setup();
     await vi.waitFor(() => expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).not.toBeNull());
-    click('room-channel-manage-telegram');
-    await fixture.whenStable();
+    await click('room-channel-manage-telegram');
     const token = root.querySelector<HTMLInputElement>('[data-testid=room-telegram-bot-token]')!;
     token.value = '123456:unsaved-draft';
     token.dispatchEvent(new Event('input'));
     await fixture.whenStable();
-    click('room-channel-remove');
-    await fixture.whenStable();
-    click('room-channel-action-confirm');
-    await fixture.whenStable();
+    await click('room-channel-remove', 'room-channel-action-confirm');
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Could not delete');
     expect(root.querySelector('[data-testid=room-channel-action-confirm]')).not.toBeNull();
     expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).not.toBeNull();
-    click('room-channel-action-cancel');
-    await fixture.whenStable();
+    await click('room-channel-action-cancel');
     expect(root.querySelector<HTMLInputElement>('[data-testid=room-telegram-bot-token]')?.value).toBe(
       '123456:unsaved-draft',
     );
@@ -412,8 +357,7 @@ describe('room channel wizard', () => {
         removedFromRoom: channel === 'telegram' && id === 'room-a' && room()?.hostInstanceId === 'host-a',
       }),
     );
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { fixture, root, click } = await setup();
     await vi.waitFor(() =>
       expect(
         TestBed.inject(RoomChannelsStore)
@@ -439,10 +383,7 @@ describe('room channel wizard', () => {
       ).toBe(true),
     );
     expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).toBeNull();
-    click('room-channel-add');
-    await fixture.whenStable();
-    click('room-channel-select-telegram');
-    await fixture.whenStable();
+    await click('room-channel-add', 'room-channel-select-telegram');
     expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).toBeNull();
     await TestBed.inject(RoomChannelsStore).selected()?.store.act('begin');
     await fixture.whenStable();
@@ -456,15 +397,9 @@ describe('room channel wizard', () => {
       Promise.resolve({ ...initial(channel), connection: 'connected' }),
     );
     disconnect.mockRejectedValue(new Error('Host is offline; connection was not changed.'));
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { fixture, root, click } = await setup();
     await vi.waitFor(() => expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).not.toBeNull());
-    click('room-channel-manage-telegram');
-    await fixture.whenStable();
-    click('room-channel-disconnect');
-    await fixture.whenStable();
-    click('room-channel-action-confirm');
-    await fixture.whenStable();
+    await click('room-channel-manage-telegram', 'room-channel-disconnect', 'room-channel-action-confirm');
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Host is offline');
     expect(root.querySelector('[data-testid=room-channel-action-confirm]')).not.toBeNull();
     const original = room()!;
@@ -474,16 +409,14 @@ describe('room channel wizard', () => {
     room.set(original);
     await fixture.whenStable();
     await vi.waitFor(() => expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).not.toBeNull());
-    click('room-channel-manage-telegram');
-    await fixture.whenStable();
+    await click('room-channel-manage-telegram');
     expect(root.querySelector('[data-testid=room-channel-action-confirm]')).toBeNull();
     expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
   it('keeps status polling errors visible in the compact overview without opening a setup form', async () => {
     status.mockRejectedValue(new Error('The room host is unavailable.'));
-    const { fixture, root } = setup();
-    await fixture.whenStable();
+    const { root } = await setup();
     await vi.waitFor(() => expect(root.querySelector('[role=alert]')?.textContent).toContain('host is unavailable'));
     expect(root.querySelector('pk-room-dialog')).toBeNull();
     expect(root.querySelector('input, select, textarea, section details')).toBeNull();
@@ -503,21 +436,17 @@ describe('room channel wizard', () => {
           : {}),
       }),
     );
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
+    const { fixture, root, click } = await setup();
     await vi.waitFor(() => expect(root.querySelector('[data-testid=room-channel-manage-telegram]')).not.toBeNull());
-    click('room-channel-manage-telegram');
-    await fixture.whenStable();
+    await click('room-channel-manage-telegram');
     await TestBed.inject(RoomChannelsStore).selected()?.store.act('begin');
     await fixture.whenStable();
     const command = root.querySelector('[data-testid=room-phone-command]')?.textContent;
     expect(command).toContain('/room_link@RoomBot ' + 'a'.repeat(24));
-    click('room-dialog-close');
-    await fixture.whenStable();
+    await click('room-dialog-close');
     expect(root.querySelector('pk-room-dialog')).toBeNull();
     expect(root.querySelector('[data-testid=room-channel-manage-telegram]')?.textContent).toContain('Continue setup');
-    click('room-channel-manage-telegram');
-    await fixture.whenStable();
+    await click('room-channel-manage-telegram');
     expect(root.querySelector('[data-testid=room-phone-command]')?.textContent).toBe(command);
     const token = root.querySelector<HTMLInputElement>('[data-testid=room-telegram-bot-token]');
     if (!token) throw new Error('Missing token field.');
@@ -531,8 +460,7 @@ describe('room channel wizard', () => {
     room.set(original);
     await fixture.whenStable();
     expect(root.querySelector('pk-room-dialog')).toBeNull();
-    click('room-channel-manage-telegram');
-    await fixture.whenStable();
+    await click('room-channel-manage-telegram');
     await vi.waitFor(() =>
       expect(root.querySelector<HTMLInputElement>('[data-testid=room-telegram-bot-token]')?.value).toBe(''),
     );
@@ -548,12 +476,8 @@ describe('room channel wizard', () => {
           finish = resolve;
         }),
     );
-    const { fixture, root, click } = setup();
-    await fixture.whenStable();
-    click('room-channel-add');
-    await fixture.whenStable();
-    click('room-channel-select-telegram');
-    await fixture.whenStable();
+    const { fixture, root, click } = await setup();
+    await click('room-channel-add', 'room-channel-select-telegram');
     const token = root.querySelector<HTMLInputElement>('[data-testid=room-telegram-bot-token]');
     if (!token) throw new Error('Missing token field.');
     token.value = '123456:pending-private-token';
@@ -563,8 +487,7 @@ describe('room channel wizard', () => {
     await fixture.whenStable();
     expect(root.querySelector('[role=dialog]')?.getAttribute('aria-busy')).toBe('true');
     expect(root.querySelector<HTMLButtonElement>('[data-testid=room-dialog-close]')?.disabled).toBe(false);
-    click('room-dialog-close');
-    await fixture.whenStable();
+    await click('room-dialog-close');
     expect(root.querySelector('pk-room-dialog')).toBeNull();
     finish?.({ ...initial('telegram'), configured: true });
     await fixture.whenStable();

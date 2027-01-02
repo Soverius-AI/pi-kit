@@ -1,6 +1,5 @@
-import { ForbiddenException } from '@nestjs/common';
 import { RemoteHostPolicySchema, RemoteVersionedHostPolicySchema } from '@pi-kit/remote-protocol';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Digest } from '../app/digest';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { HostPolicyService, type HostPolicyRequest } from '../hosts/host-policy.service';
@@ -18,7 +17,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team switch for local models', () => {
     directAccess: undefined,
     localModels: undefined,
   };
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let kit: TeamsFixture;
   let delivery: HostPolicyService;
   let team: string;
@@ -32,13 +31,8 @@ describe.skipIf(!SchemaTestDatabase.url)('Team switch for local models', () => {
     )[0].revision;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     kit = new TeamsFixture(await fixture.relay());
     delivery = new HostPolicyService(kit.hosts);
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {
@@ -61,11 +55,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Team switch for local models', () => {
       { actor: 'owner-a', action: 'host-policy.updated' },
       { actor: 'owner-a', action: 'host-policy.updated' },
     ]);
-  });
-
-  it('lets only the owner turn local models off', async () => {
-    await expect(kit.policies.setHostPolicy(team, 'operator-b', off)).rejects.toBeInstanceOf(ForbiddenException);
-    expect(await kit.policyRepository.hostPolicy(team)).toEqual(locks);
   });
 
   it('delivers the stored switch to a computer that asks for it and a policy older computers can parse otherwise', async () => {

@@ -24,12 +24,6 @@ class FailingController {
     throw Object.assign(new Error('spawn EINVAL'), { code: 'EINVAL', errno: -4071, syscall: 'spawn' });
   }
 
-  @Get('async')
-  async rejected(): Promise<void> {
-    await Promise.resolve();
-    throw new Error('async failure marker');
-  }
-
   @Get('expected')
   expected(): never {
     throw new BadRequestException('Expected validation failure');
@@ -119,25 +113,14 @@ describe('global backend exception diagnostics', () => {
     );
   });
 
-  it('also records rejected controller promises', async () => {
-    const { url, records } = await start();
-    expect((await fetch(`${url}/api/diagnostics/async`)).status).toBe(500);
-    expect(records()).toEqual([expect.objectContaining({ message: 'async failure marker', status: 500 })]);
-  });
-
-  it('leaves normal client errors unchanged without adding crash-like diagnostics', async () => {
+  it('preserves validation errors and coded refusals without crash diagnostics', async () => {
     const { url, records } = await start();
     const response = await fetch(`${url}/api/diagnostics/expected`);
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ message: 'Expected validation failure', statusCode: 400 });
-    expect(records()).toEqual([]);
-  });
-
-  it('answers a coded refusal with its code next to the usual status, sentence and status text', async () => {
-    const { url, records } = await start();
-    const response = await fetch(`${url}/api/diagnostics/coded`);
-    expect(response.status).toBe(403);
-    const body: unknown = await response.json();
+    const refusal = await fetch(`${url}/api/diagnostics/coded`);
+    expect(refusal.status).toBe(403);
+    const body: unknown = await refusal.json();
     expect(body).toEqual({
       statusCode: 403,
       message: 'Refused for a reason a program can read.',

@@ -1,21 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DatabaseService } from './database.service';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase } from '../testing';
 import { ThreadProtectionRepository } from './thread-protection.repository';
 
-let dir: string;
-let db: DatabaseService;
 let repo: ThreadProtectionRepository;
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-protection-'));
-  db = await DatabaseService.create({ dataDir: dir });
-  repo = new ThreadProtectionRepository(db);
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
+  repo = new ThreadProtectionRepository(await testDatabase());
 });
 
 describe('ThreadProtectionRepository', () => {

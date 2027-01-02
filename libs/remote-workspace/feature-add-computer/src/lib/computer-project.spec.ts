@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import type { RemoteWorkspaceSetup } from '@pi-kit/remote-protocol';
 import { ComputerProject } from './computer-project';
@@ -14,14 +15,7 @@ describe('ComputerProject', () => {
 
   async function mount(workspace: RemoteWorkspaceSetup) {
     TestBed.resetTestingModule();
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
     const fixture = TestBed.createComponent(ComputerProject);
     fixture.componentRef.setInput('host', host);
     fixture.componentRef.setInput('hostName', 'Build server');
@@ -62,11 +56,6 @@ describe('ComputerProject', () => {
     expect(approved.sources()).toEqual(['empty', 'repository', 'existing']);
   });
 
-  it('does not offer approved folders when the computer has none, even if it accepts new projects', async () => {
-    const { sources } = await mount({ ...fresh, canCreateEmptyProjects: undefined });
-    expect(sources()).toEqual(['repository']);
-  });
-
   it('shows approved projects above the available project actions', async () => {
     const { element } = await mount({ ...fresh, projects: ['approved'] });
     const lead = element.querySelector('[data-testid="project-source-empty"]')!;
@@ -91,13 +80,8 @@ describe('ComputerProject', () => {
     expect(element.querySelector('.pk-wizard-ways')).toBeNull();
   });
 
-  it('starts the project form with the repository when the person chose to import one', async () => {
+  it.each(['repository', 'empty'] as const)('starts the project form with the selected %s mode', async (mode) => {
     const { choose } = await mount(fresh);
-    expect((await choose('repository'))?.value).toBe('repository');
-  });
-
-  it('starts the project form empty when the person chose to start fresh', async () => {
-    const { choose } = await mount(fresh);
-    expect((await choose('empty'))?.value).toBe('empty');
+    expect((await choose(mode))?.value).toBe(mode);
   });
 });

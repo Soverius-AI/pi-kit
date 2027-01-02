@@ -1,3 +1,4 @@
+import { backgroundAgent } from '@pi-kit/testing';
 import type { BgAgent } from '@pi-kit/protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -10,31 +11,17 @@ import {
   splitAgents,
 } from './agent-labels';
 
-const agent = (over: Partial<BgAgent>): BgAgent => ({
-  id: '1',
-  threadId: 't',
-  name: 'a',
-  role: 'r',
-  model: null,
-  permission: 'read-only',
-  tokens: { input: 1200, output: 340, cacheRead: 0, cacheWrite: 0 },
-  context: null,
-  brief: '',
-  status: 'active',
-  blocked: null,
-  createdAt: 1000,
-  finishedAt: null,
-  cost: 0,
-  report: null,
-  activity: 'idle',
-  tool: null,
-  question: null,
-  answered: null,
-  turns: 0,
-  worktree: null,
-  liveSyncs: 0,
-  ...over,
-});
+const agent = (over: Partial<BgAgent>) =>
+  backgroundAgent({
+    threadId: 't',
+    name: 'a',
+    role: 'r',
+    permission: 'read-only',
+    brief: '',
+    createdAt: 1000,
+    activity: 'idle',
+    ...over,
+  });
 
 describe('agent labels', () => {
   it('says what an agent does or how it ended', () => {

@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import { sessionFileGone } from './session-files';
 
 /** Override a folder's listing or make readdir fail with a filesystem error code. */
@@ -24,7 +24,7 @@ let root: string;
 let folder: string;
 let file: string;
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'pk-presence-'));
+  root = testDirectory('pk-presence-');
   folder = join(root, 'sessions', '--project--');
   mkdirSync(folder, { recursive: true });
   file = join(folder, 'session.jsonl');
@@ -32,7 +32,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   listings.clear();
-  rmSync(root, { recursive: true, force: true });
 });
 
 describe('sessionFileGone', () => {

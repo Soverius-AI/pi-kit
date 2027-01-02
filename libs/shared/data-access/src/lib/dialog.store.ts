@@ -8,6 +8,7 @@ export type DialogState =
   | { kind: 'session'; stats: SessionStats }
   | { kind: 'usage'; usage: ThreadUsage }
   | { kind: 'hotkeys' }
+  | { kind: 'side'; text: string }
   | { kind: 'changelog'; version: string; text: string }
   | { kind: 'name'; current: string; title: string; placeholder: string; resolve: (name: string | undefined) => void };
 

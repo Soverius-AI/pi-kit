@@ -1,9 +1,9 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DB_FILE, DatabaseService } from '../db/database.service';
+import { testDatabase, testDirectory } from '../testing';
+import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
 import { LocalLlamaSwapService } from './local-llama-swap.service';
 import { LocalLlamaSwapProcessService } from './local-llama-swap-process.service';
@@ -52,7 +52,7 @@ describe('the llama-swap process pi-kit starts', () => {
     managed: LocalLlamaSwapProcessService,
     listen: string;
   beforeEach(async () => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'pk-swap-process-')));
+    dir = realpathSync(testDirectory('pk-swap-process-'));
     mkdirSync(join(dir, 'bin'));
     writeFileSync(join(dir, 'bin', 'llama-swap'), FAKE);
     chmodSync(join(dir, 'bin', 'llama-swap'), 0o755);
@@ -64,7 +64,7 @@ describe('the llama-swap process pi-kit starts', () => {
     vi.stubEnv('PATH', `${join(dir, 'bin')}:${process.env['PATH'] ?? ''}`);
     vi.stubEnv('PI_KIT_LLAMA_SWAP_CONFIG', join(dir, 'config.yaml'));
     vi.stubEnv('PI_KIT_LLAMA_SWAP_LISTEN', listen);
-    db = await DatabaseService.create({ dataDir: dir });
+    db = await testDatabase(dir);
     meta = new MetaRepository(db);
     swap = new LocalLlamaSwapService(meta);
     await swap.onModuleInit();
@@ -74,9 +74,6 @@ describe('the llama-swap process pi-kit starts', () => {
   afterEach(async () => {
     await managed.onModuleDestroy();
     vi.unstubAllEnvs();
-    await db.onApplicationShutdown();
-    rmSync(join(dir, DB_FILE), { force: true });
-    rmSync(dir, { recursive: true, force: true });
   });
 
   it('starts llama-swap with the selected config, reports it running, and stops it with the autostart choice', async () => {

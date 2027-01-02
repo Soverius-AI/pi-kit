@@ -10,7 +10,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { injectVirtualizer, observeElementOffset, type AngularVirtualizer } from '@tanstack/angular-virtual';
-import type { ViewRow } from './diff-rows';
+import type { ViewRow } from '@pi-kit/protocol';
 
 const VIRTUAL_THRESHOLD = 400;
 const LINE_HEIGHT = 20;

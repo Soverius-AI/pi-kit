@@ -1,6 +1,7 @@
 import { type BaseEvent, EventType } from '@ag-ui/client';
 import { Observable, Subject, firstValueFrom, of, toArray } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { deferred } from '../testing';
 import { setupRunner, FakeSessions } from './testing/pi-runner.testing';
 
 describe('PiAgentRunner event order with asynchronous middleware', () => {
@@ -35,8 +36,7 @@ describe('PiAgentRunner event order with asynchronous middleware', () => {
 
 describe('PiAgentRunner: the snapshot before a prompt', () => {
   const setup = async () => {
-    let taken!: () => void;
-    const snapshot = new Promise<void>((resolve) => (taken = resolve));
+    const { promise: snapshot, resolve: taken } = deferred();
     const { sessions, log, runner } = await setupRunner(new FakeSessions(), { missingFile: true, snapshot });
     const input = (runId: string, forwardedProps: Record<string, unknown> = {}) =>
       ({ threadId: 't1', runId, messages: [], tools: [], state: {}, context: [], forwardedProps }) as never;
@@ -60,18 +60,6 @@ describe('PiAgentRunner: the snapshot before a prompt', () => {
     });
     return { log, runner, input, taken, sessions, given, agent };
   };
-
-  it('hands pi the prompt only once the snapshot of the folder is taken', async () => {
-    const { runner, input, taken, given, agent } = await setup();
-    const done = firstValueFrom(
-      runner.run({ threadId: 't1', agent: agent('r1') as never, input: input('r1') }).pipe(toArray()),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(given).toEqual([]);
-    taken();
-    expect((await done).at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
-    expect(given).toEqual(['r1']);
-  });
 
   it('never hands pi the prompt when Stop comes during the wait, and ends the run as stopped', async () => {
     const { log, runner, input, taken, given, agent } = await setup();

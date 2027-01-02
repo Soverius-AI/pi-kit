@@ -1,3 +1,4 @@
+import { deferred } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { PkFolderTree, type PkFolderNode } from './folder-tree';
 
@@ -10,13 +11,6 @@ const nested: readonly PkFolderNode[] = [
   { name: 'child', path: '/root/alpha/child' },
   { name: '.secret', path: '/root/alpha/.secret' },
 ];
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 function setup(
   load = vi.fn<(path: string, signal: AbortSignal) => Promise<readonly PkFolderNode[]>>().mockResolvedValue(nested),
 ) {

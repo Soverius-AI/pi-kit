@@ -1,15 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  copyScriptFiles,
-  detectSetupScript,
-  detectSetupScriptIn,
-  effectiveScripts,
-  pickScript,
-  safeCopyPath,
-} from './setup-scripts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDirectory } from '../testing';
+import { copyScriptFiles, detectSetupScript, safeCopyPath } from './setup-scripts';
 
 const has =
   (...files: string[]) =>
@@ -17,20 +10,14 @@ const has =
     files.includes(file);
 
 describe('the script a lockfile suggests', () => {
-  it('maps each lockfile to its install command', () => {
-    expect(detectSetupScript(has('pnpm-lock.yaml'))).toEqual({
-      id: 'pnpm',
-      name: 'pnpm',
-      command: 'pnpm install --frozen-lockfile',
-    });
-    expect(detectSetupScript(has('bun.lock'))).toEqual({ id: 'bun', name: 'bun', command: 'bun install' });
-    expect(detectSetupScript(has('bun.lockb'))).toMatchObject({ name: 'bun', command: 'bun install' });
-    expect(detectSetupScript(has('yarn.lock'))).toEqual({
-      id: 'yarn',
-      name: 'yarn',
-      command: 'yarn install --immutable',
-    });
-    expect(detectSetupScript(has('package-lock.json'))).toEqual({ id: 'npm', name: 'npm', command: 'npm ci' });
+  it.each([
+    ['pnpm-lock.yaml', 'pnpm', 'pnpm install --frozen-lockfile'],
+    ['bun.lock', 'bun', 'bun install'],
+    ['bun.lockb', 'bun', 'bun install'],
+    ['yarn.lock', 'yarn', 'yarn install --immutable'],
+    ['package-lock.json', 'npm', 'npm ci'],
+  ])('suggests %s installs with %s', (file, name, command) => {
+    expect(detectSetupScript(has(file))).toEqual({ id: name, name, command });
   });
 
   it('suggests nothing without one of them', () => {
@@ -45,38 +32,11 @@ describe('the script a lockfile suggests', () => {
   });
 });
 
-describe('the scripts a project has', () => {
-  const detect = () => detectSetupScript(has('package-lock.json'));
-
-  it('prefers the saved list, even an empty one (the person chose none)', () => {
-    const saved = [{ id: 'a', name: 'A', command: 'make' }];
-    expect(effectiveScripts({ saved, detect })).toEqual(saved);
-    expect(effectiveScripts({ saved: [], detect })).toEqual([]);
-  });
-
-  it('falls back to the lockfile, and to nothing', () => {
-    expect(effectiveScripts({ saved: null, detect })).toEqual([{ id: 'npm', name: 'npm', command: 'npm ci' }]);
-    expect(effectiveScripts({ saved: null, detect: () => undefined })).toEqual([]);
-  });
-
-  it('picks the first by default, none for null, and a named one by id', () => {
-    const scripts = [
-      { id: 'a', name: 'A', command: 'one' },
-      { id: 'b', name: 'B', command: 'two' },
-    ];
-    expect(pickScript(scripts, undefined)?.id).toBe('a');
-    expect(pickScript(scripts, null)).toBeUndefined();
-    expect(pickScript(scripts, 'b')?.command).toBe('two');
-    expect(pickScript([], undefined)).toBeUndefined();
-    expect(() => pickScript(scripts, 'nope')).toThrow(/no setup script/);
-  });
-});
-
 describe('the files a script copies', () => {
   let from: string;
   let to: string;
   beforeEach(() => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-copy-')));
+    const base = realpathSync(testDirectory('pk-copy-'));
     from = join(base, 'from');
     to = join(base, 'to');
     mkdirSync(join(from, 'config'), { recursive: true });
@@ -84,7 +44,6 @@ describe('the files a script copies', () => {
     writeFileSync(join(from, '.env.local'), 'KEY=1\n');
     writeFileSync(join(from, 'config', 'dev.json'), '{}');
   });
-  afterEach(() => rmSync(join(from, '..'), { recursive: true, force: true }));
 
   it('accepts only relative paths inside the project', () => {
     expect(safeCopyPath('.env.local')).toBe('.env.local');
@@ -105,11 +64,5 @@ describe('the files a script copies', () => {
     expect(readFileSync(join(to, '.env.local'), 'utf8')).toBe('KEY=1\n');
     expect(existsSync(join(to, 'config', 'dev.json'))).toBe(true);
     expect(existsSync(join(to, 'missing.txt'))).toBe(false);
-  });
-
-  it('reads the lockfile of a folder on disk', () => {
-    expect(detectSetupScriptIn(from)).toBeUndefined();
-    writeFileSync(join(from, 'pnpm-lock.yaml'), '');
-    expect(detectSetupScriptIn(from)?.name).toBe('pnpm');
   });
 });

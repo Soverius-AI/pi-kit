@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  commandBlock,
+  consoleCommands,
   CommandSchema,
   CreateThreadSchema,
   PatchModelSchema,
@@ -160,4 +162,15 @@ describe(' shapes', () => {
     });
     expect(() => CommandSchema.parse({ name: 'x', source: 'mystery', kind: 'action' })).toThrow();
   });
+});
+
+it('keeps command discovery and target permissions consistent', () => {
+  const names = consoleCommands.map((c) => c.name);
+  expect(new Set(names).size).toBe(names.length);
+  expect(commandBlock('terminal', { acp: false, console: 'paired' })).toContain('local');
+  expect(commandBlock('side', { acp: true, console: 'local' })).toContain('Pi engine');
+  expect(commandBlock('transfer', { acp: false, console: 'cloud' })).toBeUndefined();
+  expect(commandBlock('transfer', { acp: false, console: 'paired' })).toBeTruthy();
+  expect(commandBlock('delete', { acp: false, console: 'cloud' })).toBeTruthy();
+  expect(commandBlock('delete', { acp: false, console: 'local' })).toBeUndefined();
 });

@@ -1,3 +1,4 @@
+import { flushEffects } from '@pi-kit/testing';
 import { Subject } from 'rxjs';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -38,12 +39,10 @@ describe('CoordinationStore', () => {
 
   it('reads nothing until a panel wants the chips, then reads the open thread’s leases and the other agents', async () => {
     const store = make();
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.coordination).not.toHaveBeenCalled();
     store.want('files', true);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.coordination).toHaveBeenCalledWith('t1', expect.any(AbortSignal));
     expect(store.leaseOf('src/map.ts')?.title).toBe('Fix e2e');
     expect(store.leaseOf('src/other.ts')).toBeUndefined();
@@ -60,8 +59,7 @@ describe('CoordinationStore', () => {
     };
     const store = make();
     store.want('review', true);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(store.others()).toHaveLength(2);
     expect(store.active().map((o) => o.state)).toEqual(['terminal']);
   });
@@ -69,16 +67,13 @@ describe('CoordinationStore', () => {
   it('reads again when the folder changes, when another thread opens, and every 20 seconds', async () => {
     const store = make();
     store.want('files', true);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     api.coordination.mockClear();
     folderChanges.next({ paths: [], overflow: true, headMoved: false });
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.coordination).toHaveBeenCalledTimes(1);
     selectedId.set('t2');
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.coordination).toHaveBeenLastCalledWith('t2', expect.any(AbortSignal));
     api.coordination.mockClear();
     await vi.advanceTimersByTimeAsync(20_000);
@@ -88,8 +83,7 @@ describe('CoordinationStore', () => {
   it('stops reading when no panel wants the chips, and keeps the last ones when a read fails', async () => {
     const store = make();
     store.want('files', true);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     api.coordination.mockRejectedValueOnce(new Error('offline'));
     await store.refresh();
     expect(store.leaseOf('src/map.ts')).toBeDefined();
@@ -103,8 +97,7 @@ describe('CoordinationStore', () => {
   it('clears the chips when no thread is open', async () => {
     const store = make();
     store.want('files', true);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     selectedId.set(undefined);
     await store.refresh();
     expect(store.leases()).toEqual([]);

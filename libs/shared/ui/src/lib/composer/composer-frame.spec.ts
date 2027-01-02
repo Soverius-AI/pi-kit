@@ -51,17 +51,13 @@ describe('ChatComposerFrame', () => {
     root = fixture.nativeElement;
   });
 
-  it('puts the chip strip and the caller’s field in the composer well, with the strip marked empty', () => {
+  it('renders an empty chip strip above the field and forwards mode changes to the well', () => {
     const well = root.querySelector('pk-chat-composer-frame > pk-composer-well')!;
     const strip = well.querySelector<HTMLElement>('[data-testid="chip-strip"]')!;
     expect(strip.className).toBe('pk-chip-strip empty');
     expect(strip.querySelector('copilot-chat-attachment-queue')).not.toBeNull();
     expect(well.querySelector('.pk-chip-strip ~ .field')).not.toBeNull();
     expect(well.querySelector('[role="status"]')).toBeNull();
-  });
-
-  it('passes the mode to the well', () => {
-    const well = root.querySelector<HTMLElement>('pk-composer-well')!;
     expect(well.getAttribute('data-mode')).toBe('prompt');
     fixture.componentInstance.mode.set('shell');
     fixture.detectChanges();
@@ -83,7 +79,7 @@ describe('ChatComposerFrame', () => {
     expect(root.querySelector('[role="status"] + .pk-chip-strip')).not.toBeNull();
   });
 
-  it('is not empty with a chip or an attachment, and shows the chips before the attachments', () => {
+  it('orders chips before attachments and opens the attached image in the lightbox', () => {
     fixture.componentInstance.hasChips.set(true);
     fixture.detectChanges();
     const strip = root.querySelector<HTMLElement>('.pk-chip-strip')!;
@@ -94,12 +90,7 @@ describe('ChatComposerFrame', () => {
     fixture.detectChanges();
     expect(strip.classList.contains('empty')).toBe(false);
     expect(strip.querySelector('copilot-chat-attachment-queue img')).not.toBeNull();
-  });
-
-  it('opens an attached image in the lightbox when it is clicked', () => {
     const open = vi.spyOn(TestBed.inject(PkLightboxService), 'open');
-    fixture.componentInstance.attachments.set([image]);
-    fixture.detectChanges();
     const picture = root.querySelector<HTMLImageElement>('copilot-chat-attachment-queue img')!;
     picture.click();
     expect(open).toHaveBeenCalledWith({ src: picture.src, caption: picture.alt || picture.title || '' });

@@ -20,7 +20,7 @@ allowBuilds:
   '@scarf/scarf': false
   protobufjs: false
   '@google/genai': false
-  # Baileys' only install hook checks the Node version; our engine already requires Node 24.
+  # Baileys' only install hook checks the Node version; our engine already requires Node 26.
   baileys: false
   # MXC's FFI (Windows sandbox): release staging copies the target's prebuilt @koromix package; nothing here loads it.
   koffi: false

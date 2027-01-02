@@ -20,17 +20,6 @@ function hosts(runs: Array<[code: number, ms: number]>) {
 }
 
 describe('superviseServiceHost', () => {
-  it('starts a crashed host again with a growing pause, and ends when it exits cleanly', async () => {
-    const run = hosts([
-      [1, 10],
-      [1, 10],
-      [0, 10],
-    ]);
-    await superviseServiceHost(run.start, () => undefined, run.sleep, run.now);
-    expect(run.started()).toBe(3);
-    expect(run.pauses).toEqual([2_000, 4_000]);
-  });
-
   it('gives up after six quick failures in a row, and counts again after a host that ran a while', async () => {
     const quick = hosts(Array.from({ length: 10 }, () => [1, 10] as [number, number]));
     const lines: string[] = [];

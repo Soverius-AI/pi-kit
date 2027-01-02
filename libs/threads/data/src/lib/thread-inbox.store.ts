@@ -13,7 +13,7 @@ import {
   writeStorage,
 } from '@pi-kit/data-access';
 import { Language } from '@pi-kit/i18n';
-import type { ThreadAction, ThreadSummary } from '@pi-kit/protocol';
+import { inboxPriority, type ThreadAction, type ThreadSummary } from '@pi-kit/protocol';
 import { answerChips, threadLabel, type AnswerChip } from '@pi-kit/threads/util';
 import { ThreadShell } from './ports';
 import { ThreadsStore } from './threads.store';
@@ -171,17 +171,7 @@ export const ThreadInboxStore = signalStore(
       const add = (thread: ThreadSummary, host: string, project: string, instanceId: string, foreign: boolean) => {
         if ((thread.archived && !threads.showArchived()) || (thread.instanceId && thread.instanceId !== instanceId))
           return;
-        const state = thread.state;
-        const kind =
-          state.activity === 'waiting'
-            ? 'waiting'
-            : state.activity === 'running'
-              ? 'running'
-              : state.lastRun === 'error'
-                ? 'error'
-                : state.unread || state.cli
-                  ? 'unread'
-                  : 'idle';
+        const { kind, rank } = inboxPriority(thread);
         const mark = store.markFor(thread);
         result.push({
           thread,
@@ -192,7 +182,7 @@ export const ThreadInboxStore = signalStore(
           mark,
           foreign,
           kind,
-          rank: { waiting: 0, error: 1, unread: 2, running: 3, idle: 4 }[kind],
+          rank,
           title: threadLabel(store._t, thread),
           agent: engines.name(thread.harness),
           chips:

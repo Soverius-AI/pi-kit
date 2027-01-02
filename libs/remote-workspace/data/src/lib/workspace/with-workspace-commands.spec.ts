@@ -99,7 +99,7 @@ describe('withWorkspaceCommands', () => {
     expect(await prompt('hello')).not.toBe(first);
   });
 
-  it('starts a new operation for another prompt, a refusal or an expired retry window', async () => {
+  it('starts a new operation on prompt change, refusal, retry expiry, thread change or reset', async () => {
     await backend.follow();
     await backend.open('thread-1');
 
@@ -124,19 +124,12 @@ describe('withWorkspaceCommands', () => {
     expect(fifth).not.toBe(fourth);
 
     await backend.open('thread-2');
-    expect(await prompt('hello there')).not.toBe(fifth);
-  });
-
-  it('forgets operations on reset', async () => {
-    backend.reply('prompt', () => unknown);
-    await backend.follow();
-    await backend.open('thread-1');
-    const first = await prompt('hello');
-
+    const sixth = await prompt('hello there');
+    expect(sixth).not.toBe(fifth);
     backend.store.reset();
     await backend.follow();
-    await backend.open('thread-1');
-    expect(await prompt('hello')).not.toBe(first);
+    await backend.open('thread-2');
+    expect(await prompt('hello there')).not.toBe(sixth);
   });
 
   it.each([

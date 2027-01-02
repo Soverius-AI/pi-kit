@@ -1,3 +1,4 @@
+import { STATUS_RETRY_MS } from '@pi-kit/agent-client';
 import { InjectionToken } from '@angular/core';
 
 export interface ThreadsPolicy {
@@ -16,7 +17,7 @@ export interface ThreadsPolicy {
 export const DEFAULT_THREADS_POLICY: ThreadsPolicy = {
   listPollMs: 5000,
   safetyRefreshPolls: 12,
-  retryMs: [1000, 2000, 5000, 10000],
+  retryMs: STATUS_RETRY_MS,
   watchGraceMs: 3000,
   attendantPollMs: 4000,
   learnPollMs: 1500,

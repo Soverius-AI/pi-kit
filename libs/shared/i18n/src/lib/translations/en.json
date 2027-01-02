@@ -416,6 +416,7 @@
       "files": "files",
       "of": "{{value1}} of {{value2}} {{value3}}",
       "nextFile": "Next file, {{value1}} ›",
+      "nextUnreviewed": "Next unreviewed",
       "thisFileCouldNotBeCompared": "This file could not be compared: {{value1}}",
       "loadingTheDiff": "Loading the diff"
     },
@@ -439,6 +440,9 @@
       "source": "Source",
       "thisThread": "This thread",
       "workingTree": "Working tree",
+      "lastTurn": "Last turn",
+      "commitsSinceBranch": "Commits since branch",
+      "allChangesSinceBranch": "All changes since branch",
       "theCommitsThatAreThisThreadS": "The commits that are this thread’s result",
       "thisThreadHasNoOutcomeYetIt": "This thread has no outcome yet: it gets one when its worktree is merged, a pull request is opened, or a commit contains files it changed.",
       "outcome": "Outcome",

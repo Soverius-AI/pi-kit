@@ -1,6 +1,6 @@
 import type { Translate } from '@pi-kit/i18n';
 import { GRAPH_BAND, GRAPH_ROW, type PkGraphNode } from '@pi-kit/design-system';
-import type { SessionTree, TreeRow, TreeSubPart } from '@pi-kit/protocol';
+import { rowMatches, type SessionTree, type TreeRow, type TreeSubPart } from '@pi-kit/protocol';
 import { compactNumber } from '@pi-kit/ui';
 
 /**
@@ -129,23 +129,7 @@ export function highlight(text: string, query: string): { text: string; hit: boo
   return parts.length > 0 ? parts : [{ text, hit: false }];
 }
 
-/** Does the filter match this row (title, label, turn number, the tools and files it touched, the model)? */
-export function rowMatches(row: TreeRow, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  if (row.kind === 'ghost') return false;
-  const haystack = [
-    row.preview,
-    row.label ?? '',
-    row.number,
-    row.model ?? '',
-    ...row.sub.flatMap((s) => [s.name, s.target ?? '']),
-  ]
-    .join('\n')
-    .toLowerCase();
-  return haystack.includes(q);
-}
-
+export { rowMatches };
 const titleOf = (translate: Translate, row: TreeRow): string =>
   row.kind === 'root'
     ? translate('session-tree.graphLayout.start')

@@ -107,18 +107,14 @@ describe('ScoreStore', () => {
       ]);
     });
 
-    it('offers "Score this thread" for a thread nobody scored yet', () => {
+    it.each([
+      { id: 'fresh', actions: ['Show the outcome', 'Score this thread'] },
+      { id: 'plugin-less', actions: ['Show the outcome'] },
+    ])('offers the available outcome actions for a $id thread', ({ id, actions }) => {
       make();
       const menu = TestBed.inject(OutcomeMenuStore);
-      menu.openFor('fresh', 1, 1);
-      expect(menu.items().map((i) => i.label)).toEqual(['Show the outcome', 'Score this thread']);
-    });
-
-    it('adds nothing without the package: the state has no score, so the menu is the outcome’s alone', () => {
-      make();
-      const menu = TestBed.inject(OutcomeMenuStore);
-      menu.openFor('plugin-less', 1, 1);
-      expect(menu.items().map((i) => i.label)).toEqual(['Show the outcome']);
+      menu.openFor(id, 1, 1);
+      expect(menu.items().map((i) => i.label)).toEqual(actions);
     });
 
     it('choosing it scores the thread', async () => {

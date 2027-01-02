@@ -27,19 +27,14 @@ describe('requestMicrophone', () => {
     expect(explain).not.toHaveBeenCalled();
   });
 
-  it('on a Mac that already allowed it, asks nothing', async () => {
-    const mic = access(['granted'], false);
+  it.each([
+    { status: 'granted', answer: false, asked: 0 },
+    { status: 'not-determined', answer: true, asked: 1 },
+  ])('allows the Mac microphone from $status after $asked system prompts', async ({ status, answer, asked }) => {
+    const mic = access([status], answer);
     const explain = vi.fn();
     expect(await requestMicrophone('darwin', mic, explain)).toEqual({ granted: true, status: 'granted' });
-    expect(mic.asked).toBe(0);
-    expect(explain).not.toHaveBeenCalled();
-  });
-
-  it('asks the system the first time, and goes ahead when the user says yes', async () => {
-    const mic = access(['not-determined'], true);
-    const explain = vi.fn();
-    expect(await requestMicrophone('darwin', mic, explain)).toEqual({ granted: true, status: 'granted' });
-    expect(mic.asked).toBe(1);
+    expect(mic.asked).toBe(asked);
     expect(explain).not.toHaveBeenCalled();
   });
 

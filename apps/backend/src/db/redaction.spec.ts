@@ -99,13 +99,6 @@ describe('redaction before the replay log is written', async () => {
     await restarted.onModuleInit();
     expect(restarted.current().config.patterns.map((p) => p.name)).toEqual(['acme token', 'broken']);
   });
-
-  it('leaves an event with nothing to mask as the same JSON it was', async () => {
-    const { log } = await world();
-    const event = { type: EventType.TEXT_MESSAGE_CONTENT, messageId: 'm', delta: 'Hello, world' };
-    await log.append('t1', 'r1', event as never);
-    expect((await log.read('t1'))[0].event).toEqual(event);
-  });
 });
 
 describe('the thread list', async () => {

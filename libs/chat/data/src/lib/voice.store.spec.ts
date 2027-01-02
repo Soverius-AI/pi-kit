@@ -72,6 +72,8 @@ describe('VoiceStore', () => {
       durationMs: 2000,
       tookMs: 100,
     })),
+    settings: vi.fn(async () => ({})),
+    set: vi.fn(async () => undefined),
     startLive: vi.fn(async () => 'live-1'),
     pushLive: vi.fn(async () => undefined),
     endLive: vi.fn(async () => ({ text: 'live words', language: 'en' as const, durationMs: 2000, tookMs: 100 })),
@@ -102,10 +104,12 @@ describe('VoiceStore', () => {
   };
   const prefs = { combos: () => ({ 'push-to-talk': 'alt+space' }) };
 
-  const make = async () => {
+  const make = async ({ live = true, sendWhenDone = false } = {}) => {
     const voice = TestBed.inject(VoiceStore);
     TestBed.tick();
     await vi.advanceTimersByTimeAsync(0);
+    if (!live) await voice.set('live', false);
+    if (sendWhenDone) await voice.set('sendWhenDone', true);
     return voice;
   };
   /** CopilotKit starts recording when the input switches to transcribe mode. */
@@ -113,6 +117,12 @@ describe('VoiceStore', () => {
     voice.attachRecorder(recorder as never);
     void recorder.start();
   };
+  async function listen(voice: InstanceType<typeof VoiceStore>, hold: boolean) {
+    const started = voice.start(hold);
+    await vi.advanceTimersByTimeAsync(0);
+    mountRecorder(voice);
+    await started;
+  }
   const key = (type: 'keydown' | 'keyup', init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent(type, {
       key: ' ',
@@ -128,17 +138,7 @@ describe('VoiceStore', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
-    for (const fn of [
-      ...Object.values(api),
-      recorder.start,
-      recorder.stop,
-      chat.insertText,
-      chat.submit,
-      chat.focusComposer,
-      toasts.show,
-      tapStop,
-    ])
-      (fn as ReturnType<typeof vi.fn>).mockClear();
+    vi.clearAllMocks();
     api.status.mockImplementation(async () => status('ready'));
     recorderState.value = 'idle';
     errorListeners.clear();
@@ -175,12 +175,8 @@ describe('VoiceStore', () => {
             ],
             [transcribeEnd, api.endLive, (o) => [o.path?.['id']]],
             [transcribeAbort, api.abortLive, (o) => [o.path?.['id']]],
-            [appSettingsSettings, { all: async () => ({}), set: async () => undefined }.all, () => []],
-            [
-              appSettingsSetSetting,
-              { all: async () => ({}), set: async () => undefined }.set,
-              (o) => [o.path?.['key'], o.body?.['value']],
-            ],
+            [appSettingsSettings, api.settings, () => []],
+            [appSettingsSetSetting, api.set, (o) => [o.path?.['key'], o.body?.['value']]],
           ],
           [
             [
@@ -195,7 +191,7 @@ describe('VoiceStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('the first use asks before anything is downloaded, and the button is the only thing that downloads', async () => {
+  it('asks before downloading, reports progress and signals when the recorder is ready', async () => {
     api.status.mockImplementation(async () => status('missing'));
     const voice = await make();
     await voice.start(false);
@@ -204,19 +200,14 @@ describe('VoiceStore', () => {
     expect(api.download).not.toHaveBeenCalled();
     expect(recorder.start).not.toHaveBeenCalled();
     expect(voice.recorderWanted()).toBe(false);
-    api.status.mockImplementation(async () => status('ready'));
-    await voice.acceptDownload();
-    expect(api.download).toHaveBeenCalledTimes(1);
+    voice.dismissSetup();
     expect(voice.phase()).toBe('idle');
-    expect(toasts.show).toHaveBeenCalledWith('info', expect.stringMatching(/Whistle is ready. Hold (⌥|Alt\+)Space/));
-  });
-
-  it('shows the progress of a download, and "not now" puts the prompt away', async () => {
-    api.status.mockImplementation(async () => status('missing'));
-    const voice = await make();
     await voice.start(false);
+    expect(voice.phase()).toBe('setup');
+    expect(api.download).not.toHaveBeenCalled();
     api.download.mockImplementationOnce(async () => status('downloading', { receivedBytes: 8_459_703 }));
     await voice.acceptDownload();
+    expect(api.download).toHaveBeenCalledTimes(1);
     expect(voice.downloadPercent()).toBe(50);
     expect(voice.hint()).toBe('Downloading Whistle… 50%');
     api.status.mockImplementationOnce(async () => status('downloading', { receivedBytes: 12_689_555 }));
@@ -225,20 +216,18 @@ describe('VoiceStore', () => {
     api.status.mockImplementation(async () => status('ready'));
     await vi.advanceTimersByTimeAsync(600);
     expect(voice.phase()).toBe('idle');
-    const second = await make();
-    expect(second).toBe(voice);
-    voice.dismissSetup();
+    expect(toasts.show).toHaveBeenCalledWith('info', expect.stringMatching(/Whistle is ready. Hold (⌥|Alt\+)Space/));
   });
 
   it('listens, and puts the transcript at the caret without sending it', async () => {
-    const voice = await make();
-    await voice.set('live', false);
+    const voice = await make({ live: false });
     const started = voice.start(false);
     await vi.advanceTimersByTimeAsync(0);
     expect(voice.recorderWanted()).toBe(true);
     mountRecorder(voice);
     await started;
     expect(recorder.start).toHaveBeenCalledTimes(1);
+    voice.dismissSetup();
     expect(voice.phase()).toBe('listening');
     expect(voice.hint()).toBe('Listening. Click the microphone to finish.');
     await vi.advanceTimersByTimeAsync(1500);
@@ -258,10 +247,7 @@ describe('VoiceStore', () => {
     await voice.set('live', false);
     await voice.set('sendWhenDone', true);
     expect(voice.available()).toBe(true);
-    const started = voice.start(false);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    await listen(voice, false);
     await vi.advanceTimersByTimeAsync(1500);
     await voice.stop();
     expect(receive).toHaveBeenCalledWith('please add a test', true);
@@ -286,16 +272,11 @@ describe('VoiceStore', () => {
   });
 
   it('discards pending dictation when a different room takes over', async () => {
-    const voice = await make();
-    await voice.set('live', false);
-    await voice.set('sendWhenDone', true);
+    const voice = await make({ live: false, sendWhenDone: true });
     const first = vi.fn();
     const next = vi.fn();
     const detach = voice.bindComposer(first);
-    const started = voice.start(false);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    await listen(voice, false);
     await vi.advanceTimersByTimeAsync(1500);
     const stopped = voice.stop();
     detach();
@@ -309,13 +290,8 @@ describe('VoiceStore', () => {
   });
 
   it('discards a recording on navigation, even with automatic send enabled', async () => {
-    const voice = await make();
-    await voice.set('live', false);
-    await voice.set('sendWhenDone', true);
-    const started = voice.start(false);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    const voice = await make({ live: false, sendWhenDone: true });
+    await listen(voice, false);
     await vi.advanceTimersByTimeAsync(1500);
     chat.threadId.set('t2');
     TestBed.tick();
@@ -327,13 +303,8 @@ describe('VoiceStore', () => {
   });
 
   it('ignores a late result after switching away and back while transcribing', async () => {
-    const voice = await make();
-    await voice.set('live', false);
-    await voice.set('sendWhenDone', true);
-    const started = voice.start(false);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    const voice = await make({ live: false, sendWhenDone: true });
+    await listen(voice, false);
     await vi.advanceTimersByTimeAsync(1500);
     let release!: () => void;
     const pending = new Promise<void>((resolve) => (release = resolve));
@@ -355,30 +326,13 @@ describe('VoiceStore', () => {
     expect(chat.submit).not.toHaveBeenCalled();
   });
 
-  it('"send when done" sends it', async () => {
-    const voice = await make();
-    await voice.set('live', false);
-    await voice.set('sendWhenDone', true);
-    const started = voice.start(false);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
-    await vi.advanceTimersByTimeAsync(1500);
-    await voice.stop();
-    expect(chat.insertText).toHaveBeenCalledWith('please add a test');
-    expect(chat.submit).toHaveBeenCalledTimes(1);
-  });
-
   it('live: the audio goes up in order while it is spoken, the words appear in the hint, the result comes from the session', async () => {
     api.watchLive.mockImplementationOnce(async (_id: string, onEvent: (e: unknown) => void) => {
       onEvent({ type: 'partial', text: 'please add', pending: 'a unit', receivedSeconds: 1 });
       onEvent({ type: 'partial', text: 'a unit test', pending: '', receivedSeconds: 2 });
     });
     const voice = await make();
-    const started = voice.start(true);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    await listen(voice, true);
     await vi.advanceTimersByTimeAsync(0);
     expect(api.startLive).toHaveBeenCalledWith(undefined, undefined);
     expect(voice.partial()).toBe('please add a unit test');
@@ -396,10 +350,7 @@ describe('VoiceStore', () => {
   it('live that cannot start falls back to the recorder’s own recording', async () => {
     api.startLive.mockRejectedValueOnce(new Error('busy'));
     const voice = await make();
-    const started = voice.start(false);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    await listen(voice, false);
     expect(voice.phase()).toBe('listening');
     await vi.advanceTimersByTimeAsync(1500);
     await voice.stop();
@@ -408,12 +359,8 @@ describe('VoiceStore', () => {
   });
 
   it('a tap on the key is not speech: nothing is transcribed and the toast says how to use it', async () => {
-    const voice = await make();
-    await voice.set('live', false);
-    const started = voice.start(true);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    const voice = await make({ live: false });
+    await listen(voice, true);
     await vi.advanceTimersByTimeAsync(100);
     await voice.stop();
     expect(api.transcribe).not.toHaveBeenCalled();
@@ -424,12 +371,8 @@ describe('VoiceStore', () => {
 
   it('says nothing was heard instead of inserting an empty message', async () => {
     api.transcribe.mockResolvedValueOnce({ text: '  ', language: '' as never, durationMs: 1000, tookMs: 10 });
-    const voice = await make();
-    await voice.set('live', false);
-    const started = voice.start(false);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    const voice = await make({ live: false });
+    await listen(voice, false);
     await vi.advanceTimersByTimeAsync(1500);
     await voice.stop();
     expect(chat.insertText).not.toHaveBeenCalled();
@@ -442,10 +385,7 @@ describe('VoiceStore', () => {
     recorder.start.mockImplementationOnce(async () => {
       for (const listener of errorListeners) listener(new Error('Microphone permission denied'));
     });
-    const started = voice.start(false);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    await listen(voice, false);
     expect(voice.phase()).toBe('error');
     expect(voice.hint()).toMatch(/Microphone access was denied/);
     expect(voice.recorderWanted()).toBe(false);
@@ -473,12 +413,8 @@ describe('VoiceStore', () => {
   });
 
   it('Esc while listening throws the recording away', async () => {
-    const voice = await make();
-    await voice.set('live', false);
-    const started = voice.start(true);
-    await vi.advanceTimersByTimeAsync(0);
-    mountRecorder(voice);
-    await started;
+    const voice = await make({ live: false });
+    await listen(voice, true);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
     await vi.advanceTimersByTimeAsync(0);
     expect(voice.phase()).toBe('idle');
@@ -487,9 +423,8 @@ describe('VoiceStore', () => {
   });
 
   describe('the push-to-talk key (⌥Space)', () => {
-    it('hold: down starts and the release finishes, and the no-break space is never typed', async () => {
-      const voice = await make();
-      await voice.set('live', false);
+    it('records while held and submits the transcript when send on completion is enabled', async () => {
+      const voice = await make({ live: false, sendWhenDone: true });
       const down = key('keydown');
       expect(down.defaultPrevented).toBe(true);
       await vi.advanceTimersByTimeAsync(0);
@@ -505,11 +440,11 @@ describe('VoiceStore', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(api.transcribe).toHaveBeenCalledTimes(1);
       expect(chat.insertText).toHaveBeenCalledWith('please add a test');
+      expect(chat.submit).toHaveBeenCalledTimes(1);
     });
 
     it('releasing ⌥ before Space ends it too, and a release before the microphone is up ends it as soon as it is', async () => {
-      const voice = await make();
-      await voice.set('live', false);
+      const voice = await make({ live: false });
       key('keydown');
       key('keyup', { key: 'Alt', code: 'AltLeft', altKey: false });
       await vi.advanceTimersByTimeAsync(0);
@@ -522,8 +457,7 @@ describe('VoiceStore', () => {
     });
 
     it('toggle: press to start, press again to finish; the release does nothing', async () => {
-      const voice = await make();
-      await voice.set('live', false);
+      const voice = await make({ live: false });
       await voice.set('pttMode', 'toggle');
       key('keydown');
       await vi.advanceTimersByTimeAsync(0);
@@ -549,64 +483,10 @@ describe('VoiceStore', () => {
   });
 
   it('keeps the choices in pi-kit’s database, and rejects a value it does not know when it reads them back', async () => {
-    const set = vi.fn(async () => undefined);
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: ChatStore, useValue: chat },
-        { provide: ToastStore, useValue: toasts },
-        { provide: UiStore, useValue: ui },
-        { provide: DialogStore, useValue: { current: () => undefined } },
-        { provide: ViewPrefs, useValue: prefs },
-        { provide: VoiceCapture, useValue: capture },
-        ...provideMockApi(
-          [
-            [transcribeStatus, api.status, () => []],
-            [transcribeDownload, api.download, () => []],
-            [transcribeRemove, api.removeModel, () => []],
-            [
-              transcribeRecording,
-              api.transcribe,
-              async (o) => [
-                new Uint8Array(await (o.body as unknown as Blob).arrayBuffer()),
-                o.query?.['language'],
-                o.signal,
-              ],
-            ],
-            [transcribeStartLive, api.startLive, (o) => [o.query?.['language'], o.signal], (id) => ({ id })],
-            [
-              transcribeChunk,
-              api.pushLive,
-              async (o) => [o.path?.['id'], new Uint8Array(await (o.body as unknown as Blob).arrayBuffer())],
-            ],
-            [transcribeEnd, api.endLive, (o) => [o.path?.['id']]],
-            [transcribeAbort, api.abortLive, (o) => [o.path?.['id']]],
-            [
-              appSettingsSettings,
-              {
-                all: async () => ({ 'voice.language': 'de', 'voice.pttMode': 'sideways', 'voice.sendWhenDone': true }),
-                set,
-              }.all,
-              () => [],
-            ],
-            [
-              appSettingsSetSetting,
-              {
-                all: async () => ({ 'voice.language': 'de', 'voice.pttMode': 'sideways', 'voice.sendWhenDone': true }),
-                set,
-              }.set,
-              (o) => [o.path?.['key'], o.body?.['value']],
-            ],
-          ],
-          [
-            [
-              /^\/api\/transcribe\/live\/[^/]+\/events$/,
-              api.watchLive,
-              (path, onLine, signal) => [decodeURIComponent(path.split('/')[4]), onLine, signal],
-            ],
-          ],
-        ),
-      ],
+    api.settings.mockResolvedValueOnce({
+      'voice.language': 'de',
+      'voice.pttMode': 'sideways',
+      'voice.sendWhenDone': true,
     });
     const voice = await make();
     expect(voice.language()).toBe('de');
@@ -615,6 +495,6 @@ describe('VoiceStore', () => {
     expect(voice.live()).toBe(true);
     expect(voice.forcedLanguage()).toBe('de');
     expect(await voice.set('language', 'fr')).toBe(true);
-    expect(set).toHaveBeenCalledWith('voice.language', 'fr');
+    expect(api.set).toHaveBeenCalledWith('voice.language', 'fr');
   });
 });

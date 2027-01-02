@@ -1,30 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
+import { deferred } from '../testing';
 import { InstanceController } from './instance.controller';
 
-function deferred() {
-  let resolve!: () => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<void>((ok, fail) => {
-    resolve = ok;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
-
 describe('instance persistence acknowledgments', () => {
-  it.each(['endpoint', 'saveDevice', 'revokeDevice'] as const)('%s waits for durable commit', async (operation) => {
+  const operations = ['endpoint', 'saveDevice', 'revokeDevice'] as const;
+  function request(operation: (typeof operations)[number], write: () => Promise<void>) {
+    const controller = new InstanceController({ [operation]: write } as never, { setOrigin: write } as never);
+    if (operation === 'endpoint') return controller.endpoint({ origin: 'https://owner.example' });
+    if (operation === 'saveDevice') return controller.saveDevice({ id: 'device' } as never);
+    return controller.revokeDevice('device');
+  }
+
+  it.each(operations)('%s waits for durable commit and rejects a failed write', async (operation) => {
     const commit = deferred();
     const write = vi.fn(() => commit.promise);
-    const controller = new InstanceController(
-      { saveDevice: write, revokeDevice: write } as never,
-      { setOrigin: write } as never,
-    );
-    const response =
-      operation === 'endpoint'
-        ? controller.endpoint({ origin: 'https://owner.example' })
-        : operation === 'saveDevice'
-          ? controller.saveDevice({ id: 'device' } as never)
-          : controller.revokeDevice('device');
+    const response = request(operation, write);
     let acknowledged = false;
     void response.then(() => {
       acknowledged = true;
@@ -34,25 +24,7 @@ describe('instance persistence acknowledgments', () => {
     expect(acknowledged).toBe(false);
     commit.resolve();
     await expect(response).resolves.toEqual(operation === 'revokeDevice' ? { revoked: true } : { saved: true });
+    write.mockRejectedValueOnce(new Error('durable commit failed'));
+    await expect(request(operation, write)).rejects.toThrow('durable commit failed');
   });
-
-  it.each(['endpoint', 'saveDevice', 'revokeDevice'] as const)(
-    '%s rejects instead of acknowledging a failed commit',
-    async (operation) => {
-      const write = vi.fn(async () => {
-        throw new Error('durable commit failed');
-      });
-      const controller = new InstanceController(
-        { saveDevice: write, revokeDevice: write } as never,
-        { setOrigin: write } as never,
-      );
-      const response =
-        operation === 'endpoint'
-          ? controller.endpoint({ origin: 'https://owner.example' })
-          : operation === 'saveDevice'
-            ? controller.saveDevice({ id: 'device' } as never)
-            : controller.revokeDevice('device');
-      await expect(response).rejects.toThrow('durable commit failed');
-    },
-  );
 });

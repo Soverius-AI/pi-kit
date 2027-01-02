@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ACCOUNT_DELETION_SIGN_IN_WINDOW_MS, DELETED_ACCOUNT_SUBJECT } from '@pi-kit/remote-protocol';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudConfig } from '../app/cloud-config';
 import { CloudProblem } from '../app/cloud-problem';
 import type { CloudDatabase } from '../database/cloud-database';
@@ -32,7 +32,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Account deletion', () => {
   const ORIGIN = 'https://cloud.example.test';
   const ada = { subject: 'ada', personal: false, canAccessTeams: true, canCreateTeam: true };
   const principalOf = (subject: string) => ({ ...ada, subject, verifiedEmail: `${subject}@example.test` });
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let relay: CloudDatabase;
   let kit: TeamsFixture;
   let access: RemoteAccessService;
@@ -79,7 +79,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Account deletion', () => {
     fixture.seed`select actor, action, target from remote_team_audit where team_id=${team} order by id`;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     relay = await fixture.relay();
     kit = new TeamsFixture(relay);
     const members = new TeamMembersService();
@@ -112,10 +111,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Account deletion', () => {
       { disconnect } as unknown as HostConnectionsService,
     );
     api = new AccountDeletionController(deletion);
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {

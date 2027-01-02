@@ -1,8 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
-  ApiClient,
-  EntryApiClient,
+  provideMockEntry,
   a2aCard,
   appSettingsSettings,
   instanceSetLook,
@@ -66,14 +65,7 @@ describe('Settings rooms', () => {
           ],
           [instanceSetLook, setLook, (request) => [request.body]],
         ]),
-        {
-          provide: EntryApiClient,
-          useFactory: () => {
-            const client = TestBed.inject(ApiClient).client;
-            forOwner.mockReturnValue(client);
-            return { client, forOwner };
-          },
-        },
+        provideMockEntry(forOwner),
         {
           provide: SettingsStore,
           useValue: { shows: () => true, matches: () => new Set(['rooms-preview', 'rooms-sandbox']), setPref },

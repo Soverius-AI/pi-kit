@@ -1,10 +1,10 @@
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent' with { 'resolution-mode': 'import' };
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiteLlmConnectSchema } from '@pi-kit/protocol';
+import { testDirectory } from '../testing';
 import type { SecretsService } from '../secrets/secrets.service';
 import { loadPi } from '../pi/load-pi';
 import { ModelCatalogs } from '../pi/model-catalog';
@@ -111,7 +111,7 @@ describe('persisted LiteLLM connection', () => {
   let dir: string, server: Server, baseUrl: string, service: LiteLlmService;
   let models: string[], requests: { url: string; auth: string | undefined; model?: string }[];
   beforeEach(async () => {
-    dir = mkdtempSync(join(tmpdir(), 'pk-litellm-'));
+    dir = testDirectory('pk-litellm-');
     vi.stubEnv('PI_CODING_AGENT_DIR', dir);
     vi.stubEnv('PI_OFFLINE', '1');
     models = ['team/fast'];
@@ -160,7 +160,6 @@ describe('persisted LiteLLM connection', () => {
   afterEach(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     vi.unstubAllEnvs();
-    rmSync(dir, { recursive: true, force: true });
   });
 
   it('saves once, restores credentials, refreshes removed aliases and routes chat through the proxy', async () => {

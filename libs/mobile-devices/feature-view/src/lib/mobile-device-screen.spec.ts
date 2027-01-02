@@ -20,12 +20,6 @@ describe('MobileDeviceScreen', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('names the screen for assistive technology', () => {
-    const { canvas } = render();
-    expect(canvas.getAttribute('aria-label')).toBe('Screen of iPhone 17');
-    expect(canvas.tabIndex).toBe(0);
-  });
-
   it('turns a press, a drag and a release into touches measured as fractions of the screen', () => {
     const { acts, pointer } = render();
     pointer('pointermove', 150, 150);
@@ -53,6 +47,8 @@ describe('MobileDeviceScreen', () => {
 
   it('sends keys with their modifiers and leaves bare modifier keys alone', () => {
     const { acts, canvas } = render();
+    expect(canvas.getAttribute('aria-label')).toBe('Screen of iPhone 17');
+    expect(canvas.tabIndex).toBe(0);
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', code: 'ShiftLeft', shiftKey: true }));
     const event = new KeyboardEvent('keydown', {
       key: 'A',

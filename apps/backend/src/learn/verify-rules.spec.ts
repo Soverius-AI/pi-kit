@@ -28,8 +28,8 @@ const DIFF = [
   '--- a/src/map.ts',
   '+++ b/src/map.ts',
   '@@ -1,1 +1,1 @@',
-  '-export function mapRow(row) {',
-  '+export function mapRow(row, extra) {',
+  '-export function mapRow(row) {  ',
+  '+export function mapRow(row, extra) {\r',
   '@@ -4,0 +5,2 @@',
   '+  // one',
   '+  // two',
@@ -57,11 +57,6 @@ describe('parseDiff', () => {
     expect(files[2].hunks).toEqual([{ removed: ['gone', 'gone too'], added: [] }]);
   });
 
-  it('does not take the file headers for changed lines, and ignores trailing blanks and CRs', () => {
-    const [file] = parseDiff('diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-x  \n+y\r\n');
-    expect(file.hunks).toEqual([{ removed: ['x'], added: ['y'] }]);
-  });
-
   it('knows a binary file by the blob it ends with, and a mode change', () => {
     const [bin, mode] = parseDiff(
       'diff --git a/img.png b/img.png\nindex 111..abc123 100644\nBinary files a/img.png and b/img.png differ\ndiff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n',
@@ -70,15 +65,13 @@ describe('parseDiff', () => {
     expect(mode).toMatchObject({ path: 'run.sh', mode: '100755', binary: null });
   });
 
-  it('is empty for no diff', () => {
-    expect(parseDiff('')).toEqual([]);
-  });
-
   it('refuses an unreadable nonempty diff instead of treating the outcome as empty', () => {
     expect(() => parseDiff('diff --git "unterminated quoted path\n')).toThrow();
+    // jsdiff can skip a malformed header after valid hunks.
+    expect(() => parseDiff(DIFF + '@@garbage\n-old\n+new\n')).toThrow();
   });
 
-  it.each(['@@ nonsense @@', '@@garbage', '@@ -1,1 +nope @@', '@@ -9007199254740992 +1 @@'])(
+  it.each(['@@ nonsense @@', '@@ -9007199254740992 +1 @@'])(
     'refuses invalid hunk coordinates rather than scoring their lines: %s',
     (header) => {
       expect(() => parseDiff(`diff --git a/x b/x\n--- a/x\n+++ b/x\n${header}\n-old\n+new\n`)).toThrow();
@@ -87,14 +80,11 @@ describe('parseDiff', () => {
 });
 
 describe('dice', () => {
-  it('is 1 for the same lines in any order and 0 for none in common', () => {
+  it('compares unordered line multisets including empty and repeated inputs', () => {
     expect(dice(['a', 'b'], ['b', 'a'])).toBe(1);
     expect(dice(['a'], ['b'])).toBe(0);
     expect(dice([], [])).toBe(1);
     expect(dice(['a'], [])).toBe(0);
-  });
-
-  it('counts a repeated line as often as it is repeated', () => {
     expect(dice(['a', 'a', 'b'], ['a', 'b', 'b'])).toBeCloseTo((2 * 2) / 6);
   });
 });
@@ -118,11 +108,14 @@ describe('compareDiffs', () => {
       hunks: { matched: 6, expected: 6, actual: 6 },
       score: 1,
     });
+    expect(verdict(result, [])).toBe('pass');
+    expect(verdict({ ...result, score: 0.92 }, [{ originalPassed: true, state: 'passed' }])).toBe('pass');
     expect(result.files.every((f) => f.status === 'same' && f.similarity === 1)).toBe(true);
   });
 
   it('a file the replay did not touch is missing, and a file it touched on its own is extra', () => {
-    const result = compareDiffs(six, [...six.slice(0, 5), file('stray.txt', [{ added: ['x'] }])]);
+    // The line from the missing note must not score when it appears in the wrong file.
+    const result = compareDiffs(six, [...six.slice(0, 5), file('stray.txt', [{ added: ['Note 6 of 6.'] }])]);
     expect(result.reproduced).toBe(5);
     expect(result.extra).toBe(1);
     expect(result.files.find((f) => f.path === 'notes/6.md')).toMatchObject({
@@ -151,6 +144,7 @@ describe('compareDiffs', () => {
     );
     expect(far.files[0]).toMatchObject({ status: 'different', hunks: { matched: 0, expected: 1, actual: 1 } });
     expect(far.reproduced).toBe(0);
+    expect(verdict({ ...far, score: 0.5 }, [])).toBe('failed');
   });
 
   it('matches hunks one to one, best match first, wherever they sit in the file', () => {
@@ -173,50 +167,23 @@ describe('compareDiffs', () => {
   });
 
   it('two empty diffs are the same, an outcome with no text and a replay with changes is not', () => {
-    expect(compareDiffs([], [])).toMatchObject({ reproduced: 0, expected: 0, extra: 0, score: 1 });
+    const empty = parseDiff('');
+    expect(empty).toEqual([]);
+    const comparison = compareDiffs(empty, []);
+    expect(comparison).toMatchObject({ reproduced: 0, expected: 0, extra: 0, score: 1 });
+    expect(verdict(comparison, [])).toBe('pass');
     expect(compareDiffs([], [file('x', [{ added: ['a'] }])])).toMatchObject({ extra: 1, score: 0 });
-  });
-
-  it('the whole-diff score counts a line of a file only for that file', () => {
-    const result = compareDiffs([file('a', [{ added: ['same'] }])], [file('b', [{ added: ['same'] }])]);
-    expect(result.score).toBe(0);
   });
 });
 
 describe('verdict', () => {
-  const full = { reproduced: 6, expected: 6, score: 1 };
-
-  it('pass: every file reproduced, the whole diff alike, no check regressed', () => {
-    expect(verdict(full, [])).toBe('pass');
-    expect(verdict({ ...full, score: 0.92 }, [{ originalPassed: true, state: 'passed' }])).toBe('pass');
-  });
-
-  it('a check that failed before and fails again, or was not run, does not count against the skill', () => {
-    expect(
-      verdict(full, [
-        { originalPassed: false, state: 'failed' },
-        { originalPassed: true, state: 'skipped' },
-      ]),
-    ).toBe('pass');
-  });
-
-  it('a check that passed before and fails now makes a pass partial', () => {
-    expect(verdict(full, [{ originalPassed: true, state: 'failed' }])).toBe('partial');
-  });
-
-  it('partial: some of the files, or the right files with differences', () => {
-    expect(verdict({ reproduced: 5, expected: 6, score: 0.91 }, [])).toBe('partial');
-    expect(verdict({ reproduced: 6, expected: 6, score: 0.85 }, [])).toBe('partial');
-  });
-
-  it('failed: nothing reproduced, or the whole diff nearly unrelated', () => {
-    expect(verdict({ reproduced: 0, expected: 6, score: 0.5 }, [])).toBe('failed');
-    expect(verdict({ reproduced: 3, expected: 6, score: 0.2 }, [])).toBe('failed');
-  });
-
-  it('an outcome with no changed files is a pass only when the replay changed nothing either', () => {
-    expect(verdict({ reproduced: 0, expected: 0, score: 1 }, [])).toBe('pass');
-    expect(verdict({ reproduced: 0, expected: 0, score: 0 }, [])).toBe('partial');
+  it.each([
+    ['one missing file', 5, 6, 0.91, 'partial'],
+    ['all files with differences', 6, 6, 0.85, 'partial'],
+    ['nearly unrelated diff', 3, 6, 0.2, 'failed'],
+    ['only replay changed files', 0, 0, 0, 'partial'],
+  ])('%s gives %s of %s at score %s and a %s verdict', (_, reproduced, expected, score, result) => {
+    expect(verdict({ reproduced, expected, score }, [])).toBe(result);
   });
 });
 

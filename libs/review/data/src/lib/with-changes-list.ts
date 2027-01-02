@@ -1,6 +1,6 @@
 import { computed } from '@angular/core';
 import { patchState, signalStoreFeature, withComputed, withMethods, withState } from '@ngrx/signals';
-import type { ChangedFile, ChangesList } from '@pi-kit/protocol';
+import { groupChanges, type ChangedFile, type ChangesList } from '@pi-kit/protocol';
 
 /** A folder of changed files, as the Changes panel groups them. */
 export interface ChangeGroup {
@@ -25,14 +25,7 @@ export function withChangesList() {
           }),
         ),
         /** The changed files grouped by folder, folders in order. */
-        groups: computed<ChangeGroup[]>(() => {
-          const groups = new Map<string, ChangedFile[]>();
-          for (const file of files()) {
-            const dir = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '';
-            groups.set(dir, [...(groups.get(dir) ?? []), file]);
-          }
-          return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([dir, list]) => ({ dir, files: list }));
-        }),
+        groups: computed<ChangeGroup[]>(() => groupChanges(files())),
       };
     }),
     withMethods((store) => ({

@@ -1,5 +1,6 @@
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
-import { ApiClient, EntryApiClient, provideMockApi, projectFoldersList, type ProjectFolders } from '@pi-kit/api';
+import { provideMockEntry, provideMockApi, projectFoldersList, type ProjectFolders } from '@pi-kit/api';
 import { RoomFolderPicker } from './room-folder-picker';
 
 const home: ProjectFolders = {
@@ -18,14 +19,7 @@ describe('host folder picker', () => {
     TestBed.configureTestingModule({
       providers: [
         ...provideMockApi([[projectFoldersList, list, (options) => [options.query?.['directory'], options.signal]]]),
-        {
-          provide: EntryApiClient,
-          useFactory: () => {
-            const api = TestBed.inject(ApiClient);
-            forOwner.mockReturnValue(api.client);
-            return { forOwner };
-          },
-        },
+        provideMockEntry(forOwner),
       ],
     });
     const fixture = TestBed.createComponent(RoomFolderPicker);
@@ -81,13 +75,7 @@ describe('host folder picker', () => {
     expect(fixture.componentInstance.canSelect()).toBe(false);
     fixture.componentInstance.choose();
     expect(selected).not.toHaveBeenCalled();
-    let finish: (result: ProjectFolders) => void = () => undefined;
-    list.mockImplementationOnce(
-      () =>
-        new Promise<ProjectFolders>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<ProjectFolders>(list);
     click('room-folder-go');
     TestBed.tick();
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
@@ -122,13 +110,7 @@ describe('host folder picker', () => {
   });
   it('aborts and ignores a late folder response when the room host changes', async () => {
     const { fixture, root, list, forOwner } = setup();
-    let finish: (result: ProjectFolders) => void = () => undefined;
-    list.mockImplementationOnce(
-      () =>
-        new Promise<ProjectFolders>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<ProjectFolders>(list);
     TestBed.tick();
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
     const oldSignal = list.mock.calls[0][1] as AbortSignal;

@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { type SkillDraft, type SkillVerification, stampProvenance } from '@pi-kit/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred, testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
 import { SkillDraftsRepository } from '../db/skill-drafts.repository';
@@ -79,7 +79,7 @@ const message = (i: number, body: unknown): PiSessionEntry => ({
 });
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-verify-')));
+  base = realpathSync(testDirectory('pk-verify-'));
   project = join(base, 'project');
   root = join(base, 'worktrees');
   mkdirSync(project, { recursive: true });
@@ -108,7 +108,7 @@ beforeEach(async () => {
     baseSource: 'start',
   };
 
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
+  db = await testDatabase(join(base, 'data'));
   meta = new MetaRepository(db);
   await meta.touchWorkspace(project);
   rows = new ThreadsRepository(db);
@@ -237,9 +237,7 @@ beforeEach(async () => {
   attendantNote.mockClear();
 });
 
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
+afterEach(() => {
   if (previousAgentDir === undefined) delete process.env['PI_CODING_AGENT_DIR'];
   else process.env['PI_CODING_AGENT_DIR'] = previousAgentDir;
 });
@@ -271,27 +269,18 @@ describe('the plan', () => {
   });
 
   it('says why it cannot start: no outcome, a discarded draft, commits that are gone or no prompt', async () => {
+    const original = outcome!;
     outcome = undefined;
     expect(await service.plan(draft.id)).toMatchObject({
       canVerify: false,
       reason: expect.stringContaining('no outcome yet'),
     });
-    outcome = {
-      kind: 'merged',
-      base: 'f'.repeat(40),
-      head: 'e'.repeat(40),
-      merge: 'e'.repeat(40),
-      prUrl: null,
-      at: 1,
-      files: [],
-      baseBranch: 'main',
-      baseSource: 'start',
-    };
+    outcome = { ...original, base: 'f'.repeat(40), head: 'e'.repeat(40), merge: 'e'.repeat(40) };
     expect(await service.plan(draft.id)).toMatchObject({
       canVerify: false,
       reason: expect.stringContaining('not in the repository any more'),
     });
-    outcome = { ...outcome, base: baseCommit, head: headCommit };
+    outcome = original;
     entries = [message(0, { role: 'assistant', content: [] })];
     expect(await service.plan(draft.id)).toMatchObject({
       canVerify: false,
@@ -308,14 +297,8 @@ describe('the plan', () => {
 
 describe('starting a replay', () => {
   it('reserves a draft before planning awaits so an overlapping start cannot replace its text or launch another replay', async () => {
-    let enter!: () => void;
-    let release!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      enter = resolve;
-    });
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: entered, resolve: enter } = deferred();
+    const { promise: pending, resolve: release } = deferred();
     treeSource.mockImplementation(async () => {
       enter();
       await pending;
@@ -377,6 +360,7 @@ describe('a replay that reproduces the thread', () => {
     });
     expect(runs[0].cwd).toBe(join(root, 'project', 'verify-1'));
     expect(runs[0].pinned).toBe(SKILL);
+    expect(done.fileList?.some((f) => f.path.startsWith('.pi/'))).toBe(false);
     expect(sessionCalls.slice(0, 2)).toEqual(['open verify-1', 'model verify-1 p/m']);
 
     // The record, the text, the thread's mark.
@@ -396,10 +380,6 @@ describe('a replay that reproduces the thread', () => {
     expect(git(project, 'status', '--porcelain')).toBe('');
     expect(existsSync(join(project, '.pi'))).toBe(false);
     expect(sessionCalls).toContain('dispose verify-1');
-  });
-
-  it('counts under the attendant’s cap, with the tokens, when it ran on the attendant’s own model; plainly when it did not', async () => {
-    await verify();
     expect(attendantNote).toHaveBeenCalledWith(
       'learn',
       expect.objectContaining({ id: 'origin' }),
@@ -407,7 +387,9 @@ describe('a replay that reproduces the thread', () => {
       'done',
       { model: 'p/m', inputTokens: 420, outputTokens: 0, cost: 0.0042 },
     );
-    attendantNote.mockClear();
+  });
+
+  it('reports a replay on another model without charging the attendant', async () => {
     used = { provider: 'other', id: 'model', name: 'Other' };
     await verify();
     expect(attendantNote).toHaveBeenCalledWith(
@@ -530,13 +512,6 @@ describe('a replay that does not', () => {
     expect(done).toMatchObject({ result: 'failed', files: { reproduced: 0, expected: 2, extra: 1 }, score: 0 });
     expect(done.summary).toContain('touched 1 file it should not have');
   });
-
-  it('does not count the pinned skill as the replay’s work', async () => {
-    const done = await verify();
-    expect(runs[0].pinned).toBe(SKILL);
-    expect(done.files).toMatchObject({ reproduced: 2, expected: 2, extra: 0 });
-    expect(done.fileList?.some((f) => f.path.startsWith('.pi/'))).toBe(false);
-  });
 });
 
 describe('complete verification evidence', () => {
@@ -562,14 +537,8 @@ describe('complete verification evidence', () => {
 
 describe('a replay that cannot be carried out, or is stopped', () => {
   it('keeps a progressing replay running past the former thirty-minute deadline until it completes', async () => {
-    let enter!: () => void;
-    let release!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      enter = resolve;
-    });
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: entered, resolve: enter } = deferred();
+    const { promise: pending, resolve: release } = deferred();
     const inner = simulate;
     simulate = async (run) => {
       enter();

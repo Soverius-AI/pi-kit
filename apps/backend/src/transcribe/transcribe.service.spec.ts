@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConflictException } from '@nestjs/common';
 import { emptyTranscript, mergePartial, transcriptText, type TranscribeStreamEvent } from '@pi-kit/protocol';
+import { testDirectory } from '../testing';
 import type { BackendConfig } from '../app/config';
 import { floatToPcm16 } from './pcm';
 import { wavFile } from './wav.testing';
@@ -24,7 +24,7 @@ describe('TranscribeService with the test engine', () => {
   const saved = { ...process.env };
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'pi-kit-transcribe-'));
+    dir = testDirectory('pi-kit-transcribe-');
     const model = Buffer.from('fixture model '.repeat(20));
     writeFileSync(join(dir, 'model.cact'), model);
     process.env['PI_KIT_TRANSCRIBE_ENGINE'] = 'fake';
@@ -37,7 +37,6 @@ describe('TranscribeService with the test engine', () => {
     await service.onModuleDestroy();
     vi.useRealTimers();
     process.env = { ...saved };
-    rmSync(dir, { recursive: true, force: true });
   });
 
   const download = async () => {

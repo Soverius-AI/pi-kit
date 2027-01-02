@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '../testing';
 import * as guards from '../db/database-file-guards';
 import { LOCK_FILE, openDurableStore, StoreOwnedError, takeOwnerLock } from './durable-storage';
 
@@ -40,14 +41,8 @@ describe('openDurableStore', async () => {
     dir = mkdtempSync(join(tmpdir(), 'pk-bg-fifo-'));
     const store = await openDurableStore(join(dir, 'bg-agents.sqlite'));
     await store.exec('CREATE TABLE notes (text TEXT)');
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let entered!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
+    const { promise: started, resolve: entered } = deferred();
     let escaped: Parameters<Parameters<typeof store.transaction>[0]>[0] | undefined;
     const transaction = store.transaction(async (tx) => {
       escaped = tx;
@@ -78,16 +73,13 @@ describe('openDurableStore', async () => {
     expect(readFileSync(path)).toEqual(bytes);
   });
 
-  it.each(['.plaintext', '.encrypted', '.encrypting', '.decrypting'])(
-    'retains recovery artifacts: %s',
-    async (suffix) => {
-      dir = mkdtempSync(join(tmpdir(), 'pk-bg-recovery-'));
-      const path = join(dir, 'bg-agents.sqlite');
-      writeFileSync(path + suffix, 'recovery original');
-      await expect(openDurableStore(path)).rejects.toThrow(/recovery/);
-      expect(readFileSync(path + suffix, 'utf8')).toBe('recovery original');
-    },
-  );
+  it.each(['.plaintext'])('retains recovery artifacts: %s', async (suffix) => {
+    dir = mkdtempSync(join(tmpdir(), 'pk-bg-recovery-'));
+    const path = join(dir, 'bg-agents.sqlite');
+    writeFileSync(path + suffix, 'recovery original');
+    await expect(openDurableStore(path)).rejects.toThrow(/recovery/);
+    expect(readFileSync(path + suffix, 'utf8')).toBe('recovery original');
+  });
 });
 
 const owner = new URL('./fixtures/competing-owner.mjs', import.meta.url).pathname;

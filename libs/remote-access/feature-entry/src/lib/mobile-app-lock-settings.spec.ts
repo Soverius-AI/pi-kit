@@ -25,35 +25,26 @@ describe('MobileAppLockSettings', () => {
     };
   };
 
-  it('shows the sentence of the code the app rejected the change with', async () => {
+  it.each([
+    ['app-lock.locked', 'Unlock pi-kit before changing App lock.'],
+    ['unknown', 'Could not change App lock.'],
+  ] as const)('keeps App lock off after a failed change (%s)', async (code, message) => {
     const view = await draw({
-      appLock: () => Promise.resolve(available),
-      setAppLock: () => Promise.reject(new CloudNativeError('app-lock.locked')),
+      appLock: async () => available,
+      setAppLock: () => Promise.reject(new CloudNativeError(code)),
     });
     view.toggle()?.dispatchEvent(new Event('change'));
     await view.refresh();
-    expect(view.problem()).toBe('Unlock pi-kit before changing App lock.');
+    expect(view.problem()).toBe(message);
     expect(view.toggle()?.checked).toBe(false);
   });
 
-  it('shows that App lock could not be changed when the app gives no known code', async () => {
-    const view = await draw({
-      appLock: () => Promise.resolve(available),
-      setAppLock: () => Promise.reject(new CloudNativeError('unknown')),
-    });
-    view.toggle()?.dispatchEvent(new Event('change'));
-    await view.refresh();
-    expect(view.problem()).toBe('Could not change App lock.');
-  });
-
-  it('shows the sentence of the code the app rejected the check with', async () => {
-    const view = await draw({ appLock: () => Promise.reject(new CloudNativeError('app-lock.unavailable')) });
-    expect(view.problem()).toBe('App lock is unavailable.');
+  it.each([
+    ['app-lock.unavailable', 'App lock is unavailable.'],
+    ['unknown', 'Could not check device biometrics.'],
+  ] as const)('hides the toggle after a failed availability check (%s)', async (code, message) => {
+    const view = await draw({ appLock: () => Promise.reject(new CloudNativeError(code)) });
+    expect(view.problem()).toBe(message);
     expect(view.toggle()).toBeNull();
-  });
-
-  it('shows that biometrics could not be checked when the app gives no known code', async () => {
-    const view = await draw({ appLock: () => Promise.reject(new CloudNativeError('unknown')) });
-    expect(view.problem()).toBe('Could not check device biometrics.');
   });
 });

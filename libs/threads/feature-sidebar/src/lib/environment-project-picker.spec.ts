@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ApiClient, provideMockApi, projectFoldersList, type ProjectFolders } from '@pi-kit/api';
@@ -65,13 +66,7 @@ describe('environment project folder browser', () => {
   it('aborts expanded reads on environment changes and does not render stale children from the previous owner', async () => {
     const { fixture, root, item, list, forOwner } = setup();
     await fixture.whenStable();
-    let finish!: (value: ProjectFolders) => void;
-    list.mockImplementationOnce(
-      () =>
-        new Promise<ProjectFolders>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<ProjectFolders>(list);
     item('/home/docs').click();
     await fixture.whenStable();
     const previousSignal = list.mock.calls.at(-1)![1] as AbortSignal;

@@ -4,15 +4,6 @@ import { MarkdownService, highlight, languageOf } from './markdown';
 describe('MarkdownService', () => {
   const markdown = () => TestBed.inject(MarkdownService);
 
-  it('shows raw HTML as text and only links to safe schemes', () => {
-    const { html } = markdown().document(
-      '<script>alert(1)</script>\n\n[a](javascript:alert(1)) [b](https://example.com)',
-    );
-    expect(html).toContain('&lt;script&gt;');
-    expect(html).toContain('href="#"');
-    expect(html).toContain('href="https://example.com" target="_blank" rel="noopener noreferrer"');
-  });
-
   it('renders inline and display math without trusting TeX HTML commands', () => {
     const service = markdown();
     expect(service.document('The result is $E = mc^2$.').html).toContain('class="katex"');

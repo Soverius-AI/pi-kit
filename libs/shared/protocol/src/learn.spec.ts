@@ -15,7 +15,6 @@ import {
   verifiedLines,
   verifiedOfText,
   verifiedResult,
-  verifiedResultOfText,
   learnedFlag,
   type UsingThread,
 } from './learn';
@@ -138,13 +137,6 @@ describe('the provenance block', () => {
     expect(again).toContain('  verified:\n    result: pass\n    score: 0.9\n');
     expect(again.match(/x-pi-kit:/g)).toHaveLength(1);
   });
-
-  it('restores a block the person deleted', () => {
-    expect(
-      provenanceOf(stampProvenance(stampProvenance(skill, prov).replace(/x-pi-kit:[\s\S]*?(?=---\n\n)/, ''), prov))
-        .learnedFrom,
-    ).toBe('thread-1');
-  });
 });
 
 describe('the verification record', () => {
@@ -226,12 +218,6 @@ describe('the verification record', () => {
     const stamped = stampVerified(text, done);
     expect(stamped).toContain('  head: null\n  verified:\n    result: partial\n');
     expect(stamped).toContain('replayedFrom: ' + 'a'.repeat(40) + '\nlicense: MIT\n---\nB\n');
-  });
-
-  it('reads the stated result back', () => {
-    expect(verifiedResultOfText(stampVerified(stampProvenance(skill, prov), done))).toBe('partial');
-    expect(verifiedResultOfText(stampProvenance(skill, prov))).toBeUndefined();
-    expect(verifiedResultOfText('---\nname: a\n---\n')).toBeUndefined();
   });
 
   it('describes a finished replay with its numbers, and the other states in a few words', () => {

@@ -19,10 +19,16 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { delimiter, join } from 'node:path';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './app-protocol';
 import { AppUpdater, type AppUpdateAction } from './app-updater';
-import { CloudHostLinkSchema, CloudTargetSchema, type CloudTarget } from '@pi-kit/remote-protocol';
+import {
+  RemoteTransferReceiptSchema,
+  RemoteTransferPreviewSchema,
+  CloudHostLinkSchema,
+  CloudTargetSchema,
+  type CloudTarget,
+} from '@pi-kit/remote-protocol';
 import { cloudCreateThread, cloudThreadAction, cloudThreads } from '@pi-kit/threads/data/cloud-workbench';
 import { CloudLinkIpc } from './cloud-link-ipc';
-import { CloudWorkbench } from './cloud-workbench';
+import { consoleRelay, CloudWorkbench } from './cloud-workbench';
 import { CloudWorkspaceWindow } from './cloud-workspace-window';
 import {
   backgroundStatus,
@@ -56,6 +62,7 @@ import {
   temporaryLocation,
   type WatchdogStatus,
 } from '@pi-kit/service-host';
+import { readWorkbenchFragment, workbenchFragment } from '@pi-kit/api/transport';
 import { backgroundService } from './background-service';
 import { DatabaseResetDialog } from './database-reset';
 import { setUpLinuxSandbox } from './linux-sandbox-setup';
@@ -224,10 +231,70 @@ function trayLabelsInput(copy: unknown) {
   >;
 }
 
+/** Windows `pi-kit console` opened. The tray and the Cloud workbench keep to the main window while it is open. */
+const consoleWindows = new Map<BrowserWindow, string | undefined>();
+
+function rendererSender(event: IpcMainInvokeEvent) {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return win &&
+    !win.isDestroyed() &&
+    !cloudWorkspace.owns(event.sender) &&
+    fromRenderer(event) &&
+    event.senderFrame === event.sender.mainFrame
+    ? win
+    : undefined;
+}
+
 function rendererWindow(): BrowserWindow | undefined {
-  return BrowserWindow.getAllWindows().find(
+  const windows = BrowserWindow.getAllWindows().filter(
     (win) => !win.isDestroyed() && !cloudWorkspace.owns(win.webContents) && isRendererUrl(win.webContents.getURL()),
   );
+  return windows.find((win) => !consoleWindows.has(win)) ?? windows[0];
+}
+
+/** A thread of this computer or a paired one, in a window of its own: the main window keeps its thread and draft. */
+async function openConsoleWindow({
+  panel,
+  ...target
+}: {
+  panel?: 'artifacts';
+  instanceId: string;
+  cwd: string;
+  threadId: string;
+}): Promise<void> {
+  const url = new URL(DEV_URL ?? APP_ORIGIN + '/');
+  url.hash = workbenchFragment(target);
+  if (panel) url.searchParams.set('consolePanel', panel);
+  const key = target.instanceId + '/' + target.threadId;
+  // A window can navigate away after launch. Reuse its live selection, or the pending key during the initial load.
+  const shown = [...consoleWindows.keys()].find((win) => {
+    if (win.isDestroyed()) return false;
+    const pending = consoleWindows.get(win);
+    if (pending) return pending === key;
+    const href = win.webContents.getURL();
+    if (!isRendererUrl(href)) return false;
+    const current = readWorkbenchFragment(new URL(href).hash);
+    return current?.instanceId === target.instanceId && current.threadId === target.threadId;
+  });
+  const win = shown ?? createWindow();
+  if (!shown) {
+    consoleWindows.set(win, key);
+    win.once('closed', () => consoleWindows.delete(win));
+    win.once('ready-to-show', () => win.show());
+    try {
+      await win.loadURL(url.href);
+      if (!win.isDestroyed()) consoleWindows.set(win, undefined);
+    } catch (error) {
+      if (!win.isDestroyed()) win.destroy();
+      throw error;
+    }
+  }
+  if (shown && panel && !win.isDestroyed()) {
+    win.webContents.send('pi-kit:console-panel', panel);
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
 }
 
 function showRenderer(threadId?: string): void {
@@ -911,10 +978,90 @@ async function boot(): Promise<void> {
       },
       language,
     );
+  // `pi-kit console`: the other computers of this computer's team, as the signed-in account sees them.
+  const consoleDirectory = async (includeLocal = false) => {
+    const state = await directoryForLink();
+    if (!state) throw new Error('This computer is not linked to pi-kit Cloud.');
+    if (!state.directory) throw new Error('Sign in to pi-kit Cloud in the desktop app first.');
+    const team = state.directory.find((m) => m.host === state.id)?.team;
+    if (!team) throw new Error('The signed-in pi-kit Cloud account does not see this computer’s team.');
+    return {
+      ...state,
+      machines: state.directory.filter((m) => m.team === team && (includeLocal || m.host !== state.id)),
+    };
+  };
+  client.serveConsole({
+    transfer: async (input) => {
+      const { origin, machines } = await consoleDirectory(true);
+      const source = machines.find((m) => m.host === input.source);
+      if (
+        shutdownStarted ||
+        !source?.connected ||
+        !source.threadAccess ||
+        !source.threads.some((t) => t.id === input.thread && !t.archived) ||
+        input.source === input.destination ||
+        !machines.some((m) => m.host === input.destination && m.connected && m.threadAccess)
+      )
+        throw new Error('Choose two available computers on your Cloud team.');
+      const confirmed = 'checkpoint' in input;
+      const response = await cloudWorkspace
+        .account(origin)
+        .fetch(origin + '/api/remote/cloud/session-transfers' + (confirmed ? '' : '/preview'), {
+          method: 'POST',
+          headers: { Origin: origin, 'Content-Type': 'application/json' },
+          credentials: 'include',
+          redirect: 'error',
+          signal: AbortSignal.timeout(28000),
+          body: JSON.stringify(input),
+        });
+      if (!response.ok)
+        throw new Error('Transfer rejected. Check permissions and the destination checkout, then preview again.');
+      return (confirmed ? RemoteTransferReceiptSchema : RemoteTransferPreviewSchema).parse(await response.json());
+    },
+    projects: async (host) => {
+      const machine = (await consoleDirectory()).machines.find((m) => m.host === host);
+      return !shutdownStarted && machine?.threadAccess && machine.connected ? (machine.projects ?? []) : [];
+    },
+    create: async (target) => {
+      const state = await consoleDirectory();
+      const machine = state.machines.find((m) => m.host === target.host);
+      if (shutdownStarted || !machine) throw new Error('Cloud computer unavailable.');
+      return cloudCreateThread(cloudWorkspace.account(state.origin), state, state.machines, {
+        ...target,
+        team: machine.team,
+      });
+    },
+    connect: async (host) => {
+      const { origin, id, machines } = await consoleDirectory();
+      if (shutdownStarted || !machines.some((m) => m.host === host && m.connected))
+        throw new Error('Cloud computer unavailable.');
+      return consoleRelay(origin, host, cloudWorkspace.account(origin), async () => {
+        const current = await client.remote.cloud.status();
+        return !shutdownStarted && current?.id === id && current.origin === origin;
+      });
+    },
+    directory: async () =>
+      (await consoleDirectory()).machines.map((m) => ({ ...m, threads: m.threads.filter((t) => !t.archived) })),
+    open: async (target) => {
+      if (shutdownStarted) throw new Error('pi-kit is quitting.');
+      if ('instanceId' in target) return openConsoleWindow(target);
+      const machine = (await consoleDirectory()).machines.find((m) => m.host === target.host);
+      if (!machine || (target.team && target.team !== machine.team))
+        throw new Error('That computer is not in this computer’s pi-kit Cloud team.');
+      if (!machine.connected) throw new Error(`${machine.name} is offline.`);
+      if (target.threadId && !machine.threads.some((t) => t.id === target.threadId && !t.archived))
+        throw new Error(`${machine.name} has no such session.`);
+      const win = rendererWindow();
+      if (!win) throw new Error('The pi-kit window is closed.');
+      // Checks the target again against a fresh directory and loads only the linked Cloud's own workbench address.
+      if (!(await openWorkbench(win, { team: machine.team, host: machine.host, thread: target.threadId })))
+        throw new Error('Another selection in the pi-kit window replaced this one.');
+      showRenderer();
+    },
+  });
   ipcMain.handle('pi-kit:cloud-sign-in', async (event) => {
     const win = rendererWindow();
-    if (!win || event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame || shutdownStarted)
-      throw new Error('forbidden');
+    if (!win || !rendererSender(event) || shutdownStarted) throw new Error('forbidden');
     const link = CloudHostLinkSchema.nullable().parse(await client.remote.cloud.status());
     if (!link || win.isDestroyed()) throw new Error('Cloud link unavailable.');
     return cloudWorkspace.signIn(win, link.origin);
@@ -928,23 +1075,14 @@ async function boot(): Promise<void> {
   // The directory is deliberately sparse. Load previews only in Unified view,
   // through the same viewer-authorized, read-only route as the workbench.
   ipcMain.handle('pi-kit:cloud-threads', async (event, origin: unknown, host: unknown, archived: unknown) => {
-    if (
-      event.sender !== rendererWindow()?.webContents ||
-      event.senderFrame !== event.sender.mainFrame ||
-      shutdownStarted
-    )
-      throw new Error('forbidden');
+    if (!rendererSender(event) || shutdownStarted) throw new Error('forbidden');
     const link = CloudHostLinkSchema.nullable().parse(await client.remote.cloud.status());
     const id = CloudTargetSchema.shape.host.parse(host);
     if (!link || link.origin !== origin || id === link.id) return [];
     return cloudThreads(cloudWorkspace.account(link.origin), link.origin, id, archived === true);
   });
   ipcMain.handle('pi-kit:cloud-thread-action', async (event, source: unknown, target: unknown, command: unknown) => {
-    const current = () =>
-      !shutdownStarted &&
-      event.sender === rendererWindow()?.webContents &&
-      !event.sender.isDestroyed() &&
-      event.senderFrame === event.sender.mainFrame;
+    const current = () => !shutdownStarted && !!rendererSender(event);
     if (!current()) throw new Error('forbidden');
     const link = CloudHostLinkSchema.strict().parse(source);
     const state = await directoryForLink(link.origin);
@@ -954,19 +1092,13 @@ async function boot(): Promise<void> {
     return cloudThreadAction(account, link, state.directory, target, command);
   });
   ipcMain.handle('pi-kit:cloud-viewport', (event, host: unknown, bounds: unknown) => {
-    if (
-      event.sender !== rendererWindow()?.webContents ||
-      event.senderFrame !== event.sender.mainFrame ||
-      typeof host !== 'string'
-    )
-      throw new Error('forbidden');
+    if (!rendererSender(event) || typeof host !== 'string') throw new Error('forbidden');
     cloudWorkbench.viewport(event.sender, host, BrowserViewportSchema.shape.bounds.parse(bounds));
   });
   ipcMain.handle('pi-kit:cloud-target', async (event, value: unknown, language: unknown) => {
-    const win = rendererWindow();
-    if (!win || event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame || shutdownStarted)
-      throw new Error('forbidden');
-    if (value === null) return cloudWorkbench.close();
+    const win = rendererSender(event);
+    if (!win || shutdownStarted) throw new Error('forbidden');
+    if (value === null) return cloudWorkbench.close(event.sender);
     await openWorkbench(
       win,
       CloudTargetSchema.parse(value),
@@ -976,18 +1108,14 @@ async function boot(): Promise<void> {
   });
   ipcMain.handle('pi-kit:tray-threads', (event, input: unknown, copy: unknown) => {
     if (!fromRenderer(event)) throw new Error('forbidden');
+    if (event.sender !== rendererWindow()?.webContents) return;
     const labels = trayLabelsInput(copy);
     trayThreads = trayInput(input);
     trayLabels = labels;
     updateTray();
   });
   ipcMain.handle('pi-kit:cloud-workspace-open', (event, origin: unknown) => {
-    if (
-      shutdownStarted ||
-      event.sender !== rendererWindow()?.webContents ||
-      event.senderFrame !== event.sender.mainFrame
-    )
-      throw new Error('forbidden');
+    if (shutdownStarted || !rendererSender(event)) throw new Error('forbidden');
     return cloudWorkspace.open(origin, async (source, target) => {
       const win = rendererWindow();
       if (!win || shutdownStarted) return false;

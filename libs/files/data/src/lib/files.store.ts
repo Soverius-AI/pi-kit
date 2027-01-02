@@ -1,3 +1,4 @@
+import { workspaceActions } from '@pi-kit/agent-client';
 import { Language } from '@pi-kit/i18n';
 import { computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
@@ -6,15 +7,7 @@ import {
   type ApiResult,
   cloudWorkbenchHost,
   isUnavailableWorkbenchRoute,
-  sessionWorkspacePreview,
   errorMessage,
-  sessionCreateEntry,
-  sessionDeleteEntry,
-  sessionOpenInEditor,
-  sessionRenameEntry,
-  sessionRevealInFileManager,
-  sessionWorkspaceFiles,
-  sessionWorkspaceTree,
   unwrap,
   workspaceStatusStatus,
 } from '@pi-kit/api';
@@ -202,15 +195,7 @@ export const FilesStore = signalStore(
       const showIgnored = store.showIgnored();
       await store._request(
         `tree:${dir}`,
-        (signal) =>
-          readFileResponse(
-            sessionWorkspaceTree({
-              client: api.client,
-              path: { id: cwd },
-              query: { dir, ignored: showIgnored ? '1' : undefined },
-              signal,
-            }),
-          ),
+        (signal) => readFileResponse(workspaceActions({ client: api.client, signal }, cwd).tree(dir, showIgnored)),
         {
           valid: () => cwd === store.cwd() && showIgnored === store.showIgnored(),
           next: (nodes) => {
@@ -272,10 +257,7 @@ export const FilesStore = signalStore(
         patchState(store, { preview: { path } });
         await store._request(
           'preview',
-          (signal) =>
-            readFileResponse(
-              sessionWorkspacePreview({ client: api.client, path: { id: cwd }, query: { path }, signal }),
-            ),
+          (signal) => readFileResponse(workspaceActions({ client: api.client, signal }, cwd).preview(path)),
           {
             valid: () => current() && store.preview()?.path === path,
             next: ({ text }) => patchState(store, { preview: { path, text } }),
@@ -291,7 +273,7 @@ export const FilesStore = signalStore(
         return;
       }
       try {
-        const result = await unwrap(sessionOpenInEditor({ client: api.client, path: { id: cwd }, body: { path } }));
+        const result = await workspaceActions({ client: api.client }, cwd).open(path);
         if (!result.opened) toasts.show('info', result.reason ?? translate('files.filesStore.couldNotOpenTheFile'));
       } catch (error) {
         toasts.show('error', translate('files.filesStore.couldNotOpen', { value1: path, value2: errorMessage(error) }));
@@ -359,7 +341,7 @@ export const FilesStore = signalStore(
       }
       const path = joinPath(parent, answer.trim());
       try {
-        await unwrap(sessionCreateEntry({ client: api.client, path: { id: cwd }, body: { path, dir } }));
+        await workspaceActions({ client: api.client }, cwd).create(path, dir);
         if (!current()) return;
         if (parent && !store.expanded().has(parent))
           patchState(store, (s) => ({ expanded: new Set(s.expanded).add(parent) }));
@@ -387,7 +369,7 @@ export const FilesStore = signalStore(
       }
       const to = joinPath(parentOf(node.path), answer.trim());
       try {
-        await unwrap(sessionRenameEntry({ client: api.client, path: { id: cwd }, body: { from: node.path, to } }));
+        await workspaceActions({ client: api.client }, cwd).rename(node.path, to);
         if (!current()) return;
         if (node.dir && store.expanded().has(node.path)) {
           patchState(store, (s) => ({
@@ -499,15 +481,7 @@ export const FilesStore = signalStore(
         if (!cwd) return;
         await store._request(
           'search',
-          (requestSignal) =>
-            unwrap(
-              sessionWorkspaceFiles({
-                client: api.client,
-                path: { id: cwd },
-                query: { q: query, limit: 100 },
-                signal: requestSignal,
-              }),
-            ),
+          (requestSignal) => workspaceActions({ client: api.client, signal: requestSignal }, cwd).files(query),
           {
             signal,
             valid: () => cwd === store.cwd() && query === store.query().trim(),
@@ -646,13 +620,13 @@ export const FilesStore = signalStore(
             break;
           case 'reveal':
             if (cwd)
-              void unwrap(
-                sessionRevealInFileManager({ client: api.client, path: { id: cwd }, body: { path: node.path } }),
-              ).then(
-                (r) =>
-                  !r.opened && toasts.show('info', r.reason ?? translate('files.filesStore.couldNotRevealTheFile')),
-                (e) => toasts.show('error', errorMessage(e)),
-              );
+              void workspaceActions({ client: api.client }, cwd)
+                .reveal(node.path)
+                .then(
+                  (r) =>
+                    !r.opened && toasts.show('info', r.reason ?? translate('files.filesStore.couldNotRevealTheFile')),
+                  (e) => toasts.show('error', errorMessage(e)),
+                );
             break;
           case 'copy-path':
             void copy(cwd ? `${cwd.replace(/[\\/]$/, '')}/${node.path}` : node.path);
@@ -698,9 +672,7 @@ export const FilesStore = signalStore(
         const current = ownsFolder();
         try {
           if (c.kind === 'delete') {
-            await unwrap(
-              sessionDeleteEntry({ client: api.client, path: { id: cwd }, body: { path: c.node.path, confirm: true } }),
-            );
+            await workspaceActions({ client: api.client }, cwd).remove(c.node.path);
             if (current()) toasts.show('success', translate('files.filesStore.deleted', { value1: c.node.path }));
           } else {
             await changes.revert(c.node.path, 'worktree');

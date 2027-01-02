@@ -1,21 +1,11 @@
+import { deferred, testDatabase, testDirectory } from '../testing';
 import { PiPluginService } from '../pi/pi-plugin.service';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
   PLUGIN_CHANNELS,
-  type PiDialogRequest,
+  type ApproveSkillDraft,
   type SkillDraft,
   type SkillVerification,
   parseSkillText,
@@ -23,7 +13,7 @@ import {
   verifiedResultOfText,
 } from '@pi-kit/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Completion } from '../attendant/attendant.service';
+import type { AttendantService, Completion } from '../attendant/attendant.service';
 import { AttendantRepository } from '../db/attendant.repository';
 import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
@@ -40,7 +30,14 @@ const CANNED =
   '---\nname: add-a-migration\ndescription: Use when adding a table with its migration\n---\n\n# Add a migration\n\n## Steps\n1. Write the SQL\n2. Run the tests\n';
 const HEAD = 'b'.repeat(40);
 const BASE = 'a'.repeat(40);
-void ({} as PiDialogRequest);
+const completion: Completion = {
+  ok: true,
+  text: CANNED,
+  model: 'fake/canned',
+  inputTokens: 10,
+  outputTokens: 5,
+  cost: 0.001,
+};
 
 let base: string;
 let project: string;
@@ -52,13 +49,13 @@ let drafts: SkillDraftsRepository;
 let attendantRows: AttendantRepository;
 let service: LearnService;
 let settings: { enabled: boolean };
-let completions: string[];
-/** The signal each model call was given: the plugin API hands the session's on. */
-let signals: (AbortSignal | undefined)[];
+let completions: { kind: string; initiative: string; signal?: AbortSignal; status?: string }[];
 let reply: () => Promise<Completion> | Completion;
 let reloaded: string[];
 let touched: string[];
-let outcomeListener: ((threadId: string, kind: string, firstTime: boolean) => void) | undefined;
+const note = vi.fn();
+const enqueueTask = vi.fn(async (_id: string, task: () => Promise<void>) => task());
+let outcomeListener: ((threadId: string, kind: string, firstTime: boolean) => Promise<void>) | undefined;
 let listed: { type: string; name: string; label: string; description?: string }[];
 let transcriptFacts: { toolCalls: number; changedLines: number };
 const previousAgentDir = process.env['PI_CODING_AGENT_DIR'];
@@ -78,13 +75,13 @@ async function addThread(id: string): Promise<void> {
 }
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-learn-')));
+  base = realpathSync(testDirectory('pk-learn-'));
   project = join(base, 'project');
   agent = join(base, 'agent');
   mkdirSync(project);
   mkdirSync(agent);
   process.env['PI_CODING_AGENT_DIR'] = agent;
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
+  db = await testDatabase(join(base, 'data'));
   meta = new MetaRepository(db);
   await meta.touchWorkspace(project);
   rows = new ThreadsRepository(db);
@@ -92,28 +89,24 @@ beforeEach(async () => {
   attendantRows = new AttendantRepository(db);
   settings = { enabled: true };
   completions = [];
-  signals = [];
   reloaded = [];
   touched = [];
   outcomeListener = undefined;
+  enqueueTask.mockClear();
+  note.mockClear();
   listed = [];
   transcriptFacts = { toolCalls: 8, changedLines: 30 };
-  reply = () => ({ ok: true, text: CANNED, model: 'fake/canned', inputTokens: 10, outputTokens: 5, cost: 0.001 });
+  reply = () => completion;
   const attendant = {
     settings: () => settings,
     modelLabel: async () => 'fake/canned',
     allowedIn: () => true,
-    enqueueTask: (_id: string, task: () => Promise<void>) => void task(),
-    note: vi.fn(),
-    complete: async (
-      _row: unknown,
-      _prompt: unknown,
-      options: { describe: (text: string) => unknown; signal?: AbortSignal },
-    ) => {
+    enqueueTask,
+    note,
+    complete: async (_row: unknown, _prompt: unknown, options: Parameters<AttendantService['complete']>[2]) => {
       const done = await reply();
-      completions.push(done.ok ? done.text : done.code);
-      signals.push(options.signal);
-      if (done.ok) options.describe(done.text);
+      const { kind, initiative, signal, describe } = options;
+      completions.push({ kind, initiative, signal, status: done.ok ? describe(done.text).status : done.code });
       return done;
     },
   };
@@ -187,12 +180,19 @@ beforeEach(async () => {
   await addThread('thread-2');
 });
 
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
+afterEach(() => {
   if (previousAgentDir === undefined) delete process.env['PI_CODING_AGENT_DIR'];
   else process.env['PI_CODING_AGENT_DIR'] = previousAgentDir;
 });
+
+async function requestDraft(thread = 'thread-1') {
+  const { draft } = await service.request(thread);
+  if (!draft) throw new Error('Expected a pending draft');
+  return draft;
+}
+function approve(draft: SkillDraft, overrides: Partial<ApproveSkillDraft> = {}) {
+  return service.approve(draft.id, { name: 'add-a-migration', scope: 'project', text: draft.text, ...overrides });
+}
 
 const skillsIn = (folder: string): string[] => (existsSync(folder) ? readdirSync(folder) : []);
 
@@ -222,37 +222,24 @@ describe('asking for a draft', () => {
     expect(existsSync(join(project, '.pi'))).toBe(false);
     expect(skillsIn(join(agent, 'skills'))).toEqual([]);
     expect(touched).toContain('thread-1');
-  });
-
-  it('opens a learn suggestion for the sidebar chip, with the skill’s name', async () => {
-    const { draft } = await service.request('thread-1');
     expect(await attendantRows.openSuggestions('thread-1')).toEqual([
-      expect.objectContaining({ kind: 'learn', target: draft!.id, text: 'add-a-migration' }),
+      expect.objectContaining({ kind: 'learn', target: draft.id, text: 'add-a-migration' }),
     ]);
-  });
-
-  it('has one draft per thread: asking again returns it and asks the model nothing', async () => {
-    const first = await service.request('thread-1');
-    const again = await service.request('thread-1');
-    expect(again.draft!.id).toBe(first.draft!.id);
-    expect(completions).toHaveLength(1);
+    expect((await service.request('thread-1')).draft?.id).toBe(draft.id);
+    expect(completions).toMatchObject([{ kind: 'learn', initiative: 'person', status: 'done' }]);
   });
 
   it.each([false, true])(
     'shares overlapping automatic and manual draft requests (attendant first: %s)',
     async (attendantFirst) => {
       let finish!: () => void;
-      let started!: () => void;
-      const waiting = new Promise<void>((resolve) => {
-        started = resolve;
-      });
+      const { promise: waiting, resolve: started } = deferred();
       let calls = 0;
       reply = () =>
         new Promise<Completion>((resolve) => {
           calls++;
           started();
-          finish = () =>
-            resolve({ ok: true, text: CANNED, model: 'fake/canned', inputTokens: 10, outputTokens: 5, cost: 0.001 });
+          finish = () => resolve(completion);
         });
       const first = attendantFirst ? service.autoDraft('thread-1') : service.request('thread-1');
       await waiting;
@@ -274,7 +261,7 @@ describe('asking for a draft', () => {
   it('allows another draft attempt after the shared model call rejects', async () => {
     reply = () => Promise.reject(new Error('model disconnected'));
     await expect(service.request('thread-1')).rejects.toThrow('model disconnected');
-    reply = () => ({ ok: true, text: CANNED, model: 'fake/canned', inputTokens: 10, outputTokens: 5, cost: 0.001 });
+    reply = () => completion;
     expect((await service.request('thread-1')).status).toBe('drafted');
   });
 
@@ -324,18 +311,12 @@ describe('asking for a draft', () => {
 });
 
 describe('the attendant drafting by itself after an outcome', () => {
-  it('drafts a thread that looks worth it', async () => {
-    expect(await service.autoDraft('thread-1')).toBe('drafted');
-    expect(await drafts.forThread('thread-1')).toMatchObject({ madeBy: 'attendant', state: 'pending' });
-  });
-
   it('leaves a thread that is too small alone, without a model call, and says so once', async () => {
     transcriptFacts = { toolCalls: 3, changedLines: 30 };
     expect(await service.autoDraft('thread-1')).toBe('not-worth');
     expect(await service.autoDraft('thread-1')).toBe('not-worth');
     expect(completions).toHaveLength(0);
     expect(await drafts.forThread('thread-1')).toBeUndefined();
-    const note = (service as unknown as { attendant: { note: ReturnType<typeof vi.fn> } }).attendant.note;
     expect(note).toHaveBeenCalledTimes(1);
     expect(note.mock.calls[0][2]).toMatch(/Only 3 tool calls/);
   });
@@ -350,6 +331,7 @@ describe('the attendant drafting by itself after an outcome', () => {
       },
     ];
     expect(await service.autoDraft('thread-1')).toBe('not-worth');
+    expect(note.mock.calls[0][2]).toContain('The skill db-migrations already covers this.');
     expect(completions).toHaveLength(0);
   });
 
@@ -358,68 +340,41 @@ describe('the attendant drafting by itself after an outcome', () => {
     expect(await service.autoDraft('thread-1')).toBe('skipped');
     expect(completions).toHaveLength(0);
   });
-
-  it('does not draft a thread again after a discard', async () => {
-    const { draft } = await service.request('thread-1');
-    await service.discard(draft!.id);
-    expect(await service.autoDraft('thread-1')).toBe('skipped');
-    expect(completions).toHaveLength(1);
-  });
 });
 
 describe('the draft’s state machine: pending, then approved or discarded; a discard can be reopened', () => {
-  it('discard writes nothing, records the decision and closes the suggestion', async () => {
-    const { draft } = await service.request('thread-1');
-    const discarded = await service.discard(draft!.id);
+  it('discard closes the suggestion and only a reopened draft can be approved', async () => {
+    const draft = await requestDraft();
+    await expect(service.reopen(draft.id)).rejects.toThrow(/open already/);
+    const discarded = await service.discard(draft.id);
     expect(discarded).toMatchObject({ state: 'discarded', path: null });
     expect(discarded.decidedAt).toBeGreaterThan(0);
     expect(existsSync(join(project, '.pi'))).toBe(false);
     expect(skillsIn(join(agent, 'skills'))).toEqual([]);
     expect(await attendantRows.openSuggestions('thread-1')).toEqual([]);
-    // The thread is not drafted again: asking returns the discarded draft and the model is not asked.
-    expect((await service.request('thread-1')).draft).toMatchObject({ id: draft!.id, state: 'discarded' });
+    expect(await service.autoDraft('thread-1')).toBe('skipped');
+    expect((await service.request('thread-1')).draft).toMatchObject({ id: draft.id, state: 'discarded' });
     expect(completions).toHaveLength(1);
-  });
-
-  it('reopen makes it pending again with a suggestion; approving then works', async () => {
-    const { draft } = await service.request('thread-1');
-    await service.discard(draft!.id);
-    const reopened = await service.reopen(draft!.id);
-    expect(reopened).toMatchObject({ state: 'pending', decidedAt: null });
+    await expect(service.discard(draft.id)).rejects.toThrow(/discarded already/);
+    await expect(approve(draft)).rejects.toThrow(/discarded/);
+    expect(await service.reopen(draft.id)).toMatchObject({ state: 'pending', decidedAt: null });
     expect(await attendantRows.openSuggestions('thread-1')).toHaveLength(1);
-    const approved = await service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: draft!.text });
+    const approved = await approve(draft);
     expect(approved.draft.state).toBe('approved');
-  });
-
-  it('refuses transitions that do not exist', async () => {
-    const { draft } = await service.request('thread-1');
-    await expect((async () => await service.reopen(draft!.id))()).rejects.toThrow(/open already/);
-    await service.discard(draft!.id);
-    await expect((async () => await service.discard(draft!.id))()).rejects.toThrow(/discarded already/);
-    await expect(
-      service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: draft!.text }),
-    ).rejects.toThrow(/discarded/);
-    await service.reopen(draft!.id);
-    await service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: draft!.text });
-    await expect((async () => await service.reopen(draft!.id))()).rejects.toThrow(/approved/);
-    await expect((async () => await service.discard(draft!.id))()).rejects.toThrow(/approved/);
-    await expect(service.approve(draft!.id, { name: 'other', scope: 'project', text: draft!.text })).rejects.toThrow(
-      /approved already/,
-    );
-    await expect((async () => await service.discard('nope'))()).rejects.toThrow(/no such draft/);
+    await expect(service.reopen(draft.id)).rejects.toThrow(/approved/);
+    await expect(service.discard(draft.id)).rejects.toThrow(/approved/);
+    await expect(approve(draft, { name: 'other' })).rejects.toThrow(/approved already/);
+    await expect(service.discard('nope')).rejects.toThrow(/no such draft/);
   });
 });
 
 describe('approve is the only writer of a skills folder', () => {
-  it('writes .pi/skills/<name>/SKILL.md for the project scope, with the person’s edits and the provenance', async () => {
-    const { draft } = await service.request('thread-1');
-    const edited = draft!.text.replace('2. Run the tests', '2. Run the tests twice');
-    const approved = await service.approve(draft!.id, {
-      name: 'add-a-migration',
-      scope: 'project',
-      text: edited,
-      verify: true,
-    });
+  it('writes .pi/skills/<name>/SKILL.md for the project scope, with the person’s edits and corrected provenance', async () => {
+    const draft = await requestDraft();
+    const edited = draft.text
+      .replace('learnedFrom: thread-1', 'learnedFrom: elsewhere')
+      .replace('2. Run the tests', '2. Run the tests twice');
+    const approved = await approve(draft, { text: edited, verify: true });
     const file = join(project, '.pi', 'skills', 'add-a-migration', 'SKILL.md');
     expect(approved.path).toBe(file);
     expect(readFileSync(file, 'utf8')).toBe(approved.draft.text);
@@ -436,128 +391,77 @@ describe('approve is the only writer of a skills folder', () => {
     expect(touched.at(-1)).toBe('thread-1');
   });
 
-  it('writes into the user’s pi folder for the user scope', async () => {
-    const { draft } = await service.request('thread-1');
-    const approved = await service.approve(draft!.id, { name: 'add-a-migration', scope: 'user', text: draft!.text });
+  it('writes and retires a user skill under the agent directory', async () => {
+    const draft = await requestDraft();
+    const approved = await approve(draft, { scope: 'user', verify: true });
+    expect(approved.draft.verification).toEqual({ requested: true, state: 'not-run' });
     expect(approved.path).toBe(join(agent, 'skills', 'add-a-migration', 'SKILL.md'));
     expect(existsSync(join(project, '.pi'))).toBe(false);
     expect(approved.draft.scope).toBe('user');
+    await service.retire(draft.id);
+    expect(existsSync(approved.path)).toBe(false);
+    expect(existsSync(join(agent, 'skills', '.retired', 'add-a-migration', 'SKILL.md'))).toBe(true);
   });
 
-  it('renames the skill when the person changes the name (the frontmatter follows)', async () => {
-    const { draft } = await service.request('thread-1');
-    const approved = await service.approve(draft!.id, {
-      name: 'migrations-with-tests',
-      scope: 'project',
-      text: draft!.text,
-    });
-    expect(approved.path).toBe(join(project, '.pi', 'skills', 'migrations-with-tests', 'SKILL.md'));
-    expect(parseSkillText(approved.draft.text).name).toBe('migrations-with-tests');
-  });
-
-  it('refuses a name that would leave the skills folder, and writes nothing', async () => {
-    const { draft } = await service.request('thread-1');
+  it('keeps an invalid draft pending without writing unsafe names or malformed skills', async () => {
+    const draft = await requestDraft();
     for (const name of ['../escape', '..', 'a/b', '/etc/passwd', 'a\\b', 'x/../../y', '.hidden', 'UPPER', '']) {
-      await expect(
-        service.approve(draft!.id, { name: name || ' ', scope: 'project', text: draft!.text }),
-        name,
-      ).rejects.toThrow();
+      await expect(approve(draft, { name: name || ' ' }), name).rejects.toThrow();
+    }
+    for (const [text, problem] of [
+      ['just some text', /frontmatter/],
+      ['---\nname: add-a-migration\n---\nBody', /description/],
+      ['---\nname: add-a-migration\ndescription: d\n---\n', /instructions/],
+    ] as const) {
+      await expect(approve(draft, { text })).rejects.toThrow(problem);
     }
     expect(existsSync(join(project, '.pi'))).toBe(false);
     expect(existsSync(join(base, 'escape'))).toBe(false);
     expect(skillsIn(join(agent, 'skills'))).toEqual([]);
-    expect((await drafts.get(draft!.id))?.state).toBe('pending');
+    expect((await drafts.get(draft.id))?.state).toBe('pending');
   });
 
-  it('asks for another name when the folder is taken, and does not overwrite it', async () => {
+  it('preserves an existing skill and updates both folder and frontmatter on retry', async () => {
     mkdirSync(join(project, '.pi', 'skills', 'add-a-migration'), { recursive: true });
     writeFileSync(join(project, '.pi', 'skills', 'add-a-migration', 'SKILL.md'), 'mine');
-    const { draft } = await service.request('thread-1');
-    await expect(
-      service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: draft!.text }),
-    ).rejects.toThrow(/already exists.*Choose another name/);
+    const draft = await requestDraft();
+    await expect(approve(draft)).rejects.toThrow(/already exists.*Choose another name/);
     expect(readFileSync(join(project, '.pi', 'skills', 'add-a-migration', 'SKILL.md'), 'utf8')).toBe('mine');
-    expect((await drafts.get(draft!.id))?.state).toBe('pending');
-    const ok = await service.approve(draft!.id, { name: 'add-a-migration-2', scope: 'project', text: draft!.text });
+    expect((await drafts.get(draft.id))?.state).toBe('pending');
+    const ok = await approve(draft, { name: 'add-a-migration-2' });
     expect(ok.draft.state).toBe('approved');
+    expect(ok.path).toBe(join(project, '.pi', 'skills', 'add-a-migration-2', 'SKILL.md'));
+    expect(parseSkillText(ok.draft.text).name).toBe('add-a-migration-2');
   });
 
   it('asks for another name when pi already lists a skill of that name from anywhere', async () => {
     listed = [{ type: 'skills', name: 'add-a-migration', label: 'Package @acme/skills' }];
-    const { draft } = await service.request('thread-1');
-    await expect(
-      service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: draft!.text }),
-    ).rejects.toThrow(/pi already has a skill named add-a-migration \(Package @acme\/skills\)/);
+    const draft = await requestDraft();
+    await expect(approve(draft)).rejects.toThrow(
+      /pi already has a skill named add-a-migration \(Package @acme\/skills\)/,
+    );
     expect(existsSync(join(project, '.pi'))).toBe(false);
   });
 
-  it('refuses a text pi would not load', async () => {
-    const { draft } = await service.request('thread-1');
-    await expect(
-      service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: 'just some text' }),
-    ).rejects.toThrow(/frontmatter/);
-    await expect(
-      service.approve(draft!.id, {
-        name: 'add-a-migration',
-        scope: 'project',
-        text: '---\nname: add-a-migration\n---\nBody',
-      }),
-    ).rejects.toThrow(/description/);
-    await expect(
-      service.approve(draft!.id, {
-        name: 'add-a-migration',
-        scope: 'project',
-        text: '---\nname: add-a-migration\ndescription: d\n---\n',
-      }),
-    ).rejects.toThrow(/instructions/);
-    expect(existsSync(join(project, '.pi'))).toBe(false);
-  });
-
-  it('re-stamps the provenance if the person deleted or forged it', async () => {
-    const { draft } = await service.request('thread-1');
-    const forged = draft!.text.replace('learnedFrom: thread-1', 'learnedFrom: somewhere-else');
-    const approved = await service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: forged });
-    expect(provenanceOf(approved.draft.text).learnedFrom).toBe('thread-1');
-  });
-
-  it('is the only code in the backend that writes a SKILL.md', () => {
+  it('restricts skill writers and their callers to approved entry points', () => {
     const root = join(__dirname, '..');
-    const writers: string[] = [];
-    const walk = (dir: string): void => {
-      for (const name of readdirSync(dir)) {
-        const path = join(dir, name);
-        if (statSync(path).isDirectory()) walk(path);
-        else if (
-          /\.ts$/.test(name) &&
-          !/\.spec\.ts$/.test(name) &&
-          /writeFileSync|writeFile\(|appendFile/.test(readFileSync(path, 'utf8')) &&
-          /SKILL\.md/.test(readFileSync(path, 'utf8'))
-        )
-          writers.push(path.slice(root.length + 1));
-      }
-    };
-    walk(root);
-    // Approval, guarded verification updates, and user-requested installation own skill writes.
-    expect(writers.sort()).toEqual(['learn/learn.service.ts', 'learn/skill-files.ts', 'skills/skill-installer.ts']);
-  });
-
-  it('every writer is reached only from a user action: no background path imports a writer module or calls approve / save', () => {
-    const root = join(__dirname, '..');
-    const files: string[] = [];
-    const walk = (dir: string): void => {
-      for (const name of readdirSync(dir)) {
-        const path = join(dir, name);
-        if (statSync(path).isDirectory()) walk(path);
-        else if (/\.ts$/.test(name) && !/\.spec\.ts$/.test(name)) files.push(path);
-      }
-    };
-    walk(root);
-    const rel = (path: string) => path.slice(root.length + 1);
-    const importersOf = (module: string) =>
+    const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.ts') && !path.endsWith('.spec.ts'))
+      .map((path) => ({ path: path.replaceAll('\\', '/'), source: readFileSync(join(root, path), 'utf8') }));
+    const matching = (pattern: RegExp) =>
       files
-        .filter((f) => new RegExp(`from '(\\.|\\.\\.)/(?:[a-z-]+/)?${module}'`).test(readFileSync(f, 'utf8')))
-        .map(rel)
+        .filter(({ source }) => pattern.test(source))
+        .map(({ path }) => path)
         .sort();
+    const writers = files.filter(
+      ({ source }) => /SKILL\.md/.test(source) && /writeFileSync|writeFile\(|appendFile/.test(source),
+    );
+    expect(writers.map(({ path }) => path).sort()).toEqual([
+      'learn/learn.service.ts',
+      'learn/skill-files.ts',
+      'skills/skill-installer.ts',
+    ]);
+    const importersOf = (module: string) => matching(new RegExp(`from ['"]\\.{1,2}/(?:[a-z-]+/)?${module}['"]`));
     // Restrict writers and the managed deletion module to user-facing entry points and the Cloud team's required skills.
     expect(importersOf('skill-files')).toEqual([
       'learn/learn.service.ts',
@@ -573,17 +477,12 @@ describe('approve is the only writer of a skills folder', () => {
     ]);
     // The attendant, the plugin host, the outcome watcher and the pi session layer are the background paths: none of them may import a writer or call the two writing methods.
     const background = /^(attendant|plugins|outcomes|pi|agui|watch)\//;
-    const touchesAWriter = (text: string) =>
-      /skill-files'|managed-skills'|skill-installer'|\.approve\(|\.saveApproved\(/.test(text);
-    const offenders = files.filter((f) => background.test(rel(f)) && touchesAWriter(readFileSync(f, 'utf8'))).map(rel);
-    expect(offenders, 'a background path reaches a SKILL.md writer').toEqual([]);
-    // approve and saveApproved are called from the two user-facing entry points only.
-    const callers = files
-      .filter(
-        (f) => /\.approve\(|\.saveApproved\(/.test(readFileSync(f, 'utf8')) && !/learn\/learn\.service\.ts$/.test(f),
-      )
-      .map(rel)
-      .sort();
+    expect(
+      matching(/skill-files['"]|managed-skills['"]|skill-installer['"]|\.approve\(|\.saveApproved\(/).filter((path) =>
+        background.test(path),
+      ),
+    ).toEqual([]);
+    const callers = matching(/\.approve\(|\.saveApproved\(/).filter((path) => path !== 'learn/learn.service.ts');
     expect(callers).toEqual(['learn/learn.controller.ts', 'learn/learned-skills.service.ts']);
   });
 });
@@ -594,42 +493,35 @@ describe('the learn suggestion after an outcome', () => {
   });
 
   it('proposes learning from a merged thread: a pending draft and the learn suggestion for the sidebar chip', async () => {
-    outcomeListener?.('thread-1', 'merged', true);
-    await vi.waitFor(async () =>
-      expect(await drafts.forThread('thread-1')).toMatchObject({
-        state: 'pending',
-        madeBy: 'attendant',
-        name: 'add-a-migration',
-      }),
-    );
+    await outcomeListener?.('thread-1', 'merged', true);
+    expect(await drafts.forThread('thread-1')).toMatchObject({
+      state: 'pending',
+      madeBy: 'attendant',
+      name: 'add-a-migration',
+    });
     expect(await attendantRows.openSuggestions('thread-1')).toEqual([
       expect.objectContaining({ kind: 'learn', text: 'add-a-migration' }),
     ]);
     expect(await attendantRows.openSuggestions('thread-2')).toEqual([]);
   });
 
-  it('does not draft a thread again after the person discarded its draft, however often an outcome lands', async () => {
-    const { draft } = await service.request('thread-1');
-    await service.discard(draft!.id);
-    outcomeListener?.('thread-1', 'merged', false);
-    outcomeListener?.('thread-1', 'pr', false);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(completions).toHaveLength(1);
-    expect(await drafts.forThread('thread-1')).toMatchObject({ id: draft!.id, state: 'discarded' });
+  it('does not draft while a draft is pending, discarded, approved, or the attendant is off, or for a replay thread', async () => {
+    const draft = await requestDraft();
+    await outcomeListener?.('thread-1', 'merged', false);
+    await service.discard(draft.id);
+    await outcomeListener?.('thread-1', 'merged', false);
+    await outcomeListener?.('thread-1', 'pr', false);
+    expect(await drafts.forThread('thread-1')).toMatchObject({ id: draft.id, state: 'discarded' });
     expect(await attendantRows.openSuggestions('thread-1')).toEqual([]);
-  });
-
-  it('does not draft while a draft is pending, approved, or the attendant is off, or for a replay thread', async () => {
-    const { draft } = await service.request('thread-1');
-    outcomeListener?.('thread-1', 'merged', false);
-    await service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: draft!.text });
-    outcomeListener?.('thread-1', 'committed', false);
+    await service.reopen(draft.id);
+    await approve(draft);
+    await outcomeListener?.('thread-1', 'committed', false);
     settings.enabled = false;
-    outcomeListener?.('thread-2', 'merged', true);
+    await outcomeListener?.('thread-2', 'merged', true);
     settings.enabled = true;
     await meta.markVerificationThread('thread-2', 'some-draft');
-    outcomeListener?.('thread-2', 'merged', true);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await outcomeListener?.('thread-2', 'merged', true);
+    expect(enqueueTask).not.toHaveBeenCalled();
     expect(completions).toHaveLength(1);
     expect(await drafts.forThread('thread-2')).toBeUndefined();
   });
@@ -640,9 +532,9 @@ describe('an approved skill after the fact: edit, retire, restore', () => {
   const retiredFile = (name = 'add-a-migration') => join(project, '.pi', 'skills', '.retired', name, 'SKILL.md');
   let id: string;
   beforeEach(async () => {
-    const { draft } = await service.request('thread-1');
-    await service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: draft!.text });
-    id = draft!.id;
+    const draft = await requestDraft();
+    await approve(draft);
+    id = draft.id;
     reloaded.length = 0;
   });
 
@@ -699,14 +591,15 @@ describe('an approved skill after the fact: edit, retire, restore', () => {
     await drafts.setVerification(id, { state: 'running' });
     await expect(service.saveApproved(id, { text })).rejects.toThrow(/being verified/);
     await drafts.setVerification(id, null);
-    const second = await service.request('thread-2');
-    await expect(service.saveApproved(second.draft!.id, { text })).rejects.toThrow(/not an approved skill/);
+    const second = await requestDraft('thread-2');
+    await expect(service.saveApproved(second.id, { text })).rejects.toThrow(/not an approved skill/);
     rmSync(join(project, '.pi', 'skills', 'add-a-migration'), { recursive: true });
     await expect(service.saveApproved(id, { text })).rejects.toThrow(/gone/);
   });
 
-  it('retire moves the folder to .retired, records when, reloads the sessions, and deletes nothing', async () => {
+  it('retires and restores the original folder, refusing collisions and invalid transitions', async () => {
     const before = readFileSync(skillFile(), 'utf8');
+    await expect(service.unretire(id)).rejects.toThrow(/not retired/);
     const retired = await service.retire(id);
     expect(retired.state).toBe('approved');
     expect(await drafts.retiredAt(id)).toBeGreaterThan(0);
@@ -715,23 +608,6 @@ describe('an approved skill after the fact: edit, retire, restore', () => {
     expect(reloaded).toContain('thread-1');
     await expect(service.retire(id)).rejects.toThrow(/retired already/);
     await expect(service.saveApproved(id, { text: before })).rejects.toThrow(/retired/);
-  });
-
-  it('retires a user-scope skill into <agent dir>/skills/.retired/', async () => {
-    const second = await service.request('thread-2');
-    const approved = await service.approve(second.draft!.id, {
-      name: 'user-skill',
-      scope: 'user',
-      text: second.draft!.text.replace('name: add-a-migration', 'name: user-skill'),
-    });
-    await service.retire(second.draft!.id);
-    expect(existsSync(approved.path)).toBe(false);
-    expect(existsSync(join(agent, 'skills', '.retired', 'user-skill', 'SKILL.md'))).toBe(true);
-  });
-
-  it('restore moves it back; a taken place, a name pi lists now and a skill that is not retired are refused', async () => {
-    await expect(service.unretire(id)).rejects.toThrow(/not retired/);
-    await service.retire(id);
     mkdirSync(join(project, '.pi', 'skills', 'add-a-migration'), { recursive: true });
     await expect(service.unretire(id)).rejects.toThrow(/exists in the skills folder/);
     rmSync(join(project, '.pi', 'skills', 'add-a-migration'), { recursive: true });
@@ -777,70 +653,37 @@ describe('verification and the approval', () => {
     ...over,
   });
 
-  it('states the replay in the written file, but only a replay of exactly this text', async () => {
-    const { draft } = await service.request('thread-1');
-    await drafts.setVerification(draft!.id, finished(draft!.text));
-    const approved = await service.approve(draft!.id, {
-      name: 'add-a-migration',
-      scope: 'project',
-      text: draft!.text,
-      verify: true,
-    });
-    expect(verifiedResultOfText(readFileSync(approved.path, 'utf8'))).toBe('pass');
-    expect(readFileSync(approved.path, 'utf8')).toContain('    files: 2/2\n');
-    expect(approved.draft.verification).toMatchObject({ state: 'done', result: 'pass', requested: true });
-  });
+  it.each(['pass', 'partial'] as const)(
+    'keeps the %s replay on approval with verification requested',
+    async (result) => {
+      const draft = await requestDraft();
+      await drafts.setVerification(draft.id, finished(draft.text, { result }));
+      const approved = await approve(draft, { verify: true });
+      expect(verifiedResultOfText(readFileSync(approved.path, 'utf8'))).toBe(result);
+      expect(readFileSync(approved.path, 'utf8')).toContain('    files: 2/2\n');
+      expect(approved.draft.verification).toMatchObject({ state: 'done', result, requested: true });
+    },
+  );
 
   it('writes verified: null for a text that was edited after the replay', async () => {
-    const { draft } = await service.request('thread-1');
-    await drafts.setVerification(draft!.id, finished(draft!.text));
-    const approved = await service.approve(draft!.id, {
-      name: 'add-a-migration',
-      scope: 'project',
-      text: draft!.text.replace('2. Run the tests', '2. Run the tests twice'),
-    });
+    const draft = await requestDraft();
+    await drafts.setVerification(draft.id, finished(draft.text));
+    const approved = await approve(draft, { text: draft.text.replace('2. Run the tests', '2. Run the tests twice') });
     expect(readFileSync(approved.path, 'utf8')).toContain('  verified: null');
     expect(verifiedResultOfText(readFileSync(approved.path, 'utf8'))).toBeUndefined();
   });
 
   it('replaces a verified block the person typed, and one for a replay that never finished', async () => {
-    const { draft } = await service.request('thread-1');
-    const forged = draft!.text.replace('verified: null', 'verified:\n    result: pass\n    files: 9/9');
-    const approved = await service.approve(draft!.id, { name: 'add-a-migration', scope: 'project', text: forged });
+    const draft = await requestDraft();
+    const forged = draft.text.replace('verified: null', 'verified:\n    result: pass\n    files: 9/9');
+    const approved = await approve(draft, { text: forged });
     expect(readFileSync(approved.path, 'utf8')).toContain('  verified: null');
     expect(readFileSync(approved.path, 'utf8')).not.toContain('9/9');
 
-    const second = await service.request('thread-2');
-    await drafts.setVerification(
-      second.draft!.id,
-      finished(second.draft!.text, { state: 'running', result: undefined }),
-    );
-    const other = await service.approve(second.draft!.id, {
-      name: 'second-skill',
-      scope: 'user',
-      text: second.draft!.text,
-    });
+    const second = await requestDraft('thread-2');
+    await drafts.setVerification(second.id, finished(second.text, { state: 'running', result: undefined }));
+    const other = await approve(second, { name: 'second-skill', scope: 'user' });
     expect(readFileSync(other.path, 'utf8')).toContain('  verified: null');
-  });
-
-  it('the Verify first wish is added to a record that exists, and not in its place', async () => {
-    const { draft } = await service.request('thread-1');
-    await drafts.setVerification(draft!.id, finished(draft!.text, { result: 'partial' }));
-    const approved = await service.approve(draft!.id, {
-      name: 'add-a-migration',
-      scope: 'project',
-      text: draft!.text,
-      verify: true,
-    });
-    expect(approved.draft.verification).toMatchObject({ requested: true, state: 'done', result: 'partial' });
-    const second = await service.request('thread-2');
-    const withoutReplay = await service.approve(second.draft!.id, {
-      name: 'another',
-      scope: 'user',
-      text: second.draft!.text,
-      verify: true,
-    });
-    expect(withoutReplay.draft.verification).toEqual({ requested: true, state: 'not-run' });
   });
 
   it('draws nothing from a replay thread, which has nothing to teach', async () => {
@@ -859,22 +702,18 @@ describe('the plugin API (doc/docs/plugins.md)', () => {
       transcript: { threadId: 'thread-1', toolCalls: 8 },
       draft: null,
     });
-    const { draft } = await service.request('thread-1');
+    const draft = await requestDraft();
     expect(await service.plugin('thread-1', PLUGIN_CHANNELS.transcript, { requestId: 'r2' })).toMatchObject({
-      draft: { id: draft!.id, state: 'pending' },
+      draft: { id: draft.id, state: 'pending' },
     });
   });
 
-  it('finds another thread by the start of its id', async () => {
-    expect(
-      await service.plugin('thread-1', PLUGIN_CHANNELS.transcript, { requestId: 'r', thread: 'thread-2' }),
-    ).toMatchObject({ ok: true, transcript: { threadId: 'thread-2' } });
-    expect(
-      await service.plugin('thread-1', PLUGIN_CHANNELS.transcript, { requestId: 'r', thread: 'thread-' }),
-    ).toMatchObject({ ok: false, code: 'not-found' });
-    expect(
-      await service.plugin('thread-1', PLUGIN_CHANNELS.transcript, { requestId: 'r', thread: 'nope' }),
-    ).toMatchObject({ ok: false, code: 'not-found' });
+  it('resolves a unique transcript and refuses ambiguous or unknown thread ids', async () => {
+    const lookup = (thread: string) =>
+      service.plugin('thread-1', PLUGIN_CHANNELS.transcript, { requestId: 'r', thread });
+    expect(await lookup('thread-2')).toMatchObject({ ok: true, transcript: { threadId: 'thread-2' } });
+    expect(await lookup('thread-')).toMatchObject({ ok: false, code: 'not-found' });
+    expect(await lookup('nope')).toMatchObject({ ok: false, code: 'not-found' });
   });
 
   it('returns the outcome of a thread, or null', async () => {
@@ -895,8 +734,8 @@ describe('the plugin API (doc/docs/plugins.md)', () => {
     const ok = await service.plugin('thread-1', PLUGIN_CHANNELS.attendant, request, session.signal);
     expect(ok).toMatchObject({ ok: true, text: CANNED, model: 'fake/canned', cost: 0.001 });
     // The session's binding itself reaches the model call, so closing the session ends it (the attendant's own contract, proven in its spec).
-    expect(signals).toHaveLength(1);
-    expect(signals[0]).toBe(session.signal);
+    expect(completions).toHaveLength(1);
+    expect(completions[0].signal).toBe(session.signal);
 
     settings.enabled = false;
     const asked = await service.plugin('thread-2', PLUGIN_CHANNELS.attendant, request);
@@ -940,12 +779,6 @@ describe('the plugin API (doc/docs/plugins.md)', () => {
     expect(existsSync(join(project, '.pi'))).toBe(false);
   });
 
-  it('refuses a draft that is not a skill', async () => {
-    expect(
-      await service.plugin('thread-1', PLUGIN_CHANNELS.draft, { requestId: 'r', text: 'no frontmatter here' }),
-    ).toMatchObject({ ok: false, code: 'invalid' });
-  });
-
   describe('pi-kit:learn:verified', () => {
     const done: SkillVerification = {
       state: 'done',
@@ -969,7 +802,7 @@ describe('the plugin API (doc/docs/plugins.md)', () => {
     });
 
     it('starts the replay, waits for it, and answers with the report', async () => {
-      const { draft } = await service.request('thread-1');
+      const draft = await requestDraft();
       const answer = await service.plugin('thread-1', PLUGIN_CHANNELS.verified, {
         requestId: 'r',
         prompt: 'Do it again',
@@ -977,18 +810,18 @@ describe('the plugin API (doc/docs/plugins.md)', () => {
       expect(answer).toMatchObject({
         requestId: 'r',
         ok: true,
-        draft: { id: draft!.id, name: 'add-a-migration', state: 'pending' },
+        draft: { id: draft.id, name: 'add-a-migration', state: 'pending' },
         verification: { state: 'done', result: 'pass' },
       });
-      expect(started).toEqual([{ id: draft!.id, prompt: 'Do it again' }]);
+      expect(started).toEqual([{ id: draft.id, prompt: 'Do it again' }]);
     });
 
     it('only reads the last report with start: false', async () => {
-      const { draft } = await service.request('thread-1');
+      const draft = await requestDraft();
       expect(
         await service.plugin('thread-1', PLUGIN_CHANNELS.verified, { requestId: 'r', start: false }),
       ).toMatchObject({ ok: true, verification: null });
-      await drafts.setVerification(draft!.id, done);
+      await drafts.setVerification(draft.id, done);
       expect(
         await service.plugin('thread-1', PLUGIN_CHANNELS.verified, { requestId: 'r', start: false }),
       ).toMatchObject({ ok: true, verification: { result: 'pass' } });
@@ -1025,31 +858,17 @@ describe('the plugin API (doc/docs/plugins.md)', () => {
         code: 'invalid',
       });
     });
-
-    it('rejects an unknown field', async () => {
-      expect(await service.plugin('thread-1', PLUGIN_CHANNELS.verified, { requestId: 'r', nope: 1 })).toMatchObject({
-        ok: false,
-        code: 'invalid',
-      });
-    });
   });
 
   it('rejects a malformed request with a reason, and answers nothing without a requestId', async () => {
-    expect(
-      await service.plugin('thread-1', PLUGIN_CHANNELS.attendant, {
-        requestId: 'r',
-        task: 'other',
-        system: 'S',
-        user: 'U',
-      }),
-    ).toMatchObject({ ok: false, code: 'invalid' });
-    expect(
-      await service.plugin('thread-1', PLUGIN_CHANNELS.draft, { requestId: 'r', text: CANNED, extra: 1 }),
-    ).toMatchObject({ ok: false, code: 'invalid' });
+    const invalid = { ok: false, code: 'invalid' };
+    const send = (channel: string, body: Record<string, unknown>) =>
+      service.plugin('thread-1', channel, { requestId: 'r', ...body });
+    expect(await send(PLUGIN_CHANNELS.attendant, { task: 'other', system: 'S', user: 'U' })).toMatchObject(invalid);
+    expect(await send(PLUGIN_CHANNELS.draft, { text: 'no frontmatter here' })).toMatchObject(invalid);
+    expect(await send(PLUGIN_CHANNELS.draft, { text: CANNED, extra: 1 })).toMatchObject(invalid);
+    expect(await send(PLUGIN_CHANNELS.verified, { nope: 1 })).toMatchObject(invalid);
+    expect(await send('pi-kit:unknown', {})).toMatchObject(invalid);
     expect(await service.plugin('thread-1', PLUGIN_CHANNELS.transcript, {})).toBeUndefined();
-    expect(await service.plugin('thread-1', 'pi-kit:unknown', { requestId: 'r' })).toMatchObject({
-      ok: false,
-      code: 'invalid',
-    });
   });
 });

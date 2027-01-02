@@ -1,3 +1,19 @@
+import {
+  diffTextParts,
+  findInDiff,
+  type FindSide,
+  type DiffTextPart,
+  type DiffModel,
+  type HunkLabel,
+  type HunkLabelEntry,
+  type ReviewComment,
+  type Anchor,
+  type Draft,
+  type DiffMode,
+  type ViewRow,
+  buildRows,
+  spanAnchor,
+} from '@pi-kit/protocol';
 import { Language } from '@pi-kit/i18n';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { NgTemplateOutlet } from '@angular/common';
@@ -17,11 +33,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { PkIcon } from '@pi-kit/design-system';
-import { diffTextParts, findInDiff, type FindSide, type DiffTextPart } from './diff-find';
-import type { DiffModel, HunkLabel, HunkLabelEntry, ReviewComment } from '@pi-kit/protocol';
 import { DiffViewport } from './diff-viewport';
 import { diffTextWidth } from './diff-width';
-import { type Anchor, type Draft, type DiffMode, type ViewRow, buildRows, snippetOf } from './diff-rows';
 
 /** Puts the caret in the comment editor as it appears. */
 @Directive({ selector: 'textarea[pkDiffFocus]' })
@@ -389,15 +402,8 @@ export class PkDiffViewer {
   }
 
   private spanning(a: Anchor, b: Anchor, text: string | undefined): Draft {
-    const line = Math.min(a.line, b.line);
-    const endLine = Math.max(a.line, b.line);
-    const snippet =
-      line === endLine ? (a.line === line ? a.snippet : b.snippet) : snippetOf(this.model(), a.side, line, endLine);
     return {
-      side: a.side,
-      line,
-      ...(endLine > line ? { endLine } : {}),
-      snippet,
+      ...spanAnchor(this.model(), a, b),
       ...(text !== undefined ? { text } : {}),
     };
   }

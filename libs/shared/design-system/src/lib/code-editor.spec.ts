@@ -29,8 +29,8 @@ describe('PkCodeEditor', () => {
     return { fixture, el, field, host: fixture.componentInstance };
   };
 
-  it('draws a line number and a coloured row for every line, over a textarea with the same text', () => {
-    const { el, field } = setup();
+  it('keeps line numbers, highlights and the model in sync while typing', () => {
+    const { fixture, el, field, host } = setup();
     expect(Array.from(el.querySelectorAll('.ln span')).map((s) => s.textContent)).toEqual(['1', '2', '3', '4']);
     expect(el.querySelectorAll('.hl .row')).toHaveLength(4);
     expect(Array.from(el.querySelectorAll('.hl .k')).map((k) => k.textContent)).toEqual(['"a"', '"b"']);
@@ -39,10 +39,7 @@ describe('PkCodeEditor', () => {
     expect(field.value).toBe('{\n  "a": 1,\n  "b": "x"\n}');
     expect(field.getAttribute('spellcheck')).toBe('false');
     expect(field.getAttribute('wrap')).toBe('off');
-  });
 
-  it('typing updates the model and the colours', () => {
-    const { fixture, el, field, host } = setup();
     field.value = '{\n  "c": true\n}';
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();

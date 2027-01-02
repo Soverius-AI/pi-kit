@@ -1,3 +1,4 @@
+import { testRoom } from '../testing';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -19,16 +20,7 @@ describe('messaging channel upgrade', () => {
         await db.exec(readFileSync(join(migrations, name), 'utf8'));
       const database = { db } as DatabaseService;
       const rooms = new RoomsRepository(database);
-      await rooms.insert({
-        id: 'old-room',
-        title: 'Personal',
-        summary: '',
-        sourceThreadId: null,
-        projectFolder: '/tmp/room',
-        repository: '',
-        baseCommit: '',
-        createdAt: 1,
-      });
+      await rooms.insert(testRoom({ id: 'old-room', projectFolder: '/tmp/room' }));
       const source = 'phone:legacy-account:legacy-group:incoming';
       const { event } = await rooms.acceptMessage('old-room', { text: 'Retain this operation' }, source);
       const wake = await rooms.wakeBySource('old-room', source);
@@ -96,16 +88,7 @@ describe('messaging channel upgrade', () => {
         await db.exec(readFileSync(join(migrations, name), 'utf8'));
       const database = { db } as DatabaseService;
       const rooms = new RoomsRepository(database);
-      await rooms.insert({
-        id: 'shared-room',
-        title: 'Personal',
-        summary: '',
-        sourceThreadId: null,
-        projectFolder: '/tmp/room',
-        repository: '',
-        baseCommit: '',
-        createdAt: 1,
-      });
+      await rooms.insert(testRoom({ id: 'shared-room', projectFolder: '/tmp/room' }));
       const providers = ['whatsapp', 'signal', 'slack'] as const;
       for (const channel of providers) {
         let serial = 0;

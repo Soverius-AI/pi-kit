@@ -48,6 +48,13 @@ function fixture() {
 }
 
 describe('Windows detached desktop updater (injected operations; no installers)', () => {
+  const script = windowsDesktopUpdateScript('C:\\plan.json');
+  function position(step: string) {
+    const index = script.indexOf(step);
+    expect(index, `Missing update step: ${step}`).toBeGreaterThanOrEqual(0);
+    return index;
+  }
+
   it.skipIf(process.platform !== 'win32')(
     'parses the generated helper with the native Windows PowerShell parser without executing it',
     { timeout: 30_000 },
@@ -134,7 +141,6 @@ describe('Windows detached desktop updater (injected operations; no installers)'
     const { system, commands } = fixture();
     await preflightWindowsDesktopUpdate(options.root, system);
     const preflight = commands[0].args.at(-1)!;
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
     const shared = preflight
       .slice(preflight.indexOf('function Install-Scope'), preflight.indexOf('$null = Install-Scope'))
       .trim();
@@ -158,16 +164,12 @@ describe('Windows detached desktop updater (injected operations; no installers)'
     await preflightWindowsDesktopUpdate(options.root, system, true);
     expect(commands[0].args.at(-1)).toContain('Check-RestartContext $true');
     expect(commands[0].args.at(-1)).toContain('An elevated updater cannot safely restart this per-user backend');
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
-    expect(script.indexOf('Check-RestartContext ([bool] $state.host)')).toBeLessThan(
-      script.indexOf("Cli @('service', 'stop')"),
-    );
+    expect(position('Check-RestartContext ([bool] $state.host)')).toBeLessThan(position("Cli @('service', 'stop')"));
   });
 
   it('orders checksum, identity and host checks before stop, with elevation checked again in helper', () => {
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
-    const stop = script.indexOf("Cli @('service', 'stop')");
-    const installer = script.indexOf('Start-Process -FilePath $p.archive');
+    const stop = position("Cli @('service', 'stop')");
+    const installer = position('Start-Process -FilePath $p.archive');
     for (const check of [
       '$scope = Install-Scope',
       '$sha.ComputeHash',
@@ -175,7 +177,7 @@ describe('Windows detached desktop updater (injected operations; no installers)'
       'Get-AuthenticodeSignature',
       '$state = Host-State',
     ])
-      expect(script.indexOf(check)).toBeLessThan(stop);
+      expect(position(check)).toBeLessThan(stop);
     expect(stop).toBeLessThan(installer);
     expect(script).toContain('$state.host.pid -ne $o.hostPid');
     expect(script).toContain('$state.desktopAttached -ne $false');
@@ -191,18 +193,16 @@ describe('Windows detached desktop updater (injected operations; no installers)'
     await preflightWindowsDesktopUpdate(options.root, system);
     expect(commands[0].args.at(-1)).toContain('Check-OtherInstalls (Join-Path');
     expect(commands[0].args.at(-1)).toContain("'pi-kit.exe')");
-    const script = windowsDesktopUpdateScript('C:\\\\plan.json');
     expect(script).toContain('Get-CimInstance -ClassName Win32_Process -Filter "Name = \'pi-kit.exe\'"');
     expect(script).toContain('if (!$process.ExecutablePath) { throw');
     expect(script).toContain('[IO.Path]::GetFullPath($process.ExecutablePath), $expected');
     const guard = 'Check-OtherInstalls $o.executable';
-    expect(script.indexOf(guard)).toBeLessThan(script.indexOf("Cli @('service', 'stop')"));
-    expect(script.lastIndexOf(guard)).toBeGreaterThan(script.indexOf("Cli @('service', 'stop')"));
-    expect(script.lastIndexOf(guard)).toBeLessThan(script.indexOf('Start-Process -FilePath $p.archive'));
+    expect(position(guard)).toBeLessThan(position("Cli @('service', 'stop')"));
+    expect(script.lastIndexOf(guard)).toBeGreaterThan(position("Cli @('service', 'stop')"));
+    expect(script.lastIndexOf(guard)).toBeLessThan(position('Start-Process -FilePath $p.archive'));
   });
 
   it('permits checksum-protected unsigned pairs but requires matching valid signers for signed installs', () => {
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
     expect(script).toContain("$current.Status -eq 'Valid'");
     expect(script).toContain("$installer.Status -ne 'Valid'");
     expect(script).toContain('$current.SignerCertificate.Subject -cne $installer.SignerCertificate.Subject');
@@ -211,20 +211,18 @@ describe('Windows detached desktop updater (injected operations; no installers)'
   });
 
   it('runs NSIS silently with original root as the final unquoted /D suffix, waits, then verifies the new CLI', () => {
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
     expect(script).toContain("-ArgumentList ('/S ' + $scope + ' /D=' + $o.root) -PassThru -Wait");
     expect(script).toContain('$process.ExitCode -ne 0');
     expect(script).toContain('Start-Process -FilePath $o.executable -ArgumentList $commandArguments');
     expect(script).toContain("$env:ELECTRON_RUN_AS_NODE = '1'");
-    expect(script.indexOf("Cli @('--version')")).toBeGreaterThan(script.indexOf('Start-Process -FilePath'));
+    expect(position("Cli @('--version')")).toBeGreaterThan(position('Start-Process -FilePath'));
     expect(script).toContain("$version -cne ('pi-kit ' + $p.version)");
   });
 
   it('owns an exclusive per-install lock before stopping and cleans staging without removing diagnostics', () => {
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
     expect(script).toContain("$o.root.TrimEnd('\\\\') + '.update-lock'");
     expect(script).toContain('[IO.File]::Open($lockPath, [IO.FileMode]::CreateNew');
-    expect(script.indexOf('$lock = [IO.File]::Open')).toBeLessThan(script.indexOf("Cli @('service', 'stop')"));
+    expect(position('$lock = [IO.File]::Open')).toBeLessThan(position("Cli @('service', 'stop')"));
     expect(script).toContain('if ($lock) {');
     expect(script).toContain('$lock.Dispose()');
     expect(script).toContain('[IO.File]::Delete($lockPath)');
@@ -233,8 +231,7 @@ describe('Windows detached desktop updater (injected operations; no installers)'
   });
 
   it('polls authenticated service JSON for bounded backend readiness and expected identity/version', () => {
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
-    const poll = script.slice(script.indexOf('function Wait-Backend'), script.indexOf('# Let the initiating'));
+    const poll = script.slice(position('function Wait-Backend'), position('# Let the initiating'));
     expect(poll).toContain('[DateTime]::UtcNow.AddSeconds(60)');
     expect(poll).toContain("Cli @('service', 'status', '--json') @(0, 1, 3) $remaining");
     expect(poll).toContain('($deadline - [DateTime]::UtcNow).TotalMilliseconds');
@@ -247,16 +244,13 @@ describe('Windows detached desktop updater (injected operations; no installers)'
     expect(poll).toContain("throw ('Service backend did not become ready");
     expect(script).toContain('$restartVersion = $state.host.version');
     expect(script).toContain('$restartVersion = $p.version');
-    expect(script.indexOf('$state = Wait-Backend $restartVersion')).toBeGreaterThan(
-      script.indexOf("Cli @('service', 'start')"),
-    );
+    expect(position('$state = Wait-Backend $restartVersion')).toBeGreaterThan(position("Cli @('service', 'start')"));
     expect(script).toContain("Status 'failed' ('Service restart failed: '");
     expect(script).not.toContain('Service start returned without a running host.');
   });
 
   it('bounds every CLI child, drains output to unique files, kills on timeout and cleans resources', () => {
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
-    const cli = script.slice(script.indexOf('function Cli('), script.indexOf('function Host-State'));
+    const cli = script.slice(position('function Cli('), position('function Host-State'));
     expect(cli).toContain('[int] $timeoutMs = 60000');
     expect(cli).toContain("if ($timeoutMs -le 0) { throw 'CLI deadline expired before launch.' }");
     expect(cli).toContain("$argument -notmatch '^[a-zA-Z0-9-]+$'");
@@ -279,8 +273,7 @@ describe('Windows detached desktop updater (injected operations; no installers)'
   });
 
   it('restarts only a previously running service in finally, preserving diagnostics on installer failure', () => {
-    const script = windowsDesktopUpdateScript('C:\\plan.json');
-    expect(script.indexOf('$restart = $true')).toBeLessThan(script.indexOf("Cli @('service', 'stop')"));
+    expect(position('$restart = $true')).toBeLessThan(position("Cli @('service', 'stop')"));
     expect(script).toContain('} finally {\n  if ($restart)');
     expect(script).toContain("Cli @('service', 'start')");
     expect(script).toContain("Status 'failed' $_.Exception.Message");

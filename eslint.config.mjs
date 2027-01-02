@@ -56,6 +56,15 @@ const depConstraints = [
   { sourceTag: 'type:api', onlyDependOnLibsWithTags: ['type:data', 'type:util', 'scope:shared'] },
 ];
 
+const boundaries = (...allowed) => [
+  'error',
+  {
+    enforceBuildableLibDependency: true,
+    allow: [...allowed, '^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
+    depConstraints,
+  },
+];
+
 export default [
   ...nx.configs['flat/base'],
   ...nx.configs['flat/typescript'],
@@ -77,14 +86,7 @@ export default [
   {
     files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'],
     rules: {
-      '@nx/enforce-module-boundaries': [
-        'error',
-        {
-          enforceBuildableLibDependency: true,
-          allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
-          depConstraints,
-        },
-      ],
+      '@nx/enforce-module-boundaries': boundaries(),
     },
   },
   {
@@ -110,7 +112,11 @@ export default [
   {
     files: ['**/*.spec.ts'],
     // A test that dereferences a value that may be undefined fails on its own; the assertion keeps the test readable.
-    rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'off',
+      // Shared fixtures belong only in specs, including those of buildable libraries.
+      '@nx/enforce-module-boundaries': boundaries('@pi-kit/testing'),
+    },
   },
   {
     files: angularTs,

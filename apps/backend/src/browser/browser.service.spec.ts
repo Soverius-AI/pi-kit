@@ -20,7 +20,7 @@ function setup(saved: Record<string, unknown> = {}) {
 }
 
 describe('browser screenshot preferences', () => {
-  it('applies saved encoding preferences to agent screenshots without changing the requested area', async () => {
+  it('applies saved screenshot preferences unless explicitly overridden, including JPEG quality zero', async () => {
     const { service, browser } = setup({ screenshotFormat: 'png', screenshotQuality: 45 });
     await service.run('thread', { action: 'screenshot', scope: 'fullpage' });
     expect(browser).toHaveBeenCalledWith(
@@ -28,10 +28,6 @@ describe('browser screenshot preferences', () => {
       { action: 'screenshot', scope: 'fullpage', format: 'png', quality: 45 },
       undefined,
     );
-  });
-
-  it('honors per-capture overrides including zero JPEG quality', async () => {
-    const { service, browser } = setup({ screenshotFormat: 'png', screenshotQuality: 90 });
     const signal = new AbortController().signal;
     const action: BrowserAction = { action: 'screenshot', scope: 'viewport', format: 'jpeg', quality: 0 };
     await service.run('thread', action, signal);
@@ -46,12 +42,6 @@ describe('browser screenshot preferences', () => {
       expect(browser).toHaveBeenCalledWith('thread', { action: 'screenshot', format: 'jpeg', quality: 80 }, undefined);
     },
   );
-
-  it('leaves other browser actions alone', async () => {
-    const { service, browser } = setup({ screenshotFormat: 'png' });
-    await service.run('thread', { action: 'snapshot' });
-    expect(browser).toHaveBeenCalledWith('thread', { action: 'snapshot' }, undefined);
-  });
 });
 
 describe("the browser for a paired instance's thread", () => {

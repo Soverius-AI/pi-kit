@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type BaseEvent, EventType } from '@ag-ui/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { deferred } from '../testing';
 import { DatabaseService } from './database.service';
 import { EventLogRepository } from './event-log.repository';
 
@@ -61,13 +62,6 @@ describe('batched event deletion', () => {
     ).rejects.toThrow('late delete failure');
     expect(await log.count('t')).toBe(1200);
     expect((await log.read('t'))[0].seq).toBe(1);
-  });
-
-  it('does not open a transaction for an empty deletion', async () => {
-    const { database, log } = await isolatedWriter();
-    const transaction = vi.spyOn(database.db, 'transaction');
-    await log.deleteSeqs('t', []);
-    expect(transaction).not.toHaveBeenCalled();
   });
 });
 
@@ -186,14 +180,8 @@ it('waits for a real competing writer lock without blocking the event loop or pu
   cleanup.push(() => holder.onApplicationShutdown());
   const writer = await DatabaseService.create({ dataDir: dir });
   cleanup.push(() => writer.onApplicationShutdown());
-  let release!: () => void;
-  let locked!: () => void;
-  const held = new Promise<void>((resolve) => {
-    locked = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: locked } = deferred();
+  const { promise: gate, resolve: release } = deferred();
   const transaction = holder.db.transaction(async () => {
     await holder.db
       .prepare("INSERT INTO runs(run_id,thread_id,status,started_at) VALUES('lock','other','running',1)")

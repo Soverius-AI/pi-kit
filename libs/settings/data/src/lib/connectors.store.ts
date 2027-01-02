@@ -1,3 +1,4 @@
+import { connectorActions } from '@pi-kit/agent-client';
 import { Language } from '@pi-kit/i18n';
 import { DestroyRef, InjectionToken, computed, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
@@ -5,8 +6,6 @@ import {
   ApiClient,
   connectorsCatalog,
   connectorsConnect,
-  connectorsDisconnect,
-  connectorsExposure,
   errorMessage,
   mcpCancelSignIn,
   mcpChange,
@@ -525,33 +524,20 @@ export const ConnectorsStore = signalStore(
         if (retry && current()) await methods.connect(id);
       },
 
-      disconnect: (name: string): Promise<boolean> =>
+      disconnect: (name: string) =>
         run(
           name,
           false,
-          (thread) =>
-            unwrap(
-              connectorsDisconnect({ client: api.client, path: { name }, query: { thread: thread || undefined } }),
-            ),
+          (thread) => connectorActions({ client: api.client }, name, thread ?? undefined).disconnect(),
           name,
         ),
-
-      setExposure(name: string, exposure: ConnectorExposure): Promise<boolean> {
-        return run(
+      setExposure: (name: string, exposure: ConnectorExposure) =>
+        run(
           name,
           true,
-          (thread) =>
-            unwrap(
-              connectorsExposure({
-                client: api.client,
-                path: { name },
-                query: { thread: thread as string },
-                body: { exposure },
-              }),
-            ),
+          (thread) => connectorActions({ client: api.client }, name, thread ?? undefined).exposure(exposure),
           name,
-        );
-      },
+        ),
 
       cancelSignIn: (name: string): Promise<boolean> =>
         signInAct(name, (thread) => unwrap(mcpCancelSignIn({ client: api.client, path: { name }, query: { thread } }))),

@@ -50,6 +50,38 @@ describe('ShadowRepo', () => {
   });
   afterEach(async () => rmSync(base, { recursive: true, force: true, maxRetries: 5 }));
 
+  it('undoes and redoes just one patch in a subfolder, preserving other changes and the real index', async () => {
+    const shadow = await ShadowRepo.open(join(repo, 'src'), data, registry);
+    if (!shadow) throw new Error('Missing snapshot repo');
+    write('src/old file.ts', 'before');
+    const before = await shadow.capture();
+    write('src/a.ts', 'edited');
+    write('src/new.ts', 'created');
+    rmSync(join(repo, 'src/old file.ts'));
+    const after = await shadow.capture();
+    const paths = (await shadow.changes(before, after)).map((f) => f.path);
+    expect(paths).toEqual(['a.ts', 'new.ts', 'old file.ts']);
+    write('src/unrelated.txt', 'keep');
+    sh(repo, 'add', 'src/unrelated.txt');
+    const index = sh(repo, 'write-tree');
+    const apply = (from: string, to: string) => shadow.applyTurn(from, to, paths, () => undefined);
+    await apply(after, before);
+    expect(readFileSync(join(repo, 'src/a.ts'), 'utf8')).toBe('one\ntwo\n');
+    expect(existsSync(join(repo, 'src/new.ts'))).toBe(false);
+    expect(readFileSync(join(repo, 'src/old file.ts'), 'utf8')).toBe('before');
+    await apply(before, after);
+    expect(readFileSync(join(repo, 'src/a.ts'), 'utf8')).toBe('edited');
+    expect(readFileSync(join(repo, 'src/new.ts'), 'utf8')).toBe('created');
+    expect(existsSync(join(repo, 'src/old file.ts'))).toBe(false);
+    expect(readFileSync(join(repo, 'src/unrelated.txt'), 'utf8')).toBe('keep');
+    expect(sh(repo, 'write-tree')).toBe(index);
+    sh(repo, 'add', 'src/a.ts');
+    await expect(apply(after, before)).rejects.toThrow('Unstage');
+    write('src/new.ts', 'outside edit');
+    await expect(apply(after, before)).rejects.toThrow('Changed since');
+    expect(readFileSync(join(repo, 'src/new.ts'), 'utf8')).toBe('outside edit');
+  });
+
   it('records edits, new and deleted files between two snapshots, with line counts', async () => {
     const shadow = (await ShadowRepo.open(repo, data, registry))!;
     const before = await shadow.capture();
@@ -88,18 +120,6 @@ describe('ShadowRepo', () => {
     write('src/a.ts', 'edited\n');
     write('outside.md', 'not in the folder\n');
     expect((await shadow.changes(before, await shadow.capture())).map((c) => c.path)).toEqual(['a.ts']);
-  });
-
-  it('restores a file as a snapshot has it, and deletes one the snapshot does not have', async () => {
-    const shadow = (await ShadowRepo.open(repo, data, registry))!;
-    const before = await shadow.capture();
-    write('src/a.ts', 'broken\n');
-    write('src/new.ts', 'n\n');
-    await shadow.restore(before, 'src/a.ts');
-    await shadow.restore(before, 'src/new.ts');
-    expect(readFileSync(join(repo, 'src/a.ts'), 'utf8')).toBe('one\ntwo\n');
-    expect(existsSync(join(repo, 'src/new.ts'))).toBe(false);
-    expect(sh(repo, 'status', '--porcelain')).toBe('');
   });
 
   it('takes paths literally: restoring or diffing `pages/[id].tsx` leaves `pages/i.tsx` alone', async () => {

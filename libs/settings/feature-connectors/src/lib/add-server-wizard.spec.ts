@@ -35,27 +35,46 @@ describe('AddServerWizard', () => {
     loadStatus: vi.fn(async () => undefined),
   };
 
-  const open = () => {
-    const fixture = TestBed.createComponent(AddServerWizard);
-    fixture.detectChanges();
-    return fixture;
+  const open = (tile?: string, scope?: 'project') => {
+    const f = TestBed.createComponent(AddServerWizard);
+    f.detectChanges();
+    if (scope) fill(f, 'gallery-scope', scope);
+    if (tile) click(f, 'tile-' + tile);
+    return f;
   };
   const root = (f: { nativeElement: unknown }): HTMLElement => f.nativeElement as HTMLElement;
   const q = <T extends HTMLElement = HTMLElement>(f: { nativeElement: unknown }, selector: string): T | null =>
     root(f).querySelector<T>(selector);
-  const type = (f: ReturnType<typeof open>, selector: string, value: string): void => {
-    const input = q<HTMLInputElement>(f, selector) as HTMLInputElement;
-    input.value = value;
-    input.dispatchEvent(new Event('input'));
+  const fill = (f: ReturnType<typeof open>, id: string, value: string): void => {
+    const field = q<HTMLInputElement | HTMLSelectElement>(f, `[data-testid=${id}]`)!;
+    field.value = value;
+    field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input'));
     f.detectChanges();
   };
-  const click = (f: ReturnType<typeof open>, selector: string): void => {
-    q(f, selector)?.click();
+  const click = (f: ReturnType<typeof open>, id: string): void => {
+    q(f, `[data-testid=${id}]`)!.click();
     f.detectChanges();
   };
-  const settle = async (f: ReturnType<typeof open>): Promise<void> => {
+  const submit = async (f: ReturnType<typeof open>) => {
+    click(f, 'server-add');
     await f.whenStable();
     f.detectChanges();
+  };
+  const upload = async (f: ReturnType<typeof open>, name: string, data: object) => {
+    const input = q<HTMLInputElement>(f, '[data-testid=connector-client-file]')!;
+    Object.defineProperty(input, 'files', { value: [new File([JSON.stringify(data)], name)] });
+    input.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve));
+    await f.whenStable();
+    f.detectChanges();
+  };
+  const commandServer = (name: string, args: string) => {
+    const f = open('custom');
+    fill(f, 'custom-name', name);
+    fill(f, 'custom-kind', 'command');
+    fill(f, 'custom-command', 'npx');
+    fill(f, 'custom-args', args);
+    return f;
   };
 
   const composio = { open: vi.fn() };
@@ -91,10 +110,6 @@ describe('AddServerWizard', () => {
     ).toEqual(['For me', 'This project only']);
     expect(root(f).querySelectorAll('.dots i.on')).toHaveLength(1);
     expect(q(f, '.foot .hint')?.textContent).toBe('Step 1 of 2, next: details');
-  });
-
-  it('offers Composio as an optional tile that opens its own dialog', () => {
-    const f = open();
     expect(q(f, '[data-testid=tile-composio-apps]')?.textContent).toContain('optional');
     q<HTMLButtonElement>(f, '[data-testid=tile-composio-apps]')?.click();
     expect(composio.open).toHaveBeenCalled();
@@ -102,11 +117,11 @@ describe('AddServerWizard', () => {
 
   it('the search narrows the gallery', () => {
     const f = open();
-    type(f, '[data-testid=gallery-search]', 'jira');
+    fill(f, 'gallery-search', 'jira');
     expect(
       Array.from(root(f).querySelectorAll('.pk-gallery button')).map((b) => b.getAttribute('data-testid')),
     ).toEqual(['tile-atlassian']);
-    type(f, '[data-testid=gallery-search]', 'zzzz');
+    fill(f, 'gallery-search', 'zzzz');
     expect(root(f).textContent).toContain('No service matches');
   });
 
@@ -130,32 +145,28 @@ describe('AddServerWizard', () => {
   });
 
   it('a catalog service goes to its details and is added without a check; an OAuth one asks for no input', async () => {
-    const f = open();
-    click(f, '[data-testid=tile-linear]');
+    const f = open('linear');
     expect(q(f, '[data-wstep=details]')).not.toBeNull();
     expect(q(f, '[data-testid=details-service]')?.textContent).toContain('Linear');
     expect(q(f, '[data-testid=connector-token]')).toBeNull();
     expect(q(f, '[data-testid=server-add]')?.textContent?.trim()).toBe('Add and sign in');
     expect(q(f, '[data-testid=check-server]')).toBeNull();
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    await submit(f);
     expect(store.check).not.toHaveBeenCalled();
     expect(store.add).toHaveBeenCalledWith(expect.objectContaining({ id: 'linear', scope: 'user' }));
   });
 
   it('a token service asks for the token in a password field, says where it goes, and sends it once', async () => {
     const bearer = CONNECTOR_CATALOG.connectors.find((c) => c.auth.type === 'bearer')!;
-    const f = open();
-    click(f, `[data-testid=tile-${bearer.id}]`);
+    const f = open(bearer.id);
     const field = q<HTMLInputElement>(f, '[data-testid=connector-token]') as HTMLInputElement;
     expect(field.type).toBe('password');
     expect(root(f).textContent).toContain('macOS Keychain');
-    click(f, '[data-testid=server-add]');
+    click(f, 'server-add');
     expect(q(f, '[data-testid=server-error]')?.textContent).toBe('Paste the token first.');
     expect(store.add).not.toHaveBeenCalled();
     field.value = 'ghp_secret_token_value';
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    await submit(f);
     expect(store.add).toHaveBeenCalledWith(expect.objectContaining({ id: bearer.id, token: 'ghp_secret_token_value' }));
     // the field is emptied before the request leaves, and the token is on no part of the page
     expect(field.value).toBe('');
@@ -163,29 +174,24 @@ describe('AddServerWizard', () => {
   });
 
   it('Google: shows the setup steps, starts on read only, fills the client from the downloaded JSON and checks the id', async () => {
-    const f = open();
-    click(f, '[data-testid=tile-gmail]');
+    const f = open('gmail');
     const steps = q(f, '[data-testid=connector-setup-steps]');
     expect(steps?.querySelectorAll('li').length).toBeGreaterThanOrEqual(5);
     expect(steps?.textContent).toContain('Error 403: access_denied');
     expect(steps?.querySelector<HTMLAnchorElement>('a[href*="gmailmcp.googleapis.com"]')).not.toBeNull();
     expect(q<HTMLSelectElement>(f, '[data-testid=variant]')?.value).toBe('readonly');
 
-    type(f, '[data-testid=connector-client-id]', 'GOCSPX-not-an-id');
-    click(f, '[data-testid=server-add]');
+    fill(f, 'connector-client-id', 'GOCSPX-not-an-id');
+    click(f, 'server-add');
     expect(q(f, '[data-testid=server-error]')?.textContent).toContain('.apps.googleusercontent.com');
     expect(store.add).not.toHaveBeenCalled();
 
-    const input = q<HTMLInputElement>(f, '[data-testid=connector-client-file]') as HTMLInputElement;
-    const json = JSON.stringify({ web: { client_id: '1-a.apps.googleusercontent.com', client_secret: 'GOCSPX-s' } });
-    Object.defineProperty(input, 'files', { value: [new File([json], 'client_secret.json')], configurable: true });
-    input.dispatchEvent(new Event('change'));
-    await new Promise((resolve) => setTimeout(resolve));
-    await settle(f);
+    await upload(f, 'client_secret.json', {
+      web: { client_id: '1-a.apps.googleusercontent.com', client_secret: 'GOCSPX-s' },
+    });
     expect(q<HTMLInputElement>(f, '[data-testid=connector-client-id]')?.value).toBe('1-a.apps.googleusercontent.com');
     expect(q<HTMLInputElement>(f, '[data-testid=connector-client-secret]')?.value).toBe('GOCSPX-s');
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    await submit(f);
     expect(store.add).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'gmail',
@@ -197,13 +203,8 @@ describe('AddServerWizard', () => {
   });
 
   it('Google: a file without a client is refused with a clear message', async () => {
-    const f = open();
-    click(f, '[data-testid=tile-google-calendar]');
-    const input = q<HTMLInputElement>(f, '[data-testid=connector-client-file]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', { value: [new File(['{"type":"service_account"}'], 'key.json')] });
-    input.dispatchEvent(new Event('change'));
-    await new Promise((resolve) => setTimeout(resolve));
-    await settle(f);
+    const f = open('google-calendar');
+    await upload(f, 'key.json', { type: 'service_account' });
     expect(q(f, '[data-testid=server-error]')?.textContent).toContain('not an OAuth client file');
   });
 
@@ -222,16 +223,14 @@ describe('AddServerWizard', () => {
         clientId: '1-a.apps.googleusercontent.com',
       },
     ]);
-    const f = open();
-    click(f, '[data-testid=tile-google-calendar]');
+    const f = open('google-calendar');
     const reuse = q<HTMLInputElement>(f, '[data-testid=connector-shared-app] input') as HTMLInputElement;
     expect(q(f, '[data-testid=connector-shared-app]')?.textContent).toContain('Gmail');
     reuse.click();
     f.detectChanges();
     expect(q(f, '[data-testid=connector-client-id]')).toBeNull();
     expect(root(f).textContent).toContain('1-a.apps.googleusercontent.com');
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    await submit(f);
     expect(store.add).toHaveBeenCalledWith({
       id: 'google-calendar',
       scope: 'user',
@@ -242,31 +241,28 @@ describe('AddServerWizard', () => {
   });
 
   it('a server of your own: refuses a bad name or address before anything is checked or written', async () => {
-    const f = open();
-    click(f, '[data-testid=tile-custom]');
-    click(f, '[data-testid=server-add]');
+    const f = open('custom');
+    click(f, 'server-add');
     expect(q(f, '[data-testid=server-error]')?.textContent).toMatch(/letters, digits/);
-    type(f, '[data-testid=custom-name]', 'docs-search');
-    type(f, '[data-testid=custom-url]', 'http://example.com/mcp');
-    click(f, '[data-testid=server-add]');
+    fill(f, 'custom-name', 'docs-search');
+    fill(f, 'custom-url', 'http://example.com/mcp');
+    click(f, 'server-add');
     expect(q(f, '[data-testid=server-error]')?.textContent).toMatch(/https:\/\//);
     expect(store.check).not.toHaveBeenCalled();
     expect(store.add).not.toHaveBeenCalled();
   });
 
   it('a server of your own: checks that it answers, shows the answer, then adds it with the request the form describes', async () => {
-    const f = open();
-    click(f, '[data-testid=tile-custom]');
-    type(f, '[data-testid=custom-name]', 'docs-search');
-    type(f, '[data-testid=custom-url]', 'https://docs.internal.example/mcp');
-    type(f, '[data-testid=custom-description]', 'Internal docs');
-    click(f, '[data-testid=headers-add]');
-    type(f, '[data-testid=headers-key-0]', 'Authorization');
-    type(f, '[data-testid=headers-value-0]', 'Bearer tok-123-abcdefghijklmnop');
+    const f = open('custom');
+    fill(f, 'custom-name', 'docs-search');
+    fill(f, 'custom-url', 'https://docs.internal.example/mcp');
+    fill(f, 'custom-description', 'Internal docs');
+    click(f, 'headers-add');
+    fill(f, 'headers-key-0', 'Authorization');
+    fill(f, 'headers-value-0', 'Bearer tok-123-abcdefghijklmnop');
     const value = q<HTMLInputElement>(f, '[data-testid=headers-value-0]') as HTMLInputElement;
     expect(value.type).toBe('password');
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    await submit(f);
     // the token went to the check once (for that call only) and to the request once, with the mark that sends it to the keychain
     expect(store.check).toHaveBeenCalledWith({
       url: 'https://docs.internal.example/mcp',
@@ -291,25 +287,16 @@ describe('AddServerWizard', () => {
   });
 
   it('a server of your own as a command: arguments and environment rows, and a variable that is not a secret stays plain', async () => {
-    const f = open();
-    click(f, '[data-testid=tile-custom]');
-    type(f, '[data-testid=custom-name]', 'files');
-    const kind = q<HTMLSelectElement>(f, '[data-testid=custom-kind]') as HTMLSelectElement;
-    kind.value = 'command';
-    kind.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    type(f, '[data-testid=custom-command]', 'npx');
-    type(f, '[data-testid=custom-args]', '-y server-files "a b"');
-    click(f, '[data-testid=env-add]');
-    type(f, '[data-testid=env-key-0]', 'ROOT');
-    type(f, '[data-testid=env-value-0]', '/srv/data');
-    click(f, '[data-testid=env-add]');
-    type(f, '[data-testid=env-key-1]', 'API_KEY');
-    type(f, '[data-testid=env-value-1]', 'abc-123');
+    const f = commandServer('files', '-y server-files "a b"');
+    click(f, 'env-add');
+    fill(f, 'env-key-0', 'ROOT');
+    fill(f, 'env-value-0', '/srv/data');
+    click(f, 'env-add');
+    fill(f, 'env-key-1', 'API_KEY');
+    fill(f, 'env-value-1', 'abc-123');
     expect((q(f, '[data-testid=env-value-0]') as HTMLInputElement).type).toBe('text');
     expect((q(f, '[data-testid=env-value-1]') as HTMLInputElement).type).toBe('password');
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    await submit(f);
     expect(store.check).toHaveBeenCalledWith({ command: 'npx' });
     expect(store.addServer).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -331,24 +318,13 @@ describe('AddServerWizard', () => {
       status: 'unreachable',
       message: 'Could not reach it: ECONNREFUSED.',
     });
-    const f = open();
-    click(f, '[data-testid=tile-custom]');
-    type(f, '[data-testid=custom-name]', 'mine');
-    click(f, '[data-testid=custom-kind]');
-    const kind = q<HTMLSelectElement>(f, '[data-testid=custom-kind]') as HTMLSelectElement;
-    kind.value = 'command';
-    kind.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    type(f, '[data-testid=custom-command]', 'npx');
-    type(f, '[data-testid=custom-args]', '-y missing-mcp');
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    const f = commandServer('mine', '-y missing-mcp');
+    await submit(f);
     expect(store.check).toHaveBeenCalledWith({ command: 'npx' });
     expect(store.addServer).not.toHaveBeenCalled();
     expect(q(f, '[data-testid=check-result]')?.getAttribute('data-status')).toBe('unreachable');
     expect(q(f, '[data-testid=server-add]')?.textContent?.trim()).toBe('Add anyway');
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    await submit(f);
     expect(store.addServer).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'mine',
@@ -361,21 +337,14 @@ describe('AddServerWizard', () => {
   });
 
   it('"This project only" is chosen in the gallery and carried to the request', async () => {
-    const f = open();
-    const scope = q<HTMLSelectElement>(f, '[data-testid=gallery-scope]') as HTMLSelectElement;
-    scope.value = 'project';
-    scope.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    click(f, '[data-testid=tile-linear]');
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    const f = open('linear', 'project');
+    await submit(f);
     expect(store.add).toHaveBeenCalledWith(expect.objectContaining({ id: 'linear', scope: 'project' }));
   });
 
   it('Back returns to the gallery sliding the other way, and Escape closes', () => {
-    const f = open();
-    click(f, '[data-testid=tile-custom]');
-    click(f, '[data-testid=wizard-back]');
+    const f = open('custom');
+    click(f, 'wizard-back');
     expect(q(f, '[data-wstep=gallery]')?.classList.contains('back')).toBe(true);
     let closed = 0;
     f.componentInstance.closed.subscribe(() => closed++);
@@ -393,17 +362,11 @@ describe('AddServerWizard', () => {
   });
 
   it('a project-only custom server carries its scope into the form and the request', async () => {
-    const f = open();
-    const scope = q<HTMLSelectElement>(f, '[data-testid=gallery-scope]') as HTMLSelectElement;
-    scope.value = 'project';
-    scope.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    click(f, '[data-testid=tile-custom]');
+    const f = open('custom', 'project');
     expect((q(f, '[data-testid=details-scope]') as HTMLSelectElement).value).toBe('project');
-    type(f, '[data-testid=custom-name]', 'local-docs');
-    type(f, '[data-testid=custom-url]', 'http://localhost:8080/mcp');
-    click(f, '[data-testid=server-add]');
-    await settle(f);
+    fill(f, 'custom-name', 'local-docs');
+    fill(f, 'custom-url', 'http://localhost:8080/mcp');
+    await submit(f);
     expect(store.addServer).toHaveBeenCalledWith(expect.objectContaining({ name: 'local-docs', scope: 'project' }));
   });
 });

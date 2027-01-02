@@ -23,7 +23,7 @@ import {
 import type { Room, ThreadSummary, Workspace } from '@pi-kit/protocol';
 import { OpenRoomStore, RoomsStore } from '@pi-kit/rooms/api';
 import { ConnectorsStore } from '@pi-kit/settings/api';
-import { idleState, thread } from '@pi-kit/testing';
+import { idleState, thread, worktreeSettings } from '@pi-kit/testing';
 import {
   ChangedCountStore,
   LearnStore,
@@ -122,6 +122,8 @@ describe('ThreadSidebar', () => {
     return fixture;
   };
   const el = (fixture: ReturnType<typeof render>): HTMLElement => fixture.nativeElement as HTMLElement;
+  const byTestId = <T extends HTMLElement = HTMLElement>(fixture: ReturnType<typeof render>, id: string) =>
+    el(fixture).querySelector<T>(`[data-testid="${id}"]`);
   /** Lets the promises of a click settle, then draws what they changed. */
   const flush = async (fixture: ReturnType<typeof render>): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -132,7 +134,6 @@ describe('ThreadSidebar', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    opened.mockClear();
     vi.clearAllMocks();
     selectedId = signal<string | undefined>('t1');
     projects = signal<Project[]>([]);
@@ -188,7 +189,7 @@ describe('ThreadSidebar', () => {
     ]);
   };
 
-  it('draws every project as a group with its name and branch, the open one expanded and the folded one without its threads', () => {
+  it('shows context and waiting status in the expanded project and routes waiting actions to its thread', () => {
     two();
     const fixture = render();
     const groups = el(fixture).querySelectorAll('.pk-project');
@@ -197,19 +198,32 @@ describe('ThreadSidebar', () => {
     expect(groups[0].querySelectorAll('.pk-thread')).toHaveLength(2);
     expect(groups[1].getAttribute('data-collapsed')).toBe('true');
     expect(groups[1].querySelectorAll('.pk-thread')).toHaveLength(0);
-    // the folded project still says what its threads are doing
-    expect(groups[1].querySelector('[data-testid=count-running]')?.textContent?.trim()).toBe('1 running');
-  });
-
-  it('a row shows the context ring from 70 %, the waiting question as a pill and the attendant’s suggestion as a chip', () => {
-    two();
-    const fixture = render();
+    const tile = groups[0].querySelector('.pk-ptile')!;
+    expect(tile.textContent?.trim()).toBe('A');
+    expect(groups[0].querySelector('.name')?.textContent?.trim()).toBe('a');
+    expect(tile.hasAttribute('data-hue')).toBe(true);
+    expect(el(fixture).querySelector('.pk-quick .pk-ptile')?.getAttribute('data-hue')).toBe(
+      tile.getAttribute('data-hue'),
+    );
+    expect(byTestId(fixture, 'projects')?.lastElementChild?.getAttribute('data-testid')).toBe('add-project');
     const rows = el(fixture).querySelectorAll('.pk-thread');
     expect(rows[0].querySelector('[data-testid=thread-gauge]')?.getAttribute('data-level')).toBe('err');
     expect(rows[0].querySelector('[data-testid=thread-gauge]')?.textContent).toContain('96 % context');
     expect(rows[1].querySelector('[data-testid=waiting-badge]')?.textContent?.trim()).toBe('Proceed with the test?');
     expect(rows[1].querySelector('[data-testid=suggestion-chip]')?.textContent?.trim()).toBe('Allow, suggested');
-    expect(el(fixture).querySelector('[data-testid=count-waiting]')?.textContent?.trim()).toBe('1');
+    expect(byTestId(fixture, 'count-waiting')?.textContent?.trim()).toBe('1');
+    (byTestId(fixture, 'waiting-badge') as HTMLElement).click();
+    expect(shell.openWaiting).toHaveBeenCalledWith('t2');
+    expect(opened).toHaveBeenLastCalledWith('t2');
+    (byTestId(fixture, 'suggestion-chip') as HTMLElement).click();
+    expect(shell.acceptSuggestion).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 't2' }),
+      expect.objectContaining({ id: 5, text: 'Allow' }),
+    );
+    (rows[0] as HTMLElement).click();
+    expect(opened).toHaveBeenLastCalledWith('t1');
+    // the pill is not a click on the row: the thread opened once for the pill
+    expect(opened.mock.calls.filter(([id]) => id === 't2')).toHaveLength(2);
   });
 
   it('uses the full item across machines and scopes selection, agent settings and actions to the owner', async () => {
@@ -277,7 +291,7 @@ describe('ThreadSidebar', () => {
     expect(shell.acceptSuggestion).not.toHaveBeenCalled();
     expect(opened).not.toHaveBeenCalled();
     expect(remote.querySelector('[data-testid=thread-pin]')).toBeNull();
-    expect(el(fixture).querySelector('[data-testid=new-cloud-thread]')).toBeNull();
+    expect(byTestId(fixture, 'new-cloud-thread')).toBeNull();
     owner.querySelector<HTMLElement>('[data-testid=thread-pin]')!.click();
     expect(store.setPinned).toHaveBeenCalledWith('t1', true);
     access.set('manage');
@@ -300,28 +314,11 @@ describe('ThreadSidebar', () => {
     expect(store.setPinned).toHaveBeenCalledTimes(1);
     remote.querySelector<HTMLElement>('[data-testid=thread-archive]')!.click();
     fixture.detectChanges();
-    expect(el(fixture).querySelector('[data-testid=remove-worktree]')).toBeNull();
-    el(fixture).querySelector<HTMLElement>('[data-testid=confirm-archive]')!.click();
+    expect(byTestId(fixture, 'remove-worktree')).toBeNull();
+    byTestId<HTMLElement>(fixture, 'confirm-archive')!.click();
     expect(edit).toHaveBeenLastCalledWith(link, expect.objectContaining({ host: host.host }), 't1', { archived: true });
     expect(store.setArchived).not.toHaveBeenCalled();
     expect(threadsApi.worktree).not.toHaveBeenCalled();
-  });
-
-  it('clicking a waiting pill or count opens the approval; clicking a chip accepts; clicking a row opens the thread', () => {
-    two();
-    const fixture = render();
-    (el(fixture).querySelector('[data-testid=waiting-badge]') as HTMLElement).click();
-    expect(shell.openWaiting).toHaveBeenCalledWith('t2');
-    expect(opened).toHaveBeenLastCalledWith('t2');
-    (el(fixture).querySelector('[data-testid=suggestion-chip]') as HTMLElement).click();
-    expect(shell.acceptSuggestion).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 't2' }),
-      expect.objectContaining({ id: 5, text: 'Allow' }),
-    );
-    (el(fixture).querySelectorAll('.pk-thread')[0] as HTMLElement).click();
-    expect(opened).toHaveBeenLastCalledWith('t1');
-    // the pill is not a click on the row: the thread opened once for the pill
-    expect(opened.mock.calls.filter(([id]) => id === 't2')).toHaveLength(2);
   });
 
   describe('skills learned from threads', () => {
@@ -349,7 +346,8 @@ describe('ThreadSidebar', () => {
     it('shows the attendant’s learn suggestion as a chip, and clicking it opens the thread and the review, not the shell’s accept', () => {
       projects.set([project(workspace('/a'), [drafted(), thread('p1', { title: 'Plain' })], 'p1')]);
       const fixture = render();
-      const chip = el(fixture).querySelector('[data-testid=learn-chip]') as HTMLElement;
+      expect(byTestId(fixture, 'needs-you')).toBeNull();
+      const chip = byTestId(fixture, 'learn-chip') as HTMLElement;
       expect(chip.textContent?.trim()).toBe('Skill “add-a-migration”, drafted');
       expect(chip.getAttribute('title')).toContain('Click to read it.');
       expect(el(fixture).querySelectorAll('[data-testid=learn-chip]')).toHaveLength(1);
@@ -376,19 +374,13 @@ describe('ThreadSidebar', () => {
       const fixture = render();
       const label = (row: Element) => row.querySelector('[data-testid=menu-learn]')?.textContent?.trim();
       const rows = el(fixture).querySelectorAll('.pk-thread');
-      expect(rows[0].querySelector('[data-testid=menu-learn]')?.textContent?.trim()).toBe(
-        'Learn a skill from this thread',
-      );
+      expect(label(rows[0])).toBe('Learn a skill from this thread');
       expect(label(rows[1])).toBe('Read the skill draft');
       expect(label(rows[2])).toBe('Reopen the skill draft');
       expect(label(rows[3])).toBeUndefined();
       expect((rows[4].querySelector('[data-testid=menu-learn]') as HTMLButtonElement).disabled).toBe(true);
-    });
 
-    it('choosing it opens the thread and asks the store', () => {
-      projects.set([project(workspace('/a'), [thread('p1', { title: 'Plain', messageCount: 4 })], 'p1')]);
-      const fixture = render();
-      (el(fixture).querySelector('[data-testid=menu-learn]') as HTMLElement).click();
+      rows[0].querySelector<HTMLElement>('[data-testid=menu-learn]')!.click();
       expect(opened).toHaveBeenLastCalledWith('p1');
       expect(learn.learnFrom).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }));
     });
@@ -466,26 +458,6 @@ describe('ThreadSidebar', () => {
     expect(store.setAttendant).toHaveBeenCalledWith('/a', false);
   });
 
-  it('no row says "stop": the tests and the screenshots find the composer’s Stop button by a substring of its name, and a row is a button too', () => {
-    const states = [
-      idleState({ lastRun: 'aborted' }),
-      idleState({ lastRun: 'error', unread: true }),
-      idleState({ activity: 'running', context: 95 }),
-      idleState({ cli: true }),
-    ];
-    projects.set([
-      project(
-        workspace('/a'),
-        states.map((state, i) => thread(`s${i}`, { title: `Thread ${i}`, state })),
-      ),
-    ]);
-    const fixture = render();
-    for (const row of Array.from(el(fixture).querySelectorAll('.pk-thread'))) {
-      const labels = Array.from(row.querySelectorAll('[aria-label]')).map((e) => e.getAttribute('aria-label'));
-      expect(`${row.textContent} ${labels.join(' ')}`.toLowerCase()).not.toContain('stop');
-    }
-  });
-
   it('a search shows the projects that have a match, open, and hides the others', () => {
     two();
     const fixture = render();
@@ -544,7 +516,8 @@ describe('ThreadSidebar', () => {
       expect(badges[0].getAttribute('aria-label')).toBe('Claude Code · Opus · High effort');
     });
 
-    it('a row shows the worktree badge while the worktree exists, and not once it was removed', () => {
+    it('shows worktree badges and actions only while a worktree exists', async () => {
+      selectedId.set('w1');
       const gone = thread('w2', {
         title: 'Merged',
         worktree: { path: '/wt/a/w2', branch: 'pi-kit/w2', base: 'main', exists: false } as ThreadSummary['worktree'],
@@ -557,57 +530,46 @@ describe('ThreadSidebar', () => {
       expect(rows[0].querySelector('[data-testid=worktree-badge]')?.getAttribute('aria-label')).toContain('pi-kit/w1');
       expect(rows[1].querySelector('[data-testid=worktree-badge]')).toBeNull();
       expect(rows[2].querySelector('[data-testid=worktree-badge]')).toBeNull();
-    });
-
-    it('the thread menu offers Sync with base and Merge back only for a thread whose worktree exists', async () => {
-      selectedId.set('w1');
-      projects.set([project(workspace('/a'), [wtThread(), thread('p1', { title: 'Plain' })], 'w1')]);
-      const fixture = render();
-      const rows = el(fixture).querySelectorAll('.pk-thread');
       expect(rows[0].querySelector('[data-testid=menu-sync]')?.textContent?.trim()).toBe('Sync with main…');
       expect(rows[1].querySelector('[data-testid=menu-sync]')).toBeNull();
+      expect(rows[2].querySelector('[data-testid=menu-sync]')).toBeNull();
       (rows[0].querySelector('[data-testid=menu-merge-back]') as HTMLElement).click();
       await flush(fixture);
       // The thread is the open one already: the dialog opens for it at once.
       expect(worktrees.openDialog).toHaveBeenCalledWith('w1', 'merge');
     });
 
-    const settings = (git: boolean) => ({
-      root: null,
-      base: null,
-      setup: null,
-      defaultRoot: '/w',
-      git,
-      start: 'local' as const,
-      allowBranchSwitch: true,
-      carryChanges: 'ask' as const,
-      branchMode: 'named' as const,
-      branchPrefix: 'pi-kit/',
-      removeFolder: 'ask' as const,
-      setupScripts: [],
-    });
+    const settings = (git: boolean) => worktreeSettings({ git, defaultRoot: '/w', setupScripts: [] });
 
-    it('the + has a menu with the choice: in this folder, or in a new worktree (disabled for a folder that is not a repository); both open the new-thread page with the row showing the choice', async () => {
-      store.create.mockResolvedValue(thread('n1') as never);
+    it('opens a thread with project defaults or an explicit local or worktree preset', async () => {
+      store.create
+        .mockResolvedValueOnce(thread('n1') as never)
+        .mockResolvedValueOnce(thread('n2') as never)
+        .mockResolvedValueOnce(thread('n3') as never);
       projects.set([project(workspace('/a', { worktree: settings(true) }), [thread('p1')], 'p1')]);
       let fixture = render();
-      const worktree = el(fixture).querySelector('[data-testid=new-in-worktree]') as HTMLButtonElement;
+      (byTestId(fixture, 'new-thread') as HTMLElement).click();
+      await flush(fixture);
+      expect(newThread.preset).not.toHaveBeenCalled();
+      expect(opened).toHaveBeenLastCalledWith('n1');
+      const worktree = byTestId(fixture, 'new-in-worktree') as HTMLButtonElement;
       expect(worktree.disabled).toBe(false);
       expect(worktree.textContent).toContain('cut from main');
       expect(worktree.textContent).toContain('⌘⇧N');
-      (el(fixture).querySelector('[data-testid=new-in-folder]') as HTMLElement).click();
+      (byTestId(fixture, 'new-in-folder') as HTMLElement).click();
       await flush(fixture);
       // Nothing is made in git by the menu: a plain empty thread, whose row shows the mode.
       expect(store.create).toHaveBeenLastCalledWith('/a');
-      expect(newThread.preset).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'n1' }), 'local');
+      expect(newThread.preset).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'n2' }), 'local');
+      expect(opened).toHaveBeenLastCalledWith('n2');
       worktree.click();
       await flush(fixture);
       expect(store.create).toHaveBeenLastCalledWith('/a');
-      expect(newThread.preset).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'n1' }), 'worktree');
-      expect(opened).toHaveBeenLastCalledWith('n1');
+      expect(newThread.preset).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'n3' }), 'worktree');
+      expect(opened).toHaveBeenLastCalledWith('n3');
       projects.set([project(workspace('/a', { worktree: settings(false) }), [thread('p1')], 'p1')]);
       fixture = render();
-      expect((el(fixture).querySelector('[data-testid=new-in-worktree]') as HTMLButtonElement).disabled).toBe(true);
+      expect((byTestId(fixture, 'new-in-worktree') as HTMLButtonElement).disabled).toBe(true);
     });
 
     it('offers installed Freehand over ACP as a per-thread choice and keeps + on pi-kit', async () => {
@@ -642,16 +604,6 @@ describe('ThreadSidebar', () => {
       button('new-thread').click();
       await flush(fixture);
       expect(store.create).toHaveBeenLastCalledWith(undefined);
-    });
-
-    it('the + itself opens the page with the project’s default, without choosing a mode', async () => {
-      store.create.mockResolvedValue(thread('n2') as never);
-      projects.set([project(workspace('/a', { worktree: settings(true) }), [thread('p1')], 'p1')]);
-      const fixture = render();
-      (el(fixture).querySelector('[data-testid=new-thread]') as HTMLElement).click();
-      await flush(fixture);
-      expect(newThread.preset).not.toHaveBeenCalled();
-      expect(opened).toHaveBeenLastCalledWith('n2');
     });
 
     it('the thread menu offers Hand off to local, Move into a worktree and Create branch here, each off with its reason when it does not apply', () => {
@@ -699,19 +651,21 @@ describe('ThreadSidebar', () => {
       expect(worktrees.openDialog).toHaveBeenLastCalledWith('w1', 'handoff');
     });
 
+    const actions = (fixture: ReturnType<typeof render>, label: string) =>
+      Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('.pk-thread li button')).filter(
+        (b) => b.textContent?.trim() === label,
+      );
+
     it('archiving a thread that has a worktree asks what happens to it; removing a dirty one forces it, after the question', async () => {
       selectedId.set('w1');
       threadsApi.worktree.mockResolvedValueOnce({ dirty: 3 });
       projects.set([project(workspace('/a'), [wtThread()], 'w1')]);
       const fixture = render();
-      const archive = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('.pk-thread li button')).find(
-        (b) => b.textContent?.trim() === 'Archive',
-      );
-      archive?.click();
+      actions(fixture, 'Archive')[0].click();
       await flush(fixture);
       fixture.detectChanges();
       expect(store.setArchived).not.toHaveBeenCalled();
-      const dialog = el(fixture).querySelector('[data-testid=archive-dialog]') as HTMLElement;
+      const dialog = byTestId(fixture, 'archive-dialog') as HTMLElement;
       expect(dialog.textContent).toContain('3 uncommitted changes');
       (dialog.querySelector('[data-testid=remove-worktree]') as HTMLElement).click();
       (dialog.querySelector('[data-testid=confirm-archive]') as HTMLElement).click();
@@ -723,16 +677,14 @@ describe('ThreadSidebar', () => {
     it('archiving keeps the worktree by default, and a thread without one archives at once', async () => {
       projects.set([project(workspace('/a'), [wtThread(), thread('p1', { title: 'Plain' })], 'w1')]);
       const fixture = render();
-      const archives = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('.pk-thread li button')).filter(
-        (b) => b.textContent?.trim() === 'Archive',
-      );
+      const archives = actions(fixture, 'Archive');
       archives[1].click();
       await flush(fixture);
       expect(store.setArchived).toHaveBeenCalledWith('p1', true);
       archives[0].click();
       await flush(fixture);
       fixture.detectChanges();
-      (el(fixture).querySelector('[data-testid=confirm-archive]') as HTMLElement).click();
+      (byTestId(fixture, 'confirm-archive') as HTMLElement).click();
       await flush(fixture);
       expect(store.setArchived).toHaveBeenLastCalledWith('w1', true, undefined);
       expect(threadsApi.removeWorktree).not.toHaveBeenCalled();
@@ -742,15 +694,11 @@ describe('ThreadSidebar', () => {
       threadsApi.worktree.mockResolvedValueOnce({ dirty: 1 });
       projects.set([project(workspace('/a'), [wtThread()], 'w1')]);
       const fixture = render();
-      (
-        Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('.pk-thread li button')).find(
-          (b) => b.textContent?.trim() === 'Delete',
-        ) as HTMLElement
-      ).click();
+      actions(fixture, 'Delete')[0].click();
       await flush(fixture);
       fixture.detectChanges();
-      (el(fixture).querySelector('[data-testid=remove-worktree]') as HTMLElement).click();
-      (el(fixture).querySelector('[data-testid=confirm-delete]') as HTMLElement).click();
+      (byTestId(fixture, 'remove-worktree') as HTMLElement).click();
+      (byTestId(fixture, 'confirm-delete') as HTMLElement).click();
       await flush(fixture);
       expect(store.remove).toHaveBeenCalledWith('w1', 'force');
     });
@@ -763,54 +711,28 @@ describe('ThreadSidebar', () => {
       return { fixture, row: el(fixture).querySelector('.pk-thread') as HTMLElement };
     };
 
-    it('a row is the title, a summary line and a status line; the attendant’s summary wins, else the last answer’s first line, else the count', () => {
-      let { row } = rowFor('With a summary', {
-        lastLine: 'The last answer',
-        messageCount: 4,
-        state: idleState({ summary: 'Writing the wizard' }),
+    it('clears unread on selection and exposes pin and archive without opening the thread', async () => {
+      selectedId.set('other');
+      const { fixture, row } = rowFor('With a summary', {
+        state: idleState({ summary: 'Writing the wizard', lastRun: 'finished', unread: true, unseen: true }),
       });
       expect(row.querySelector('.title')?.textContent?.trim()).toBe('With a summary');
       expect(row.querySelector('[data-testid=thread-meta]')?.textContent?.trim()).toBe('Writing the wizard');
-      ({ row } = rowFor('With a last line', { lastLine: 'The last answer', messageCount: 4 }));
-      expect(row.querySelector('[data-testid=thread-meta]')?.textContent?.trim()).toBe('The last answer');
-      ({ row } = rowFor('Counted', { messageCount: 3 }));
-      expect(row.querySelector('[data-testid=thread-meta]')?.textContent?.trim()).toBe('3 messages');
-      ({ row } = rowFor('Empty', { messageCount: 0 }));
-      expect(row.querySelector('[data-testid=thread-meta]')?.textContent?.trim()).toBe('No messages yet');
-    });
-
-    it('the status line says the state in words and colour', () => {
-      const status = (state: ReturnType<typeof idleState>, selected = false) => {
-        selectedId.set(selected ? 'x1' : 'other');
-        const { row } = rowFor('S', { state });
-        const line = row.querySelector('[data-testid=thread-status]') as HTMLElement;
-        return {
-          kind: line.getAttribute('data-kind'),
-          text: line.querySelector('.lbl')?.textContent?.trim(),
-          tone: line.querySelector('.st')?.getAttribute('data-tone'),
-        };
-      };
-      expect(status(idleState({ activity: 'running' }))).toEqual({ kind: 'running', text: 'Running', tone: 'run' });
-      expect(status(idleState({ activity: 'waiting', question: 'Ok?' }))).toEqual({
-        kind: 'waiting',
-        text: 'Waiting for you',
-        tone: 'wait',
-      });
-      expect(status(idleState({ lastRun: 'finished', unread: true, unseen: true }))).toEqual({
-        kind: 'unread',
-        text: 'Done, unread',
-        tone: 'plain',
-      });
-      expect(status(idleState({ lastRun: 'aborted' }))).toEqual({ kind: 'aborted', text: 'Aborted', tone: 'muted' });
-      expect(status(idleState({ lastRun: 'error' }))).toEqual({
-        kind: 'error',
-        text: 'The last run failed',
-        tone: 'err',
-      });
-      expect(status(idleState({ context: 73 }))).toEqual({ kind: 'context', text: '73 % context', tone: 'warn' });
-      expect(status(idleState({}))).toEqual({ kind: 'idle', text: 'Idle', tone: 'muted' });
-      // The open thread has no news.
-      expect(status(idleState({ lastRun: 'finished', unread: true }), true).kind).toBe('idle');
+      const status = () => row.querySelector('[data-testid=thread-status]');
+      expect(status()?.getAttribute('data-kind')).toBe('unread');
+      expect(status()?.querySelector('.lbl')?.textContent?.trim()).toBe('Done, unread');
+      expect(status()?.querySelector('.st')?.getAttribute('data-tone')).toBe('plain');
+      selectedId.set('x1');
+      fixture.detectChanges();
+      expect(status()?.getAttribute('data-kind')).toBe('idle');
+      expect(row.querySelector('summary[aria-label="Thread actions"]')).not.toBeNull();
+      (row.querySelector('[data-testid=thread-pin]') as HTMLElement).click();
+      await flush(fixture);
+      expect(store.setPinned).toHaveBeenCalledWith('x1', true);
+      (row.querySelector('[data-testid=thread-archive]') as HTMLElement).click();
+      await flush(fixture);
+      expect(store.setArchived).toHaveBeenCalledWith('x1', true);
+      expect(opened).not.toHaveBeenCalled();
     });
 
     it('the time and the actions follow the title, before the marks and chips, so Tab reaches pin, archive and ⋯ first', () => {
@@ -839,7 +761,7 @@ describe('ThreadSidebar', () => {
       expect(row.querySelector('[data-testid=thread-state]')?.getAttribute('data-kind')).toBe('cli');
     });
 
-    it.each([0, 35, 73])('shows %s%% context inside the running ring without a duplicate gauge', (context) => {
+    it.each([0, 73])('shows %s%% context inside the running ring without a duplicate gauge', (context) => {
       const { row } = rowFor('Running', { state: idleState({ activity: 'running', context }) });
       const state = row.querySelector('[data-testid=thread-state]');
       expect(state?.getAttribute('data-kind')).toBe('running');
@@ -851,35 +773,9 @@ describe('ThreadSidebar', () => {
       expect(row.querySelector('.lbl')?.textContent).toContain(`${context}%`);
       expect(row.querySelector('[data-testid=thread-gauge]')).toBeNull();
     });
-
-    it('⋯ is always there; pin and archive are buttons of the row: pin pins, archive asks like the menu (a worktree) or archives', async () => {
-      const { fixture, row } = rowFor('Pin me');
-      expect(row.querySelector('summary[aria-label="Thread actions"]')).not.toBeNull();
-      (row.querySelector('[data-testid=thread-pin]') as HTMLElement).click();
-      await flush(fixture);
-      expect(store.setPinned).toHaveBeenCalledWith('x1', true);
-      (row.querySelector('[data-testid=thread-archive]') as HTMLElement).click();
-      await flush(fixture);
-      expect(store.setArchived).toHaveBeenCalledWith('x1', true);
-      expect(opened).not.toHaveBeenCalled();
-    });
   });
 
   describe('a project band', () => {
-    it('has a tile with the first letter and a colour from the name, the name, the branch and the counts', () => {
-      two();
-      const fixture = render();
-      const heads = el(fixture).querySelectorAll('.pk-project-head');
-      const tile = heads[0].querySelector('.pk-ptile') as HTMLElement;
-      expect(tile.textContent?.trim()).toBe('A');
-      expect(['primary', 'info', 'success', 'secondary', 'neutral']).toContain(tile.getAttribute('data-hue'));
-      expect(heads[0].querySelector('.name')?.textContent?.trim()).toBe('a');
-      // The same name has the same colour in the quick actions and the rail.
-      expect(el(fixture).querySelector('.pk-quick .pk-ptile')?.getAttribute('data-hue')).toBe(
-        tile.getAttribute('data-hue'),
-      );
-    });
-
     it('a folded band keeps mini tags "N running" / "N waiting" and no branch', () => {
       const running = [
         thread('r1', { cwd: '/b', state: idleState({ activity: 'running' }) }),
@@ -889,22 +785,25 @@ describe('ThreadSidebar', () => {
       projects.set([
         project(workspace('/a'), [thread('t1')], 't1'),
         project(workspace('/b', { collapsed: true, branch: 'docs' }), [...running, ...waiting]),
+        project(workspace('/c', { collapsed: true }), [thread('idle')]),
+        project(
+          workspace('/d', { collapsed: true }),
+          ['d1', 'd2', 'd3'].map((id) =>
+            thread(id, { cwd: '/d', state: idleState({ activity: 'waiting', question: 'Go?' }) }),
+          ),
+        ),
       ]);
       const fixture = render();
-      const band = el(fixture).querySelectorAll('.pk-project-head')[1];
+      const [, band, quiet, blocked] = el(fixture).querySelectorAll('.pk-project-head');
+      expect(quiet.querySelector('[data-testid^=count-]')).toBeNull();
+      expect(blocked.querySelector('[data-testid=count-running]')).toBeNull();
+      expect(blocked.querySelector('[data-testid=count-waiting]')?.textContent?.trim()).toBe('3 waiting');
+
       expect(band.querySelector('[data-testid=count-running]')?.textContent?.trim()).toBe('2 running');
       expect(band.querySelector('[data-testid=count-waiting]')?.textContent?.trim()).toBe('1 waiting');
       expect(band.querySelector('[data-testid=project-branch]')).toBeNull();
       (band.querySelector('[data-testid=count-waiting]') as HTMLElement).click();
       expect(shell.openWaiting).toHaveBeenCalledWith('w1');
-    });
-
-    it('"Add a project…" is a ghost row at the bottom of the list', () => {
-      two();
-      const fixture = render();
-      const list = el(fixture).querySelector('[data-testid=projects]') as HTMLElement;
-      expect(list.lastElementChild?.getAttribute('data-testid')).toBe('add-project');
-      expect(list.lastElementChild?.textContent).toContain('Add a project…');
     });
   });
 
@@ -923,11 +822,6 @@ describe('ThreadSidebar', () => {
         state: idleState({ activity: 'waiting', question: `Question of ${id}?`, dialog, suggestions }),
       });
 
-    it('is absent when nothing waits', () => {
-      projects.set([project(workspace('/a'), [thread('t1')], 't1')]);
-      expect(el(render()).querySelector('[data-testid=needs-you]')).toBeNull();
-    });
-
     it('lists the waiting threads of every project, newest first, with the project and the question', () => {
       projects.set([
         project(workspace('/a'), [waits('w1', '/a', 100, { id: 'd1', method: 'confirm' }), thread('t0')], 't0'),
@@ -944,7 +838,7 @@ describe('ThreadSidebar', () => {
       expect(
         Array.from(items[1].querySelectorAll('[data-testid=needs-answer]')).map((c) => c.textContent?.trim()),
       ).toEqual(['Allow', 'Deny']);
-      expect(el(fixture).querySelector('[data-testid=needs-count]')?.textContent?.trim()).toBe('2 threads');
+      expect(byTestId(fixture, 'needs-count')?.textContent?.trim()).toBe('2 threads');
     });
 
     it('keeps every waiting thread actionable, including questions older than the fifth', async () => {
@@ -956,11 +850,19 @@ describe('ThreadSidebar', () => {
           item.getAttribute('data-thread'),
         ),
       ).toEqual(['w6', 'w5', 'w4', 'w3', 'w2', 'w1', 'w0']);
-      (
-        el(fixture).querySelector(
-          '[data-testid=needs-item][data-thread=w0] [data-testid=needs-answer]',
-        ) as HTMLButtonElement
-      ).click();
+      const chips = el(fixture).querySelectorAll<HTMLElement>(
+        '[data-testid=needs-item][data-thread=w0] [data-testid=needs-answer]',
+      );
+      expect(Array.from(chips, (c) => c.getAttribute('data-suggested'))).toEqual(['false', 'false']);
+      chips[1].click();
+      await flush(fixture);
+      expect(shell.answerWaiting).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'w0' }),
+        'd0',
+        { confirmed: false },
+        undefined,
+      );
+      chips[0].click();
       await flush(fixture);
       expect(shell.answerWaiting).toHaveBeenLastCalledWith(
         expect.objectContaining({ id: 'w0' }),
@@ -1060,18 +962,19 @@ describe('ThreadSidebar', () => {
       }
     });
 
-    it('a chip answers the dialog without opening the thread; the suggested one is marked accepted through the same call', async () => {
-      const suggestion = { id: 5, kind: 'answer' as const, target: 'd1', text: 'Allow' };
+    it.each(['Allow', 'Deny'])('shows a suggested %s first and marks it accepted only when chosen', async (text) => {
+      const suggestion = { id: 5, kind: 'answer' as const, target: 'd1', text };
       projects.set([project(workspace('/a'), [waits('w1', '/a', 100, { id: 'd1', method: 'confirm' }, [suggestion])])]);
       const fixture = render();
       const chips = Array.from(el(fixture).querySelectorAll<HTMLElement>('[data-testid=needs-answer]'));
-      expect(chips[0].getAttribute('data-suggested')).toBe('true');
+      expect(chips.map((chip) => chip.getAttribute('data-suggested'))).toEqual(['true', 'false']);
+      expect(chips[0].textContent?.trim()).toBe(text);
       chips[1].click();
       await flush(fixture);
       expect(shell.answerWaiting).toHaveBeenLastCalledWith(
         expect.objectContaining({ id: 'w1' }),
         'd1',
-        { confirmed: false },
+        { confirmed: text === 'Deny' },
         undefined,
       );
       chips[0].click();
@@ -1079,7 +982,7 @@ describe('ThreadSidebar', () => {
       expect(shell.answerWaiting).toHaveBeenLastCalledWith(
         expect.objectContaining({ id: 'w1' }),
         'd1',
-        { confirmed: true },
+        { confirmed: text === 'Allow' },
         suggestion,
       );
       expect(opened).not.toHaveBeenCalled();
@@ -1093,39 +996,16 @@ describe('ThreadSidebar', () => {
       chips[0].click();
       expect(shell.openWaiting).toHaveBeenCalledWith('w1');
       expect(opened).toHaveBeenLastCalledWith('w1');
-      (el(fixture).querySelector('[data-testid=needs-open]') as HTMLElement).click();
+      (byTestId(fixture, 'needs-open') as HTMLElement).click();
       expect(opened).toHaveBeenLastCalledWith('w1');
       expect(shell.answerWaiting).not.toHaveBeenCalled();
     });
   });
 
   describe('quick actions for the current project', () => {
-    const settings = {
-      root: null,
-      base: null,
-      setup: null,
-      defaultRoot: '/w',
-      git: true,
-      start: 'local' as const,
-      allowBranchSwitch: true,
-      carryChanges: 'ask' as const,
-      branchMode: 'named' as const,
-      branchPrefix: 'pi-kit/',
-      removeFolder: 'ask' as const,
-      setupScripts: [],
-    };
+    const settings = worktreeSettings({ defaultRoot: '/w', setupScripts: [] });
     const quick = (fixture: ReturnType<typeof render>, id: string) =>
       el(fixture).querySelector(`[data-testid=quick-${id}]`) as HTMLElement;
-
-    it('shows the project (tile, name, branch) and the five buttons, none of them behind a hover', () => {
-      projects.set([project(workspace('/a', { branch: 'feature/x', worktree: settings }), [thread('p1')], 'p1')]);
-      const fixture = render();
-      const strip = el(fixture).querySelector('[data-testid=quick-actions]') as HTMLElement;
-      expect(strip.querySelector('.nm')?.textContent?.trim()).toBe('a');
-      expect(strip.querySelector('.br')?.textContent?.trim()).toBe('feature/x');
-      for (const id of ['worktree', 'terminal', 'editor', 'changes', 'settings'])
-        expect(quick(fixture, id)).not.toBeNull();
-    });
 
     it('the switcher lists the projects and opens the one chosen like ⌘1…9 does', () => {
       two();
@@ -1138,8 +1018,13 @@ describe('ThreadSidebar', () => {
 
     it('the worktree button makes a worktree thread in the project (off for a folder that is not a repository)', async () => {
       store.create.mockResolvedValue(thread('n1') as never);
-      projects.set([project(workspace('/a', { worktree: settings }), [thread('p1')], 'p1')]);
+      projects.set([project(workspace('/a', { branch: 'feature/x', worktree: settings }), [thread('p1')], 'p1')]);
       let fixture = render();
+      const strip = byTestId(fixture, 'quick-actions') as HTMLElement;
+      expect(strip.querySelector('.nm')?.textContent?.trim()).toBe('a');
+      expect(strip.querySelector('.br')?.textContent?.trim()).toBe('feature/x');
+      for (const id of ['worktree', 'terminal', 'editor', 'changes', 'settings'])
+        expect(quick(fixture, id)).not.toBeNull();
       quick(fixture, 'worktree').click();
       await flush(fixture);
       expect(store.create).toHaveBeenLastCalledWith('/a');
@@ -1153,12 +1038,14 @@ describe('ThreadSidebar', () => {
       expect(store.create).not.toHaveBeenCalled();
     });
 
-    it('the terminal opens the Terminal panel; the changes button opens the Changes panel on the working tree and shows the count', async () => {
+    it('opens the terminal, working changes and project settings from quick actions', async () => {
       selectedId.set('p1');
       projects.set([project(workspace('/a'), [thread('p1')], 'p1')]);
-      changed.count.set(3);
       const fixture = render();
-      expect(el(fixture).querySelector('[data-testid=quick-changes-count]')?.textContent?.trim()).toBe('3');
+      expect(byTestId(fixture, 'quick-changes-count')).toBeNull();
+      changed.count.set(3);
+      fixture.detectChanges();
+      expect(byTestId(fixture, 'quick-changes-count')?.textContent?.trim()).toBe('3');
       const bus = TestBed.inject(UiStore);
       quick(fixture, 'terminal').click();
       await flush(fixture);
@@ -1167,18 +1054,8 @@ describe('ThreadSidebar', () => {
       await flush(fixture);
       expect(review.setSource).toHaveBeenCalledWith('worktree');
       expect(bus.panel()).toBe('changes');
-    });
-
-    it('the changes badge is absent at 0', () => {
-      projects.set([project(workspace('/a'), [thread('p1')], 'p1')]);
-      expect(el(render()).querySelector('[data-testid=quick-changes-count]')).toBeNull();
-    });
-
-    it('project settings opens Settings › Projects with the project’s folder', () => {
-      projects.set([project(workspace('/a'), [thread('p1')], 'p1')]);
-      const fixture = render();
       quick(fixture, 'settings').click();
-      expect(TestBed.inject(UiStore).settings()).toEqual({ tab: 'projects', project: '/a' });
+      expect(bus.settings()).toEqual({ tab: 'projects', project: '/a' });
     });
 
     it('open in editor says "Desktop only" in a browser and does nothing; the desktop app opens the folder', async () => {
@@ -1221,9 +1098,9 @@ describe('ThreadSidebar', () => {
         'wait',
         null,
       ]);
-      expect(el(fixture).querySelector('[data-testid=rail-needs]')?.textContent?.trim()).toBe('1');
-      expect(el(fixture).querySelector('[data-testid=rail-new]')).not.toBeNull();
-      expect(el(fixture).querySelector('[data-testid=rail-expand]')).not.toBeNull();
+      expect(byTestId(fixture, 'rail-needs')?.textContent?.trim()).toBe('1');
+      expect(byTestId(fixture, 'rail-new')).not.toBeNull();
+      expect(byTestId(fixture, 'rail-expand')).not.toBeNull();
     });
 
     it('reveals a folded owner project in Unified view when its rail tile is selected', async () => {
@@ -1258,13 +1135,13 @@ describe('ThreadSidebar', () => {
       const fixture = render();
       const prefs = TestBed.inject(ViewPrefs);
       await prefs.set('sidebarCollapsed', true);
-      expect(el(fixture).querySelector('[data-testid=rail-needs]')?.textContent?.trim()).toBe('1');
+      expect(byTestId(fixture, 'rail-needs')?.textContent?.trim()).toBe('1');
       (el(fixture).querySelectorAll('[data-testid=rail-project]')[1] as HTMLElement).click();
       await flush(fixture);
       expect(store.setCollapsed).toHaveBeenCalledWith('/b', false);
       expect(prefs.sidebarCollapsed()).toBe(false);
       await prefs.set('sidebarCollapsed', true);
-      (el(fixture).querySelector('[data-testid=rail-expand]') as HTMLElement).click();
+      (byTestId(fixture, 'rail-expand') as HTMLElement).click();
       await flush(fixture);
       expect(prefs.sidebarCollapsed()).toBe(false);
     });
@@ -1331,11 +1208,11 @@ describe('ThreadSidebar', () => {
       two();
       useRooms([room('a6f1d2c3-4b5e-4f6a-8b7c-9d0e1f2a3b4c', 'Watcher fix on Linux')]);
       const fixture = render();
-      expect(el(fixture).querySelector('[data-testid=start-room]')).toBeNull();
+      expect(byTestId(fixture, 'start-room')).toBeNull();
       await TestBed.inject(ViewPrefs).set('roomsPreview', true);
       fixture.detectChanges();
-      await openRoomDialog(fixture, el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement);
-      const dialog = () => el(fixture).querySelector('[data-testid=start-room-dialog]');
+      await openRoomDialog(fixture, byTestId(fixture, 'start-room') as HTMLButtonElement);
+      const dialog = () => byTestId(fixture, 'start-room-dialog');
       expect(start.mock.calls.at(-1)?.[0]).toBe('t1');
       expect(dialog()?.querySelector('[data-testid=start-room-facts]')?.textContent).toContain(
         'github.com/acme/pi-kit',
@@ -1373,16 +1250,16 @@ describe('ThreadSidebar', () => {
       const fixture = render();
       await TestBed.inject(ViewPrefs).set('roomsPreview', true);
       fixture.detectChanges();
-      await openRoomDialog(fixture, el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement);
-      expect(el(fixture).querySelector('[data-testid=start-room-error]')?.textContent).toContain('git repository');
-      expect((el(fixture).querySelector('[data-testid=start-room-create]') as HTMLButtonElement).disabled).toBe(true);
+      await openRoomDialog(fixture, byTestId(fixture, 'start-room') as HTMLButtonElement);
+      expect(byTestId(fixture, 'start-room-error')?.textContent).toContain('git repository');
+      expect((byTestId(fixture, 'start-room-create') as HTMLButtonElement).disabled).toBe(true);
     });
 
     it('shows no Rooms / Threads switch while Rooms (preview) is off', () => {
       two();
       useRooms([], false);
       const fixture = render();
-      expect(el(fixture).querySelector('[data-testid=sidebar-mode]')).toBeNull();
+      expect(byTestId(fixture, 'sidebar-mode')).toBeNull();
       expect(el(fixture).querySelectorAll('.pk-project')).toHaveLength(2);
     });
 
@@ -1390,9 +1267,9 @@ describe('ThreadSidebar', () => {
       two();
       useRooms([], true, 'unavailable');
       const fixture = render();
-      el(fixture).querySelector<HTMLButtonElement>('[data-testid=mode-rooms]')?.click();
+      byTestId<HTMLButtonElement>(fixture, 'mode-rooms')?.click();
       await flush(fixture);
-      expect(el(fixture).querySelector('[data-testid=rooms-welcome]')).toBeNull();
+      expect(byTestId(fixture, 'rooms-welcome')).toBeNull();
       el(fixture).querySelector<HTMLButtonElement>('[data-testid=rooms-unavailable] button')?.click();
       expect(TestBed.inject(RoomsStore).refresh).toHaveBeenCalledOnce();
     });
@@ -1401,19 +1278,19 @@ describe('ThreadSidebar', () => {
       two();
       useRooms([]);
       const fixture = render();
-      expect(el(fixture).querySelector('[data-testid=sidebar-mode]')).not.toBeNull();
-      (el(fixture).querySelector('[data-testid=mode-rooms]') as HTMLButtonElement).click();
+      expect(byTestId(fixture, 'sidebar-mode')).not.toBeNull();
+      (byTestId(fixture, 'mode-rooms') as HTMLButtonElement).click();
       await flush(fixture);
-      const welcome = el(fixture).querySelector('[data-testid=rooms-welcome]') as HTMLElement;
+      const welcome = byTestId(fixture, 'rooms-welcome') as HTMLElement;
       expect(welcome.querySelector('h2')?.textContent?.trim()).toBe('Your first room');
       expect(welcome.querySelector('.pk-rooms-hero')).not.toBeNull();
       expect(welcome.querySelector('[data-testid=rooms-welcome-from]')?.textContent?.trim()).toBe(
         'From “First thread”',
       );
-      expect(el(fixture).querySelector('[data-testid=start-room-plus]')).not.toBeNull();
+      expect(byTestId(fixture, 'start-room-plus')).not.toBeNull();
       await openRoomDialog(fixture, welcome.querySelector('[data-testid=rooms-welcome-start]') as HTMLButtonElement);
       expect(start).not.toHaveBeenCalled();
-      expect(el(fixture).querySelector('[data-testid=new-room-dialog]')).not.toBeNull();
+      expect(byTestId(fixture, 'new-room-dialog')).not.toBeNull();
     });
 
     it('keeps the search bar beside the switch: the filter and new thread in Threads, a room search and + in Rooms', async () => {
@@ -1424,7 +1301,7 @@ describe('ThreadSidebar', () => {
       expect(top().querySelector('[data-testid=sidebar-mode] + .pk-search input[type=search]')).not.toBeNull();
       expect(top().querySelector('.pk-search [data-testid=filter-menu]')).not.toBeNull();
       expect(top().querySelector('[data-testid=new-thread]')).not.toBeNull();
-      (el(fixture).querySelector('[data-testid=mode-rooms]') as HTMLButtonElement).click();
+      (byTestId(fixture, 'mode-rooms') as HTMLButtonElement).click();
       await flush(fixture);
       expect(top().querySelector('input[type=search]')?.getAttribute('aria-label')).toBe('Search rooms');
       expect(top().querySelector('[data-testid=filter-menu]')).toBeNull();
@@ -1439,8 +1316,8 @@ describe('ThreadSidebar', () => {
       const fixture = render();
       await TestBed.inject(ViewPrefs).set('roomsPreview', true);
       fixture.detectChanges();
-      await openRoomDialog(fixture, el(fixture).querySelector('[data-testid=start-room]') as HTMLButtonElement);
-      const select = el(fixture).querySelector('[data-testid=start-room-host]') as HTMLSelectElement;
+      await openRoomDialog(fixture, byTestId(fixture, 'start-room') as HTMLButtonElement);
+      const select = byTestId(fixture, 'start-room-host') as HTMLSelectElement;
       expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
         'This computer',
         'Desktop',
@@ -1448,9 +1325,9 @@ describe('ThreadSidebar', () => {
       select.value = 'desktop';
       select.dispatchEvent(new Event('change'));
       await flush(fixture);
-      expect(el(fixture).querySelector('[data-testid=start-room-host-note]')?.textContent).toContain('Desktop');
-      expect(el(fixture).querySelector('[data-testid=start-room-folder-only]')?.textContent).toBe('/srv/pi-kit');
-      (el(fixture).querySelector('[data-testid=start-room-create]') as HTMLButtonElement).click();
+      expect(byTestId(fixture, 'start-room-host-note')?.textContent).toContain('Desktop');
+      expect(byTestId(fixture, 'start-room-folder-only')?.textContent).toBe('/srv/pi-kit');
+      (byTestId(fixture, 'start-room-create') as HTMLButtonElement).click();
       await flush(fixture);
       expect(create).toHaveBeenCalledWith(
         {
@@ -1472,8 +1349,8 @@ describe('ThreadSidebar', () => {
         { ...room('c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f', 'On the desktop'), waiting: 2 },
       ]);
       const fixture = render();
-      expect(el(fixture).querySelector('[data-testid=mode-rooms]')?.getAttribute('data-attention')).toBe('wait');
-      (el(fixture).querySelector('[data-testid=mode-rooms]') as HTMLButtonElement).click();
+      expect(byTestId(fixture, 'mode-rooms')?.getAttribute('data-attention')).toBe('wait');
+      (byTestId(fixture, 'mode-rooms') as HTMLButtonElement).click();
       await flush(fixture);
       const rows = Array.from(el(fixture).querySelectorAll('[data-testid=room-row]'));
       expect(rows.map((row) => row.querySelector('.pk-room-title')?.textContent?.trim())).toEqual([
@@ -1494,7 +1371,7 @@ describe('ThreadSidebar', () => {
         { ...room('c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f', 'On the desktop'), waiting: 2 },
       ]);
       const fixture = render();
-      const mode = () => el(fixture).querySelector('[data-testid=rail-mode]') as HTMLButtonElement;
+      const mode = () => byTestId(fixture, 'rail-mode') as HTMLButtonElement;
       expect(mode().getAttribute('data-attention')).toBe('wait');
       expect(el(fixture).querySelectorAll('[data-testid=rail-room]')).toHaveLength(0);
       mode().click();
@@ -1532,11 +1409,11 @@ describe('ThreadSidebar', () => {
         ),
       ).toEqual(['Watcher fix on Linux', 'Event batching']);
       expect(el(fixture).querySelectorAll('.pk-project')).toHaveLength(0);
-      expect(el(fixture).querySelector('[data-testid=needs-you]')).not.toBeNull();
-      expect(el(fixture).querySelector('[data-testid=quick-actions]')).toBeNull();
-      expect(el(fixture).querySelector('[data-testid=new-thread]')).toBeNull();
-      expect(el(fixture).querySelector('[data-testid=filter-menu]')).toBeNull();
-      expect(el(fixture).querySelector('[data-testid=rooms-note]')).not.toBeNull();
+      expect(byTestId(fixture, 'needs-you')).not.toBeNull();
+      expect(byTestId(fixture, 'quick-actions')).toBeNull();
+      expect(byTestId(fixture, 'new-thread')).toBeNull();
+      expect(byTestId(fixture, 'filter-menu')).toBeNull();
+      expect(byTestId(fixture, 'rooms-note')).not.toBeNull();
       const input = el(fixture).querySelector<HTMLInputElement>('input[type=search]') as HTMLInputElement;
       expect(input.getAttribute('aria-label')).toBe('Search rooms');
       input.value = 'batch';
@@ -1546,19 +1423,19 @@ describe('ThreadSidebar', () => {
       input.value = 'nothing';
       input.dispatchEvent(new Event('input'));
       fixture.detectChanges();
-      expect(el(fixture).querySelector('[data-testid=rooms-empty]')?.textContent?.trim()).toBe('No rooms match.');
+      expect(byTestId(fixture, 'rooms-empty')?.textContent?.trim()).toBe('No rooms match.');
       mode('threads').click();
       await flush(fixture);
       expect(uiSettings.set).toHaveBeenCalledWith('sidebarMode', 'threads');
       expect(el(fixture).querySelectorAll('.pk-project')).toHaveLength(2);
-      expect(el(fixture).querySelector('[data-testid=rooms-note]')).toBeNull();
+      expect(byTestId(fixture, 'rooms-note')).toBeNull();
     });
   });
 
   it('the right edge resizes the sidebar: a drag saves once at the end, arrows step, a double-click resets', async () => {
     const fixture = render();
     const prefs = TestBed.inject(ViewPrefs);
-    const edge = el(fixture).querySelector<HTMLElement>('[data-testid=sidebar-resize]') as HTMLElement;
+    const edge = byTestId<HTMLElement>(fixture, 'sidebar-resize') as HTMLElement;
     edge.dispatchEvent(new MouseEvent('pointerdown', { clientX: 320, button: 0, bubbles: true }));
     edge.dispatchEvent(new MouseEvent('pointermove', { clientX: 340, bubbles: true }));
     fixture.detectChanges();

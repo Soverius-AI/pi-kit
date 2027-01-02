@@ -21,9 +21,6 @@ describe('encodeWav16 (the recording as it is sent to the backend)', () => {
     expect(bytes.length).toBe(44 + 12);
     const samples = Array.from({ length: 6 }, (_, i) => view.getInt16(44 + i * 2, true));
     expect(samples).toEqual([0, 16384, -16384, 32767, -32768, 32767]);
-  });
-
-  it('keeps the sample rate it was given', () => {
     expect(new DataView(encodeWav16(new Float32Array(4), 48000).buffer).getUint32(24, true)).toBe(48000);
     expect(encodeWav16(new Float32Array(0), 16000).length).toBe(44);
   });

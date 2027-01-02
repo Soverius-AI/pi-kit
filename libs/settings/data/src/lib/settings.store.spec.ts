@@ -18,7 +18,7 @@ import {
 import { ChatStore, VoiceStore } from '@pi-kit/chat/api';
 import { ToastStore, UiStore } from '@pi-kit/data-access';
 import type { ProviderInfo, SettingsOverview } from '@pi-kit/protocol';
-import { fakeThreads, thread } from '@pi-kit/testing';
+import { deferNext, fakeThreads, provider, thread } from '@pi-kit/testing';
 import { ThreadsStore, TrustStore } from '@pi-kit/threads/api';
 import { ConnectorsStore } from './connectors.store';
 
@@ -27,10 +27,7 @@ import { SettingsStore, sectionOfTab } from './settings.store';
 const overview = (): SettingsOverview =>
   ({
     settings: { defaultProvider: 'anthropic', defaultModel: 'opus', enabledModels: null },
-    providers: [
-      { id: 'anthropic', configured: true },
-      { id: 'openai', configured: false },
-    ],
+    providers: [provider({ id: 'anthropic', configured: true }), provider({ id: 'openai' })],
     keybindings: [],
   }) as unknown as SettingsOverview;
 
@@ -206,24 +203,24 @@ describe('SettingsStore', () => {
     settings.closeKeyWorkflow();
     expect(settings.keyWorkflow()).toBeUndefined();
   });
-  it('does not start sign-in after settings closes during its initial read', async () => {
+
+  it.each([
+    ['open', 'anthropic'],
+    ['closed', undefined],
+  ] as const)('handles a delayed sign-in request with settings %s', async (state, expectedProvider) => {
     const settings = make();
     const ui = TestBed.inject(UiStore);
-    const signIn = vi.spyOn(settings, 'signInTo');
-    let finish!: (value: ProviderInfo[]) => void;
-    api.providers.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const pending = deferNext<ProviderInfo[]>(api.providers);
     ui.openSettings('providers', 'anthropic');
     TestBed.tick();
-    ui.closeSettings();
-    TestBed.tick();
-    finish(overview().providers);
+    await pending.started;
+    if (state === 'closed') {
+      ui.closeSettings();
+      TestBed.tick();
+    }
+    pending.resolve(overview().providers);
     await vi.advanceTimersByTimeAsync(0);
-    expect(signIn).not.toHaveBeenCalled();
+    expect(settings.keyWorkflow()?.provider).toBe(expectedProvider);
     expect(settings.flow()).toBeUndefined();
   });
 

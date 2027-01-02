@@ -14,7 +14,6 @@ const TEAM = '1d1f3b1e-8f0a-4c7e-9b9e-0a8c2f6d1e01';
 describe('Team invitation delivery', () => {
   it.each<[CloudLocale | undefined, string]>([
     ['de', 'Engineering bei pi-kit Cloud beitreten'],
-    ['en', 'Join Engineering on pi-kit Cloud'],
     [undefined, 'Join Engineering on pi-kit Cloud'],
   ])('mails the invitation in the language chosen for it (%s)', async (locale, subject) => {
     type Sent = { to: string; data: Parameters<TeamInvitationEmail['render']>[0] };

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import postgres, { type Sql, type TransactionSql } from 'postgres';
-import { vi } from 'vitest';
+import { afterAll, beforeAll, vi } from 'vitest';
 import { CloudConfig } from '../app/cloud-config';
 import { CloudDatabase } from './cloud-database';
 import { CloudMigrator } from './cloud-migrator';
@@ -24,6 +24,16 @@ export class SchemaTestDatabase {
     this.migratorRole = `pikit_migrator_${suffix}`;
     this.runtimeRole = `pikit_runtime_${suffix}`;
     this.server = postgres(url, { max: 1, onnotice: () => undefined });
+  }
+
+  static forSuite(): SchemaTestDatabase {
+    const database = new SchemaTestDatabase(SchemaTestDatabase.url ?? '');
+    beforeAll(async () => {
+      await database.provision();
+      await database.migrate();
+    });
+    afterAll(() => database.drop());
+    return database;
   }
 
   static openWithoutTls(): () => void {
@@ -93,6 +103,16 @@ export class SchemaTestDatabase {
     await this.seed`insert into remote_team (id, name) values (${id}, ${name})`;
     for (const [subject, role] of Object.entries(members)) await this.member(id, subject, role);
     return id;
+  }
+
+  async roles(team: string): Promise<Record<string, string>> {
+    const rows = await this.seed<{ subject: string; role: string }[]>`
+      select subject, role from remote_team_member where team_id=${team} order by subject`;
+    return Object.fromEntries(rows.map(({ subject, role }) => [subject, role]));
+  }
+
+  audit(team: string) {
+    return this.seed`select actor, action, target from remote_team_audit where team_id=${team} order by id`;
   }
 
   async member(team: string, subject: string, role: 'owner' | 'operator' | 'viewer'): Promise<void> {

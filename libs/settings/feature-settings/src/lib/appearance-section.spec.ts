@@ -39,7 +39,7 @@ describe('Settings › Appearance theme', () => {
   }
 
   it('offers all themes, including System and Omarchy, in a labeled select', () => {
-    const { element, select } = render();
+    const { fixture, element, select } = render();
     expect(element.querySelector('#lbl-theme')?.textContent).toBe('Theme');
     expect(Array.from(select.options, (option) => [option.value, option.textContent?.trim()])).toEqual([
       ['system', 'System'],
@@ -49,6 +49,13 @@ describe('Settings › Appearance theme', () => {
       ['pi-copilotkit', 'CopilotKit'],
       ['pi-omarchy', 'Omarchy'],
     ]);
+    expect(select.value).toBe('system');
+    for (const value of ['pi-omarchy', 'pi-light', 'system'] as const) {
+      preference.set(value);
+      fixture.detectChanges();
+      expect(select.value).toBe(value);
+    }
+    expect(setTheme).not.toHaveBeenCalled();
   });
 
   it('shows a restored named theme when the options are first rendered', () => {
@@ -72,17 +79,6 @@ describe('Settings › Appearance theme', () => {
     select.add(invalid);
     select.value = invalid.value;
     select.dispatchEvent(new Event('change'));
-    expect(setTheme).not.toHaveBeenCalled();
-  });
-
-  it('keeps the selected value in sync with the store preference', () => {
-    const { fixture, select } = render();
-    expect(select.value).toBe('system');
-    for (const value of ['pi-omarchy', 'pi-light', 'system'] as const) {
-      preference.set(value);
-      fixture.detectChanges();
-      expect(select.value).toBe(value);
-    }
     expect(setTheme).not.toHaveBeenCalled();
   });
 });

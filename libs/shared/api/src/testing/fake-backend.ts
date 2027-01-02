@@ -41,6 +41,7 @@ export function fakeBackend() {
       headers: new Headers(init.headers),
     });
     const { status, body } = replies.shift() ?? { status: 204, body: undefined };
+    if (body instanceof Response) return body;
     return new Response(status === 204 || body === undefined ? null : JSON.stringify(body), {
       status,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -50,6 +51,7 @@ export function fakeBackend() {
   const client: TypedClient = createTypedClient(fetch);
   return {
     calls,
+    fetch,
     /** Answers the next call. */
     reply(body?: unknown, status = body === undefined ? 204 : 200): void {
       replies.push({ status, body });

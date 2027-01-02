@@ -256,7 +256,7 @@ describe('Onboarding › the connect and folder screens', () => {
     }
   });
 
-  it('opens the Cloud step inline with Settings’ panel embedded: no Settings dialog, nothing linked, Back returns to the connect screen', async () => {
+  it('returns from inline Cloud setup and finishes linking on the second visit without opening Settings', async () => {
     window.piKit = linkingBridge();
     const { fixture, q, until, ui } = render();
     q('connect-cloud')!.click();
@@ -279,13 +279,6 @@ describe('Onboarding › the connect and folder screens', () => {
     expect(q('cloud-link-stub')).toBeNull();
     expect(ui.settings()).toBeNull();
     // Coming back renders the panel again (the chunk is loaded once).
-    q('connect-cloud')!.click();
-    await until('cloud-link-stub');
-  });
-
-  it('shows "You’re connected!" with the Cloud actually linked once the panel linked this computer, then Done ends the flow', async () => {
-    window.piKit = linkingBridge();
-    const { fixture, q, until, ui } = render();
     q('connect-cloud')!.click();
     await until('cloud-link-stub');
     q('stub-linked')!.click();

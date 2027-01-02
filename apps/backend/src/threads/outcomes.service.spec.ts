@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred, testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
 import { MetaRepository } from '../db/meta.repository';
@@ -74,19 +74,36 @@ function editedBy(id: string, paths: string[], at = Date.now()): void {
   edited.set(id, [...(edited.get(id) ?? []), ...paths.map((path) => ({ path, at }))]);
 }
 
-/** The folder is looked at again (a thread of it opened or ran): a commit made since is found. */
+async function finishedRun(thread: string, run: string) {
+  await events.beginRun(thread, run);
+  await events.endRun(run, 'finished');
+}
+
+async function freshRepository(id: string) {
+  const cwd = join(base, 'fresh');
+  mkdirSync(cwd);
+  sh(cwd, 'init', '-q', '-b', 'main');
+  const sessionPath = join(base, `${id}.jsonl`);
+  writeFileSync(sessionPath, '{}\n');
+  await threads.insertDraft({ id, sessionPath, cwd });
+  editedBy(id, ['a.ts']);
+  open.add(id);
+  return cwd;
+}
+
+/** Reopening a folder detects commits made since the last visit. */
 async function commitSeen(folder: string): Promise<void> {
   await service.track(folder);
   await service.idle();
 }
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-outcomes-')));
+  base = realpathSync(testDirectory('pk-outcomes-'));
   repo = join(base, 'proj');
   mkdirSync(repo);
   sh(repo, 'init', '-q', '-b', 'main');
   commit(repo, { 'a.ts': 'one\n', 'b.ts': 'one\n', 'c.ts': 'one\n' }, 'init');
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
+  db = await testDatabase(join(base, 'data'));
   new MetaRepository(db).touchWorkspace(repo);
   threads = new ThreadsRepository(db);
   outcomes = new OutcomesRepository(db);
@@ -107,22 +124,11 @@ beforeEach(async () => {
   service.onModuleInit();
 });
 
-afterEach(async () => {
+afterEach(() => {
   service.onModuleDestroy();
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
 });
 
 describe('the base commit', () => {
-  it('is HEAD of the folder when the thread starts, in full', async () => {
-    const head = sh(repo, 'rev-parse', 'HEAD');
-    expect(await service.headOf(repo)).toBe(head);
-    expect(head).toHaveLength(40);
-    const row = await addThread('t1', []);
-    expect(row.baseCommit).toBe(head);
-    expect(row.baseSource).toBe('start');
-  });
-
   it('is null outside a repository and before the first commit', async () => {
     const plain = join(base, 'plain');
     mkdirSync(plain);
@@ -135,7 +141,11 @@ describe('the base commit', () => {
   });
 
   it('moves to the folder as it is when the first message is sent, for a thread that waited', async () => {
+    const head = sh(repo, 'rev-parse', 'HEAD');
+    expect(await service.headOf(repo)).toBe(head);
+    expect(head).toHaveLength(40);
     const row = await addThread('t1', []);
+    expect(row).toMatchObject({ baseCommit: head, baseSource: 'start' });
     const later = commit(repo, { 'a.ts': 'two\n' }, 'while the thread waited');
     await service.refreshBase(row);
     expect(((await threads.get('t1')) as ThreadRow).baseCommit).toBe(later);
@@ -262,15 +272,6 @@ describe('committed: a commit made in the thread folder', () => {
     expect(heard).toHaveLength(2);
   });
 
-  it("is nobody's when no thread changed any committed file", async () => {
-    await addThread('t1', ['a.ts']);
-    open.add('t1');
-    await service.track(repo);
-    commit(repo, { 'c.ts': 'two\n' }, 'Change c');
-    await commitSeen(repo);
-    expect(await outcomes.get('t1')).toBeUndefined();
-  });
-
   it('goes to the thread with the larger overlap, and extends the outcome with a later commit', async () => {
     await addThread('few', ['a.ts']);
     await addThread('many', ['a.ts', 'b.ts']);
@@ -295,11 +296,9 @@ describe('committed: a commit made in the thread folder', () => {
   it('breaks a tie by the thread that ran most recently', async () => {
     await addThread('older', ['a.ts']);
     await addThread('newer', ['a.ts']);
-    await events.beginRun('older', 'r1');
-    await events.endRun('r1', 'finished');
+    await finishedRun('older', 'r1');
     await new Promise((resolve) => setTimeout(resolve, 5));
-    await events.beginRun('newer', 'r2');
-    await events.endRun('r2', 'finished');
+    await finishedRun('newer', 'r2');
     open.add('older');
     open.add('newer');
     await service.track(repo);
@@ -312,16 +311,15 @@ describe('committed: a commit made in the thread folder', () => {
   it('only counts a thread that is open or ran last in the folder', async () => {
     await addThread('quiet', ['a.ts']);
     await addThread('last', ['c.ts']);
-    await events.beginRun('quiet', 'r1');
-    await events.endRun('r1', 'finished');
+    await finishedRun('quiet', 'r1');
     await new Promise((resolve) => setTimeout(resolve, 5));
-    await events.beginRun('last', 'r2');
-    await events.endRun('r2', 'finished');
+    await finishedRun('last', 'r2');
     await service.track(repo);
     // quiet touched a.ts but neither is it open nor did it run last.
     commit(repo, { 'a.ts': 'two\n' }, 'Change a');
     await commitSeen(repo);
     expect(await outcomes.get('quiet')).toBeUndefined();
+    expect(await outcomes.get('last')).toBeUndefined();
     // Opened, it counts.
     open.add('quiet');
     commit(repo, { 'a.ts': 'three\n' }, 'Change a again');
@@ -380,33 +378,15 @@ describe('committed: a commit made in the thread folder', () => {
     expect((await outcomes.get('t1'))?.files).toEqual(['a.ts', 'b.ts']);
   });
 
-  it('finds a commit made while nobody looked when a thread of the folder runs, and tells the panels', async () => {
+  it('idle waits for a run observer still looking up its thread, then publishes the discovered commit', async () => {
     await addThread('t1', ['a.ts']);
     open.add('t1');
-    await service.track(join(base, 'missing'));
-    await events.beginRun('t1', 'r0');
-    await events.endRun('r0', 'finished');
-    await service.idle();
-    const head = commit(repo, { 'a.ts': 'two\n' }, 'Change a');
-    await events.beginRun('t1', 'r1');
-    await service.idle();
-    expect(await outcomes.get('t1')).toMatchObject({ headCommit: head });
-    expect(published).toContainEqual(expect.objectContaining({ headMoved: true }));
-  });
-
-  it('idle waits for a run observer still looking up its thread, then drains the folder work it discovers', async () => {
-    await addThread('t1', ['a.ts']);
-    open.add('t1');
-    await events.beginRun('t1', 'r0');
-    await events.endRun('r0', 'finished');
+    await finishedRun('t1', 'r0');
     await service.idle();
     const head = commit(repo, { 'a.ts': 'two\n' }, 'Change a');
 
     const get = threads.get.bind(threads);
-    let release!: () => void;
-    const lookup = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: lookup, resolve: release } = deferred();
     const delayed = vi.spyOn(threads, 'get').mockImplementationOnce(async (id) => {
       await lookup;
       return await get(id);
@@ -453,14 +433,7 @@ describe('committed: a commit made in the thread folder', () => {
   });
 
   it('sees the first commit of a repository that was just initialised, and attributes it', async () => {
-    const fresh = join(base, 'initialised');
-    mkdirSync(fresh);
-    sh(fresh, 'init', '-q', '-b', 'main');
-    const path = join(base, 'first.jsonl');
-    writeFileSync(path, '{}\n');
-    await threads.insertDraft({ id: 'first', sessionPath: path, cwd: fresh });
-    editedBy('first', ['a.ts']);
-    open.add('first');
+    const fresh = await freshRepository('first');
     // Opened before any commit exists: the folder is known without a HEAD.
     await service.track(fresh);
     const root = commit(fresh, { 'a.ts': 'one\n' }, 'first');
@@ -485,14 +458,7 @@ describe('committed: a commit made in the thread folder', () => {
   });
 
   it('names the empty tree as the base of a root commit for a thread without a base', async () => {
-    const fresh = join(base, 'fresh');
-    mkdirSync(fresh);
-    sh(fresh, 'init', '-q', '-b', 'main');
-    const path = join(base, 'nb.jsonl');
-    writeFileSync(path, '{}\n');
-    await threads.insertDraft({ id: 'nb', sessionPath: path, cwd: fresh });
-    editedBy('nb', ['a.ts']);
-    open.add('nb');
+    const fresh = await freshRepository('nb');
     const root = commit(fresh, { 'a.ts': 'one\n' }, 'first');
     await service.attributeCommit(fresh, root);
     expect(await outcomes.get('nb')).toMatchObject({

@@ -1,3 +1,4 @@
+import { learnedSkill } from '@pi-kit/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UiStore } from '@pi-kit/data-access';
@@ -7,30 +8,23 @@ import { LearnStore, LearnedStore } from '@pi-kit/threads/api';
 import { PkLearnedRetired, PkLearnedSkill } from './learned-skill';
 
 const HOUR = 3_600_000;
-const skill = (over: Partial<LearnedSkill> = {}): LearnedSkill => ({
-  id: 'd1',
-  name: 'add-notes',
-  scope: 'project',
-  path: '/p/.pi/skills/add-notes/SKILL.md',
-  retiredAt: null,
-  missing: false,
-  learnedFrom: { threadId: 't1', title: 'Add six notes', base: null, head: null },
-  verification: { state: 'done', result: 'pass', at: new Date(new Date().getFullYear(), 0, 1).getTime(), stale: false },
-  uses: 4,
-  mergedAfterUse: 3,
-  threads: 3,
-  lastUsedAt: Date.now() - 2 * HOUR,
-  flag: null,
-  ...over,
-});
+const skill = (over: Partial<LearnedSkill> = {}) =>
+  learnedSkill({
+    verification: { state: 'done', result: 'pass', at: new Date(2020, 11, 31).getTime(), stale: false },
+    uses: 4,
+    mergedAfterUse: 3,
+    threads: 3,
+    lastUsedAt: Date.now() - 2 * HOUR,
+    ...over,
+  });
 
 describe('the record of a learned skill in Settings', () => {
   const skills = signal<LearnedSkill[]>([]);
   const busy = signal<Record<string, string>>({});
   const errors = signal<Record<string, string>>({});
   const store = {
-    live: () => skills().filter((s) => s.retiredAt === null),
-    retired: () => skills().filter((s) => s.retiredAt !== null),
+    live: skills,
+    retired: signal<LearnedSkill[]>([]),
     busy,
     errors,
     load: vi.fn(async () => undefined),
@@ -57,6 +51,7 @@ describe('the record of a learned skill in Settings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     skills.set([skill()]);
+    store.retired.set([skill({ id: 'd2', name: 'old-skill', retiredAt: Date.now() - 3 * 86_400_000 })]);
     busy.set({});
     errors.set({});
     TestBed.resetTestingModule();
@@ -70,10 +65,10 @@ describe('the record of a learned skill in Settings', () => {
     });
   });
 
-  it('says where the skill was learned from, how it was verified, how often it was used and how many threads merged, and when it was last used', () => {
+  it('shows the source, verification year and recent usage', () => {
     const f = render();
     expect(q(f, 'learned-record')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Learned from Add six notes · verified Jan 1, pass · used 4 times, merged after 3 · last used 2 h ago',
+      'Learned from Add six notes · verified Dec 31, 2020, pass · used 4 times, merged after 3 · last used 2 h ago',
     );
     expect(q(f, 'learned-flag')).toBeNull();
     expect(store.load).toHaveBeenCalled();
@@ -81,8 +76,7 @@ describe('the record of a learned skill in Settings', () => {
 
   it('draws nothing for a skill that was not learned, for a retired one, and before the record is read', () => {
     expect(q(render('mine', '/p/.pi/skills/mine/SKILL.md'), 'learned-skill')).toBeNull();
-    skills.set([skill({ retiredAt: 5 })]);
-    expect(q(render(), 'learned-skill')).toBeNull();
+    expect(q(render('old-skill', '/p/.pi/skills/old-skill/SKILL.md'), 'learned-skill')).toBeNull();
     skills.set([]);
     expect(q(render(), 'learned-skill')).toBeNull();
   });
@@ -171,45 +165,19 @@ describe('the record of a learned skill in Settings', () => {
     expect(q<HTMLButtonElement>(f, 'learned-reverify')?.disabled).toBe(true);
     expect(q<HTMLButtonElement>(f, 'learned-retire')?.disabled).toBe(true);
   });
-});
-
-describe('the retired list in Settings', () => {
-  const skills = signal<LearnedSkill[]>([]);
-  const store = {
-    retired: () => skills().filter((s) => s.retiredAt !== null),
-    busy: signal<Record<string, string>>({}),
-    errors: signal<Record<string, string>>({}),
-    load: vi.fn(async () => undefined),
-    restore: vi.fn(async () => true),
-  };
-  const settings = { loadResources: vi.fn(async () => undefined) };
-  const render = () => {
+  const renderRetired = () => {
     const fixture = TestBed.createComponent(PkLearnedRetired);
     fixture.detectChanges();
     return fixture;
   };
-  const q = <T extends HTMLElement>(f: { nativeElement: unknown }, id: string): T | null =>
-    (f.nativeElement as HTMLElement).querySelector<T>(`[data-testid=${id}]`);
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    skills.set([skill({ id: 'd2', name: 'old-skill', retiredAt: Date.now() - 3 * 86_400_000 })]);
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: LearnedStore, useValue: store },
-        { provide: SettingsStore, useValue: settings },
-      ],
-    });
-  });
 
   it('draws nothing while no skill is retired', () => {
-    skills.set([skill()]);
-    expect(q(render(), 'retired-group')).toBeNull();
+    store.retired.set([]);
+    expect(q(renderRetired(), 'retired-group')).toBeNull();
   });
 
-  it('is collapsed, with the count; opening it lists the retired skills with when they were retired', () => {
-    const f = render();
+  it('expands retired skills and refreshes the list on restore', async () => {
+    const f = renderRetired();
     expect(q(f, 'retired-count')?.textContent?.trim()).toBe('1');
     expect(q(f, 'retired-toggle')?.getAttribute('aria-expanded')).toBe('false');
     expect(q(f, 'retired-old-skill')).toBeNull();
@@ -218,15 +186,9 @@ describe('the retired list in Settings', () => {
     expect(q(f, 'retired-toggle')?.getAttribute('aria-expanded')).toBe('true');
     expect(q(f, 'retired-old-skill')?.textContent).toContain('retired 3 d ago');
     expect(q(f, 'retired-old-skill')?.textContent).toContain('Learned from Add six notes');
-  });
-
-  it('Restore brings the skill back and reads pi’s list again', async () => {
-    const f = render();
-    q(f, 'retired-toggle')?.click();
-    f.detectChanges();
     q(f, 'learned-restore')?.click();
     await f.whenStable();
-    expect(store.restore).toHaveBeenCalledWith(skills()[0]);
+    expect(store.restore).toHaveBeenCalledWith(store.retired()[0]);
     expect(settings.loadResources).toHaveBeenCalled();
   });
 });

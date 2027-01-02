@@ -342,7 +342,6 @@ describe('WorkspaceLocalRuntime operations', () => {
     { input: { action: 'localRuntimeDismiss' }, call: ['dismiss'] },
     { input: { action: 'localRuntimeCancel' }, call: ['cancel'] },
     { input: { action: 'localRuntimeStop' }, call: ['stopManaged'] },
-    { input: { action: 'localRuntimeStart' }, call: ['startManaged', {}] },
   ])('$input.action calls the setup service and answers with the status', async ({ input, call }) => {
     const computer = new Computer();
     await expect(computer.run(input)).resolves.toMatchObject({ kind: 'localRuntime' });
@@ -357,6 +356,7 @@ describe('WorkspaceLocalRuntime operations', () => {
     const started = computer.actions.execute({ action: 'localRuntimeStart' });
     await vi.advanceTimersByTimeAsync(WorkspaceLocalRuntime.startWaitMs);
     await expect(started).resolves.toMatchObject({ kind: 'localRuntime', managed: { state: 'starting' } });
+    expect(computer.calls).toContainEqual(['startManaged', {}]);
   });
 
   it('passes on a start that is refused at once', async () => {

@@ -6,6 +6,8 @@ import { AgentSpansRepository } from '../db/agent-spans.repository';
 import { EventLogRepository } from '../db/event-log.repository';
 import { type ThreadRow, ThreadsRepository } from '../db/threads.repository';
 import { PiSessionService } from '../pi/pi-session.service';
+import { collectTouched } from '../changes/touched';
+import { workspaceMutation } from '../session/safe-path';
 import { workFolderOf } from '../threads/work-folder';
 import { allChanged, batchOf, FolderChangesService } from '../folder-changes/folder-changes.service';
 import { type FileChange, ShadowRegistry, ShadowRepo } from './shadow-repo';
@@ -259,6 +261,57 @@ export class RunSnapshotsService implements OnModuleInit, OnModuleDestroy {
       await capture;
     })().catch((error: unknown) => this.logger.warn(`Snapshot after agent ${agentId}: ${message(error)}`));
     this.track(this.endingAgents, agentId, pending);
+  }
+
+  get moving() {
+    return this.log.moving;
+  }
+
+  /** A snapshot belongs to a run, not necessarily a single message (steering, follow-ups). */
+  async turnAt(sessions: PiSessionService, id: string, folder: string, leaf?: string) {
+    const user = (e: { type: string; [key: string]: unknown }) =>
+      e.type === 'message' && (e['message'] as { role: string }).role === 'user';
+    const branch = sessions.branch(id, leaf).entries;
+    const entry = branch.slice().reverse().find(user);
+    const tree = sessions.openTree(id);
+    if (!entry || !tree) return undefined;
+    const times = tree.entries.filter(user).map((e) => Date.parse(e.timestamp ?? ''));
+    const touched = collectTouched(branch.slice(branch.indexOf(entry)), folder).map((f) => f.path);
+    return { entry, delta: await this.turnDelta(id, folder, Date.parse(entry.timestamp ?? ''), times, touched) };
+  }
+
+  async turnDelta(id: string, folder: string, at: number, userTimes: number[], touched: string[]) {
+    await this.endingThreads.get(id);
+    const runs = await this.log.runsOf(id);
+    if (runs.some((r) => r.status === 'running')) throw new Error('Wait for the current run to finish.');
+    const matches = runs.filter((r) => r.startedAt <= at && at <= (r.endedAt ?? 0));
+    const run = matches.length === 1 ? matches[0] : undefined;
+    if (!run?.startTree || !run.endTree || run.folder !== folder) return;
+    const { startTree, endTree } = run;
+    const shadow = await this.shadow(folder);
+    if (!shadow || shadow.location.dir !== run.shadowDir || shadow.location.prefix !== run.shadowPrefix) return;
+    const files = touched.length ? (await shadow.changes(startTree, endTree, touched)).map((f) => f.path) : [];
+    const next = runs[runs.indexOf(run) + 1];
+    if (touched.length && next && !userTimes.some((t) => t >= next.startedAt && t <= (next.endedAt ?? 0)))
+      throw new Error('This turn spans multiple runs. Review files individually in /changes.');
+    if (files.length && (await this.log.overlaps(run)))
+      throw new Error('Another thread worked in this folder. Review files individually in /changes.');
+    if (files.length && userTimes.filter((t) => t >= run.startedAt && t <= (run.endedAt ?? 0)).length !== 1)
+      throw new Error('Several prompts share this file snapshot. Use /tree and /changes to review them separately.');
+    for (const file of files)
+      if (workspaceMutation(folder, file).path !== file) throw new Error('Unsupported path in turn.');
+    return {
+      shadow,
+      startTree,
+      endTree,
+      files,
+      apply: async (reverse: boolean, check: () => void) => {
+        if (!files.length) return;
+        await shadow.applyTurn(reverse ? endTree : startTree, reverse ? startTree : endTree, files, check);
+        this.forgetNow();
+        this.folderChanges.publish(folder, batchOf(files));
+      },
+    };
   }
 
   /** The folder was just changed by pi-kit itself (a revert): the next request captures it again. */

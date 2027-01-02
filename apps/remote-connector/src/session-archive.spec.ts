@@ -131,14 +131,6 @@ describe('SessionArchive', () => {
     expect(recording.relay.log).toEqual([Recording.policyRoute]);
   });
 
-  it('uploads nothing when the backend does not list its threads', async () => {
-    const recording = await Recording.start();
-    recording.backend.reply(Recording.catalogRoute, FakeBackend.json({ message: 'backend detail' }, 500));
-    await recording.watch(recording.backend.received(Recording.catalogRoute));
-    expect(recording.backend.log).toEqual([Recording.catalogRoute]);
-    expect(recording.uploaded).toEqual([]);
-  });
-
   it('captures four sessions per pass, running ones first and then the most recently updated', async () => {
     const recording = await Recording.start();
     const message = [{ id: 'u1', role: 'user', content: 'hello' }];

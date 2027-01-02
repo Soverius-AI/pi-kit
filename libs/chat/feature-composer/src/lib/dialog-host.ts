@@ -335,6 +335,11 @@ export const hotkeyDescriptions = (translate: Translate): { keys: string; does: 
                   </tbody>
                 </table>
               }
+              @case ('side') {
+                @if (dialog.kind === 'side') {
+                  <div class="max-h-96 overflow-y-auto"><pk-prose [text]="dialog.text" /></div>
+                }
+              }
               @case ('changelog') {
                 @if (dialog.kind === 'changelog') {
                   <p class="text-sm text-muted mb-2">
@@ -404,6 +409,8 @@ export class DialogHost {
         return this.i18n.t('chat.dialogHost.usage');
       case 'hotkeys':
         return this.i18n.t('chat.dialogHost.keyboardShortcuts');
+      case 'side':
+        return '/btw';
       case 'changelog':
         return this.i18n.t('chat.dialogHost.changelog');
       default:

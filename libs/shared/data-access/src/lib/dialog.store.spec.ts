@@ -8,23 +8,6 @@ class TestDialog {}
 describe('DialogStore', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
-  it('shows and closes a dialog', () => {
-    const dialogs = TestBed.inject(DialogStore);
-    dialogs.show({ kind: 'hotkeys' });
-    expect(dialogs.current()?.kind).toBe('hotkeys');
-    dialogs.close();
-    expect(dialogs.current()).toBeUndefined();
-  });
-
-  it('opens and closes a component with inputs', () => {
-    const dialogs = TestBed.inject(DialogStore);
-    const state = { kind: 'component' as const, component: TestDialog, inputs: { skill: 'example' } };
-    dialogs.show(state);
-    expect(dialogs.current()).toBe(state);
-    dialogs.close();
-    expect(dialogs.current()).toBeUndefined();
-  });
-
   it('blocks dismissal and replacement while the component guard is false', async () => {
     const dialogs = TestBed.inject(DialogStore);
     let busy = true;

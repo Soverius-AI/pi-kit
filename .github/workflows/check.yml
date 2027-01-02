@@ -24,7 +24,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/check.mjs files
@@ -43,7 +43,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - id: scope
@@ -65,6 +65,12 @@ jobs:
       - name: Check that the built backend shuts down cleanly with its parent
         if: matrix.group == 'build'
         run: node --test e2e/backend-lifecycle.e2e.mjs
+      - name: Exercise the console under Node and Electron
+        if: matrix.group == 'build'
+        run: |
+          pnpm exec nx run-many -t build -p cli,desktop,backend
+          node scripts/console-smoke.ts
+          ELECTRON_RUN_AS_NODE=1 pnpm exec electron scripts/console-smoke.ts
 
   linux-desktop-updates:
     runs-on: ubuntu-latest
@@ -74,11 +80,11 @@ jobs:
       - uses: pnpm/action-setup@v6.1.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Check silent AppImage updates and permission handling
-        run: pnpm exec vitest run --root libs/shared/service-host src/linux-app-update.spec.ts src/linux-desktop-finisher.spec.ts src/desktop-update-cli.spec.ts
+        run: pnpm exec vitest run --root libs/shared/service-host src/posix-app-update.spec.ts src/linux-desktop-finisher.spec.ts src/desktop-update-cli.spec.ts
 
   windows-install:
     runs-on: windows-latest
@@ -88,7 +94,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       # Keep the linker flags aligned with the Windows release job.
       - run: pnpm install --frozen-lockfile --node-linker=isolated --shamefully-hoist

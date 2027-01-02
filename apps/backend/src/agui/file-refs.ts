@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, readFileSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 
@@ -16,20 +16,68 @@ export function expandFileRefs(cwd: string, refs: readonly string[]): string {
   let out = '';
   const seen = new Set<string>();
   for (const ref of refs.slice(0, MAX_FILES)) {
-    const path = resolve(cwd, ref.startsWith('~/') ? ref.replace('~', homedir()) : ref);
-    if (seen.has(path) || !isInside(cwd, path)) continue;
-    seen.add(path);
+    const literal = resolve(cwd, ref.startsWith('~/') ? ref.replace('~', homedir()) : ref);
+    if (!isInside(cwd, literal)) continue;
+    const range = existsSync(literal) ? null : /^(.+)#L?(\d+)(?:-L?(\d+))?$/.exec(ref);
+    const path = range ? literal.slice(0, range[1].length - ref.length) : literal;
+    const label = literal;
+    if (seen.has(label) || !isInside(cwd, path)) continue;
     try {
+      if (!isInside(realpathSync(cwd), realpathSync(path))) continue;
+      seen.add(label);
       const stats = statSync(path);
-      if (!stats.isFile() || stats.size === 0 || stats.size > MAX_BYTES) continue;
-      const buffer = readFileSync(path);
-      if (buffer.includes(0)) continue; // binary
-      out += `<file name="${path}">\n${buffer.toString('utf8').replace(/^\uFEFF/, '')}\n</file>\n`;
+      if (!stats.isFile() || !stats.size || (!range && stats.size > MAX_BYTES)) continue;
+      const buffer = range ? readLines(path, Number(range[2]), Number(range[3] ?? range[2])) : readFileSync(path);
+      if (!buffer?.length || buffer.length > MAX_BYTES || buffer.includes(0)) continue;
+      const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
+      out += `<file name="${label}">\n${text}\n</file>\n`;
     } catch {
       // Not a readable file: it stays an ordinary word in the message.
     }
   }
   return out;
+}
+
+/** Bound the selected bytes even when the file is larger than a normal attachment. */
+function readLines(path: string, first: number, last: number) {
+  if (first < 1 || last < first) return;
+  const fd = openSync(path, 'r'),
+    chunk = Buffer.alloc(64 * 1024),
+    parts: Buffer[] = [];
+  try {
+    let line = 1,
+      total = 0;
+    for (let n; (n = readSync(fd, chunk)) > 0;) {
+      const data = chunk.subarray(0, n);
+      if (data.includes(0)) return;
+      let start = 0;
+      while (line < first) {
+        const nl = data.indexOf(10, start);
+        if (nl < 0) break;
+        line++;
+        start = nl + 1;
+      }
+      if (line < first) continue;
+      let end = start;
+      while (line <= last) {
+        const nl = data.indexOf(10, end);
+        if (nl < 0) {
+          end = n;
+          break;
+        }
+        line++;
+        end = nl + 1;
+      }
+      total += end - start;
+      if (total > MAX_BYTES + 2) return;
+      parts.push(Buffer.from(data.subarray(start, end)));
+      if (line > last) break;
+    }
+    const result = Buffer.concat(parts);
+    return result.at(-1) === 10 ? result.subarray(0, result.at(-2) === 13 ? -2 : -1) : result;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function isInside(cwd: string, path: string): boolean {

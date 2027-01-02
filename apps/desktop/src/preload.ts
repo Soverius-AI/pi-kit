@@ -3,6 +3,10 @@ import type { RemoteAccessSetupAction } from '@pi-kit/protocol';
 import type { CloudHostLinkSetup } from '@pi-kit/remote-protocol';
 import { asOmarchyTheme, omarchyThemeFromArguments } from './omarchy-theme-handoff';
 
+ipcRenderer.on('pi-kit:console-panel', (_event, panel) => {
+  if (panel === 'artifacts') window.dispatchEvent(new Event('pi-kit:show-artifacts'));
+});
+
 /** The only surface the renderer gets from Electron. Keep it minimal. */
 contextBridge.exposeInMainWorld('piKit', {
   setTrayThreads: (threads: unknown, labels: unknown): Promise<void> =>

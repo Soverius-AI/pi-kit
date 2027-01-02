@@ -43,15 +43,12 @@ describe('sniffAudioFormat', () => {
 });
 
 describe('parseWav', () => {
-  it('reads 16-bit mono PCM as floats in [-1, 1)', () => {
+  it('normalizes 16-bit PCM and averages the channels of a stereo file', () => {
     const { samples, sampleRate } = parseWav(wavFile(int16([0, 16384, -16384, -32768, 32767])));
     expect(sampleRate).toBe(16000);
     expect(Array.from(samples)).toEqual([0, 0.5, -0.5, -1, 32767 / 32768]);
-  });
-
-  it('averages the channels of a stereo file', () => {
-    const { samples } = parseWav(wavFile(int16([16384, -16384, 16384, 16384, 0, 0]), { channels: 2 }));
-    expect(Array.from(samples)).toEqual([0, 0.5, 0]);
+    const { samples: stereo } = parseWav(wavFile(int16([16384, -16384, 16384, 16384, 0, 0]), { channels: 2 }));
+    expect(Array.from(stereo)).toEqual([0, 0.5, 0]);
   });
 
   it('reads 8-bit unsigned, 24-bit, 32-bit integer and 32/64-bit float samples', () => {

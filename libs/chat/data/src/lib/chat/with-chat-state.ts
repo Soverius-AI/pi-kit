@@ -1,3 +1,4 @@
+import { RunRejoin } from '@pi-kit/agent-client';
 import { Injector, inject } from '@angular/core';
 import { CopilotKit, injectAgentStore, injectInterrupt } from '@copilotkit/angular';
 import { signalStoreFeature, withProps, withState } from '@ngrx/signals';
@@ -57,10 +58,7 @@ export function withChatState() {
         connectRetries: 0,
         /** The status channel announced a run while a replay was going: joined once the replay is over. */
         rejoinWanted: false,
-        /** The status channel announced a run while another was going here: joined once that one is over, unless it was that one. */
-        pendingRun: undefined as string | undefined,
-        /** The runs this transcript saw start, own or joined: the channel's "running" for one of them is no news. */
-        seenRuns: new Set<string>(),
+        rejoin: new RunRejoin(),
         idleReplay: false,
         retryTimer: undefined as ReturnType<typeof setTimeout> | undefined,
       },

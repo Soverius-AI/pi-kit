@@ -9,7 +9,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import type { HunkLabelEntry } from '@pi-kit/protocol';
+import { commentSource, type HunkLabelEntry } from '@pi-kit/protocol';
 import { PkIcon, PkScoreMeter } from '@pi-kit/design-system';
 import { PkDiffViewer } from '@pi-kit/ui';
 import { CoordinationStore, ScoreStore } from '@pi-kit/threads/api';
@@ -46,7 +46,9 @@ import { ChangesStore } from '@pi-kit/review/data';
                     ? ('review.reviewView.piHasNotChangedAnyFileIn' | transloco)
                     : review.source() === 'outcome'
                       ? ('review.reviewView.theOutcomeChangedNoFile' | transloco)
-                      : ('review.reviewView.theWorkingTreeMatchesHEADNothingTo' | transloco))
+                      : review.source() === 'worktree'
+                        ? ('review.reviewView.theWorkingTreeMatchesHEADNothingTo' | transloco)
+                        : 'No changes for this comparison.')
               }}
             </p>
           }
@@ -83,8 +85,8 @@ import { ChangesStore } from '@pi-kit/review/data';
           <pk-diff
             [model]="model"
             [mode]="mode()"
-            [commentable]="!review.cloudReadOnly"
-            [comments]="review.selectedComments()"
+            [commentable]="!review.cloudReadOnly && commentSource(review.source())"
+            [comments]="commentSource(review.source()) ? review.selectedComments() : []"
             [subtitle]="review.subtitle()"
             [marks]="review.cloudReadOnly ? {} : marks()"
             (relabel)="relabel($event.hunk, $event.label)"
@@ -92,9 +94,30 @@ import { ChangesStore } from '@pi-kit/review/data';
             (deleteComment)="review.remove($event)"
           >
             @if (!review.cloudReadOnly) {
-              <button diffActions type="button" class="btn btn-ghost btn-xs" (click)="review.openInEditor(model.path)">
-                {{ 'review.reviewView.openInEditor' | transloco }}
-              </button>
+              <ng-container diffActions>
+                @if (model.reviewKey) {
+                  <button diffActions type="button" class="btn btn-ghost btn-xs" (click)="review.nextUnreviewed()">
+                    {{ 'review.reviewView.nextUnreviewed' | transloco }}
+                  </button>
+                  <button
+                    diffActions
+                    type="button"
+                    class="btn btn-ghost btn-xs"
+                    [attr.aria-pressed]="!!model.reviewed"
+                    (click)="review.toggleReviewed()"
+                  >
+                    {{ model.reviewed ? '✓ Reviewed' : 'Mark reviewed' }}
+                  </button>
+                }
+                <button
+                  diffActions
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  (click)="review.openInEditor(model.path)"
+                >
+                  {{ 'review.reviewView.openInEditor' | transloco }}
+                </button>
+              </ng-container>
             }
           </pk-diff>
         }
@@ -134,6 +157,7 @@ import { ChangesStore } from '@pi-kit/review/data';
 })
 export class ReviewView {
   protected readonly review = inject(ChangesStore);
+  protected readonly commentSource = commentSource;
   private readonly coordination = inject(CoordinationStore);
   private readonly score = inject(ScoreStore);
   /** The Outcome view shows the score and the label of every hunk while the meat-proxy package has scored the thread; every other source, and a removed package, show plain hunks. */

@@ -1,6 +1,6 @@
 import type { Translate } from '@pi-kit/i18n';
 import { compactNumber, DEFAULT_CONTEXT_THRESHOLDS, formatCost, type ContextThresholds } from '@pi-kit/ui';
-import type { BlockUsage } from './transcript-model';
+import type { BlockUsage } from '@pi-kit/agent-client/transcript';
 
 /** Context meter colour steps: below 70 % nothing special, 70 % warning, 90 % error. */
 export const CONTEXT_WARNING_PERCENT = DEFAULT_CONTEXT_THRESHOLDS.warning;

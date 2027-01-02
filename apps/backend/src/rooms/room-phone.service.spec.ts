@@ -1,6 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { deferred, testRoom, testDirectory } from '../testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServiceUnavailableException } from '@nestjs/common';
 import {
@@ -31,6 +29,7 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
   let store: RoomPhoneRepository;
   let meta: MetaRepository;
   let phone: RoomPhoneService;
+  const extraPhones = new Set<RoomPhoneService>();
   let policy: RoomAssistantRepository;
   let notes: RoomPlaybooksRepository;
   let states: Map<string, 'idle' | 'working' | 'error'>;
@@ -74,32 +73,34 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     text,
   });
 
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    dir = mkdtempSync(join(tmpdir(), 'pi-room-phone-'));
+  async function openDatabase() {
     db = await DatabaseService.create({ dataDir: dir });
     rooms = new RoomsRepository(db);
     store = new RoomPhoneRepository(db);
     meta = new MetaRepository(db);
-    await meta.setSetting(ROOMS_SETTING_KEY, true);
-    states = new Map();
-    policy = new RoomAssistantRepository(db);
     notes = new RoomPlaybooksRepository(db);
-    workspace.upload.mockClear();
-    workspace.readUpload.mockClear();
-    transcribe.transcribe.mockClear();
+    policy = new RoomAssistantRepository(db);
+    states = new Map();
+  }
+  async function restart() {
+    await phone.onApplicationShutdown();
+    await db.onApplicationShutdown();
+    await openDatabase();
+    await rooms.recoverWakes();
+    phone = makePhone();
+    await phone.onModuleInit();
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    dir = testDirectory('pi-room-phone-');
+    await openDatabase();
+    await meta.setSetting(ROOMS_SETTING_KEY, true);
     transport.media.mockResolvedValue(new Uint8Array([1, 2, 3]));
     for (const id of ['a', 'b'])
-      await rooms.insert({
-        id,
-        title: id,
-        summary: '',
-        sourceThreadId: null,
-        projectFolder: dir,
-        repository: 'test',
-        baseCommit: 'a'.repeat(40),
-        createdAt: 1,
-      });
+      await rooms.insert(
+        testRoom({ id, title: id, projectFolder: dir, repository: 'test', baseCommit: 'a'.repeat(40) }),
+      );
     post.mockImplementation(async (id: string, body: PostRoomMessage, sourceKey: string) => {
       const { event, fresh } = await rooms.acceptMessage(id, body, sourceKey);
       if (fresh) states.set(id, 'working');
@@ -114,9 +115,10 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
   });
   afterEach(async () => {
     vi.restoreAllMocks();
+    for (const other of extraPhones) await other.onApplicationShutdown();
+    extraPhones.clear();
     await phone.onApplicationShutdown();
     await db.onApplicationShutdown();
-    rmSync(dir, { recursive: true, force: true });
   });
 
   function makePhone(repository = store, wire = transport) {
@@ -157,6 +159,11 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     await phone.confirm(room, { group, sender: 'owner@lid' });
   }
 
+  async function bindBoth() {
+    await bind();
+    await bind('b', 'baileys:group-b@g.us');
+  }
+
   it('isolates bindings, commands, inbox identities, prompt tokens, receipts and unlink across providers in the same room', async () => {
     const repositories = [
       new RoomPhoneRepository(db, 'whatsapp', () => 'same-provider-id'),
@@ -190,6 +197,17 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect((await signal.health('a')).lastDelivery?.readAt).toEqual(expect.any(Number));
     expect((await wa.health('a')).lastDelivery?.readAt).toBeNull();
     expect((await slack.health('a')).lastDelivery?.readAt).toBeNull();
+    await db.db.prepare("UPDATE room_channel_inbox SET state='dispatching' WHERE channel != 'slack'").run();
+    await wa.recover();
+    expect((await wa.pending('a'))?.text).toBe('whatsapp');
+    expect(await db.db.prepare("SELECT state FROM room_channel_inbox WHERE channel='signal'").get()).toEqual({
+      state: 'dispatching',
+    });
+    await db.db.prepare("UPDATE room_channel_prompts SET expires_at=1 WHERE channel='signal'").run();
+    await signal.clearExpired('a');
+    expect(await signal.peekPrompt('a', 'same-token')).toBeUndefined();
+    expect(await slack.peekPrompt('a', 'same-token')).toBeDefined();
+    expect((await slack.health('a')).pendingDeliveries).toBe(2);
     await wa.unlink('a');
     expect(await wa.get('a')).toBeUndefined();
     expect(await signal.get('a')).toMatchObject({ group_id: 'same-group' });
@@ -197,41 +215,44 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect(await wa.isOutgoing('same-group', 'same-account', 'same-outgoing-id')).toBe(true);
   });
 
-  it('uses the shared orchestrator for simultaneous providers and renders Slack commands with its native prefix', async () => {
+  async function linkedSlack() {
     const slackStore = new RoomPhoneRepository(db, 'slack', () => crypto.randomUUID());
     const slackWire = {
       ...transport,
       commandPrefix: '!',
+      retryStableSends: false,
       account: 'slack-bot',
       send: vi.fn(async (_group: string, _text: string, id?: string) => id ?? 'slack-result'),
     };
     const slack = makePhone(slackStore, slackWire);
     await slack.onModuleInit();
-    try {
-      await bind();
-      const link = await slack.begin('a');
-      await slackWire.receive(message(`!room-link ${link.code}`, 'same-id', 'slack-channel', 'slack-owner'));
-      await slack.confirm('a', { group: 'slack-channel', sender: 'slack-owner' });
-      await transport.receive(message('Via WhatsApp', 'same-id'));
-      await slackWire.receive(message('Via Slack', 'same-id', 'slack-channel', 'slack-owner'));
-      await Promise.all([phone.flush(), slack.flush()]);
-      expect(post).toHaveBeenCalledTimes(2);
-      expect(new Set(post.mock.calls.map((call) => call[2])).size).toBe(2);
-      await slackWire.receive(message('! keep this punctuation', 'literal-prefix', 'slack-channel', 'slack-owner'));
-      await slack.flush();
-      expect(post).toHaveBeenLastCalledWith(
-        'a',
-        expect.objectContaining({ text: '! keep this punctuation' }),
-        expect.any(String),
-      );
-      await slack.test('a');
-      await slack.flush();
-      expect(slackWire.send.mock.calls.map((call) => call[1]).join('\n')).toContain('!room-test ');
-      await phone.unlink('a');
-      expect((await slack.status('a')).binding).toMatchObject({ group: 'slack-channel' });
-    } finally {
-      await slack.onApplicationShutdown();
-    }
+    extraPhones.add(slack);
+    const link = await slack.begin('a');
+    await slackWire.receive(message(`!room-link ${link.code}`, 'same-id', 'slack-channel', 'slack-owner'));
+    await slack.confirm('a', { group: 'slack-channel', sender: 'slack-owner' });
+    return { slack, slackStore, slackWire };
+  }
+
+  it('uses the shared orchestrator for simultaneous providers and renders Slack commands with its native prefix', async () => {
+    await bind();
+    const { slack, slackWire } = await linkedSlack();
+    await transport.receive(message('Via WhatsApp', 'same-id'));
+    await slackWire.receive(message('Via Slack', 'same-id', 'slack-channel', 'slack-owner'));
+    await Promise.all([phone.flush(), slack.flush()]);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(new Set(post.mock.calls.map((call) => call[2])).size).toBe(2);
+    await slackWire.receive(message('! keep this punctuation', 'literal-prefix', 'slack-channel', 'slack-owner'));
+    await slack.flush();
+    expect(post).toHaveBeenLastCalledWith(
+      'a',
+      expect.objectContaining({ text: '! keep this punctuation' }),
+      expect.any(String),
+    );
+    await slack.test('a');
+    await slack.flush();
+    expect(slackWire.send.mock.calls.map((call) => call[1]).join('\n')).toContain('!room-test ');
+    await phone.unlink('a');
+    expect((await slack.status('a')).binding).toMatchObject({ group: 'slack-channel' });
   });
 
   it('requeues a selected delivery when another provider pauses the room before the final handoff', async () => {
@@ -240,91 +261,68 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     const signalWire = { ...transport, account: 'signal-assistant', send: vi.fn(async () => 'signal-result') };
     const signal = makePhone(signalStore, signalWire);
     await signal.onModuleInit();
-    try {
-      const link = await signal.begin('a');
-      await signalWire.receive(message(`/room-link ${link.code}`, 'signal-link', 'signal-group', 'signal-owner'));
-      await signal.confirm('a', { group: 'signal-group', sender: 'signal-owner' });
-      await rooms.append('a', { kind: 'message', actor: 'lead', text: 'Wait until resume' });
-      let selected!: () => void;
-      let release!: () => void;
-      const selection = new Promise<void>((resolve) => {
-        selected = resolve;
-      });
-      const resumeCheck = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const canSend = store.canSend.bind(store);
-      vi.spyOn(store, 'canSend').mockImplementationOnce(async (room, seq) => {
-        selected();
-        await resumeCheck;
-        return canSend(room, seq);
-      });
-      const sending = phone.flush();
-      await selection;
-      await signalWire.receive(message('/pause', 'pause-on-signal', 'signal-group', 'signal-owner'));
-      release();
-      await sending;
-      expect(transport.send).not.toHaveBeenCalled();
-      expect(
-        await db.db
-          .prepare("SELECT state,tries FROM room_channel_deliveries WHERE channel='whatsapp' AND room_id='a'")
-          .get(),
-      ).toEqual({ state: 'pending', tries: 0 });
-      await signalWire.receive(message('/resume', 'resume-on-signal', 'signal-group', 'signal-owner'));
-      await phone.flush();
-      expect(transport.send).toHaveBeenCalledExactlyOnceWith(
-        'baileys:group-a@g.us',
-        'Wait until resume',
-        expect.any(String),
-        undefined,
-      );
-    } finally {
-      await signal.onApplicationShutdown();
-    }
+    extraPhones.add(signal);
+    const link = await signal.begin('a');
+    await signalWire.receive(message(`/room-link ${link.code}`, 'signal-link', 'signal-group', 'signal-owner'));
+    await signal.confirm('a', { group: 'signal-group', sender: 'signal-owner' });
+    await rooms.append('a', { kind: 'message', actor: 'lead', text: 'Wait until resume' });
+    const { promise: selection, resolve: selected } = deferred<void>();
+    const { promise: resumeCheck, resolve: release } = deferred<void>();
+    const canSend = store.canSend.bind(store);
+    vi.spyOn(store, 'canSend').mockImplementationOnce(async (room, seq) => {
+      selected();
+      await resumeCheck;
+      return canSend(room, seq);
+    });
+    const sending = phone.flush();
+    await selection;
+    await signalWire.receive(message('/pause', 'pause-on-signal', 'signal-group', 'signal-owner'));
+    release();
+    await sending;
+    expect(transport.send).not.toHaveBeenCalled();
+    expect(
+      await db.db
+        .prepare("SELECT state,tries FROM room_channel_deliveries WHERE channel='whatsapp' AND room_id='a'")
+        .get(),
+    ).toEqual({ state: 'pending', tries: 0 });
+    await signalWire.receive(message('/resume', 'resume-on-signal', 'signal-group', 'signal-owner'));
+    await phone.flush();
+    expect(transport.send).toHaveBeenCalledExactlyOnceWith(
+      'baileys:group-a@g.us',
+      'Wait until resume',
+      expect.any(String),
+      undefined,
+    );
   });
 
   it('never posts an ambiguous non-replayable delivery twice, including recovery of an interrupted send', async () => {
-    const slackStore = new RoomPhoneRepository(db, 'slack', () => crypto.randomUUID());
-    const slackWire = {
-      ...transport,
-      retryStableSends: false,
-      account: 'slack-bot',
-      send: vi.fn(async () => {
-        throw new Error('Unknown HTTP outcome');
-      }),
-    };
-    let slack = makePhone(slackStore, slackWire);
-    await slack.onModuleInit();
-    try {
-      const link = await slack.begin('a');
-      await slackWire.receive(message(`/room-link ${link.code}`, 'slack-link', 'slack-group', 'slack-owner'));
-      await slack.confirm('a', { group: 'slack-group', sender: 'slack-owner' });
-      await rooms.append('a', { kind: 'message', actor: 'lead', text: 'One external post' });
-      await slack.flush();
-      expect(await slackStore.counts('a')).toEqual({ queued: 0, needsReview: 1 });
-      await db.db.prepare("UPDATE room_channel_deliveries SET next_at=0 WHERE channel='slack'").run();
-      await slack.flush();
-      expect(slackWire.send).toHaveBeenCalledTimes(1);
-      // Model a process dying after the socket write, before delivery state was settled.
-      await db.db
-        .prepare("UPDATE room_channel_deliveries SET state='sending',tries=1,next_at=0 WHERE channel='slack'")
-        .run();
-      await slack.onApplicationShutdown();
-      slack = makePhone(new RoomPhoneRepository(db, 'slack'), slackWire);
-      await slack.onModuleInit();
-      await slack.flush();
-      expect(slackWire.send).toHaveBeenCalledTimes(1);
-      expect(await slackStore.counts('a')).toEqual({ queued: 0, needsReview: 1 });
-      // Cancellation of an unresolved send follows the same conservative policy.
-      await db.db.prepare("UPDATE room_channel_deliveries SET state='sending',tries=1 WHERE channel='slack'").run();
-      await slackStore.releaseClaims('a', false);
-      expect(await slackStore.counts('a')).toEqual({ queued: 0, needsReview: 1 });
-    } finally {
-      await slack.onApplicationShutdown();
-    }
+    const { slack, slackStore, slackWire } = await linkedSlack();
+    slackWire.send.mockRejectedValue(new Error('Unknown HTTP outcome'));
+    await rooms.append('a', { kind: 'message', actor: 'lead', text: 'One external post' });
+    await slack.flush();
+    expect(await slackStore.counts('a')).toEqual({ queued: 0, needsReview: 1 });
+    await db.db.prepare("UPDATE room_channel_deliveries SET next_at=0 WHERE channel='slack'").run();
+    await slack.flush();
+    expect(slackWire.send).toHaveBeenCalledTimes(1);
+    // Model a process dying after the socket write, before delivery state was settled.
+    await db.db
+      .prepare("UPDATE room_channel_deliveries SET state='sending',tries=1,next_at=0 WHERE channel='slack'")
+      .run();
+    await slack.onApplicationShutdown();
+    extraPhones.delete(slack);
+    const reopened = makePhone(new RoomPhoneRepository(db, 'slack'), slackWire);
+    await reopened.onModuleInit();
+    extraPhones.add(reopened);
+    await reopened.flush();
+    expect(slackWire.send).toHaveBeenCalledTimes(1);
+    expect(await slackStore.counts('a')).toEqual({ queued: 0, needsReview: 1 });
+    // Cancellation of an unresolved send follows the same conservative policy.
+    await db.db.prepare("UPDATE room_channel_deliveries SET state='sending',tries=1 WHERE channel='slack'").run();
+    await slackStore.releaseClaims('a', false);
+    expect(await slackStore.counts('a')).toEqual({ queued: 0, needsReview: 1 });
   });
 
-  it('runs Telegram native controls with whole addressed prompts and never makes an oversized preview approvable', async () => {
+  async function linkedTelegram() {
     const telegramStore = new RoomPhoneRepository(db, 'telegram', () => crypto.randomUUID());
     const telegramWire = {
       ...transport,
@@ -333,148 +331,71 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
       commandSeparator: '_' as const,
       commandSuffix: '@RoomsAssistantBot',
       maxMessageLength: 4096,
+      entryCommand: 'room',
       account: 'telegram-bot',
       send: vi.fn(async (_group: string, _text: string, id?: string) => id ?? 'telegram-result'),
     };
     const telegram = makePhone(telegramStore, telegramWire);
     await telegram.onModuleInit();
-    try {
-      const link = await telegram.begin('a');
-      await telegramWire.receive(
-        message(`/room-link ${link.code}`, 'telegram-link', 'telegram-group', 'telegram-owner'),
-      );
-      await telegram.confirm('a', { group: 'telegram-group', sender: 'telegram-owner' });
-      await telegram.config('a', { appUrl: 'https://room.example/' });
-      const short = await notes.insertAction({
-        id: 'a22cadcb-f53e-48d4-b975-0758f74a70ee',
-        roomId: 'a',
-        kind: 'call',
-        name: 'draft',
-        summary: 'Full visible draft',
-        payload: { body: 'X'.repeat(1400) },
-      });
-      const large = await notes.insertAction({
-        id: 'e7ab9890-26ad-44b9-a704-7aee1e99b097',
-        roomId: 'a',
-        kind: 'call',
-        name: 'large-draft',
-        summary: 'Needs app preview',
-        payload: { body: 'Z'.repeat(5000) },
-      });
-      await telegram.flush();
-      await telegram.flush();
-      const prompts = telegramWire.send.mock.calls.map((call) => call[1]);
-      expect(prompts[0]).toContain('X'.repeat(1400));
-      expect(prompts[0]).toContain('/approve@RoomsAssistantBot ');
-      expect(prompts[0].split('https://room.example/')).toHaveLength(2);
-      expect(prompts[1]).not.toContain('/approve');
-      expect(prompts.every((text) => text.length <= 4096)).toBe(true);
-      expect(
-        await db.db
-          .prepare("SELECT consumed_at FROM room_channel_prompts WHERE channel='telegram' AND target=?")
-          .get<{ consumed_at: number | null }>(large.id),
-      ).toMatchObject({ consumed_at: expect.any(Number) });
-      expect(
-        await db.db
-          .prepare("SELECT consumed_at FROM room_channel_prompts WHERE channel='telegram' AND target=?")
-          .get<{ consumed_at: number | null }>(short.id),
-      ).toEqual({ consumed_at: null });
-      await telegram.test('a');
-      await telegram.flush();
-      expect(telegramWire.send.mock.calls.at(-1)?.[1]).toContain('/room_test@RoomsAssistantBot ');
-      const test = await db.db
-        .prepare("SELECT token FROM room_channel_prompts WHERE channel='telegram' AND kind='test'")
-        .get<{ token: string }>();
-      await telegramWire.receive(
-        message(`/room-test ${test?.token}`, 'telegram-test', 'telegram-group', 'telegram-owner'),
-      );
-      expect((await telegram.status('a')).verifiedAt).toEqual(expect.any(Number));
-      await telegram.flush();
-      await rooms.append('a', { kind: 'message', actor: 'lead', text: 'Y'.repeat(4080) });
-      await telegram.flush();
-      expect(telegramWire.send.mock.calls.at(-1)?.[1]).toBe('Y'.repeat(4080));
-    } finally {
-      await telegram.onApplicationShutdown();
-    }
+    extraPhones.add(telegram);
+    const link = await telegram.begin('a');
+    await telegramWire.receive(message(`/room-link ${link.code}`, 'telegram-link', 'telegram-group', 'telegram-owner'));
+    await telegram.confirm('a', { group: 'telegram-group', sender: 'telegram-owner' });
+    return { telegram, telegramStore, telegramWire };
+  }
+
+  it('runs Telegram native controls with whole addressed prompts and never makes an oversized preview approvable', async () => {
+    const { telegram, telegramWire } = await linkedTelegram();
+    await telegram.config('a', { appUrl: 'https://room.example/' });
+    const short = await insertDraft('draft', 'Full visible draft', { body: 'X'.repeat(1400) });
+    const large = await insertDraft('large-draft', 'Needs app preview', { body: 'Z'.repeat(5000) });
+    await telegram.flush();
+    await telegram.flush();
+    const prompts = telegramWire.send.mock.calls.map((call) => call[1]);
+    expect(prompts[0]).toContain('X'.repeat(1400));
+    expect(prompts[0]).toContain('/approve@RoomsAssistantBot ');
+    expect(prompts[0].split('https://room.example/')).toHaveLength(2);
+    expect(prompts[1]).not.toContain('/approve');
+    expect(prompts.every((text) => text.length <= 4096)).toBe(true);
+    expect((await promptFor(large.id))?.consumed_at).toEqual(expect.any(Number));
+    expect((await promptFor(short.id))?.consumed_at).toBeNull();
+    await telegram.test('a');
+    await telegram.flush();
+    expect(telegramWire.send.mock.calls.at(-1)?.[1]).toContain('/room_test@RoomsAssistantBot ');
+    const test = await db.db
+      .prepare("SELECT token FROM room_channel_prompts WHERE channel='telegram' AND kind='test'")
+      .get<{ token: string }>();
+    await telegramWire.receive(
+      message(`/room-test ${test?.token}`, 'telegram-test', 'telegram-group', 'telegram-owner'),
+    );
+    expect((await telegram.status('a')).verifiedAt).toEqual(expect.any(Number));
+    await telegram.flush();
+    await rooms.append('a', { kind: 'message', actor: 'lead', text: 'Y'.repeat(4080) });
+    await telegram.flush();
+    expect(telegramWire.send.mock.calls.at(-1)?.[1]).toBe('Y'.repeat(4080));
   });
 
   it('answers authenticated deduplicated help without a model and formats provider-native entry commands', async () => {
-    const telegramStore = new RoomPhoneRepository(db, 'telegram', () => crypto.randomUUID());
-    const telegramWire = {
-      ...transport,
-      retryStableSends: false,
-      commandPrefix: '/',
-      commandSeparator: '_' as const,
-      commandSuffix: '@RoomsAssistantBot',
-      entryCommand: 'room',
-      account: 'telegram-bot',
-      send: vi.fn(async (_group: string, _text: string) => 'telegram-result'),
-    };
-    const telegram = makePhone(telegramStore, telegramWire);
-    await telegram.onModuleInit();
-    try {
-      const link = await telegram.begin('a');
-      await telegramWire.receive(message(`/room-link ${link.code}`, 'help-link', 'telegram-group', 'telegram-owner'));
-      await telegram.confirm('a', { group: 'telegram-group', sender: 'telegram-owner' });
-      await telegramWire.receive(message('/help', 'rogue-help', 'telegram-group', 'somebody-else'));
-      expect((await telegramStore.health('a')).pendingDeliveries).toBe(0);
-      await telegramWire.receive(message('/help', 'owner-help', 'telegram-group', 'telegram-owner'));
-      await telegramWire.receive(message('/help', 'owner-help', 'telegram-group', 'telegram-owner'));
-      expect((await telegramStore.health('a')).pendingDeliveries).toBe(1);
-      await telegram.flush();
-      const help = telegramWire.send.mock.calls[0]?.[1];
-      expect(help).toContain('/room@RoomsAssistantBot QUESTION');
-      expect(help).toContain('/memory@RoomsAssistantBot');
-      expect(help).toContain('/pending@RoomsAssistantBot');
-      expect(help).toContain('/pause@RoomsAssistantBot / /resume@RoomsAssistantBot');
-      expect(post).not.toHaveBeenCalled();
-      expect(await db.db.prepare('SELECT COUNT(*) AS n FROM room_wakeups').get()).toEqual({ n: 0 });
-    } finally {
-      await telegram.onApplicationShutdown();
-    }
-    const slackStore = new RoomPhoneRepository(db, 'slack', () => crypto.randomUUID());
-    const slackWire = { ...transport, commandPrefix: '!', account: 'slack-bot' };
-    const slack = makePhone(slackStore, slackWire);
-    await slack.onModuleInit();
-    try {
-      const link = await slack.begin('a');
-      await slackWire.receive(message(`!room-link ${link.code}`, 'slack-help-link', 'slack-group', 'slack-owner'));
-      await slack.confirm('a', { group: 'slack-group', sender: 'slack-owner' });
-      await slackWire.receive(message('!help', 'slack-help', 'slack-group', 'slack-owner'));
-      const delivery = await slackStore.delivery('a');
-      expect(delivery?.text).toContain('!memory');
-      expect(post).not.toHaveBeenCalled();
-    } finally {
-      await slack.onApplicationShutdown();
-    }
-  });
+    const { telegram, telegramWire, telegramStore } = await linkedTelegram();
+    await telegramWire.receive(message('/help', 'rogue-help', 'telegram-group', 'somebody-else'));
+    expect((await telegramStore.health('a')).pendingDeliveries).toBe(0);
+    await telegramWire.receive(message('/help', 'owner-help', 'telegram-group', 'telegram-owner'));
+    await telegramWire.receive(message('/help', 'owner-help', 'telegram-group', 'telegram-owner'));
+    expect((await telegramStore.health('a')).pendingDeliveries).toBe(1);
+    await telegram.flush();
+    const help = telegramWire.send.mock.calls[0]?.[1];
+    expect(help).toContain('/room@RoomsAssistantBot QUESTION');
+    expect(help).toContain('/memory@RoomsAssistantBot');
+    expect(help).toContain('/pending@RoomsAssistantBot');
+    expect(help).toContain('/pause@RoomsAssistantBot / /resume@RoomsAssistantBot');
+    expect(post).not.toHaveBeenCalled();
+    expect(await db.db.prepare('SELECT COUNT(*) AS n FROM room_wakeups').get()).toEqual({ n: 0 });
 
-  it('recovers and expires only the selected provider claims and prompts', async () => {
-    const wa = new RoomPhoneRepository(db, 'whatsapp');
-    const signal = new RoomPhoneRepository(db, 'signal');
-    for (const repository of [wa, signal]) {
-      await repository.begin('a', 'code', Date.now() + 60000);
-      await repository.candidate('code', 'group', 'owner', '', '', Date.now());
-      await repository.confirm('a', 'group', 'owner', 'account', Date.now());
-      await repository.receive('group', 'owner', 'account', 'input', 'text');
-      await repository.prompt(
-        'a',
-        'target',
-        'question',
-        presentPhonePrompt('question', 'Localized text', 'same-token'),
-      );
-    }
-    await db.db.prepare("UPDATE room_channel_inbox SET state='dispatching'").run();
-    await wa.recover();
-    expect(await db.db.prepare('SELECT channel,state FROM room_channel_inbox ORDER BY channel').all()).toEqual([
-      { channel: 'signal', state: 'dispatching' },
-      { channel: 'whatsapp', state: 'pending' },
-    ]);
-    await db.db.prepare("UPDATE room_channel_prompts SET expires_at=1 WHERE channel='whatsapp'").run();
-    await wa.clearExpired('a');
-    expect(await wa.peekPrompt('a', 'same-token')).toBeUndefined();
-    expect(await signal.peekPrompt('a', 'same-token')).toBeDefined();
-    expect((await signal.health('a')).pendingDeliveries).toBe(1);
+    const { slack, slackWire } = await linkedSlack();
+    await slackWire.receive(message('!help', 'slack-help', 'slack-channel', 'slack-owner'));
+    await slack.flush();
+    expect(slackWire.send.mock.calls.at(-1)?.[1]).toContain('!memory');
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('signals transient lifecycle failures for provider redelivery while intentional disabled and unauthorized drops remain successful', async () => {
@@ -501,14 +422,8 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
 
   it('rejects a queued callback when the connected account changes before durable admission', async () => {
     await bind();
-    let entered!: () => void;
-    let release!: () => void;
-    const enteredQueue = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const continueAdmission = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: enteredQueue, resolve: entered } = deferred<void>();
+    const { promise: continueAdmission, resolve: release } = deferred<void>();
     vi.spyOn(store, 'isOutgoing').mockImplementationOnce(async () => {
       entered();
       await continueAdmission;
@@ -526,7 +441,18 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
   });
 
   it('requires an expiring challenge and paired-app confirmation before admitting commands', async () => {
+    const first = await phone.begin('a');
+    const expired = await phone.begin('a');
+    await transport.receive(message(`/room-link ${first.code}`));
+    expect((await phone.status('a')).candidate).toBeNull();
+    await db.db.prepare('UPDATE room_channel_links SET expires_at = 1').run();
+    await transport.receive(message(`/room-link ${expired.code}`));
+    expect((await phone.status('a')).candidate).toBeNull();
+    expect((await phone.status('a')).error).toContain('Generate a fresh code');
     const link = await phone.begin('a');
+    await transport.receive(message(`/room-link ${link.code}`, 'self-link', undefined, transport.account));
+    expect((await phone.status('a')).candidate).toBeNull();
+    await expect(phone.confirm('a', { group: 'baileys:group-a@g.us', sender: transport.account })).rejects.toThrow();
     await transport.receive(message(`/room-link ${link.code}`));
     expect((await phone.status('a')).candidate).toMatchObject({ groupName: 'Personal', sender: 'owner@lid' });
     await transport.receive(message('before confirmation'));
@@ -539,15 +465,18 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     const second = await phone.begin('b');
     await transport.receive(message(`/room-link ${second.code}`));
     await expect(phone.confirm('b', { group: 'baileys:group-a@g.us', sender: 'owner@lid' })).rejects.toThrow();
+    await phone.test('a');
+    await phone.flush();
+    const row = await db.db
+      .prepare("SELECT token FROM room_channel_prompts WHERE kind='test'")
+      .get<{ token: string }>();
+    expect(row).toBeDefined();
+    expect((await phone.status('a')).verifiedAt).toBeNull();
+    await transport.receive(message(`/room-test ${row?.token}`, 'rogue-test', undefined, 'other@lid'));
+    expect((await phone.status('a')).verifiedAt).toBeNull();
+    await transport.receive(message(`/room-test ${row?.token}`, 'owner-test'));
+    expect((await phone.status('a')).verifiedAt).toEqual(expect.any(Number));
   });
-
-  it('requires a separate owner account and refuses to link the connected assistant as owner', async () => {
-    const link = await phone.begin('a');
-    await transport.receive(message(`/room-link ${link.code}`, 'self-link', undefined, transport.account));
-    expect((await phone.status('a')).candidate).toBeNull();
-    await expect(phone.confirm('a', { group: 'baileys:group-a@g.us', sender: transport.account })).rejects.toThrow();
-  });
-
   it('suspends retained legacy WhatsApp self-bindings without sending or dispatching their queued work', async () => {
     await bind();
     await transport.receive(message('Legacy queued input', 'legacy-input'));
@@ -575,14 +504,12 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('rejects generated own-account echoes before queueing, including inline echoes during send', async () => {
+  it('rejects inline echoes and preserves outgoing identity through an ambiguous send, restart and rebinding', async () => {
     const group = 'baileys:group-a@g.us';
     const sender = 'owner@lid';
-    const link = await phone.begin('a');
-    await transport.receive(message(`/room-link ${link.code}`, 'own-link', group, sender));
-    await phone.confirm('a', { group, sender });
+    await bind();
     await rooms.append('a', { kind: 'message', actor: 'lead', text: '/remember generated: must not execute' });
-    transport.send.mockImplementation(async (sentGroup: string, text: string, id: string) => {
+    transport.send.mockImplementationOnce(async (sentGroup: string, text: string, id: string) => {
       await transport.receive(message(text, id, sentGroup, sender));
       return id;
     });
@@ -591,29 +518,12 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect(post).not.toHaveBeenCalled();
     expect(await notes.memory(['room:a'])).toEqual([]);
     expect((await phone.status('a')).queued).toBe(0);
-  });
-
-  it('retains outgoing identity after an ambiguous send, restart, unlink and binding the same group to another room', async () => {
-    const group = 'baileys:group-a@g.us';
-    const sender = 'owner@lid';
-    const link = await phone.begin('a');
-    await transport.receive(message(`/room-link ${link.code}`, 'own-link', group, sender));
-    await phone.confirm('a', { group, sender });
     await rooms.append('a', { kind: 'message', actor: 'lead', text: 'May have reached WhatsApp' });
     transport.send.mockRejectedValueOnce(new Error('Socket closed after write'));
     await phone.flush();
-    const id = transport.send.mock.calls[0][2] as string;
+    const id = transport.send.mock.calls[1][2] as string;
     expect(await store.isOutgoing(group, transport.account, id)).toBe(true);
-    await phone.onApplicationShutdown();
-    await db.onApplicationShutdown();
-    db = await DatabaseService.create({ dataDir: dir });
-    rooms = new RoomsRepository(db);
-    store = new RoomPhoneRepository(db);
-    meta = new MetaRepository(db);
-    notes = new RoomPlaybooksRepository(db);
-    policy = new RoomAssistantRepository(db);
-    phone = makePhone();
-    await phone.onModuleInit();
+    await restart();
     await transport.receive(message('/remember replay: forbidden', id, group, sender));
     await phone.unlink('a');
     const second = await phone.begin('b');
@@ -630,14 +540,8 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
 
   it('serializes control admission with unlink so commands cannot act after revocation', async () => {
     await bind();
-    let entered!: () => void;
-    let release!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const resume = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: started, resolve: entered } = deferred<void>();
+    const { promise: resume, resolve: release } = deferred<void>();
     const authorized = store.authorized.bind(store);
     vi.spyOn(store, 'authorized').mockImplementationOnce(async (...args) => {
       const binding = await authorized(...args);
@@ -660,20 +564,8 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect(await notes.memory(['room:a'])).toEqual([expect.objectContaining({ key: 'before' })]);
   });
 
-  it('does not admit an expired or replaced link code', async () => {
-    const first = await phone.begin('a');
-    const second = await phone.begin('a');
-    await transport.receive(message(`/room-link ${first.code}`));
-    expect((await phone.status('a')).candidate).toBeNull();
-    await db.db.prepare('UPDATE room_channel_links SET expires_at = 1').run();
-    await transport.receive(message(`/room-link ${second.code}`));
-    expect((await phone.status('a')).candidate).toBeNull();
-    expect((await phone.status('a')).error).toContain('Generate a fresh code');
-  });
-
   it('deduplicates input, canonically queues while busy, and isolates rooms and sender identities', async () => {
-    await bind();
-    await bind('b', 'baileys:group-b@g.us');
+    await bindBoth();
     await transport.receive(message('first', '1'));
     await transport.receive(message('first', '1'));
     await transport.receive(message('second', '2'));
@@ -698,16 +590,9 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
   });
 
   it('keeps other rooms and owner controls responsive while attachment I/O is stalled, and revokes the pending commit on unlink', async () => {
-    await bind();
-    await bind('b', 'baileys:group-b@g.us');
-    let entered!: () => void;
-    let release!: (bytes: Uint8Array) => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const media = new Promise<Uint8Array>((resolve) => {
-      release = resolve;
-    });
+    await bindBoth();
+    const { promise: started, resolve: entered } = deferred<void>();
+    const { promise: media, resolve: release } = deferred<Uint8Array>();
     transport.media.mockImplementationOnce(async () => {
       entered();
       return media;
@@ -738,16 +623,9 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
   });
 
   it('lets unlink and another room proceed while a send is unresolved, without committing a late send result', async () => {
-    await bind();
-    await bind('b', 'baileys:group-b@g.us');
-    let entered!: () => void;
-    let release!: (id: string) => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const sending = new Promise<string>((resolve) => {
-      release = resolve;
-    });
+    await bindBoth();
+    const { promise: started, resolve: entered } = deferred<void>();
+    const { promise: sending, resolve: release } = deferred<string>();
     transport.send.mockImplementationOnce(async () => {
       entered();
       return sending;
@@ -774,10 +652,7 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
 
   it('returns cancelled inbox claims to pending on disconnect and bounds shutdown while I/O never resolves', async () => {
     await bind();
-    let entered!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
+    const { promise: started, resolve: entered } = deferred<void>();
     transport.media.mockImplementationOnce(async () => {
       entered();
       return new Promise<Uint8Array>(() => undefined);
@@ -792,10 +667,7 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     await phone.disconnect('a');
     await processing;
     expect((await store.pending('a'))?.provider_id).toBe('cancelled-inbox');
-    let enteredAgain!: () => void;
-    const startedAgain = new Promise<void>((resolve) => {
-      enteredAgain = resolve;
-    });
+    const { promise: startedAgain, resolve: enteredAgain } = deferred<void>();
     transport.media.mockImplementationOnce(async () => {
       enteredAgain();
       return new Promise<Uint8Array>(() => undefined);
@@ -836,7 +708,7 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect(post).toHaveBeenCalledTimes(2);
   });
 
-  it('recognizes canonical acceptance after an uncertain dispatch instead of re-enqueueing work', async () => {
+  it('reconciles an uncertain dispatch exactly once before and after restart', async () => {
     await bind();
     post.mockImplementationOnce(async (id: string, body: PostRoomMessage, sourceKey: string) => {
       await rooms.acceptMessage(id, body, sourceKey);
@@ -848,11 +720,16 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect(post).toHaveBeenCalledTimes(1);
     expect(await store.counts('a')).toEqual({ queued: 0, needsReview: 0 });
     expect(await db.db.prepare('SELECT COUNT(*) AS n FROM room_wakeups').get()).toEqual({ n: 1 });
+    await db.db.prepare("UPDATE room_channel_inbox SET state='dispatching'").run();
+    await restart();
+    await phone.flush();
+    expect((await rooms.events('a')).filter((event) => event.actor === 'owner')).toHaveLength(1);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(await store.counts('a')).toEqual({ queued: 0, needsReview: 0 });
   });
 
   it('quarantines malformed persisted attachments without blocking another room', async () => {
-    await bind();
-    await bind('b', 'baileys:group-b@g.us');
+    await bindBoth();
     await transport.receive(message('Bad stored metadata', 'bad-metadata'));
     await db.db
       .prepare("UPDATE room_channel_inbox SET files_json=? WHERE room_id='a'")
@@ -865,18 +742,6 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
       expect.objectContaining({ text: 'Unaffected' }),
       expect.any(String),
     );
-  });
-
-  it('expires prompt deliveries by their explicit relation even when rendered text contains no token', async () => {
-    await bind();
-    const token = await store.prompt('a', 'localized-question', 'question', presentPhonePrompt('question', 'Question'));
-    await db.db.prepare("UPDATE room_channel_deliveries SET text='Localized display' WHERE prompt_id=?").run(token);
-    await db.db.prepare('UPDATE room_channel_prompts SET expires_at=1 WHERE token=?').run(token);
-    await phone.flush();
-    expect(transport.send).not.toHaveBeenCalled();
-    expect(await db.db.prepare('SELECT state FROM room_channel_deliveries WHERE prompt_id=?').get(token)).toEqual({
-      state: 'dismissed',
-    });
   });
 
   it('mirrors only new lead replies once and holds work while paused or Rooms is disabled', async () => {
@@ -952,30 +817,6 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect(post).not.toHaveBeenCalled();
     expect(transport.send).not.toHaveBeenCalled();
   });
-  it('recovers a dispatch around canonical acceptance without executing the owner input twice', async () => {
-    await bind();
-    await transport.receive(message('one operation', 'once'));
-    await phone.flush();
-    await db.db.prepare("UPDATE room_channel_inbox SET state='dispatching'").run();
-    await phone.onApplicationShutdown();
-    await db.onApplicationShutdown();
-    db = await DatabaseService.create({ dataDir: dir });
-    rooms = new RoomsRepository(db);
-    store = new RoomPhoneRepository(db);
-    meta = new MetaRepository(db);
-    policy = new RoomAssistantRepository(db);
-    notes = new RoomPlaybooksRepository(db);
-    states.clear();
-    await rooms.recoverWakes();
-    phone = makePhone();
-    await phone.onModuleInit();
-    await phone.flush();
-    expect((await rooms.events('a')).filter((event) => event.actor === 'owner')).toHaveLength(1);
-    expect(await db.db.prepare('SELECT count(*) AS n FROM room_wakeups').get()).toEqual({ n: 1 });
-    expect(post).toHaveBeenCalledTimes(1);
-    expect(await store.counts('a')).toEqual({ queued: 0, needsReview: 0 });
-  });
-
   it('reconciles server receipts during an uncertain send and scopes receipts to the bound account', async () => {
     await bind();
     await rooms.append('a', { kind: 'message', actor: 'lead', text: 'Receipt test' });
@@ -994,31 +835,13 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect((await phone.status('a')).pendingDeliveries).toBe(0);
   });
 
-  it('requires a bound owner reply to the outbound connection test', async () => {
-    await bind();
-    await phone.test('a');
-    await phone.flush();
-    const row = await db.db
-      .prepare("SELECT token FROM room_channel_prompts WHERE kind='test'")
-      .get<{ token: string }>();
-    expect(row).toBeDefined();
-    expect((await phone.status('a')).verifiedAt).toBeNull();
-    await transport.receive(message(`/room-test ${row?.token}`, 'rogue-test', undefined, 'other@lid'));
-    expect((await phone.status('a')).verifiedAt).toBeNull();
-    await transport.receive(message(`/room-test ${row?.token}`, 'owner-test'));
-    expect((await phone.status('a')).verifiedAt).toEqual(expect.any(Number));
-  });
-
   it('answers only a current, unexpired question in its own room and only once', async () => {
-    await bind();
-    await bind('b', 'baileys:group-b@g.us');
+    await bindBoth();
     await rooms.setLeadQuestions('a', [
       { id: 'question-1', method: 'confirm', title: 'Allow calendar change?', message: 'Move meeting to 10:00 UTC.' },
     ]);
     await phone.flush();
-    const prompt = await db.db
-      .prepare("SELECT token FROM room_channel_prompts WHERE target='question-1'")
-      .get<{ token: string }>();
+    const prompt = await promptFor('question-1');
     await transport.receive(message(`/answer ${prompt?.token} yes`, 'wrong-group', 'baileys:group-b@g.us'));
     expect(answerQuestions).not.toHaveBeenCalled();
     await transport.receive(message(`/answer ${prompt?.token} yes`, 'right-group'));
@@ -1027,126 +850,90 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     expect(answerQuestions).toHaveBeenCalledExactlyOnceWith('a', { answers: [{ id: 'question-1', confirmed: true }] });
     await rooms.setLeadQuestions('a', [{ id: 'question-2', method: 'confirm', title: 'New approval' }]);
     await phone.flush();
-    const expired = await db.db
-      .prepare("SELECT token FROM room_channel_prompts WHERE target='question-2'")
-      .get<{ token: string }>();
+    const expired = await promptFor('question-2');
     await db.db.prepare("UPDATE room_channel_prompts SET expires_at=1 WHERE target='question-2'").run();
     await transport.receive(message(`/answer ${expired?.token} yes`, 'expired'));
     expect(answerQuestions).toHaveBeenCalledTimes(1);
   });
 
-  it('never makes an incomplete long action preview approvable over the phone', async () => {
+  it('refuses a truncated preview and applies only the short draft exactly once', async () => {
     await bind();
-    const action = await notes.insertAction({
-      id: '0f331f36-ffbf-4739-abf4-14e0810776c2',
-      roomId: 'a',
-      kind: 'call',
-      name: 'mail-send',
-      summary: 'Send draft',
-      payload: { body: 'X'.repeat(12000) },
-    });
+    const large = await insertDraft('mail-send', 'Send draft', { body: 'X'.repeat(12000) });
     await phone.flush();
-    const prompt = await db.db
-      .prepare('SELECT token,consumed_at FROM room_channel_prompts WHERE target=?')
-      .get<{ token: string; consumed_at: number | null }>(action.id);
+    const prompt = await promptFor(large.id);
     expect(prompt?.consumed_at).toEqual(expect.any(Number));
     expect(transport.send.mock.calls.map((call) => call[1]).join('\n')).not.toContain('/approve');
     await transport.receive(message(`/approve ${prompt?.token}`, 'approval'));
     expect(decide).not.toHaveBeenCalled();
+    const { action, command } = await approval('calendar-move', 'Move the meeting', {
+      meeting: 'customer',
+      to: '10:00 UTC',
+    });
+    await transport.receive(message(command, 'approve-once'));
+    await transport.receive(message(command, 'approve-replay'));
+    expect(decide).toHaveBeenCalledExactlyOnceWith('a', action.id, { decision: 'approve' });
+    expect((await notes.action('a', action.id))?.state).toBe('done');
   });
+  function promptFor(target: string) {
+    return db.db
+      .prepare('SELECT token,consumed_at FROM room_channel_prompts WHERE target=?')
+      .get<{ token: string; consumed_at: number | null }>(target);
+  }
 
-  it('keeps pause and unlink responsive during approved external execution and fences its late notification after relinking', async () => {
-    await bind();
-    await bind('b', 'baileys:group-b@g.us');
-    const action = await notes.insertAction({
-      id: '40c4fb71-6070-4f72-a157-dfce7113eb87',
+  function insertDraft(name: string, summary: string, payload: Record<string, unknown>) {
+    return notes.insertAction({
+      id: crypto.randomUUID(),
       roomId: 'a',
       kind: 'call',
-      name: 'slow-tool',
-      summary: 'Approved external work',
-      payload: {},
+      name,
+      summary,
+      payload,
     });
+  }
+
+  async function approval(name: string, summary: string, payload: Record<string, unknown> = {}) {
+    const action = await insertDraft(name, summary, payload);
     await phone.flush();
-    const prompt = await db.db
-      .prepare('SELECT token FROM room_channel_prompts WHERE target=?')
-      .get<{ token: string }>(action.id);
-    let entered!: () => void;
-    let release!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const outcome = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const prompt = await promptFor(action.id);
+    return { action, command: `/approve ${prompt?.token}` };
+  }
+
+  it('admits same-batch and cross-room pauses while a slow approval finishes after relinking', async () => {
+    await bindBoth();
+    const { action, command } = await approval('slow-tool', 'Approved external work');
+    const { promise: started, resolve: entered } = deferred<void>();
+    const { promise: outcome, resolve: release } = deferred<void>();
     decide.mockImplementationOnce(async (roomId: string, id: string) => {
       entered();
       await outcome;
       await notes.decide(roomId, id, 'done', 'complete');
       return notes.action(roomId, id);
     });
-    const approved = transport.receive(message(`/approve ${prompt?.token}`, 'slow-approval'));
+    // The adapter awaits each callback in a batch; this sequence must not await external completion.
+    await transport.receive(message(command, 'slow-approval'));
     await started;
+    await transport.receive(message('/pause', 'batch-pause'));
+    expect((await rooms.get('a'))?.paused).toBe(true);
     await transport.receive(message('/pause', 'parallel-pause', 'baileys:group-b@g.us'));
     expect((await rooms.get('b'))?.paused).toBe(true);
     await phone.unlink('a');
     await bind();
+    const recheck = vi.spyOn(store, 'valid');
     release();
-    await approved;
-    expect((await notes.action('a', action.id))?.state).toBe('done');
+    await vi.waitFor(() => expect(recheck).toHaveBeenCalled());
+    await vi.waitFor(async () => expect((await notes.action('a', action.id))?.state).toBe('done'));
+    await phone.flush();
     expect((await rooms.events('a')).some((event) => event.text === 'Your decision was recorded.')).toBe(false);
     expect(decide).toHaveBeenCalledTimes(1);
   });
 
-  it('returns after approval admission so subsequent messages in the same SDK batch can pause the room', async () => {
-    await bind();
-    const action = await notes.insertAction({
-      id: '3e36c8ab-6070-4f72-a157-dfce7113eb87',
-      roomId: 'a',
-      kind: 'call',
-      name: 'batch-tool',
-      summary: 'Slow approved call',
-      payload: {},
-    });
-    await phone.flush();
-    const prompt = await db.db
-      .prepare('SELECT token FROM room_channel_prompts WHERE target=?')
-      .get<{ token: string }>(action.id);
-    let release!: () => void;
-    let finished = false;
-    const external = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    decide.mockImplementationOnce(async (roomId: string, id: string) => {
-      await external;
-      finished = true;
-      await notes.decide(roomId, id, 'done', 'complete');
-      return notes.action(roomId, id);
-    });
-    // The adapter awaits each callback in a batch; this sequence must not await external completion.
-    await transport.receive(message(`/approve ${prompt?.token}`, 'batch-approval'));
-    expect(finished).toBe(false);
-    await transport.receive(message('/pause', 'batch-pause'));
-    expect((await rooms.get('a'))?.paused).toBe(true);
-    release();
-    await vi.waitFor(() => expect(finished).toBe(true));
-  });
-
   it('does not hold admission while an answered question is returning its refreshed detail', async () => {
-    await bind();
-    await bind('b', 'baileys:group-b@g.us');
+    await bindBoth();
     await rooms.setLeadQuestions('a', [{ id: 'slow-question', method: 'confirm', title: 'Continue?' }]);
     await phone.flush();
-    const prompt = await db.db
-      .prepare("SELECT token FROM room_channel_prompts WHERE target='slow-question'")
-      .get<{ token: string }>();
-    let entered!: () => void;
-    let release!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const detail = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const prompt = await promptFor('slow-question');
+    const { promise: started, resolve: entered } = deferred<void>();
+    const { promise: detail, resolve: release } = deferred<void>();
     answerQuestions.mockImplementationOnce(async (roomId: string, body: RoomTaskAnswer) => {
       await rooms.setLeadQuestions(roomId, []);
       entered();
@@ -1158,29 +945,12 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     await transport.receive(message('/pause', 'pause-during-answer', 'baileys:group-b@g.us'));
     expect((await rooms.get('b'))?.paused).toBe(true);
     await phone.unlink('a');
+    const recheck = vi.spyOn(store, 'valid');
     release();
     await answered;
-    expect((await rooms.events('a')).some((event) => event.text === 'Answer recorded.')).toBe(false);
-  });
-
-  it('applies short action approvals to that exact draft once', async () => {
-    await bind();
-    const action = await notes.insertAction({
-      id: '5ffcc6a7-6070-4f72-a157-dfce7113eb87',
-      roomId: 'a',
-      kind: 'call',
-      name: 'calendar-move',
-      summary: 'Move the meeting',
-      payload: { meeting: 'customer', to: '10:00 UTC' },
-    });
+    await vi.waitFor(() => expect(recheck).toHaveBeenCalled());
     await phone.flush();
-    const prompt = await db.db
-      .prepare('SELECT token FROM room_channel_prompts WHERE target=?')
-      .get<{ token: string }>(action.id);
-    await transport.receive(message(`/approve ${prompt?.token}`, 'approve-once'));
-    await transport.receive(message(`/approve ${prompt?.token}`, 'approve-replay'));
-    expect(decide).toHaveBeenCalledExactlyOnceWith('a', action.id, { decision: 'approve' });
-    expect((await notes.action('a', action.id))?.state).toBe('done');
+    expect((await rooms.events('a')).some((event) => event.text === 'Answer recorded.')).toBe(false);
   });
 
   it('supports owner memory commands without a playbook and sends pause acknowledgements while holding room work', async () => {
@@ -1227,8 +997,7 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
   });
 
   it('routes a quoted reply using only the current binding and preserves outgoing room links', async () => {
-    await bind();
-    await bind('b', 'baileys:group-b@g.us');
+    await bindBoth();
     await phone.config('a', { appUrl: 'https://host.example.test/phone#old-fragment' });
     await rooms.append('a', { kind: 'message', actor: 'lead', text: 'Meeting brief' });
     await phone.flush();
@@ -1318,11 +1087,20 @@ describe('WhatsApp rooms with persistent SQLite routing', () => {
     await phone.flush();
     expect(transport.send).not.toHaveBeenCalled();
     await rooms.setLeadQuestions('a', [{ id: 'expired-question', method: 'confirm', title: 'Approve later?' }]);
-    await store.prompt('a', 'expired-question', 'question', presentPhonePrompt('question', 'Approve later?'));
-    await db.db.prepare("UPDATE room_channel_prompts SET expires_at=1 WHERE target='expired-question'").run();
+    const token = await store.prompt(
+      'a',
+      'expired-question',
+      'question',
+      presentPhonePrompt('question', 'Approve later?'),
+    );
+    await db.db.prepare("UPDATE room_channel_deliveries SET text='Localized display' WHERE prompt_id=?").run(token);
+    await db.db.prepare('UPDATE room_channel_prompts SET expires_at=1 WHERE token=?').run(token);
     await phone.flush();
     await phone.flush();
     expect(transport.send).not.toHaveBeenCalled();
+    expect(await db.db.prepare('SELECT state FROM room_channel_deliveries WHERE prompt_id=?').get(token)).toEqual({
+      state: 'dismissed',
+    });
     await transport.receive(message('/pending', 'renew-pending'));
     await phone.flush();
     expect(transport.send).toHaveBeenCalledTimes(1);

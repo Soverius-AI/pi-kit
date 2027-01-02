@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CloudConfig } from '../app/cloud-config';
 import type { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
@@ -12,7 +12,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Workspace credential repository', () =
   const ORIGIN = 'https://git.example.test';
   const OTHER_ORIGIN = 'https://other.example.test';
   const vaultKey = randomBytes(32).toString('base64url');
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let relay: CloudDatabase;
   let credentials: GitCredentialsService;
   let team: string;
@@ -44,13 +44,8 @@ describe.skipIf(!SchemaTestDatabase.url)('Workspace credential repository', () =
     fixture.seed`select actor, action, target from remote_team_audit where team_id=${team} order by id`;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     relay = await fixture.relay();
     credentials = service(ORIGIN);
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {

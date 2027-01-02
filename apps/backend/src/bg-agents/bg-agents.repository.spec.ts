@@ -1,7 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { ThreadsRepository } from '../db/threads.repository';
 import { BgAgentsRepository } from './bg-agents.repository';
@@ -10,15 +9,11 @@ let dir: string;
 let database: DatabaseService;
 let agents: BgAgentsRepository;
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-bg-repo-'));
-  database = await DatabaseService.create({ dataDir: dir });
+  dir = testDirectory('pk-bg-repo-');
+  database = await testDatabase(dir);
   agents = new BgAgentsRepository(database);
   const threads = new ThreadsRepository(database);
   for (const id of ['t1', 't2']) await threads.insertDraft({ id, sessionPath: join(dir, id + '.jsonl'), cwd: dir });
-});
-afterEach(async () => {
-  await database.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const row = (id: string, threadId = 't1') => ({

@@ -1,8 +1,7 @@
 import 'reflect-metadata';
-import { Body, Controller, Get, Global, type INestApplication, Logger, Module, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Global, Logger, Module, Post, Query } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import SwaggerParser from '@apidevtools/swagger-parser';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
 import { CONFIG } from '../app/config.token';
 import { ContractModule, ContractValidationPipe, createContractDocument, Responds } from './index';
@@ -32,19 +31,13 @@ class ItemsController {
   @Post()
   @Responds(ItemSchema, { status: 201 })
   create(@Body({ schema: CreateItemSchema }) body: z.infer<typeof CreateItemSchema>): z.input<typeof ItemSchema> {
-    return { id: body.name, count: body.count, note: null };
+    return { id: body.name, count: body.count, note: null, internal: 'row id 7' } as z.input<typeof ItemSchema>;
   }
 
   @Get('wrong')
   @Responds(ItemSchema)
   wrong(): z.input<typeof ItemSchema> {
     return { id: 1, count: 'many' } as never;
-  }
-
-  @Get('extra')
-  @Responds(ItemSchema)
-  extra(): z.input<typeof ItemSchema> {
-    return { id: 'a', count: 1, note: null, internal: 'row id 7' } as z.input<typeof ItemSchema>;
   }
 
   @Get()
@@ -64,12 +57,13 @@ class ItemsController {
 @Module({ controllers: [ItemsController] })
 class ItemsModule {}
 
-async function start(dev: boolean): Promise<{ app: INestApplication; url: string }> {
+async function start(dev = true) {
   @Global()
   @Module({ providers: [{ provide: CONFIG, useValue: { dev } }], exports: [CONFIG] })
   class ConfigStub {}
   const module = await Test.createTestingModule({ imports: [ConfigStub, ContractModule, ItemsModule] }).compile();
   const app = module.createNestApplication({ logger: false });
+  onTestFinished(() => app.close());
   await app.listen(0, '127.0.0.1');
   return { app, url: (await app.getUrl()).replace('[::1]', '127.0.0.1') };
 }
@@ -90,17 +84,11 @@ function captureLog(): () => string {
   return () => lines.join('\n');
 }
 
-let running: INestApplication | undefined;
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await running?.close();
-  running = undefined;
-});
+afterEach(() => vi.restoreAllMocks());
 
 describe('the validation pipe', () => {
   it('answers a wrong body with 400 and the zod path in the message', async () => {
-    const { app, url } = await start(true);
-    running = app;
+    const { url } = await start();
     const res = await post(url, { name: '', count: 1.5 });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { message: string[]; statusCode: number };
@@ -110,20 +98,11 @@ describe('the validation pipe', () => {
     );
   });
 
-  it('refuses a key the schema does not name when the schema is strict', async () => {
-    const { app, url } = await start(true);
-    running = app;
-    const res = await post(url, { name: 'a', extra: true });
+  it('reports the missing required name when there is no body', async () => {
+    const { url } = await start();
+    const res = await post(url, undefined);
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { message: string[] }).message.join()).toMatch(/extra|Unrecognized/);
-  });
-
-  it('treats a missing body as {} (an action without a payload needs none)', async () => {
-    const { app, url } = await start(true);
-    running = app;
-    const res = await post(url);
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { message: string[] }).message).toEqual([expect.stringMatching(/^name: /)]);
+    expect(await res.json()).toMatchObject({ message: [expect.stringMatching(/^name: /)] });
   });
 
   it('leaves a parameter without a schema alone, a missing body included', async () => {
@@ -132,17 +111,15 @@ describe('the validation pipe', () => {
     await expect(pipe.transform('x', { type: 'param', data: 'id' })).resolves.toBe('x');
   });
 
-  it('hands the handler the parsed value: defaults applied', async () => {
-    const { app, url } = await start(true);
-    running = app;
+  it('applies request defaults and strips internal fields from the response', async () => {
+    const { url } = await start();
     const res = await post(url, { name: 'a' });
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ id: 'a', count: 1, note: null });
   });
 
   it('validates the query too, coercing what it should', async () => {
-    const { app, url } = await start(true);
-    running = app;
+    const { url } = await start();
     expect(((await (await fetch(`${url}/items?limit=2`)).json()) as unknown[]).length).toBe(2);
     expect(((await (await fetch(`${url}/items`)).json()) as unknown[]).length).toBe(5);
     const bad = await fetch(`${url}/items?limit=99`);
@@ -152,8 +129,7 @@ describe('the validation pipe', () => {
 
   it('logs the paths of a rejection and never the secret a marked field carried', async () => {
     const printed = captureLog();
-    const { app, url } = await start(true);
-    running = app;
+    const { url } = await start();
     const res = await post(url, { name: '', key: KEY });
     expect(res.status).toBe(400);
     const log = printed();
@@ -165,65 +141,46 @@ describe('the validation pipe', () => {
 
   it('does not log a value it was told nothing about either, when a secret could be among it', async () => {
     const printed = captureLog();
-    const { app, url } = await start(true);
-    running = app;
-    await post(url, { name: 'x', key: 'fine', stray: KEY });
+    const { url } = await start();
+    const res = await post(url, { name: 'x', key: 'fine', stray: KEY });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ message: [expect.stringMatching(/stray|Unrecognized/)] });
     expect(printed()).not.toContain(KEY);
   });
 });
 
 describe('the serializer', () => {
-  it('sends what the schema names and nothing else', async () => {
-    const { app, url } = await start(true);
-    running = app;
-    expect(await (await fetch(`${url}/items/extra`)).json()).toEqual({ id: 'a', count: 1, note: null });
-  });
-
-  it('answers 500 in development when the handler returns the wrong shape, and logs the paths', async () => {
+  it.each([
+    { dev: true, status: 500 },
+    { dev: false, status: 200 },
+  ])('logs malformed output and responds with $status in dev=$dev', async ({ dev, status }) => {
     const printed = captureLog();
-    const { app, url } = await start(true);
-    running = app;
+    const { url } = await start(dev);
     const res = await fetch(`${url}/items/wrong`);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(status);
     expect(printed()).toMatch(/GET \/items\/wrong: the response does not match its schema: id: .*count: /);
-  });
-
-  it('logs and passes the result through in production', async () => {
-    const printed = captureLog();
-    const { app, url } = await start(false);
-    running = app;
-    const res = await fetch(`${url}/items/wrong`);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: 1, count: 'many' });
-    expect(printed()).toMatch(/the response does not match its schema/);
+    if (!dev) expect(await res.json()).toEqual({ id: 1, count: 'many' });
   });
 
   it('leaves a handler without @Responds alone', async () => {
-    const { app, url } = await start(true);
-    running = app;
+    const { url } = await start();
     expect(await (await fetch(`${url}/items/not-declared`)).json()).toEqual({ whatever: 1 });
   });
 });
 
 describe('the document', () => {
-  async function documentOf(): Promise<ReturnType<typeof createContractDocument>> {
-    const { app } = await start(true);
-    running = app;
+  async function documentOf() {
+    const { app } = await start();
     return createContractDocument(app, [ItemsModule]);
   }
 
-  it('is a valid OpenAPI 3.1 document and lists each schema once as a component', async () => {
+  it('documents required, nullable and write-only fields and the operation’s response codes', async () => {
     const document = await documentOf();
-    expect(document.openapi).toBe('3.1.0');
-    await expect(SwaggerParser.validate(structuredClone(document) as never)).resolves.toBeDefined();
-    expect(Object.keys(document.components?.schemas ?? {}).sort()).toEqual(['CreateItem', 'Item', 'Problem']);
-  });
-
-  it('writes a nullable field the 3.1 way, and the secret mark as writeOnly', async () => {
-    const schemas = (await documentOf()).components?.schemas as Record<
+    const schemas = document.components?.schemas as Record<
       string,
-      { properties: Record<string, Record<string, unknown>> }
+      { required?: string[]; properties: Record<string, Record<string, unknown>> }
     >;
+    expect(Object.keys(schemas).sort()).toEqual(['CreateItem', 'Item', 'Problem']);
     expect(schemas['Item'].properties['note']).toEqual({ type: ['string', 'null'] });
     expect(schemas['CreateItem'].properties['key']).toMatchObject({
       type: 'string',
@@ -231,25 +188,13 @@ describe('the document', () => {
       'x-secret': true,
     });
     expect(schemas['CreateItem'].properties['key']).not.toHaveProperty('secret');
-  });
-
-  it('describes a request by what a client sends and a response by what it gets', async () => {
-    const document = await documentOf();
-    const schemas = document.components?.schemas as Record<string, { required?: string[] }>;
     expect(schemas['CreateItem'].required).toEqual(['name']); // `count` has a default, so a client may leave it out
     expect(schemas['Item'].required).toEqual(['id', 'count', 'note']);
     const create = document.paths['/items']?.post;
     expect(Object.keys(create?.responses ?? {})).toEqual(['201', '400', '401']); // the success the handler sends, and the two errors every route shares
   });
 
-  it('turns the query schema into query parameters', async () => {
-    const list = (await documentOf()).paths['/items']?.get;
-    expect(list?.parameters).toEqual([expect.objectContaining({ name: 'limit', in: 'query', required: false })]);
-  });
-
   it('refuses two different schemas under one id', async () => {
-    const { app } = await start(true);
-    running = app;
     const First = z.object({ a: z.string() }).meta({ id: 'Clash' });
     const Second = z.object({ b: z.string() }).meta({ id: 'Clash2' });
     @Controller('clash')

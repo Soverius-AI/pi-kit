@@ -29,15 +29,6 @@ describe('ComputerReadinessStore', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reads once per computer and records whether it has a default model', async () => {
-    replies = [overview];
-    const readiness = store();
-    await readiness.check(host);
-    await readiness.check(host);
-    expect(asked).toBe(1);
-    expect(readiness.models()).toEqual({ [host]: false });
-  });
-
   it('does not ask a failing computer again until its retry time, unless the caller insists', async () => {
     replies = [502, 502, { ...overview, defaultModel: { provider: 'openai', modelId: 'gpt' } }];
     const readiness = store();
@@ -57,13 +48,15 @@ describe('ComputerReadinessStore', () => {
     expect(readiness.models()).toEqual({ [host]: true });
   });
 
-  it('gives a second caller the read that is already under way', async () => {
+  it('shares a pending read and caches the result even without a default model', async () => {
     replies = [overview];
     const readiness = store();
     const first = readiness.check(host, true);
     const second = readiness.check(host, true);
     expect(second).toBe(first);
     await first;
+    expect(readiness.models()).toEqual({ [host]: false });
+    await readiness.check(host);
     expect(asked).toBe(1);
   });
 });

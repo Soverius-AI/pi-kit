@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { LeasesRepository } from '../db/leases.repository';
 import { ThreadsRepository } from '../db/threads.repository';
@@ -71,9 +71,9 @@ const start = (threadId: string, toolName: string, path: string, cwd = PROJECT):
 });
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-coord-'));
+  dir = testDirectory('pk-coord-');
   mkdirSync(dir, { recursive: true });
-  db = await DatabaseService.create({ dataDir: join(dir, 'data') });
+  db = await testDatabase(join(dir, 'data'));
   threads = new ThreadsRepository(db);
   leases = new LeasesRepository(db);
   activity = {};
@@ -87,10 +87,6 @@ beforeEach(async () => {
     stateOf: (row: { id: string }) => ({ activity: activity[row.id] ?? 'idle' }),
   } as unknown as ThreadStatusService;
   service = new CoordinationService(threads, leases, sessions, status);
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('capture', () => {
@@ -106,15 +102,6 @@ describe('capture', () => {
 });
 
 describe('others', () => {
-  it('is empty for a thread that is alone, and lists a recently active thread next to it', async () => {
-    await addThread('a', 'A');
-    expect(await service.others('a')).toEqual([]);
-    await addThread('b', 'B', { modifiedAgoMs: 60_000 });
-    expect(await service.others('a')).toMatchObject([
-      { title: 'B', state: 'idle', relation: 'same-folder', files: [] },
-    ]);
-  });
-
   it('leaves out threads that are idle, old and without a lease, empty drafts and archived ones', async () => {
     await addThread('a', 'A');
     await addThread('old', 'Old', { modifiedAgoMs: LEASE_TTL_MS + 60_000 });
@@ -193,7 +180,11 @@ describe('the section and the notices', () => {
   it('builds the section from the others and is undefined when alone', async () => {
     await addThread('a', 'A');
     expect(await service.section('a')).toBeUndefined();
-    await addThread('b', 'Fix e2e');
+    expect(await service.others('a')).toEqual([]);
+    await addThread('b', 'Fix e2e', { modifiedAgoMs: 60_000 });
+    expect(await service.others('a')).toMatchObject([
+      { title: 'Fix e2e', state: 'idle', relation: 'same-folder', files: [] },
+    ]);
     await leases.take('b', PROJECT, 'src/a.ts');
     expect(await service.section('a')).toMatch(
       /^Other agents in this workspace[\s\S]*"Fix e2e" \(idle, this same folder\): edited src\/a\.ts/,

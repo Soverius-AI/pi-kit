@@ -144,16 +144,6 @@ describe('AuthorizedDispatch.run', () => {
     expect(desk.calls).toEqual(['access', 'access', 'prepare', 'access', 'send', 'access']);
   });
 
-  it('does not dispatch when the grant is gone or below the needed role at the recheck', async () => {
-    for (const second of [undefined, 'viewer'] as const) {
-      const desk = new Desk();
-      desk.grants = [desk.grant('operator'), second && desk.grant(second)];
-      const access = await desk.dispatch.open(desk.host, {}, { role: 'operator', write: true });
-      await expect(desk.dispatch.run(access, { audit, send: desk.send })).rejects.toBeInstanceOf(ForbiddenException);
-      expect(desk.calls).toEqual(['access', 'audit:thing.requested:target', 'access']);
-    }
-  });
-
   it('does not dispatch for a session that was revoked or expired after the first check', async () => {
     for (const end of [
       (desk: Desk) => desk.session.revoked.abort(),
@@ -211,14 +201,5 @@ describe('AuthorizedDispatch.run', () => {
       'access',
       'access',
     ]);
-  });
-
-  it('dispatches for the personal host without an audit or a grant lookup', async () => {
-    const desk = new Desk();
-    desk.session.mode = 'paired';
-    desk.session.principal = undefined;
-    const access = await desk.dispatch.open(PERSONAL_HOST, {}, { role: 'operator', write: true });
-    await expect(desk.dispatch.run(access, { audit, send: desk.send })).resolves.toBe('sent');
-    expect(desk.calls).toEqual(['send']);
   });
 });

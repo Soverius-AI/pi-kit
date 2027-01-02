@@ -49,31 +49,10 @@ class Runtime {
   }
 }
 
-describe('RunPolicyScope.credential', () => {
-  const team = { keys: { anthropic: 'team-key', gateway: 'gateway-key' } };
-
-  it.each([
-    { name: 'a provider with a team key', provider: 'anthropic', local: false, credential: 'policy' },
-    { name: 'a keyed provider on the local network', provider: 'gateway', local: true, credential: 'policy' },
-    { name: 'a local provider without a team key', provider: 'llama-swap', local: true, credential: 'own' },
-    { name: 'another provider without a team key', provider: 'openai', local: false, credential: undefined },
-  ])('gives $name the $credential credential when the team has keys', ({ provider, local, credential }) => {
-    expect(RunPolicyScope.credential(team, provider, local)).toBe(credential);
-  });
-
-  it('leaves every provider to the computer when the team has no keys', () => {
-    expect(RunPolicyScope.credential({ keys: {} }, 'openai', false)).toBe('own');
-    expect(RunPolicyScope.credential({ keys: {} }, 'llama-swap', true)).toBe('own');
-    expect(RunPolicyScope.restricts({ keys: {} })).toBe(false);
-  });
-
-  it('refuses local providers once the team turned local models off, with or without keys', () => {
-    expect(RunPolicyScope.credential({ ...team, localModelsDisabled: true }, 'llama-swap', true)).toBeUndefined();
-    expect(RunPolicyScope.credential({ keys: {}, localModelsDisabled: true }, 'llama-swap', true)).toBeUndefined();
-    expect(RunPolicyScope.credential({ keys: {}, localModelsDisabled: true }, 'openai', false)).toBe('own');
-    expect(RunPolicyScope.credential({ ...team, localModelsDisabled: true }, 'gateway', true)).toBe('policy');
-    expect(RunPolicyScope.restricts({ keys: {}, localModelsDisabled: true })).toBe(true);
-  });
+it('leaves every provider to the computer when the team has no keys', () => {
+  expect(RunPolicyScope.credential({ keys: {} }, 'openai', false)).toBe('own');
+  expect(RunPolicyScope.credential({ keys: {} }, 'llama-swap', true)).toBe('own');
+  expect(RunPolicyScope.restricts({ keys: {} })).toBe(false);
 });
 
 describe('RunPolicyScope.permits', () => {

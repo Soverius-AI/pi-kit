@@ -1,5 +1,4 @@
 import {
-  mkdtempSync,
   mkdirSync,
   writeFileSync,
   readFileSync,
@@ -11,11 +10,11 @@ import {
   readlinkSync,
   existsSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
+import { testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
 import { discoverLlamaSwapConfigs } from './local-llama-swap-discovery';
@@ -33,7 +32,7 @@ describe('shared llama-swap configuration', () => {
   const content =
     '# My existing llama-swap config\nhealthCheckTimeout: 90\nmodels:\n  manual: # keep this comment\n    cmd: custom-engine --ctx-size 4096\n    ttl: 600\n';
   beforeEach(async () => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'pk-shared-swap-')));
+    dir = realpathSync(testDirectory('pk-shared-swap-'));
     home.path = dir;
     vi.mocked(discoverLlamaSwapConfigs).mockResolvedValue([]);
     path = join(dir, 'existing.yaml');
@@ -41,16 +40,14 @@ describe('shared llama-swap configuration', () => {
     vi.stubEnv('PI_KIT_LLAMA_SWAP_CONFIG', path);
     vi.stubEnv('LLAMA_SWAP_CONFIG', '');
     vi.stubEnv('XDG_CONFIG_HOME', join(dir, '.config'));
-    db = await DatabaseService.create({ dataDir: dir });
+    db = await testDatabase(dir);
     meta = new MetaRepository(db);
     service = new LocalLlamaSwapService(meta);
     await service.onModuleInit();
   });
-  afterEach(async () => {
-    await db.onApplicationShutdown();
+  afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
-    rmSync(dir, { recursive: true, force: true });
   });
 
   it('reloads only the detected existing process and confirms the selected model is ready via its API', async () => {

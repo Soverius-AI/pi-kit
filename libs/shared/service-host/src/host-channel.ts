@@ -244,9 +244,9 @@ function answers(path: string): Promise<boolean> {
   });
 }
 
-export function connectHostChannel(path: string, token: string): Promise<RpcPeer> {
+export function connectHostChannel(path: string, token: string, signal?: AbortSignal): Promise<RpcPeer> {
   return new Promise((resolve, reject) => {
-    const socket = createConnection(path);
+    const socket = createConnection({ path, signal });
     socket.once('error', reject);
     socket.once('connect', () => {
       socket.off('error', reject);

@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { RemoteAccessStore } from '@pi-kit/remote-access/api';
@@ -134,14 +135,7 @@ describe('RunnerSettings', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: CloudPlatform, useValue: { native: true, name: 'ios' } }],
     });
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
     TestBed.inject(RemoteAccessStore).activate({
       mode: 'mobile',
       origin,

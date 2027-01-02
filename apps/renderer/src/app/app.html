@@ -83,7 +83,9 @@
       </div>
     </header>
     @if (review.mode() === 'review' && !threads.selected()?.learning && !openRoom.room()) {
-      <pk-review-toolbar />
+      @defer (on immediate) {
+        <pk-review-toolbar />
+      }
     }
     @if (openRoom.room()) {
       @defer (on immediate) {

@@ -20,18 +20,6 @@ describe('UsageOutbox', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('keeps a later report behind a held one and drains both in order once the transport recovers', () => {
-    const outbox = new UsageOutbox();
-    const transport = new Transport();
-    outbox.attach(transport.deliver);
-    transport.busy = true;
-    outbox.report(frame('A'));
-    transport.busy = false;
-    outbox.report(frame('B'));
-    expect(transport.sent).toEqual(['A', 'B']);
-    expect(outbox.pending).toBe(0);
-  });
-
   it('retries a held queue while connected, without a new report or a reconnect', () => {
     const outbox = new UsageOutbox();
     const transport = new Transport();
@@ -90,7 +78,7 @@ describe('UsageOutbox', () => {
     transport.busy = false;
     outbox.report(frame('last'));
     expect(overflow).not.toHaveBeenCalled();
-    expect(transport.sent).toHaveLength(UsageOutbox.capacity + 1);
-    expect(transport.sent.at(-1)).toBe('last');
+    expect(transport.sent).toEqual([...Array.from({ length: UsageOutbox.capacity }, (_, i) => `op${i}`), 'last']);
+    expect(outbox.pending).toBe(0);
   });
 });

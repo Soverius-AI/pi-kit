@@ -1,19 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-  mkdirSync,
-  symlinkSync,
-  existsSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, readdirSync, realpathSync, writeFileSync, mkdirSync, symlinkSync, existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { LocalModelCandidate } from '@pi-kit/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import { LocalHardwareService } from './local-hardware.service';
 import { LocalModelCatalogService } from './local-model-catalog.service';
 import { LocalModelFilesService } from './local-model-files.service';
@@ -42,7 +32,7 @@ describe('managed local-model files', () => {
   let dir: string, hardware: LocalHardwareService, service: LocalModelFilesService;
   const fetchModel = vi.fn();
   beforeEach(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'pk-local-download-')));
+    dir = realpathSync(testDirectory('pk-local-download-'));
     hardware = new LocalHardwareService({ dataDir: dir, localRuntime: { modelDirectories: [] } });
     service = new LocalModelFilesService(hardware, new LocalModelCatalogService(hardware), {});
     fetchModel.mockReset();
@@ -50,7 +40,6 @@ describe('managed local-model files', () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    rmSync(dir, { recursive: true, force: true });
   });
   const names = () => readdirSync(hardware.modelsDirectory());
 

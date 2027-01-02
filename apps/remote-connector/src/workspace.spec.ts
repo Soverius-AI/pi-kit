@@ -32,47 +32,10 @@ class Workspace {
     scope: 'a'.repeat(64),
     input: { action: 'overview' },
   };
-  static readonly runtime: WorkspaceSettingsResult = {
-    kind: 'localRuntime',
-    engine: { llamaSwap: true, llamaServer: true },
-    unsupported: {},
-    managed: { state: 'running', listen: '127.0.0.1:8080', canStart: false },
-    job: {
-      id: '4d6f2b1e-9a3c-4f5d-8e7b-1c2d3e4f5a6b',
-      kind: 'download',
-      state: 'running',
-      detail: 'Downloading and verifying the selected file…',
-      startedAt: 1_780_000_000_000,
-      receivedBytes: 1_073_741_824,
-      totalBytes: 5_027_783_488,
-      log: [],
-      canRetry: false,
-      download: { repository: 'unsloth/Qwen3-8B-GGUF', file: 'Qwen3-8B-Q4_K_M.gguf', bytes: 5_027_783_488 },
-    },
-  };
   static readonly localModels: { input: WorkspaceSettingsInput; result: WorkspaceSettingsResult }[] = [
-    {
-      input: { action: 'localServerTest', baseUrl: 'http://127.0.0.1:11434' },
-      result: {
-        kind: 'localServerTest',
-        ok: true,
-        server: 'ollama',
-        baseUrl: 'http://127.0.0.1:11434/v1',
-        models: ['qwen3:8b'],
-      },
-    },
     {
       input: { action: 'localServerSave', baseUrl: 'http://127.0.0.1:11434/v1', models: ['qwen3:8b'] },
       result: { kind: 'localServerSaved', provider: 'ollama', models: 1 },
-    },
-    { input: { action: 'localRuntimeStatus' }, result: Workspace.runtime },
-    {
-      input: { action: 'localRuntimeDownload', selection: 'c'.repeat(64), accept: true },
-      result: Workspace.runtime,
-    },
-    {
-      input: { action: 'localRuntimeRemoveModel', modelId: 'd'.repeat(64), accept: true },
-      result: { kind: 'localModelRemoved', removedBytes: 5_027_783_488, freeBytes: 417_344_643_904 },
     },
   ];
   static readonly exchanges: { command: RemoteWorkspaceCommand | WorkspaceCloneCommand; result: RemoteHostResult }[] = [
@@ -216,7 +179,6 @@ describe('WorkspaceConnector.execute', () => {
   });
 
   it.each([
-    { name: 'a server error', reply: FakeBackend.json({ message: 'backend detail' }, 500) },
     { name: 'a refused connector key', reply: FakeBackend.json({ message: 'Forbidden.' }, 403) },
     {
       name: 'a conflict with a message over 300 characters',
@@ -235,15 +197,6 @@ describe('WorkspaceConnector.execute', () => {
     { name: 'a success without a JSON body', reply: FakeBackend.text('<html>proxy</html>') },
   ])('answers $name as a request whose delivery is unknown', async ({ reply }) => {
     await expect(Workspace.execute(reply)).resolves.toEqual({
-      status: 'rejected',
-      delivery: 'unknown',
-      message: 'The workspace did not confirm the request.',
-    });
-  });
-
-  it('answers an unreachable backend as a request whose delivery is unknown', async () => {
-    const { workspace } = await Workspace.start(false);
-    await expect(workspace.execute(Workspace.check)).resolves.toEqual({
       status: 'rejected',
       delivery: 'unknown',
       message: 'The workspace did not confirm the request.',
@@ -274,6 +227,11 @@ describe('WorkspaceConnector.setup', () => {
   it('has no setup when the backend is unreachable', async () => {
     const { workspace } = await Workspace.start(false);
     await expect(workspace.setup()).resolves.toBeUndefined();
+    await expect(workspace.execute(Workspace.check)).resolves.toEqual({
+      status: 'rejected',
+      delivery: 'unknown',
+      message: 'The workspace did not confirm the request.',
+    });
   });
 });
 

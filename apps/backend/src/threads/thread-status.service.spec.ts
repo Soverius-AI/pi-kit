@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PiDialogRequest, ThreadsEvent } from '@pi-kit/protocol';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { AttendantRepository } from '../db/attendant.repository';
 import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
@@ -31,8 +31,8 @@ async function addThread(id: string, seenAt = 0): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-status-'));
-  db = await DatabaseService.create({ dataDir: dir });
+  dir = testDirectory('pk-status-');
+  db = await testDatabase(dir);
   rows = new ThreadsRepository(db);
   events = new EventLogRepository(db);
   attendant = new AttendantRepository(db);
@@ -59,10 +59,6 @@ beforeEach(async () => {
   seen = [];
   service.subscribe((event) => seen.push(event));
   await new MetaRepository(db).touchWorkspace('/proj');
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -107,7 +103,11 @@ describe('ThreadStatusService', () => {
     await events.beginRun('t1', 'r1');
     await tick();
     await service.touch('t1');
-    expect(seen.at(-1)).toMatchObject({ type: 'state', id: 't1', state: { activity: 'running' } });
+    expect(seen.at(-1)).toMatchObject({
+      type: 'state',
+      id: 't1',
+      state: { activity: 'running', lastRun: null, unread: false },
+    });
     await events.endRun('r1', 'finished');
     await tick();
     await service.touch('t1');
@@ -244,7 +244,12 @@ describe('ThreadStatusService', () => {
     expect(seen.at(-1)).toMatchObject({
       type: 'state',
       id: 't1',
-      state: { outcome: { kind: 'merged', head: 'h'.repeat(40), at: 1234 } },
+      state: {
+        activity: 'idle',
+        unread: false,
+        cli: false,
+        outcome: { kind: 'merged', head: 'h'.repeat(40), at: 1234 },
+      },
     });
     // A pass over every thread reads the outcomes once and puts each on its own thread.
     const states = await service.snapshot();

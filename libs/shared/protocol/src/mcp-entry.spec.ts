@@ -77,7 +77,7 @@ describe('looksLikeSecret', () => {
 });
 
 describe('buildServerEntry', () => {
-  it("writes a command server with arguments and environment, in pi's order, and no defaults", () => {
+  it("round-trips a command server in pi's key order without storing defaults", () => {
     const { entry, stored } = buildServerEntry(command, undefined, fakeStore().keep);
     expect(entry).toEqual({
       command: 'npx',
@@ -87,6 +87,19 @@ describe('buildServerEntry', () => {
     });
     expect(Object.keys(entry)).toEqual(['command', 'args', 'env', 'exposure']);
     expect(stored).toEqual([]);
+    const detail = serverDetailOf('playwright', 'user', '/x/mcp.json', entry);
+    expect(detail).toMatchObject({
+      kind: 'command',
+      command: 'npx',
+      args: ['@playwright/mcp@latest', '--headless'],
+      env: [{ key: 'PLAYWRIGHT_BROWSERS_PATH', value: '~/.cache/ms-playwright' }],
+      exposure: 'direct',
+      description: '',
+      enabled: true,
+      kept: [],
+      oauth: false,
+    });
+    expect(bodyOfDetail(detail)).toEqual(command);
   });
 
   it('writes a URL server with headers, a description and the exposure; codemode and enabled are left out', () => {
@@ -203,23 +216,6 @@ describe('buildServerEntry', () => {
 });
 
 describe('the form <-> entry round trip', () => {
-  it('reads a command entry back into the same form', () => {
-    const { entry } = buildServerEntry(command, undefined, fakeStore().keep);
-    const detail = serverDetailOf('playwright', 'user', '/x/mcp.json', entry);
-    expect(detail).toMatchObject({
-      kind: 'command',
-      command: 'npx',
-      args: ['@playwright/mcp@latest', '--headless'],
-      env: [{ key: 'PLAYWRIGHT_BROWSERS_PATH', value: '~/.cache/ms-playwright' }],
-      exposure: 'direct',
-      description: '',
-      enabled: true,
-      kept: [],
-      oauth: false,
-    });
-    expect(bodyOfDetail(detail)).toEqual(command);
-  });
-
   it('reads a URL entry back: a stored secret has no value, only stored', () => {
     const { entry } = buildServerEntry(url, undefined, fakeStore().keep);
     const detail = serverDetailOf('docs-search', 'project', '/p/.pi/mcp.json', entry);

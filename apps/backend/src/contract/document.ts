@@ -16,7 +16,16 @@ import {
   type OpenAPIObject,
   SwaggerModule,
 } from '@nestjs/swagger';
-import { ProblemSchema } from '@pi-kit/protocol';
+import { z } from 'zod';
+import { ResumeEntrySchema } from '@ag-ui/core/schemas';
+import {
+  PI_CUSTOM_EVENTS,
+  PiDialogAnswerSchema,
+  PiDialogRequestSchema,
+  THREAD_HYDRATION_EVENT,
+  ThreadHydrationSchema,
+  ProblemSchema,
+} from '@pi-kit/protocol';
 import { stringify } from 'yaml';
 import { createZodConverter } from './converter';
 import { streamSchemas } from './responds';
@@ -71,6 +80,34 @@ export function createContractDocument(app: INestApplication, include?: Type<unk
       schemas: { ...document.components?.schemas, ...rewriteRefs(converted?.components ?? {}) },
     };
   }
+  // CopilotKit owns the streaming routes. Publish their pi-kit extensions without generating a second REST client.
+  if (!include)
+    Object.assign(document, {
+      'x-pi-kit-ag-ui': {
+        base: '/api/copilotkit/agent/{agentId}',
+        post: { '/connect': 'text/event-stream', '/run': 'text/event-stream', '/stop/{threadId}': 'application/json' },
+        custom: Object.fromEntries(
+          Object.entries({
+            ...PI_CUSTOM_EVENTS,
+            [THREAD_HYDRATION_EVENT]: ThreadHydrationSchema,
+            'pi.replay': z.object({ reset: z.boolean(), running: z.boolean().optional() }),
+          }).map(([name, schema]) => [name, z.toJSONSchema(schema, { io: 'input', metadata: z.registry() })]),
+        ),
+        stopResponse: z.toJSONSchema(z.looseObject({ stopped: z.boolean(), message: z.string().optional() })),
+        dialog: z.toJSONSchema(PiDialogRequestSchema),
+        resume: z.toJSONSchema(
+          z.discriminatedUnion('status', [
+            ResumeEntrySchema.extend({
+              status: z.literal('resolved'),
+              payload: z.union([PiDialogAnswerSchema, z.boolean(), z.string()]),
+            }),
+            ResumeEntrySchema.extend({ status: z.literal('cancelled') }),
+          ]),
+          // AG-UI models optional metadata and cancellation payloads as opaque custom values.
+          { io: 'input', unrepresentable: 'any' },
+        ),
+      },
+    });
   return sortSchemas(markSecrets(addCommonErrors(document)));
 }
 
@@ -167,7 +204,7 @@ function sortSchemas(document: OpenAPIObject): OpenAPIObject {
   return document;
 }
 
-const TOP_LEVEL_ORDER = ['openapi', 'info', 'servers', 'security', 'tags', 'paths', 'components'];
+const TOP_LEVEL_ORDER = ['openapi', 'info', 'servers', 'security', 'tags', 'paths', 'components', 'x-pi-kit-ag-ui'];
 
 /** The document as `doc/api/openapi.yaml` has it: the header first, no wrapping (a diff is a line per change) and no YAML anchors for objects that happen to be shared. */
 export function documentToYaml(document: OpenAPIObject): string {

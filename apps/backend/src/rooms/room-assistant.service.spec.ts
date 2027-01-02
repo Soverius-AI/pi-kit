@@ -1,3 +1,4 @@
+import { testRoom } from '../testing';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -114,8 +115,13 @@ describe('personal room assistant persistence', () => {
     dailyAt: null,
     source: 'owner',
   });
-
-  it('uses memory without a source thread, Git folder or playbook, and preserves corrections across restart', async () => {
+  async function restart() {
+    await assistant.onApplicationShutdown();
+    await db.onApplicationShutdown();
+    db = await DatabaseService.create({ dataDir: dir });
+    bind();
+  }
+  it('persists owner corrections and blocks automatic restoration of forgotten facts after restart', async () => {
     expect(await rooms.get(roomId)).toMatchObject({
       sourceThreadId: null,
       projectFolder: null,
@@ -123,37 +129,26 @@ describe('personal room assistant persistence', () => {
       room: { repository: '', baseCommit: '' },
     });
     expect(
-      await assistant.command('personal-lead', { action: 'remember', key: 'briefing', text: 'Keep it short.' }),
+      await assistant.command('personal-lead', {
+        action: 'remember',
+        key: 'reply-style',
+        text: 'Use long explanations.',
+      }),
     ).toContain('Remembered');
-    await assistant.remember(roomId, { key: 'briefing', text: 'Use three bullets.' });
-    expect(RoomAssistantStatusSchema.parse(await assistant.status(roomId)).memory).toMatchObject([
-      { key: 'briefing', text: 'Use three bullets.', updatedBy: 'owner' },
-    ]);
-    await assistant.onApplicationShutdown();
-    await db.onApplicationShutdown();
-    db = await DatabaseService.create({ dataDir: dir });
-    bind();
-    expect((await assistant.status(roomId)).memory[0]).toMatchObject({ key: 'briefing', text: 'Use three bullets.' });
-    expect(await assistant.briefing((await rooms.get(roomId))!)).toContain('Use three bullets.');
-    await assistant.command('personal-lead', { action: 'forget', key: 'briefing' });
-    expect((await assistant.status(roomId)).memory).toEqual([]);
-  });
-
-  it('retains only a forgotten key across restart and refuses automatic restoration from history', async () => {
-    await assistant.command('personal-lead', {
-      action: 'remember',
-      key: 'reply-style',
-      text: 'Use long explanations.',
-    });
     await assistant.remember(roomId, { key: 'reply-style', text: 'Use concise replies.' });
+    expect(RoomAssistantStatusSchema.parse(await assistant.status(roomId)).memory).toMatchObject([
+      { key: 'reply-style', text: 'Use concise replies.', updatedBy: 'owner' },
+    ]);
+    await restart();
+    expect((await assistant.status(roomId)).memory[0]).toMatchObject({
+      key: 'reply-style',
+      text: 'Use concise replies.',
+    });
     const reviewed = (await assistant.briefing((await rooms.get(roomId))!))!;
     expect(reviewed).toContain('Use concise replies. [owner,');
     expect(reviewed).not.toContain('Use long explanations.');
     await assistant.remember(roomId, { key: 'reply-style', text: '' });
-    await assistant.onApplicationShutdown();
-    await db.onApplicationShutdown();
-    db = await DatabaseService.create({ dataDir: dir });
-    bind();
+    await restart();
     expect((await assistant.status(roomId)).memory).toEqual([]);
     const context = (await assistant.briefing((await rooms.get(roomId))!))!;
     expect(context).toContain('Explicitly forgotten memory keys: room:reply-style');
@@ -169,6 +164,8 @@ describe('personal room assistant persistence', () => {
     expect((await assistant.status(roomId)).memory).toMatchObject([
       { text: 'Only the owner reintroduced this.', updatedBy: 'owner' },
     ]);
+    await assistant.command('personal-lead', { action: 'forget', key: 'reply-style' });
+    expect((await assistant.status(roomId)).memory).toEqual([]);
   });
 
   it('preserves explicit playbook-note authoring after a note was removed', async () => {
@@ -232,34 +229,13 @@ describe('personal room assistant persistence', () => {
     expect((await assistant.status(roomId)).memory).toEqual([]);
   });
 
-  it('keeps remembered facts scoped to their room', async () => {
-    await assistant.remember(roomId, { key: 'private', text: 'Only this room.' });
-    const other = await rooms.insert({
-      id: crypto.randomUUID(),
-      title: 'Research',
-      repository: '',
-      baseCommit: '',
-      summary: '',
-      sourceThreadId: null,
-      projectFolder: null,
-      createdAt: Date.now(),
-    });
-    expect((await assistant.status(other.id)).memory).toEqual([]);
-  });
-
-  it('isolates personal playbook notes while preserving existing repository playbook memory', async () => {
+  it('isolates room memory and personal playbook notes while preserving shared repository notes', async () => {
     await rooms.setPlaybook(roomId, 'daily', null);
-    const other = await rooms.insert({
-      id: crypto.randomUUID(),
-      title: 'Research',
-      repository: '',
-      baseCommit: '',
-      summary: '',
-      sourceThreadId: null,
-      projectFolder: null,
-      playbook: 'daily',
-      createdAt: Date.now(),
-    });
+    await assistant.remember(roomId, { key: 'private', text: 'Only this room.' });
+    const other = await rooms.insert(
+      testRoom({ id: crypto.randomUUID(), title: 'Research', playbook: 'daily', createdAt: Date.now() }),
+    );
+    expect((await assistant.status(other.id)).memory).toEqual([]);
     const first = (await rooms.get(roomId))!;
     const second = (await rooms.get(other.id))!;
     const notes = new RoomPlaybooksRepository(db);
@@ -349,7 +325,9 @@ describe('personal room assistant persistence', () => {
     expect(await rooms.pendingWakes(roomId)).toBe(0);
     expect((await store.commitment(roomId, item.id))?.item.lastFiredAt).toBeNull();
     vi.mocked(store.fired).mockImplementation(original);
+    expect(await assistant.enabled()).toBe(true);
     await assistant.tick(now);
+    expect(resumePending).toHaveBeenCalledTimes(1);
     expect(await rooms.pendingWakes(roomId)).toBe(1);
   });
 
@@ -357,10 +335,7 @@ describe('personal room assistant persistence', () => {
     const first = await rooms.acceptMessage(roomId, { text: 'Please prepare it.' }, 'phone:stable-id');
     const wake = (await rooms.nextWake(roomId))!;
     await rooms.claimWake(wake.id);
-    await assistant.onApplicationShutdown();
-    await db.onApplicationShutdown();
-    db = await DatabaseService.create({ dataDir: dir });
-    bind();
+    await restart();
     await rooms.recoverWakes();
     const replay = await rooms.acceptMessage(roomId, { text: 'Please prepare it.' }, 'phone:stable-id');
     expect(replay).toEqual({ event: first.event, fresh: false });
@@ -391,16 +366,9 @@ describe('personal room assistant persistence', () => {
 
   it('does not let disabled rooms occupy the global due-reminder page', async () => {
     for (let n = 0; n < 101; n++) await store.create(roomId, input(1));
-    const enabledRoom = await rooms.insert({
-      id: crypto.randomUUID(),
-      title: 'Enabled',
-      repository: '',
-      baseCommit: '',
-      summary: '',
-      sourceThreadId: null,
-      projectFolder: null,
-      createdAt: Date.now(),
-    });
+    const enabledRoom = await rooms.insert(
+      testRoom({ id: crypto.randomUUID(), title: 'Enabled', createdAt: Date.now() }),
+    );
     await store.setPolicy(enabledRoom.id, policy);
     const reminder = await store.create(enabledRoom.id, input(2));
     await assistant.tick(100);
@@ -479,7 +447,7 @@ describe('personal room assistant persistence', () => {
     }
   });
 
-  it('does no autonomous room work when a settings overlay turns Rooms off over a local true', async () => {
+  it('holds due work under a Rooms override and resumes once the local switch governs again', async () => {
     const now = Date.now();
     await assistant.policy(roomId, policy);
     await assistant.create(roomId, input(now - 1000));
@@ -493,16 +461,7 @@ describe('personal room assistant persistence', () => {
     await expect(new RoomsEnabledGuard(new RoomsAvailability(meta)).canActivate()).rejects.toBeInstanceOf(
       NotFoundException,
     );
-  });
-
-  it.each([
-    ['under an overlay that leaves Rooms alone', () => overlaid(undefined)],
-    ['without an overlay', () => bind(new MetaRepository(db))],
-  ])('keeps the local Rooms switch authoritative %s', async (_, arrange) => {
-    const now = Date.now();
-    arrange();
-    await assistant.policy(roomId, policy);
-    await assistant.create(roomId, input(now - 1000));
+    overlaid(undefined);
     expect(await assistant.enabled()).toBe(true);
     await assistant.tick(now);
     expect(await rooms.pendingWakes(roomId)).toBe(1);

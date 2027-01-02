@@ -1,3 +1,4 @@
+import { backgroundAgent as agent, deferNext } from '@pi-kit/testing';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -13,32 +14,6 @@ import {
 import type { BgAgent, ThreadsEvent } from '@pi-kit/protocol';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { AgentsStore } from './agents.store';
-
-const agent = (over: Partial<BgAgent>): BgAgent => ({
-  id: '1',
-  threadId: 't1',
-  name: 'tester',
-  role: 'tests',
-  model: null,
-  permission: 'edit',
-  tokens: { input: 1200, output: 340, cacheRead: 0, cacheWrite: 0 },
-  context: null,
-  brief: 'Test.',
-  status: 'active',
-  blocked: null,
-  createdAt: 1,
-  finishedAt: null,
-  cost: 0,
-  report: null,
-  activity: 'running',
-  tool: null,
-  question: null,
-  answered: null,
-  turns: 0,
-  worktree: null,
-  liveSyncs: 0,
-  ...over,
-});
 
 describe('AgentsStore', () => {
   const api = {
@@ -166,13 +141,7 @@ describe('AgentsStore', () => {
     const store = TestBed.inject(AgentsStore);
     store.watch('t1');
     await vi.waitFor(() => expect(store.agents()).toHaveLength(1));
-    let reject!: (error: Error) => void;
-    api.message.mockImplementationOnce(
-      () =>
-        new Promise((_resolve, fail) => {
-          reject = fail;
-        }),
-    );
+    const { reject } = deferNext(api.message);
     const sending = store.message('1', 'Continue.', 'followUp');
     await vi.waitFor(() => expect(api.message).toHaveBeenCalledOnce());
     api.list.mockResolvedValueOnce([agent({ id: '2', threadId: 't2' })]);

@@ -6,9 +6,10 @@ describe('CloudInvitationLink', () => {
   const link = `${origin}/#invite=${token}`;
 
   beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
 
   it('reads an invitation link and writes the same link back', () => {
-    expect(CloudInvitationLink.parse(`  ${link}  `)).toEqual({ origin, token });
+    expect(CloudInvitationLink.parse(`  ${link}\n`)).toEqual({ origin, token });
     expect(CloudInvitationLink.format({ origin, token })).toBe(link);
   });
 
@@ -18,7 +19,9 @@ describe('CloudInvitationLink', () => {
     ['a query beside the fragment', `${origin}/?next=/fleet#invite=${token}`],
     ['credentials in the address', `https://user:secret@cloud.example.com/#invite=${token}`],
     ['two tokens', `${link}&invite=${token}`],
-    ['a short token', `${origin}/#invite=abc`],
+    ['HTTP', `http://cloud.example.com/#invite=${token}`],
+    ['a short token', `${origin}/#invite=${token.slice(1)}`],
+    ['invalid token characters', `${origin}/#invite=${'!'.repeat(43)}`],
     ['no token', `${origin}/#`],
     ['another scheme', `javascript:alert(1)#invite=${token}`],
     ['text that is not an address', 'join us'],
@@ -27,7 +30,7 @@ describe('CloudInvitationLink', () => {
     expect(CloudInvitationLink.parse(value)).toBeUndefined();
   });
 
-  it('takes the token of a fragment and keeps it for this tab only', () => {
+  it('keeps an invitation for this tab only', () => {
     expect(CloudInvitationLink.take(`invite=${token}`)).toBe(token);
     expect(sessionStorage.getItem('pi-kit.cloud.invitation')).toBe(token);
     expect(localStorage.getItem('pi-kit.cloud.invitation')).toBeNull();
@@ -35,17 +38,10 @@ describe('CloudInvitationLink', () => {
     expect(CloudInvitationLink.take('other=1')).toBe(token);
   });
 
-  it('forgets the kept token when a fragment carries a token that is not one', () => {
+  it.each(['i'.repeat(44), ''])('forgets a stored token when replaced with %j', (invalid) => {
     CloudInvitationLink.remember(token);
-    expect(CloudInvitationLink.take('invite=short')).toBeNull();
-    expect(CloudInvitationLink.take(null)).toBeNull();
-  });
-
-  it('ignores a kept value that is not a token, and forgets on request', () => {
-    sessionStorage.setItem('pi-kit.cloud.invitation', 'tampered');
-    expect(CloudInvitationLink.take(null)).toBeNull();
-    CloudInvitationLink.remember(token);
-    CloudInvitationLink.clear();
+    expect(CloudInvitationLink.take('invite=' + invalid)).toBeNull();
+    expect(sessionStorage.getItem('pi-kit.cloud.invitation')).toBeNull();
     expect(CloudInvitationLink.take(null)).toBeNull();
   });
 

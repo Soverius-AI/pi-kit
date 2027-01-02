@@ -5,7 +5,7 @@ title: AG-UI events
 # AG-UI events
 
 The chat runs on [AG-UI](https://docs.ag-ui.com): the backend turns what pi does into AG-UI events, stores them, and
-streams them to CopilotKit in the renderer. This page follows one run from the request to the screen, lists every event
+streams them to the Angular renderer and terminal console. This page follows one run from the request to the screen, lists every event
 pi-kit emits, explains how a thread is replayed after a reload, and describes interrupts and generated UI. Background
 agents use the same machinery under the agent id `pi-bg`; they have [their own page](background-agents.md).
 
@@ -20,7 +20,7 @@ agents use the same machinery under the agent id `pi-bg`; they have [their own p
 | Runner | `pi-agent-runner.ts` | Replaces `InMemoryAgentRunner`: the run lock, the event log, live fan-out, connect and hydration, stop, the end-of-run snapshot, compaction |
 | Mapping | `libs/shared/pi-adapter` (`map.ts`, `ui-events.ts`, `event-log.ts`) | Pure functions: `mapEvent`, `mapUiEvent`, `interruptFinished`, `closeRun`, `compactableIndices` |
 | Storage | `apps/backend/src/db/event-log.repository.ts` | `thread_events` (the log) and `runs` (one row per run; the partial unique index `runs_one_active` is the lock) |
-| Renderer transport | `libs/chat/data/src/lib/thread-replay-agent.ts` | A CopilotKit agent that asks for hydration, sends the replay cursor and records checkpoints |
+| Shared transport | `libs/shared/agent-client/src/index.ts` | Requests hydration, tracks outstanding runs and retries the status stream. Clients with a cache send cursors and record checkpoints. |
 | Renderer state | `libs/chat/data/src/lib/chat/with-chat-events.ts`, `thread-replay-cache.store.ts` | Applies the `pi.*` custom events; caches each thread's messages, state and interrupts |
 
 ## A run
@@ -99,7 +99,7 @@ same way.
 ### Custom events
 
 The pi signal names are registered in `libs/shared/protocol/src/custom-events.ts`; the renderer applies them in
-`with-chat-events.ts` unless noted. Replay and hydration events have separate protocol definitions; the checkpoint is renderer-local.
+`with-chat-events.ts` unless noted. Replay and hydration events have separate protocol definitions; the shared client emits checkpoints only when a cache is present.
 
 | Name | Payload | Source | What the renderer does |
 | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ The pi signal names are registered in `libs/shared/protocol/src/custom-events.ts
 | `pi.composer` | `ComposerRegistration` (`action`, `suggestion`, `remove`) | Extensions, through `UiBridge` | Composer actions and suggestions |
 | `pi.replay` | `{ reset, running? }` | `connect` (both runners) | Clears messages and cache on `reset`, restores cached interrupts otherwise |
 | `pi.thread.hydrate` | `ThreadHydration { messages, state, running?, view, composers, title? }` | `connect` | Applies the whole thread in one mutation |
-| `pi.replay.checkpoint` | The cursor | Inserted by the renderer itself | Records the cache entry |
+| `pi.replay.checkpoint` | The cursor | Inserted locally by the shared client when caching is enabled | Records the cache entry |
 
 **Interrupts** are not custom events: they are `RUN_FINISHED.outcome.interrupts[]`, each
 `{ id, reason: 'pi.ui.<method>', message, toolCallId?, responseSchema, metadata }`, and the answer comes back as
@@ -146,6 +146,25 @@ a `MESSAGES_SNAPSHOT` built from the file, and a log older than the file is rebu
 - **Renderer cache.** `ThreadReplayAgent` restores a thread's cached messages, state and interrupts at once, connects
   with its cursor, and records a checkpoint after every event that carries one. Inactive entries are pruned after 15 minutes idle. Memory-pressure events, or a reported heap usage above 80 %
   where `performance.memory` is available, evict inactive entries; the active thread is retained.
+
+### Idle hydration example
+
+This is the idle connection from `scripts/console-smoke.ts` with stable identifiers and optional
+usage and extension rows omitted. The smoke checks the event order, reply text, matching cursors and
+terminal outcome against the live service. An independent client can feed these frames to its SSE decoder.
+On restart, check `view.runError.code` as well as `view.lastAborted`. An interrupted run may have ended in
+`RUN_ERROR` before the new connection completed successfully.
+
+```text
+data: {"type":"CUSTOM","name":"pi.replay","value":{"reset":true,"running":false}}
+
+data: {"type":"RUN_STARTED","threadId":"t","runId":"r"}
+
+data: {"type":"CUSTOM","name":"pi.thread.hydrate","value":{"messages":[{"id":"u","role":"user","content":"hello"},{"id":"a","role":"assistant","content":"Hello from the fixture"}],"state":{},"composers":[],"view":{"thinkTimes":{},"queue":{"steering":[],"followUp":[]},"compacting":false,"lastAborted":false,"statuses":{},"promptActive":false},"running":false},"metadata":{"piKitReplayCursor":"generation:15"}}
+
+data: {"type":"RUN_FINISHED","threadId":"t","runId":"r","outcome":{"type":"success"},"result":{"aborted":false},"metadata":{"piKitReplayCursor":"generation:15"}}
+
+```
 
 ## People in the loop
 

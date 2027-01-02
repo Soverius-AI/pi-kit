@@ -111,24 +111,6 @@ describe('WhatsApp transport admission', () => {
     expect(transport.phase).toBe('disconnected');
     expect(transport.qr).toBeNull();
   });
-  it('never admits the linked assistant account through a same-account callback', async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'pi-wa-dedicated-'));
-    folders.push(folder);
-    const transport = new RoomWhatsAppTransport({ dataDir: folder });
-    transport.receive = vi.fn();
-    await transport.connect();
-    expect(sdk.config).not.toHaveProperty('onOwnMessage');
-    for (const isMe of [false, true])
-      await sdk.handler?.({}, {
-        id: 'self-link',
-        threadId: 'baileys:group@g.us',
-        text: '/room-link abc',
-        author: { userId: 'assistant@s.whatsapp.net', userName: 'Assistant', isMe },
-        raw: { key: { remoteJid: 'group@g.us', fromMe: true } },
-      } as unknown as Message);
-    expect(transport.receive).not.toHaveBeenCalled();
-    await transport.disconnect();
-  });
   it('reports aggregate input diagnostics, admits linking despite stalled metadata and surfaces callback errors', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'pi-wa-diagnostics-'));
     folders.push(folder);

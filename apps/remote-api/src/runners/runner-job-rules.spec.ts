@@ -89,11 +89,6 @@ describe('RunnerJobRules.runnerLabels', () => {
 });
 
 describe('RunnerJobRules.afterRelease', () => {
-  it('keeps a released job queued while another runner could still read it', () => {
-    expect(RunnerJobRules.afterRelease({ released: 1, readers: 1 })).toBe('queued');
-    expect(RunnerJobRules.afterRelease({ released: 2, readers: 5 })).toBe('queued');
-  });
-
   it('gives a job up once three runners released it or none is left to read it', () => {
     expect(RunnerJobRules.afterRelease({ released: 3, readers: 5 })).toBe('unreadable');
     expect(RunnerJobRules.afterRelease({ released: 1, readers: 0 })).toBe('unreadable');

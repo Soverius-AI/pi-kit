@@ -1,13 +1,13 @@
 import { ConflictException, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { TeamInvitationRegistry } from './team-invitation-registry.service';
 import { TeamInvitationsRepository } from './team-invitations.repository';
 import { TeamsFixture } from './teams.fixture';
 
 describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let invitations: TeamInvitationRegistry;
   let team: string;
 
@@ -18,22 +18,12 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
     id: randomUUID(),
   });
   const guest = { subject: 'guest-g', verifiedEmail: 'guest@example.test' };
-  const audit = () =>
-    fixture.seed`select actor, action, target from remote_team_audit where team_id=${team} order by id`;
   const stored = () =>
     fixture.seed`select id, email, role, token_digest as digest, inviter, state, delivery,
       accepted_subject as "acceptedSubject", round(extract(epoch from expires_at - now()) / 86400)::int as days
       from remote_team_invitation where team_id=${team} order by email`;
-  const members = async () =>
-    Object.fromEntries(
-      (
-        await fixture.seed<{ subject: string; role: string }[]>`
-          select subject, role from remote_team_member where team_id=${team} order by subject`
-      ).map(({ subject, role }) => [subject, role]),
-    );
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     const relay = await fixture.relay();
     const kit = new TeamsFixture(relay);
     invitations = new TeamInvitationRegistry(
@@ -46,10 +36,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
       kit.accounts,
       relay,
     );
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {
@@ -81,7 +67,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
         days: 7,
       },
     ]);
-    expect(await audit()).toEqual([{ actor: 'owner-a', action: 'invite.created', target: action.id }]);
+    expect(await fixture.audit(team)).toEqual([{ actor: 'owner-a', action: 'invite.created', target: action.id }]);
   });
 
   it('chooses the language of the invited account and otherwise of the inviter at the time of sending', async () => {
@@ -120,7 +106,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
     });
     await invitations.markDelivery(action.id, digest, 'sent');
     expect((await stored())[0]).toMatchObject({ id: action.id, digest, delivery: 'sent', state: 'pending' });
-    expect((await audit()).map(({ action: name }) => name)).toEqual(['invite.created', 'invite.resent']);
+    expect((await fixture.audit(team)).map(({ action: name }) => name)).toEqual(['invite.created', 'invite.resent']);
     await expect(invitations.reserve(owner(), { invitationId: randomUUID() }, token())).rejects.toThrow(
       new NotFoundException('This invitation is no longer pending.'),
     );
@@ -195,7 +181,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
     );
     await expect(invitations.revoke(owner(), randomUUID())).rejects.toBeInstanceOf(NotFoundException);
     expect((await stored())[0].state).toBe('revoked');
-    expect((await audit()).map(({ action: name }) => name)).toEqual(['invite.created', 'invite.revoked']);
+    expect((await fixture.audit(team)).map(({ action: name }) => name)).toEqual(['invite.created', 'invite.revoked']);
   });
 
   it('lists invitations for the owner, most recently changed first, and marks expired ones', async () => {
@@ -235,7 +221,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
       role: 'operator',
       state: 'pending',
     });
-    expect(await members()).toEqual({ 'operator-b': 'operator', 'owner-a': 'owner' });
+    expect(await fixture.roles(team)).toEqual({ 'operator-b': 'operator', 'owner-a': 'owner' });
     expect((await stored())[0].state).toBe('pending');
   });
 
@@ -250,9 +236,13 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
       state: 'accepted',
       joined: true,
     });
-    expect(await members()).toEqual({ 'guest-g': 'operator', 'operator-b': 'operator', 'owner-a': 'owner' });
+    expect(await fixture.roles(team)).toEqual({ 'guest-g': 'operator', 'operator-b': 'operator', 'owner-a': 'owner' });
     expect((await stored())[0]).toMatchObject({ state: 'accepted', acceptedSubject: 'guest-g' });
-    expect((await audit()).at(-1)).toEqual({ actor: 'guest-g', action: 'invite.accepted', target: action.id });
+    expect((await fixture.audit(team)).at(-1)).toEqual({
+      actor: 'guest-g',
+      action: 'invite.accepted',
+      target: action.id,
+    });
     expect(await invitations.redeem(digest, guest, true)).toEqual({
       teamId: team,
       team: 'Team',
@@ -264,7 +254,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
     await expect(invitations.redeem(digest, guest, true)).rejects.toThrow(
       new NotFoundException('This invitation has already been used.'),
     );
-    expect(await audit()).toHaveLength(2);
+    expect(await fixture.audit(team)).toHaveLength(2);
   });
 
   it('keeps the role of someone who already is a member', async () => {
@@ -272,7 +262,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
     await invitations.reserve(owner(), invite('guest@example.test', 'operator'), digest);
     await fixture.member(team, 'guest-g', 'viewer');
     expect(await invitations.redeem(digest, guest, true)).toMatchObject({ state: 'accepted', joined: false });
-    expect((await members())['guest-g']).toBe('viewer');
+    expect((await fixture.roles(team))['guest-g']).toBe('viewer');
   });
 
   it('refuses an invitation that is unknown, revoked, expired or meant for another address', async () => {
@@ -300,7 +290,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
     await expect(invitations.redeem(digest, guest, true)).rejects.toThrow(
       new NotFoundException('The team owner revoked this invitation.'),
     );
-    expect(await members()).toEqual({ 'operator-b': 'operator', 'owner-a': 'owner' });
+    expect(await fixture.roles(team)).toEqual({ 'operator-b': 'operator', 'owner-a': 'owner' });
   });
 
   it('refuses an invitation at the membership limit', async () => {
@@ -322,7 +312,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team invitations repository', () => {
     ]);
     expect(outcomes.filter((outcome) => outcome.joined)).toHaveLength(1);
     expect(outcomes.every(({ state }) => state === 'accepted')).toBe(true);
-    expect((await audit()).filter(({ action }) => action === 'invite.accepted')).toHaveLength(1);
-    expect((await members())['guest-g']).toBe('viewer');
+    expect((await fixture.audit(team)).filter(({ action }) => action === 'invite.accepted')).toHaveLength(1);
+    expect((await fixture.roles(team))['guest-g']).toBe('viewer');
   });
 });

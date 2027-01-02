@@ -126,7 +126,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
       - name: Notarisation API key file (only when APPLE_API_KEY_BASE64 is set)
         run: |
@@ -193,7 +193,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       # Before pnpm 11.22.0 the hoisted importer lost files on Windows in workspaces with patchedDependencies (the SQLite
       # package, electron-builder's NSIS templates); this job used an isolated install that `pnpm run` re-imported anyway.
       - run: pnpm install --frozen-lockfile
@@ -245,7 +245,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       # node-pty compiles during install (allowBuilds); Electron needs desktop libraries.
       - name: Linux build and runtime dependencies
         run: |
@@ -348,7 +348,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@v4
         with:

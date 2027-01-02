@@ -266,50 +266,33 @@ describe('MobileNotifications', () => {
       expect(shown()).toHaveLength(1);
     });
 
-    it('notifies again once another connection is active', async () => {
-      await start([waiting('thread-1', 'first')]);
-      await notifications.disconnect();
-      connection.set(null);
-      await settle();
-
-      connection.set({ mode: 'mobile', origin });
-      cloud.set(account([waiting('thread-1', 'first')]));
-      await settle();
-
-      expect(shown()).toHaveLength(2);
-    });
-
-    it('notifies again when the person stays signed in after all', async () => {
-      await start([waiting('thread-1', 'first')]);
+    it.each(['reconnect', 'resume'])('notifies again after a %s', async (action) => {
+      const pending = waiting('thread-1', 'first');
+      await start([pending]);
       await notifications.disconnect();
 
-      notifications.resume();
-      cloud.set(account([waiting('thread-1', 'first')]));
+      if (action === 'resume') notifications.resume();
+      else {
+        connection.set(null);
+        await settle();
+        connection.set({ mode: 'mobile', origin });
+      }
+      cloud.set(account([pending]));
       await settle();
-
-      expect(shown()).toHaveLength(2);
+      expect(shown()).toEqual([target('thread-1'), target('thread-1')]);
     });
   });
 
   describe('taps', () => {
-    it('opens the session of a team the person can work in', async () => {
+    it.each([
+      [7, team, [[team, host, 'thread-1']], 0],
+      [8, otherTeam, [], 1],
+    ])('honors current team membership for tap %i', async (id, destination, opened, unavailable) => {
       await start([]);
-
-      tap(7, target('thread-1'));
+      tap(id, target('thread-1', destination));
       await settle();
-
-      expect(navigation.openTeam).toHaveBeenCalledWith(team, host, 'thread-1');
-      expect(navigation.unavailable).not.toHaveBeenCalled();
-    });
-
-    it('says that the session is unavailable for a team the person is no longer in', async () => {
-      await start([]);
-
-      tap(8, target('thread-1', otherTeam));
-      await settle();
-
-      expect(navigation.openTeam).not.toHaveBeenCalled();
-      expect(navigation.unavailable).toHaveBeenCalledTimes(1);
+      expect(navigation.openTeam.mock.calls).toEqual(opened);
+      expect(navigation.unavailable).toHaveBeenCalledTimes(unavailable);
     });
 
     it('keeps the tap of a signed-out device until that Cloud is signed in again', async () => {

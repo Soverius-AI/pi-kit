@@ -118,25 +118,6 @@ describe('WorktreeStore', () => {
     });
   });
 
-  it('opens the sync dialog with the worktree’s state', async () => {
-    current = status({ behind: 2, dirty: 1 });
-    const store = make();
-    await store.openDialog('t1', 'sync');
-    expect(store.dialog()).toEqual({ threadId: 't1', mode: 'sync' });
-    expect(store.status()?.behind).toBe(2);
-    expect(api.worktreeMessage).not.toHaveBeenCalled();
-    expect(store.busy()).toBeUndefined();
-  });
-
-  it('proposes a commit message for the merge back only when there is something to commit', async () => {
-    const store = make();
-    await store.openDialog('t1', 'merge');
-    expect(store.message()).toBe('');
-    current = status({ dirty: 2 });
-    await store.openDialog('t1', 'merge');
-    expect(store.message()).toContain('Fix the adapter');
-  });
-
   it('turns to a pull request when the main checkout is not on the base and gh can do it', async () => {
     current = status({ baseCheckedOut: false, gh: true, remote: true });
     const store = make();
@@ -161,8 +142,13 @@ describe('WorktreeStore', () => {
   });
 
   it('syncs with the chosen strategy and reads the state again; a conflict is listed', async () => {
+    current = status({ behind: 2, dirty: 1 });
     const store = make();
     await store.openDialog('t1', 'sync');
+    expect(store.dialog()).toEqual({ threadId: 't1', mode: 'sync' });
+    expect(store.status()?.behind).toBe(2);
+    expect(api.worktreeMessage).not.toHaveBeenCalled();
+    expect(store.busy()).toBeUndefined();
     store.setStrategy('rebase');
     api.syncWorktree.mockResolvedValueOnce({
       status: 'conflict',
@@ -182,6 +168,7 @@ describe('WorktreeStore', () => {
     current = status({ dirty: 1 });
     const store = make();
     await store.openDialog('t1', 'merge');
+    expect(store.message()).toContain('Fix the adapter');
     store.setMessage('My message');
     await store.merge();
     expect(api.mergeWorktree).toHaveBeenCalledWith('t1', { mode: 'merge', remove: true, message: 'My message' });
@@ -193,6 +180,7 @@ describe('WorktreeStore', () => {
   it('sends no message when there is nothing to commit, and keeps a failure as the dialog’s error', async () => {
     const store = make();
     await store.openDialog('t1', 'merge');
+    expect(store.message()).toBe('');
     store.setRemove(false);
     await store.merge();
     expect(api.mergeWorktree).toHaveBeenCalledWith('t1', { mode: 'merge', remove: false });
@@ -253,6 +241,8 @@ describe('WorktreeStore', () => {
         current = status({ removeFolder: rule });
         await store.openDialog('t1', 'handoff');
         expect(store.handoffRemove()).toBe(remove);
+        await store.openDialog('t1', 'merge');
+        expect(store.remove()).toBe(remove);
       }
     });
 
@@ -301,13 +291,6 @@ describe('WorktreeStore', () => {
       expect(store.error()).toMatch(/Commit or stash them/);
       expect(store.dialog()).toBeDefined();
       expect(store.busy()).toBeUndefined();
-    });
-
-    it('merge back starts its removal switch from the same rule', async () => {
-      current = status({ removeFolder: 'never' });
-      const store = make();
-      await store.openDialog('t1', 'merge');
-      expect(store.remove()).toBe(false);
     });
   });
 });

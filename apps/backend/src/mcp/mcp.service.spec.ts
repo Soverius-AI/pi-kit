@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import type { PiSessionService } from '../pi/pi-session.service';
 import type { ThreadsService } from '../threads/threads.service';
 import { McpService } from './mcp.service';
@@ -35,7 +35,7 @@ describe('McpService without a thread', () => {
   let mcp: McpService;
 
   beforeEach(() => {
-    agentDir = mkdtempSync(join(tmpdir(), 'pk-mcp-'));
+    agentDir = testDirectory('pk-mcp-');
     writeFileSync(
       join(agentDir, 'mcp.json'),
       JSON.stringify({
@@ -55,7 +55,6 @@ describe('McpService without a thread', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
-    rmSync(agentDir, { recursive: true, force: true });
   });
 
   it('says which OAuth servers pi holds a sign-in for', async () => {

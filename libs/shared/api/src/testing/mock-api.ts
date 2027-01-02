@@ -1,4 +1,5 @@
 import type { Provider } from '@angular/core';
+import { EntryApiClient } from '../lib/entry-api-client';
 import { ApiClient } from '../lib/api-client';
 import { BackendService } from '../lib/backend.service';
 import type { TypedClient } from '../lib/typed-client';
@@ -24,6 +25,21 @@ export type StreamMock = readonly [
   (path: string, onLine: (data: unknown) => void, signal?: AbortSignal, init?: RequestInit) => unknown[],
 ];
 export type RequestMock = readonly [RegExp, Reply, (path: string, body: Record<string, unknown>) => unknown[]];
+
+/** Use the test transport for owner requests and optionally observe the machine selection. */
+export function provideMockEntry(onOwner?: (id: string) => void): Provider {
+  return {
+    provide: EntryApiClient,
+    deps: [ApiClient],
+    useFactory: ({ client }: ApiClient) => ({
+      client,
+      forOwner(id: string) {
+        onOwner?.(id);
+        return client;
+      },
+    }),
+  };
+}
 
 /** Unit-test transport: generated operations still execute, while tests control their replies and cancellation. */
 export function provideMockApi(

@@ -7,22 +7,15 @@ import { PanelSwitcher } from './panel-switcher';
 import { ShellStore } from './shell.store';
 
 describe('PanelSwitcher', () => {
-  const panel = signal<string | undefined>(undefined);
   const selectedId = signal<string | undefined>('thread-1');
   const disabled = signal(false);
-  const previewReady = signal(false);
-  const togglePanel = vi.fn((id: string) => panel.set(panel() === id ? undefined : id));
 
   beforeEach(() => {
-    panel.set(undefined);
     selectedId.set('thread-1');
     disabled.set(false);
-    previewReady.set(false);
-    togglePanel.mockClear();
     vi.stubGlobal('piKit', { setBrowserViewport: vi.fn() });
     TestBed.configureTestingModule({
       providers: [
-        { provide: UiStore, useValue: { panel, togglePanel, hasPreview: () => previewReady() } },
         { provide: ThreadsStore, useValue: { selectedId } },
         {
           provide: ShellStore,
@@ -60,7 +53,8 @@ describe('PanelSwitcher', () => {
   }
 
   it('offers the same actions in the popup and toggles the selected panel', async () => {
-    panel.set('files');
+    const ui = TestBed.inject(UiStore);
+    ui.setPanel('files');
     const { fixture, root, trigger, open } = await draw();
     expect(root.querySelector('[aria-label="Files"]')?.getAttribute('aria-pressed')).toBe('true');
     let menu = await open();
@@ -77,14 +71,14 @@ describe('PanelSwitcher', () => {
     expect(items[1].getAttribute('aria-checked')).toBe('true');
     items[3].click();
     await fixture.whenStable();
-    expect(panel()).toBe('terminal');
+    expect(ui.panel()).toBe('terminal');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.querySelector('[role="menu"]')).toBeNull();
 
     menu = await open();
     menu.querySelectorAll<HTMLButtonElement>('button')[3].click();
     await fixture.whenStable();
-    expect(panel()).toBeUndefined();
+    expect(ui.panel()).toBeNull();
   });
 
   it('updates the open menu and its accessible trigger when the language changes', async () => {
@@ -97,10 +91,11 @@ describe('PanelSwitcher', () => {
     expect(menu.querySelectorAll('button')[2].textContent?.trim()).toBe('Änderungen');
     menu.querySelectorAll<HTMLButtonElement>('button')[2].click();
     await fixture.whenStable();
-    expect(panel()).toBe('changes');
+    expect(TestBed.inject(UiStore).panel()).toBe('changes');
   });
 
   it('keeps unavailable actions disabled in both presentations', async () => {
+    const togglePanel = vi.spyOn(TestBed.inject(UiStore), 'togglePanel');
     disabled.set(true);
     selectedId.set(undefined);
     const { root, open } = await draw();
@@ -113,12 +108,13 @@ describe('PanelSwitcher', () => {
 
   it('offers iframe artifacts without Electron and a discoverable preview shortcut', async () => {
     vi.stubGlobal('piKit', undefined);
-    previewReady.set(true);
+    const ui = TestBed.inject(UiStore);
+    ui.browserActivity('thread-1');
     const { fixture, root } = await draw();
     expect(root.querySelector<HTMLButtonElement>('[aria-label="Artifacts"]')?.disabled).toBe(false);
     root.querySelector<HTMLButtonElement>('[aria-label="Open preview"]')!.click();
     await fixture.whenStable();
-    expect(panel()).toBe('artifacts');
+    expect(ui.panel()).toBe('artifacts');
   });
 
   it('opens from the keyboard and returns focus to the trigger on Escape', async () => {

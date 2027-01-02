@@ -1,65 +1,81 @@
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LiteLlmService } from '../setup/litellm.service';
-import { PiPluginService } from './pi-plugin.service';
+import { sessionFixture, serveModel, provider } from './pi-session.testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TreeService } from '../tree/tree.service';
 import { PiSessionService } from './pi-session.service';
-import { ThreadProtectionTesting } from './thread-protection.testing';
-import { TrustService } from './trust.service';
-
-vi.mock('./load-pi', () => ({
-  loadPi: () => import('@earendil-works/pi-coding-agent'),
-  loadPiMcp: () => import('@earendil-works/pi-mcp'),
-}));
-const { startFakeModel } = await import(new URL('../../../../e2e/support/fake-model.mjs', import.meta.url).href);
+import { RunSnapshotsService } from '../snapshots/run-snapshots.service';
 
 describe('PiSessionService.navigate', () => {
   let base: string;
   let sessions: PiSessionService;
   let id: string;
-  let model: { url: string; stop(): Promise<void> };
 
   beforeEach(async () => {
-    base = mkdtempSync(join(tmpdir(), 'pk-session-navigate-'));
-    const agent = join(base, 'agent');
-    mkdirSync(agent);
-    vi.stubEnv('PI_CODING_AGENT_DIR', agent);
-    vi.stubEnv('PI_OFFLINE', '1');
-    model = await startFakeModel({ answer: () => 'Done.' });
-    writeFileSync(
-      join(agent, 'models.json'),
-      JSON.stringify({
-        providers: {
-          local: {
-            baseUrl: model.url,
-            api: 'openai-completions',
-            apiKey: 'computer-key',
-            models: [{ id: 'local-model', contextWindow: 8192 }],
-          },
-        },
-      }),
+    const model = await serveModel();
+    const fixture = sessionFixture();
+    ({ base, sessions, id } = fixture);
+    fixture.configure(
+      { local: provider(model.url, 'computer-key', 'local-model') },
+      { defaultProvider: 'local', defaultModel: 'local-model' },
     );
-    writeFileSync(
-      join(agent, 'settings.json'),
-      JSON.stringify({ defaultProvider: 'local', defaultModel: 'local-model' }),
-    );
-    sessions = new PiSessionService(
-      new TrustService(),
-      new PiPluginService(),
-      { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-      ThreadProtectionTesting.bypass(),
-    );
-    id = randomUUID();
     await sessions.open(id, { cwd: base });
   });
 
-  afterEach(async () => {
-    sessions?.onModuleDestroy();
-    await model?.stop();
-    vi.unstubAllEnvs();
-    rmSync(base, { recursive: true, force: true });
+  it('binds previews to the current branch and can walk back and forward twice', async () => {
+    const tree = new TreeService(
+      {} as never,
+      { moving: new Set(), turnAt: RunSnapshotsService.prototype.turnAt, turnDelta: async () => undefined } as never,
+      {
+        openSession: async () => undefined,
+        cwdOf: async () => base,
+        editNativeTree: (_id: string, work: () => Promise<unknown>) => work(),
+      } as never,
+      sessions,
+      {} as never,
+      {} as never,
+    );
+    const move = async (direction: 'undo' | 'redo') => {
+      const { revision } = await tree.history(id, { direction });
+      return tree.history(id, { direction, confirm: revision });
+    };
+    await sessions.prompt(id, 'First');
+    const stale = await tree.history(id, { direction: 'undo' });
+    await sessions.prompt(id, 'Second');
+    const head = sessions.leafId(id);
+    await expect(tree.history(id, { direction: 'undo', confirm: stale.revision })).rejects.toThrow('turn changed');
+    expect((await move('undo')).prompt).toBe('Second');
+    expect((await move('undo')).prompt).toBe('First');
+    expect((await move('redo')).prompt).toBe('First');
+    expect((await move('redo')).prompt).toBe('Second');
+    expect(sessions.leafId(id)).toBe(head);
+    await move('undo');
+    await sessions.prompt(id, 'New branch');
+    await expect(move('redo')).rejects.toThrow('Nothing to redo');
+  });
+  it('reports both failures if navigation and the file rollback fail', async () => {
+    const apply = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('external edits'));
+    const tree = new TreeService(
+      {} as never,
+      {
+        moving: new Set(),
+        turnAt: RunSnapshotsService.prototype.turnAt,
+        turnDelta: async () => ({ files: ['test.ts'], startTree: 'a', endTree: 'b', apply }),
+      } as never,
+      {
+        openSession: async () => undefined,
+        cwdOf: async () => base,
+        editNativeTree: (_id: string, work: () => Promise<unknown>) => work(),
+      } as never,
+      sessions,
+      {} as never,
+      {} as never,
+    );
+    await sessions.prompt(id, 'First');
+    vi.spyOn(sessions, 'navigate').mockRejectedValueOnce(new Error('navigation failed'));
+    const { revision } = await tree.history(id, { direction: 'undo' });
+    await expect(tree.history(id, { direction: 'undo', confirm: revision })).rejects.toThrow(
+      /navigation failed.*rollback failed.*external edits/,
+    );
+    expect(apply.mock.calls.map((c) => c[0])).toEqual([true, false]);
   });
 
   it('answers once the leaf moved, without waiting for those who listen to the tree', async () => {

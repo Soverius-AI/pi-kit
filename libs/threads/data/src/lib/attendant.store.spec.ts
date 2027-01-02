@@ -9,7 +9,7 @@ import {
   provideMockApi,
 } from '@pi-kit/api';
 import type { AttendantSettings, AttendantStatus } from '@pi-kit/protocol';
-import { thread } from '@pi-kit/testing';
+import { deferNext, thread } from '@pi-kit/testing';
 import { ThreadsStore } from './threads.store';
 
 import { AttendantStore } from './attendant.store';
@@ -75,18 +75,13 @@ describe('AttendantStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('loads the status; off by default', async () => {
+  it('starts disabled and applies a settings change optimistically before the server confirms', async () => {
     const store = make();
     expect(store.enabled()).toBe(false);
     await store.load();
     expect(store.settings()).toEqual(settings);
     expect(store.enabled()).toBe(false);
     expect(store.actions()).toEqual([]);
-  });
-
-  it('a patch shows at once, goes to the backend, and the backend’s answer replaces it', async () => {
-    const store = make();
-    await store.load();
     const done = store.patch({ enabled: true, when: { everyMinutes: 15 } });
     expect(store.enabled()).toBe(true);
     expect(store.settings()?.when).toEqual({ onEnd: true, onInterrupt: true, everyMinutes: 15 });
@@ -163,13 +158,7 @@ describe('AttendantStore', () => {
   it('keeps pending edits visible during polling and rolls back only the failed edit', async () => {
     const store = make();
     await store.load();
-    let fail!: (error: Error) => void;
-    api.patch.mockImplementationOnce(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    const { reject: fail } = deferNext(api.patch);
     const first = store.patch({ enabled: true }).catch(() => undefined);
     const second = store.patch({ dailyCostCap: 2 });
     await store.load();

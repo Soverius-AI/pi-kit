@@ -3,8 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideMockApi, threadsPlace, workspacesGit } from '@pi-kit/api';
 import { ChatStore, ComposerExtensions, type InputTransform } from '@pi-kit/chat/api';
 import type { ProjectGit, ThreadSummary, Workspace, WorktreeSettings } from '@pi-kit/protocol';
-import { thread as fakeThread } from '@pi-kit/testing';
-import { ThreadsStore } from '@pi-kit/threads/data';
+import { thread as fakeThread, worktreeSettings as settings } from '@pi-kit/testing';
+import { NewThreadStore, ThreadsStore } from '@pi-kit/threads/data';
 import { NewThreadPage } from './new-thread-page';
 import { WhereHint } from './where-hint';
 import { WhereRow } from './where-row';
@@ -21,22 +21,6 @@ const git = (over: Partial<ProjectGit> = {}): ProjectGit => ({
   ],
   remoteBranches: ['origin/main'],
   hasRemote: true,
-  ...over,
-});
-
-const settings = (over: Partial<WorktreeSettings> = {}): WorktreeSettings => ({
-  root: null,
-  base: null,
-  setup: null,
-  defaultRoot: '/Users/me/.pi-kit/worktrees',
-  git: true,
-  start: 'local',
-  allowBranchSwitch: true,
-  carryChanges: 'ask',
-  branchMode: 'named',
-  branchPrefix: 'pi-kit/',
-  removeFolder: 'ask',
-  setupScripts: [{ id: 'node', name: 'Node', command: 'npm ci' }],
   ...over,
 });
 
@@ -140,17 +124,13 @@ describe('the new-thread page and the Where row', () => {
     expect(chat.focusComposer).toHaveBeenCalled();
   });
 
-  it('Local: the sentence, the branch that is checked out, "the folder as it is" and no setup script until one is chosen', async () => {
+  it('Worktree fills the same three slots with its own values; the layout does not change', async () => {
     const fixture = await render(WhereRow);
     expect(text(fixture, 'where-sentence')).toBe('in ~/Development/pi-kit as it is');
     expect(text(fixture, 'where-branch')).toBe('main');
     expect(text(fixture, 'where-from')).toBe('the folder as it is');
     expect(text(fixture, 'where-setup')).toBe('none');
     expect(fixture.nativeElement.querySelector('[data-testid=where-local]').getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('Worktree fills the same three slots with its own values; the layout does not change', async () => {
-    const fixture = await render(WhereRow);
     const labels = () =>
       [...(fixture.nativeElement as HTMLElement).querySelectorAll('.grid .k')].map((k) => k.textContent);
     expect(labels()).toEqual(['branch', 'from', 'setup']);
@@ -286,11 +266,17 @@ describe('the new-thread page and the Where row', () => {
     fixture.detectChanges();
     click(fixture, 'where-branch-develop');
     fixture.detectChanges();
-    const result = await transforms[0].transform({ text: 'go', images: [], fileRefs: [] });
+    const input = { text: 'go', images: [], fileRefs: [] };
+    const result = await transforms[0].transform(input);
     expect(result.refuse).toMatch(/3 uncommitted files/);
     fixture.detectChanges();
     expect(text(fixture, 'where-error')).toMatch(/3 uncommitted files/);
     expect(fixture.nativeElement.querySelector('[data-testid=where-row]')).not.toBeNull();
+    const store = TestBed.inject(NewThreadStore);
+    expect(store.plan()).toMatchObject({ localBranch: 'develop' });
+    expect(store.applying()).toBe(false);
+    expect(await transforms[0].transform(input)).toEqual(input);
+    expect(api.place).toHaveBeenLastCalledWith('n1', { local: { branch: 'develop' } });
   });
 
   it('does not repeat placement for a steering message while the sidebar still reports an empty thread', async () => {

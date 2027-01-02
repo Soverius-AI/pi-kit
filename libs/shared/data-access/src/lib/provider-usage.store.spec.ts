@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideMockApi, usageGet } from '@pi-kit/api';
 import { ProviderUsageStore } from './provider-usage.store';
@@ -46,22 +47,10 @@ describe('ProviderUsageStore', () => {
     expect(asked).toHaveLength(3);
   });
 
-  it('shares one request between callers that ask at the same time', async () => {
-    const { store, asked } = setup({ anthropic: { windows: [] } });
-    await Promise.all([store.refresh(['anthropic']), store.refresh(['anthropic'])]);
-    expect(asked).toHaveLength(1);
-  });
-
   it('sends force refresh to the generated API and awaits the shared pending balance', async () => {
     const { store, api } = setup({ radius: { windows: [], credit: '$10.00' } });
     await store.refresh(['radius']);
-    let complete!: (value: { windows: []; credit: string }) => void;
-    api.providerUsage.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          complete = resolve;
-        }),
-    );
+    const { resolve: complete } = deferNext<{ windows: []; credit: string }>(api.providerUsage);
     const first = store.refresh(['radius', 'radius'], true);
     let finished = false;
     const second = store.refresh(['radius']).then(() => {

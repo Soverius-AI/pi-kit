@@ -29,7 +29,8 @@ class Transcript {
 describe('HostCommands transcript', () => {
   it('looks the thread up, hydrates through the connect endpoint without the connector key and returns text rows', async () => {
     const connector = await Connector.start({ managed: true });
-    connector.thread().transcript({
+    const transferOrigin = { host: '6f1c2a4e-8b7d-4c3a-9e5f-0a1b2c3d4e5f', thread: 'thread-9' };
+    connector.thread({}, { transferOrigin }).transcript({
       messages: [
         { id: 'u1', role: 'user', content: 'hello' },
         { id: 'a1', role: 'assistant', content: 'hi there' },
@@ -42,6 +43,7 @@ describe('HostCommands transcript', () => {
           { id: 'u1', role: 'user', text: 'hello' },
           { id: 'a1', role: 'assistant', text: 'hi there' },
         ],
+        transferOrigin,
         interrupt: null,
         running: false,
       },
@@ -70,7 +72,7 @@ describe('HostCommands transcript', () => {
       { id: 'r1', role: 'tool', toolCallId: 't1', content: 'ok' },
       { id: 'a2', role: 'assistant', content: '   ' },
       { role: 'assistant', content: 'no id' },
-      { id: 'a3', role: 'assistant', content: 'done' },
+      { id: 'a3', role: 'assistant', content: 'x'.repeat(400) + 'y'.repeat(1600) },
     ]);
     expect(result).toEqual({
       status: 'transcript',
@@ -78,7 +80,7 @@ describe('HostCommands transcript', () => {
         messages: [
           { id: 's1', role: 'system', text: 'be brief' },
           { id: 'u1', role: 'user', text: 'look here' },
-          { id: 'a3', role: 'assistant', text: 'done' },
+          { id: 'a3', role: 'assistant', text: 'y'.repeat(1600) },
         ],
         interrupt: null,
         running: false,
@@ -86,24 +88,13 @@ describe('HostCommands transcript', () => {
     });
   });
 
-  it('keeps the last 1600 characters of a message', async () => {
-    const result = await Transcript.read([
-      { id: 'a1', role: 'assistant', content: 'x'.repeat(400) + 'y'.repeat(1600) },
-    ]);
-    expect(result).toMatchObject({ transcript: { messages: [{ id: 'a1', text: 'y'.repeat(1600) }] } });
-  });
-
-  it('keeps the last 40 messages', async () => {
-    const result = await Transcript.read(Transcript.rows(45, 10));
+  it.each([
+    { limit: '40 messages', size: 10, count: 40, length: 10 },
+    { limit: '48000 characters', size: 2000, count: 30, length: 1600 },
+  ])('keeps the newest messages within $limit', async ({ size, count, length }) => {
+    const result = await Transcript.read(Transcript.rows(45, size));
     expect(Transcript.shape(result)).toEqual(
-      Array.from({ length: 40 }, (_, index) => ({ id: `m${index + 5}`, length: 10 })),
-    );
-  });
-
-  it('stops at 48000 characters counted from the newest message', async () => {
-    const result = await Transcript.read(Transcript.rows(45, 2000));
-    expect(Transcript.shape(result)).toEqual(
-      Array.from({ length: 30 }, (_, index) => ({ id: `m${index + 15}`, length: 1600 })),
+      Array.from({ length: count }, (_, i) => ({ id: `m${45 - count + i}`, length })),
     );
   });
 
@@ -119,51 +110,45 @@ describe('HostCommands transcript', () => {
     ]);
   });
 
-  it('reports the pending dialog of a waiting thread as the interrupt', async () => {
-    const connector = await Connector.start();
-    connector
-      .thread({
-        activity: 'waiting',
+  const defaultDialog = {
+    id: 'dialog-1',
+    method: 'confirm',
+    options: [],
+    question: 'The host is waiting for an answer.',
+  };
+
+  it.each([
+    ['empty', { dialog: Connector.dialog }, defaultDialog],
+    [
+      'select',
+      {
         question: 'Deploy to production?',
-        dialog: { id: 'dialog-1', method: 'select', options: ['yes', 'no'] },
-      })
-      .transcript({ messages: [] });
+        dialog: { id: 'dialog-1', method: 'select' as const, options: ['yes', 'no'] },
+      },
+      { id: 'dialog-1', method: 'select', options: ['yes', 'no'], question: 'Deploy to production?' },
+    ],
+  ])('reports a waiting thread’s %s dialog as the interrupt', async (_, state, interrupt) => {
+    const connector = await Connector.start();
+    connector.thread({ activity: 'waiting', ...state }).transcript({ messages: [] });
     await expect(connector.run(Transcript.command)).resolves.toEqual({
       status: 'transcript',
-      transcript: {
-        messages: [],
-        interrupt: { id: 'dialog-1', method: 'select', options: ['yes', 'no'], question: 'Deploy to production?' },
-        running: false,
-      },
+      transcript: { messages: [], interrupt, running: false },
     });
   });
 
-  it('fills in a question and empty options for a dialog that has none', async () => {
+  it.each([
+    [
+      'running',
+      { activity: 'running' as const, dialog: Connector.dialog },
+      [{ id: 'a1', role: 'assistant', content: '' }],
+    ],
+    ['idle', { activity: 'idle' as const }, []],
+  ])('shows a run ID on a %s thread as running and hides any dialog', async (_, state, messages) => {
     const connector = await Connector.start();
-    connector.thread({ activity: 'waiting', dialog: Connector.dialog }).transcript({ messages: [] });
-    await expect(connector.run(Transcript.command)).resolves.toMatchObject({
-      transcript: {
-        interrupt: { id: 'dialog-1', method: 'confirm', options: [], question: 'The host is waiting for an answer.' },
-      },
-    });
-  });
-
-  it('takes running and the run id from the thread state and hides the dialog while it runs', async () => {
-    const connector = await Connector.start();
-    connector
-      .thread({ activity: 'running', run: 'run-9', dialog: Connector.dialog })
-      .transcript({ messages: [{ id: 'a1', role: 'assistant', content: '' }] });
+    connector.thread({ ...state, run: 'run-9' }).transcript({ messages });
     await expect(connector.run(Transcript.command)).resolves.toEqual({
       status: 'transcript',
       transcript: { messages: [], interrupt: null, running: true, runId: 'run-9' },
-    });
-  });
-
-  it('counts a thread with a run id as running even when its activity is idle', async () => {
-    const connector = await Connector.start();
-    connector.thread({ activity: 'idle', run: 'run-9' }).transcript({ messages: [] });
-    await expect(connector.run(Transcript.command)).resolves.toMatchObject({
-      transcript: { running: true, runId: 'run-9' },
     });
   });
 
@@ -177,27 +162,13 @@ describe('HostCommands transcript', () => {
     });
   });
 
-  it('passes a policy problem on, cut to 300 characters', async () => {
+  it.each([
+    { code: 'policy', message: 'p'.repeat(400), runProblem: 'p'.repeat(300) },
+    { code: 'provider', message: 'stack trace', runProblem: 'The last run failed on the host.' },
+  ])('limits the details shown for a $code error', async ({ code, message, runProblem }) => {
     const connector = await Connector.start();
-    connector.thread().transcript({ messages: [], view: { runError: { code: 'policy', message: 'p'.repeat(400) } } });
-    await expect(connector.run(Transcript.command)).resolves.toMatchObject({
-      transcript: { runProblem: 'p'.repeat(300) },
-    });
-  });
-
-  it('replaces any other run error with a fixed text', async () => {
-    const connector = await Connector.start();
-    connector.thread().transcript({ messages: [], view: { runError: { code: 'provider', message: 'stack trace' } } });
-    await expect(connector.run(Transcript.command)).resolves.toMatchObject({
-      transcript: { runProblem: 'The last run failed on the host.' },
-    });
-  });
-
-  it('passes the transfer origin of the thread on', async () => {
-    const connector = await Connector.start();
-    const transferOrigin = { host: '6f1c2a4e-8b7d-4c3a-9e5f-0a1b2c3d4e5f', thread: 'thread-9' };
-    connector.thread({}, { transferOrigin }).transcript({ messages: [] });
-    await expect(connector.run(Transcript.command)).resolves.toMatchObject({ transcript: { transferOrigin } });
+    connector.thread().transcript({ messages: [], view: { runError: { code, message } } });
+    await expect(connector.run(Transcript.command)).resolves.toMatchObject({ transcript: { runProblem } });
   });
 
   it('rejects when the connect stream reports RUN_ERROR before the hydration', async () => {
@@ -220,7 +191,7 @@ describe('HostCommands transcript', () => {
       status: 'transcript',
       transcript: {
         messages: [],
-        interrupt: { id: 'dialog-1', method: 'confirm', options: [], question: 'The host is waiting for an answer.' },
+        interrupt: defaultDialog,
         running: false,
       },
     });

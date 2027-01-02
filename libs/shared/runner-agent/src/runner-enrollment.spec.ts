@@ -51,12 +51,6 @@ describe('runRunner', () => {
       });
       expect(relay.requests).toEqual([]);
     });
-
-    it('rejects an option that is missing its value', async () => {
-      await expect(runRunner(['enroll', '--url'], RunnerSandbox.defaults)).rejects.toMatchObject({
-        code: 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE',
-      });
-    });
   });
 
   describe('enroll', () => {

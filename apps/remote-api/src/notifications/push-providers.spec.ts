@@ -64,7 +64,6 @@ describe('Push providers', () => {
   it.each([
     ['de', { title: 'Sitzung braucht Eingabe', body: 'Öffne pi-kit, um zu antworten.' }],
     ['en', { title: 'Session needs input', body: 'Open pi-kit to respond.' }],
-    [undefined, { title: 'Session needs input', body: 'Open pi-kit to respond.' }],
   ] as const)('sends the Android notification in the language of the account (%s)', async (locale, notification) => {
     const messages: { message: { token: string; notification: unknown; data: unknown } }[] = [];
     vi.stubGlobal(

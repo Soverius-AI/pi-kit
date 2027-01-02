@@ -1,16 +1,7 @@
 import { english, german } from '@pi-kit/i18n/testing';
 import { idleState, thread } from '@pi-kit/testing';
 import type { ThreadSuggestion } from '@pi-kit/protocol';
-import {
-  answerChips,
-  collapsedTags,
-  gaugeBesideStatus,
-  hasCliMark,
-  needsYou,
-  statusLine,
-  summaryLine,
-  TileLetters,
-} from './sidebar';
+import { answerChips, gaugeBesideStatus, hasCliMark, needsYou, statusLine, summaryLine, TileLetters } from './sidebar';
 
 const answer = (target: string, text: string, id = 1): ThreadSuggestion => ({ id, kind: 'answer', target, text });
 
@@ -116,9 +107,6 @@ describe('statusLine: the state in words and colour', () => {
     expect(line({ activity: 'running', context: 96 }).kind).toBe('context-high');
     expect(line({ activity: 'running', context: 73 }).kind).toBe('running');
     expect(line({ lastRun: 'aborted', context: 73 }).kind).toBe('aborted');
-  });
-
-  it('the thread you are looking at has no news, but its failure stays', () => {
     expect(line({ lastRun: 'finished', unread: true }, { looking: true }).kind).toBe('idle');
     expect(line({ lastRun: 'error' }, { looking: true }).kind).toBe('error');
   });
@@ -142,30 +130,11 @@ describe('statusLine: the state in words and colour', () => {
   });
 });
 
-describe('collapsedTags', () => {
-  it('keeps "N running" and "N waiting" for a folded project, and nothing for zero', () => {
-    expect(collapsedTags(english, { running: 2, waiting: 1 })).toEqual([
-      { kind: 'running', text: '2 running' },
-      { kind: 'waiting', text: '1 waiting' },
-    ]);
-    expect(collapsedTags(english, { running: 0, waiting: 3 })).toEqual([{ kind: 'waiting', text: '3 waiting' }]);
-    expect(collapsedTags(english, { running: 0, waiting: 0 })).toEqual([]);
-  });
-});
-
 describe('answerChips', () => {
   const waiting = (
     dialog: NonNullable<ReturnType<typeof idleState>['dialog']> | null,
     suggestions: ThreadSuggestion[] = [],
   ) => thread('w', { state: idleState({ activity: 'waiting', question: 'Which runner?', dialog, suggestions }) });
-
-  it('a confirm dialog is Allow and Deny, answering as the approval block does', () => {
-    const chips = answerChips(english, waiting({ id: 'd1', method: 'confirm' }));
-    expect(chips.map((c) => c.label)).toEqual(['Allow', 'Deny']);
-    expect(chips[0].action).toEqual({ type: 'dialog', dialogId: 'd1', payload: { confirmed: true } });
-    expect(chips[1].action).toEqual({ type: 'dialog', dialogId: 'd1', payload: { confirmed: false } });
-    expect(chips.some((c) => c.suggested)).toBe(false);
-  });
 
   it('translates ACP decisions without changing the value sent to a paired host', () => {
     const options = [
@@ -192,14 +161,6 @@ describe('answerChips', () => {
       options.map((value) => ({ type: 'dialog', dialogId: 'd1', payload: { value } })),
     );
     expect(answerChips(german, source, 'inbox').map((chip) => chip.label)).toEqual(options);
-  });
-
-  it('the attendant’s suggested answer comes first and is marked', () => {
-    const chips = answerChips(english, waiting({ id: 'd1', method: 'confirm' }, [answer('d1', 'Deny')]));
-    expect(chips.map((c) => [c.label, c.suggested])).toEqual([
-      ['Deny', true],
-      ['Allow', false],
-    ]);
   });
 
   it('localizes confirmation labels while keeping the suggested answer and boolean action intact', () => {

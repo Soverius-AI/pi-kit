@@ -5,6 +5,7 @@ const stack = (...frames: string[]) => ['Error', ...frames.map((f) => `    at ${
 
 describe('extensionNameFromStack', () => {
   it('names a single-file extension by its file', () => {
+    expect(extensionNameFromStack(stack('file:///proj/.pi/extensions/ask.js:1:1'))).toBe('ask');
     const s = stack(
       'UiBridge.confirm (/app/dist/main.js:10:5)',
       'Object.handler (/proj/.pi/extensions/pk-test.ts:12:34)',
@@ -17,9 +18,6 @@ describe('extensionNameFromStack', () => {
       'git-guard',
     );
     expect(extensionNameFromStack(stack('/home/u/.pi/agent/extensions/git-guard/src/guard.mjs:3:9'))).toBe('guard');
-  });
-  it('reads file URLs and frames without a function name', () => {
-    expect(extensionNameFromStack(stack('file:///proj/.pi/extensions/ask.js:1:1'))).toBe('ask');
   });
   it('does not blame pi itself or pi-kit', () => {
     expect(

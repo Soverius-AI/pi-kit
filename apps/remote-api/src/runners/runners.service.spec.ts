@@ -1,11 +1,12 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { RunnerAdminController } from './runners.controller';
 import { RunnersFixture } from './runners.fixture';
 
 describe.skipIf(!SchemaTestDatabase.url)('Runner administration', () => {
+  const fixture = SchemaTestDatabase.forSuite();
   let stage: RunnersFixture;
   let team: string;
   let group: string;
@@ -30,11 +31,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner administration', () => {
   };
 
   beforeAll(async () => {
-    stage = await RunnersFixture.open();
-  });
-
-  afterAll(async () => {
-    await stage.fixture.drop();
+    stage = new RunnersFixture(fixture, await fixture.relay());
   });
 
   beforeEach(async () => {
@@ -59,18 +56,13 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner administration', () => {
       ['publish a job', (actor, _runner, job) => stage.runners.publish(team, actor, job)],
     ];
 
-    it.each(writes)('does not let an operator or a stranger %s', async (_name, write) => {
+    it.each(writes)('requires ownership before and during the request to %s', async (_name, write) => {
       const { runner, job } = await finished();
       const before = await written();
       await expect(write('operator-b', runner, job)).rejects.toBeInstanceOf(ForbiddenException);
       await expect(write('stranger', runner, job)).rejects.toBeInstanceOf(NotFoundException);
       expect(await written()).toEqual(before);
       expect(stage.publish).not.toHaveBeenCalled();
-    });
-
-    it.each(writes)('does not let a person who stops being the owner mid-request %s', async (_name, write) => {
-      const { runner, job } = await finished();
-      const before = await written();
       const outcome = await stage.fixture.whileTeamLocked(
         team,
         () => write('owner-a', runner, job),

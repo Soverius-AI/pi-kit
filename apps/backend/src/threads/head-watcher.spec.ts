@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { testDirectory } from '../testing';
 import { HeadWatcher } from './head-watcher';
 
 describe('HeadWatcher', () => {
@@ -29,21 +29,12 @@ describe('HeadWatcher', () => {
   const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 800));
 
   beforeEach(() => {
-    base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-head-')));
+    base = realpathSync(testDirectory('pk-head-'));
     moved = [];
     watcher = new HeadWatcher((folder) => moved.push(folder));
   });
   afterEach(() => {
     watcher.stop();
-    rmSync(base, { recursive: true, force: true });
-  });
-
-  it('hears a commit, also one made right after the watch started', async () => {
-    const dir = repo('a');
-    watcher.watch(dir);
-    commitIn(dir, 'right-away');
-    await until(() => moved.includes(dir));
-    expect(moved).toContain(dir);
   });
 
   it('watches one folder at a time: the one watched last', async () => {

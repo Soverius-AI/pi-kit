@@ -1,5 +1,11 @@
 import { All, Controller, Get, Header, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
-import { GENUI_SANDBOX_CSP, GENUI_SANDBOX_HTML, GENUI_SANDBOX_PATH } from '@pi-kit/protocol';
+import {
+  workbenchBody,
+  REPLAY_CURSOR_HEADER,
+  GENUI_SANDBOX_CSP,
+  GENUI_SANDBOX_HTML,
+  GENUI_SANDBOX_PATH,
+} from '@pi-kit/protocol';
 import type { WorkbenchReply } from '@pi-kit/remote-protocol';
 import type { Request, Response } from 'express';
 import { BrowserCookies } from '../identity/browser-session';
@@ -96,7 +102,8 @@ export class WorkbenchController {
           .json({ message: 'Your workbench access changed.', code: 'thread.workbench-access-changed' });
     };
     try {
-      await this.workbench.open(host, auth, { method: request.method, path, body: request.body }, client.signal, {
+      const body = workbenchBody(path, request.body, request.get(REPLAY_CURSOR_HEADER));
+      await this.workbench.open(host, auth, { method: request.method, path, body }, client.signal, {
         write,
         revoked,
       });

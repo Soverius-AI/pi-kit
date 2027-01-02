@@ -219,30 +219,25 @@ describe('OnboardingStore', () => {
     expect(api.patch).not.toHaveBeenCalled();
   });
 
-  it('suggests a model without saving it until the person goes on, then shows the folder screen', async () => {
-    const store = make();
-    await given(store, [model('pi', 'virtual'), model('p', 'example')]);
-    expect(store.model()).toMatchObject({ selected: 'p/example', name: 'example', hasDefault: false });
-    expect(api.patch).not.toHaveBeenCalled();
-    await store.continueToFolder();
-    expect(api.patch).toHaveBeenCalledExactlyOnceWith({ defaultModel: { provider: 'p', modelId: 'example' } });
-    expect(store.card()).toBe('folder');
-    store.back();
-    expect(store.card()).toBe('connect');
-    await store.continueToFolder();
-    expect(api.patch).toHaveBeenCalledOnce();
-  });
-
-  it('does not continue with a missing model or after a failed save', async () => {
+  it('requires a model and saves its suggested default only once after a successful retry', async () => {
     const store = make();
     await given(store, []);
     await store.continueToFolder();
     expect(store.card()).toBe('connect');
-    await given(store, [model('p', 'example')]);
+    await given(store, [model('pi', 'virtual'), model('p', 'example')]);
+    expect(store.model()).toMatchObject({ selected: 'p/example', name: 'example', hasDefault: false });
+    expect(api.patch).not.toHaveBeenCalled();
     api.patch.mockRejectedValueOnce(new Error('read only'));
     await store.continueToFolder();
     expect(store.card()).toBe('connect');
     expect(store.model().hasDefault).toBe(false);
+    await store.continueToFolder();
+    expect(api.patch).toHaveBeenLastCalledWith({ defaultModel: { provider: 'p', modelId: 'example' } });
+    expect(store.card()).toBe('folder');
+    store.back();
+    expect(store.card()).toBe('connect');
+    await store.continueToFolder();
+    expect(api.patch).toHaveBeenCalledTimes(2);
   });
 
   it('shows a replacement for an unavailable saved model and keeps the previous setting on skip', async () => {
@@ -341,21 +336,17 @@ describe('OnboardingStore', () => {
     }
   });
 
-  it('adds a detected local server under the name of its product, with every model it lists, and reads pi’s models again', async () => {
-    const store = make();
-    await store.detect();
-    await store.saveLocal('http://127.0.0.1:8080/v1');
-    expect(api.saveLocal).toHaveBeenCalledWith('llama-swap', 'http://127.0.0.1:8080/v1', ['gemma', 'llama']);
-    expect(store.local().saved).toEqual({ provider: 'llama-swap', models: 2 });
-    expect(settings.providersChanged).toHaveBeenCalled();
-  });
-
-  it('says so when a server lists no model, and writes nothing', async () => {
+  it('refuses a server with no models and accepts a detected server on retry', async () => {
     api.testLocal.mockResolvedValueOnce({ ok: true, kind: 'openai', baseUrl: 'http://box:9/v1', models: [] } as never);
     const store = make();
     await store.saveLocal('http://box:9/v1');
     expect(api.saveLocal).not.toHaveBeenCalled();
     expect(store.local().error).toMatch(/lists no model/);
+    await store.detect();
+    await store.saveLocal('http://127.0.0.1:8080/v1');
+    expect(api.saveLocal).toHaveBeenCalledWith('llama-swap', 'http://127.0.0.1:8080/v1', ['gemma', 'llama']);
+    expect(store.local().saved).toEqual({ provider: 'llama-swap', models: 2 });
+    expect(settings.providersChanged).toHaveBeenCalled();
   });
 
   it('tests an address and keeps the answer, or the reason it did not answer', async () => {
@@ -464,7 +455,7 @@ describe('OnboardingStore', () => {
     expect(threads.create).toHaveBeenLastCalledWith('/q');
   });
 
-  it('reports a folder that cannot be opened and stays on the screen', async () => {
+  it('keeps setup open through folder and thread creation failures until retry succeeds', async () => {
     threads.openWorkspace.mockRejectedValueOnce(new Error('There is no folder /nope'));
     const store = make();
     const ui = TestBed.inject(UiStore);
@@ -478,14 +469,7 @@ describe('OnboardingStore', () => {
     expect(ui.onboarding()).toBe(true);
     expect(threads.create).not.toHaveBeenCalled();
     expect(api.setState).not.toHaveBeenCalled();
-  });
 
-  it('lets the user try again when opening the chat fails', async () => {
-    const store = make();
-    const ui = TestBed.inject(UiStore);
-    ui.openOnboarding();
-    await given(store, [model('p', 'm')], { defaultProvider: 'p', defaultModel: 'm' });
-    await store.continueToFolder();
     threads.create.mockRejectedValueOnce(new Error('Cannot create thread'));
     store.setFolderPath('/project');
     await store.openFolder();
@@ -498,7 +482,7 @@ describe('OnboardingStore', () => {
     expect(api.setState).toHaveBeenLastCalledWith('completed');
   });
 
-  it('lists every provider pi can sign in to, in pi’s order, with no provider preselected', async () => {
+  it('lists sign-in providers and forwards the selected login and key actions to Settings', async () => {
     providers = [
       provider({ id: 'radius', name: 'Radius', methods: ['oauth', 'api_key'] }),
       provider({ id: 'openai', name: 'OpenAI', methods: ['oauth'], subscription: true }),
@@ -508,16 +492,12 @@ describe('OnboardingStore', () => {
     await store.detect();
     expect(store.accounts().map((p) => p.id)).toEqual(['radius', 'openai']);
     expect(store.account()).toBe('');
-    store.setAccount('openai');
-    await store.detect();
-    expect(store.account()).toBe('openai');
-  });
-
-  it('forwards the provider cards to Settings’ own sign-in and key workflow', async () => {
-    const store = make();
     await store.signInAccount();
     expect(settings.login).not.toHaveBeenCalled();
     store.setAccount('openai');
+    await store.detect();
+    expect(store.account()).toBe('openai');
+
     await store.signInAccount();
     expect(settings.login).toHaveBeenCalledExactlyOnceWith('openai', 'oauth');
     store.addKey();

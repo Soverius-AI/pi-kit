@@ -1,6 +1,12 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { appSettingsSetSetting, appSettingsSettings, EntryApiClient, provideMockApi } from '@pi-kit/api';
+import {
+  appSettingsSetSetting,
+  appSettingsSettings,
+  BackendService,
+  EntryApiClient,
+  provideMockApi,
+} from '@pi-kit/api';
 import { ChatStore, CommandRegistry } from '@pi-kit/chat/api';
 import { DialogStore, HealthStore, ToastStore, UiStore, ViewPrefs } from '@pi-kit/data-access';
 import { ChangesStore } from '@pi-kit/review/api';
@@ -133,11 +139,20 @@ describe('ShellStore', () => {
     expect(remote).toHaveBeenCalledExactlyOnceWith(
       'other',
       '/api/copilotkit/agent/pi/run',
-      expect.objectContaining({ method: 'POST' }),
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      }),
     );
-    expect(JSON.parse(String(remote.mock.calls[0][2].body))).toMatchObject({
+    expect(JSON.parse(String(remote.mock.calls[0][2].body))).toEqual({
       threadId: 't1',
-      resume: [{ interruptId: 'd1', payload: { value: 'Once' } }],
+      state: {},
+      tools: [],
+      context: [],
+      messages: [],
+      forwardedProps: {},
+      runId: expect.any(String),
+      resume: [{ interruptId: 'd1', status: 'resolved', payload: { value: 'Once' } }],
     });
     await shell.answerWaiting(thread('t1', { instanceId: 'third' }), 'd1', { value: 'Once' }, undefined, 'other');
     expect(remote).toHaveBeenCalledOnce();
@@ -148,7 +163,7 @@ describe('ShellStore', () => {
   });
 
   describe('emptyChat', () => {
-    it('allows no selection and a confirmed empty chat, including CLI and worktree threads', () => {
+    it('shows the empty chat for new threads until the first optimistic message', () => {
       const shell = make();
       threads.open(undefined);
       expect(shell.emptyChat()).toBe(true);
@@ -163,6 +178,10 @@ describe('ShellStore', () => {
         }),
       );
       expect(shell.emptyChat()).toBe(true);
+      threads.open(thread('empty', { messageCount: 0 }));
+      expect(shell.emptyChat()).toBe(true);
+      chat.messages.set([{ id: 'first', role: 'user', content: 'Hello' }]);
+      expect(shell.emptyChat()).toBe(false);
     });
 
     it('rejects a missing, mismatched or unknown-count summary while selection catches up', () => {
@@ -188,14 +207,6 @@ describe('ShellStore', () => {
       expect(shell.emptyChat()).toBe(false);
       chat.running.set(false);
       threads.open(thread('empty', { messageCount: 0, state: idleState({ activity: 'running' }) }));
-      expect(shell.emptyChat()).toBe(false);
-    });
-
-    it('hides immediately for an optimistic first message even before the summary count changes', () => {
-      threads.open(thread('empty', { messageCount: 0 }));
-      const shell = make();
-      expect(shell.emptyChat()).toBe(true);
-      chat.messages.set([{ id: 'first', role: 'user', content: 'Hello' }]);
       expect(shell.emptyChat()).toBe(false);
     });
 
@@ -366,12 +377,8 @@ describe('ShellStore', () => {
     press('Escape');
     expect(ui.panel()).toBeNull();
     expect(chat.stop).toHaveBeenCalledTimes(1);
-  });
-
-  it('Esc does not stop a run when nothing is running', () => {
-    make();
     press('Escape');
-    expect(chat.stop).not.toHaveBeenCalled();
+    expect(chat.stop).toHaveBeenCalledTimes(1);
   });
 
   it('enables session history on ACP and disables it without a selection', () => {
@@ -427,8 +434,12 @@ describe('ShellStore', () => {
   describe('answering a waiting thread from the sidebar', () => {
     const suggestion = { id: 7, kind: 'answer' as const, target: 'd1', text: 'Allow' };
 
-    it('a thread that is not open is answered through the AG-UI resume, without opening it; the suggestion is accepted after', async () => {
+    it('reports failed background answers and accepts the suggestion only after a successful retry', async () => {
       const shell = make();
+      threadsApi.answerDialog.mockRejectedValueOnce(new Error('The question can no longer be answered.'));
+      await shell.answerWaiting(thread('t9'), 'd1', { confirmed: false }, suggestion);
+      expect(toasts.show).toHaveBeenCalledWith('error', 'Could not answer: The question can no longer be answered.');
+      expect(attendant.accept).not.toHaveBeenCalled();
       await shell.answerWaiting(thread('t9'), 'd1', { confirmed: true }, suggestion);
       expect(threadsApi.answerDialog).toHaveBeenCalledWith('t9', 'd1', { confirmed: true });
       expect(chat.interrupt.resolve).not.toHaveBeenCalled();
@@ -436,10 +447,11 @@ describe('ShellStore', () => {
       expect(attendant.accept).toHaveBeenCalledWith(suggestion);
     });
 
+    const selectedAcp = () => thread('t1', { harness: { kind: 'acp', agentId: 'antigravity' } });
+
     it('rejoins an answer sent before the selected ACP transcript has replayed its interrupt', async () => {
       const shell = make();
-      const selected = thread('t1', { harness: { kind: 'acp', agentId: 'antigravity' } });
-      await shell.answerWaiting(selected, 'd1', { value: 'Once' });
+      await shell.answerWaiting(selectedAcp(), 'd1', { value: 'Once' });
       expect(threadsApi.answerDialog).toHaveBeenCalledWith('t1', 'd1', { value: 'Once' });
       expect(chat.interrupt.resolve).not.toHaveBeenCalled();
       expect(chat.reconnect).toHaveBeenCalledOnce();
@@ -454,11 +466,14 @@ describe('ShellStore', () => {
       expect(attendant.accept).not.toHaveBeenCalled();
     });
 
-    it('a failed answer is a toast, not an unhandled error, and the suggestion is not accepted', async () => {
-      threadsApi.answerDialog.mockRejectedValueOnce(new Error('The question can no longer be answered.'));
+    it('shows a rejected resume response without reconnecting or accepting the suggestion', async () => {
+      vi.spyOn(TestBed.inject(BackendService), 'fetch').mockResolvedValueOnce(
+        Response.json({ message: 'Thread t1 not found.' }, { status: 404 }),
+      );
       const shell = make();
-      await shell.answerWaiting(thread('t9'), 'd1', { confirmed: false }, suggestion);
-      expect(toasts.show).toHaveBeenCalledWith('error', 'Could not answer: The question can no longer be answered.');
+      await shell.answerWaiting(selectedAcp(), 'd1', { confirmed: true }, suggestion);
+      expect(toasts.show).toHaveBeenCalledWith('error', 'Could not answer: Thread t1 not found.');
+      expect(chat.reconnect).not.toHaveBeenCalled();
       expect(attendant.accept).not.toHaveBeenCalled();
     });
   });

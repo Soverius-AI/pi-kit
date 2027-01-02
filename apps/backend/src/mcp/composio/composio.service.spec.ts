@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testing';
 import type { MetaRepository } from '../../db/meta.repository';
 import type { PiSessionService } from '../../pi/pi-session.service';
 import type { SecretsService } from '../../secrets/secrets.service';
@@ -28,7 +28,7 @@ const answer = (res: ServerResponse, status: number, body: unknown) => {
 };
 
 beforeEach(async () => {
-  base = mkdtempSync(join(tmpdir(), 'pk-composio-'));
+  base = testDirectory('pk-composio-');
   calls = [];
   connected = false;
   settings = new Map();
@@ -80,7 +80,6 @@ beforeEach(async () => {
 afterEach(async () => {
   delete process.env['PI_KIT_COMPOSIO_URL'];
   await new Promise((resolve) => server.close(resolve));
-  rmSync(base, { recursive: true, force: true });
 });
 
 describe('Composio', () => {

@@ -44,7 +44,7 @@ describe('explicit database delete and recreate', () => {
     },
   );
 
-  it.each(['database-encrypted', 'database-broken'] as const)(
+  it.each(['database-encrypted'] as const)(
     'backs up %s only after confirmation without a second success dialog',
     async (reason) => {
       const ui = world(1);

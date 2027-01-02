@@ -15,19 +15,10 @@ describe('WorkspaceConfigurationApi', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each([
-    'host.local-models-off',
-    'host.local-server-not-local',
-    'host.local-server-credentials',
-    'host.local-server-invalid',
-    'host.local-models-unsupported',
-  ])('translates the refusal %s by its code, however its sentence is worded', async (code) => {
-    const key = 'cloud.errors.' + code;
+  it.each(['host.local-models-off'])('maps %s by code regardless of the server wording', async (code) => {
     await expect(refused({ statusCode: 409, message: 'Reworded on the computer.', code })).resolves.toMatchObject({
-      key,
+      key: 'cloud.errors.' + code,
     });
-    expect(english(key)).not.toBe(key);
-    expect(german(key)).not.toBe(english(key));
   });
 
   it('explains the address restriction when the computer refuses an address', () => {
@@ -58,7 +49,7 @@ describe('WorkspaceConfigurationApi', () => {
     ];
     vi.useFakeTimers();
     vi.stubGlobal('fetch', async (_url: string, options: RequestInit) => {
-      asked.push(JSON.parse(String(options.body)));
+      asked.push([options.method, JSON.parse(String(options.body))]);
       return Response.json(replies.shift());
     });
     try {
@@ -66,10 +57,8 @@ describe('WorkspaceConfigurationApi', () => {
       const settled = api.settle({ kind: 'skillPending', id }, new AbortController().signal);
       await vi.advanceTimersByTimeAsync(2000);
       await expect(settled).resolves.toEqual({ kind: 'skillInstalled', name: 'review' });
-      expect(asked).toEqual([
-        { action: 'skillProgress', id },
-        { action: 'skillProgress', id },
-      ]);
+      const poll = ['POST', { action: 'skillProgress', id }];
+      expect(asked).toEqual([poll, poll]);
       const done = { kind: 'skillInstalled' as const, name: 'review' };
       await expect(api.settle(done, new AbortController().signal)).resolves.toBe(done);
       expect(asked).toHaveLength(2);

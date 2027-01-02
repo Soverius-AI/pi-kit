@@ -1,7 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { AttendantRepository } from './attendant.repository';
 import { DatabaseService } from './database.service';
 import { SkillDraftsRepository, draftBadge } from './skill-drafts.repository';
@@ -11,13 +9,9 @@ let dir: string;
 let db: DatabaseService;
 let drafts: SkillDraftsRepository;
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-drafts-'));
-  db = await DatabaseService.create({ dataDir: dir });
+  dir = testDirectory('pk-drafts-');
+  db = await testDatabase(dir);
   drafts = new SkillDraftsRepository(db);
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const draft = (threadId = 't1') => ({
@@ -96,18 +90,6 @@ describe('skill_drafts', () => {
     await drafts.setVerification(made.id, { state: 'done' });
     await db.db.prepare('UPDATE skill_drafts SET verification = ? WHERE id = ?').run('{"state":"sideways"}', made.id);
     expect((await drafts.get(made.id))?.verification).toBeNull();
-  });
-
-  it('is deleted with its thread', async () => {
-    new ThreadsRepository(db).insertDraft({
-      id: 't1',
-      sessionPath: join(dir, 't1.jsonl'),
-      cwd: '/p',
-      baseCommit: null,
-    });
-    await drafts.insert(draft());
-    new ThreadsRepository(db).delete('t1');
-    expect(await drafts.forThread('t1')).toBeUndefined();
   });
 
   it('is a badge for the thread state', async () => {

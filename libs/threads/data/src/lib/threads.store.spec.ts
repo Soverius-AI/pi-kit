@@ -1,3 +1,4 @@
+import { deferNext, flushEffects } from '@pi-kit/testing';
 import { onTestFinished } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -136,6 +137,11 @@ describe('ThreadsStore', () => {
   const trust = { ensure: vi.fn(() => trustGate) };
 
   const make = () => TestBed.inject(ThreadsStore);
+  const initialized = async () => {
+    const store = make();
+    await store.init();
+    return store;
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -192,8 +198,7 @@ describe('ThreadsStore', () => {
   afterEach(() => vi.useRealTimers());
 
   it('offers import review after a newly added project passes trust, without making discovery part of opening it', async () => {
-    const store = make();
-    await store.init();
+    const store = await initialized();
     let allowTrust!: () => void;
     trustGate = new Promise<void>((resolve) => {
       allowTrust = resolve;
@@ -233,8 +238,7 @@ describe('ThreadsStore', () => {
   });
 
   it('keeps a newly added project usable when session discovery fails', async () => {
-    const store = make();
-    await store.init();
+    const store = await initialized();
     workspaceApi.addWorkspace.mockImplementationOnce(async () => {
       workspaces.push(ws('/new'));
     });
@@ -248,8 +252,7 @@ describe('ThreadsStore', () => {
   it('init lists the threads of every project and restores the remembered thread, whose folder becomes the current project', async () => {
     threads = [thread('t1', '/a'), thread('t2', '/b')];
     saved = { workspace: '/a', thread: 't2' };
-    const store = make();
-    await store.init();
+    const store = await initialized();
     await vi.advanceTimersByTimeAsync(0);
     expect(api.list).toHaveBeenCalledWith(undefined, false, expect.any(AbortSignal));
     expect(store.selectedId()).toBe('t2');
@@ -261,8 +264,7 @@ describe('ThreadsStore', () => {
 
   it('init asks about trust when there is no thread to restore, and falls back to the first project', async () => {
     saved = { workspace: '/gone' };
-    const store = make();
-    await store.init();
+    const store = await initialized();
     expect(store.workspace()).toBe('/a');
     expect(trust.ensure).toHaveBeenCalledWith('/a');
     expect(store.selectedId()).toBeUndefined();
@@ -272,29 +274,18 @@ describe('ThreadsStore', () => {
     'restores selection after a status refresh supersedes startup, unless the user navigated (%s)',
     async (navigate) => {
       saved = { workspace: '/a', thread: 't2' };
-      let finishStartup!: (value: ThreadSummary[]) => void;
-      let finishRefresh!: (value: ThreadSummary[]) => void;
-      api.list.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finishStartup = resolve;
-          }),
-      );
-      api.list.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finishRefresh = resolve;
-          }),
-      );
+      const initialList = deferNext<ThreadSummary[]>(api.list);
+      const refreshedList = deferNext<ThreadSummary[]>(api.list);
       const store = make();
       const startup = store.init();
-      await vi.advanceTimersByTimeAsync(0);
+      await initialList.started;
       const refresh = store.refresh();
-      finishStartup(threads);
+      await refreshedList.started;
+      initialList.resolve(threads);
       await startup;
       if (navigate) store.select('t1');
       await vi.advanceTimersByTimeAsync(0);
-      finishRefresh(threads);
+      refreshedList.resolve(threads);
       await refresh;
       await vi.advanceTimersByTimeAsync(0);
       expect(store.selectedId()).toBe(navigate ? 't1' : 't2');
@@ -303,17 +294,14 @@ describe('ThreadsStore', () => {
 
   it('an init that fails shows the message', async () => {
     api.workspaces.mockRejectedValueOnce(new Error('backend down'));
-    const store = make();
-    await store.init();
+    const store = await initialized();
     expect(store.error()).toBe('backend down');
     expect(store.failed()).toBe(true);
   });
 
   it('polls the list every five seconds while the status channel is away, and only now and then while it is connected', async () => {
-    const store = make();
-    await store.init();
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    const store = await initialized();
+    await flushEffects();
     const before = api.list.mock.calls.length;
     await vi.advanceTimersByTimeAsync(5000);
     expect(api.list.mock.calls.length).toBe(before + 1);
@@ -329,8 +317,7 @@ describe('ThreadsStore', () => {
   });
 
   it('select waits for the trust answer, and the newest select wins', async () => {
-    const store = make();
-    await store.init();
+    const store = await initialized();
     let answer!: () => void;
     trustGate = new Promise<void>((resolve) => (answer = resolve));
     store.select('t1');
@@ -342,24 +329,21 @@ describe('ThreadsStore', () => {
     expect(settings.set).toHaveBeenLastCalledWith('thread', 't2');
   });
 
-  it('opening a thread of another project makes that project current and unfolds it', async () => {
+  it('unfolds a thread’s project and clears selection when switching projects directly', async () => {
     workspaces = [ws('/a'), ws('/b', { collapsed: true })];
     threads = [thread('t1', '/a'), thread('t2', '/b')];
-    const store = make();
-    await store.init();
+    const store = await initialized();
     store.select('t2');
     await vi.advanceTimersByTimeAsync(0);
     expect(store.workspace()).toBe('/b');
     expect(settings.set).toHaveBeenCalledWith('workspace', '/b');
     expect(api.patchWorkspace).toHaveBeenCalledWith({ cwd: '/b', collapsed: false });
     expect(trust.ensure).toHaveBeenCalledWith('/b');
-  });
 
-  it('selectWorkspace clears the selection, remembers and asks about trust', async () => {
-    const store = make();
-    await store.init();
     store.select('t1');
     await vi.advanceTimersByTimeAsync(0);
+    settings.set.mockClear();
+    trust.ensure.mockClear();
     await store.selectWorkspace('/b');
     expect(store.selectedId()).toBeUndefined();
     expect(store.workspace()).toBe('/b');
@@ -368,8 +352,7 @@ describe('ThreadsStore', () => {
   });
 
   it('archiving the selected thread deselects it; a failed write is the error and is thrown', async () => {
-    const store = make();
-    await store.init();
+    const store = await initialized();
     store.select('t1');
     await vi.advanceTimersByTimeAsync(0);
     await store.setArchived('t1', true);
@@ -380,24 +363,18 @@ describe('ThreadsStore', () => {
     expect(store.error()).toBe('read-only');
   });
 
-  it('create makes a thread in the current project, or in the one it is given, and refreshes', async () => {
-    const store = make();
-    await store.init();
-    expect((await store.create())?.id).toBe('new');
-    expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, undefined);
-    await store.create('/b');
-    expect(api.create).toHaveBeenLastCalledWith('/b', undefined, undefined, undefined);
-  });
-
-  it('applies the default to creation, lets a one-off choice override it and switches a selected thread in place', async () => {
+  it('creates in the current or chosen project and respects engine defaults and one-off overrides', async () => {
     vi.stubGlobal('piKit', {});
     onTestFinished(() => {
       vi.unstubAllGlobals();
     });
-    const store = make();
-    await store.init();
+    const store = await initialized();
     const engines = TestBed.inject(ThreadEngines);
     try {
+      expect((await store.create())?.id).toBe('new');
+      expect(api.create).toHaveBeenLastCalledWith('/a', undefined, undefined, undefined);
+      await store.create('/b');
+      expect(api.create).toHaveBeenLastCalledWith('/b', undefined, undefined, undefined);
       await engines.acp.refresh();
       engines.acp.addBuiltIn('freehand');
       engines.setDefault('acp:freehand');
@@ -443,7 +420,7 @@ describe('ThreadsStore', () => {
   });
 
   describe('projects', () => {
-    it('are the known folders in the sidebar order, each with its threads (pinned first, then newest), its counts and its strongest state', async () => {
+    it('orders and summarizes project threads and persists collapse, visibility and attendant changes', async () => {
       workspaces = [ws('/a'), ws('/b'), ws('/c', { hidden: true })];
       threads = [
         thread('old', '/a', { updatedAt: 1 }),
@@ -453,8 +430,7 @@ describe('ThreadsStore', () => {
         thread('busy', '/b', { state: { ...idle, activity: 'running' } }),
         thread('full', '/c', { state: { ...idle, context: 96 } }),
       ];
-      const store = make();
-      await store.init();
+      const store = await initialized();
       expect(store.visibleProjects().map((p) => p.workspace.cwd)).toEqual(['/a', '/b']);
       expect(store.hiddenProjects().map((p) => p.workspace.cwd)).toEqual(['/c']);
       const [a, b] = store.visibleProjects();
@@ -463,11 +439,7 @@ describe('ThreadsStore', () => {
       expect(b.counts).toEqual({ running: 1, waiting: 1 });
       expect(b.strongest).toBe('waiting');
       expect(store.projects()[2].context).toBe(96);
-    });
 
-    it('fold, hide and the attendant opt-out go to the backend, and the sidebar follows at once', async () => {
-      const store = make();
-      await store.init();
       const call = store.setCollapsed('/a', true);
       expect(store.workspaces()[0].collapsed).toBe(true);
       await call;
@@ -480,8 +452,7 @@ describe('ThreadsStore', () => {
 
     it('move before another project, to the end, one step at a time, and not when nothing changes', async () => {
       workspaces = [ws('/a'), ws('/b'), ws('/c')];
-      const store = make();
-      await store.init();
+      const store = await initialized();
       await store.moveProject('/c', '/a');
       expect(api.orderWorkspaces).toHaveBeenLastCalledWith(['/c', '/a', '/b']);
       expect(store.workspaces().map((w) => w.cwd)).toEqual(['/c', '/a', '/b']);
@@ -498,8 +469,7 @@ describe('ThreadsStore', () => {
 
     it('a hidden project keeps its place when its neighbours move', async () => {
       workspaces = [ws('/a'), ws('/h', { hidden: true }), ws('/b')];
-      const store = make();
-      await store.init();
+      const store = await initialized();
       await store.stepProject('/b', -1);
       expect(api.orderWorkspaces).toHaveBeenLastCalledWith(['/b', '/a', '/h']);
     });
@@ -507,8 +477,7 @@ describe('ThreadsStore', () => {
     it('⌘1…⌘9 jump to the nth project: its last opened thread, else it becomes current and unfolds', async () => {
       workspaces = [ws('/a'), ws('/b', { collapsed: true })];
       threads = [thread('t1', '/a', { lastOpenedAt: 5 }), thread('t2', '/a', { lastOpenedAt: 9 })];
-      const store = make();
-      await store.init();
+      const store = await initialized();
       store.jumpToProject(0);
       await vi.advanceTimersByTimeAsync(0);
       expect(store.selectedId()).toBe('t2');
@@ -525,8 +494,7 @@ describe('ThreadsStore', () => {
     it('regression: opening a thread makes it the last opened one without reading the list again', async () => {
       workspaces = [ws('/a'), ws('/b')];
       threads = [thread('t1', '/a', { lastOpenedAt: 9 }), thread('t2', '/a', { lastOpenedAt: 5 }), thread('t3', '/b')];
-      const store = make();
-      await store.init();
+      const store = await initialized();
       const reads = api.list.mock.calls.length;
       store.select('t2');
       await vi.advanceTimersByTimeAsync(0);
@@ -545,8 +513,7 @@ describe('ThreadsStore', () => {
         thread('z', '/a', { updatedAt: 3 }),
         thread('other', '/b'),
       ];
-      const store = make();
-      await store.init();
+      const store = await initialized();
       store.select('y');
       await vi.advanceTimersByTimeAsync(0);
       store.stepThread(1);
@@ -568,10 +535,8 @@ describe('ThreadsStore', () => {
 
   describe('the status channel', () => {
     it('a snapshot and then a state line change a thread’s state without a list request', async () => {
-      const store = make();
-      await store.init();
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      const store = await initialized();
+      await flushEffects();
       expect(api.events).toHaveBeenCalledTimes(1);
       const lists = api.list.mock.calls.length;
       status?.({ type: 'snapshot', states: { t1: idle, t2: { ...idle, context: 96 } } });
@@ -593,10 +558,8 @@ describe('ThreadsStore', () => {
     });
 
     it('hands every line to the stores of other domains that listen (the agents of a thread)', async () => {
-      const store = make();
-      await store.init();
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      const store = await initialized();
+      await flushEffects();
       const seen: string[] = [];
       const stop = store.onStatusEvent((event) => seen.push(event.type));
       status?.({ type: 'agents', id: 't1', agents: [] });
@@ -609,10 +572,8 @@ describe('ThreadsStore', () => {
     });
 
     it('a deleted thread goes, a "list" line and a snapshot that names an unknown thread read the list again', async () => {
-      const store = make();
-      await store.init();
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      const store = await initialized();
+      await flushEffects();
       status?.({ type: 'gone', id: 't2' });
       await vi.advanceTimersByTimeAsync(0);
       expect(store.threads().map((t) => t.id)).toEqual(['t1']);
@@ -630,10 +591,8 @@ describe('ThreadsStore', () => {
     });
 
     it('opening a thread, or a run ending in the thread you are looking at, tells the backend you have seen it', async () => {
-      const store = make();
-      await store.init();
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      const store = await initialized();
+      await flushEffects();
       store.select('t1');
       await vi.advanceTimersByTimeAsync(0);
       expect(api.markSeen).not.toHaveBeenCalled(); // nothing to clear
@@ -651,10 +610,8 @@ describe('ThreadsStore', () => {
     it.each(['EOF', 'error'])(
       'reconnects the status channel after %s, backs off on refusal and resets after recovery',
       async (ending) => {
-        const store = make();
-        await store.init();
-        TestBed.tick();
-        await vi.advanceTimersByTimeAsync(0);
+        const store = await initialized();
+        await flushEffects();
         status?.({ type: 'snapshot', states: { t1: idle, t2: idle } });
         await vi.advanceTimersByTimeAsync(0);
         expect(store.statusConnected()).toBe(true);
@@ -687,16 +644,21 @@ describe('ThreadsStore', () => {
   });
 
   describe('the watch stream', () => {
-    it('opens while a panel wants it, bumps the tick on events, and closes a grace period after the last lets go', async () => {
-      const store = make();
-      await store.init();
+    const openWatch = async (panel: 'files' | 'changes') => {
+      const store = await initialized();
       const seen: FolderChange[] = [];
       store.folderChanges.subscribe((change) => seen.push(change));
       TestBed.tick();
       expect(workspaceApi.watch).not.toHaveBeenCalled();
-      store.want('files', true);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      window.dispatchEvent(new Event('focus'));
+      expect(seen).toEqual([]);
+      store.want(panel, true);
+      await flushEffects();
+      return { store, seen };
+    };
+    it('opens while a panel wants it, bumps the tick on events, and closes a grace period after the last lets go', async () => {
+      const { store, seen } = await openWatch('files');
+
       expect(workspaceApi.watch).toHaveBeenCalledTimes(1);
       emit?.({ type: 'ready' } as WatchEvent);
       await vi.advanceTimersByTimeAsync(0);
@@ -719,27 +681,13 @@ describe('ThreadsStore', () => {
     });
 
     it('reads the folder again when the window gets the focus back, while a panel wants it', async () => {
-      const store = make();
-      await store.init();
-      const seen: FolderChange[] = [];
-      store.folderChanges.subscribe((change) => seen.push(change));
-      window.dispatchEvent(new Event('focus'));
-      expect(seen).toEqual([]);
-      store.want('files', true);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      const { seen } = await openWatch('files');
       window.dispatchEvent(new Event('focus'));
       expect(seen).toEqual([{ paths: [], overflow: true, headMoved: false }]);
     });
 
     it('hands on every change, also two that arrive in one chunk of the stream', async () => {
-      const store = make();
-      await store.init();
-      const seen: FolderChange[] = [];
-      store.folderChanges.subscribe((change) => seen.push(change));
-      store.want('changes', true);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      const { seen } = await openWatch('changes');
       emit?.({ type: 'ready' } as WatchEvent);
       await vi.advanceTimersByTimeAsync(0);
       seen.length = 0;
@@ -756,11 +704,7 @@ describe('ThreadsStore', () => {
     it.each(['EOF', 'error'])(
       'reconnects the folder watch after %s and abandons its pending retry when the folder changes',
       async (ending) => {
-        const store = make();
-        await store.init();
-        store.want('changes', true);
-        TestBed.tick();
-        await vi.advanceTimersByTimeAsync(0);
+        const { store } = await openWatch('changes');
         emit?.({ type: 'ready' } as WatchEvent);
         await vi.advanceTimersByTimeAsync(0);
         if (ending === 'EOF') watchEnds?.();
@@ -778,8 +722,7 @@ describe('ThreadsStore', () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(workspaceApi.watch).toHaveBeenCalledTimes(2);
         await store.selectWorkspace('/b');
-        TestBed.tick();
-        await vi.advanceTimersByTimeAsync(0);
+        await flushEffects();
         emit?.({ type: 'ready' } as WatchEvent);
         await vi.advanceTimersByTimeAsync(0);
         const seen: FolderChange[] = [];

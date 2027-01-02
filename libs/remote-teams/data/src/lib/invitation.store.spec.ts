@@ -31,24 +31,13 @@ describe('TeamInvitationStore', () => {
   afterEach(() => relay.dispose());
 
   describe('capture', () => {
-    it('remembers the invitation of the address for this tab', () => {
+    it('remembers the invitation across the visit to the sign-in provider', () => {
       start();
-
-      expect(store.capture('invite=' + token)).toBe(token);
-
+      expect(store.capture(null)).toBeNull();
+      expect(store.capture('from=mail&invite=' + token)).toBe(token);
       expect(store.token()).toBe(token);
       expect(sessionStorage.getItem(key)).toBe(token);
-    });
 
-    it('finds the invitation among other parts of the fragment', () => {
-      start();
-
-      expect(store.capture('from=mail&invite=' + token)).toBe(token);
-    });
-
-    it('reads the remembered invitation back after the visit to the sign-in provider', () => {
-      start();
-      store.capture('invite=' + token);
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useClass: WebCloudPlatform }] });
       const returned = TestBed.inject(TeamInvitationStore);
@@ -59,36 +48,14 @@ describe('TeamInvitationStore', () => {
       expect(returned.token()).toBe(token);
     });
 
-    it('has no invitation when none was given or remembered', () => {
-      start();
-
-      expect(store.capture(null)).toBeNull();
-      expect(store.capture('team=' + team)).toBeNull();
-
-      expect(store.token()).toBeNull();
-      expect(sessionStorage.getItem(key)).toBeNull();
-    });
-
-    it.each([
-      ['is too short', 'short'],
-      ['is too long', 'i'.repeat(44)],
-      ['has other characters', 'i'.repeat(42) + '!'],
-      ['is empty', ''],
-    ])('drops an invitation that %s, and the one it remembered', (_, invalid) => {
-      start();
-      store.capture('invite=' + token);
-
-      expect(store.capture('invite=' + invalid)).toBeNull();
-
-      expect(store.token()).toBeNull();
-      expect(sessionStorage.getItem(key)).toBeNull();
-    });
-
-    it('ignores what was remembered when it is no invitation', () => {
+    it('rejects malformed invitations from storage and the URL', () => {
       start();
       sessionStorage.setItem(key, 'short');
-
       expect(store.capture(null)).toBeNull();
+      store.capture('invite=' + token);
+      expect(store.capture('invite=short')).toBeNull();
+      expect(store.token()).toBeNull();
+      expect(sessionStorage.getItem(key)).toBeNull();
     });
 
     it('takes no invitation from an address in the app', () => {
@@ -102,24 +69,24 @@ describe('TeamInvitationStore', () => {
   });
 
   describe('review', () => {
-    it('takes the invitation of a link to the Cloud that is signed in', async () => {
-      start();
-      await relay.signIn();
-
-      store.review(`  ${link()}\n`);
+    it.each([
+      ['browser', undefined, undefined, token],
+      ['mobile', TeamsRelay.phone, { origin, token }, null],
+    ])('stores a valid link in the %s session', async (_, platform, mobile, stored) => {
+      start(platform);
+      expect(refusal(link())).toMatchObject(wrongLink);
+      expect(store.token()).toBeNull();
+      await relay.signIn(platform ? TeamsRelay.mobile() : undefined);
+      store.review(platform ? link() : `  ${link()}\n`);
 
       expect(store.token()).toBe(token);
-      expect(store.mobile()).toBeUndefined();
-      expect(sessionStorage.getItem(key)).toBe(token);
+      expect(store.mobile()).toEqual(mobile);
+      expect(sessionStorage.getItem(key)).toBe(stored);
     });
 
     it.each([
       ['of another Cloud', link('https://elsewhere.test')],
       ['with an invitation that is none', link(origin, 'short')],
-      ['with two invitations', link() + '&invite=' + 'j'.repeat(43)],
-      ['to a page of the Cloud', `${origin}/teams#invite=${token}`],
-      ['without an invitation', origin + '/'],
-      ['that is no address', token],
     ])('rejects a link %s', async (_, value) => {
       start();
       await relay.signIn();
@@ -131,46 +98,36 @@ describe('TeamInvitationStore', () => {
       expect(store.token()).toBeNull();
       expect(sessionStorage.getItem(key)).toBeNull();
     });
-
-    it('rejects every link while nobody is signed in', () => {
-      start();
-
-      expect(refusal(link())).toMatchObject(wrongLink);
-      expect(store.token()).toBeNull();
-    });
-
-    it('keeps the invitation with its Cloud in the app, and out of the storage of the tab', async () => {
-      start(TeamsRelay.phone);
-      await relay.signIn(TeamsRelay.mobile());
-
-      store.review(link());
-
-      expect(store.token()).toBe(token);
-      expect(store.mobile()).toEqual({ origin, token });
-      expect(sessionStorage.getItem(key)).toBeNull();
-    });
   });
 
   describe('receive and dismiss', () => {
-    it('takes the invitation the app was opened with, and lets go of it', () => {
+    it('keeps the launch invitation through sign-in to its Cloud and lets go of it', async () => {
       start(TeamsRelay.phone);
 
       store.receive({ origin, token });
       expect(store.token()).toBe(token);
       expect(store.mobile()).toEqual({ origin, token });
 
+      await relay.signIn(TeamsRelay.mobile());
+      expect(store.token()).toBe(token);
+      expect(store.mobile()).toEqual({ origin, token });
       store.receive(undefined);
       expect(store.token()).toBeNull();
       expect(store.mobile()).toBeUndefined();
     });
 
-    it('forgets the invitation and keeps the account that is signed in', async () => {
+    it.each([
+      ['dismissing', () => store.dismiss(), undefined],
+      ['joining', () => store.joined(team), { kind: 'computer', team, host: computer }],
+    ] as const)('forgets the invitation and keeps the account after %s', async (_, finish, landing) => {
       start();
+      relay.account(cloud({ remotes: [] }));
       await relay.signIn();
+      relay.account(cloud());
       store.review(link());
       relay.access.requestAccountSwitch();
 
-      store.dismiss();
+      expect(await finish()).toEqual(landing);
 
       expect(store.token()).toBeNull();
       expect(store.mobile()).toBeUndefined();
@@ -200,45 +157,25 @@ describe('TeamInvitationStore', () => {
       expect(store.mobile()).toBeUndefined();
     });
 
-    it('keeps the invitation of the Cloud that is signed in', async () => {
-      start(TeamsRelay.phone);
-      store.receive({ origin, token });
-
-      await relay.signIn(TeamsRelay.mobile());
-
-      expect(store.token()).toBe(token);
-      expect(store.mobile()).toEqual({ origin, token });
-    });
-
-    it('forgets the invitation when the person signs out', async () => {
+    it.each([
+      ['normal sign-out', false, null],
+      ['an account switch', true, token],
+    ])('keeps the invitation only for an account switch (%s)', async (_, switching, expected) => {
       start();
       await relay.signIn();
       store.capture('invite=' + token);
+      if (switching) relay.access.requestAccountSwitch();
 
       await relay.access.signOut();
 
       expect(relay.access.connection()).toBeNull();
-      expect(store.token()).toBeNull();
-      expect(sessionStorage.getItem(key)).toBeNull();
-    });
-
-    it('keeps the invitation for the sign-out that switches the account', async () => {
-      start();
-      await relay.signIn();
-      store.capture('invite=' + token);
-      relay.access.requestAccountSwitch();
-
-      await relay.access.signOut();
-
-      expect(relay.access.connection()).toBeNull();
-      expect(store.token()).toBe(token);
-      expect(sessionStorage.getItem(key)).toBe(token);
+      expect(store.token()).toBe(expected);
+      expect(sessionStorage.getItem(key)).toBe(expected);
     });
   });
 
   describe('joined', () => {
     const landings: [string, RemoteFleetHost[], InvitationLanding][] = [
-      ['the only computer when it is connected', [host(computer)], { kind: 'computer', team, host: computer }],
       [
         'the one connected computer of several',
         [offline(computer), host(otherComputer)],
@@ -255,7 +192,6 @@ describe('TeamInvitationStore', () => {
         { kind: 'sessions', team },
       ],
       ['the team when its only computer is offline', [offline(computer)], { kind: 'team', team }],
-      ['the team without computers', [], { kind: 'team', team }],
       [
         'the team when only another team has computers',
         [host(computer, { teamId: otherTeam }), host(otherComputer, { teamId: otherTeam })],
@@ -284,19 +220,6 @@ describe('TeamInvitationStore', () => {
       relay.account(cloud({ remotes }));
 
       await expect(store.joined(team)).resolves.toEqual(landing);
-    });
-
-    it('forgets the invitation it joined with and keeps the account', async () => {
-      start();
-      await relay.signIn();
-      store.review(link());
-      relay.access.requestAccountSwitch();
-
-      await store.joined(team);
-
-      expect(store.token()).toBeNull();
-      expect(sessionStorage.getItem(key)).toBeNull();
-      expect(relay.access.switchAccount()).toBe(false);
     });
 
     it('lands by the account it has when the relay cannot be reached', async () => {

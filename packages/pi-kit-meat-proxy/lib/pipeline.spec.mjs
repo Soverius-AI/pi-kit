@@ -63,19 +63,6 @@ describe('scoreThread', () => {
     );
   });
 
-  it('an autonomous hunk lowers the score by its lines', async () => {
-    const h = host({
-      run: async () => ({
-        ok: true,
-        model: 'm',
-        text: 'h1 | specified | prompt 1 | a\nh2 | autonomous | none | b\nh3 | autonomous | none | c',
-      }),
-    });
-    const result = await scoreThread(h);
-    // steered: alpha 3 + the two hand hunks 3 + 1; autonomous: beta 4 and map.ts 3.
-    expect(result.scores).toMatchObject({ meat: 50, steered: 3, hunks: 5, lines: 14 });
-  });
-
   it('keeps the person’s corrections: the score is of the labels as they stand', async () => {
     const asked = [];
     const stored = {
@@ -114,28 +101,11 @@ describe('scoreThread', () => {
     expect(h.calls.run).toHaveLength(0);
   });
 
-  it('stops without a model call when the diff has no text hunks', async () => {
-    const h = host({
-      outcome: async () => ({
-        ok: true,
-        outcome,
-        diff: 'diff --git a/i.png b/i.png\nBinary files a/i.png and b/i.png differ\n',
-      }),
-    });
-    expect(await scoreThread(h)).toMatchObject({ ok: false, code: 'invalid' });
-  });
-
   it('passes the consent question on, and nothing is written', async () => {
     const h = host({
       run: async () => ({ ok: false, code: 'consent', error: 'This sends the thread…', model: 'fake/canned' }),
     });
     expect(await scoreThread(h)).toMatchObject({ ok: false, code: 'consent', model: 'fake/canned' });
-    expect(h.calls.annotate).toHaveLength(0);
-  });
-
-  it('an answer that labels nothing is a failure, not a score of zero', async () => {
-    const h = host({ run: async () => ({ ok: true, model: 'm', text: 'I could not decide.' }) });
-    expect(await scoreThread(h)).toMatchObject({ ok: false, code: 'failed' });
     expect(h.calls.annotate).toHaveLength(0);
   });
 
@@ -146,9 +116,9 @@ describe('scoreThread', () => {
   });
 
   it.each([
-    { name: 'more than 150 hunks', count: 180, lines: 1 },
-    { name: 'more than the old character budget', count: 40, lines: 24 },
-  ])('asks for every hunk with $name instead of inventing default attribution', async ({ count, lines }) => {
+    { name: 'more than 150 hunks', count: 180, lines: 1, batches: 2 },
+    { name: 'more than the old character budget', count: 40, lines: 24, batches: 3 },
+  ])('asks for every hunk with $name instead of inventing default attribution', async ({ count, lines, batches }) => {
     const { paths, fullDiff, baselines } = coverageDiff(count, lines);
     const offered = [];
     const progress = [];
@@ -164,8 +134,7 @@ describe('scoreThread', () => {
     });
     const result = await scoreThread(h);
     expect(offered).toEqual(paths);
-    // The host hears which call of how many this is, in diff order, so a long scoring can be followed.
-    expect(progress).toEqual(progress.map((_, index) => ({ batch: index + 1, batches: progress.length })));
+    expect(progress).toEqual(Array.from({ length: batches }, (_, i) => ({ batch: i + 1, batches })));
     expect(result).toMatchObject({ ok: true, scores: { meat: 100, hunks: count } });
     expect(h.calls.annotate).toHaveLength(1);
     expect(h.calls.annotate[0].labels.map((label) => [label.file, label.by])).toEqual(

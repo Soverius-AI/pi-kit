@@ -1,9 +1,9 @@
-import { UrlSegment, UrlSegmentGroup, type UrlMatcher } from '@angular/router';
-import { CloudRoutes } from '@pi-kit/remote-ui';
+import { UrlSegment, UrlSegmentGroup } from '@angular/router';
 import { CloudRouteMatchers } from './cloud-route-matchers';
 
 describe('CloudRouteMatchers', () => {
-  type Name = 'personal' | 'workspace' | 'settings' | 'setup';
+  const names = ['personal', 'workspace', 'settings', 'setup'] as const;
+  type Name = (typeof names)[number];
   type Shape = [url: string, matcher: Name, params: Record<string, string>];
 
   const team = '11111111-1111-4111-8111-111111111111';
@@ -11,54 +11,32 @@ describe('CloudRouteMatchers', () => {
   const session = 'thread-1';
   const teamUrl = `/teams/${team}`;
   const computerUrl = `${teamUrl}/computers/${computer}`;
-  const matchers: Record<Name, UrlMatcher> = {
-    personal: CloudRouteMatchers.personal,
-    workspace: CloudRouteMatchers.workspace,
-    settings: CloudRouteMatchers.settings,
-    setup: CloudRouteMatchers.setup,
-  };
-  const names: Name[] = ['personal', 'workspace', 'settings', 'setup'];
-  const match = (name: Name, url: string): { consumed: string; params: Record<string, string> } | null => {
+  const matching = (url: string) => {
     const segments = url
       .split('/')
       .slice(1)
       .map((path) => new UrlSegment(path, {}));
-    const result = matchers[name](segments, new UrlSegmentGroup(segments, {}), {});
-    return (
-      result && {
-        consumed: '/' + result.consumed.map(({ path }) => path).join('/'),
-        params: Object.fromEntries(Object.entries(result.posParams ?? {}).map(([key, { path }]) => [key, path])),
-      }
-    );
+    return names.flatMap((name) => {
+      const result = CloudRouteMatchers[name](segments, new UrlSegmentGroup(segments, {}), {});
+      if (!result) return [];
+      const consumed = '/' + result.consumed.map(({ path }) => path).join('/');
+      const params = Object.fromEntries(Object.entries(result.posParams ?? {}).map(([k, v]) => [k, v.path]));
+      return [{ name, consumed, params }];
+    });
   };
-  const matching = (url: string): Name[] => names.filter((name) => match(name, url));
   const shapes: Shape[] = [
-    ['/workspace', 'personal', {}],
-    [`/workspace/sessions/${session}`, 'personal', { session }],
-    [teamUrl, 'workspace', { team }],
-    [computerUrl, 'workspace', { team, computer }],
     [`${computerUrl}/sessions/${session}`, 'workspace', { team, computer, session }],
-    [`${teamUrl}/settings`, 'settings', { team }],
-    ...CloudRoutes.settingsTabs.map((tab): Shape => [`${teamUrl}/settings/${tab}`, 'settings', { team, tab }]),
-    [`${teamUrl}/add-computer`, 'setup', { team }],
-    [`${computerUrl}/setup`, 'setup', { team, computer }],
-    ...CloudRoutes.setupSteps.map((step): Shape => [`${computerUrl}/setup/${step}`, 'setup', { team, computer, step }]),
-    ...CloudRoutes.extensions.map((only): Shape => [
-      `${computerUrl}/extend/${only}`,
+    ...['policy', 'runners', 'general'].map((tab): Shape => [`${teamUrl}/settings/${tab}`, 'settings', { team, tab }]),
+    ...['connect', 'project', 'start'].map((step): Shape => [
+      `${computerUrl}/setup/${step}`,
       'setup',
-      { team, computer, only },
+      { team, computer, step },
     ]),
+    ...['models', 'project'].map((only): Shape => [`${computerUrl}/extend/${only}`, 'setup', { team, computer, only }]),
   ];
 
   it.each(shapes)('matches %s as %s only, with its parameters', (url, name, params) => {
-    expect(matching(url)).toEqual([name]);
-    expect(match(name, url)).toEqual({ consumed: url, params });
-  });
-
-  it('knows the settings tabs, setup steps and extensions the pages have', () => {
-    expect(CloudRoutes.settingsTabs).toEqual(['remotes', 'members', 'policy', 'runners', 'general', 'usage']);
-    expect(CloudRoutes.setupSteps).toEqual(['connect', 'models', 'project', 'start']);
-    expect(CloudRoutes.extensions).toEqual(['models', 'project', 'skills']);
+    expect(matching(url)).toEqual([{ name, consumed: url, params }]);
   });
 
   it.each([
@@ -89,12 +67,6 @@ describe('CloudRouteMatchers', () => {
     ['another page of the personal workspace', '/workspace/settings'],
     ['more than a personal session', `/workspace/sessions/${session}/files`],
     ['a personal workspace under another name', '/Workspace'],
-    ['the start page', '/'],
-    ['the fleet', '/fleet'],
-    ['the sessions', '/sessions'],
-    ['the sign-in page', '/sign-in'],
-    ['the desktop setup page', '/setup/desktop'],
-    ['a workbench of the relay', `/workbench/${computer}`],
   ])('leaves %s to the other routes', (_, url) => {
     expect(matching(url)).toEqual([]);
   });

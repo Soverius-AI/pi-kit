@@ -1,3 +1,4 @@
+import { retainReplays } from '@pi-kit/agent-client';
 import { TestBed } from '@angular/core/testing';
 import { THREAD_CACHE_IDLE_MS, ThreadReplayCacheStore } from './thread-replay-cache.store';
 
@@ -17,38 +18,23 @@ describe('ThreadReplayCacheStore', () => {
     interrupts: [],
   });
 
-  it('retains visited threads without a thread-count limit', () => {
+  it('evicts the oldest owner first and separates identical IDs across hosts', () => {
+    const entries = { 'host-a:t': { ...entry(), visitedAt: 1 }, 'host-b:t': { ...entry(), visitedAt: 5 } };
+    expect(Object.keys(retainReplays(entries, undefined, 10, false, 1))).toEqual(['host-b:t']);
+    expect(Object.keys(retainReplays(entries, 'host-a:t', 10, true))).toEqual(['host-a:t']);
+  });
+
+  it.each(['idle timeout', 'memory pressure'])('protects the active thread on %s and ignores late events', (reason) => {
     const cache = TestBed.inject(ThreadReplayCacheStore);
-    for (let i = 0; i < 60; i++) {
-      cache.activate(`t${i}`);
-      cache.record(`t${i}`, entry());
+    for (const id of ['old', 'active']) {
+      cache.activate(id);
+      cache.record(id, entry());
     }
-    expect(Object.keys(cache.entries())).toHaveLength(60);
-    cache.activate('t0');
-    expect(cache.entries()['t0'].messages[0].content).toBe('hello');
-  });
-
-  it('expires inactive threads after fifteen minutes while preserving the selected thread', () => {
-    const cache = TestBed.inject(ThreadReplayCacheStore);
-    cache.activate('old');
+    if (reason === 'idle timeout') vi.advanceTimersByTime(THREAD_CACHE_IDLE_MS);
+    else window.dispatchEvent(new Event('memorypressure'));
     cache.record('old', entry());
-    cache.activate('active');
-    cache.record('active', entry());
-    vi.advanceTimersByTime(THREAD_CACHE_IDLE_MS);
     expect(Object.keys(cache.entries())).toEqual(['active']);
     cache.activate('old');
-    expect(cache.entries()['old']).toBeUndefined();
-  });
-
-  it('evicts only inactive threads under memory pressure', () => {
-    const cache = TestBed.inject(ThreadReplayCacheStore);
-    cache.activate('old');
-    cache.record('old', entry());
-    cache.activate('active');
-    cache.record('active', entry());
-    window.dispatchEvent(new Event('memorypressure'));
-    expect(Object.keys(cache.entries())).toEqual(['active']);
-    cache.record('old', entry()); // A late event from a detached connection cannot repopulate it.
     expect(cache.entries()['old']).toBeUndefined();
   });
 

@@ -117,7 +117,7 @@ describe('withWorkspaceConnection', () => {
     ['a frame of another shape', `${JSON.stringify({ state: 'unknown' })}\n`],
     ['a frame that is not JSON', 'overview\n'],
     ['an oversized frame', 'x'.repeat(REMOTE_CHAT_MAX_BYTES + 1)],
-  ])('shows an unreadable stream on %s and stops', async (_name, frame) => {
+  ])('stops on %s until explicitly asked to follow again', async (_name, frame) => {
     const stream = await backend.follow();
     await backend.open('thread-1');
     const requests = backend.requests.length;
@@ -130,13 +130,6 @@ describe('withWorkspaceConnection', () => {
 
     await WorkspaceBackend.advance(10 * WorkspacePolicy.reconnectDelayMs);
     expect(backend.requests).toHaveLength(requests);
-  });
-
-  it('follows again when asked after a stop', async () => {
-    const stream = await backend.follow();
-    stream.write('overview\n');
-    await WorkspaceBackend.settle();
-    expect(backend.store.error()).toEqual(unreadable);
 
     await backend.follow();
     expect(backend.store.overview()).toEqual(online);

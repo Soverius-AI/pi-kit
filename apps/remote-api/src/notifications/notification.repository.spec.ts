@@ -1,6 +1,6 @@
 import { CloudConfig } from '../app/cloud-config';
 import { randomBytes } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { SessionRecordsService } from '../identity/session-records.service';
@@ -14,7 +14,7 @@ import { NotificationsService } from './notifications.service';
 import type { PushProviders } from './push-providers';
 
 describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let devices: NotificationDevices;
   const build = (database: CloudDatabase) => {
     const kit = new TeamsFixture(database);
@@ -49,16 +49,11 @@ describe.skipIf(!SchemaTestDatabase.url)('Notification repository', () => {
   const wait = (thread = 'thread-1', attention = 'attention-1') => ({ host, thread, attention });
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     const relay = await fixture.relay();
     vi.stubEnv('PI_KIT_REMOTE_TEAM_KEYRING', '');
     vi.stubEnv('PI_KIT_REMOTE_TEAM_ENCRYPTION_KEY', randomBytes(32).toString('base64url'));
     devices = build(relay);
     vi.unstubAllEnvs();
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {

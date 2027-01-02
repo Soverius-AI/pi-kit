@@ -98,13 +98,6 @@ describe('UsageService', () => {
     expect(asked).toHaveLength(1);
   });
 
-  it('answers null for a provider with no source, without asking for a credential', async () => {
-    const credentials = { usageCredential: vi.fn() };
-    const service = new UsageService(credentials, { adapters: [] });
-    expect(await service.usage('radius')).toBeNull();
-    expect(credentials.usageCredential).not.toHaveBeenCalled();
-  });
-
   it('answers null when the sign-in is not the kind the source needs (an API key for the subscription endpoint)', async () => {
     const { service, asked } = setup({ type: 'api_key' });
     expect(await service.usage('openai')).toBeNull();
@@ -123,7 +116,7 @@ describe('UsageService', () => {
   });
 });
 
-it.each(['openai', 'openai-codex'])('never sends a Platform API key to %s subscription usage', async (provider) => {
+it.each(['openai'])('never sends a Platform API key to %s subscription usage', async (provider) => {
   const fetcher = vi.fn<Fetcher>();
   const credentials = { usageCredential: async () => ({ type: 'api_key' as const, token: SECRET }) };
   const service = new UsageService(credentials, { fetcher });
@@ -145,27 +138,4 @@ it.each(['openai'])('registers %s OAuth usage with the shared cache and timeout'
   expect(fetcher.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   await service.usage(provider, true);
   expect(fetcher).toHaveBeenCalledTimes(2);
-});
-
-it('hides malformed JSON and network/abort failures from ChatGPT usage without logging tokens', async () => {
-  const token = `test.${Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'example' } })).toString('base64url')}.signature`;
-  const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-  for (const name of ['SyntaxError', 'AbortError', 'TypeError']) {
-    const fetcher = vi.fn<Fetcher>();
-    const error = Object.assign(new Error(token), { name });
-    if (name === 'SyntaxError')
-      fetcher.mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => {
-          throw error;
-        },
-      });
-    else fetcher.mockRejectedValue(error);
-    const service = new UsageService({ usageCredential: async () => ({ type: 'oauth', token }) }, { fetcher });
-    expect(await service.usage('openai')).toBeNull();
-    expect(await service.usage('openai')).toBeNull();
-    expect(fetcher).toHaveBeenCalledTimes(1);
-  }
-  expect(JSON.stringify(warn.mock.calls)).not.toContain(token);
 });

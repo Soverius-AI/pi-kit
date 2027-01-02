@@ -17,20 +17,6 @@ const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Record<
 const LINEAR = { url: 'https://mcp.linear.app/mcp', description: 'Linear', exposure: 'direct' };
 
 describe('writeMcpServer', () => {
-  it('creates the user file (and the folder) for a clean config, readable by its owner only', () => {
-    const { user } = folders();
-    expect(writeMcpServer(user, 'linear', LINEAR)).toBe(false);
-    expect(read(user)).toEqual({ mcpServers: { linear: LINEAR } });
-    expect(statSync(user).mode & 0o777).toBe(0o600);
-  });
-
-  it('creates .pi/mcp.json in the project, and the user file is not touched', () => {
-    const { project, user } = folders();
-    writeMcpServer(project, 'linear', LINEAR);
-    expect(read(project)).toEqual({ mcpServers: { linear: LINEAR } });
-    expect(existsSync(user)).toBe(false);
-  });
-
   it('keeps every other server, every other top-level key and the indentation of the file', () => {
     const { user } = folders();
     writeFileSync(
@@ -81,8 +67,13 @@ describe('writeMcpServer', () => {
 
   it('what it writes is what the panel reads: user and project entries show where they came from', () => {
     const { agentDir, cwd, user, project } = folders();
-    writeMcpServer(user, 'linear', LINEAR);
-    writeMcpServer(project, 'local-tool', { url: 'https://example.com/mcp' });
+    const local = { url: 'https://example.com/mcp' };
+    writeMcpServer(project, 'local-tool', local);
+    expect(read(project)).toEqual({ mcpServers: { 'local-tool': local } });
+    expect(existsSync(user)).toBe(false);
+    expect(writeMcpServer(user, 'linear', LINEAR)).toBe(false);
+    expect(read(user)).toEqual({ mcpServers: { linear: LINEAR } });
+    expect(statSync(user).mode & 0o777).toBe(0o600);
     const config = readMcpConfig({ agentDir, cwd, projectTrusted: true });
     expect(config.errors).toEqual([]);
     expect(config.servers.map((s) => [s.name, s.scope, s.exposure, s.oauth])).toEqual([

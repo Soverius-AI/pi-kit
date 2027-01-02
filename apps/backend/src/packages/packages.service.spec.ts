@@ -131,6 +131,18 @@ const settings = (): { packages?: unknown[] } => JSON.parse(readFileSync(join(ag
 
 describe('install and list', () => {
   it('installs a package from a folder into pi’s settings, reloads the threads, and lists what it brings', async () => {
+    expect(await service.list(project)).toEqual({ packages: [], errors: [] });
+    const detail = await service.detail(pkg, project);
+    expect(detail).toMatchObject({
+      origin: 'folder',
+      name: 'demo-pkg',
+      version: '0.1.0',
+      description: 'A demo package',
+      installed: false,
+      command: `pi install ${pkg}`,
+    });
+    expect(detail.brings).toMatchObject({ extensions: 1, skills: 1, prompts: 1 });
+    expect(detail.readme).toContain('It says hello.');
     const result = await service.install(project, { source: pkg });
     expect(settings().packages).toHaveLength(1);
     expect(result.message).toBe('Installed demo-pkg 0.1.0. 1 open thread reloaded.');
@@ -155,10 +167,6 @@ describe('install and list', () => {
       names: { extensions: ['hello'], skills: ['split-task'], prompts: ['review'] },
     });
     expect(item.installedAt).toBeUndefined();
-  });
-
-  it('lists nothing for a clean agent folder', async () => {
-    expect(await service.list(project)).toEqual({ packages: [], errors: [] });
   });
 
   it('refuses the same package twice, a folder that is not a package, and a source pi cannot install', async () => {
@@ -286,20 +294,6 @@ describe('search', () => {
 });
 
 describe('detail', () => {
-  it('a folder: name, version, what it adds, the README and the command', async () => {
-    const detail = await service.detail(pkg, project);
-    expect(detail).toMatchObject({
-      origin: 'folder',
-      name: 'demo-pkg',
-      version: '0.1.0',
-      description: 'A demo package',
-      installed: false,
-      command: `pi install ${pkg}`,
-    });
-    expect(detail.brings).toMatchObject({ extensions: 1, skills: 1, prompts: 1 });
-    expect(detail.readme).toContain('It says hello.');
-  });
-
   it('an npm package: the document of the registry with its README and its pi key', async () => {
     const detail = await service.detail('npm:pi-subagents', project);
     expect(detail).toMatchObject({

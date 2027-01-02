@@ -1,12 +1,6 @@
 import { expect, it } from 'vitest';
 import { UsageCsv } from './usage-csv';
 
-it('quotes every field and doubles embedded quotes, keeping commas and newlines inside one cell', () => {
-  expect(UsageCsv.field('a "b", c\nd')).toBe('"a ""b"", c\nd"');
-  expect(UsageCsv.field(null)).toBe('""');
-  expect(UsageCsv.field(12)).toBe('"12"');
-});
-
 it('neutralizes spreadsheet formulas, including after leading whitespace', () => {
   for (const value of ['=HYPERLINK("x")', '+1', '-2+3', '@SUM(A1)', '\tcmd', '\rcmd', '  =1'])
     expect(UsageCsv.field(value).startsWith(`"'`)).toBe(true);
@@ -24,7 +18,7 @@ it('exports one row per measured model line and blank counts for unmeasured oper
         executor: 'runner:lab',
         project: 'https://git.example/test/tasks',
         jobId: '0f5b2f9e-4c55-4b8e-9c9e-0d7f6b8c1a11',
-        attempt: 1,
+        attempt: 12,
         coverage: 'measured',
         provider: 'llama-swap',
         model: 'runner-fixture',
@@ -41,7 +35,7 @@ it('exports one row per measured model line and blank counts for unmeasured oper
         source: 'interactive',
         actor: 'member',
         executor: 'host:Lab',
-        project: 'Lab',
+        project: 'a "b", c\nd',
         jobId: null,
         attempt: null,
         coverage: 'missing',
@@ -62,6 +56,8 @@ it('exports one row per measured model line and blank counts for unmeasured oper
   expect(lines[0]).toBe(UsageCsv.header.map((h) => `"${h}"`).join(','));
   expect(lines[1]).toContain(`"'=evil()"`);
   expect(lines[1]).toContain('"unknown",""');
+  expect(lines[1]).toContain('"12"');
+  expect(lines[2]).toContain('"a ""b"", c\nd"');
   expect(lines[2]).toContain('"missing","","","","","","","","",""');
   expect(lines).toHaveLength(4);
 });

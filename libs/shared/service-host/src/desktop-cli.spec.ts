@@ -77,28 +77,19 @@ const io = (printed: string[]) => ({
 });
 
 describe('pi-kit desktop install', () => {
-  it("installs and starts the app of the server's own version once it matches the release's manifest", async () => {
+  it.each([
+    ['the arm64 installer', 0, 'Installed the pi-kit app 1.2.3'],
+    ['something else', 1, 'does not match'],
+  ])('checks the Windows manifest before installing "%s"', async (download, code, message) => {
     const releases = await release({
-      'pi-kit-1.2.3-win-arm64.exe': 'the arm64 installer',
+      'pi-kit-1.2.3-win-arm64.exe': download,
       'latest.yml': manifest(sha512('the arm64 installer')),
     });
     const { ctx, done } = context(releases);
     const printed: string[] = [];
-    expect(await runCli(['desktop', 'install'], io(printed), ctx)).toBe(0);
-    expect(done).toEqual({ installed: 'the arm64 installer', started: 1 });
-    expect(printed.join('')).toContain('Installed the pi-kit app 1.2.3');
-  });
-
-  it('installs nothing when the download is not what the manifest lists', async () => {
-    const releases = await release({
-      'pi-kit-1.2.3-win-arm64.exe': 'something else',
-      'latest.yml': manifest(sha512('the arm64 installer')),
-    });
-    const { ctx, done } = context(releases);
-    const printed: string[] = [];
-    expect(await runCli(['desktop', 'install'], io(printed), ctx)).toBe(1);
-    expect(done.installed).toBe('');
-    expect(printed.join('')).toContain('does not match');
+    expect(await runCli(['desktop', 'install'], io(printed), ctx)).toBe(code);
+    expect(done).toEqual(code === 0 ? { installed: 'the arm64 installer', started: 1 } : { installed: '', started: 0 });
+    expect(printed.join('')).toContain(message);
   });
 
   it.each(['arm64', 'x64'])('installs the matching Mac ZIP from a shared feed on %s', async (arch) => {

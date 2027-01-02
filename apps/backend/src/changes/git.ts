@@ -105,6 +105,7 @@ export async function numstat(
 ): Promise<Map<string, { added: number; removed: number } | null>> {
   if (base === NO_HEAD) return new Map();
   const out = await git(cwd, [
+    '--literal-pathspecs',
     'diff',
     base,
     ...(head ? [head] : []),
@@ -128,6 +129,7 @@ export async function numstat(
 /** The unified diff of one file against `base` (staged and unstaged together). */
 export async function diffFile(cwd: string, base: string, path: string, head?: string): Promise<string> {
   return await git(cwd, [
+    '--literal-pathspecs',
     'diff',
     base,
     ...(head ? [head] : []),
@@ -142,7 +144,7 @@ export async function diffFile(cwd: string, base: string, path: string, head?: s
 }
 
 /** `git diff --name-status -z base head`: the status letter of every file the two commits differ in, relative to `cwd` (a rename is a delete and an add). */
-export async function nameStatusRange(cwd: string, base: string, head: string): Promise<Map<string, 'A' | 'M' | 'D'>> {
+export async function nameStatusRange(cwd: string, base: string, head?: string): Promise<Map<string, 'A' | 'M' | 'D'>> {
   const out = await git(cwd, [
     'diff',
     '--name-status',
@@ -151,7 +153,7 @@ export async function nameStatusRange(cwd: string, base: string, head: string): 
     '--relative',
     '--no-ext-diff',
     base,
-    head,
+    ...(head ? [head] : []),
     '--',
     '.',
   ]);

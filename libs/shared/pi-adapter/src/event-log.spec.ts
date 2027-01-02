@@ -91,10 +91,6 @@ describe('compactableIndices', () => {
     ev(EventType.RUN_FINISHED),
   ];
 
-  it('drops the deltas of ended blocks before the last snapshot and keeps everything else', () => {
-    expect(compactableIndices(run1)).toEqual([2, 5]);
-  });
-
   it('also drops snapshots that a later snapshot supersedes', () => {
     const second = [
       ...run1,

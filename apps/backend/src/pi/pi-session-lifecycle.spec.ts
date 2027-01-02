@@ -1,10 +1,11 @@
+import { makeSessions } from './pi-session.testing';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { testDirectory } from '../testing';
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LiteLlmService } from '../setup/litellm.service';
 import { PiPluginService, type PluginReplyShape } from './pi-plugin.service';
 import { PLUGIN_CHANNELS, replyChannel } from '@pi-kit/protocol';
 import { PiSessionService } from './pi-session.service';
@@ -13,17 +14,10 @@ import { TrustService } from './trust.service';
 import { SandboxPackage } from './thread-protection.service';
 import { ThreadProtectionTesting } from './thread-protection.testing';
 
-// Vitest's VM cannot execute the managed-install loader's native dynamic import.
-// Resolve the real installed SDK at that adapter boundary; session behavior stays real.
-vi.mock('./load-pi', () => ({
-  loadPi: () => import('@earendil-works/pi-coding-agent'),
-  loadPiMcp: () => import('@earendil-works/pi-mcp'),
-}));
-
 afterEach(() => vi.unstubAllEnvs());
 
 it("logs pi's runtime diagnostics once when a thread opens, such as an extension that fails to load", async () => {
-  const base = mkdtempSync(join(tmpdir(), 'pk-session-diagnostics-'));
+  const base = testDirectory('pk-session-diagnostics-');
   mkdirSync(join(base, 'extensions'));
   writeFileSync(
     join(base, 'extensions', 'broken.ts'),
@@ -33,12 +27,7 @@ it("logs pi's runtime diagnostics once when a thread opens, such as an extension
   vi.stubEnv('PI_OFFLINE', '1');
   const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   const plugins = new PiPluginService();
-  const sessions = new PiSessionService(
-    { resolveForOpen: async () => false } as unknown as TrustService,
-    plugins,
-    { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-    ThreadProtectionTesting.bypass(),
-  );
+  const sessions = makeSessions({ trust: { resolveForOpen: async () => false } as unknown as TrustService, plugins });
   const id = randomUUID();
   try {
     await sessions.open(id, { cwd: base });
@@ -52,12 +41,11 @@ it("logs pi's runtime diagnostics once when a thread opens, such as an extension
     error.mockRestore();
     sessions.onModuleDestroy();
     plugins.onModuleDestroy();
-    rmSync(base, { recursive: true, force: true });
   }
 });
 
 it('rejects a session which finishes opening after shutdown instead of retaining it', async () => {
-  const base = mkdtempSync(join(tmpdir(), 'pk-session-shutdown-'));
+  const base = testDirectory('pk-session-shutdown-');
   vi.stubEnv('PI_CODING_AGENT_DIR', base);
   vi.stubEnv('PI_OFFLINE', '1');
   let enter!: () => void;
@@ -73,12 +61,7 @@ it('rejects a session which finishes opening after shutdown instead of retaining
       });
     },
   } as unknown as TrustService;
-  const sessions = new PiSessionService(
-    trust,
-    new PiPluginService(),
-    { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-    ThreadProtectionTesting.bypass(),
-  );
+  const sessions = makeSessions({ trust });
   const id = randomUUID();
   try {
     const opening = sessions.open(id, { cwd: base });
@@ -99,12 +82,11 @@ it('rejects a session which finishes opening after shutdown instead of retaining
     await expect(sessions.open(randomUUID(), { cwd: base })).rejects.toThrow('shutting down');
   } finally {
     sessions.onModuleDestroy();
-    rmSync(base, { recursive: true, force: true });
   }
 }, 15_000);
 
 it('opens no session and starts no extension of a Sandboxed thread whose sandbox is unavailable', async () => {
-  const base = mkdtempSync(join(tmpdir(), 'pk-session-no-worker-'));
+  const base = testDirectory('pk-session-no-worker-');
   const agent = join(base, 'agent');
   const started = join(base, 'extension-started');
   mkdirSync(join(agent, 'extensions'), { recursive: true });
@@ -123,12 +105,7 @@ it('opens no session and starts no extension of a Sandboxed thread whose sandbox
   vi.spyOn(SandboxPackage, 'load').mockRejectedValue(new Error('The sandbox package is not installed.'));
   const trust = new TrustService();
   const resolveTrust = vi.spyOn(trust, 'resolveForOpen').mockResolvedValue(false);
-  const sessions = new PiSessionService(
-    trust,
-    new PiPluginService(),
-    { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-    rows.service(),
-  );
+  const sessions = makeSessions({ trust, protection: rows.service() });
   const id = randomUUID();
   rows.bindings.set(id, { version: 1, mode: 'sandboxed', generation: 1, experimentalWindowsAccepted: false });
   try {
@@ -145,7 +122,6 @@ it('opens no session and starts no extension of a Sandboxed thread whose sandbox
   } finally {
     vi.restoreAllMocks();
     sessions.onModuleDestroy();
-    rmSync(base, { recursive: true, force: true });
   }
 }, 15000);
 
@@ -154,12 +130,7 @@ it('stops the sandbox of a thread that never opened a session, so it can start i
   const create = vi.fn(async () => ({ state: 'active' as const, exec: vi.fn(), request: vi.fn(), close }));
   vi.spyOn(SandboxPackage, 'load').mockResolvedValue({ Sandbox: { create } } as never);
   const protection = new ThreadProtectionTesting().service();
-  const sessions = new PiSessionService(
-    new TrustService(),
-    new PiPluginService(),
-    { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-    protection,
-  );
+  const sessions = makeSessions({ protection });
   const id = randomUUID();
   try {
     await protection.set(id, join(tmpdir(), 'draft'), { mode: 'sandboxed' }, () => sessions.dispose(id));
@@ -176,12 +147,7 @@ it('starts no sandbox for an opener whose thread was closed while pi loaded', as
   const create = vi.fn();
   vi.spyOn(SandboxPackage, 'load').mockResolvedValue({ Sandbox: { create } } as never);
   const rows = new ThreadProtectionTesting();
-  const sessions = new PiSessionService(
-    new TrustService(),
-    new PiPluginService(),
-    { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-    rows.service(),
-  );
+  const sessions = makeSessions({ protection: rows.service() });
   const id = randomUUID();
   rows.bindings.set(id, { version: 1, mode: 'sandboxed', generation: 1, experimentalWindowsAccepted: false });
   try {
@@ -196,16 +162,11 @@ it('starts no sandbox for an opener whose thread was closed while pi loaded', as
 });
 
 it('rejects an opener whose thread was closed while its final protection check read SQLite', async () => {
-  const base = mkdtempSync(join(tmpdir(), 'pk-session-final-check-'));
+  const base = testDirectory('pk-session-final-check-');
   vi.stubEnv('PI_CODING_AGENT_DIR', base);
   vi.stubEnv('PI_OFFLINE', '1');
   const protection = ThreadProtectionTesting.bypass();
-  const sessions = new PiSessionService(
-    new TrustService(),
-    new PiPluginService(),
-    { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-    protection,
-  );
+  const sessions = makeSessions({ protection });
   const id = randomUUID();
   vi.spyOn(protection, 'assertGeneration').mockImplementation(async () => sessions.dispose(id));
   try {
@@ -214,7 +175,6 @@ it('rejects an opener whose thread was closed while its final protection check r
   } finally {
     vi.restoreAllMocks();
     sessions.onModuleDestroy();
-    rmSync(base, { recursive: true, force: true });
   }
 }, 15_000);
 
@@ -226,7 +186,7 @@ describe('open session ownership', () => {
   let starts: string;
 
   beforeEach(() => {
-    base = mkdtempSync(join(tmpdir(), 'pk-session-ownership-'));
+    base = testDirectory('pk-session-ownership-');
     const agent = join(base, 'agent');
     mkdirSync(join(agent, 'extensions'), { recursive: true });
     starts = join(base, 'starts.jsonl');
@@ -258,18 +218,12 @@ describe('open session ownership', () => {
     vi.stubEnv('PI_OFFLINE', '1');
     trust = new TrustService();
     plugins = new PiPluginService();
-    sessions = new PiSessionService(
-      trust,
-      plugins,
-      { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-      ThreadProtectionTesting.bypass(),
-    );
+    sessions = makeSessions({ trust, plugins });
   });
 
   afterEach(() => {
     sessions.onModuleDestroy();
     plugins.onModuleDestroy();
-    rmSync(base, { recursive: true, force: true });
   });
 
   const started = (path: string, id: string): number =>

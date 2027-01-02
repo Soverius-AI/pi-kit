@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { CloudConfirmation } from './cloud-confirmation';
@@ -57,14 +58,7 @@ describe('CloudConfirmation', () => {
   };
 
   beforeEach(async () => {
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
     fixture = TestBed.createComponent(Host);
     host = fixture.componentInstance;
     element = fixture.nativeElement;
@@ -88,11 +82,8 @@ describe('CloudConfirmation', () => {
     expect(action.textContent?.trim()).toBe('Remove computer');
     expect(action.classList.contains('btn-error')).toBe(true);
     expect(action.classList.contains('btn-primary')).toBe(false);
-  });
-
-  it('uses the primary colour for an action that destroys nothing', async () => {
     host.destructive.set(false);
-    await show();
+    await fixture.whenStable();
 
     expect(button('Remove computer')?.classList.contains('btn-primary')).toBe(true);
     expect(button('Remove computer')?.classList.contains('btn-error')).toBe(false);
@@ -107,16 +98,8 @@ describe('CloudConfirmation', () => {
     expect(host.dismissed()).toBe(1);
     expect(host.confirmed()).toBe(0);
     expect(dialog()).toBeNull();
-  });
-
-  it('confirms once per press of the action', async () => {
-    await show();
-
-    button('Remove computer')?.click();
-    await fixture.whenStable();
-    expect(host.confirmed()).toBe(1);
-    expect(host.dismissed()).toBe(0);
-    expect(dialog()).not.toBeNull();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(element.querySelector('#opener'));
   });
 
   it('cancels on Escape and on a click on the backdrop, not on a click inside', async () => {
@@ -196,14 +179,5 @@ describe('CloudConfirmation', () => {
     await show();
 
     expect(notices.message()).toBeNull();
-  });
-
-  it('returns the keyboard to what opened it', async () => {
-    await show();
-    button('Cancel')?.click();
-    await fixture.whenStable();
-    await Promise.resolve();
-
-    expect(document.activeElement).toBe(element.querySelector('#opener'));
   });
 });

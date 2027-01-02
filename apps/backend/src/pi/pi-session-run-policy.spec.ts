@@ -1,20 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LiteLlmService } from '../setup/litellm.service';
-import { PiPluginService } from './pi-plugin.service';
+import { sessionFixture, serveModel, provider } from './pi-session.testing';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { PiSessionService } from './pi-session.service';
 import { type RunPolicy, RunPolicyScope } from './run-policy';
-import { ThreadProtectionTesting } from './thread-protection.testing';
-import { TrustService } from './trust.service';
-
-vi.mock('./load-pi', () => ({
-  loadPi: () => import('@earendil-works/pi-coding-agent'),
-  loadPiMcp: () => import('@earendil-works/pi-mcp'),
-}));
-const { startFakeModel } = await import(new URL('../../../../e2e/support/fake-model.mjs', import.meta.url).href);
 
 describe('PiSessionService under a team run policy', () => {
   const team: RunPolicy = { keys: { gateway: 'team-key' }, adoptDefaultModel: true };
@@ -22,7 +9,6 @@ describe('PiSessionService under a team run policy', () => {
   let base: string;
   let sessions: PiSessionService;
   let id: string;
-  let model: { url: string; stop(): Promise<void> };
   let credentials: (string | undefined)[];
 
   const choose = (provider: string, modelId: string) => sessions.setModel(id, { provider, modelId });
@@ -34,53 +20,22 @@ describe('PiSessionService under a team run policy', () => {
   };
 
   beforeEach(async () => {
-    base = mkdtempSync(join(tmpdir(), 'pk-session-policy-'));
-    const agent = join(base, 'agent');
-    mkdirSync(agent);
-    vi.stubEnv('PI_CODING_AGENT_DIR', agent);
-    vi.stubEnv('PI_OFFLINE', '1');
     credentials = [];
-    model = await startFakeModel({
-      answer: (_body: unknown, headers: { authorization?: string }) => {
-        credentials.push(headers.authorization);
-        return 'Done.';
+    const model = await serveModel((_, headers) => {
+      credentials.push(headers.authorization);
+      return 'Done.';
+    });
+    const fixture = sessionFixture();
+    ({ base, sessions, id } = fixture);
+    fixture.configure(
+      {
+        'llama-swap': provider(model.url, 'computer-key', 'local-model'),
+        gateway: provider(model.url, 'computer-gateway-key', 'team-model'),
+        remote: provider('https://models.example.invalid/v1', 'computer-remote-key', 'far-model'),
       },
-    });
-    const provider = (baseUrl: string, apiKey: string, modelId: string) => ({
-      baseUrl,
-      api: 'openai-completions',
-      apiKey,
-      models: [{ id: modelId, contextWindow: 8192 }],
-    });
-    writeFileSync(
-      join(agent, 'models.json'),
-      JSON.stringify({
-        providers: {
-          'llama-swap': provider(model.url, 'computer-key', 'local-model'),
-          gateway: provider(model.url, 'computer-gateway-key', 'team-model'),
-          remote: provider('https://models.example.invalid/v1', 'computer-remote-key', 'far-model'),
-        },
-      }),
+      { defaultProvider: 'llama-swap', defaultModel: 'local-model' },
     );
-    writeFileSync(
-      join(agent, 'settings.json'),
-      JSON.stringify({ defaultProvider: 'llama-swap', defaultModel: 'local-model' }),
-    );
-    sessions = new PiSessionService(
-      new TrustService(),
-      new PiPluginService(),
-      { refreshCatalog: async () => undefined } as unknown as LiteLlmService,
-      ThreadProtectionTesting.bypass(),
-    );
-    id = randomUUID();
     await sessions.open(id, { cwd: base });
-  });
-
-  afterEach(async () => {
-    sessions?.onModuleDestroy();
-    await model?.stop();
-    vi.unstubAllEnvs();
-    rmSync(base, { recursive: true, force: true });
   });
 
   it('runs a local model with the computer’s own credential although the team has keys', async () => {

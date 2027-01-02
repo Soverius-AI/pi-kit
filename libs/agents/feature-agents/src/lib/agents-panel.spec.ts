@@ -1,3 +1,4 @@
+import { backgroundAgent } from '@pi-kit/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AgentsStore } from '@pi-kit/agents/data';
@@ -7,31 +8,15 @@ import { AcpActivityStore, ThreadsStore } from '@pi-kit/threads/api';
 import { AgentsPanel } from './agents-panel';
 import { AcpAgentsPanel } from './acp-agents-panel';
 
-const agent = (over: Partial<BgAgent>): BgAgent => ({
-  id: '1',
-  threadId: 't1',
-  name: 'tester',
-  role: 'writes the tests',
-  model: 'p/m',
-  permission: 'edit',
-  tokens: { input: 1200, output: 340, cacheRead: 0, cacheWrite: 0 },
-  context: null,
-  brief: 'Test.',
-  status: 'active',
-  blocked: null,
-  createdAt: Date.now() - 5000,
-  finishedAt: null,
-  cost: 0,
-  report: null,
-  activity: 'tool',
-  tool: 'bash',
-  question: null,
-  answered: null,
-  turns: 0,
-  worktree: null,
-  liveSyncs: 0,
-  ...over,
-});
+const agent = (over: Partial<BgAgent>) =>
+  backgroundAgent({
+    role: 'writes the tests',
+    model: 'p/m',
+    createdAt: Date.now() - 5000,
+    activity: 'tool',
+    tool: 'bash',
+    ...over,
+  });
 
 describe('AgentsPanel', () => {
   const agents = signal<BgAgent[]>([]);

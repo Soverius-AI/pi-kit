@@ -24,15 +24,13 @@ describe('CloudHeader', () => {
     return { fixture, header: TestBed.inject(CloudHeader) };
   };
 
-  it('holds nothing until a page offers a part', () => {
+  it('starts empty, renders both parts and removes actions when hidden', async () => {
     TestBed.resetTestingModule();
     const header = TestBed.inject(CloudHeader);
     expect(header.details()).toBeNull();
     expect(header.actions()).toBeNull();
-  });
-
-  it('offers the details and the actions a page declares, each with its own content', async () => {
-    const { fixture, header } = await page();
+    const fixture = TestBed.createComponent(Page);
+    await fixture.whenStable();
     const details = header.details()!.createEmbeddedView({});
     const actions = header.actions()!.createEmbeddedView({});
     details.detectChanges();
@@ -41,11 +39,6 @@ describe('CloudHeader', () => {
     expect((actions.rootNodes[0] as HTMLElement).textContent).toBe('Refresh');
     details.destroy();
     actions.destroy();
-    fixture.destroy();
-  });
-
-  it('takes a part back when the page stops declaring it', async () => {
-    const { fixture, header } = await page();
     fixture.componentInstance.shown.set(false);
     await fixture.whenStable();
     expect(header.actions()).toBeNull();

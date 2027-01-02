@@ -80,18 +80,25 @@ afterEach(async () => {
   rmSync(base, { recursive: true, force: true });
 });
 
+function leadGate() {
+  return new RoomToolGate(
+    { roomOfLead: async () => 'one', isLead: async () => true },
+    { isConsultThread: async () => false },
+    service,
+  );
+}
+
+function leadBatch() {
+  const session = { threadId: 'lead', resolve: () => ({ name: search.tool, connection }) };
+  const tool = {
+    name: 'mcp__connected_apps__batch',
+    namespace: { aliases: [search.server] },
+    parameters: { properties: { tools: { items: { properties: { account: { type: 'string' } } } } } },
+  };
+  return { gate: leadGate(), session, tool };
+}
+
 describe('stored room reads', () => {
-  it('briefs the lead from local sources and includes only the reads approved for that room on later turns', async () => {
-    expect(await service.instructions('one', true)).toContain('Composio · Sample');
-    expect(mcpCall).not.toHaveBeenCalled();
-    await approve(service);
-    mcpCall.mockClear();
-    expect(await service.instructions('one')).toContain('Preapproved reads: SAMPLE_LOOKUP');
-    expect(await service.instructions('two')).toBeUndefined();
-    await service.change('one', { action: 'revoke', read: search });
-    expect(await service.instructions('one')).toBeUndefined();
-    expect(mcpCall).not.toHaveBeenCalled();
-  });
   it('requires review of this operation in this room and never approves the whole connector', async () => {
     const preview = await service.preview('one', search);
     expect(preview).toMatchObject({
@@ -125,8 +132,13 @@ describe('stored room reads', () => {
     }
     expect((await service.list('one')).reads).toEqual([]);
   });
-  it('keeps exact per-room consent across restarts without saving arguments, then revokes it', async () => {
+  it('briefs only the consenting room, persists the exact grant and clears it on revocation', async () => {
+    expect(await service.instructions('one', true)).toContain('Composio · Sample');
+    expect(mcpCall).not.toHaveBeenCalled();
     await approve(service);
+    mcpCall.mockClear();
+    expect(await service.instructions('one')).toContain('Preapproved reads: SAMPLE_LOOKUP');
+    expect(await service.instructions('two')).toBeUndefined();
     expect(await service.check('one', [call])).toBe('allow');
     expect(await service.check('two', [call])).toMatchObject({ operation: search.operation });
     expect(await service.check('one', [{ ...call, schema: 'v2' }])).toMatchObject({
@@ -148,7 +160,10 @@ describe('stored room reads', () => {
     expect((await service.list('one')).reads).toEqual([search]);
     const stored = await new RoomsRepository(db).approvedReads('one');
     expect(stored).not.toMatch(/secret|query|Find a sample|private-account/);
+    mcpCall.mockClear();
     await service.change('one', { action: 'revoke', read: search });
+    expect(await service.instructions('one')).toBeUndefined();
+    expect(mcpCall).not.toHaveBeenCalled();
     expect(await service.check('one', [call])).toMatchObject({ operation: search.operation });
   });
   it('pins each operation only after the entire batch passes, and rejects account switches and ambiguity', async () => {
@@ -211,17 +226,7 @@ describe('stored room reads', () => {
   });
 
   it('only binds a supported live wrapper and never trusts an account supplied by the caller', async () => {
-    const gate = new RoomToolGate(
-      { roomOfLead: async () => 'one', isLead: async () => true },
-      { isConsultThread: async () => false },
-      service,
-    );
-    const session = { threadId: 'lead', resolve: () => ({ name: search.tool, connection }) };
-    const tool = {
-      name: 'mcp__connected_apps__batch',
-      namespace: { aliases: [search.server] },
-      parameters: { properties: { tools: { items: { properties: { account: { type: 'string' } } } } } },
-    };
+    const { gate, session, tool } = leadBatch();
     const item = { tool_slug: search.operation, arguments: { query: 'synthetic' } };
     const args = () => ({ tools: [{ ...item }], sync_response_to_workbench: false });
     await approve(service);
@@ -254,17 +259,7 @@ describe('stored room reads', () => {
     });
   });
   it('denies a blocked action before dispatch, on a pending answer, and inside malformed batches', async () => {
-    const gate = new RoomToolGate(
-      { roomOfLead: async () => 'one', isLead: async () => true },
-      { isConsultThread: async () => false },
-      service,
-    );
-    const session = { threadId: 'lead', resolve: () => ({ name: search.tool, connection }) };
-    const tool = {
-      name: 'mcp__connected_apps__batch',
-      namespace: { aliases: [search.server] },
-      parameters: { properties: { tools: { items: { properties: { account: { type: 'string' } } } } } },
-    };
+    const { gate, session, tool } = leadBatch();
     const args = (...operations: string[]) => ({
       tools: operations.map((tool_slug) => ({ tool_slug, arguments: {} })),
       sync_response_to_workbench: false,
@@ -358,34 +353,10 @@ describe('stored room reads', () => {
     await service.change('one', { action: 'revoke', read: search });
     expect((await service.list('one')).titles).toBeUndefined();
   });
-  it('names a direct tool from its live listing only when a grant is written anyway, and falls back without one', async () => {
-    const read = { server: 'docs', tool: 'search-documents' };
-    const config = { command: 'test-runner' };
-    writeFileSync(join(base, 'mcp.json'), JSON.stringify({ mcpServers: { docs: config } }));
-    const rooms = new RoomsRepository(db);
-    const permissions = new RoomPermissionsService(rooms, sessions, dispatchers);
-    const write = vi.spyOn(rooms, 'replaceApprovedReads');
-    await permissions.change('one', { action: 'allow', read });
-    expect((await permissions.list('one')).titles).toBeUndefined();
-    const live = { read, connection: serverIdentity(config), schema: 'v1', title: 'Search documents' };
-    expect(await permissions.check('one', [live])).toBe('allow');
-    expect((await permissions.list('one')).titles).toEqual({ [roomOperationKey(read)]: 'Search documents' });
-    expect(await permissions.check('one', [{ ...live, title: 'Renamed' }])).toBe('allow');
-    expect(await permissions.check('one', [{ ...live, title: undefined }])).toBe('allow');
-    expect(write).toHaveBeenCalledTimes(2);
-    expect((await permissions.list('one')).titles).toEqual({ [roomOperationKey(read)]: 'Search documents' });
-    await permissions.change('one', { action: 'revoke', read });
-    expect((await permissions.list('one')).titles).toBeUndefined();
-    expect(mcpCall).not.toHaveBeenCalled();
-  });
   it('heads the chat approval with the action’s own name, never the wrapper’s, and shows the raw names below', async () => {
     const docs = { command: 'test-runner' };
     writeFileSync(join(base, 'mcp.json'), JSON.stringify({ mcpServers: { [search.server]: entry, docs } }));
-    const gate = new RoomToolGate(
-      { roomOfLead: async () => 'one', isLead: async () => true },
-      { isConsultThread: async () => false },
-      service,
-    );
+    const gate = leadGate();
     const session = {
       threadId: 'lead',
       resolve: (server: string) =>
@@ -393,11 +364,7 @@ describe('stored room reads', () => {
           ? { name: 'search-documents', connection: serverIdentity(docs), title: 'Search documents' }
           : { name: search.tool, connection, title: 'Run many tools' },
     };
-    const wrapper = {
-      name: 'mcp__connected_apps__batch',
-      namespace: { aliases: [search.server] },
-      parameters: { properties: { tools: { items: { properties: { account: { type: 'string' } } } } } },
-    };
+    const { tool: wrapper } = leadBatch();
     const direct = {
       name: 'mcp__docs__search_documents',
       namespace: { aliases: ['docs'] },
@@ -438,7 +405,7 @@ describe('stored room reads', () => {
       });
     });
   });
-  it('fails closed if a connected tool becomes destructive or a schema lookup fails', async () => {
+  it('blocks destructive or unavailable operations and reuses the saved approval after recovery', async () => {
     await approve(service);
     overrides = { annotations: { destructiveHint: true } };
     expect(await service.check('one', [call])).toBe('ask');
@@ -446,19 +413,8 @@ describe('stored room reads', () => {
     await expect(service.preview('one', search)).rejects.toBeInstanceOf(BadGatewayException);
     mcpCall.mockResolvedValueOnce({ ok: false, output: 'not signed in' });
     expect(await service.check('one', [call])).toBe('unavailable');
-  });
-  it('distinguishes a verification outage from missing consent and reuses the saved approval on recovery', async () => {
-    const gate = new RoomToolGate(
-      { roomOfLead: async () => 'one', isLead: async () => true },
-      { isConsultThread: async () => false },
-      service,
-    );
-    const session = { threadId: 'lead', resolve: () => ({ name: search.tool, connection }) };
-    const tool = {
-      name: 'mcp__connected_apps__batch',
-      namespace: { aliases: [search.server] },
-      parameters: { properties: { tools: { items: { properties: { account: { type: 'string' } } } } } },
-    };
+    overrides = {};
+    const { gate, session, tool } = leadBatch();
     const stop = vi.fn();
     const invoke = (unattended = true) =>
       gate.run(
@@ -471,7 +427,6 @@ describe('stored room reads', () => {
           }),
         unattended ? stop : undefined,
       );
-    await approve(service);
     expect((await invoke()).kind).toBe('allow');
     mcpCall.mockRejectedValueOnce(new Error('offline'));
     expect(await invoke()).toMatchObject({ reason: expect.stringContaining('Could not verify SAMPLE_LOOKUP') });
@@ -489,18 +444,14 @@ describe('stored room reads', () => {
     await expect(approve(service)).rejects.toBeInstanceOf(ConflictException);
     expect((await service.list('one')).blocked).toEqual([search]);
   });
-  it('reports a conflict when the owner edits a stale list', async () => {
+  it('reports conflicting edits and never restores a revocation while pinning the first schema', async () => {
     const rooms = new RoomsRepository(db);
     const permissions = new RoomPermissionsService(rooms, sessions, dispatchers);
-    vi.spyOn(rooms, 'replaceApprovedReads').mockResolvedValueOnce(false);
+    const write = vi.spyOn(rooms, 'replaceApprovedReads').mockResolvedValueOnce(false);
     await expect(approve(permissions)).rejects.toBeInstanceOf(ConflictException);
     expect((await service.list('one')).reads).toEqual([]);
-  });
-  it('writes only to pin the first schema and never restores a concurrent revocation', async () => {
-    const rooms = new RoomsRepository(db);
-    const permissions = new RoomPermissionsService(rooms, sessions, dispatchers);
     await approve(permissions);
-    const write = vi.spyOn(rooms, 'replaceApprovedReads');
+    write.mockClear();
     expect(await permissions.check('one', [call])).toBe('allow');
     expect(await permissions.check('one', [call])).toBe('allow');
     expect(write).toHaveBeenCalledTimes(1);
@@ -573,14 +524,23 @@ describe('stored room reads', () => {
     });
     expect(mcpCall).not.toHaveBeenCalled();
   });
-  it('checks a direct MCP grant against the live transport and re-prompts after a server change', async () => {
+  it('pins the direct tool title at first use and re-prompts after a transport change', async () => {
     const read = { server: 'docs', tool: 'search-documents' };
     const path = join(base, 'mcp.json');
     const config = { command: 'test-runner', args: ['docs'], env: { MODE: 'test' } };
     writeFileSync(path, JSON.stringify({ mcpServers: { docs: config } }));
-    await service.change('one', { action: 'allow', read });
-    const live = { read, connection: serverIdentity(config), schema: 'v1' };
-    expect(await service.check('one', [live])).toBe('allow');
+    const rooms = new RoomsRepository(db);
+    const permissions = new RoomPermissionsService(rooms, sessions, dispatchers);
+    const write = vi.spyOn(rooms, 'replaceApprovedReads');
+    await permissions.change('one', { action: 'allow', read });
+    expect((await permissions.list('one')).titles).toBeUndefined();
+    const live = { read, connection: serverIdentity(config), schema: 'v1', title: 'Search documents' };
+    expect(await permissions.check('one', [live])).toBe('allow');
+    expect((await permissions.list('one')).titles).toEqual({ [roomOperationKey(read)]: 'Search documents' });
+    expect(await permissions.check('one', [{ ...live, title: 'Renamed' }])).toBe('allow');
+    expect(await permissions.check('one', [{ ...live, title: undefined }])).toBe('allow');
+    expect(write).toHaveBeenCalledTimes(2);
+    expect((await permissions.list('one')).titles).toEqual({ [roomOperationKey(read)]: 'Search documents' });
     for (const change of [{ oauth: { scope: 'docs.readonly' } }, { auth: { provider: 'new-provider' } }]) {
       writeFileSync(path, JSON.stringify({ mcpServers: { docs: { ...config, ...change } } }));
       expect(await service.check('one', [live])).toBe('ask');
@@ -589,6 +549,8 @@ describe('stored room reads', () => {
     writeFileSync(path, JSON.stringify({ mcpServers: { docs: replacement } }));
     expect(await service.check('one', [live])).toBe('ask');
     expect(await service.check('one', [{ ...live, connection: serverIdentity(replacement) }])).toBe('remember');
+    await permissions.change('one', { action: 'revoke', read });
+    expect((await permissions.list('one')).titles).toBeUndefined();
     expect(mcpCall).not.toHaveBeenCalled();
   });
   it('prevents a peer from saving permissions and fails closed during schema outages', async () => {

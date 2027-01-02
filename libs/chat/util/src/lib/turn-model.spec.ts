@@ -1,8 +1,8 @@
 import { english } from '@pi-kit/i18n/testing';
 import type { Message } from '@ag-ui/core';
 import { describe, expect, it } from 'vitest';
-import { buildTranscript } from './transcript-model';
-import { indexTurns } from './turn-model';
+import { buildTranscript } from '@pi-kit/agent-client/transcript';
+import { indexTurns } from '@pi-kit/agent-client/transcript';
 
 const user = (id: string, content: unknown = 'hi'): Message => ({ id, role: 'user', content }) as Message;
 const reasoning = (id: string, content: string): Message => ({ id, role: 'reasoning', content }) as Message;

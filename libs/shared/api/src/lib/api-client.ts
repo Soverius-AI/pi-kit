@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { BackendService } from './backend.service';
-import { createTypedClient, problemText, type TypedClient } from './typed-client';
+import { createTypedClient, readNdjson, type TypedClient } from './typed-client';
 
 /**
  * Requests to the backend with the bearer token. `client` is the typed client of the generated contract: stores call generated operations directly with it and `unwrap` the answer. `stream` handles NDJSON framing and lifecycle explicitly.
@@ -20,32 +20,7 @@ export class ApiClient {
     request: Promise<{ response?: Response; error?: unknown }>,
     onLine: (line: T) => void,
   ): Promise<void> {
-    const result = await request;
-    const res = result.response;
-    if (!res?.ok) throw new Error(problemText(result.error, res));
-    if (!res.body) throw new Error('The backend returned an empty stream.');
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = '';
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (value) buffer += value;
-        let newline = buffer.indexOf('\n');
-        while (newline >= 0) {
-          const line = buffer.slice(0, newline).trim();
-          buffer = buffer.slice(newline + 1);
-          if (line) onLine(JSON.parse(line) as T);
-          newline = buffer.indexOf('\n');
-        }
-        if (done) {
-          if (buffer.trim()) onLine(JSON.parse(buffer) as T);
-          return;
-        }
-      }
-    } finally {
-      await reader.cancel().catch(() => undefined);
-      reader.releaseLock();
-    }
+    for await (const line of readNdjson<T>(request)) onLine(line);
   }
 }
 

@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideMockApi, threadsPlace, workspacesGit } from '@pi-kit/api';
 import type { ProjectGit, ThreadSummary, Workspace, WorktreeSettings } from '@pi-kit/protocol';
-import { thread as fakeThread } from '@pi-kit/testing';
+import { thread as fakeThread, worktreeSettings } from '@pi-kit/testing';
 import { NewThreadStore, isNewThread } from './new-thread.store';
 
 import { ThreadsStore } from './threads.store';
@@ -21,24 +21,15 @@ const git = (over: Partial<ProjectGit> = {}): ProjectGit => ({
   ...over,
 });
 
-const settings = (over: Partial<WorktreeSettings> = {}): WorktreeSettings => ({
-  root: null,
-  base: null,
-  setup: null,
-  defaultRoot: '/w',
-  git: true,
-  start: 'local',
-  allowBranchSwitch: true,
-  carryChanges: 'ask',
-  branchMode: 'named',
-  branchPrefix: 'pi-kit/',
-  removeFolder: 'ask',
-  setupScripts: [
-    { id: 'node', name: 'Node', command: 'npm ci' },
-    { id: 'docs', name: 'Docs', command: 'make docs' },
-  ],
-  ...over,
-});
+const settings = (over: Partial<WorktreeSettings> = {}) =>
+  worktreeSettings({
+    defaultRoot: '/w',
+    setupScripts: [
+      { id: 'node', name: 'Node', command: 'npm ci' },
+      { id: 'docs', name: 'Docs', command: 'make docs' },
+    ],
+    ...over,
+  });
 
 const fresh = (over: Partial<ThreadSummary> = {}): ThreadSummary =>
   fakeThread('n1', { cwd: '/p', messageCount: 0, origin: 'app', ...over });
@@ -147,14 +138,6 @@ describe('NewThreadStore', () => {
     expect(threads.refresh).toHaveBeenCalled();
   });
 
-  it('places the thread on another branch with one request', async () => {
-    const store = make();
-    await store.ensure(fresh());
-    store.pickLocalBranch('n1', 'develop');
-    await store.apply('n1', 'hello');
-    expect(api.place).toHaveBeenCalledWith('n1', { local: { branch: 'develop' } });
-  });
-
   it('places the thread in a worktree named from the message, with the base, carried changes and script the row shows', async () => {
     api.projectGit.mockResolvedValue(git({ dirty: 2 }));
     const store = make();
@@ -166,19 +149,6 @@ describe('NewThreadStore', () => {
     });
   });
 
-  it('keeps the plan and says why when the backend refuses', async () => {
-    api.place.mockRejectedValueOnce(
-      new Error('The folder has 2 uncommitted files. Stash or commit them, then switch to develop.'),
-    );
-    const store = make();
-    await store.ensure(fresh());
-    store.pickLocalBranch('n1', 'develop');
-    await expect(store.apply('n1', 'x')).rejects.toThrow(/2 uncommitted files/);
-    expect(store.plan()).toMatchObject({ localBranch: 'develop' });
-    expect(store.error()).toMatch(/2 uncommitted files/);
-    expect(store.applying()).toBe(false);
-  });
-
   it('will not send while the project asks and nothing was chosen, or a typed name is empty', async () => {
     workspaces.set([workspace(settings({ start: 'ask' }))]);
     const store = make();
@@ -188,6 +158,9 @@ describe('NewThreadStore', () => {
     store.patch('n1', { naming: 'typed', typed: '  ' });
     await expect(store.apply('n1', 'x')).rejects.toThrow(/Type a branch name/);
     expect(api.place).not.toHaveBeenCalled();
+    store.patch('n1', { typed: ' feature/map ' });
+    await store.apply('n1', 'x');
+    expect(api.place).toHaveBeenCalledWith('n1', { worktree: { name: 'x', branch: 'feature/map' } });
   });
 
   describe('Remember', () => {

@@ -36,7 +36,8 @@ describe('HostCommands followChat', () => {
   it('sends a snapshot with tool rows, waits on the thread events and sends the next snapshot only when it differs', async () => {
     const connector = await Connector.start({ managed: true });
     const first = [
-      Chat.hello,
+      { ...Chat.hello, content: [{ type: 'text', text: 'hello' }, Chat.image('AAAA')] },
+      { id: 'image-only', role: 'user', content: [Chat.image('AAAA')] },
       Chat.bashCall,
       { id: 'r1', role: 'tool', toolCallId: 't1', content: 'ok' },
       { id: 'a2', role: 'assistant', content: 'z'.repeat(9000) },
@@ -184,24 +185,6 @@ describe('HostCommands followChat', () => {
           interrupt: null,
           running: false,
         },
-      },
-    ]);
-  });
-
-  it('leaves images out when the follower is not a desktop chat', async () => {
-    const connector = await Connector.start();
-    connector.thread().transcript({
-      messages: [
-        { id: 'u1', role: 'user', content: [{ type: 'text', text: 'see' }, Chat.image('AAAA')] },
-        { id: 'u2', role: 'user', content: [Chat.image('AAAA')] },
-      ],
-    });
-    const chat = new Chat(connector);
-    await chat.follow(() => true);
-    expect(chat.frames).toEqual([
-      {
-        type: 'snapshot',
-        transcript: { messages: [{ id: 'u1', role: 'user', text: 'see' }], interrupt: null, running: false },
       },
     ]);
   });

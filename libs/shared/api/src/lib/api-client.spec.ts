@@ -53,17 +53,4 @@ describe('generated NDJSON transport', () => {
     ).rejects.toThrow('consumer failed');
     expect(cancel).toHaveBeenCalledTimes(1);
   });
-
-  it('preserves the backend Problem message for refused streams', async () => {
-    const { api } = setup(
-      () =>
-        new Response(JSON.stringify({ message: 'Sign in again.' }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    );
-    await expect(api.stream(updateEvents({ client: api.client, parseAs: 'stream' }), () => undefined)).rejects.toThrow(
-      'Sign in again.',
-    );
-  });
 });

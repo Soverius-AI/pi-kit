@@ -1,16 +1,8 @@
+import { workspaceActions } from '@pi-kit/agent-client';
 import { Language } from '@pi-kit/i18n';
 import { computed, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import {
-  ApiClient,
-  errorMessage,
-  terminalInput,
-  terminalKill,
-  terminalResize,
-  terminalStart,
-  terminalStream,
-  unwrap,
-} from '@pi-kit/api';
+import { ApiClient, errorMessage } from '@pi-kit/api';
 import { HealthStore } from '@pi-kit/data-access';
 import type { TerminalInfo } from '@pi-kit/protocol';
 import { TerminalEvent } from '@pi-kit/protocol';
@@ -91,15 +83,16 @@ export const TerminalStore = signalStore(
       try {
         const surface = await host.open();
         if (mine !== generation) return;
-        const info = await unwrap(
-          terminalStart({ client: api.client, path: { id: cwd }, body: { cols: surface.cols, rows: surface.rows } }),
-        );
+        const info = await workspaceActions({ client: api.client }, cwd).start({
+          cols: surface.cols,
+          rows: surface.rows,
+        });
         if (mine !== generation) return;
         patchState(store, { info });
         const stream = (abort = new AbortController());
         void api
           .stream<TerminalEvent>(
-            terminalStream({ client: api.client, path: { id: cwd }, signal: stream.signal, parseAs: 'stream' }),
+            workspaceActions({ client: api.client, signal: stream.signal }, cwd).stream(),
             (event) => {
               if (mine !== generation) return;
               if (event.type === 'data') {
@@ -155,7 +148,9 @@ export const TerminalStore = signalStore(
       async restart(): Promise<void> {
         const cwd = store.cwd();
         if (!cwd) return;
-        await unwrap(terminalKill({ client: api.client, path: { id: cwd } })).catch(() => undefined);
+        await workspaceActions({ client: api.client }, cwd)
+          .kill()
+          .catch(() => undefined);
         await attach(cwd);
       },
 
@@ -171,7 +166,7 @@ export const TerminalStore = signalStore(
             const chunk = input;
             input = '';
             try {
-              await unwrap(terminalInput({ client: api.client, path: { id: cwd }, body: { data: chunk } }));
+              await workspaceActions({ client: api.client }, cwd).input(chunk);
             } catch {
               // The shell is gone; the exit notice says so.
             }
@@ -186,9 +181,9 @@ export const TerminalStore = signalStore(
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(
           () =>
-            void unwrap(terminalResize({ client: api.client, path: { id: cwd }, body: { cols, rows } })).catch(
-              () => undefined,
-            ),
+            void workspaceActions({ client: api.client }, cwd)
+              .resize({ cols, rows })
+              .catch(() => undefined),
           store._policy.resizeDelayMs,
         );
       },

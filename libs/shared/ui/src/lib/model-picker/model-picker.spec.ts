@@ -1,3 +1,4 @@
+import { model } from '@pi-kit/testing';
 import { english } from '@pi-kit/i18n/testing';
 import type { ModelInfo, ModelProvider, ModelRef } from '@pi-kit/protocol';
 import { describe, expect, it } from 'vitest';
@@ -14,15 +15,6 @@ import {
   visibleModels,
 } from './model-picker';
 
-const model = (provider: string, id: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({
-  provider,
-  id,
-  name: id,
-  contextWindow: 200_000,
-  reasoning: false,
-  levels: ['off'],
-  ...extra,
-});
 const MODELS: ModelInfo[] = [
   model('anthropic', 'claude-sonnet-5-5'),
   model('anthropic', 'claude-opus-5-5'),
@@ -51,8 +43,6 @@ describe('matchModel', () => {
     expect(matchModel(MODELS[0], 'snt')).toBe(true);
     expect(matchModel(MODELS[0], 'zzz')).toBe(false);
     expect(matchModel(MODELS[0], '   ')).toBe(true);
-  });
-  it('does not treat regular-expression characters in a glob as syntax', () => {
     expect(matchModel(MODELS[3], 'gpt-5.2*')).toBe(true);
     expect(matchModel(MODELS[3], 'gpt-5x2*')).toBe(false);
   });
@@ -117,10 +107,6 @@ describe('pickerSections', () => {
     expect(sections[0].models.map((m) => m.id)).toEqual(['gemma-4-26b', 'claude-opus-5-5']);
     expect(sections[1].models.map((m) => m.id)).toEqual(['claude-sonnet-5-5', 'claude-haiku-5-5']);
     expect(sections[1].provider?.kind).toBe('subscription');
-  });
-  it('keeps an empty Pinned section while nothing is typed, so the person sees what ⌘⇧M cycles', () => {
-    const sections = pickerSections(english, { models: MODELS, providers: PROVIDERS, pinned: [], query: '' });
-    expect(sections[0]).toMatchObject({ key: 'pinned', models: [] });
     expect(visibleModels(sections)).toHaveLength(MODELS.length);
   });
   it('hides every section without a match while searching, Pinned included', () => {

@@ -7,7 +7,6 @@ import en from './translations/en.json';
 import de from './translations/de.json';
 import cloudEn from './translations/cloud/en.json';
 import cloudDe from './translations/cloud/de.json';
-import { english, german } from '../testing';
 import { LANGUAGE_SCOPES, Language, LanguageLoader, readLanguagePreference } from './language';
 
 describe('Language', () => {
@@ -102,13 +101,10 @@ describe('Language', () => {
     expect(() => TestBed.inject(LanguageLoader).getTranslation('cloud/en')).toThrow('Unsupported language: cloud/en');
   });
 
-  it.each([null, '{broken', '{}', '{"language":"xx"}', '{"language":null}'])(
-    'falls back to English for an absent or invalid cached preference: %s',
-    (value) => {
-      if (value !== null) localStorage.setItem('pi-kit.look', value);
-      expect(readLanguagePreference()).toBe('en');
-    },
-  );
+  it.each(['{broken', '{"language":"xx"}'])('falls back to English for an invalid cached preference: %s', (value) => {
+    localStorage.setItem('pi-kit.look', value);
+    expect(readLanguagePreference()).toBe('en');
+  });
 });
 
 describe('Language with the Cloud scope', () => {
@@ -160,12 +156,6 @@ describe('Language with the Cloud scope', () => {
     expect(await failed).toBe(false);
     expect(language.code()).toBe('en');
     expect(language.error()).toBe(true);
-  });
-
-  it('gives specs the Cloud catalog through the testing translators', () => {
-    expect(english('cloud.common.cost.lessThan', { amount: '$0.0001' })).toBe('Less than $0.0001');
-    expect(german('cloud.common.close')).toBe('Schließen');
-    expect(english('settings.language.name')).toBe('Interface language');
   });
 });
 

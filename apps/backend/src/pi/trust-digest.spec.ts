@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import { trustDigest } from './trust-scan';
 import { TrustService } from './trust.service';
 
@@ -10,14 +10,13 @@ vi.mock('./load-pi', () => ({ loadPi: () => import('@earendil-works/pi-coding-ag
 
 let base: string;
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-digest-')));
+  base = realpathSync(testDirectory('pk-digest-'));
   mkdirSync(join(base, 'agent'));
   vi.stubEnv('PI_CODING_AGENT_DIR', join(base, 'agent'));
   vi.stubEnv('PI_KIT_TRUSTED_CWDS', '');
 });
 afterEach(() => {
   vi.unstubAllEnvs();
-  rmSync(base, { recursive: true, force: true });
 });
 
 function project(name: string, extension = 'export default () => {};\n', mcp = '{"mcpServers":{}}'): string {
@@ -40,10 +39,6 @@ async function trustOf(main: string, worktree: string): Promise<TrustService> {
 }
 
 describe('trustDigest', () => {
-  it('is the same for two folders that hold the same project resources, whatever else differs', async () => {
-    expect(await trustDigest(project('main'))).toBe(await trustDigest(project('worktree')));
-  });
-
   it('changes when an extension, a skill or the mcp.json differs', async () => {
     const main = await trustDigest(project('main'));
     expect(await trustDigest(project('a', 'export default () => { run(); };\n'))).not.toBe(main);

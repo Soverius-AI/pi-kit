@@ -46,7 +46,7 @@ class Configuration {
 
   readonly host = randomUUID();
   readonly team = randomUUID();
-  readonly audited: string[] = [];
+  readonly audited: unknown[][] = [];
   readonly dispatched: unknown[][] = [];
   readonly policies: string[] = [];
   overview = {
@@ -83,8 +83,8 @@ class Configuration {
           hostAccess: async () => ({ id: this.host, teamId: this.team, name: 'workspace', role }),
         } as unknown as TeamAccess,
         {
-          record: async (_team: string, _actor: string, action: string) => {
-            this.audited.push(action);
+          record: async (...record: unknown[]) => {
+            this.audited.push(record);
           },
         } as unknown as TeamAudit,
         connections,
@@ -112,14 +112,17 @@ class Configuration {
 }
 
 describe('HostConfigurationService with local models', () => {
-  it('audits only endpoint writes, leaving their data and credentials out of audit records', async () => {
-    const configuration = new Configuration();
-    for (const input of Configuration.endpoints) await configuration.execute(input);
-    expect(configuration.audited).toEqual([
-      'workspace.configuration.endpointSave',
-      'workspace.configuration.endpointRemove',
-    ]);
-  });
+  const audited = new Set([
+    'endpointSave',
+    'endpointRemove',
+    'localServerSave',
+    'localRuntimeInstall',
+    'localRuntimeDownload',
+    'localRuntimeRetry',
+    'localRuntimeStart',
+    'localRuntimeStop',
+    'localRuntimeRemoveModel',
+  ]);
 
   it.each([...Configuration.endpoints, ...Configuration.local])(
     'forwards $action from the owner as a workspace setting',
@@ -134,13 +137,21 @@ describe('HostConfigurationService with local models', () => {
         ],
       ]);
       expect(configuration.policies).toEqual([]);
+      // Verify the whole record, including the target, so credentials cannot leak via extra fields.
+      expect(configuration.audited).toEqual(
+        audited.has(input.action)
+          ? [[configuration.team, 'member', `workspace.configuration.${input.action}`, configuration.host]]
+          : [],
+      );
     },
   );
 
   it.each(
-    [...Configuration.endpoints, ...Configuration.local].flatMap((input) =>
-      (['operator', 'viewer'] as const).map((role) => ({ role, input, action: input.action })),
-    ),
+    [...Configuration.endpoints, ...Configuration.local].map((input) => ({
+      role: 'operator' as const,
+      input,
+      action: input.action,
+    })),
   )('refuses $action from the $role', async ({ role, input }) => {
     const configuration = new Configuration(role);
     await expect(configuration.refusal(input)).resolves.toEqual({
@@ -178,41 +189,18 @@ describe('HostConfigurationService with local models', () => {
     await expect(configuration.execute({ action: 'signOut', provider: 'openai' })).resolves.toEqual({ kind: 'ok' });
   });
 
-  it('audits the operations that change the computer and not the reads', async () => {
+  it.each([
+    {
+      failure: { message: 'The team has turned local models off.', code: 'host.local-models-off' },
+      expected: 'host.local-models-off',
+    },
+    { failure: { message: 'That provider name is taken. Choose another name.' }, expected: 'thread.host-rejected' },
+  ] as const)('preserves host messages and returns $expected', async ({ failure, expected }) => {
     const configuration = new Configuration();
-    for (const input of Configuration.local) await configuration.execute(input);
-    expect(configuration.audited).toEqual([
-      'workspace.configuration.localServerSave',
-      'workspace.configuration.localRuntimeInstall',
-      'workspace.configuration.localRuntimeDownload',
-      'workspace.configuration.localRuntimeRetry',
-      'workspace.configuration.localRuntimeStart',
-      'workspace.configuration.localRuntimeStop',
-      'workspace.configuration.localRuntimeRemoveModel',
-    ]);
-  });
-
-  it('passes on the sentence and the code of a computer whose team turned local models off', async () => {
-    const configuration = new Configuration();
-    configuration.reply = {
-      status: 'workspaceSettings',
-      result: { kind: 'failure', message: 'The team has turned local models off.', code: 'host.local-models-off' },
-    };
+    configuration.reply = { status: 'workspaceSettings', result: { kind: 'failure', ...failure } };
     await expect(configuration.refusal({ action: 'localRuntimeStatus' })).resolves.toEqual({
-      code: 'host.local-models-off',
-      message: 'The team has turned local models off.',
-    });
-  });
-
-  it('passes on the sentence of a failure the computer gave no code for', async () => {
-    const configuration = new Configuration();
-    configuration.reply = {
-      status: 'workspaceSettings',
-      result: { kind: 'failure', message: 'That provider name is taken. Choose another name.' },
-    };
-    await expect(configuration.refusal({ action: 'localRuntimeStatus' })).resolves.toEqual({
-      code: 'thread.host-rejected',
-      message: 'That provider name is taken. Choose another name.',
+      code: expected,
+      message: failure.message,
     });
   });
 

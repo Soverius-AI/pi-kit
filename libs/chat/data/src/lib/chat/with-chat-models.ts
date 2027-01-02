@@ -9,8 +9,7 @@ import {
   withState,
   type SignalStoreFeatureType,
 } from '@ngrx/signals';
-import { sessionModels, sessionSetModel, settingsPatch, unwrap } from '@pi-kit/api';
-import { pinPattern, togglePinned } from '@pi-kit/chat/util';
+import { sessionActions } from '@pi-kit/agent-client';
 import type {
   Cycle,
   ModelInfo,
@@ -79,15 +78,11 @@ export function withChatModels<_>() {
       let mutations: Promise<unknown> = Promise.resolve();
       async function loadModels(id = threadId()): Promise<void> {
         if (!id) return;
-        await store._request(
-          'models',
-          (signal) => unwrap(sessionModels({ client: api.client, signal, query: { thread: id } })),
-          {
-            valid: () => threadId() === id,
-            next: (modelList) => patchState(store, { modelList, modelError: undefined }),
-            error: (error) => patchState(store, { modelError: error instanceof Error ? error.message : String(error) }),
-          },
-        );
+        await store._request('models', (signal) => sessionActions({ client: api.client, signal }, id).models(), {
+          valid: () => threadId() === id,
+          next: (modelList) => patchState(store, { modelList, modelError: undefined }),
+          error: (error) => patchState(store, { modelError: error instanceof Error ? error.message : String(error) }),
+        });
       }
       function modelToast(level: 'info' | 'warning', text: string): void {
         toasts.show(
@@ -112,9 +107,7 @@ export function withChatModels<_>() {
         const version = ++mutationVersion;
         const epoch = store._internal.threadEpoch;
         store._cancelRequest('stats');
-        const pending = mutations.then(() =>
-          unwrap(sessionSetModel({ client: api.client, path: { id }, body: change })),
-        );
+        const pending = mutations.then(() => sessionActions({ client: api.client }, id).setModel(change));
         mutations = pending.catch(() => undefined);
         try {
           const stats = await pending;
@@ -201,19 +194,7 @@ export function withChatModels<_>() {
         /** The pin on a row of the picker: the model joins the pinned set or leaves it, without Settings. Resolves to whether pi took the change. */
         async togglePinnedModel(model: Pick<ModelInfo, 'provider' | 'id'>): Promise<boolean> {
           try {
-            await unwrap(
-              settingsPatch({
-                client: api.client,
-                query: {},
-                body: {
-                  enabledModels:
-                    togglePinned(store.pinned(), model).map(pinPattern) &&
-                    togglePinned(store.pinned(), model).map(pinPattern).length > 0
-                      ? togglePinned(store.pinned(), model).map(pinPattern)
-                      : null,
-                },
-              }),
-            );
+            await sessionActions({ client: api.client }, threadId() ?? '').pin(store.pinned(), model);
             await loadModels();
             return true;
           } catch (error) {

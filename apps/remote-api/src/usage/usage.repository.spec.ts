@@ -1,5 +1,5 @@
 import type { UsageQuery } from '@pi-kit/remote-protocol';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { RunnersFixture } from '../runners/runners.fixture';
 import { UsageReader } from './usage-reader.service';
@@ -8,7 +8,7 @@ import { UsageRepository } from './usage.repository';
 describe.skipIf(!SchemaTestDatabase.url)('Usage repository', () => {
   const TEAM = '1d1f3b1e-8f0a-4c7e-9b9e-0a8c2f6d1e01';
   const OTHER = '2d1f3b1e-8f0a-4c7e-9b9e-0a8c2f6d1e02';
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let usage: UsageReader;
 
   const query = (overrides: Partial<UsageQuery> = {}): UsageQuery => ({
@@ -23,7 +23,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Usage repository', () => {
   };
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     const relay = await fixture.relay();
     const { runners } = new RunnersFixture(fixture, relay);
     usage = new UsageReader(new UsageRepository(), runners, relay);
@@ -101,10 +100,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Usage repository', () => {
         ('6d1f3b1e-8f0a-4c7e-9b9e-0a8c2f6d1e09', 'openai', 'gpt', 4, 400, 80, 0, 0, 'estimated', 0.05),
         ('6d1f3b1e-8f0a-4c7e-9b9e-0a8c2f6d1e10', 'openai', 'gpt', 9, 9000, 900, 0, 0, 'estimated', 9);
     `);
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   it.each([

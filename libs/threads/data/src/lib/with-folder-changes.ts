@@ -4,7 +4,7 @@ import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { ApiClient, sessionWatchWorkspace } from '@pi-kit/api';
 import type { WatchEvent } from '@pi-kit/protocol';
 import { EMPTY, fromEvent, map, type Observable, of, pipe, Subject, switchMap, tap, timer } from 'rxjs';
-import { type Dropped, reconnectingEvents } from './reconnecting-events';
+import { type Dropped, reconnectingEvents } from '@pi-kit/agent-client';
 import { THREADS_POLICY } from './threads-policy';
 
 /** The folder changed: the paths it says (relative to the folder), `overflow` for "read everything again", `headMoved` when git's `HEAD` moved. */

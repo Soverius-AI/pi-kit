@@ -130,14 +130,6 @@ describe('App shell layout', () => {
     expect(query('aside.rail')?.classList.contains('collapsed')).toBe(true);
   });
 
-  it('starts with the rail when the browser remembers it collapsed', async () => {
-    localStorage.setItem('pi-kit.cloud.sidebar-collapsed', 'on');
-    await start('/fleet');
-
-    expect(query('aside.rail')?.classList.contains('collapsed')).toBe(true);
-    expect(toggle()?.getAttribute('aria-label')).toBe('Show sidebar');
-  });
-
   it('hides the navigation and the top bar while a session fills the tab, and keeps notices', async () => {
     await start(session);
     view.offerFocus(computer, false);

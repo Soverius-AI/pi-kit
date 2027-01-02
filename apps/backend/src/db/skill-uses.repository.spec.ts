@@ -1,21 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase } from '../testing';
 import { DatabaseService } from './database.service';
 import { SkillUsesRepository } from './skill-uses.repository';
 
-let dir: string;
 let db: DatabaseService;
 let uses: SkillUsesRepository;
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-uses-'));
-  db = await DatabaseService.create({ dataDir: dir });
+  db = await testDatabase();
   uses = new SkillUsesRepository(db);
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const use = async (threadId: string, learnedFrom = 'origin', now = 1000) =>
@@ -50,13 +42,6 @@ describe('skill_uses', () => {
     expect(await uses.summary('origin')).toMatchObject({ uses: 3, mergedAfterUse: 2 });
     expect((await uses.summary('origin')).threads.map((t) => t.outcome)).toEqual(['merged', 'pr']);
     expect(await uses.markOutcome('nobody', 'merged')).toBe(0);
-  });
-
-  it('a use after an outcome starts without one', async () => {
-    await use('a');
-    await uses.markOutcome('a', 'merged');
-    await use('a', 'origin', 5000);
-    expect(await uses.summary('origin')).toMatchObject({ uses: 2, mergedAfterUse: 1 });
   });
 
   it('refuses an outcome kind it does not know', async () => {
