@@ -60,6 +60,9 @@ describe('Settings › Mobile devices', () => {
   it('is off until switched on, says what gets downloaded and hides sharing until then', () => {
     const { element, find } = render();
     expect(devices.loadOwn).toHaveBeenCalled();
+    expect(find('mobile-devices-ios')?.textContent).toContain('available');
+    expect(find('mobile-devices-android')?.textContent).toContain('not available');
+    expect(find('mobile-devices-android')?.textContent).toContain('Needs the Android SDK');
     expect(find('mobile-devices-state')?.textContent).toContain('off');
     expect(element.textContent).toContain('downloads a device runtime');
     expect(find('mobile-devices-share')).toBeNull();
@@ -100,13 +103,6 @@ describe('Settings › Mobile devices', () => {
     const { find } = render();
     expect(find('mobile-devices-state')?.textContent).toContain('runtime failed');
     expect(find('mobile-devices-runtime-error')?.textContent).toContain('pinned integrity');
-  });
-
-  it('says what this computer can run and what is missing', () => {
-    const { find } = render();
-    expect(find('mobile-devices-ios')?.textContent).toContain('available');
-    expect(find('mobile-devices-android')?.textContent).toContain('not available');
-    expect(find('mobile-devices-android')?.textContent).toContain('Needs the Android SDK');
   });
 
   it('explains itself where nothing can be hosted and points to a paired Mac', () => {

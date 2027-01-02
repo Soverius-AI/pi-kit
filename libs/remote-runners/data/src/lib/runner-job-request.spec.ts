@@ -18,7 +18,6 @@ describe('RunnerJobRequest', () => {
     const again = request.input({ ...draft });
 
     expect(first.requestId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(again.requestId).toBe(first.requestId);
     expect(again).toEqual({ ...draft, requestId: first.requestId });
   });
 

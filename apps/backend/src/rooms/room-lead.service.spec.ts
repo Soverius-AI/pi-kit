@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROOMS_SETTING_KEY, type RoomStreamLine } from '@pi-kit/protocol';
+import { testDatabase, testDirectory, testRoom } from '../testing';
 import { RoomAssistant } from './room-assistant.service';
 import { RoomAssistantRepository } from '../db/room-assistant.repository';
 import { RoomMemory } from './room-memory';
@@ -69,7 +69,7 @@ const bindToolGate = (value: RoomToolGate) => {
 const settle = () => vi.waitFor(() => expect(lead.state(roomId)).not.toBe('working'), { timeout: 5000 });
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-room-lead-')));
+  base = realpathSync(testDirectory('pk-room-lead-'));
   project = join(base, 'pi-kit');
   mkdirSync(project);
   const git = (...args: string[]) =>
@@ -78,7 +78,7 @@ beforeEach(async () => {
   writeFileSync(join(project, 'a.txt'), 'a\n');
   git('add', '.');
   git('commit', '-q', '-m', 'first');
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
+  db = await testDatabase(join(base, 'data'));
   rows = new ThreadsRepository(db);
   rooms = new RoomsRepository(db);
   const sessionPath = join(base, 'source.jsonl');
@@ -165,12 +165,22 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await lead.onApplicationShutdown();
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
 });
 
 describe('the room lead', () => {
-  it('reads room detail without creating a lead, session, or run', async () => {
+  const reportTool = {
+    name: 'report_read',
+    parameters: {},
+    annotations: { readOnlyHint: true },
+    sourceInfo: { scope: 'user' },
+  } as never;
+  const quietAssistant = {
+    enabled: async () => true,
+    canWake: async () => false,
+    briefing: async () => '',
+    prepare: async () => project,
+  };
+  it('creates no lead or run on refresh and waits until first preparation to set the owner gate', async () => {
     const before = await rows.list({ includeArchived: true });
     expect((await rooms.get(roomId))?.leadThreadId).toBeNull();
     for (let refresh = 0; refresh < 2; refresh++) {
@@ -180,6 +190,11 @@ describe('the room lead', () => {
     expect(await rows.list({ includeArchived: true })).toEqual(before);
     expect(threads.create).not.toHaveBeenCalled();
     expect(runHeadless).not.toHaveBeenCalled();
+    await lead.onModuleInit();
+    const leadId = await lead.prepare(roomId);
+    expect(await gate.mode(leadId)).toBe('ask-owner');
+    expect(await gate.mode('source')).toBeUndefined();
+    expect(threads.setProtection).not.toHaveBeenCalled();
   });
 
   it('keeps Cloud policy with the queued message and out of later headless checks', async () => {
@@ -265,19 +280,13 @@ describe('the room lead', () => {
     async (kind) => {
       const threadId = await lead.prepare(roomId);
       const session = { threadId, resolve: () => undefined };
-      const tool = {
-        name: 'report_read',
-        parameters: {},
-        annotations: { readOnlyHint: true },
-        sourceInfo: { scope: 'user' },
-      } as never;
       const history = new RoomRunsRepository(db);
       const store = new RoomAssistantRepository(db);
       const decisions: string[] = [];
       runHeadless.mockImplementationOnce(async () => {
         await lead.post(roomId, { text: 'Owner follow-up', route: 'lead' });
-        decisions.push((await gate.decide(session, 'ask-owner', tool, {})).kind);
-        decisions.push((await gate.decide(session, 'ask-owner', tool, {})).kind);
+        decisions.push((await gate.decide(session, 'ask-owner', reportTool, {})).kind);
+        decisions.push((await gate.decide(session, 'ask-owner', reportTool, {})).kind);
         return { status: 'aborted' };
       });
       await lead.nudge(roomId, 'Check', { kind, title: 'Check' });
@@ -306,15 +315,9 @@ describe('the room lead', () => {
 
   it('records an unavailable verification as failed without asking for permission or blocking the next check', async () => {
     const threadId = await lead.prepare(roomId);
-    const tool = {
-      name: 'report_read',
-      parameters: {},
-      annotations: { readOnlyHint: true },
-      sourceInfo: { scope: 'user' },
-    } as never;
     vi.spyOn(permissions, 'check').mockResolvedValueOnce('unavailable');
     runHeadless.mockImplementationOnce(async () => {
-      await gate.decide({ threadId, resolve: () => undefined }, 'ask-owner', tool, {});
+      await gate.decide({ threadId, resolve: () => undefined }, 'ask-owner', reportTool, {});
       return { status: 'interrupted' };
     });
     const cause = { kind: 'schedule', title: 'Check' } as const;
@@ -344,15 +347,9 @@ describe('the room lead', () => {
   it('binds a one-use choice to the live turn and unchanged input, and blocks an archived lead', async () => {
     const threadId = await lead.prepare(roomId);
     const session = { threadId, resolve: () => undefined };
-    const tool = {
-      name: 'report_read',
-      parameters: {},
-      annotations: { readOnlyHint: true },
-      sourceInfo: { scope: 'user' },
-    } as never;
     const input = { query: 'first' };
     const choice = async () => {
-      const decision = await gate.decide(session, 'ask-owner', tool, input);
+      const decision = await gate.decide(session, 'ask-owner', reportTool, input);
       if (decision.kind !== 'ask') throw Error('Expected challenge');
       return decision.accept;
     };
@@ -369,16 +366,11 @@ describe('the room lead', () => {
       const late = await choice();
       await rooms.archive(roomId, Date.now());
       expect(await late(true)).toBe(false);
-      expect((await gate.decide(session, 'ask-owner', tool, input)).kind).toBe('block');
+      expect((await gate.decide(session, 'ask-owner', reportTool, input)).kind).toBe('block');
     });
   });
   it('continues an owner-approved worker result ahead of a disabled proactive wake', async () => {
-    lead.setAssistant({
-      enabled: async () => true,
-      canWake: async () => false,
-      briefing: async () => '',
-      prepare: async () => project,
-    });
+    lead.setAssistant(quietAssistant);
     await lead.nudge(roomId, 'Scheduled check', { kind: 'schedule', title: 'Scheduled check' });
     expect(await lead.pending(roomId)).toBe(1);
     expect(runHeadless).not.toHaveBeenCalled();
@@ -390,22 +382,14 @@ describe('the room lead', () => {
     expect((await rooms.nextWake(roomId))?.cause.kind).toBe('schedule');
   });
   it('gives a personal assistant prompt without coding-worker delegation and permits owned outputs', async () => {
-    const personal = await rooms.insert({
-      id: '27f5d2ca-8608-4c92-bf71-a011a7b7f966',
-      title: 'Personal',
-      repository: '',
-      baseCommit: '',
-      summary: 'Help me plan tomorrow.',
-      sourceThreadId: null,
-      projectFolder: null,
-      createdAt: Date.now(),
-    });
-    lead.setAssistant({
-      enabled: async () => true,
-      canWake: async () => false,
-      briefing: async () => '',
-      prepare: async () => project,
-    });
+    const personal = await rooms.insert(
+      testRoom({
+        id: '27f5d2ca-8608-4c92-bf71-a011a7b7f966',
+        summary: 'Help me plan tomorrow.',
+        createdAt: Date.now(),
+      }),
+    );
+    lead.setAssistant(quietAssistant);
     await lead.post(personal.id, { text: 'Prepare a brief.', route: 'lead' });
     await vi.waitFor(() => expect(lead.state(personal.id)).toBe('idle'));
     const prompt = (runHeadless.mock.calls[0] as unknown as [string, string])[1];
@@ -439,13 +423,6 @@ describe('the room lead', () => {
     await settle();
     expect((await rooms.events(roomId)).filter((event) => event.actor === 'owner')).toHaveLength(1);
   });
-  it('makes every room lead a read-only session that asks its owner, and only leads', async () => {
-    await lead.onModuleInit();
-    const leadId = await lead.prepare(roomId);
-    expect(await gate.mode(leadId)).toBe('ask-owner');
-    expect(await gate.mode('source')).toBeUndefined();
-  });
-
   it.each(['room chat', 'messaging channel'] as const)(
     'makes automatic room memory available in normal %s without a remember command',
     async (source) => {
@@ -620,11 +597,6 @@ describe('the room lead', () => {
     expect(told).toEqual(['live whole: ', 'live whole: I would split ', 'live more: this.', 'live done', 'answer']);
   });
 
-  it('starts the lead on the host while rooms do not use the sandbox', async () => {
-    await lead.prepare(roomId);
-    expect(threads.setProtection).not.toHaveBeenCalled();
-  });
-
   it('delegates cwd selection to the workspace execution policy without setting another sandbox policy', async () => {
     const cwd = join(base, 'selected-room-workspace');
     const initialCwd = vi.fn(async () => cwd);
@@ -640,7 +612,7 @@ describe('the room lead', () => {
     expect(threads.setProtection).not.toHaveBeenCalled();
   });
 
-  it('passes images to the lead and records how many came with the message', async () => {
+  it('records and forwards images, then reuses the lead for a plain follow-up', async () => {
     const images = [
       { mimeType: 'image/png' as const, data: 'iVBORw0KGgo=' },
       { mimeType: 'image/jpeg' as const, data: '/9j/4AAQ' },
@@ -651,11 +623,6 @@ describe('the room lead', () => {
     const call = runHeadless.mock.calls[0] as unknown as [string, string, { images: unknown }];
     expect(call[2].images).toEqual(images);
     expect((await lead.detail(roomId)).events[0].images).toBe(2);
-  });
-
-  it('reuses the lead and sends later messages as they are', async () => {
-    await lead.post(roomId, { text: 'First', route: 'lead' });
-    await settle();
     await lead.post(roomId, { text: 'Second', route: 'lead' });
     await settle();
     const calls = runHeadless.mock.calls as unknown as [string, string][];
@@ -663,21 +630,16 @@ describe('the room lead', () => {
     expect(calls[1][1]).toBe('Second');
   });
 
-  it('keeps the lead out of the thread list', async () => {
+  it('hides both the lead and consultant from visible threads', async () => {
     await lead.post(roomId, { text: 'Hello', route: 'lead' });
     await settle();
-    expect((await rows.list()).map((row) => row.id)).toEqual(['source']);
-    expect((await rows.visible()).map((row) => row.id)).toEqual(['source']);
-    expect((await rows.all()).map((row) => row.id).sort()).toEqual(['lead-1', 'source']);
-  });
-
-  it('keeps consultant threads out of the thread list too', async () => {
     const path = join(base, 'consultant.jsonl');
     writeFileSync(path, '{}\n');
     await rows.insertDraft({ id: 'consultant', sessionPath: path, cwd: project, baseCommit: null });
     await new RoomPlaybooksRepository(db).addConsultThread('consultant', roomId, 'security');
     expect((await rows.list()).map((row) => row.id)).toEqual(['source']);
     expect((await rows.visible()).map((row) => row.id)).toEqual(['source']);
+    expect((await rows.all()).map((row) => row.id).sort()).toEqual(['consultant', 'lead-1', 'source']);
   });
 
   it('posts notes without prompting and preserves a second owner message while the lead works', async () => {
@@ -791,7 +753,7 @@ describe('the room lead', () => {
     await settle();
   });
 
-  it('gives the room its own folder, renames it and archives it without deleting anything', async () => {
+  it('updates title and mode, then archives without deleting the room folder', async () => {
     const detail = await lead.detail(roomId);
     expect(detail.folder).toBe(join(base, 'data', 'rooms', roomId));
     expect(existsSync(join(detail.folder as string, 'playbooks'))).toBe(true);
@@ -802,16 +764,13 @@ describe('the room lead', () => {
     expect(renamed.events.at(-1)?.text).toContain('Watcher fix everywhere');
     expect(lines.at(-1)).toMatchObject({ type: 'room', title: 'Watcher fix everywhere' });
     expect((await rooms.active()).map((room) => room.title)).toEqual(['Watcher fix everywhere']);
+    const assisted = await lead.update(roomId, { mode: 'assisted' });
+    expect(assisted.mode).toBe('assisted');
+    expect(assisted.events.at(-1)?.text).toContain('Assisted');
     await lead.archive(roomId);
     expect(await rooms.active()).toEqual([]);
     await expect(lead.detail(roomId)).rejects.toThrow('No room with this id');
     expect(existsSync(join(detail.folder as string, 'playbooks'))).toBe(true);
-  });
-
-  it('switches the room to assisted and says so in the room', async () => {
-    const detail = await lead.update(roomId, { mode: 'assisted' });
-    expect(detail.mode).toBe('assisted');
-    expect(detail.events.at(-1)?.text).toContain('Assisted');
   });
 
   it('reports a failed turn', async () => {
@@ -864,11 +823,8 @@ describe('the room’s playbook', () => {
     expect(await rooms.pendingWakes(roomId)).toBe(0);
   });
 
-  it('lists the playbooks of the room’s own folder', async () => {
-    expect((await lead.roomPlaybooks(roomId)).map((p) => p.name).sort()).toEqual(['release', 'triage']);
-  });
-
   it('attaches, switches and removes a playbook, each at its first stage and with a note', async () => {
+    expect((await lead.roomPlaybooks(roomId)).map((p) => p.name).sort()).toEqual(['release', 'triage']);
     let detail = await lead.update(roomId, { playbook: 'triage' });
     expect([detail.playbook, detail.stage, detail.mode]).toEqual(['triage', 'collect', 'assisted']);
     detail = await lead.update(roomId, { playbook: 'release' });
@@ -882,15 +838,10 @@ describe('the room’s playbook', () => {
     ]);
   });
 
-  it('refuses a playbook that is missing, and any change while the lead answers', async () => {
+  it('rejects missing and mid-turn changes, then briefs once on a newly attached playbook', async () => {
     await expect(lead.update(roomId, { playbook: 'nope' })).rejects.toBeInstanceOf(ConflictException);
     await lead.post(roomId, { text: 'Start.', route: 'lead' });
     await expect(lead.update(roomId, { playbook: 'triage' })).rejects.toThrow(LEAD_BUSY);
-    await settle();
-  });
-
-  it('briefs the lead on the new playbook with its next prompt, once', async () => {
-    await lead.post(roomId, { text: 'Start.', route: 'lead' });
     await settle();
     await lead.update(roomId, { playbook: 'triage' });
     await lead.post(roomId, { text: 'Go on.', route: 'lead' });

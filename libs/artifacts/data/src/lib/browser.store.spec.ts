@@ -1,3 +1,4 @@
+import { deferred } from '@pi-kit/testing';
 import { inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -10,18 +11,28 @@ import {
   peerBrowserState,
   provideMockApi,
 } from '@pi-kit/api';
-import { emptyBrowserState } from '@pi-kit/protocol';
+import { emptyBrowserState, type BrowserState, type BrowserResult, type BrowserAction } from '@pi-kit/protocol';
 import { BrowserStore } from './browser.store';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 describe('BrowserStore ownership', () => {
+  function watch(
+    read: (id: string) => Promise<BrowserState>,
+    write: (action: BrowserAction) => Promise<BrowserResult>,
+  ) {
+    TestBed.configureTestingModule({
+      providers: [
+        BrowserStore,
+        ...provideMockApi([
+          [browserState, read, (o) => [o.path?.['id']]],
+          [browserAction, write, (o) => [o.body]],
+        ]),
+      ],
+    });
+    const store = TestBed.inject(BrowserStore);
+    store.watch('a', 750);
+    return store;
+  }
+
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.useRealTimers();
@@ -29,21 +40,11 @@ describe('BrowserStore ownership', () => {
 
   it('rejects an old chat read and a late mutation after selecting another chat', async () => {
     vi.useFakeTimers();
-    const oldRead = deferred<ReturnType<typeof emptyBrowserState>>();
-    const oldWrite = deferred<{ state: ReturnType<typeof emptyBrowserState> }>();
+    const oldRead = deferred<BrowserState>();
+    const oldWrite = deferred<BrowserResult>();
     const read = vi.fn((id: string) => (id === 'a' ? oldRead.promise : Promise.resolve(emptyBrowserState(id, true))));
     const write = vi.fn(() => oldWrite.promise);
-    TestBed.configureTestingModule({
-      providers: [
-        BrowserStore,
-        ...provideMockApi([
-          [browserState, read, (o) => [o.path?.['id']]],
-          [browserAction, write, () => []],
-        ]),
-      ],
-    });
-    const store = TestBed.inject(BrowserStore);
-    store.watch('a', 750);
+    const store = watch(read, write);
     const action = store.act({ action: 'navigate', url: 'http://localhost:3000' });
     store.watch('b', 750);
     await vi.advanceTimersByTimeAsync(0);
@@ -57,22 +58,12 @@ describe('BrowserStore ownership', () => {
 
   it('does not let a poll begun before navigation overwrite the confirmed page', async () => {
     vi.useFakeTimers();
-    const stale = deferred<ReturnType<typeof emptyBrowserState>>();
+    const stale = deferred<BrowserState>();
     const read = vi.fn(() => stale.promise);
     const write = vi.fn(async () => ({
       state: { ...emptyBrowserState('a', true), open: true, url: 'http://localhost:3000/' },
     }));
-    TestBed.configureTestingModule({
-      providers: [
-        BrowserStore,
-        ...provideMockApi([
-          [browserState, read, () => []],
-          [browserAction, write, () => []],
-        ]),
-      ],
-    });
-    const store = TestBed.inject(BrowserStore);
-    store.watch('a', 750);
+    const store = watch(read, write);
     await store.act({ action: 'navigate', url: 'http://localhost:3000' });
     stale.resolve(emptyBrowserState('a', true));
     await vi.advanceTimersByTimeAsync(0);
@@ -84,22 +75,12 @@ describe('BrowserStore ownership', () => {
     expect(read).toHaveBeenCalledTimes(before);
   });
   it('shows the picker as active immediately and preserves Stop while its start request is pending', async () => {
-    const started = deferred<{ state: ReturnType<typeof emptyBrowserState> }>();
+    const started = deferred<BrowserResult>();
     const state = { ...emptyBrowserState('a', true), open: true, documentId: 'doc' };
     const write = vi.fn((action) =>
       action.enabled ? started.promise : Promise.resolve({ state: { ...state, inspecting: false } }),
     );
-    TestBed.configureTestingModule({
-      providers: [
-        BrowserStore,
-        ...provideMockApi([
-          [browserState, async () => state, () => []],
-          [browserAction, write, (o) => [o.body]],
-        ]),
-      ],
-    });
-    const store = TestBed.inject(BrowserStore);
-    store.watch('a', 750);
+    const store = watch(async () => state, write);
     await vi.waitFor(() => expect(store.page()?.open).toBe(true));
     const start = store.act({ action: 'inspect', enabled: true });
     expect(store.page()?.inspecting).toBe(true);
@@ -114,19 +95,9 @@ describe('BrowserStore ownership', () => {
   });
 
   it('discards a queued inspection stop when its chat changes', async () => {
-    const started = deferred<{ state: ReturnType<typeof emptyBrowserState> }>();
+    const started = deferred<BrowserResult>();
     const write = vi.fn(() => started.promise);
-    TestBed.configureTestingModule({
-      providers: [
-        BrowserStore,
-        ...provideMockApi([
-          [browserState, async (id: string) => emptyBrowserState(id, true), (o) => [o.path?.['id']]],
-          [browserAction, write, () => []],
-        ]),
-      ],
-    });
-    const store = TestBed.inject(BrowserStore);
-    store.watch('a', 750);
+    const store = watch(async (id) => emptyBrowserState(id, true), write);
     const start = store.act({ action: 'inspect', enabled: true });
     const stop = store.act({ action: 'inspect', enabled: false });
     store.watch('b', 750);
@@ -139,23 +110,12 @@ describe('BrowserStore ownership', () => {
 
   it('restores the inspection button if native inspection fails to start', async () => {
     const state = { ...emptyBrowserState('a', true), open: true, inspecting: false };
-    TestBed.configureTestingModule({
-      providers: [
-        BrowserStore,
-        ...provideMockApi([
-          [browserState, async () => state, () => []],
-          [
-            browserAction,
-            async () => {
-              throw new Error('Picker unavailable');
-            },
-            () => [],
-          ],
-        ]),
-      ],
-    });
-    const store = TestBed.inject(BrowserStore);
-    store.watch('a', 750);
+    const store = watch(
+      async () => state,
+      async () => {
+        throw new Error('Picker unavailable');
+      },
+    );
     await vi.waitFor(() => expect(store.page()?.open).toBe(true));
     await store.act({ action: 'inspect', enabled: true });
     expect(store.page()?.inspecting).toBe(false);

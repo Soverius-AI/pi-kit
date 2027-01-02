@@ -2,7 +2,7 @@ import { CloudConfig } from '../app/cloud-config';
 import { ConflictException } from '@nestjs/common';
 import { INTERACTIVE_USAGE_WINDOW_MS, type UsageMeasurement } from '@pi-kit/remote-protocol';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { RunnersFixture } from '../runners/runners.fixture';
@@ -12,7 +12,7 @@ import { UsageLedger, type InteractiveAttribution } from './usage-ledger';
 import { UsageLedgerRepository } from './usage-ledger.repository';
 
 describe.skipIf(!SchemaTestDatabase.url)('Usage ledger', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let ledger: UsageLedger;
   let reader: UsageReader;
   let team: string;
@@ -44,14 +44,9 @@ describe.skipIf(!SchemaTestDatabase.url)('Usage ledger', () => {
       from remote_usage_report r left join remote_usage_line l on l.operation=r.operation order by l.provider`;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     const relay = await fixture.relay();
     ledger = new UsageLedger(new UsageLedgerRepository(relay), relay);
     reader = new UsageReader(new UsageRepository(), new RunnersFixture(fixture, relay).runners, relay);
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {

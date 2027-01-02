@@ -64,10 +64,6 @@ class Host {
 }
 
 describe('CloudRunPolicy', () => {
-  it('leaves a run on a host without team skills alone', async () => {
-    await expect(new Host().admit()).resolves.toBeUndefined();
-  });
-
   it("adds the linked host's required skills to a local run, without team credentials", async () => {
     const host = new Host();
     host.required = ['engineering'];

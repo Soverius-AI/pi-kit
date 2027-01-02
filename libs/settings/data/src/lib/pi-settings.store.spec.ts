@@ -9,7 +9,7 @@ import {
   settingsValues,
 } from '@pi-kit/api';
 import type { PiSettings } from '@pi-kit/protocol';
-import { fakeThreads, thread } from '@pi-kit/testing';
+import { deferNext, fakeThreads, thread } from '@pi-kit/testing';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { PiSettingsStore } from './pi-settings.store';
 import { SettingsStore } from './settings.store';
@@ -51,21 +51,10 @@ describe('PiSettingsStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('regression: reads only pi’s settings for the folder, never the providers and models', async () => {
-    const store = TestBed.inject(PiSettingsStore);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(store.settings()?.autoCompaction).toBe(true);
-    expect(api.values).toHaveBeenCalledExactlyOnceWith('/a');
-    expect(api.overview).not.toHaveBeenCalled();
-    expect(api.providers).not.toHaveBeenCalled();
-    expect(api.models).not.toHaveBeenCalled();
-  });
-
   it('saves in order through the dialog and keeps the newer optimistic edit', async () => {
     const store = TestBed.inject(PiSettingsStore);
     await vi.advanceTimersByTimeAsync(0);
-    let finish!: (value: PiSettings) => void;
-    api.patch.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const { resolve: finish } = deferNext<PiSettings>(api.patch);
     const first = store.patch({ steeringMode: 'one-at-a-time' });
     const second = store.patch({ steeringMode: 'all' });
     await vi.advanceTimersByTimeAsync(0);
@@ -83,8 +72,7 @@ describe('PiSettingsStore', () => {
   it('a read that began before a save cannot replace what the save confirmed', async () => {
     const store = TestBed.inject(PiSettingsStore);
     await vi.advanceTimersByTimeAsync(0);
-    let finishRead!: (value: PiSettings) => void;
-    api.values.mockImplementationOnce(() => new Promise((resolve) => (finishRead = resolve)));
+    const { resolve: finishRead } = deferNext<PiSettings>(api.values);
     const reading = store.loadSettings();
     await store.patch({ retryEnabled: false });
     finishRead(values());
@@ -111,9 +99,14 @@ describe('PiSettingsStore', () => {
     expect(markReload).toHaveBeenCalledExactlyOnceWith('the model scope');
   });
 
-  it('saves to the folder the section opened for, even after another thread opens', async () => {
+  it('reads only folder settings and saves to that folder even after another thread opens', async () => {
     const store = TestBed.inject(PiSettingsStore);
     await vi.advanceTimersByTimeAsync(0);
+    expect(store.settings()?.autoCompaction).toBe(true);
+    expect(api.values).toHaveBeenCalledExactlyOnceWith('/a');
+    expect(api.overview).not.toHaveBeenCalled();
+    expect(api.providers).not.toHaveBeenCalled();
+    expect(api.models).not.toHaveBeenCalled();
     threads.open(thread('t2', { cwd: '/b' }));
     await store.patch({ enabledModels: ['b/*'] });
     expect(api.patch).toHaveBeenLastCalledWith({ enabledModels: ['b/*'] }, '/a');
@@ -122,8 +115,7 @@ describe('PiSettingsStore', () => {
   it('regression: a section opened again shows the last pi settings at once and still reads them again', async () => {
     TestBed.inject(PiSettingsStore);
     await vi.advanceTimersByTimeAsync(0);
-    let finish!: (value: PiSettings) => void;
-    api.values.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const { resolve: finish } = deferNext<PiSettings>(api.values);
     const reopened = Injector.create({ providers: [PiSettingsStore], parent: TestBed.inject(Injector) }).get(
       PiSettingsStore,
     );
@@ -138,8 +130,7 @@ describe('PiSettingsStore', () => {
     const closing = Injector.create({ providers: [PiSettingsStore], parent: TestBed.inject(Injector) });
     const first = closing.get(PiSettingsStore);
     await vi.advanceTimersByTimeAsync(0);
-    let finish!: (value: PiSettings) => void;
-    api.patch.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const { resolve: finish } = deferNext<PiSettings>(api.patch);
     const saving = first.patch({ retryEnabled: false });
     closing.destroy();
     const reopened = Injector.create({ providers: [PiSettingsStore], parent: TestBed.inject(Injector) }).get(

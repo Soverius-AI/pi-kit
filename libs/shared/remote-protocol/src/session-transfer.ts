@@ -86,3 +86,11 @@ export type RemoteTransferReceipt = z.infer<typeof RemoteTransferReceiptSchema>;
 export type RemoteTransferImport = z.infer<typeof RemoteTransferImportSchema>;
 export type RemoteTransferCommand = z.infer<typeof RemoteTransferCommandSchema>;
 export type RemoteTransferResult = z.infer<typeof RemoteTransferResultSchema>;
+
+export const ConsoleTransferSchema = z.union([RemoteTransferConfirmationSchema, RemoteTransferAddressSchema]);
+export function confirmTransfer(
+  address: RemoteTransferAddress,
+  preview: RemoteTransferPreview,
+): RemoteTransferConfirmation {
+  return { ...address, checkpoint: preview.source.checkpoint, checkout: preview.checkout.key };
+}

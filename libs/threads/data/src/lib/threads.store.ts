@@ -7,14 +7,9 @@ import {
   WORKBENCH,
   appSettingsSetSetting,
   appSettingsSettings,
-  threadsClone,
   threadsCreate,
   threadsEvents,
-  threadsFork,
   threadsList,
-  threadsPatch,
-  threadsRemove,
-  threadsSeen,
   unwrap,
   workspacesAddWorkspace,
   workspacesForgetWorkspace,
@@ -57,7 +52,8 @@ import {
   type StateKind,
 } from '@pi-kit/threads/util';
 import { pipe, switchMap, tap } from 'rxjs';
-import { reconnectingEvents, type Dropped } from './reconnecting-events';
+import { threadFolder } from '@pi-kit/protocol';
+import { sessionActions, reconnectingEvents, type Dropped } from '@pi-kit/agent-client';
 import { THREADS_POLICY } from './threads-policy';
 import { withFolderChanges } from './with-folder-changes';
 import { TrustStore } from './trust.store';
@@ -144,7 +140,7 @@ export const ThreadsStore = signalStore(
       /** The folder the panels and pi work in: the selected thread's worktree while it has one, else the project's folder. */
       folder: computed(() => {
         const thread = selected();
-        return thread?.worktree?.exists ? thread.worktree.path : (thread?.cwd ?? workspace());
+        return thread ? threadFolder(thread) : workspace();
       }),
       projects,
       /** The projects the sidebar lists, in its order (⌘1 is the first). */
@@ -375,7 +371,9 @@ export const ThreadsStore = signalStore(
             t.id === thread.id ? withThreadState(t, { ...t.state, unseen: false, unread: false, cli: false }) : t,
           ),
         }));
-        void unwrap(threadsSeen({ client: api.client, path: { id: thread.id } })).catch(() => undefined);
+        void sessionActions({ client: api.client }, thread.id)
+          .seen()
+          .catch(() => undefined);
       },
 
       async toggleArchived(): Promise<void> {
@@ -410,39 +408,29 @@ export const ThreadsStore = signalStore(
       },
 
       async changeEngine(id: string, harness: ThreadHarness): Promise<void> {
-        const detail = await send(async () => {
-          const options = { client: api.client, path: { id } };
-          const change = threadsPatch({ ...options, body: { harness } });
-          if (harness.kind === 'pi' && (await change).response?.status === 410) {
-            if (!window.confirm(translate('session-tree.portable.recoverPi'))) return;
-            return unwrap(threadsPatch({ ...options, body: { harness, recoverMissingPi: true } }));
-          }
-          return unwrap(change);
-        });
+        const detail = await send(() =>
+          sessionActions({ client: api.client }, id).switchHarness(harness, () =>
+            window.confirm(translate('session-tree.portable.recoverPi')),
+          ),
+        );
         if (!detail) return;
         patchState(store, (state) => ({ threads: state.threads.map((t) => (t.id === id ? detail : t)) }));
       },
 
       async rename(id: string, title: string): Promise<void> {
-        await send(() => unwrap(threadsPatch({ client: api.client, path: { id }, body: { title } })));
+        await send(() => sessionActions({ client: api.client }, id).rename(title));
         await methods.refresh();
       },
 
       async setPinned(id: string, pinned: boolean): Promise<void> {
-        await send(() => unwrap(threadsPatch({ client: api.client, path: { id }, body: { pinned } })));
+        await send(() => sessionActions({ client: api.client }, id).patch({ pinned }));
         await methods.refresh();
       },
 
       /** Archives or unarchives; `worktree` says what happens to the thread's worktree when archiving (default: kept). */
       async setArchived(id: string, archived: boolean, worktree?: WorktreeKeep): Promise<void> {
         await send(() =>
-          unwrap(
-            threadsPatch({
-              client: api.client,
-              path: { id },
-              body: { archived, ...(archived && worktree ? { worktree } : {}) },
-            }),
-          ),
+          sessionActions({ client: api.client }, id).patch({ archived, ...(archived && worktree ? { worktree } : {}) }),
         );
         if (archived && store.selectedId() === id && !store.showArchived()) methods.select(undefined);
         await methods.refresh();
@@ -450,30 +438,20 @@ export const ThreadsStore = signalStore(
 
       /** Deletes the thread; `worktree` says what happens to its worktree (default: kept). */
       async remove(id: string, worktree?: WorktreeKeep | 'force'): Promise<void> {
-        await send(() =>
-          unwrap(
-            threadsRemove({
-              client: api.client,
-              path: { id },
-              query: { worktree: worktree && worktree !== 'keep' ? worktree : undefined },
-            }),
-          ),
-        );
+        await send(() => sessionActions({ client: api.client }, id).removeThread(worktree));
         if (store.selectedId() === id) methods.select(undefined);
         await methods.refresh();
       },
 
       /** The whole history into a new thread, or, with `entryId`, the path from the root to that entry (the tree's "Fork to new thread"). */
       async fork(id: string, entryId?: string): Promise<ThreadDetail> {
-        const thread = await send(() =>
-          unwrap(threadsFork({ client: api.client, path: { id }, body: entryId ? { entryId } : {} })),
-        );
+        const thread = await send(() => sessionActions({ client: api.client }, id).branch('fork', entryId));
         await methods.refresh();
         return thread;
       },
 
       async clone(id: string): Promise<ThreadDetail> {
-        const thread = await send(() => unwrap(threadsClone({ client: api.client, path: { id }, body: {} })));
+        const thread = await send(() => sessionActions({ client: api.client }, id).branch('clone'));
         await methods.refresh();
         return thread;
       },

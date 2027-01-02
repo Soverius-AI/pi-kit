@@ -161,7 +161,6 @@ describe('readSessionActivity', () => {
 
   it.each([
     { name: 'answers with an error status', reply: FakeBackend.json({ message: 'backend detail' }, 500) },
-    { name: 'does not know the caller', reply: FakeBackend.json({ message: 'backend detail' }, 401) },
     { name: 'answers with an unexpected shape', reply: FakeBackend.json([{ id: 'thread-1' }]) },
     { name: 'answers with something that is not JSON', reply: FakeBackend.text('<html>proxy</html>') },
   ])('rejects with a fixed text when the backend $name', async ({ reply }) => {

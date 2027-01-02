@@ -1,8 +1,7 @@
-import { inject } from '@angular/core';
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import {
-  ApiClient,
-  EntryApiClient,
+  provideMockEntry,
   provideMockApi,
   roomsArchive,
   roomsDetail,
@@ -40,7 +39,7 @@ const event = (seq: number, actor: RoomEvent['actor'], text: string): RoomEvent 
 
 describe('OpenRoomStore', () => {
   let lines: Subject<RoomStreamLine>;
-  const detail = vi.fn(async (): Promise<RoomDetail> => ({
+  const roomDetail = (): RoomDetail => ({
     room,
     summary: 'Run the tests.',
     lead: 'idle',
@@ -58,7 +57,8 @@ describe('OpenRoomStore', () => {
     leadQuestions: [],
     events: [event(1, 'owner', 'Hello')],
     tasks: [],
-  }));
+  });
+  const detail = vi.fn(async () => roomDetail());
   const post = vi.fn(async (body: { text: string }) => event(2, 'owner', body.text));
   const protectedState: ThreadProtection = {
     mode: 'sandboxed',
@@ -73,12 +73,12 @@ describe('OpenRoomStore', () => {
   const setProtection = vi.fn();
   const stream = vi.fn(() => lines.asObservable());
   const update = vi.fn(async (body: { title?: string }): Promise<RoomDetail> => ({
-    ...(await detail()),
+    ...roomDetail(),
     room: { ...room, title: body.title ?? room.title },
   }));
   const archive = vi.fn(async () => undefined);
   const listRuns = vi.fn(async (): Promise<RoomRun[]> => []);
-  const answerLead = vi.fn(async (): Promise<RoomDetail> => ({ ...(await detail()), lead: 'working' }));
+  const answerLead = vi.fn(async (): Promise<RoomDetail> => ({ ...roomDetail(), lead: 'working' }));
 
   beforeEach(() => {
     lines = new Subject<RoomStreamLine>();
@@ -108,13 +108,7 @@ describe('OpenRoomStore', () => {
           ],
           [[/\/api\/rooms\/[^/]+\/events/, stream, () => []]],
         ),
-        {
-          provide: EntryApiClient,
-          useFactory: () => {
-            const api = inject(ApiClient);
-            return { client: api.client, forOwner: () => api.client };
-          },
-        },
+        provideMockEntry(),
       ],
     });
   });
@@ -285,8 +279,7 @@ describe('OpenRoomStore', () => {
     store.close();
   });
   it('uses read-only effective room protection metadata even before a lead exists, then discovers the real lead from activity', async () => {
-    const initial = await detail();
-    detail.mockResolvedValueOnce({ ...initial, leadThreadId: null });
+    detail.mockResolvedValueOnce({ ...roomDetail(), leadThreadId: null });
     const store = TestBed.inject(OpenRoomStore);
     store.open(room);
     await vi.waitFor(() => expect(store.protection()).toEqual(protectedState));
@@ -296,7 +289,7 @@ describe('OpenRoomStore', () => {
     await vi.waitFor(() => expect(lines.observed).toBe(true));
     lines.next({ type: 'lead', state: 'working' });
     await vi.waitFor(() => expect(store.leadThreadId()).toBe('lead-1'));
-    expect(detail).toHaveBeenCalledTimes(3);
+    expect(detail).toHaveBeenCalledTimes(2);
     store.close();
   });
   it('keeps a manual bypass response stable against an older in-flight read and later stale generations', async () => {
@@ -305,13 +298,7 @@ describe('OpenRoomStore', () => {
       const store = TestBed.inject(OpenRoomStore);
       store.open(room);
       await vi.waitFor(() => expect(store.protection()).toEqual(protectedState));
-      let finish: (value: ThreadProtection) => void = () => undefined;
-      protection.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve;
-          }),
-      );
+      const { resolve: finish } = deferNext<ThreadProtection>(protection);
       const poll = intervals.mock.calls.find((call) => call[1] === 5000)?.[0];
       if (typeof poll !== 'function') throw new Error('Missing protection poll.');
       poll();
@@ -335,28 +322,15 @@ describe('OpenRoomStore', () => {
     const store = TestBed.inject(OpenRoomStore);
     store.open(room);
     await vi.waitFor(() => expect(store.protection()).toEqual(protectedState));
-    let oldFinish: (value: ThreadProtection) => void = () => undefined;
-    setProtection.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          oldFinish = resolve;
-        }),
-    );
+    const { resolve: oldFinish } = deferNext<ThreadProtection>(setProtection);
     const old = store.setSandboxed(false);
     await vi.waitFor(() => expect(store.protectionBusy()).toBe(true));
     const remote = { ...room, hostInstanceId: 'remote-host' };
-    const initial = await detail();
-    detail.mockResolvedValueOnce({ ...initial, room: remote, leadThreadId: 'remote-lead' });
+    detail.mockResolvedValueOnce({ ...roomDetail(), room: remote, leadThreadId: 'remote-lead' });
     store.open(remote);
     await vi.waitFor(() => expect(store.leadThreadId()).toBe('remote-lead'));
     await vi.waitFor(() => expect(store.protection()).toEqual(protectedState));
-    let nextFinish: (value: ThreadProtection) => void = () => undefined;
-    setProtection.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          nextFinish = resolve;
-        }),
-    );
+    const { resolve: nextFinish } = deferNext<ThreadProtection>(setProtection);
     const next = store.setSandboxed(false);
     oldFinish(bypassState);
     await old;

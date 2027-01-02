@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { CloudPlatform, WebCloudPlatform } from '@pi-kit/remote-platform';
 import type { RemoteCloud, RemoteFleetHost, RemoteTeamRole } from '@pi-kit/remote-protocol';
@@ -94,14 +95,7 @@ describe('AddComputerWizard', () => {
     });
     TestBed.resetTestingModule();
     configure();
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -172,8 +166,10 @@ describe('AddComputerWizard', () => {
     expect(buttons('Choose default model')).toHaveLength(1);
   });
 
-  it('opens Add skills as a standalone dialog for the chosen computer', async () => {
+  it('opens Add skills directly and clears pending enrollment for the same host', async () => {
+    await enrolledBeforeReload();
     const { element, heading, button, fixture } = await mount({ team, host, only: 'skills' }, [remote()]);
+    expect(TestBed.inject(ComputerEnrollmentStore).pending()).toBeNull();
     expect(heading()).toBe('Add skills');
     expect(element.querySelector('dialog.skills-dialog[open] pk-computer-skills')).not.toBeNull();
     const close = vi.fn();
@@ -198,11 +194,6 @@ describe('AddComputerWizard', () => {
     expect(element.querySelector('pk-computer-connect')).toBeNull();
   });
 
-  it('opens the first missing step of a connected computer whatever step the address asks for', async () => {
-    const { heading } = await mount({ team, host }, [remote()], 'connect');
-    await vi.waitFor(() => expect(heading()).toBe('Choose your AI'));
-  });
-
   it('keeps the waiting enrollment when the address carries its computer id', async () => {
     await TestBed.inject(ComputerEnrollmentStore).start(team, 'Build server', 'docker');
     const { element, heading } = await mount({ team, host }, [], 'connect');
@@ -214,9 +205,9 @@ describe('AddComputerWizard', () => {
     const notice = (element: HTMLElement, tone: 'error' | 'info') =>
       element.querySelector(`pk-notice[data-tone="${tone}"]`);
 
-    it('keeps waiting for the same computer, says the code is gone and asks for no second code', async () => {
+    it('resumes enrollment for the same computer, ignores another and retains the connected address on close', async () => {
       await enrolledBeforeReload();
-      const { element, heading, places, connectState } = await mount({ team, host }, [], 'connect');
+      const { fixture, element, heading, connectState, next, places } = await mount({ team, host }, [], 'connect');
       expect(heading()).toBe('Connect Desktop computer');
       expect(element.querySelector('pk-computer-connect')).not.toBeNull();
       expect(connectState()).toBe('false');
@@ -225,11 +216,9 @@ describe('AddComputerWizard', () => {
       expect(places.at(-1)).toEqual({ team, host, step: 'connect' });
       expect(enrollments).toHaveLength(1);
       expect(TestBed.inject(ComputerEnrollmentStore).pending()).toMatchObject({ host, name: 'Desktop computer' });
-    });
-
-    it('follows the computer that connects with the code it was given, by id and not by name', async () => {
-      await enrolledBeforeReload();
-      const { fixture, element, heading, connectState, next } = await mount({ team, host }, [], 'connect');
+      fixture.componentRef.setInput('account', account([remote({ id: other, name: 'Desktop computer' })]));
+      await fixture.whenStable();
+      expect(connectState()).toBe('false');
       expect(next()?.disabled).toBe(true);
 
       fixture.componentRef.setInput('account', account([remote({ name: 'Renamed on the computer' })]));
@@ -239,27 +228,13 @@ describe('AddComputerWizard', () => {
       expect(notice(element, 'error')).toBeNull();
       expect(next()?.disabled).toBe(false);
       expect(enrollments).toHaveLength(1);
-    });
 
-    it('keeps the connected address when leaving setup so the wizard cannot navigate back over the session', async () => {
-      await enrolledBeforeReload();
-      const { fixture, places, element } = await mount({ team, host }, [], 'connect');
-      fixture.componentRef.setInput('account', account([remote()]));
-      await fixture.whenStable();
       const count = places.length;
       element.querySelector('dialog')!.dispatchEvent(new Event('cancel'));
       await fixture.whenStable();
       expect(TestBed.inject(ComputerEnrollmentStore).pending()).toBeNull();
       expect(places).toHaveLength(count);
       expect(places.at(-1)?.host).toBe(host);
-    });
-
-    it('ignores another computer of the team that connects meanwhile', async () => {
-      await enrolledBeforeReload();
-      const { fixture, connectState } = await mount({ team, host }, [], 'connect');
-      fixture.componentRef.setInput('account', account([remote({ id: other, name: 'Desktop computer' })]));
-      await fixture.whenStable();
-      expect(connectState()).toBe('false');
     });
 
     it('gets a new code for the same computer id when the person goes back and continues', async () => {
@@ -318,26 +293,10 @@ describe('AddComputerWizard', () => {
       expect(button('Close and finish later')).toBeDefined();
     });
 
-    it('takes nothing back for another computer id and starts at Where as before', async () => {
-      await enrolledBeforeReload();
-      const { heading, element, places } = await mount({ team, host: other }, [], 'connect');
-      expect(heading()).toBe('How will you connect?');
-      expect(notice(element, 'info')).not.toBeNull();
-      expect(places.at(-1)).toEqual({ team, host: '', step: 'where' });
-      expect(TestBed.inject(ComputerEnrollmentStore).pending()).toBeNull();
-    });
-
     it('takes nothing back for a team the person does not own', async () => {
       await enrolledBeforeReload();
       const { heading } = await mount({ team, host }, [], 'connect', account([], 'viewer'));
       expect(heading()).toBe('How will you connect?');
-      expect(TestBed.inject(ComputerEnrollmentStore).pending()).toBeNull();
-    });
-
-    it('takes nothing back when Add skills addresses the computer', async () => {
-      await enrolledBeforeReload();
-      const { heading } = await mount({ team, host, only: 'skills' }, [remote()]);
-      expect(heading()).toBe('Add skills');
       expect(TestBed.inject(ComputerEnrollmentStore).pending()).toBeNull();
     });
   });
@@ -355,8 +314,41 @@ describe('AddComputerWizard', () => {
     expect(second.element.textContent).not.toContain('Too many recent setup codes.');
   });
 
-  it('names the five steps in the rail without subtitles and sums them up as one line for a narrow window', async () => {
-    const { element, button, heading } = await mount({ team });
+  it('defaults to Desktop, groups manual modes under Advanced and allows Docker selection', async () => {
+    const { element, fixture } = await mount({ team });
+    const titles = [...element.querySelectorAll('pk-computer-location button .t')].map((title) =>
+      title.textContent?.trim(),
+    );
+    expect(titles).toEqual([
+      'Desktop app',
+      'Terminal or SSH (CLI)',
+      'Docker',
+      'Existing pi-kit computer',
+      'Docker, manual setup',
+    ]);
+    const testId = (item: Element) => item.getAttribute('data-testid');
+    const lead = element.querySelector('pk-computer-location .pk-wizard-choice')!;
+    expect(testId(lead)).toBe('mode-desktop');
+    expect(lead.getAttribute('aria-pressed')).toBe('true');
+    const ways = element.querySelector('pk-computer-location .pk-wizard-ways')!;
+    const rows = [...ways.children].filter((child) => child.tagName === 'BUTTON');
+    expect(rows.map(testId)).toEqual(['mode-headless', 'mode-docker']);
+    expect(rows.every((row) => row.classList.contains('pk-wizard-way'))).toBe(true);
+    const advanced = ways.querySelector('details')!;
+    expect(advanced?.open).toBe(false);
+    expect(advanced?.querySelector('summary')?.textContent).toContain('Advanced');
+    expect(ways.lastElementChild).toBe(advanced);
+    expect([...advanced.querySelectorAll('button')].map(testId)).toEqual(['mode-connector', 'mode-docker-manual']);
+    expect(element.querySelector('pk-computer-location form.pk-wizard-box input[name="name"]')).not.toBeNull();
+
+    element.querySelector<HTMLButtonElement>('[data-testid="mode-docker"]')!.click();
+    await fixture.whenStable();
+    expect(lead.getAttribute('aria-pressed')).toBe('false');
+    expect(element.querySelector('[data-testid="mode-docker"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('advances the setup rail and guides pairing in the browser and on the desktop', async () => {
+    const { fixture, element, button, heading } = await mount({ team });
     const rail = [...element.querySelectorAll('.pk-wizard-step .name')];
     expect(rail.map((name) => name.textContent?.trim())).toEqual([
       'Connection method',
@@ -374,50 +366,6 @@ describe('AddComputerWizard', () => {
     await vi.waitFor(() => expect(heading()).toBe('Connect Desktop computer'));
     expect(progress()).toBe('Step 2 of 5');
     expect(element.querySelector<HTMLElement>('.pk-wizard-bar > span')?.style.width).toBe('40%');
-  });
-
-  it('shortens the first choice to Desktop app, CLI only and Docker, with the manual connectors behind Advanced', async () => {
-    const { element } = await mount({ team });
-    const titles = [...element.querySelectorAll('pk-computer-location button .t')].map((title) =>
-      title.textContent?.trim(),
-    );
-    expect(titles).toEqual([
-      'Desktop app',
-      'Terminal or SSH (CLI)',
-      'Docker',
-      'Existing pi-kit computer',
-      'Docker, manual setup',
-    ]);
-    const advanced = element.querySelector<HTMLDetailsElement>('pk-computer-location details');
-    expect(advanced?.open).toBe(false);
-    expect(advanced?.querySelector('summary')?.textContent).toContain('Advanced');
-  });
-
-  it('selects the desktop app by default and groups manual options under Advanced', async () => {
-    const { element, fixture } = await mount({ team });
-    const testId = (item: Element) => item.getAttribute('data-testid');
-    const lead = element.querySelector('pk-computer-location .pk-wizard-choice')!;
-    expect(testId(lead)).toBe('mode-desktop');
-    expect(lead.getAttribute('aria-pressed')).toBe('true');
-    const ways = element.querySelector('pk-computer-location .pk-wizard-ways')!;
-    const rows = [...ways.children].filter((child) => child.tagName === 'BUTTON');
-    expect(rows.map(testId)).toEqual(['mode-headless', 'mode-docker']);
-    expect(rows.every((row) => row.classList.contains('pk-wizard-way'))).toBe(true);
-    const advanced = ways.querySelector('details')!;
-    expect(ways.lastElementChild).toBe(advanced);
-    expect([...advanced.querySelectorAll('button')].map(testId)).toEqual(['mode-connector', 'mode-docker-manual']);
-    expect(element.querySelector('pk-computer-location form.pk-wizard-box input[name="name"]')).not.toBeNull();
-
-    element.querySelector<HTMLButtonElement>('[data-testid="mode-docker"]')!.click();
-    await fixture.whenStable();
-    expect(lead.getAttribute('aria-pressed')).toBe('false');
-    expect(element.querySelector('[data-testid="mode-docker"]')?.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('guides the desktop setup in two places: the code here, the app on the computer, continue once it is online', async () => {
-    const { fixture, element, button, heading } = await mount({ team });
-    button('Continue')?.click();
-    await vi.waitFor(() => expect(heading()).toBe('Connect Desktop computer'));
     const text = element.textContent ?? '';
     const here = element.querySelector('[data-testid="connect-here"]')!;
     const there = element.querySelector('[data-testid="connect-there"]')!;

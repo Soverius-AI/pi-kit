@@ -1,6 +1,6 @@
 import { english } from '@pi-kit/i18n/testing';
 import { idleState, thread } from '@pi-kit/testing';
-import { SECTION_HEADERS_ABOVE, groupThreads, matches, sortThreads, threadMeta } from './thread-groups';
+import { groupThreads, matches, sortThreads, threadMeta } from './thread-groups';
 import { contextLevel, countStates, shortTime, stateKinds, strongestKind, worstContext } from './thread-state';
 
 describe('stateKinds', () => {
@@ -13,11 +13,7 @@ describe('stateKinds', () => {
       'context',
     ]);
     expect(stateKinds(idleState())).toEqual([]);
-  });
-
-  it('what the user is looking at is no news: unread and cli do not show on the open thread, a failure still does on its row', () => {
-    const state = idleState({ lastRun: 'error', unread: true, cli: true });
-    expect(stateKinds(state, { looking: true })).toEqual(['error']);
+    expect(stateKinds(idleState({ lastRun: 'error', unread: true, cli: true }), { looking: true })).toEqual(['error']);
   });
 
   it('a project is lit by a stopped or failed run only until it has been seen, and never by the thread that is open', () => {
@@ -77,12 +73,8 @@ describe('shortTime', () => {
     expect(shortTime(english, now - 20_000, now)).toBe('now');
     expect(shortTime(english, now - 12 * 60_000, now)).toBe('12m');
     expect(shortTime(english, now - 2 * 3_600_000 - 5 * 60_000, now)).toBe('2h');
-    expect(shortTime(english, new Date(2026, 9, 13, 9, 0).getTime(), now)).toBe(
-      new Date(2026, 9, 13).toLocaleDateString('en-US', { weekday: 'short' }),
-    );
-    expect(shortTime(english, new Date(2026, 8, 3).getTime(), now)).toBe(
-      new Date(2026, 8, 3).toLocaleDateString('en-US', { day: 'numeric', month: 'short' }),
-    );
+    expect(shortTime(english, new Date(2026, 9, 13, 9, 0).getTime(), now)).toBe('Tue');
+    expect(shortTime(english, new Date(2026, 8, 3).getTime(), now)).toBe('Sep 3');
     expect(shortTime(english, new Date(2025, 8, 3).getTime(), now)).toContain('2025');
     expect(shortTime(english, now + 5000, now)).toBe('now');
   });
@@ -120,14 +112,13 @@ describe('the thread list helpers', () => {
     expect(matches(t, 'nothing')).toBe(false);
   });
 
-  it('a project’s threads are pinned first, then the newest; sections only past the threshold', () => {
+  it('sorts pinned threads first, then the newest, and groups older threads', () => {
     const list = [
       thread('old', { updatedAt: 1 }),
       thread('new', { updatedAt: 9 }),
       thread('pin', { updatedAt: 0, pinned: true }),
     ];
     expect(sortThreads(list).map((t) => t.id)).toEqual(['pin', 'new', 'old']);
-    expect(SECTION_HEADERS_ABOVE).toBe(8);
     expect(groupThreads(english, list, new Date(2026, 9, 16).getTime()).map((g) => g.label)).toEqual([
       'Pinned',
       'Older',

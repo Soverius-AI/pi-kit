@@ -1,97 +1,27 @@
-import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DatabaseService } from '../db/database.service';
+import { describe, expect, it } from 'vitest';
 import { MetaRepository } from '../db/meta.repository';
-import { type ThreadRow, ThreadsRepository, type WorktreeFacts } from '../db/threads.repository';
-import type { PiSessionService } from '../pi/pi-session.service';
-import type { TrustService } from '../pi/trust.service';
-import type { TerminalService } from '../terminal/terminal.service';
-import type { OutcomesService } from '../threads/outcomes.service';
-import type { ThreadStatusService } from '../threads/thread-status.service';
+import { type ThreadRow, type WorktreeFacts } from '../db/threads.repository';
 import { legacyDiscardKey, ownershipKey } from './isolated-worktree';
-import { WorktreeService } from './worktree.service';
+import {
+  base,
+  project,
+  db,
+  threads,
+  service,
+  terminals,
+  sessions,
+  recorder,
+  git,
+  worktreeThread,
+  worktreeService,
+  useWorktree,
+} from './worktree.testing';
 
-let base: string;
-let project: string;
-let db: DatabaseService;
-let threads: ThreadsRepository;
-let service: WorktreeService;
-let recorder: { recordMerged: ReturnType<typeof vi.fn>; recordPullRequest: ReturnType<typeof vi.fn> };
-let terminals: { start: ReturnType<typeof vi.fn>; write: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn> };
-let sessions: { has: () => boolean; isStreaming: () => boolean; dispose: ReturnType<typeof vi.fn> };
-const oldRoot = process.env['PI_KIT_WORKTREE_ROOT'];
-const oldGh = process.env['PI_KIT_GH'];
+useWorktree();
 
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-    encoding: 'utf8',
-  });
-
-beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-wt-')));
-  project = join(base, 'proj');
-  mkdirSync(project);
-  git(project, 'init', '-q', '-b', 'main');
-  writeFileSync(join(project, 'a.txt'), 'one\n');
-  writeFileSync(join(project, 'b.txt'), 'bee\n');
-  git(project, 'add', '-A');
-  git(project, 'commit', '-q', '-m', 'first');
-  process.env['PI_KIT_WORKTREE_ROOT'] = join(base, 'worktrees');
-  process.env['PI_KIT_GH'] = 'none';
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
-  const meta = new MetaRepository(db);
-  await meta.touchWorkspace(project);
-  threads = new ThreadsRepository(db);
-  terminals = { start: vi.fn(), write: vi.fn(), kill: vi.fn() };
-  sessions = { has: () => false, isStreaming: () => false, dispose: vi.fn() };
-  const trust = { useWorktrees: vi.fn() } as unknown as TrustService;
-  const status = { touch: vi.fn(), listChanged: vi.fn() } as unknown as ThreadStatusService;
-  recorder = { recordMerged: vi.fn(), recordPullRequest: vi.fn() };
-  const outcomes = recorder as unknown as OutcomesService;
-  service = new WorktreeService(
-    meta,
-    threads,
-    sessions as unknown as PiSessionService,
-    terminals as unknown as TerminalService,
-    trust,
-    status,
-    outcomes,
-  );
-});
-
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
-  if (oldRoot === undefined) delete process.env['PI_KIT_WORKTREE_ROOT'];
-  else process.env['PI_KIT_WORKTREE_ROOT'] = oldRoot;
-  if (oldGh === undefined) delete process.env['PI_KIT_GH'];
-  else process.env['PI_KIT_GH'] = oldGh;
-});
-
-/** A thread in a new worktree, as ThreadsService makes it. */
-async function newThread(id: string, title?: string): Promise<ThreadRow> {
-  const facts = await service.create(project, { threadId: id, ...(title ? { title } : {}), request: {} });
-  await threads.insertDraft({
-    id,
-    sessionPath: join(base, `${id}.jsonl`),
-    cwd: facts.path,
-    ...(title ? { title } : {}),
-    worktree: facts,
-  });
-  return (await threads.get(id)) as ThreadRow;
-}
+const newThread = (id: string, title?: string) => worktreeThread(id, {}, title);
 
 describe('create', () => {
   it('adds <root>/<repo>/<thread-slug> on pi-kit/<thread-slug>, cut from the checked-out branch', async () => {
@@ -273,7 +203,7 @@ describe('sync with base', () => {
     expect(git(path, 'log', '--format=%s').split('\n').slice(0, 2)).toEqual(['mine', 'main moves on']);
   });
 
-  it('stops on conflicts and leaves them in the worktree, where abort undoes them', async () => {
+  async function conflictingMerge() {
     const row = await newThread('ffffffff-aaaa', 'Conflict me');
     const path = row.worktreePath as string;
     writeFileSync(join(path, 'a.txt'), 'worktree side\n');
@@ -281,6 +211,11 @@ describe('sync with base', () => {
     writeFileSync(join(project, 'a.txt'), 'main side\n');
     git(project, 'commit', '-q', '-am', 'main edit');
     const result = await service.sync(row, 'merge');
+    return { row, path, result };
+  }
+
+  it('leaves conflicts in the worktree until resolved by hand', async () => {
+    const { row, path, result } = await conflictingMerge();
     expect(result).toMatchObject({ status: 'conflict', conflicts: ['a.txt'] });
     expect(readFileSync(join(path, 'a.txt'), 'utf8')).toContain('<<<<<<<');
     const state = await service.state(row);
@@ -296,13 +231,7 @@ describe('sync with base', () => {
   });
 
   it('abort gives the merge up', async () => {
-    const row = await newThread('abababab-aaaa', 'Abort me');
-    const path = row.worktreePath as string;
-    writeFileSync(join(path, 'a.txt'), 'worktree side\n');
-    git(path, 'commit', '-q', '-am', 'worktree edit');
-    writeFileSync(join(project, 'a.txt'), 'main side\n');
-    git(project, 'commit', '-q', '-am', 'main edit');
-    await service.sync(row, 'merge');
+    const { row, path } = await conflictingMerge();
     await service.abort(row);
     expect((await service.state(row)).operation).toBeNull();
     expect(readFileSync(join(path, 'a.txt'), 'utf8')).toBe('worktree side\n');
@@ -375,16 +304,7 @@ describe('discard an agent worktree', () => {
     expect(git(project, 'branch', '--list', made.branch as string).trim()).toContain(made.branch);
     // What a removal that got half way deleted is no reason to keep the rest.
     rmSync(join(made.path, 'b.txt'));
-    const restarted = new WorktreeService(
-      new MetaRepository(db),
-      threads,
-      sessions as unknown as PiSessionService,
-      terminals as unknown as TerminalService,
-      { useWorktrees: vi.fn() } as unknown as TrustService,
-      {} as ThreadStatusService,
-      {} as OutcomesService,
-    );
-    await restarted.discardIsolated(made);
+    await worktreeService().discardIsolated(made);
     expect(existsSync(made.path)).toBe(false);
     expect(git(project, 'branch', '--list', made.branch as string).trim()).toBe('');
     expect(git(project, 'worktree', 'list')).not.toContain(made.path);

@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudProblem } from '../app/cloud-problem';
 import type { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
@@ -17,7 +17,7 @@ import { HostEnrollmentController } from './host-enrollment.controller';
 import { HostEnrollmentService } from './host-enrollment.service';
 
 describe.skipIf(!SchemaTestDatabase.url)('Setup codes', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let relay: CloudDatabase;
   let kit: TeamsFixture;
   let enrollments: HostEnrollmentService;
@@ -39,13 +39,8 @@ describe.skipIf(!SchemaTestDatabase.url)('Setup codes', () => {
   };
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     relay = await fixture.relay();
     kit = new TeamsFixture(relay);
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {

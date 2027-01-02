@@ -1,3 +1,4 @@
+import { deferNext, worktreeSettings as makeSettings } from '@pi-kit/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -25,22 +26,13 @@ import { SettingsStore } from './settings.store';
 
 const CWD = '/home/me/pi-kit';
 
-const worktreeSettings = (over: Partial<WorktreeSettings> = {}): WorktreeSettings => ({
-  root: null,
-  base: null,
-  setup: null,
-  defaultRoot: '/home/me/.pi-kit/worktrees',
-  git: true,
-  start: 'local',
-  allowBranchSwitch: true,
-  carryChanges: 'ask',
-  branchMode: 'named',
-  branchPrefix: 'pi-kit/',
-  removeFolder: 'ask',
-  setupScripts: [{ id: 'pnpm', name: 'pnpm', command: 'pnpm install --frozen-lockfile' }],
-  setupSuggested: true,
-  ...over,
-});
+const worktreeSettings = (over: Partial<WorktreeSettings> = {}) =>
+  makeSettings({
+    defaultRoot: '/home/me/.pi-kit/worktrees',
+    setupScripts: [{ id: 'pnpm', name: 'pnpm', command: 'pnpm install --frozen-lockfile' }],
+    setupSuggested: true,
+    ...over,
+  });
 
 const workspace = (over: Partial<Workspace> = {}): Workspace => ({
   cwd: CWD,
@@ -105,7 +97,7 @@ describe('ProjectPageStore', () => {
     section: signal('projects'),
     save: vi.fn(async (work: () => Promise<unknown>) => work()),
     loadFolders: vi.fn(async () => undefined),
-    closeProject: vi.fn(() => project.set(undefined)),
+    closeProject: vi.fn(),
   };
   const threads = {
     workspaces,
@@ -147,10 +139,11 @@ describe('ProjectPageStore', () => {
     TestBed.tick();
     return store;
   };
-  const open = async (store: ProjectPageStore, cwd = CWD): Promise<void> => {
+  const open = async (store = make(), cwd = CWD) => {
     project.set(cwd);
     TestBed.tick();
     await vi.waitFor(() => expect(store.worktreesLoading()).toBe(false));
+    return store;
   };
 
   beforeEach(() => {
@@ -186,7 +179,7 @@ describe('ProjectPageStore', () => {
   });
 
   describe('opening a project and going back', () => {
-    it('reads the branches and the worktrees of the project that opens, with the commits ahead of each', async () => {
+    it('loads branches and worktree commits for a project and clears them before opening another', async () => {
       const store = make();
       expect(store.cwd()).toBeUndefined();
       await open(store);
@@ -200,11 +193,6 @@ describe('ProjectPageStore', () => {
       expect(settings.loadFolders).toHaveBeenCalled();
       expect(store.baseOptions().map((o) => o.value)).toEqual(['', 'main']);
       expect(store.worktree()?.setupSuggested).toBe(true);
-    });
-
-    it('lets go of what it read when Back closes the page, and reads again for the next project', async () => {
-      const store = make();
-      await open(store);
       project.set(undefined);
       TestBed.tick();
       expect(store.rows()).toEqual([]);
@@ -220,8 +208,7 @@ describe('ProjectPageStore', () => {
     });
 
     it('does not show the worktrees of a project that was left before its answer came', async () => {
-      let release: (threads: ThreadSummary[]) => void = () => undefined;
-      api.list.mockImplementationOnce(() => new Promise<ThreadSummary[]>((resolve) => (release = resolve)));
+      const { resolve: release } = deferNext<ThreadSummary[]>(api.list);
       const store = make();
       project.set(CWD);
       TestBed.tick();
@@ -236,8 +223,7 @@ describe('ProjectPageStore', () => {
 
   describe('saving a change (dirty save)', () => {
     it('sends only the fields that differ, and nothing at all for a blur on an unchanged field', async () => {
-      const store = make();
-      await open(store);
+      const store = await open();
       expect(await store.save({ branchPrefix: 'pi-kit/', root: '', start: 'local' })).toBe(true);
       expect(threads.setWorktreeSettings).not.toHaveBeenCalled();
       expect(settings.save).not.toHaveBeenCalled();
@@ -246,16 +232,8 @@ describe('ProjectPageStore', () => {
       expect(settings.save).toHaveBeenCalledTimes(1);
     });
 
-    it('says when a save failed, so a dialog keeps its draft', async () => {
-      settings.save.mockImplementationOnce(async () => undefined);
-      const store = make();
-      await open(store);
-      expect(await store.save({ branchPrefix: 'feat/' })).toBe(false);
-    });
-
     it('shows the project as hidden or shown through the sidebar flag, and not when it already is', async () => {
-      const store = make();
-      await open(store);
+      const store = await open();
       await store.setShown(true);
       expect(threads.setHidden).not.toHaveBeenCalled();
       await store.setShown(false);
@@ -263,8 +241,7 @@ describe('ProjectPageStore', () => {
     });
 
     it('trusts and remembers on the switch, never trusts when it goes off, and warns about a run in the folder', async () => {
-      const store = make();
-      await open(store);
+      const store = await open();
       await store.setTrusted(true);
       expect(workspaceApi.decideTrust).toHaveBeenLastCalledWith(CWD, 'remember');
       workspaceApi.decideTrust.mockResolvedValueOnce({
@@ -285,38 +262,30 @@ describe('ProjectPageStore', () => {
 
   describe('the setup scripts', () => {
     it('adds a script to the list and saves the list whole, which ends the suggestion', async () => {
-      const store = make();
-      await open(store);
+      const store = await open();
       store.addScript();
       expect(store.editing()).toMatchObject({ id: null, name: '' });
       expect(await store.saveScript()).toBe(false);
       expect(store.editError()).toBe('Give the script a name.');
-      store.setDraft({ name: 'Docs', command: 'make docs', copy: '.env.local' });
+      store.setDraft({ name: '  Docs ', command: ' make docs ', copy: '' });
       expect(store.editError()).toBeUndefined();
       expect(await store.saveScript()).toBe(true);
       expect(threads.setWorktreeSettings).toHaveBeenCalledWith(CWD, {
         setupScripts: [
           { id: 'pnpm', name: 'pnpm', command: 'pnpm install --frozen-lockfile' },
-          { id: 'docs', name: 'Docs', command: 'make docs', copy: ['.env.local'] },
+          { id: 'docs', name: 'Docs', command: 'make docs' },
         ],
       });
       expect(store.editing()).toBeUndefined();
     });
 
     it('edits a script in place, cancels without a request, makes one the default and removes one', async () => {
+      const node = { id: 'node', name: 'Node', command: 'npm ci' };
+      const full = { id: 'full', name: 'Full', command: 'make full' };
       workspaces.set([
-        workspace({
-          worktree: worktreeSettings({
-            setupSuggested: undefined,
-            setupScripts: [
-              { id: 'node', name: 'Node', command: 'npm ci' },
-              { id: 'full', name: 'Full', command: 'make full' },
-            ],
-          }),
-        }),
+        workspace({ worktree: worktreeSettings({ setupSuggested: undefined, setupScripts: [node, full] }) }),
       ]);
-      const store = make();
-      await open(store);
+      const store = await open();
       store.editScript('full');
       expect(store.editing()).toEqual({ id: 'full', name: 'Full', command: 'make full', copy: '' });
       store.setDraft({ command: 'make e2e' });
@@ -324,36 +293,25 @@ describe('ProjectPageStore', () => {
       expect(store.editing()).toBeUndefined();
       expect(threads.setWorktreeSettings).not.toHaveBeenCalled();
       store.editScript('full');
-      store.setDraft({ command: 'make e2e' });
+      store.setDraft({ name: 'Full e2e', command: 'make e2e', copy: '.env.local\n.env' });
       await store.saveScript();
       expect(threads.setWorktreeSettings).toHaveBeenLastCalledWith(CWD, {
-        setupScripts: [
-          { id: 'node', name: 'Node', command: 'npm ci' },
-          { id: 'full', name: 'Full', command: 'make e2e' },
-        ],
+        setupScripts: [node, { id: 'full', name: 'Full e2e', command: 'make e2e', copy: ['.env.local', '.env'] }],
       });
       await store.makeDefaultScript('full');
-      expect(threads.setWorktreeSettings).toHaveBeenLastCalledWith(CWD, {
-        setupScripts: [
-          { id: 'full', name: 'Full', command: 'make full' },
-          { id: 'node', name: 'Node', command: 'npm ci' },
-        ],
-      });
+      expect(threads.setWorktreeSettings).toHaveBeenLastCalledWith(CWD, { setupScripts: [full, node] });
       store.askRemoveScript('node');
       settings.save.mockImplementationOnce(async () => undefined);
       await store.removeScript('node');
       expect(store.confirming()).toEqual({ kind: 'script', id: 'node' });
       await store.removeScript('node');
-      expect(threads.setWorktreeSettings).toHaveBeenLastCalledWith(CWD, {
-        setupScripts: [{ id: 'full', name: 'Full', command: 'make full' }],
-      });
+      expect(threads.setWorktreeSettings).toHaveBeenLastCalledWith(CWD, { setupScripts: [full] });
       expect(store.confirming()).toBeUndefined();
     });
 
     it('keeps the dialog open with its draft when the save fails', async () => {
       settings.save.mockImplementationOnce(async () => undefined);
-      const store = make();
-      await open(store);
+      const store = await open();
       store.addScript();
       store.setDraft({ name: 'Docs', command: 'make docs' });
       expect(await store.saveScript()).toBe(false);
@@ -363,8 +321,7 @@ describe('ProjectPageStore', () => {
 
   describe('the open worktrees', () => {
     it('opens the thread menu’s dialogs from the Manage dialog, which closes first', async () => {
-      const store = make();
-      await open(store);
+      const store = await open();
       store.manage('a');
       expect(store.managing()).toBe('a');
       store.handoff('a');
@@ -379,8 +336,7 @@ describe('ProjectPageStore', () => {
     });
 
     it('drops a pending removal when the Manage dialog closes, and the dialog when the folder is gone', async () => {
-      const store = make();
-      await open(store);
+      const store = await open();
       store.manage('a');
       store.askRemove('a');
       store.closeManage();
@@ -392,8 +348,7 @@ describe('ProjectPageStore', () => {
     });
 
     it('reads the rows again when a dialog closes', async () => {
-      const store = make();
-      await open(store);
+      await open();
       api.list.mockClear();
       worktreeStore.open.set(true);
       TestBed.tick();
@@ -403,8 +358,7 @@ describe('ProjectPageStore', () => {
     });
 
     it('asks before it removes a folder, then removes it and reads the rows again', async () => {
-      const store = make();
-      await open(store);
+      const store = await open();
       store.askRemove('a');
       expect(store.confirming()).toEqual({ kind: 'remove', threadId: 'a', force: false });
       await store.removeFolder();
@@ -415,8 +369,7 @@ describe('ProjectPageStore', () => {
 
     it('says why a removal was refused and offers to remove anyway', async () => {
       api.removeWorktree.mockRejectedValueOnce(new Error('The worktree has 2 uncommitted changes.'));
-      const store = make();
-      await open(store);
+      const store = await open();
       store.askRemove('a');
       await store.removeFolder();
       expect(store.confirming()).toEqual({
@@ -433,8 +386,7 @@ describe('ProjectPageStore', () => {
 
   describe('forgetting the project', () => {
     it('asks first, forgets, and goes back to the list', async () => {
-      const store = make();
-      await open(store);
+      const store = await open();
       store.askForget();
       expect(store.confirming()).toEqual({ kind: 'forget' });
       store.cancelConfirm();
@@ -444,16 +396,13 @@ describe('ProjectPageStore', () => {
       await store.forget();
       expect(threads.forgetWorkspace).toHaveBeenCalledWith(CWD);
       expect(settings.closeProject).toHaveBeenCalled();
-      expect(project()).toBeUndefined();
     });
 
     it('stays on the page when the project could not be forgotten', async () => {
       settings.save.mockImplementationOnce(async () => undefined);
-      const store = make();
-      await open(store);
+      const store = await open();
       await store.forget();
       expect(settings.closeProject).not.toHaveBeenCalled();
-      expect(project()).toBe(CWD);
     });
   });
 

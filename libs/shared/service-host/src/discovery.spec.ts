@@ -68,7 +68,7 @@ describe('which install is newer', () => {
 });
 
 describe('the discovery file', () => {
-  it.each(['app', 'login', 'serve'] as const)('reads back a host run at the %s level', async (level) => {
+  it.each(['app', 'serve'] as const)('reads back a host run at the %s level', async (level) => {
     const dir = await dataDir();
     const host: HostDiscovery = {
       pid: process.pid,

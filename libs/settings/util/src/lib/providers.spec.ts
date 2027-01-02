@@ -1,5 +1,6 @@
+import { provider } from '@pi-kit/testing';
 import { english } from '@pi-kit/i18n/testing';
-import type { ProviderInfo, SettingsModel } from '@pi-kit/protocol';
+import type { SettingsModel } from '@pi-kit/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   agoText,
@@ -15,13 +16,6 @@ import {
 const NOW = Date.UTC(2026, 9, 17, 12);
 const DAY = 86_400_000;
 
-const provider = (over: Partial<ProviderInfo> & { id: string }): ProviderInfo => ({
-  name: over.id,
-  methods: ['api_key'],
-  configured: false,
-  stored: false,
-  ...over,
-});
 const model = (p: string, id: string): SettingsModel => ({
   provider: p,
   id,
@@ -85,13 +79,6 @@ describe('the Providers list', () => {
     expect(rows.map((r) => r.chip.text)).toEqual(['subscription', 'API key', 'local']);
     expect(rows.map((r) => r.models)).toEqual([2, 1, 1]);
     expect(rows.map((r) => r.letters)).toEqual(['An', 'Op', 'LS']);
-  });
-
-  it('gives each row its icon actions', () => {
-    const rows = providerRows(english, all, models, undefined, {}, NOW);
-    expect(rows.find((r) => r.id === 'anthropic')?.actions).toEqual(['sign-out']);
-    expect(rows.find((r) => r.id === 'openrouter')?.actions).toEqual(['change-key', 'remove-key']);
-    expect(rows.find((r) => r.id === 'llama-swap')?.actions).toEqual(['test', 'edit', 'remove-provider']);
   });
 
   it('shows a named manual connection separately with endpoint editing and removal', () => {

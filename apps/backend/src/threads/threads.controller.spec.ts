@@ -1,19 +1,17 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
+import { deferred } from '../testing';
 import type { Response } from 'express';
 import type { ThreadsEvent } from '@pi-kit/protocol';
 import { ThreadsController } from './threads.controller';
 
 describe('thread status stream', () => {
-  it('buffers racing changes until after the asynchronous snapshot, then unsubscribes on close', async () => {
-    let finish!: (states: Record<string, never>) => void;
+  function stream() {
+    const snapshot = deferred<Record<string, never>>();
     let listener!: (event: ThreadsEvent) => void;
     const leave = vi.fn();
     const status = {
-      snapshot: () =>
-        new Promise<Record<string, never>>((resolve) => {
-          finish = resolve;
-        }),
+      snapshot: () => snapshot.promise,
       subscribe: (next: typeof listener) => {
         listener = next;
         return leave;
@@ -28,6 +26,11 @@ describe('thread status stream', () => {
     });
     const controller = new ThreadsController({} as never, {} as never, status as never);
     const pending = controller.events(res as unknown as Response);
+    return { res, leave, listener, pending, finish: snapshot.resolve };
+  }
+
+  it('buffers racing changes until after the asynchronous snapshot, then unsubscribes on close', async () => {
+    const { res, leave, listener, pending, finish } = stream();
     listener({ type: 'list' });
     expect(res.write).not.toHaveBeenCalled();
     finish({});
@@ -41,23 +44,7 @@ describe('thread status stream', () => {
   });
 
   it('unsubscribes if the connection closes while its snapshot is pending', async () => {
-    let finish!: (states: Record<string, never>) => void;
-    const leave = vi.fn();
-    const status = {
-      snapshot: () =>
-        new Promise<Record<string, never>>((resolve) => {
-          finish = resolve;
-        }),
-      subscribe: () => leave,
-    };
-    const res = Object.assign(new EventEmitter(), {
-      status: vi.fn().mockReturnThis(),
-      set: vi.fn().mockReturnThis(),
-      flushHeaders: vi.fn(),
-      write: vi.fn(),
-      writableEnded: false,
-    });
-    const pending = new ThreadsController({} as never, {} as never, status as never).events(res as unknown as Response);
+    const { res, leave, pending, finish } = stream();
     res.emit('close');
     finish({});
     await pending;

@@ -403,9 +403,11 @@ export class PiAgent extends AbstractAgent {
             : prompt.text;
           const text = expandFileRefs(info.cwd, fileRefsOf(input)) + body;
           if (stopped()) return emit([finishedEvent(threadId, runId, true)]);
+          const review = reviewBatchOf(input.forwardedProps);
           if (streaming) {
             const queue = behavior === 'steer' ? this.sessions.steer : this.sessions.followUp;
             await queue.call(this.sessions, threadId, text, prompt.images);
+            if (review) await this.clearSentReview(threadId, review.comments);
             return emit([promptAccepted(user.id), finishedEvent(threadId, runId)]);
           }
 
@@ -432,7 +434,6 @@ export class PiAgent extends AbstractAgent {
             if (cancelled) return fail('The host cancelled branching.');
           }
 
-          const review = reviewBatchOf(input.forwardedProps);
           const skills = body === prompt.text ? undefined : { chips, text: prompt.text.trim() };
 
           // The rows drawn under the prompt wait for its receipt, which for a branch replaces the transcript.

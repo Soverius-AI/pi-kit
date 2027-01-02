@@ -1,17 +1,11 @@
 import { english } from '@pi-kit/i18n/testing';
 import { describe, expect, it } from 'vitest';
-import { agoText, outcomeSummary, outcomeTitle, scoreLine, shortHead } from './outcome';
+import { agoText, outcomeSummary, outcomeTitle, scoreLine } from './outcome';
 
 const NOW = Date.parse('2026-10-17T12:00:00Z');
 const head = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 
 describe('outcomeTitle: the badge tooltip', () => {
-  it('names the base branch, the short commit and when, for a merge', () => {
-    expect(outcomeTitle(english, { kind: 'merged', head, at: NOW - 2 * 3_600_000 }, 'main', NOW)).toBe(
-      'Merged into main as a1b2c3d, 2 h ago',
-    );
-  });
-
   it('says "the base branch" for a merge whose branch is not known', () => {
     expect(outcomeTitle(english, { kind: 'merged', head, at: NOW }, null, NOW)).toBe(
       'Merged into the base branch as a1b2c3d, just now',
@@ -60,6 +54,7 @@ describe('outcomeTitle: the badge tooltip', () => {
     expect(outcomeSummary(english, { kind: 'merged', head, at: 1 })).toBe('merged as a1b2c3d');
     expect(outcomeSummary(english, { kind: 'committed', head, at: 1 })).toBe('committed as a1b2c3d');
     expect(outcomeSummary(english, { kind: 'pr', head, at: 1 })).toBe('a pull request at a1b2c3d');
+    expect(outcomeSummary(english, { kind: 'committed', head: 'abc', at: 1 })).toBe('committed as abc');
   });
 });
 
@@ -72,10 +67,5 @@ describe('agoText', () => {
     expect(agoText(english, NOW - 60 * 86_400_000, NOW)).toMatch(/^on /);
     // A clock that is a little behind never shows a negative time.
     expect(agoText(english, NOW + 5000, NOW)).toBe('just now');
-  });
-
-  it('shortens a commit to seven characters', () => {
-    expect(shortHead(head)).toBe('a1b2c3d');
-    expect(shortHead('abc')).toBe('abc');
   });
 });

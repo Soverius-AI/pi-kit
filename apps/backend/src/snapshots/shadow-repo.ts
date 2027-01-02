@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { FileStatus } from '@pi-kit/protocol';
-import { git } from '../changes/git';
+import { git, isWorkTree } from '../changes/git';
 import { SKIP_DIRS } from '../workspace/ignore';
 
 /** How often a shadow repository is cleaned at most; a tree nobody asked for in this long is gone after the next clean. */
@@ -112,18 +112,58 @@ export class ShadowRepo {
   /** Records the folder as it is now; returns the tree. */
   capture(): Promise<string> {
     return this.serial(async () => {
-      const scope = this.prefix || '.';
-      const untracked = (await this.git(['ls-files', '--others', '--exclude-standard', '-z', '--', scope]))
-        .split('\0')
-        .filter(Boolean);
-      const big = (await bigFiles(this.writable(), untracked)).slice(0, MAX_LEFT_OUT);
-      await this.git(['add', '-A', '--', scope, ...big.map((path) => `:(exclude,literal)${path}`)], { timeout: 0 });
-      const tree = (await this.git(['write-tree'])).trim();
+      const tree = await this.captureIndex();
       if (Date.now() - this.shared.lastGc > GC_EVERY_MS) {
         this.shared.lastGc = Date.now();
         void this.serial(() => this.git(['gc', '-q', `--prune=${PRUNE}`], { timeout: 0 })).catch(() => undefined);
       }
       return tree;
+    });
+  }
+
+  private async captureIndex() {
+    const scope = this.prefix || '.';
+    const untracked = (await this.git(['ls-files', '--others', '--exclude-standard', '-z', '--', scope]))
+      .split('\0')
+      .filter(Boolean);
+    const big = (await bigFiles(this.writable(), untracked)).slice(0, MAX_LEFT_OUT);
+    await this.git(['add', '-A', '--', scope, ...big.map((path) => `:(exclude,literal)${path}`)], { timeout: 0 });
+    const tree = (await this.git(['write-tree'])).trim();
+    return tree;
+  }
+
+  /** Apply one snapshot delta through the private index. Git checks the entire patch,
+   * including file creation/deletion, without writing the user's index. */
+  applyTurn(from: string, to: string, paths: string[], check: () => void) {
+    return this.serial(async () => {
+      if (!(await isWorkTree(this.writable()))) throw new Error('This folder is no longer a Git worktree.');
+      const now = await this.captureIndex();
+      const changed = await this.changes(from, now, paths);
+      if (changed.length)
+        throw new Error('Changed since the turn: ' + changed[0].path + '. Keep or move those edits first.');
+      const specs = this.pathspecs(paths);
+      const staged = await git(this.writable(), ['diff', '--cached', '--name-only', '-z', '--', ...specs]);
+      if (staged) throw new Error('Unstage the affected files first.');
+      const patch = join(this.dir, randomUUID() + '.patch');
+      try {
+        await this.read([
+          'diff',
+          '--binary',
+          '--full-index',
+          '--no-renames',
+          '--no-ext-diff',
+          '--no-textconv',
+          '--output=' + patch,
+          from,
+          to,
+          '--',
+          ...specs,
+        ]);
+        check();
+        await this.git(['apply', '--index', '--whitespace=nowarn', patch], { timeout: 0 });
+      } finally {
+        rmSync(patch, { force: true });
+      }
     });
   }
 

@@ -181,7 +181,7 @@ const npm = {
     }
   },
 };
-const connect = (host: HostDiscovery) => connectHostChannel(host.socket, host.token);
+const connect = (host: HostDiscovery, signal?: AbortSignal) => connectHostChannel(host.socket, host.token, signal);
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const registration = {
@@ -445,6 +445,10 @@ if (args[0] === FINISH_UPDATE_FLAG) {
     putOnPath,
   };
   const run = async (): Promise<number> => {
+    if (args[0] === 'console') {
+      const { runConsole } = await import('./console.ts');
+      return runConsole(args.slice(1), context);
+    }
     if (args[0] === 'runner') {
       const image = ownAppImage(__dirname);
       await runRunner(args.slice(1), {

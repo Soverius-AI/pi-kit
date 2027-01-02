@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { CloudPlatform, WebCloudPlatform } from '@pi-kit/remote-platform';
 import type { RemoteCloud } from '@pi-kit/remote-protocol';
@@ -36,14 +37,7 @@ describe('DesktopWorkspaceNav', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useClass: WebCloudPlatform }] });
     fixture = TestBed.createComponent(DesktopWorkspaceNav);

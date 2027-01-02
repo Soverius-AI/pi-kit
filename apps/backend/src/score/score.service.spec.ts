@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { ConflictException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { type HunkLabelEntry, PLUGIN_CHANNELS } from '@pi-kit/protocol';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Completion } from '../attendant/attendant.service';
 import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
@@ -38,7 +38,6 @@ beforeAll(async () => {
   ).href;
   scoring = (await import(/* @vite-ignore */ url)) as ScoringModule;
 });
-afterAll(() => undefined);
 
 let base: string;
 let project: string;
@@ -131,6 +130,18 @@ const transcript = {
   ],
 };
 
+function recordCommit(commit: { headCommit: string; at: number; baseCommit?: string; files?: string[] }) {
+  return outcomeRows.put({
+    threadId: 't1',
+    kind: 'committed',
+    baseCommit,
+    mergeCommit: null,
+    prUrl: null,
+    files: [],
+    ...commit,
+  });
+}
+
 beforeEach(async () => {
   base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-score-')));
   project = join(base, 'project');
@@ -175,16 +186,7 @@ beforeEach(async () => {
   });
 
   await rows.insertDraft({ id: 't1', sessionPath: join(base, 't1.jsonl'), cwd: project, baseCommit });
-  await outcomeRows.put({
-    threadId: 't1',
-    kind: 'committed',
-    baseCommit,
-    headCommit,
-    mergeCommit: null,
-    prUrl: null,
-    at: 5,
-    files: ['notes/a.md', 'notes/b.md', 'notes/hand.md'],
-  });
+  await recordCommit({ headCommit, at: 5, files: ['notes/a.md', 'notes/b.md', 'notes/hand.md'] });
 
   const attendant = {
     settings: () => ({ enabled: attendantOn }),
@@ -296,16 +298,7 @@ async function longOutcome(): Promise<void> {
   git(project, 'add', '-A');
   git(project, 'commit', '-q', '-m', 'Long outcome');
   const head = git(project, 'rev-parse', 'HEAD');
-  await outcomeRows.put({
-    threadId: 't1',
-    kind: 'committed',
-    baseCommit,
-    headCommit: head,
-    mergeCommit: null,
-    prUrl: null,
-    at: 11,
-    files: [],
-  });
+  await recordCommit({ headCommit: head, at: 11 });
   answer = (prompt) => ({
     ok: true,
     text: [...prompt.user.matchAll(/^(h\d+) \| notes\/\S+ \|/gm)]
@@ -324,16 +317,7 @@ async function handOnlyOutcome(): Promise<void> {
   git(project, 'add', '-A');
   git(project, 'commit', '-q', '-m', 'By hand');
   const head = git(project, 'rev-parse', 'HEAD');
-  await outcomeRows.put({
-    threadId: 't1',
-    kind: 'committed',
-    baseCommit: head2,
-    headCommit: head,
-    mergeCommit: null,
-    prUrl: null,
-    at: 12,
-    files: ['notes/hand2.md'],
-  });
+  await recordCommit({ baseCommit: head2, headCommit: head, at: 12, files: ['notes/hand2.md'] });
 }
 
 describe('scoring a thread through the package’s pipeline', () => {
@@ -390,22 +374,6 @@ describe('scoring a thread through the package’s pipeline', () => {
     ).toEqual(files.filter((file) => file !== 'notes/hand.md'));
   });
 
-  it('the request’s signal cancels a scoring of several batches: the call in flight hears it, no further batch is sent, nothing is stored, the request is refused', async () => {
-    await longOutcome();
-    const release = holdAnswers();
-    const caller = new AbortController();
-    const pending = service.request('t1', {}, caller.signal);
-    await until(() => completions.length === 1);
-    caller.abort();
-    // The very signal the request was given is the one the attendant's call carries.
-    expect(completions[0].signal?.aborted).toBe(true);
-    release();
-    await expect(pending).rejects.toThrow(ConflictException);
-    await expect(pending).rejects.toThrow(/cancelled/);
-    expect(completions).toHaveLength(1);
-    expect(await outcomeRows.get('t1')).toMatchObject({ scores: null, hunkLabels: null });
-  });
-
   it.each([
     {
       when: 'after the last model reply',
@@ -429,7 +397,7 @@ describe('scoring a thread through the package’s pipeline', () => {
     },
   ])('a cancellation that lands $when stores nothing and the request is refused', async ({ calls, arrange }) => {
     const caller = new AbortController();
-    arrange(caller);
+    await arrange(caller);
     await expect(service.request('t1', {}, caller.signal)).rejects.toThrow(/cancelled/);
     expect(completions).toHaveLength(calls);
     expect(await outcomeRows.get('t1')).toMatchObject({ scores: null, hunkLabels: null });
@@ -508,6 +476,7 @@ describe('POST /threads/:id/score over HTTP', () => {
     await until(() => completions[0].signal?.aborted === true);
     release();
     await expect(requested.mock.results[0].value).rejects.toThrow(ConflictException);
+    await expect(requested.mock.results[0].value).rejects.toThrow(/cancelled/);
     expect(completions).toHaveLength(1);
     expect(await outcomeRows.get('t1')).toMatchObject({ scores: null, hunkLabels: null });
   });
@@ -544,16 +513,7 @@ describe('the attendant’s own scoring after an outcome', () => {
 
   it('says why in the activity when the outcome changed no text', async () => {
     git(project, 'checkout', '-q', baseCommit);
-    await outcomeRows.put({
-      threadId: 't1',
-      kind: 'committed',
-      baseCommit,
-      headCommit: baseCommit,
-      mergeCommit: null,
-      prUrl: null,
-      at: 6,
-      files: [],
-    });
+    await recordCommit({ headCommit: baseCommit, at: 6 });
     expect(await service.autoScore('t1')).toBe('skipped');
     expect(notes[0]).toMatchObject({ kind: 'score', status: 'skipped' });
     expect(notes[0].text).toMatch(/no text file/);
@@ -570,7 +530,7 @@ describe('the person relabels a hunk', () => {
     expect(view.hunks.find((h) => h.id === id)).toMatchObject({ label: 'specified', was: 'autonomous', by: 'person' });
     // Scoring again: the model’s new labels replace its old ones, the person’s correction stays and is shown to the model.
     completions.length = 0;
-    await service.request('t1');
+    expect((await service.request('t1')).score?.scores.meat).toBe(100);
     expect(completions[0].prompt.user).toContain('the model said autonomous, the person says specified');
     expect((await service.view('t1')).hunks.find((h) => h.id === id)).toMatchObject({
       label: 'specified',
@@ -595,16 +555,7 @@ describe('the person relabels a hunk', () => {
 describe('what is drawn, and when', () => {
   it('says the labels are out of date when the outcome moved on', async () => {
     await service.request('t1');
-    await outcomeRows.put({
-      threadId: 't1',
-      kind: 'committed',
-      baseCommit,
-      headCommit: head2,
-      mergeCommit: null,
-      prUrl: null,
-      at: 9,
-      files: [],
-    });
+    await recordCommit({ headCommit: head2, at: 9 });
     expect((await service.view('t1')).stale).toBe(true);
     expect((await service.view('t1')).head).toBe(headCommit);
   });
@@ -621,31 +572,25 @@ describe('what is drawn, and when', () => {
 });
 
 describe('the plugin events', () => {
-  it('baselines: the files pi edited, with when and in which message, and never their content', async () => {
+  it('returns file baselines by thread prefix without exposing contents', async () => {
     const reply = await ask(PLUGIN_CHANNELS.baselines);
     expect(reply).toMatchObject({ requestId: 'r1', ok: true });
     const files = reply?.['files'] as { path: string; existed: boolean; turn: number | null; edits: number }[];
     expect(files.map((f) => f.path)).toEqual(['notes/a.md', 'notes/b.md', 'notes/c.md']);
     expect(files[0]).toMatchObject({ path: 'notes/a.md', existed: false, turn: 1, edits: 1 });
     expect(JSON.stringify(files)).not.toContain('content');
-  });
-
-  it('baselines: a file pi’s session says it edited is pi’s even when no snapshot recorded it', async () => {
-    piChanged = [];
-    const files = (await ask(PLUGIN_CHANNELS.baselines))?.['files'] as {
-      path: string;
-      existed: boolean;
-      turn: number | null;
-    }[];
-    expect(files).toEqual([expect.objectContaining({ path: 'notes/a.md', existed: false, turn: 1, edits: 1 })]);
-  });
-
-  it('a thread id is enough as its start, and an unknown one is not found', async () => {
     expect((await ask(PLUGIN_CHANNELS.baselines, { thread: 't' }, 'other'))?.ok).toBe(true);
     expect(await ask(PLUGIN_CHANNELS.baselines, { thread: 'nope' })).toMatchObject({ ok: false, code: 'not-found' });
   });
 
-  it.each([1, 2001])('annotate: stores all %s labels and scores, and the thread’s state is told', async (count) => {
+  it('baselines: a file pi’s session says it edited is pi’s even when no snapshot recorded it', async () => {
+    piChanged = [];
+    const files = (await ask(PLUGIN_CHANNELS.baselines))?.['files'];
+    expect(files).toEqual([expect.objectContaining({ path: 'notes/a.md', existed: false, turn: 1, edits: 1 })]);
+  });
+
+  it('annotate: stores all labels and scores beyond the former limit and updates thread state', async () => {
+    const count = 2001;
     const labels: HunkLabelEntry[] = Array.from({ length: count }, (_, index) => ({
       id: `notes/file-${index}.md@0:1`,
       file: `notes/file-${index}.md`,
@@ -671,6 +616,8 @@ describe('the plugin events', () => {
     });
     expect(touched).toContain('t1');
     expect((await service.view('t1')).hunks).toHaveLength(count);
+    await ask(PLUGIN_CHANNELS.annotate, { base: baseCommit, head: headCommit, labels: null, scores: null });
+    expect(await outcomeRows.get('t1')).toMatchObject({ scores: null, hunkLabels: null });
   });
 
   it('annotate: a thread without an outcome, a bad payload, and a label outside the four', async () => {
@@ -687,31 +634,13 @@ describe('the plugin events', () => {
     });
   });
 
-  it('annotate: null clears; the person’s corrections survive new labels and the score is computed over them', async () => {
-    await service.request('t1');
-    await service.relabel('t1', 'notes/b.md@0:1', 'specified');
-    const fresh = (await service.request('t1')).score!;
-    expect(fresh.scores.meat).toBe(100);
-    await ask(PLUGIN_CHANNELS.annotate, { base: baseCommit, head: headCommit, labels: null, scores: null });
-    expect(await outcomeRows.get('t1')).toMatchObject({ scores: null, hunkLabels: null });
-  });
-
   it('returns the complete outcome diff beyond the former two-million-character cutoff', async () => {
     writeFileSync(join(project, 'notes', '000-large.txt'), 'large'.repeat(430_000) + '\n');
     writeFileSync(join(project, 'zz-complete.txt'), 'COMPLETE-OUTCOME-END\n');
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'Large outcome with a final file');
     const head = git(project, 'rev-parse', 'HEAD');
-    await outcomeRows.put({
-      threadId: 't1',
-      kind: 'committed',
-      baseCommit,
-      headCommit: head,
-      mergeCommit: null,
-      prUrl: null,
-      at: 10,
-      files: [],
-    });
+    await recordCommit({ headCommit: head, at: 10 });
     const reply = await ask(PLUGIN_CHANNELS.outcome, { diff: true, annotations: true });
     expect(reply).toMatchObject({ ok: true });
     const diff = String(reply?.['diff']);

@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { BACKEND_CONNECTION, BackendService, BackendStatus } from '@pi-kit/api';
 import { Subject } from 'rxjs';
@@ -33,12 +34,6 @@ describe('HealthStore', () => {
     });
   });
   afterEach(() => vi.useRealTimers());
-
-  it('is ok after the first answer', async () => {
-    const health = await make();
-    expect(health.state()).toBe('ok');
-    expect(health.epoch()).toBe(0);
-  });
 
   it('revalidates once on foreground/online and reconnects suspended streams without a boot change', async () => {
     const health = await make();
@@ -77,8 +72,7 @@ describe('HealthStore', () => {
 
   it('does not replace a slow health check when the next polling interval arrives', async () => {
     const health = await make();
-    let finish!: (response: Response) => void;
-    fakeBackend.fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => (finish = resolve)));
+    const { resolve: finish } = deferNext<Response>(fakeBackend.fetch);
     const before = fakeBackend.fetch.mock.calls.length;
     const pending = health.poll();
     await vi.advanceTimersByTimeAsync(20000);

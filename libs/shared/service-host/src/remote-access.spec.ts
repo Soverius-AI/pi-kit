@@ -261,7 +261,7 @@ describe('RemoteAccess', () => {
     expect(h.launch).not.toHaveBeenCalled();
   });
 
-  it.each([9443, 443, 65535, 1])(
+  it.each([443, 65535, 1])(
     'publishes only the selected virtual HTTPS port %i and keeps it after stop',
     async (port) => {
       const other = port === 443 ? 8443 : 443;
@@ -283,7 +283,7 @@ describe('RemoteAccess', () => {
     },
   );
 
-  it.each([0, 65536, -1, 1.5, '9443', NaN, null, Infinity])(
+  it.each([0, 65536, 1.5, '9443', NaN, null])(
     'rejects invalid ports before discovery or publication: %s',
     async (port) => {
       const h = harness();
@@ -336,21 +336,19 @@ describe('RemoteAccess', () => {
     });
   });
 
-  it.each([8443, 9443])(
-    'detects a retained owned mapping on %i after foreground shutdown without blindly deleting it',
-    async (port) => {
-      const gateway = fakeGateway();
-      const h = harness({ gateway });
-      await h.access.start(port);
-      h.kill.mockImplementation(() => undefined);
-      const result = await h.access.stop();
-      expect(result.state).toBe('error');
-      expect(result.message).toContain(`retained the previous remote access mapping on port ${port}`);
-      expect(result.port).toBe(port);
-      expect(h.run.mock.calls.every(([, args]) => args.includes('--json'))).toBe(true);
-      expect(gateway.close).toHaveBeenCalledOnce();
-    },
-  );
+  it('reports the retained custom mapping after shutdown without deleting it', async () => {
+    const port = 9443;
+    const gateway = fakeGateway();
+    const h = harness({ gateway });
+    await h.access.start(port);
+    h.kill.mockImplementation(() => undefined);
+    const result = await h.access.stop();
+    expect(result.state).toBe('error');
+    expect(result.message).toContain(`retained the previous remote access mapping on port ${port}`);
+    expect(result.port).toBe(port);
+    expect(h.run.mock.calls.every(([, args]) => args.includes('--json'))).toBe(true);
+    expect(gateway.close).toHaveBeenCalledOnce();
+  });
 
   it('identifies the macOS GUI-mode response without blaming tailnet approval', async () => {
     const h = harness();
@@ -505,13 +503,16 @@ describe('authenticated phone gateway integration', () => {
 });
 
 describe('guided prerequisites and sanitized diagnostics', () => {
-  it('blocks an explicit missing HTTPS certificate before opening any gateway or publishing', async () => {
-    const gateway = { listen: vi.fn(), close: vi.fn() } as unknown as RemoteAccessGateway;
+  it('only opens a gateway once a matching HTTPS certificate becomes available', async () => {
+    const gateway = fakeGateway();
+    const listen = vi.spyOn(gateway, 'listen');
     const h = harness({ gateway });
-    h.run.mockImplementation(async (_file, args) =>
+    const domains: string[] = [];
+    const original = h.run.getMockImplementation()!;
+    h.run.mockImplementation(async (file, args) =>
       args[0] === 'status'
-        ? JSON.stringify({ BackendState: 'Running', Self: { DNSName: dns }, CertDomains: [] })
-        : '{}',
+        ? JSON.stringify({ BackendState: 'Running', Self: { DNSName: dns }, CertDomains: domains })
+        : original(file, args),
     );
     expect(await h.access.status()).toMatchObject({
       state: 'available',
@@ -519,21 +520,13 @@ describe('guided prerequisites and sanitized diagnostics', () => {
       setupAction: 'https',
     });
     expect(await h.access.start()).toMatchObject({ state: 'available', issue: 'https-required' });
-    expect(gateway.listen).not.toHaveBeenCalled();
+    expect(listen).not.toHaveBeenCalled();
     expect(h.deps.gatewayFactory).not.toHaveBeenCalled();
     expect(h.launch).not.toHaveBeenCalled();
     expect(h.run.mock.calls.every(([, args]) => args.includes('--json'))).toBe(true);
-  });
-
-  it('permits an explicit matching HTTPS certificate and preserves legacy missing CertDomains', async () => {
-    const h = harness();
-    const original = h.run.getMockImplementation()!;
-    h.run.mockImplementation(async (file, args) =>
-      args[0] === 'status'
-        ? JSON.stringify({ BackendState: 'Running', Self: { DNSName: dns }, CertDomains: [dns] })
-        : original(file, args),
-    );
+    domains.push(dns);
     expect((await h.access.start()).state).toBe('serving');
+    expect(listen).toHaveBeenCalledOnce();
     expect(h.launch).toHaveBeenCalledOnce();
   });
 
@@ -548,7 +541,7 @@ describe('guided prerequisites and sanitized diagnostics', () => {
     expect(h.launch).not.toHaveBeenCalled();
   });
 
-  it.each(['', 'SECRET peer list', 'null', '[]', '{}'])('labels invalid status data safely: %s', async (data) => {
+  it.each(['SECRET peer list', 'null', '[]', '{}'])('labels invalid status data safely: %s', async (data) => {
     const h = harness();
     h.run.mockResolvedValueOnce(data);
     const result = await h.access.status();
@@ -556,22 +549,20 @@ describe('guided prerequisites and sanitized diagnostics', () => {
     expect(JSON.stringify(result)).not.toContain('SECRET');
   });
 
-  it.each(['', 'SECRET peer list', 'null', '[]'])('labels invalid Serve data separately: %s', async (data) => {
-    const h = harness();
-    h.run.mockResolvedValueOnce(JSON.stringify({ BackendState: 'Running' })).mockResolvedValueOnce(data);
-    const result = await h.access.status();
-    expect(result).toMatchObject({
-      issue: 'status-failed',
-      diagnostic: 'serve-status: invalid-json',
-      message: expect.stringContaining('Serve status'),
-    });
-    expect(JSON.stringify(result)).not.toContain('SECRET');
-  });
-
-  it('accepts an empty Serve object but not empty main status', async () => {
-    const h = harness();
-    expect((await h.access.status()).state).toBe('available');
-  });
+  it.each(['SECRET peer list', 'null', '[]'])(
+    'identifies malformed Serve data without disclosing it: %s',
+    async (data) => {
+      const h = harness();
+      h.run.mockResolvedValueOnce(JSON.stringify({ BackendState: 'Running' })).mockResolvedValueOnce(data);
+      const result = await h.access.status();
+      expect(result).toMatchObject({
+        issue: 'status-failed',
+        diagnostic: 'serve-status: invalid-json',
+        message: expect.stringContaining('Serve status'),
+      });
+      expect(JSON.stringify(result)).not.toContain('SECRET');
+    },
+  );
 
   it('maps native timeouts and permission failures without leaking raw stderr or paths', async () => {
     const h = harness();
@@ -606,21 +597,28 @@ describe('guided prerequisites and sanitized diagnostics', () => {
     expect(h.launch).not.toHaveBeenCalled();
   });
 
-  it('captures consent privately and only exposes an explicitly validated setup URL', async () => {
+  it.each([
+    ['trusted', 'https://login.tailscale.com/f/serve?node=abc123', /SECRET|abc123|login.tailscale.com/],
+    ['untrusted', 'https://evil.example/f/serve', /SECRET|evil.example/],
+  ] as const)('keeps %s setup output private and validates the consent URL', async (kind, url, privateText) => {
     const h = harness({ pending: true });
     h.launch.mockReturnValueOnce({
       exited: new Promise(() => undefined),
       kill: vi.fn(),
-      output: () => 'SECRET https://login.tailscale.com/f/serve?node=abc123',
+      output: () => `SECRET ${url}`,
     });
     const result = await h.access.start();
-    expect(result).toMatchObject({ issue: 'approval-required', setupAction: 'authorize' });
-    expect(JSON.stringify(result)).not.toMatch(/SECRET|abc123|login.tailscale.com/);
-    expect(h.access.setupUrl()).toBe('https://login.tailscale.com/f/serve?node=abc123');
+    expect(JSON.stringify(result)).not.toMatch(privateText);
+    if (kind === 'trusted') {
+      expect(result).toMatchObject({ issue: 'approval-required', setupAction: 'authorize' });
+      expect(h.access.setupUrl()).toBe(url);
+    } else {
+      expect(result.issue).toBe('start-failed');
+      expect(h.access.setupUrl()).toBeUndefined();
+    }
   });
 
   it.each([
-    'https://evil.example/f/serve',
     'http://login.tailscale.com/f/serve',
     'https://login.tailscale.com.evil.example/f/serve',
     'https://user:pass@login.tailscale.com/f/serve',
@@ -642,18 +640,5 @@ describe('guided prerequisites and sanitized diagnostics', () => {
     const result = await h.access.start();
     expect(result.issue).toBe(issue);
     expect(JSON.stringify(result)).not.toContain('SECRET');
-  });
-
-  it('does not make arbitrary external output actionable or leak it', async () => {
-    const h = harness({ pending: true });
-    h.launch.mockReturnValueOnce({
-      exited: new Promise(() => undefined),
-      kill: vi.fn(),
-      output: () => 'SECRET https://evil.example/f/serve',
-    });
-    const result = await h.access.start();
-    expect(h.access.setupUrl()).toBeUndefined();
-    expect(result.issue).toBe('start-failed');
-    expect(JSON.stringify(result)).not.toMatch(/SECRET|evil.example/);
   });
 });

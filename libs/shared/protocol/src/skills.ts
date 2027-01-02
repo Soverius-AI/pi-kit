@@ -1,3 +1,4 @@
+import type { Command } from './commands';
 import { z } from 'zod';
 
 /**
@@ -47,4 +48,59 @@ export function skillChipsOf(forwardedProps: unknown): ComposerChip[] {
     seen.add(key);
     return true;
   });
+}
+
+/** The chip a skill or prompt template command stands for (`skill:pdf-tools` is the skill `pdf-tools`); undefined for the other kinds of command. */
+export function chipOfCommand(command: Pick<Command, 'name' | 'source' | 'origin'>): ComposerChip | undefined {
+  if (command.source === 'skill')
+    return {
+      kind: 'skill',
+      name: command.name.replace(/^skill:/, ''),
+      pinned: false,
+      ...(command.origin ? { scope: command.origin } : {}),
+    };
+  if (command.source === 'prompt')
+    return { kind: 'prompt', name: command.name, pinned: false, ...(command.origin ? { scope: command.origin } : {}) };
+  return undefined;
+}
+
+/** The identity of a chip: each skill or template is on a message once. */
+export const chipKey = (chip: Pick<ComposerChip, 'kind' | 'name'>): string => `${chip.kind}:${chip.name}`;
+
+/** The chips with `chip` added at the end, or the same list when it is already there (or the message is full). */
+export function withChip(chips: readonly ComposerChip[], chip: ComposerChip): readonly ComposerChip[] {
+  if (chips.some((c) => chipKey(c) === chipKey(chip)) || chips.length >= MAX_COMPOSER_CHIPS) return chips;
+  return [...chips, chip];
+}
+
+/** The chips without `chip`. */
+export const withoutChip = (
+  chips: readonly ComposerChip[],
+  chip: Pick<ComposerChip, 'kind' | 'name'>,
+): readonly ComposerChip[] => chips.filter((c) => chipKey(c) !== chipKey(chip));
+
+/** The chips with the pin of `chip` flipped. */
+export const withPinToggled = (
+  chips: readonly ComposerChip[],
+  chip: Pick<ComposerChip, 'kind' | 'name'>,
+): readonly ComposerChip[] => chips.map((c) => (chipKey(c) === chipKey(chip) ? { ...c, pinned: !c.pinned } : c));
+
+/** What stays in the composer after a message went: the pinned chips. */
+export const pinnedChips = (chips: readonly ComposerChip[]): readonly ComposerChip[] => chips.filter((c) => c.pinned);
+
+/** The pinned chips saved per thread (`localStorage`), validated; anything unreadable is dropped. */
+export function readPinnedChips(raw: string | null): Record<string, ComposerChip[]> {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, ComposerChip[]> = {};
+    for (const [thread, chips] of Object.entries(parsed)) {
+      const valid = ComposerChipsSchema.safeParse(chips);
+      if (valid.success) out[thread] = valid.data.map((c) => ({ ...c, pinned: true }));
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }

@@ -95,35 +95,28 @@ describe('BgAgentsService under a run policy', () => {
     expect(fixture.requests).toEqual([undefined]);
   });
 
-  it('holds an agent of a restricted run after a restart, when its policy is gone: no request, no more work, only a stop', async () => {
+  it.each(['waiting', 'done'])('ends a restricted agent’s run policy on restart (%s)', async (state) => {
+    const waiting = state === 'waiting';
     const first = watched([
-      fauxAssistantMessage([fauxToolCall('ask', { question: 'Go on?', kind: 'user' })], { stopReason: 'toolUse' }),
+      waiting
+        ? fauxAssistantMessage([fauxToolCall('ask', { question: 'Go on?', kind: 'user' })], { stopReason: 'toolUse' })
+        : fauxAssistantMessage('Done.'),
     ]);
     await service.open(first.models);
     const row = await RunPolicyScope.run(first.team, () => start(first.model));
-    await until(async () => (await service.userQuestions('governed')).length === 1, 'question waiting');
-    await service.close();
-    make();
-    const second = watched([fauxAssistantMessage('Never sent.')]);
-    await service.open(second.models);
-    expect((await service.get(row.id))?.status).toBe('blocked');
-    await expect(service.send(row.id, 'More.', 'followUp', 'second')).rejects.toThrow(AgentRunPolicies.ENDED);
-    await expect(service.resumeAgent(row.id)).rejects.toThrow(AgentRunPolicies.ENDED);
-    expect(second.requests).toEqual([]);
-    await service.stop(row.id);
-    expect((await service.get(row.id))?.status).toBe('stopped');
-  });
-
-  it('gives a finished agent of a restricted run no more work once a restart ended its policy', async () => {
-    const first = watched([fauxAssistantMessage('Done.')]);
-    await service.open(first.models);
-    const row = await RunPolicyScope.run(first.team, () => start(first.model));
-    await until(async () => (await service.get(row.id))?.status === 'done', 'the agent done');
+    if (waiting) await until(async () => (await service.userQuestions('governed')).length === 1, 'question waiting');
+    else await until(async () => (await service.get(row.id))?.status === 'done', 'the agent done');
     await service.close();
     make();
     const second = watched([fauxAssistantMessage('Never sent.')]);
     await service.open(second.models);
     await expect(service.send(row.id, 'More.', 'followUp', 'second')).rejects.toThrow(AgentRunPolicies.ENDED);
+    if (waiting) {
+      expect((await service.get(row.id))?.status).toBe('blocked');
+      await expect(service.resumeAgent(row.id)).rejects.toThrow(AgentRunPolicies.ENDED);
+      await service.stop(row.id);
+      expect((await service.get(row.id))?.status).toBe('stopped');
+    }
     expect(second.requests).toEqual([]);
   });
 });
@@ -160,60 +153,42 @@ describe('BgAgentsService', () => {
     };
   }
 
-  it('persists child protection before submission and keeps it after parent opt-out and restart', async () => {
-    const fixture = protectionFixture();
-    make(fixture.protection);
-    const first = faux([fauxAssistantMessage('First task done.')]);
-    await service.open(first.models);
-    const row = await service.spawn({
-      threadId: 'protected',
-      name: 'one',
-      role: 'worker',
-      brief: 'Work.',
-      model: first.model,
-    });
-    await until(async () => (await service.get(row.id))?.status === 'done', 'protected task done');
-    expect(fixture.owner).toHaveBeenCalledWith(
-      `agent:${row.id}`,
-      project,
-      expect.objectContaining({ mode: 'sandboxed', generation: 7 }),
-    );
-    fixture.change('bypass');
-    await service.close();
-    expect(fixture.release).toHaveBeenCalledWith(`agent:${row.id}`);
-    fixture.owner.mockClear();
-    make(fixture.protection);
-    await service.open(faux([fauxAssistantMessage('Second task done.')]).models);
-    await service.send(row.id, 'More work.', 'followUp', 'second');
-    await until(async () => fixture.owner.mock.calls.length > 0, 'saved owner binding');
-    expect(fixture.owner).toHaveBeenCalledWith(
-      `agent:${row.id}`,
-      project,
-      expect.objectContaining({ mode: 'sandboxed', generation: 7 }),
-    );
-  });
-
-  it('keeps saved Bypass children off the sandbox even when the parent opts in later', async () => {
-    const fixture = protectionFixture('bypass');
-    make(fixture.protection);
-    const first = faux([fauxAssistantMessage('First task done.')]);
-    await service.open(first.models);
-    const row = await service.spawn({
-      threadId: 'off',
-      name: 'legacy',
-      role: 'worker',
-      brief: 'Work.',
-      model: first.model,
-    });
-    await until(async () => (await service.get(row.id))?.status === 'done', 'bypass task done');
-    fixture.change('sandboxed');
-    await service.close();
-    make(fixture.protection);
-    await service.open(faux([fauxAssistantMessage('Second task done.')]).models);
-    await service.send(row.id, 'More work.', 'followUp', 'second');
-    await until(async () => (await service.get(row.id))?.status === 'done', 'saved bypass task done');
-    expect(fixture.owner).not.toHaveBeenCalled();
-  });
+  it.each(['sandboxed', 'bypass'] as const)(
+    'preserves %s protection after the parent switches modes and restarts',
+    async (mode) => {
+      const fixture = protectionFixture(mode);
+      make(fixture.protection);
+      const first = faux([fauxAssistantMessage('First task done.')]);
+      await service.open(first.models);
+      const row = await service.spawn({
+        threadId: 'protected',
+        name: 'one',
+        role: 'worker',
+        brief: 'Work.',
+        model: first.model,
+      });
+      await until(async () => (await service.get(row.id))?.status === 'done', 'first task done');
+      const checkBinding = () => {
+        if (mode === 'bypass') expect(fixture.owner).not.toHaveBeenCalled();
+        else
+          expect(fixture.owner).toHaveBeenCalledWith(
+            `agent:${row.id}`,
+            project,
+            expect.objectContaining({ mode, generation: 7 }),
+          );
+      };
+      checkBinding();
+      fixture.change(mode === 'sandboxed' ? 'bypass' : 'sandboxed');
+      await service.close();
+      if (mode === 'sandboxed') expect(fixture.release).toHaveBeenCalledWith(`agent:${row.id}`);
+      fixture.owner.mockClear();
+      make(fixture.protection);
+      await service.open(faux([fauxAssistantMessage('Second task done.')]).models);
+      await service.send(row.id, 'More work.', 'followUp', 'second');
+      await until(async () => (await service.get(row.id))?.status === 'done', 'second task done');
+      checkBinding();
+    },
+  );
 
   it('holds interrupted protected work before resume and generic resume cannot replay it', async () => {
     const fixture = protectionFixture();

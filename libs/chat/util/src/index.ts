@@ -3,7 +3,6 @@ export * from './lib/agent-live';
 export * from './lib/composer-logic';
 export * from './lib/genui';
 export * from './lib/model-picker';
-export * from './lib/transcript-model';
-export * from './lib/turn-model';
+export * from '@pi-kit/agent-client/transcript';
 export * from './lib/usage';
 export * from './lib/voice';

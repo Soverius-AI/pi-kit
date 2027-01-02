@@ -14,15 +14,13 @@ describe('PkAvatar', () => {
   it('shows the machine’s letter without the pi-kit prefix, a stable colour, and an agent badge', () => {
     const el = render('pi-kit B', 'agent', 'Worker on pi-kit B');
     expect(el.querySelector('.letter')?.textContent).toBe('B');
-    expect(el.getAttribute('data-hue')).toBe(PkAvatar.hueOf('pi-kit B'));
+    expect(el.getAttribute('data-hue')).toBe('primary');
     expect(el.getAttribute('aria-label')).toBe('Worker on pi-kit B');
     expect(el.querySelector('.pk-avatar-badge')).not.toBeNull();
   });
 
-  it('draws a person without the agent badge, and the same name always gets the same colour', () => {
-    const el = render('You', 'person');
-    expect(el.querySelector('.pk-avatar-badge')).toBeNull();
-    expect(PkAvatar.hueOf('Desktop')).toBe(PkAvatar.hueOf(' desktop '));
+  it('draws a person without the agent badge', () => {
+    expect(render('You', 'person').querySelector('.pk-avatar-badge')).toBeNull();
   });
 
   it('shows the machine’s look as the corner badge and the participant’s role on top', () => {

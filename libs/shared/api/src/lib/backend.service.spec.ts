@@ -9,18 +9,33 @@ import {
 } from './backend.service';
 
 describe('BackendService transport', () => {
+  beforeEach(() => {
+    vi.stubGlobal('piKit', undefined);
+  });
+
+  function addMarker(content: string, name = 'pi-kit-connection') {
+    const meta = document.createElement('meta');
+    meta.name = name;
+    meta.content = content;
+    document.head.append(meta);
+    return meta;
+  }
+
+  function useConnection(connection: BackendConnection) {
+    TestBed.configureTestingModule({ providers: [{ provide: BACKEND_CONNECTION, useValue: connection }] });
+    return TestBed.inject(BackendService);
+  }
+
   afterEach(() => {
-    document.querySelectorAll('meta[name="pi-kit-connection"]').forEach((meta) => meta.remove());
+    document
+      .querySelectorAll('meta[name="pi-kit-connection"], meta[name="pi-kit-cloud-host"]')
+      .forEach((meta) => meta.remove());
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
   it('uses a same-origin phone session without reading or persisting a desktop/dev token', async () => {
-    vi.stubGlobal('piKit', undefined);
-    const meta = document.createElement('meta');
-    meta.name = 'pi-kit-connection';
-    meta.content = 'device';
-    document.head.append(meta);
+    addMarker('device');
     const read = vi.spyOn(Storage.prototype, 'getItem');
     const write = vi.spyOn(Storage.prototype, 'setItem');
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
@@ -45,11 +60,7 @@ describe('BackendService transport', () => {
   });
 
   it('revalidates after foreground resume without resending an API mutation', async () => {
-    vi.stubGlobal('piKit', undefined);
-    const marker = document.createElement('meta');
-    marker.name = 'pi-kit-connection';
-    marker.content = 'device';
-    document.head.append(marker);
+    addMarker('device');
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ token: 'persistent-phone-csrf-nonce' }));
     vi.stubGlobal('fetch', fetch);
     const connection = createBackendConnection();
@@ -61,10 +72,7 @@ describe('BackendService transport', () => {
   });
 
   it('ignores the phone marker in the trusted Electron renderer, whose page holds no backend token', async () => {
-    const meta = document.createElement('meta');
-    meta.name = 'pi-kit-connection';
-    meta.content = 'device';
-    document.head.append(meta);
+    addMarker('device');
     vi.stubGlobal('piKit', {
       getBackendUrl: async () => 'http://127.0.0.1:1234',
     });
@@ -75,11 +83,7 @@ describe('BackendService transport', () => {
   });
 
   it('retries a failed phone nonce request without falling back to dev token discovery', async () => {
-    vi.stubGlobal('piKit', undefined);
-    const meta = document.createElement('meta');
-    meta.name = 'pi-kit-connection';
-    meta.content = 'device';
-    document.head.append(meta);
+    addMarker('device');
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(Response.json({ token: 'short' }))
@@ -97,11 +101,10 @@ describe('BackendService transport', () => {
       url: async () => window.location.origin,
       token: async () => 'phone-nonce',
     };
-    TestBed.configureTestingModule({ providers: [{ provide: BACKEND_CONNECTION, useValue: connection }] });
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
-    await TestBed.inject(BackendService).fetch('/api/threads/events', {
+    await useConnection(connection).fetch('/api/threads/events', {
       signal,
       headers: { 'x-pi-replay-cursor': 'g:1' },
       credentials: 'omit',
@@ -119,10 +122,9 @@ describe('BackendService transport', () => {
       url: async () => 'http://127.0.0.1:5678',
       token: vi.fn().mockResolvedValueOnce('first').mockResolvedValueOnce('second'),
     };
-    TestBed.configureTestingModule({ providers: [{ provide: BACKEND_CONNECTION, useValue: connection }] });
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetch);
-    const transport = TestBed.inject(BackendService);
+    const transport = useConnection(connection);
     const abort = new AbortController();
     await transport.fetch('/api/health', { signal: abort.signal, headers: { Accept: 'application/json' } });
     await transport.fetch('/api/health');
@@ -135,11 +137,7 @@ describe('BackendService transport', () => {
   });
 
   it('trades the one-time owner link for a token kept in this origin, as a full owner UI rather than a phone', async () => {
-    vi.stubGlobal('piKit', undefined);
-    const meta = document.createElement('meta');
-    meta.name = 'pi-kit-connection';
-    meta.content = 'owner';
-    document.head.append(meta);
+    addMarker('owner');
     localStorage.removeItem('pi-kit.owner');
     const code = 'c'.repeat(43);
     history.replaceState(null, '', `${location.pathname}#owner=${code}`);
@@ -167,19 +165,12 @@ describe('BackendService transport', () => {
     vi.stubGlobal('piKit', undefined);
     expect(canRunLocalEngines()).toBe(true);
     for (const connection of ['owner', 'device']) {
-      const meta = document.createElement('meta');
-      meta.name = 'pi-kit-connection';
-      meta.content = connection;
-      document.head.append(meta);
+      const meta = addMarker(connection);
       expect(canRunLocalEngines()).toBe(false);
       meta.remove();
     }
-    const cloud = document.createElement('meta');
-    cloud.name = 'pi-kit-cloud-host';
-    cloud.content = '00000000-0000-4000-8000-000000000000';
-    document.head.append(cloud);
+    addMarker('00000000-0000-4000-8000-000000000000', 'pi-kit-cloud-host');
     expect(canRunLocalEngines()).toBe(false);
-    cloud.remove();
   });
 
   it('signs the owner browser out only when the owner listener itself refuses its token', async () => {
@@ -189,7 +180,6 @@ describe('BackendService transport', () => {
       url: async () => window.location.origin,
       token: async () => 'owner-browser-token',
     };
-    TestBed.configureTestingModule({ providers: [{ provide: BACKEND_CONNECTION, useValue: connection }] });
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(Response.json({ error: 'peer refused' }, { status: 401 }))
@@ -200,7 +190,7 @@ describe('BackendService transport', () => {
         ),
       );
     vi.stubGlobal('fetch', fetch);
-    const transport = TestBed.inject(BackendService);
+    const transport = useConnection(connection);
 
     await transport.fetch('/api/instances/peer/proxy/api/threads');
     expect(localStorage.getItem('pi-kit.owner')).toBe('owner-browser-token');

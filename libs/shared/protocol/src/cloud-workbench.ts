@@ -1,3 +1,4 @@
+import { REPLAY_CURSOR_METADATA } from './replay';
 import { cloudRoomRoute } from './cloud-rooms';
 import { isRemoteApiPath, isReviewedRemoteApi } from './remote-api';
 import { ForkThreadSchema, PatchThreadSchema } from './threads';
@@ -69,4 +70,16 @@ export function workbenchRoute(
     return { readOnly: false, run: false, policy: false };
   if (chatWrite.test(path)) return { readOnly: false, run: false, policy: method === 'POST' && modelWrite.test(path) };
   return undefined;
+}
+
+// Workbench frames carry a JSON body, never arbitrary browser headers. Pass a bounded cursor only on
+// connect, leaving older connectors able to ignore the extra field and send a full hydration snapshot.
+export const WORKBENCH_CONNECT = '/api/copilotkit/agent/pi/connect';
+export function workbenchCursor(value: unknown) {
+  return typeof value === 'string' && /^[a-f0-9-]{36}:\d{1,16}$/i.test(value) ? value : undefined;
+}
+export function workbenchBody(path: string, body: unknown, header?: string) {
+  const cursor = workbenchCursor(header);
+  if (path !== WORKBENCH_CONNECT || !cursor || !body || typeof body !== 'object' || Array.isArray(body)) return body;
+  return { ...body, [REPLAY_CURSOR_METADATA]: cursor };
 }

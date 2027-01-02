@@ -4,7 +4,7 @@
 // Linux host of the target CPU (scripts/release-targets.mjs). This runs that same release inside a Linux container of the target
 // CPU. An Apple Silicon Mac runs the arm64 container natively; `--arch x64` runs under Docker's emulation (slower, same result).
 //
-// The image (node 24 on Debian, the Electron runtime libraries and Xvfb the release workflow installs, pnpm as package.json pins it)
+// The image (Node 26 on Debian, the Electron runtime libraries and Xvfb the release workflow installs, pnpm as package.json pins it)
 // is built once per CPU as pi-kit-linux-release:<arch>; Docker's cache makes later runs skip it. The working tree is copied, without
 // node_modules, dist and .git, into a volume that keeps the container's install, pnpm store and build output between runs (`--fresh`
 // drops it). The AppImage and latest-linux*.yml land in dist/release/ on the host, where `pnpm run release` puts them;
@@ -66,7 +66,7 @@ if (values.fresh) {
 
 // ---- the image: what the release workflow's Linux job installs on its runner
 const dockerfile = `
-FROM node:24-bookworm
+FROM node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
 ARG PNPM_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends \\
       libgtk-3-0 libnss3 libasound2 libgbm1 libsecret-1-0 libxtst6 libxss1 xvfb xauth rsync \\

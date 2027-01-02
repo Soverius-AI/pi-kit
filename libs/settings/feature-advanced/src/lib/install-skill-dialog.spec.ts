@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import type { SkillDetail, SkillSearchResponse, SkillSearchResult } from '@pi-kit/protocol';
@@ -118,13 +119,7 @@ describe('InstallSkillDialog', () => {
   });
 
   it('aborts stale searches and ignores their late responses', async () => {
-    let resolve!: (value: SkillSearchResponse) => void;
-    store.searchSkills.mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          resolve = r;
-        }),
-    );
+    const { resolve } = deferNext<SkillSearchResponse>(store.searchSkills);
     const f = open();
     f.componentInstance.search('old');
     f.detectChanges();
@@ -156,13 +151,7 @@ describe('InstallSkillDialog', () => {
   });
 
   it('aborts previews on destruction and ignores late responses', async () => {
-    let resolve!: (value: SkillDetail) => void;
-    store.skillDetail.mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          resolve = r;
-        }),
-    );
+    const { resolve } = deferNext<SkillDetail>(store.skillDetail);
     const f = open();
     const dialog = f.componentInstance;
     dialog.select(skill);
@@ -206,13 +195,7 @@ describe('InstallSkillDialog', () => {
   });
 
   it('ignores late preview responses and preserves the search list when going back', async () => {
-    let resolve!: (value: SkillDetail) => void;
-    store.skillDetail.mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          resolve = r;
-        }),
-    );
+    const { resolve } = deferNext<SkillDetail>(store.skillDetail);
     const f = open();
     f.componentInstance.results.set([skill]);
     f.componentInstance.select(skill);

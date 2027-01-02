@@ -3460,6 +3460,16 @@ paths:
               - thread
               - worktree
               - outcome
+              - base
+              - last
+              - combined
+        - name: base
+          required: false
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
       responses:
         '200':
           description: OK
@@ -3516,6 +3526,16 @@ paths:
               - thread
               - worktree
               - outcome
+              - base
+              - last
+              - combined
+        - name: base
+          required: false
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
       responses:
         '200':
           description: OK
@@ -3645,6 +3665,48 @@ paths:
       tags:
         - changes
       x-remote: true
+  /api/threads/{id}/review-mark:
+    put:
+      description: Sets the review status for the supplied patch key in this thread.
+      operationId: Changes_mark
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The thread id (the pi session id).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewMark'
+      responses:
+        '204':
+          description: Review status saved.
+        '400':
+          description: 'The request is not valid. `message` lists each problem as `path: reason`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: There is no such thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Mark an exact patch reviewed or unreviewed
+      tags:
+        - changes
+      x-remote: true
   /api/threads/{id}/review-comments:
     get:
       description: Lists the pending review comments of the thread, the batch that goes with the next prompt.
@@ -3682,7 +3744,7 @@ paths:
         - changes
       x-remote: true
     put:
-      description: Replaces the pending review comments of the thread with the batch the client holds.
+      description: Applies changes to the supplied base and returns the merged batch. Older clients without a base can add comments but cannot overwrite other clients’ edits.
       operationId: Changes_putComments
       parameters:
         - name: id
@@ -3698,8 +3760,14 @@ paths:
             schema:
               $ref: '#/components/schemas/PutReviewComments'
       responses:
-        '204':
-          description: The batch is stored.
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReviewComment'
         '400':
           description: 'The request is not valid. `message` lists each problem as `path: reason`.'
           content:
@@ -3718,7 +3786,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-      summary: Store review comments
+        '409':
+          description: Conflicting review changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Merge review comments
       tags:
         - changes
       x-remote: true
@@ -4922,6 +4996,198 @@ paths:
       summary: Save the redaction settings
       tags:
         - secrets
+  /api/threads/{id}/turn-history:
+    post:
+      description: Previews the change for an idle thread and applies it only when confirmed.
+      operationId: Tree_history
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The thread id (the pi session id).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TurnHistoryRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnHistory'
+        '400':
+          description: 'The request is not valid. `message` lists each problem as `path: reason`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: There is no such thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: 'A run holds the thread: stop it first.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Preview or confirm undo or redo of one turn and its recorded file changes
+      tags:
+        - tree
+      x-remote: true
+  /api/threads/{id}/side-question:
+    post:
+      description: Answers outside the main conversation and saves the exchange when a conversation ID is supplied.
+      operationId: Tree_side
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The thread id (the pi session id).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SideQuestion'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SideAnswer'
+        '400':
+          description: 'The request is not valid. `message` lists each problem as `path: reason`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: There is no such thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: The current model could not answer this question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Ask a separate question, optionally allowing workspace reads on a saved side thread
+      tags:
+        - tree
+      x-remote: true
+  /api/threads/{id}/side-threads:
+    get:
+      description: Lists the side conversations for this thread, most recently updated first.
+      operationId: Tree_sides
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The thread id (the pi session id).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SideThread'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: There is no such thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Read saved side conversations
+      tags:
+        - tree
+      x-remote: true
+  /api/threads/{id}/side-threads/{conversation}/{revision}:
+    delete:
+      description: Deletes the conversation only if its revision still matches and returns the remaining conversations.
+      operationId: Tree_forgetSide
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: The thread id (the pi session id).
+          schema:
+            type: string
+        - name: conversation
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: revision
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SideThread'
+        '401':
+          description: The bearer token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: There is no such thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: The conversation changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      summary: Forget a saved side conversation
+      tags:
+        - tree
+      x-remote: true
   /api/threads/{id}/tree:
     get:
       description: Returns turns in display order with lanes assigned. Portable trees support selecting saved paths, editing turns and continuing after a turn. Read-only trees allow browsing only. Use raw=1 for native Pi entries.
@@ -17678,6 +17944,9 @@ components:
             - thread
             - worktree
             - outcome
+            - base
+            - last
+            - combined
         cwd:
           type: string
         git:
@@ -18872,6 +19141,10 @@ components:
     DiffModel:
       type: object
       properties:
+        reviewKey:
+          type: string
+        reviewed:
+          type: boolean
         path:
           type: string
         status:
@@ -24513,6 +24786,11 @@ components:
     PutReviewComments:
       type: object
       properties:
+        base:
+          maxItems: 200
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewComment'
         comments:
           maxItems: 200
           type: array
@@ -24520,6 +24798,7 @@ components:
             $ref: '#/components/schemas/ReviewComment'
       required:
         - comments
+      additionalProperties: false
     QueueSnapshot:
       type: object
       properties:
@@ -24854,6 +25133,17 @@ components:
         - snippet
         - text
       additionalProperties: false
+    ReviewMark:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        reviewed:
+          type: boolean
+      required:
+        - key
+        - reviewed
     ReviewRoomPhone:
       type: object
       properties:
@@ -27361,6 +27651,66 @@ components:
         - name
         - command
       additionalProperties: false
+    SideAnswer:
+      type: object
+      properties:
+        answer:
+          type: string
+      required:
+        - answer
+      additionalProperties: false
+    SideQuestion:
+      type: object
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 8192
+        conversation:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        tools:
+          type: boolean
+          enum:
+            - true
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        fileRefs:
+          maxItems: 8
+          type: array
+          items:
+            type: string
+            maxLength: 512
+      required:
+        - question
+      additionalProperties: false
+    SideThread:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        turns:
+          type: array
+          items:
+            type: object
+            properties:
+              question:
+                type: string
+              answer:
+                type: string
+            required:
+              - question
+              - answer
+            additionalProperties: false
+      required:
+        - id
+        - turns
+      additionalProperties: false
     SignInPasteRequest:
       type: object
       properties:
@@ -29281,6 +29631,40 @@ components:
         - source
         - resources
       additionalProperties: false
+    TurnHistory:
+      type: object
+      properties:
+        revision:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+        applied:
+          type: boolean
+        prompt:
+          type: string
+        snapshot:
+          type: boolean
+      required:
+        - revision
+        - files
+        - applied
+        - prompt
+        - snapshot
+      additionalProperties: false
+    TurnHistoryRequest:
+      type: object
+      properties:
+        direction:
+          type: string
+          enum:
+            - undo
+            - redo
+        confirm:
+          type: string
+      required:
+        - direction
     UnattendedKeys:
       type: object
       properties:
@@ -30041,3 +30425,532 @@ components:
         - conflicts
         - message
       additionalProperties: false
+x-pi-kit-ag-ui:
+  base: /api/copilotkit/agent/{agentId}
+  post:
+    /connect: text/event-stream
+    /run: text/event-stream
+    /stop/{threadId}: application/json
+  custom:
+    pi.compaction:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        phase:
+          type: string
+          enum:
+            - start
+            - end
+        tokensBefore:
+          type: number
+        tokensAfter:
+          type: number
+      required:
+        - phase
+    pi.queue:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        steer:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        followUp:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        steerTexts:
+          type: array
+          items:
+            type: string
+        followUpTexts:
+          type: array
+          items:
+            type: string
+      required:
+        - steer
+        - followUp
+    pi.retry:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        attempt:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        maxAttempts:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        reason:
+          type: string
+      required:
+        - attempt
+        - maxAttempts
+        - reason
+    pi.model:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        provider:
+          type: string
+        modelId:
+          type: string
+        thinkingLevel:
+          type: string
+      required:
+        - provider
+        - modelId
+    pi.tree:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        leafId:
+          type:
+            - string
+            - 'null'
+        changed:
+          type: array
+          items:
+            type: string
+      required:
+        - leafId
+        - changed
+    pi.status:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        key:
+          type: string
+        text:
+          type: string
+      required:
+        - text
+    pi.notify:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        level:
+          type: string
+          enum:
+            - info
+            - warning
+            - error
+        text:
+          type: string
+      required:
+        - level
+        - text
+    pi.usage:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        input:
+          type: number
+        output:
+          type: number
+        cacheRead:
+          type: number
+        cacheWrite:
+          type: number
+        cost:
+          type: number
+        contextTokens:
+          type: number
+      required:
+        - input
+        - output
+        - cacheRead
+        - cacheWrite
+        - cost
+    pi.session_info:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        name:
+          type: string
+    pi.title:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        title:
+          type: string
+      required:
+        - title
+    pi.composer:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      oneOf:
+        - type: object
+          properties:
+            op:
+              type: string
+              const: action
+            id:
+              type: string
+              minLength: 1
+            label:
+              type: string
+              minLength: 1
+            icon:
+              type: string
+              maxLength: 8
+            text:
+              type: string
+            send:
+              type: boolean
+          required:
+            - op
+            - id
+            - label
+            - text
+        - type: object
+          properties:
+            op:
+              type: string
+              const: suggestion
+            id:
+              type: string
+              minLength: 1
+            title:
+              type: string
+              minLength: 1
+            text:
+              type: string
+            send:
+              type: boolean
+          required:
+            - op
+            - id
+            - title
+            - text
+        - type: object
+          properties:
+            op:
+              type: string
+              const: remove
+            id:
+              type: string
+              minLength: 1
+          required:
+            - op
+            - id
+    pi.preview:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      oneOf:
+        - type: object
+          properties:
+            sourceUrl:
+              type: string
+              maxLength: 8192
+            previewUrl:
+              type: string
+              maxLength: 8192
+            title:
+              type: string
+              maxLength: 200
+            op:
+              type: string
+              const: set
+          required:
+            - sourceUrl
+            - op
+        - type: object
+          properties:
+            op:
+              type: string
+              const: clear
+          required:
+            - op
+    pi.thread.hydrate:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              role:
+                type: string
+            required:
+              - id
+              - role
+            additionalProperties: {}
+        state: {}
+        running:
+          type: boolean
+        view:
+          type: object
+          properties:
+            thinkTimes:
+              type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: object
+                properties:
+                  start:
+                    type: number
+                  end:
+                    type: number
+            queue:
+              type: object
+              properties:
+                steering:
+                  type: array
+                  items:
+                    type: string
+                followUp:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - steering
+                - followUp
+            compacting:
+              type: boolean
+            retry:
+              type: object
+              properties:
+                attempt:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                maxAttempts:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                reason:
+                  type: string
+              required:
+                - attempt
+                - maxAttempts
+                - reason
+            runError:
+              type: object
+              properties:
+                message:
+                  type: string
+                code:
+                  type: string
+              required:
+                - message
+            lastAborted:
+              type: boolean
+            statuses:
+              type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+            liveContextTokens:
+              type: number
+            promptActive:
+              type: boolean
+          required:
+            - thinkTimes
+            - queue
+            - compacting
+            - lastAborted
+            - statuses
+        composers:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  op:
+                    type: string
+                    const: action
+                  id:
+                    type: string
+                    minLength: 1
+                  label:
+                    type: string
+                    minLength: 1
+                  icon:
+                    type: string
+                    maxLength: 8
+                  text:
+                    type: string
+                  send:
+                    type: boolean
+                required:
+                  - op
+                  - id
+                  - label
+                  - text
+              - type: object
+                properties:
+                  op:
+                    type: string
+                    const: suggestion
+                  id:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  text:
+                    type: string
+                  send:
+                    type: boolean
+                required:
+                  - op
+                  - id
+                  - title
+                  - text
+              - type: object
+                properties:
+                  op:
+                    type: string
+                    const: remove
+                  id:
+                    type: string
+                    minLength: 1
+                required:
+                  - op
+                  - id
+        title:
+          type: string
+        preview:
+          oneOf:
+            - type: object
+              properties:
+                sourceUrl:
+                  type: string
+                  maxLength: 8192
+                previewUrl:
+                  type: string
+                  maxLength: 8192
+                title:
+                  type: string
+                  maxLength: 200
+                op:
+                  type: string
+                  const: set
+              required:
+                - sourceUrl
+                - op
+            - type: object
+              properties:
+                op:
+                  type: string
+                  const: clear
+              required:
+                - op
+      required:
+        - messages
+        - state
+        - view
+        - composers
+    pi.replay:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      properties:
+        reset:
+          type: boolean
+        running:
+          type: boolean
+      required:
+        - reset
+  stopResponse:
+    $schema: https://json-schema.org/draft/2020-12/schema
+    type: object
+    properties:
+      stopped:
+        type: boolean
+      message:
+        type: string
+    required:
+      - stopped
+    additionalProperties: {}
+  dialog:
+    $schema: https://json-schema.org/draft/2020-12/schema
+    type: object
+    properties:
+      method:
+        type: string
+        enum:
+          - confirm
+          - select
+          - input
+          - editor
+      title:
+        type: string
+      message:
+        type: string
+      options:
+        type: array
+        items:
+          type: string
+      placeholder:
+        type: string
+      prefill:
+        type: string
+      source:
+        type: string
+      agent:
+        type: string
+      tool:
+        type: string
+      toolCallId:
+        type: string
+      timeoutMs:
+        type: integer
+        exclusiveMinimum: 0
+        maximum: 9007199254740991
+      expiresAt:
+        type: number
+    required:
+      - method
+      - title
+    additionalProperties: false
+  resume:
+    $schema: https://json-schema.org/draft/2020-12/schema
+    oneOf:
+      - type: object
+        properties:
+          interruptId:
+            type: string
+          status:
+            type: string
+            const: resolved
+          payload:
+            anyOf:
+              - anyOf:
+                  - type: object
+                    properties:
+                      confirmed:
+                        type: boolean
+                    required:
+                      - confirmed
+                  - type: object
+                    properties:
+                      value:
+                        type: string
+                    required:
+                      - value
+              - type: boolean
+              - type: string
+          metadata: {}
+        required:
+          - interruptId
+          - status
+          - payload
+        additionalProperties: {}
+      - type: object
+        properties:
+          interruptId:
+            type: string
+          status:
+            type: string
+            const: cancelled
+          payload: {}
+          metadata: {}
+        required:
+          - interruptId
+          - status
+        additionalProperties: {}

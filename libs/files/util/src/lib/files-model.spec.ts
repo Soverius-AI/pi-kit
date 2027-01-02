@@ -30,20 +30,17 @@ const status: WorkspaceStatus = {
 
 describe('decorator', () => {
   const deco = decorator(status);
-  it('gives a changed file its badge, tint and label', () => {
+  it('keeps git badges independent from thread changes', () => {
     expect(deco('src/a.ts', false)).toMatchObject({
       badge: 'M',
+      thread: true,
       badgeLabel: 'Modified',
       tone: 'warning',
       staged: false,
     });
-    expect(deco('src/new.ts', false)).toMatchObject({ badge: 'U', tone: 'success' });
+    expect(deco('src/new.ts', false)).toMatchObject({ badge: 'U', tone: 'success', thread: false });
     expect(deco('src/lib/old.ts', false)).toMatchObject({ badge: 'D', tone: 'error', staged: true });
-  });
-  it('keeps the thread marker apart from the git badge: pi changed it, git may know nothing', () => {
-    expect(deco('src/a.ts', false)).toMatchObject({ badge: 'M', thread: true });
     expect(deco('src/committed.ts', false)).toEqual({ thread: true });
-    expect(deco('src/new.ts', false).thread).toBe(false);
     expect(deco('untouched.ts', false)).toEqual({ thread: false });
   });
   it('puts a dot on a folder with changes inside, in the colour of the worst one', () => {
@@ -96,18 +93,15 @@ describe('visibleRows and type-ahead', () => {
     expect(visibleRows(children, new Set()).map((r) => r.node.path)).toEqual(['docs', 'src', 'README.md']);
   });
   it('jumps to the next row whose name starts with what was typed, wrapping, ignoring case', () => {
-    const rows = visibleRows(children, new Set(['src']));
+    const rows = [...visibleRows(children, new Set(['src'])), { node: node('app.ts'), depth: 0 }];
     expect(typeAhead(rows, -1, 'b')).toBe(4);
     expect(typeAhead(rows, 0, 'rea')).toBe(5);
     expect(typeAhead(rows, 5, 'd')).toBe(0);
     expect(typeAhead(rows, 0, 'zzz')).toBe(-1);
     expect(typeAhead(rows, 0, '')).toBe(-1);
-  });
-  it('typing the same letter again cycles through the rows that start with it', () => {
-    const rows = [node('app.ts'), node('api.ts'), node('b.ts')].map((n) => ({ node: n, depth: 0 }));
-    expect(typeAhead(rows, -1, 'a')).toBe(0);
-    expect(typeAhead(rows, 0, 'a')).toBe(1);
-    expect(typeAhead(rows, 1, 'aa')).toBe(0);
+    expect(typeAhead(rows, -1, 'a')).toBe(3);
+    expect(typeAhead(rows, 3, 'a')).toBe(6);
+    expect(typeAhead(rows, 6, 'aa')).toBe(3);
   });
 });
 

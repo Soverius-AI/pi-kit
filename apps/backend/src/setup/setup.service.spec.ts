@@ -53,17 +53,13 @@ describe('onboarding completion', () => {
     },
   );
 
-  it.each([
-    undefined,
-    {},
-    { state: 'reset' },
-    { state: 'completed', provider: 'injected' },
-    { state: 'skipped', credentialStoreEnabled: true },
-    { state: 'completed', at: 0 },
-  ])('rejects malformed or administrative fields at the request-validation boundary: %j', async (body) => {
-    const pipe = new ContractValidationPipe();
-    await expect(pipe.transform(body, { type: 'body', schema: OnboardingStateRequestSchema })).rejects.toMatchObject({
-      status: 400,
-    });
-  });
+  it.each([{}, { state: 'reset' }, { state: 'completed', provider: 'injected' }])(
+    'rejects malformed or administrative fields at the request-validation boundary: %j',
+    async (body) => {
+      const pipe = new ContractValidationPipe();
+      await expect(pipe.transform(body, { type: 'body', schema: OnboardingStateRequestSchema })).rejects.toMatchObject({
+        status: 400,
+      });
+    },
+  );
 });

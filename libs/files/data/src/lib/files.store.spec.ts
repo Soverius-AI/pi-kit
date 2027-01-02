@@ -17,7 +17,7 @@ import { ChatStore } from '@pi-kit/chat/api';
 import { DialogStore, ToastStore, UiStore } from '@pi-kit/data-access';
 import type { FileNode, WorkspaceStatus } from '@pi-kit/protocol';
 import { ChangesStore } from '@pi-kit/review/api';
-import { fakeThreads, thread } from '@pi-kit/testing';
+import { deferNext, fakeThreads, thread, flushEffects } from '@pi-kit/testing';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { FilesStore } from './files.store';
 
@@ -59,8 +59,7 @@ describe('FilesStore', () => {
   const make = async () => {
     const files = TestBed.inject(FilesStore);
     files.activate();
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     return files;
   };
 
@@ -98,33 +97,16 @@ describe('FilesStore', () => {
 
   it('does nothing until the panel is active, then lists the root and reads the badges', async () => {
     const files = TestBed.inject(FilesStore);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.tree).not.toHaveBeenCalled();
     files.activate();
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.tree).toHaveBeenCalledWith('/a', '', false, expect.any(AbortSignal));
     expect(api.status).toHaveBeenCalledWith('/a', 't1', expect.anything());
     expect(files.rows().map((r) => r.node.path)).toEqual(['src', 'README.md', 'zeta.txt']);
     expect(threads.want).toHaveBeenCalledWith('files', true);
     files.deactivate();
     expect(threads.want).toHaveBeenCalledWith('files', false);
-  });
-
-  it('opens a folder lazily and nests its rows', async () => {
-    const files = await make();
-    files.toggle(node('src', true));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(files.rows().map((r) => [r.node.path, r.depth])).toEqual([
-      ['src', 0],
-      ['src/a.ts', 1],
-      ['src/b.ts', 1],
-      ['README.md', 0],
-      ['zeta.txt', 0],
-    ]);
-    files.toggle(node('src', true));
-    expect(files.rows()).toHaveLength(3);
   });
 
   it('a folder that cannot be read is the error', async () => {
@@ -166,18 +148,6 @@ describe('FilesStore', () => {
     }
   });
 
-  it('starts from the root of another folder', async () => {
-    const files = await make();
-    files.toggle(node('src', true));
-    files.setSelected('README.md');
-    threads.open(thread('t2', { cwd: '/b' }));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(api.tree).toHaveBeenLastCalledWith('/b', '', false, expect.any(AbortSignal));
-    expect(files.expanded().size).toBe(0);
-    expect(files.selectedId()).toBeUndefined();
-  });
-
   it('the arrow keys, Home/End and type-ahead move the selection and ask for the focus', async () => {
     const files = await make();
     const focus0 = files.focusRequests();
@@ -202,12 +172,20 @@ describe('FilesStore', () => {
     files.onKey(key('ArrowRight'));
     await vi.advanceTimersByTimeAsync(0);
     expect(files.expanded().has('src')).toBe(true);
+    expect(files.rows().map((r) => [r.node.path, r.depth])).toEqual([
+      ['src', 0],
+      ['src/a.ts', 1],
+      ['src/b.ts', 1],
+      ['README.md', 0],
+      ['zeta.txt', 0],
+    ]);
     files.onKey(key('ArrowRight'));
     expect(files.selectedId()).toBe('src/a.ts');
     files.onKey(key('ArrowLeft'));
     expect(files.selectedId()).toBe('src');
     files.onKey(key('ArrowLeft'));
     expect(files.expanded().has('src')).toBe(false);
+    expect(files.rows()).toHaveLength(3);
   });
 
   it('keys typed in the filter input are left alone', async () => {
@@ -265,8 +243,7 @@ describe('FilesStore', () => {
     await vi.advanceTimersByTimeAsync(0);
     api.tree.mockClear();
     files.setShowIgnored(true);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(localStorage.getItem('pk.files.showIgnored')).toBe('1');
     expect(api.tree).toHaveBeenCalledWith('/a', '', true, expect.any(AbortSignal));
     expect(api.tree).toHaveBeenCalledWith('/a', 'src', true, expect.any(AbortSignal));
@@ -285,8 +262,7 @@ describe('FilesStore', () => {
       api.tree.mockClear();
       api.status.mockClear();
       threads.folderChanges.next(change);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       expect(api.tree.mock.calls.map((c) => c[1]).sort()).toEqual(['', 'src']);
       expect(api.status).toHaveBeenCalledTimes(1);
     }
@@ -301,8 +277,7 @@ describe('FilesStore', () => {
       tree[''] = [node('README.md'), node('zeta.txt')];
       tree['src'] = [];
       threads.folderChanges.next({ paths: ['src/a.ts', 'src/b.ts'], overflow: false, headMoved: false });
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       expect(
         files
           .children()
@@ -320,8 +295,7 @@ describe('FilesStore', () => {
     TestBed.tick();
     api.status.mockClear();
     chat.running.set(false);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.status).toHaveBeenCalledTimes(1);
   });
 
@@ -340,11 +314,15 @@ describe('FilesStore', () => {
     'drops a previous folder’s pending %s before it can delete in the new folder',
     async (kind) => {
       const files = await make();
+      files.toggle(node('src', true));
+      files.setSelected('README.md');
       files.openMenu(new MouseEvent('contextmenu'), node('zeta.txt'));
       if (kind === 'confirmation') files.chooseMenu('delete');
       threads.open(thread('t2', { cwd: '/b' }));
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
+      expect(api.tree).toHaveBeenLastCalledWith('/b', '', false, expect.any(AbortSignal));
+      expect(files.expanded().size).toBe(0);
+      expect(files.selectedId()).toBeUndefined();
       expect(files.rows().some((row) => row.node.path === 'zeta.txt')).toBe(true);
       if (kind === 'menu') files.chooseMenu('delete');
       await files.confirmed();
@@ -387,27 +365,17 @@ describe('FilesStore', () => {
   });
   it('ignores an older directory failure without clearing the newer read’s busy state', async () => {
     const files = await make();
-    let fail!: (error: Error) => void;
-    let finish!: (nodes: FileNode[]) => void;
-    api.tree.mockImplementationOnce(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    const firstRead = deferNext<FileNode[]>(api.tree);
     const first = files.reloadLoaded();
-    api.tree.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    await firstRead.started;
+    const secondRead = deferNext<FileNode[]>(api.tree);
     const second = files.reloadLoaded();
-    fail(new Error('old failure'));
+    await secondRead.started;
+    firstRead.reject(new Error('old failure'));
     await first;
     expect(files.error()).toBeUndefined();
     expect(files.loadingDirs().has('')).toBe(true);
-    finish([node('latest.ts')]);
+    secondRead.resolve([node('latest.ts')]);
     await second;
     expect(files.rows().map((r) => r.node.path)).toEqual(['latest.ts']);
     expect(files.loadingDirs().size).toBe(0);
@@ -415,33 +383,20 @@ describe('FilesStore', () => {
 
   it('ignores an old show-ignored response in the same folder', async () => {
     const files = await make();
-    let finish!: (nodes: FileNode[]) => void;
-    api.tree.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<FileNode[]>(api.tree);
     const previous = files.reloadLoaded();
     files.setShowIgnored(true);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     finish([node('stale.ts')]);
     await previous;
     expect(files.rows().some((r) => r.node.path === 'stale.ts')).toBe(false);
   });
 
-  it.each(['another folder', 'folder revisit', 'panel reopen'])(
+  it.each(['folder revisit', 'panel reopen'])(
     'keeps the current selection after a late create refresh across %s',
     async (navigation) => {
       const files = await make();
-      let finish!: (nodes: FileNode[]) => void;
-      api.tree.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve;
-          }),
-      );
+      const { resolve: finish } = deferNext<FileNode[]>(api.tree);
       files.openMenu(new MouseEvent('contextmenu'), node('src', true));
       files.chooseMenu('new-file');
       TestBed.inject(DialogStore).submitName('c.ts');
@@ -453,18 +408,16 @@ describe('FilesStore', () => {
       } else {
         threads.open(thread('t2', { cwd: '/b' }));
       }
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       if (navigation === 'folder revisit') {
+        expect(files.selectedId()).toBeUndefined();
         threads.open(thread('t1'));
-        TestBed.tick();
-        await vi.advanceTimersByTimeAsync(0);
+        await flushEffects();
       }
-      const selected = navigation === 'another folder' ? undefined : 'README.md';
-      if (selected) files.setSelected(selected);
+      files.setSelected('README.md');
       finish([node('src/c.ts')]);
       await vi.advanceTimersByTimeAsync(0);
-      expect(files.selectedId()).toBe(selected);
+      expect(files.selectedId()).toBe('README.md');
       expect(files.rows().some((r) => r.node.path === 'src/c.ts')).toBe(false);
     },
   );

@@ -17,6 +17,7 @@ import { SessionController } from './session.controller';
 @Module({
   imports: [DbModule, PiModule, ThreadsModule, FolderChangesModule],
   controllers: [SessionController, ComposerController, QueueController],
+  exports: [FilesService],
   providers: [CommandsService, FilesService, FsService],
 })
 export class SessionModule {}

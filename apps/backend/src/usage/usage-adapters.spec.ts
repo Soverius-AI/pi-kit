@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type Fetcher,
-  USAGE_ADAPTERS,
   openaiCodexUsage,
   parseOpenAICodexUsage,
   openrouterUsage,
@@ -27,10 +26,6 @@ const answer = (status: number, body: unknown): Awaited<ReturnType<Fetcher>> => 
 });
 const signal = new AbortController().signal;
 afterEach(() => vi.unstubAllEnvs());
-
-it('does not register subscription usage polling for Anthropic', () => {
-  expect(USAGE_ADAPTERS.some((adapter) => adapter.providers.includes('anthropic'))).toBe(false);
-});
 
 describe('Radius credit', () => {
   const billing = { ok: true, currency: 'USD', balance: { credit_balance: 50, reserved: 8.8, available: 41.2 } };

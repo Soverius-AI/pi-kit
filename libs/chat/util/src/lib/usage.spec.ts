@@ -2,7 +2,7 @@ import { english } from '@pi-kit/i18n/testing';
 import type { Message } from '@ag-ui/core';
 import { describe, expect, it } from 'vitest';
 import { modelDetail, priceLabel } from '@pi-kit/ui';
-import { buildTranscript } from './transcript-model';
+import { buildTranscript } from '@pi-kit/agent-client/transcript';
 import { contextLevel, contextPercent, formatSeconds, percentLabel, totalsLine, usageLine } from './usage';
 
 describe('context meter', () => {

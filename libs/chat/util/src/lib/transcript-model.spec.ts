@@ -1,7 +1,7 @@
 import { english } from '@pi-kit/i18n/testing';
 import type { Message } from '@ag-ui/core';
 import { describe, expect, it } from 'vitest';
-import { activityMap, buildTranscript, callsOf } from './transcript-model';
+import { toolGroup, cardContent, activityMap, buildTranscript, callsOf } from '@pi-kit/agent-client/transcript';
 
 const user = (id: string, content: unknown = 'hi'): Message => ({ id, role: 'user', content }) as Message;
 const reasoning = (id: string, content: string): Message => ({ id, role: 'reasoning', content }) as Message;
@@ -54,6 +54,7 @@ describe('buildTranscript', () => {
     const [, block] = buildTranscript(english, [
       user('u1'),
       assistant('a1', '', [{ id: 'c1', name: 'read' }]),
+      tool('t', 'c1', 'ENOENT', 'ENOENT'),
       assistant('a2', '', [
         { id: 'c2', name: 'grep' },
         { id: 'c3', name: 'ls' },
@@ -68,6 +69,7 @@ describe('buildTranscript', () => {
       [2, 2],
     ]);
     expect(item.callCount).toBe(3);
+    expect(callsOf(block)[0]).toMatchObject({ result: 'ENOENT', error: 'ENOENT' });
   });
 
   it('splits at a user message that arrives mid-run and at a compaction marker', () => {
@@ -181,16 +183,6 @@ describe('buildTranscript', () => {
     ]);
     expect(block).toEqual({ kind: 'user', id: 'u1', text: 'look', images: ['data:image/png;base64,AAAA'] });
   });
-
-  it('attaches the tool error when pi reported one', () => {
-    const [, block] = buildTranscript(english, [
-      user('u'),
-      assistant('a', '', [{ id: 'c', name: 'read' }]),
-      tool('t', 'c', 'ENOENT', 'ENOENT'),
-    ]);
-    if (block.kind !== 'assistant') throw new Error('assistant block expected');
-    expect(callsOf(block)[0]).toMatchObject({ result: 'ENOENT', error: 'ENOENT' });
-  });
 });
 
 describe('activityMap', () => {
@@ -202,4 +194,46 @@ describe('activityMap', () => {
     ]);
     expect([...map.keys()]).toEqual(['bash:c1', 'diff:c2']);
   });
+});
+
+it('projects table data and explicit message actions without executing generated content', () => {
+  const result = cardContent('generative-ui-surface', {
+    operations: [
+      {
+        createSurface: {
+          dataModel: { rows: [['Mon', 2]] },
+          components: [{ id: 'a', component: 'Table', columns: ['Day', 'Commits'], rows: { '@path': '/rows' } }],
+        },
+      },
+      {
+        updateComponents: {
+          components: [
+            { id: 'b', component: 'Button', label: 'Refresh', onClick: { event: { userMessage: 'Show new data' } } },
+          ],
+        },
+      },
+      { updateDataModel: { path: '/rows', value: [['Tue', 4]] } },
+    ],
+  });
+  expect(result.lines).toEqual(['Day │ Commits', 'Tue │ 4', '[ Refresh ]']);
+  expect(result.buttons).toEqual([{ label: 'Refresh', message: 'Show new data' }]);
+  expect(cardContent('open-generative-ui', { html: ['<script>bad()</script><p>Chart</p>'] })).toMatchObject({
+    lines: ['Chart'],
+    buttons: [],
+  });
+});
+
+it('groups adjacent tool calls without hiding assistant text', () => {
+  const messages = [
+    user('u'),
+    assistant('a', '', [
+      { id: 'one', name: 'read' },
+      { id: 'two', name: 'search' },
+    ]),
+    assistant('b', '', [{ id: 'three', name: 'read' }]),
+    assistant('c', 'result'),
+  ];
+  expect(toolGroup(messages, 1)).toContain('3 calls · read, search');
+  expect(toolGroup(messages, 2)).toBe('');
+  expect(toolGroup(messages, 3)).toBeUndefined();
 });

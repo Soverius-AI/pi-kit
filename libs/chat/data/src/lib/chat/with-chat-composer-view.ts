@@ -1,5 +1,6 @@
 import { inject, resource } from '@angular/core';
-import { cloudWorkbenchHost, canRunLocalEngines, acpProvidersOptions, unwrap } from '@pi-kit/api';
+import { cloudWorkbenchHost, canRunLocalEngines } from '@pi-kit/api';
+import { sessionActions } from '@pi-kit/agent-client';
 import { AcpActivityStore } from '@pi-kit/threads/api';
 import { ThreadEngines, engineKey } from '@pi-kit/data-access';
 import { isModelSetting } from '@pi-kit/protocol';
@@ -61,7 +62,7 @@ export function withChatComposerView<_>() {
       const discovery = resource({
         params: optionsKey,
         loader: ({ params, abortSignal }) =>
-          unwrap(acpProvidersOptions({ client: store._api.client, path: { id: params.id }, signal: abortSignal })),
+          sessionActions({ client: store._api.client, signal: abortSignal }, params.id).options(),
       });
       /** Undefined while the agent's options are unknown. An empty list means that it offers none. */
       const offeredOptions = computed(() => {

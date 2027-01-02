@@ -137,15 +137,12 @@ describe('the settings catalog and its search', () => {
       ).toBe(true);
   });
 
-  it('finds a setting by a word in its description', () => {
+  it('searches descriptions, keywords and section names', () => {
     // “summarises” appears only in the compaction setting’s description.
     expect([...searchSettings(english, 'summarises')]).toEqual(['auto-compaction']);
     expect(searchSettings(english, 'compaction').has('auto-compaction')).toBe(true);
     expect(searchSettings(english, 'SUMMARISES  context').has('auto-compaction')).toBe(true);
     expect(searchSettings(english, 'xyzzy').size).toBe(0);
-  });
-
-  it('finds a setting by a keyword and by its section', () => {
     expect(searchSettings(english, 'hotkey').has('keys-pi-kit')).toBe(true);
     expect(searchSettings(english, 'openrouter').has('providers')).toBe(true);
     expect(searchSettings(english, 'keybindings').has('keys-pi')).toBe(true);
@@ -192,7 +189,11 @@ describe('the API key helpers', () => {
 
   it('checks the shape of pasted text, not its value', () => {
     expect(checkKeyShape(english, 'openrouter', 'OpenRouter', '').state).toBe('empty');
-    expect(checkKeyShape(english, 'openrouter', 'OpenRouter', `sk-or-v1-${'a'.repeat(40)}`).state).toBe('ok');
+    const secret = `sk-or-v1-${'q9Zk'.repeat(10)}`;
+    const valid = checkKeyShape(english, 'openrouter', 'OpenRouter', secret);
+    expect(valid.state).toBe('ok');
+    expect(valid.message).not.toContain('q9Zk');
+    expect(checkKeyShape(english, 'anthropic', 'Anthropic', secret).message).not.toContain('q9Zk');
     expect(checkKeyShape(english, 'openrouter', 'OpenRouter', `sk-ant-${'a'.repeat(40)}`).state).toBe('mismatch');
     expect(checkKeyShape(english, 'openrouter', 'OpenRouter', 'sk-or-v1-short').state).toBe('mismatch');
     expect(
@@ -214,15 +215,6 @@ describe('the API key helpers', () => {
       expect(shape.message).not.toContain(token);
     }
     expect(checkKeyShape(english, 'anthropic', 'Anthropic', `sk-ant-api03-${'x'.repeat(40)}`).state).toBe('ok');
-  });
-
-  it('never puts the text in its message', () => {
-    const secret = `sk-or-v1-${'q9Zk'.repeat(10)}`;
-    for (const shape of [
-      checkKeyShape(english, 'openrouter', 'OpenRouter', secret),
-      checkKeyShape(english, 'anthropic', 'Anthropic', secret),
-    ])
-      expect(shape.message).not.toContain('q9Zk');
   });
 
   it('shows the last four characters of a stored key', () => {

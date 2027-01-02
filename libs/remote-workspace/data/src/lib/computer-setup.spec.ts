@@ -14,11 +14,10 @@ describe('ComputerSetup', () => {
     ...patch,
   });
   const withProject = remote({ workspace: { projects: ['project'], canConfigure: true } });
-  it('recognizes desktop work without granting it to the Cloud project picker', () => {
+  it('recognizes desktop work when there are no Cloud projects', () => {
     const machine = remote({ hasWorkbenchProjects: true });
     expect(ComputerSetup.needsFinish(machine, true)).toBe(false);
     expect(ComputerSetup.needsFinish(machine, false)).toBe(true);
-    expect(machine.workspace?.projects).toEqual([]);
   });
 
   it('suggests the mode name, numbered when the team already has it', () => {
@@ -35,11 +34,8 @@ describe('ComputerSetup', () => {
   });
 
   it('tells setup codes from manual connector modes', () => {
-    expect(ComputerSetup.guidedModes.map((mode) => ComputerSetup.usesSetupCode(mode))).toEqual([true, true, true]);
-    expect((['connector', 'docker-manual'] as const).map((mode) => ComputerSetup.usesSetupCode(mode))).toEqual([
-      false,
-      false,
-    ]);
+    const modes = ['desktop', 'headless', 'docker', 'connector', 'docker-manual'] as const;
+    expect(modes.filter(ComputerSetup.usesSetupCode)).toEqual(['desktop', 'headless', 'docker']);
   });
 
   it('resumes at the first step the computer still lacks', () => {

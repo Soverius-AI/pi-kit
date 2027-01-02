@@ -44,20 +44,13 @@ function piExpansion(text: string): string {
 }
 
 describe('expandChips', () => {
-  it('leaves a message without chips alone', () => {
-    expect(expandChips([], 'just a sentence', resources)).toBe('just a sentence');
-  });
-
-  it('gives one skill chip and no text exactly what /skill:name gave, as recorded from pi 1.3', () => {
-    const expanded = expandChips([chip('skill', 'alpha')], '', resources);
-    expect(expanded).toBe(fixture('alpha.expansion.txt'));
-    expect(expanded).toBe(piExpansion('/skill:alpha'));
-  });
-
-  it('puts the sentence after the block like the arguments of /skill:name', () => {
-    const expanded = expandChips([chip('skill', 'alpha')], '  say hi ', resources);
-    expect(expanded).toBe(fixture('alpha-args.expansion.txt'));
-    expect(expanded).toBe(piExpansion('/skill:alpha say hi'));
+  it.each([
+    ['', 'alpha.expansion.txt', '/skill:alpha'],
+    ['  say hi ', 'alpha-args.expansion.txt', '/skill:alpha say hi'],
+  ])('expands one chip and %j like the recorded Pi command', (text, file, command) => {
+    const expanded = expandChips([chip('skill', 'alpha')], text, resources);
+    expect(expanded).toBe(fixture(file));
+    expect(expanded).toBe(piExpansion(command));
   });
 
   it('makes one block per chip in chip order and then the sentence (three chips)', () => {
@@ -109,13 +102,6 @@ describe('expandChips', () => {
     );
   });
 
-  it('carries a pinned chip like any other: the chips of the next message are the pinned ones plus the new ones', () => {
-    const first = expandChips([chip('skill', 'alpha', true)], 'one', resources);
-    const second = expandChips([chip('skill', 'alpha', true), chip('skill', 'beta')], 'two', resources);
-    expect(first).toBe(`${piExpansion('/skill:alpha')}\n\none`);
-    expect(second).toBe(`${piExpansion('/skill:alpha')}\n\n${piExpansion('/skill:beta')}\n\ntwo`);
-  });
-
   it('expands a typed /skill:name that opens the sentence as one more block when chips are there, each skill once', () => {
     expect(expandChips([chip('skill', 'alpha')], '/skill:beta check', resources)).toBe(
       `${piExpansion('/skill:alpha')}\n\n${piExpansion('/skill:beta')}\n\ncheck`,
@@ -143,6 +129,7 @@ describe('expandChips', () => {
         throw new Error('gone');
       },
     };
+    expect(expandChips([], 'just a sentence', resources)).toBe('just a sentence');
     expect(expandChips([chip('skill', 'alpha')], 'x', broken)).toBe('x');
   });
 });

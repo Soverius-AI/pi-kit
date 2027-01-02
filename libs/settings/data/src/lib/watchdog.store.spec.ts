@@ -15,19 +15,10 @@ describe('WatchdogStore', () => {
       ]),
     });
   });
-  it('loads and persists using the generated owner API', async () => {
-    const store = TestBed.inject(WatchdogStore);
-    await store.load();
-    expect(store.status()).toEqual({ enabled: false, supported: true });
-    set.mockResolvedValue({ enabled: true, supported: true });
-    await store.setEnabled(true);
-    expect(set).toHaveBeenCalledWith({ enabled: true });
-    expect(store.status()?.enabled).toBe(true);
-    expect(store.busy()).toBe(false);
-  });
   it('keeps the saved value and resets busy after a failed change, then clears the error on retry', async () => {
     const store = TestBed.inject(WatchdogStore);
     await store.load();
+    expect(store.status()).toEqual({ enabled: false, supported: true });
     set.mockRejectedValue(new Error('cannot persist'));
     await store.setEnabled(true);
     expect(store.status()?.enabled).toBe(false);
@@ -36,6 +27,8 @@ describe('WatchdogStore', () => {
     set.mockResolvedValue({ enabled: true, supported: true });
     await store.setEnabled(true);
     expect(store.error()).toBeUndefined();
+    expect(set).toHaveBeenCalledWith({ enabled: true });
     expect(store.status()?.enabled).toBe(true);
+    expect(store.busy()).toBe(false);
   });
 });

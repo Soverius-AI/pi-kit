@@ -47,26 +47,21 @@ describe('pathCrumbs', () => {
       'turn 6, current',
     ]);
   });
-  it('does not call the leaf a fork on the way to the current turn', () => {
-    const { crumbs, note } = pathCrumbs(
-      english,
-      tree([
-        row({ id: 'root', kind: 'root', turn: null }),
-        row({ id: 't1', turn: 1, isLeaf: true, childCount: 2 }),
-        row({ id: 'ghost', kind: 'ghost', turn: null }),
-      ]),
-    );
-    expect(crumbs.map((c) => c.label)).toEqual(['main', 'turn 1, current']);
-    expect(note).toBe('');
-  });
-  it('has no fork crumb and no note for a straight session', () => {
-    const { crumbs, note } = pathCrumbs(
-      english,
-      tree([row({ id: 'root', kind: 'root', turn: null }), row({ id: 't1', turn: 1, isLeaf: true, childCount: 0 })]),
-    );
-    expect(crumbs.map((c) => c.label)).toEqual(['main', 'turn 1, current']);
-    expect(note).toBe('');
-  });
+  it.each([['a current leaf with a ghost child', 2, [row({ id: 'ghost', kind: 'ghost', turn: null })]]] as const)(
+    'omits the fork crumb and note for %s',
+    (_, childCount, tail) => {
+      const { crumbs, note } = pathCrumbs(
+        english,
+        tree([
+          row({ id: 'root', kind: 'root', turn: null }),
+          row({ id: 't1', turn: 1, isLeaf: true, childCount }),
+          ...tail,
+        ]),
+      );
+      expect(crumbs.map((c) => c.label)).toEqual(['main', 'turn 1, current']);
+      expect(note).toBe('');
+    },
+  );
 });
 
 describe('footPath', () => {

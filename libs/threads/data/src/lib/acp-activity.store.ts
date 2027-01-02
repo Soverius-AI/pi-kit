@@ -1,12 +1,6 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
-import {
-  acpProvidersActivity,
-  acpProvidersTaskAction,
-  ApiClient,
-  canRunLocalEngines,
-  errorMessage,
-  unwrap,
-} from '@pi-kit/api';
+import { ApiClient, canRunLocalEngines, errorMessage } from '@pi-kit/api';
+import { sessionActions } from '@pi-kit/agent-client';
 import { engineKey } from '@pi-kit/data-access';
 import type { AcpActivity, AcpTaskAction } from '@pi-kit/protocol';
 import { ThreadsStore } from './threads.store';
@@ -60,9 +54,7 @@ export class AcpActivityStore {
         }
         loading = true;
         try {
-          const value = await unwrap(
-            acpProvidersActivity({ client: this.api.client, path: { id: key.id }, signal: abort.signal }),
-          );
+          const value = await sessionActions({ client: this.api.client, signal: abort.signal }, key.id).activity();
           if (!abort.signal.aborted) this.result.set({ key, value });
         } catch (error) {
           if (!abort.signal.aborted) this.error.set(errorMessage(error));
@@ -92,7 +84,7 @@ export class AcpActivityStore {
     this.acting.set(true);
     this.error.set('');
     try {
-      await unwrap(acpProvidersTaskAction({ client: this.api.client, path: { id: key.id, task: child }, body }));
+      await sessionActions({ client: this.api.client }, key.id).task(child, body);
     } catch (error) {
       if (this.key() === key) this.error.set(errorMessage(error));
     } finally {

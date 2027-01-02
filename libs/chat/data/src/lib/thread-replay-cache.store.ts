@@ -1,4 +1,4 @@
-import { type AbstractAgent, type Message } from '@ag-ui/client';
+import { retainReplays, THREAD_CACHE_IDLE_MS, type ThreadCheckpoint } from '@pi-kit/agent-client';
 import { DestroyRef, inject } from '@angular/core';
 import { patchState, signalStore, withHooks, withMethods, withState } from '@ngrx/signals';
 import { type ChatSessionState } from './chat/chat-state';
@@ -19,15 +19,11 @@ export type ReplayView = Pick<
   | 'liveTurns'
   | 'stats'
 >;
-export interface CachedThreadReplay {
-  cursor: string;
-  messages: Message[];
-  state: unknown;
-  interrupts: AbstractAgent['pendingInterrupts'];
+export interface CachedThreadReplay extends ThreadCheckpoint {
   view?: ReplayView;
   visitedAt: number;
 }
-export const THREAD_CACHE_IDLE_MS = 15 * 60_000;
+export { THREAD_CACHE_IDLE_MS };
 
 /** Visited transcripts stay in signals; neither navigation nor a sync clears their rendered messages. */
 export const ThreadReplayCacheStore = signalStore(
@@ -35,11 +31,7 @@ export const ThreadReplayCacheStore = signalStore(
   withState({ entries: {} as Record<string, CachedThreadReplay>, activeId: undefined as string | undefined }),
   withMethods((store) => ({
     activate(id: string | undefined, now = Date.now()) {
-      const entries = Object.fromEntries(
-        Object.entries(store.entries()).filter(
-          ([key, entry]) => key === store.activeId() || now - entry.visitedAt < THREAD_CACHE_IDLE_MS,
-        ),
-      );
+      const entries = retainReplays(store.entries(), store.activeId(), now);
       // Time spent reading the active thread never counts as idle time.
       for (const key of [store.activeId(), id])
         if (key && entries[key]) entries[key] = { ...entries[key], visitedAt: now };
@@ -55,11 +47,7 @@ export const ThreadReplayCacheStore = signalStore(
       patchState(store, { entries });
     },
     prune(memoryPressure = false, now = Date.now()) {
-      const entries = Object.fromEntries(
-        Object.entries(store.entries()).filter(
-          ([id, entry]) => id === store.activeId() || (!memoryPressure && now - entry.visitedAt < THREAD_CACHE_IDLE_MS),
-        ),
-      );
+      const entries = retainReplays(store.entries(), store.activeId(), now, memoryPressure);
       if (Object.keys(entries).length !== Object.keys(store.entries()).length) patchState(store, { entries });
     },
   })),

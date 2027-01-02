@@ -1,3 +1,4 @@
+import { testRoom } from '../testing';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,17 +63,7 @@ beforeEach(async () => {
   db = await DatabaseService.create({ dataDir: directory });
   rooms = new RoomsRepository(db);
   meta = new MetaRepository(db);
-  for (const id of ['a', 'b'])
-    await rooms.insert({
-      id,
-      title: id,
-      repository: '',
-      baseCommit: '',
-      summary: '',
-      sourceThreadId: null,
-      projectFolder: null,
-      createdAt: 1,
-    });
+  for (const id of ['a', 'b']) await rooms.insert(testRoom({ id, title: id }));
   wires = { whatsapp: wire(), signal: wire(), slack: wire(), telegram: wire() };
   registry = createRegistry();
 });

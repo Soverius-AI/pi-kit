@@ -11,7 +11,6 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import {
-  FileSecretStore,
   MemorySecretStore,
   NoSecretStore,
   selectSecretStore,
@@ -411,13 +410,6 @@ describe('SecretsService', () => {
         movable: [],
       });
       expect((await make(new NoSecretStore()).service.status()).resolver).toBeUndefined();
-    });
-
-    it('a file store is a real second process’s view: the CLI reads what the backend wrote', async () => {
-      const path = join(scratch(), 'secrets.json');
-      const { service } = make(new FileSecretStore(path));
-      await service.keep('openrouter', 'sk-or-shared');
-      expect(new FileSecretStore(path).get('openrouter')).toBe('sk-or-shared');
     });
   });
 

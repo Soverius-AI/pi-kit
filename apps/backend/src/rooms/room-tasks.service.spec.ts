@@ -496,17 +496,7 @@ beforeEach(async () => {
     cwd: project,
     baseCommit: null,
   });
-  const room = await new RoomsService(
-    host.rooms,
-    host.rows,
-    new InstanceRepository(host.db),
-    host.meta,
-    new RoomPlaybookFiles(),
-  ).create({
-    threadId: 'source',
-    title: 'Watcher fix',
-    summary: '',
-  });
+  const room = await createRoom('Watcher fix');
   roomId = room.id;
   await host.rooms.setLead(roomId, 'lead-thread');
 });
@@ -520,13 +510,51 @@ afterEach(async () => {
   rmSync(base, { recursive: true, force: true });
 });
 
+function createRoom(title: string) {
+  return new RoomsService(
+    host.rooms,
+    host.rows,
+    new InstanceRepository(host.db),
+    host.meta,
+    new RoomPlaybookFiles(),
+  ).create({ threadId: 'source', title, summary: '' });
+}
+
 const propose = async (title = 'Add b', leadThreadId = 'lead-thread', room = roomId) => {
   await host.hook?.propose(leadThreadId, { title, brief: 'Create b.txt.', acceptance: 'b.txt exists.' });
   return (await host.rooms.tasks(room)).at(-1)!;
 };
 
+function offerRequest(task: Awaited<ReturnType<typeof propose>>, peer: string, attempt: number) {
+  return SendMessageRequest.toJSON(
+    RoomA2a.offer(
+      {
+        roomId,
+        roomTitle: 'Watcher fix',
+        taskId: task.id,
+        attempt,
+        title: task.title,
+        brief: task.brief,
+        acceptance: task.acceptance,
+        repository: 'github.com/acme/pi-kit',
+        base: task.base,
+      },
+      { url: RoomA2a.peerUrl(peer, A2A_PUSH_PATH), token: 't' },
+    ),
+  );
+}
+
+async function startTask(target?: string) {
+  const task = await propose();
+  await host.tasks.approveTask(roomId, task.id, target);
+  return task;
+}
+
+const waitForQuestion = (taskId: string) =>
+  vi.waitFor(async () => expect((await host.rooms.task(taskId))?.questions).toHaveLength(1), { timeout: 10_000 });
+
 describe('room tasks on this computer', () => {
-  it('lets the lead propose a task at the room’s base, on this environment', async () => {
+  it('proposes at the room base and integrates a local result only after the project is clean', async () => {
     const lines: RoomStreamLine[] = [];
     host.bus.subscribe(roomId, (line) => lines.push(line));
     const task = await propose();
@@ -535,10 +563,6 @@ describe('room tasks on this computer', () => {
     await expect(host.hook?.propose('not-a-lead', { title: 'x', brief: 'y', acceptance: '' })).rejects.toThrow(
       'not the lead',
     );
-  });
-
-  it('runs an approved task in its own worktree, commits it, reports the files and tells the lead', async () => {
-    const task = await propose();
     expect((await host.tasks.approveTask(roomId, task.id)).state).toBe('running');
     await settle(task.id);
     const done = await host.rooms.task(task.id);
@@ -546,25 +570,14 @@ describe('room tasks on this computer', () => {
     expect(done?.files).toEqual([{ path: 'b.txt', added: 2, removed: 0 }]);
     expect(git(join(base, 'Server', 'wt-1'), 'log', '-1', '--format=%an %s')).toBe('pi-kit Room task: Add b');
     await vi.waitFor(() => expect(prompt).toHaveBeenCalledWith(roomId, expect.stringContaining('b.txt')));
-  });
-
-  it('integrates a submitted task into the project’s branch', async () => {
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id);
-    await settle(task.id);
-    expect((await host.tasks.integrate(roomId, task.id)).state).toBe('integrated');
-    expect(readFileSync(join(project, 'b.txt'), 'utf8')).toBe('b\nc\n');
-    expect(git(project, 'log', '-1', '--format=%s')).toBe('Integrate room task: Add b');
-  });
-
-  it('refuses to integrate over uncommitted changes, and leaves the project as it was', async () => {
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id);
-    await settle(task.id);
     writeFileSync(join(project, 'a.txt'), 'changed\n');
     await expect(host.tasks.integrate(roomId, task.id)).rejects.toBeInstanceOf(ConflictException);
     expect(existsSync(join(project, 'b.txt'))).toBe(false);
     expect((await host.rooms.task(task.id))?.state).toBe('submitted');
+    writeFileSync(join(project, 'a.txt'), 'a\n');
+    expect((await host.tasks.integrate(roomId, task.id)).state).toBe('integrated');
+    expect(readFileSync(join(project, 'b.txt'), 'utf8')).toBe('b\nc\n');
+    expect(git(project, 'log', '-1', '--format=%s')).toBe('Integrate room task: Add b');
   });
 
   it('declines a proposal, and refuses actions in the wrong state', async () => {
@@ -590,7 +603,7 @@ describe('room tasks on this computer', () => {
 });
 
 describe('room tasks on another machine', () => {
-  it('lists this computer and the paired machines that can take tasks', async () => {
+  it('lists candidate readiness and refuses an offline or missing clone before dispatch', async () => {
     offline.add(desktop.id);
     expect(await host.tasks.candidates(roomId)).toEqual([
       {
@@ -610,31 +623,29 @@ describe('room tasks on another machine', () => {
         look: defaultEnvironmentLook(desktop.id),
       },
     ]);
-  });
-
-  it('runs a task on Desktop’s own clone, brings the result back as a bundle and integrates it here', async () => {
     const task = await propose();
-    expect((await host.tasks.approveTask(roomId, task.id, desktop.id)).state).toBe('running');
-    await settle(task.id);
-    const done = await host.rooms.task(task.id);
-    expect(done).toMatchObject({ state: 'submitted', environmentId: desktop.id, report: 'Added b.txt on Desktop.' });
-    expect(done?.files).toEqual([{ path: 'b.txt', added: 2, removed: 0 }]);
-    expect(done?.bundlePath && existsSync(done.bundlePath)).toBe(true);
-    expect((await desktop.rooms.workerTask(task.id))?.state).toBe('submitted');
-    expect((await desktop.rows.list()).map((row) => row.id)).toEqual([]);
-    expect((await host.tasks.integrate(roomId, task.id)).state).toBe('integrated');
-    expect(readFileSync(join(project, 'b.txt'), 'utf8')).toBe('b\nc\n');
+    await expect(host.tasks.approveTask(roomId, task.id, desktop.id)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect((await host.rooms.task(task.id))?.state).toBe('proposed');
+    offline.clear();
+    git(project, 'commit', '-q', '--allow-empty', '-m', 'only on the server');
+    const newer = await createRoom('Newer');
+    await host.rooms.setLead(newer.id, 'lead-2');
+    const later = await propose('Later', 'lead-2', newer.id);
+    await expect(host.tasks.approveTask(newer.id, later.id, desktop.id)).rejects.toThrow('No project on this computer');
+    expect((await host.rooms.task(later.id))?.state).toBe('proposed');
   });
-
-  it('shows what the worker on Desktop writes while it writes, through an A2A subscription, and none of it in the task it keeps', async () => {
+  it('streams a remote task live and integrates only its durable result and bundle', async () => {
     speaking = ['Adding ', 'tool:write', 'b.txt now.'];
     const lines: Extract<RoomStreamLine, { type: 'live' }>['live'][] = [];
     host.bus.subscribe(roomId, (line) => {
       if (line.type === 'live') lines.push(line.live);
     });
     const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
+    expect((await host.tasks.approveTask(roomId, task.id, desktop.id)).state).toBe('running');
     await settle(task.id);
+    const done = await host.rooms.task(task.id);
     expect(lines[0]).toMatchObject({
       actor: 'worker',
       taskId: task.id,
@@ -649,21 +660,26 @@ describe('room tasks on another machine', () => {
       ['', false, null, true],
     ]);
     expect(new Set(lines.map((line) => line.id)).size).toBe(1);
-    expect((await host.rooms.task(task.id))?.report).toBe('Added b.txt on Desktop.');
     const kept = await desktop.a2a.handle(host.id, '1.0', A2A_ROOM_EXTENSION, {
       jsonrpc: '2.0',
       id: 1,
       method: 'GetTask',
-      params: { id: (await host.rooms.task(task.id))?.a2aTaskId },
+      params: { id: done?.a2aTaskId },
     });
     const artifacts = (kept['result'] as { artifacts?: { artifactId: string }[] }).artifacts ?? [];
     expect(artifacts.map((artifact) => artifact.artifactId)).not.toContain('live');
     expect((await desktop.rooms.outbox()).length).toBe(0);
+    expect(done).toMatchObject({ state: 'submitted', environmentId: desktop.id, report: 'Added b.txt on Desktop.' });
+    expect(done?.files).toEqual([{ path: 'b.txt', added: 2, removed: 0 }]);
+    expect(done?.bundlePath && existsSync(done.bundlePath)).toBe(true);
+    expect((await desktop.rooms.workerTask(task.id))?.state).toBe('submitted');
+    expect((await desktop.rows.list()).map((row) => row.id)).toEqual([]);
+    expect((await host.tasks.integrate(roomId, task.id)).state).toBe('integrated');
+    expect(readFileSync(join(project, 'b.txt'), 'utf8')).toBe('b\nc\n');
   });
 
   it('keeps the result on Desktop while the host is offline and delivers it when the host is back', async () => {
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
+    const task = await startTask(desktop.id);
     offline.add(host.id);
     await vi.waitFor(async () => expect((await desktop.rooms.workerTask(task.id))?.state).toBe('submitted'), {
       timeout: 10_000,
@@ -687,8 +703,7 @@ describe('room tasks on another machine', () => {
 
   it('reports a task that was running when Desktop’s pi-kit restarted as failed', async () => {
     work = () => new Promise<HeadlessRun>(() => undefined) as unknown as HeadlessRun;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
+    const task = await startTask(desktop.id);
     await vi.waitFor(async () => expect((await desktop.rooms.workerTask(task.id))?.workerThreadId).toBeTruthy());
     await desktop.worker.recover();
     const failed = await host.rooms.task(task.id);
@@ -697,35 +712,8 @@ describe('room tasks on another machine', () => {
     expect((await desktop.rooms.workerTask(task.id))?.state).toBe('failed');
   });
 
-  it('starts nothing when the machine is offline or has no clone with the base commit', async () => {
-    const task = await propose();
-    offline.add(desktop.id);
-    await expect(host.tasks.approveTask(roomId, task.id, desktop.id)).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
-    expect((await host.rooms.task(task.id))?.state).toBe('proposed');
-    offline.clear();
-    git(project, 'commit', '-q', '--allow-empty', '-m', 'only on the server');
-    const newer = await new RoomsService(
-      host.rooms,
-      host.rows,
-      new InstanceRepository(host.db),
-      host.meta,
-      new RoomPlaybookFiles(),
-    ).create({
-      threadId: 'source',
-      title: 'Newer',
-      summary: '',
-    });
-    await host.rooms.setLead(newer.id, 'lead-2');
-    const later = await propose('Later', 'lead-2', newer.id);
-    await expect(host.tasks.approveTask(newer.id, later.id, desktop.id)).rejects.toThrow('No project on this computer');
-    expect((await host.rooms.task(later.id))?.state).toBe('proposed');
-  });
-
-  it('accepts reports only from the machine running the task, and offers only from the room’s host', async () => {
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
+  it('rejects reports, offers and notifications from unauthorized peers or tokens', async () => {
+    const task = await startTask(desktop.id);
     await settle(task.id);
     const report: RoomTaskReport = {
       attempt: 1,
@@ -740,33 +728,13 @@ describe('room tasks on another machine', () => {
       questions: [],
     };
     await expect(host.tasks.report(host.id, roomId, task.id, report)).rejects.toBeInstanceOf(ForbiddenException);
-    const offer = RoomA2a.offer(
-      {
-        roomId,
-        roomTitle: 'x',
-        taskId: task.id,
-        attempt: 2,
-        title: 't',
-        brief: 'b',
-        acceptance: '',
-        repository: 'github.com/acme/pi-kit',
-        base: task.base,
-      },
-      { url: RoomA2a.peerUrl('someone-else', A2A_PUSH_PATH), token: 't' },
-    );
     const refused = await desktop.a2a.handle('someone-else', '1.0', A2A_ROOM_EXTENSION, {
       jsonrpc: '2.0',
       id: 1,
       method: 'SendMessage',
-      params: SendMessageRequest.toJSON(offer),
+      params: offerRequest({ ...task, acceptance: '' }, 'someone-else', 2),
     });
     expect(refused['result']).toMatchObject({ task: { status: { state: 'TASK_STATE_REJECTED' } } });
-  });
-
-  it('takes pushes only with the task’s notification token', async () => {
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
-    await settle(task.id);
     const a2aTaskId = (await host.rooms.task(task.id))?.a2aTaskId ?? '';
     const failed = RoomA2a.task(a2aTaskId, roomId, TaskState.TASK_STATE_FAILED, {
       taskId: task.id,
@@ -790,17 +758,15 @@ describe('the A2A agent', () => {
     });
   const code = (answer: Record<string, unknown>) => (answer['error'] as { code?: number } | undefined)?.code;
 
-  it('publishes an A2A 1.0 agent card that names the room-task extension', async () => {
-    const card = AgentCard.fromJSON(await desktop.a2a.card());
-    expect(card.supportedInterfaces.map((face) => [face.url, face.protocolBinding, face.protocolVersion])).toEqual([
+  it('publishes the room-task card with bearer security only on its HTTP interface', async () => {
+    const peer = AgentCard.fromJSON(await desktop.a2a.card());
+    expect(peer.supportedInterfaces.map((face) => [face.url, face.protocolBinding, face.protocolVersion])).toEqual([
       [`pi-kit-peer://${desktop.id}/api/a2a`, 'JSONRPC', '1.0'],
     ]);
-    expect(card.capabilities?.pushNotifications).toBe(true);
-    expect(RoomA2a.takesRoomTasks(card)).toBe(true);
-    expect(card.skills.map((skill) => skill.id)).toEqual(['room-task']);
-  });
-
-  it('publishes the same agent at the well-known address with its HTTP interface and bearer security', async () => {
+    expect(peer.capabilities?.pushNotifications).toBe(true);
+    expect(RoomA2a.takesRoomTasks(peer)).toBe(true);
+    expect(peer.skills.map((skill) => skill.id)).toEqual(['room-task']);
+    expect(peer.securityRequirements).toEqual([]);
     const card = AgentCard.fromJSON(await desktop.a2a.card('http://127.0.0.1:4300'));
     expect(card.supportedInterfaces.map((face) => face.url)).toEqual([
       'http://127.0.0.1:4300/api/a2a',
@@ -809,8 +775,6 @@ describe('the A2A agent', () => {
     expect(card.securitySchemes['bearer']?.scheme).toMatchObject({ $case: 'httpAuthSecurityScheme' });
     expect(card.securityRequirements.map((requirement) => Object.keys(requirement.schemes))).toEqual([['bearer']]);
     expect(RoomA2a.takesRoomTasks(card)).toBe(true);
-    const peer = AgentCard.fromJSON(await desktop.a2a.card());
-    expect(peer.securityRequirements).toEqual([]);
   });
 
   it('answers in JSON-RPC with the A2A errors', async () => {
@@ -846,8 +810,7 @@ describe('the A2A agent', () => {
   });
   it('runs a room task sent as an A2A message, and shows it only to its host', async () => {
     work = () => new Promise<HeadlessRun>(() => undefined) as unknown as HeadlessRun;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
+    const task = await startTask(desktop.id);
     const id = (await host.rooms.task(task.id))?.a2aTaskId ?? '';
     expect((await rpc('GetTask', { id }))['result']).toMatchObject({
       id,
@@ -868,10 +831,8 @@ describe('the A2A agent', () => {
 
 describe('outside A2A agents', () => {
   const addAgent = async () => await host.outside.add({ url: 'https://agent.example', token: 'secret' });
-  const settledOutside = (id: string) =>
-    vi.waitFor(async () => expect((await host.rooms.task(id))?.state).not.toBe('running'), { timeout: 5000 });
 
-  it('lists an outside agent as a worker, not as a room host, and keeps its token out of the answer', async () => {
+  it('lists an outside worker without exposing its token and accepts its text-only report', async () => {
     const agent = await addAgent();
     expect(agent).toMatchObject({ name: 'Outside coder', tokenStorage: 'keychain' });
     expect(Object.keys(agent)).not.toContain('token');
@@ -880,14 +841,9 @@ describe('outside A2A agents', () => {
       ready: true,
     });
     expect(outsideAuth.at(-1)).toBe('Bearer secret');
-  });
-
-  it('runs a task on an outside agent and keeps its text report', async () => {
-    outsideMode = 'done';
-    const agent = await addAgent();
     const task = await propose();
     expect((await host.tasks.approveTask(roomId, task.id, agent.id)).state).toBe('running');
-    await settledOutside(task.id);
+    await settle(task.id);
     const done = await host.rooms.task(task.id);
     expect(done).toMatchObject({ state: 'submitted', environmentId: agent.id, report: 'Did it.', head: null });
     expect((await host.rooms.events(roomId)).at(-1)?.text).toContain('returned no commits');
@@ -897,8 +853,7 @@ describe('outside A2A agents', () => {
   it('follows a streaming outside agent and takes its result without polling', async () => {
     outsideMode = 'slow';
     const agent = await addAgent();
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, agent.id);
+    const task = await startTask(agent.id);
     expect((await host.rooms.task(task.id))?.state).toBe('running');
     await vi.waitFor(async () => expect((await host.rooms.task(task.id))?.state).toBe('submitted'), {
       timeout: 5000,
@@ -910,12 +865,11 @@ describe('outside A2A agents', () => {
   it('relays an outside agent’s question and sends the answer as text', async () => {
     outsideMode = 'ask';
     const agent = await addAgent();
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, agent.id);
+    const task = await startTask(agent.id);
     const asking = await host.rooms.task(task.id);
     expect(asking?.questions).toEqual([{ id: expect.any(String), method: 'input', title: 'Which port?' }]);
     await host.tasks.answer(roomId, task.id, { answers: [{ id: asking?.questions[0]?.id ?? '', value: '5173' }] });
-    await settledOutside(task.id);
+    await settle(task.id);
     expect(await host.rooms.task(task.id)).toMatchObject({ state: 'submitted', report: 'Using port 5173.' });
   });
 
@@ -930,9 +884,8 @@ describe('outside A2A agents', () => {
     outsideBundle = readFileSync(join(base, 'c.bundle')).toString('base64');
     outsideMode = 'bundle';
     const agent = await addAgent();
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, agent.id);
-    await settledOutside(task.id);
+    const task = await startTask(agent.id);
+    await settle(task.id);
     const done = await host.rooms.task(task.id);
     expect(done).toMatchObject({
       state: 'submitted',
@@ -947,8 +900,7 @@ describe('outside A2A agents', () => {
   it('stops a task on an outside agent', async () => {
     outsideMode = 'hang';
     const agent = await addAgent();
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, agent.id);
+    const task = await startTask(agent.id);
     await host.tasks.poll();
     expect((await host.rooms.task(task.id))?.state).toBe('running');
     await host.tasks.stop(roomId, task.id);
@@ -962,11 +914,8 @@ describe('A2A push settings', () => {
 
   it('keeps push settings across a restart, refuses other targets, and pushes to each', async () => {
     asking = true;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
-    await vi.waitFor(async () => expect((await host.rooms.task(task.id))?.questions).toHaveLength(1), {
-      timeout: 10_000,
-    });
+    const task = await startTask(desktop.id);
+    await waitForQuestion(task.id);
     const id = (await host.rooms.task(task.id))?.a2aTaskId ?? '';
     const url = RoomA2a.peerUrl(host.id, A2A_PUSH_PATH);
     const created = await call(desktop.a2a, 'CreateTaskPushNotificationConfig', { taskId: id, url, token: 'second' });
@@ -1029,33 +978,33 @@ describe('A2A streaming', () => {
     return events;
   };
 
-  it('streams a room task from start to its result with SendStreamingMessage', async () => {
-    const task = await propose();
-    const request = SendMessageRequest.toJSON(
-      RoomA2a.offer(
-        {
-          roomId,
-          roomTitle: 'Watcher fix',
-          taskId: task.id,
-          attempt: 1,
-          title: task.title,
-          brief: task.brief,
-          acceptance: task.acceptance,
-          repository: 'github.com/acme/pi-kit',
-          base: task.base,
-        },
-        { url: RoomA2a.peerUrl(host.id, A2A_PUSH_PATH), token: 't' },
-      ),
-    ) as { configuration?: Record<string, unknown> };
-    delete request.configuration;
-    const events = await collect(
+  const streamMessage = async (id: string, params: unknown) =>
+    collect(
       await desktop.a2a.serve(host.id, '1.0', A2A_ROOM_EXTENSION, {
         jsonrpc: '2.0',
-        id: 'stream-1',
+        id,
         method: 'SendStreamingMessage',
-        params: request,
+        params,
       }),
     );
+  function consult(id: string, contextId: string, question: string, details: Record<string, unknown>) {
+    return streamMessage(id, {
+      message: {
+        messageId: randomUUID(),
+        contextId,
+        role: 'ROLE_USER',
+        parts: [{ text: question, mediaType: 'text/plain' }],
+        metadata: { [A2A_ROOM_EXTENSION]: { consult: true, roomId: contextId, question, ...details } },
+        extensions: [A2A_ROOM_EXTENSION],
+      },
+    });
+  }
+
+  it('streams a room task from start to its result with SendStreamingMessage', async () => {
+    const task = await propose();
+    const request = offerRequest(task, host.id, 1) as { configuration?: Record<string, unknown> };
+    delete request.configuration;
+    const events = await streamMessage('stream-1', request);
     expect(events.every((event) => event['id'] === 'stream-1')).toBe(true);
     expect(states(events)).toEqual([
       'task TASK_STATE_WORKING',
@@ -1073,34 +1022,13 @@ describe('A2A streaming', () => {
 
   it('streams what a consultant writes as chunks of a live artifact, then its answer', async () => {
     speaking = ['No secrets', ' found.'];
-    const events = await collect(
-      await desktop.a2a.serve(host.id, '1.0', A2A_ROOM_EXTENSION, {
-        jsonrpc: '2.0',
-        id: 'consult-1',
-        method: 'SendStreamingMessage',
-        params: {
-          message: {
-            messageId: 'm-consult',
-            contextId: roomId,
-            role: 'ROLE_USER',
-            parts: [{ text: 'Any secrets?', mediaType: 'text/plain' }],
-            metadata: {
-              [A2A_ROOM_EXTENSION]: {
-                consult: true,
-                roomId,
-                roomTitle: 'Watcher fix',
-                repository: 'github.com/acme/pi-kit',
-                base: git(project, 'rev-parse', 'HEAD'),
-                role: 'security',
-                instructions: '',
-                question: 'Any secrets?',
-              },
-            },
-            extensions: [A2A_ROOM_EXTENSION],
-          },
-        },
-      }),
-    );
+    const events = await consult('consult-1', roomId, 'Any secrets?', {
+      roomTitle: 'Watcher fix',
+      repository: 'github.com/acme/pi-kit',
+      base: git(project, 'rev-parse', 'HEAD'),
+      role: 'security',
+      instructions: '',
+    });
     const chunks = events.flatMap((event) => {
       const update = (event['result'] as { artifactUpdate?: Record<string, unknown> }).artifactUpdate;
       const artifact = update?.['artifact'] as { artifactId?: string; parts?: { text?: string }[] } | undefined;
@@ -1118,52 +1046,22 @@ describe('A2A streaming', () => {
 
   it('accepts an authenticated paired personal-room consultation without a repository clone or a local room', async () => {
     const personalId = randomUUID();
-    const events = await collect(
-      await desktop.a2a.serve(host.id, '1.0', A2A_ROOM_EXTENSION, {
-        jsonrpc: '2.0',
-        id: 'personal-consult',
-        method: 'SendStreamingMessage',
-        params: {
-          message: {
-            messageId: 'personal-question',
-            contextId: personalId,
-            role: 'ROLE_USER',
-            parts: [{ text: 'Help plan my day.' }],
-            metadata: {
-              [A2A_ROOM_EXTENSION]: {
-                consult: true,
-                roomId: personalId,
-                roomTitle: 'Day planning',
-                repository: '',
-                base: '',
-                role: 'planner',
-                instructions: 'Plan calmly.',
-                question: 'Help plan my day.',
-                settings: { model: 'local/model', thinking: 'low' },
-              },
-            },
-            extensions: [A2A_ROOM_EXTENSION],
-          },
-        },
-      }),
-    );
-    expect(
-      events.some(
-        (event) =>
-          (event['result'] as { statusUpdate?: { status?: { state?: string } } }).statusUpdate?.status?.state ===
-          'TASK_STATE_COMPLETED',
-      ),
-    ).toBe(true);
+    const events = await consult('personal-consult', personalId, 'Help plan my day.', {
+      roomTitle: 'Day planning',
+      repository: '',
+      base: '',
+      role: 'planner',
+      instructions: 'Plan calmly.',
+      settings: { model: 'local/model', thinking: 'low' },
+    });
+    expect(states(events)).toContain('status TASK_STATE_COMPLETED');
     expect(await desktop.rooms.get(personalId)).toBeUndefined();
   });
 
   it('resubscribes to a task that waits for an answer and ends the stream when it is stopped', async () => {
     asking = true;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
-    await vi.waitFor(async () => expect((await host.rooms.task(task.id))?.questions).toHaveLength(1), {
-      timeout: 10_000,
-    });
+    const task = await startTask(desktop.id);
+    await waitForQuestion(task.id);
     const id = (await host.rooms.task(task.id))?.a2aTaskId ?? '';
     const stream = await desktop.a2a.serve(host.id, '1.0', A2A_ROOM_EXTENSION, {
       jsonrpc: '2.0',
@@ -1260,8 +1158,7 @@ describe('an assisted room', () => {
   it('lets the lead answer a worker on Desktop, review, send it back once and accept the second round', async () => {
     await host.rooms.setMode(roomId, 'assisted');
     asking = true;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
+    const task = await startTask(desktop.id);
     await vi.waitFor(
       async () => {
         expect((await host.rooms.task(task.id))?.questions).toHaveLength(1);
@@ -1319,8 +1216,7 @@ describe('an assisted room', () => {
 
   it('stops sending a task back after three rounds and leaves it to the owner', async () => {
     await host.rooms.setMode(roomId, 'assisted');
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id);
+    const task = await startTask();
     await vi.waitFor(async () => expect((await host.rooms.task(task.id))?.review).toBe('pending'), {
       timeout: 10_000,
     });
@@ -1336,8 +1232,7 @@ describe('an assisted room', () => {
     await host.rooms.setMode(roomId, 'assisted');
     await host.rooms.setPaused(roomId, true);
     asking = true;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id);
+    const task = await startTask();
     await vi.waitFor(
       async () => {
         expect((await host.rooms.task(task.id))?.questions).toHaveLength(1);
@@ -1350,13 +1245,9 @@ describe('an assisted room', () => {
 });
 
 describe('workers that ask', () => {
-  const waitForQuestion = (taskId: string) =>
-    vi.waitFor(async () => expect((await host.rooms.task(taskId))?.questions).toHaveLength(1), { timeout: 10_000 });
-
   it('shows a local worker’s question as waiting, and continues with the owner’s answer', async () => {
     asking = true;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id);
+    const task = await startTask();
     await waitForQuestion(task.id);
     expect((await host.rooms.task(task.id))?.questions[0]).toMatchObject({ id: 'd1', method: 'confirm', tool: 'bash' });
     expect((await host.rooms.active())[0]?.waiting).toBe(1);
@@ -1382,19 +1273,6 @@ describe('workers that ask', () => {
     expect((await host.rooms.task(task.id))?.state).toBe('submitted');
   });
 
-  it('relays a question from Desktop and carries the answer back', async () => {
-    asking = true;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
-    await waitForQuestion(task.id);
-    await host.tasks.answer(roomId, task.id, { answers: [{ id: 'd1', value: 'yes' }] });
-    await settle(task.id);
-    expect(resumed).toHaveBeenCalledWith(expect.any(String), [
-      { interruptId: 'd1', status: 'resolved', payload: { value: 'yes' } },
-    ]);
-    expect((await host.rooms.task(task.id))?.state).toBe('submitted');
-  });
-
   it('ends the live text while Desktop’s worker waits, and shows what it writes after the answer', async () => {
     asking = true;
     speaking = ['Which language?'];
@@ -1403,8 +1281,7 @@ describe('workers that ask', () => {
     host.bus.subscribe(roomId, (line) => {
       if (line.type === 'live') lines.push(line.live);
     });
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
+    const task = await startTask(desktop.id);
     await waitForQuestion(task.id);
     const before = [...lines];
     expect(before.at(-1)).toMatchObject({ done: true });
@@ -1412,6 +1289,10 @@ describe('workers that ask', () => {
     asking = false;
     await host.tasks.answer(roomId, task.id, { answers: [{ id: 'd1', value: 'yes' }] });
     await settle(task.id);
+    expect(resumed).toHaveBeenCalledWith(expect.any(String), [
+      { interruptId: 'd1', status: 'resolved', payload: { value: 'yes' } },
+    ]);
+    expect((await host.rooms.task(task.id))?.state).toBe('submitted');
     const after = lines.slice(before.length);
     expect(after.map((line) => line.text).join('')).toBe('Writing it in English.');
     expect(after.at(-1)).toMatchObject({ done: true });
@@ -1421,8 +1302,7 @@ describe('workers that ask', () => {
 
   it('stops a worker that waits for an answer', async () => {
     asking = true;
-    const task = await propose();
-    await host.tasks.approveTask(roomId, task.id, desktop.id);
+    const task = await startTask(desktop.id);
     await waitForQuestion(task.id);
     await host.tasks.stop(roomId, task.id);
     await settle(task.id);

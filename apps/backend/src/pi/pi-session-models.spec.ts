@@ -1,19 +1,9 @@
+import { sessionFixture } from './pi-session.testing';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { LiteLlmService } from '../setup/litellm.service';
-import { PiPluginService } from './pi-plugin.service';
+import { beforeEach, expect, it } from 'vitest';
 import { PiSessionService } from './pi-session.service';
-import { ThreadProtectionTesting } from './thread-protection.testing';
-import { TrustService } from './trust.service';
-
-// Use the installed SDK through Vitest's loader; model listing and selection perform no inference.
-vi.mock('./load-pi', () => ({
-  loadPi: () => import('@earendil-works/pi-coding-agent'),
-  loadPiMcp: () => import('@earendil-works/pi-mcp'),
-}));
 
 let base: string;
 let agent: string;
@@ -22,45 +12,24 @@ let threadId: string;
 const settings = (enabledModels: string[]) => ({ defaultProvider: 'fixture', defaultModel: 'plain', enabledModels });
 
 beforeEach(async () => {
-  base = mkdtempSync(join(tmpdir(), 'pk-session-models-'));
-  agent = join(base, 'agent');
-  mkdirSync(agent);
-  vi.stubEnv('PI_CODING_AGENT_DIR', agent);
-  vi.stubEnv('PI_OFFLINE', '1');
-  writeFileSync(
-    join(agent, 'models.json'),
-    JSON.stringify({
-      providers: {
-        fixture: {
-          baseUrl: 'http://127.0.0.1:1/v1',
-          api: 'openai-completions',
-          apiKey: 'fixture',
-          models: [
-            { id: 'plain', name: 'Plain', reasoning: false, contextWindow: 8192 },
-            { id: 'reasoning', name: 'Reasoning', reasoning: true, contextWindow: 32768 },
-            { id: 'backup', name: 'Backup', reasoning: false, contextWindow: 16384 },
-          ],
-        },
-      },
-    }),
-  );
-  writeFileSync(join(agent, 'settings.json'), JSON.stringify(settings(['fixture/plain', 'fixture/reasoning'])));
-  sessions = new PiSessionService(
-    new TrustService(),
-    new PiPluginService(),
+  const fixture = sessionFixture();
+  ({ base, agent, sessions, id: threadId } = fixture);
+  fixture.configure(
     {
-      refreshCatalog: async () => undefined,
-    } as unknown as LiteLlmService,
-    ThreadProtectionTesting.bypass(),
+      fixture: {
+        baseUrl: 'http://127.0.0.1:1/v1',
+        api: 'openai-completions',
+        apiKey: 'fixture',
+        models: [
+          { id: 'plain', name: 'Plain', reasoning: false, contextWindow: 8192 },
+          { id: 'reasoning', name: 'Reasoning', reasoning: true, contextWindow: 32768 },
+          { id: 'backup', name: 'Backup', reasoning: false, contextWindow: 16384 },
+        ],
+      },
+    },
+    settings(['fixture/plain', 'fixture/reasoning']),
   );
-  threadId = randomUUID();
   await sessions.open(threadId, { cwd: base });
-});
-
-afterEach(() => {
-  sessions?.onModuleDestroy();
-  vi.unstubAllEnvs();
-  rmSync(base, { recursive: true, force: true });
 });
 
 it('keeps auto-compaction local to the thread across model changes, picker reloads and reopening', async () => {
@@ -76,11 +45,10 @@ it('keeps auto-compaction local to the thread across model changes, picker reloa
   expect(JSON.parse(readFileSync(join(agent, 'settings.json'), 'utf8')).compaction).toBeUndefined();
   sessions.dispose(threadId);
   await sessions.open(threadId, { cwd: base, compactionPercent: 75 });
-  expect(sessions.stats(threadId).compactionThreshold).toBe(sessions.stats(threadId).contextWindow! * 0.75);
+  expect(sessions.stats(threadId)).toMatchObject({ contextWindow: 8192, compactionThreshold: 6144 });
   await sessions.setCompactionPercent(threadId, null);
-  const stats = sessions.stats(threadId);
-  expect(stats.compactionPercent).toBeUndefined();
-  expect(stats.compactionThreshold).toBe(Math.max(0, stats.contextWindow! - 16384));
+  expect(sessions.stats(threadId).compactionPercent).toBeUndefined();
+  expect(sessions.stats(threadId).compactionThreshold).toBe(0);
 });
 
 it('refreshes persisted model pins for the picker and keyboard cycling in an open session', async () => {

@@ -1,5 +1,14 @@
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
-import { peersList, peersProjects, provideMockApi, workspacesWorkspaces } from '@pi-kit/api';
+import {
+  availableMachines,
+  selectMachine,
+  peerBaseUrl,
+  peersList,
+  peersProjects,
+  provideMockApi,
+  workspacesWorkspaces,
+} from '@pi-kit/api';
 import type { PeerManager } from '@pi-kit/protocol';
 import { EnvironmentsStore } from './environments.store';
 
@@ -34,6 +43,28 @@ describe('EnvironmentsStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('resolves only active machines, rejects duplicate names and pins routes by UUID', () => {
+    const machines = availableMachines(manager('active'));
+    expect(selectMachine(machines, 'local').instanceId).toBe(self.instanceId);
+    expect(selectMachine(machines, ' studio ').instanceId).toBe(peerId);
+    expect(() => selectMachine(availableMachines(manager('pending')), peerId)).toThrow('Unknown machine');
+    const duplicate = [...machines, { ...machines[0], name: 'Studio' }];
+    expect(() => selectMachine(duplicate, 'STUDIO')).toThrow('Ambiguous');
+    expect(selectMachine(duplicate, peerId).instanceId).toBe(peerId);
+    expect(peerBaseUrl('https://entry/path/', peerId)).toBe('https://entry/path/api/instances/' + peerId + '/proxy');
+    expect(() => peerBaseUrl('https://entry', '../local')).toThrow();
+  });
+
+  it('keeps projects from another owner out of the selected machine', async () => {
+    answer = manager('active');
+    projects.mockResolvedValue([{ instanceId: self.instanceId, cwd: '/wrong-owner' }]);
+    const store = TestBed.inject(EnvironmentsStore);
+    await store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.status(peerId)).toBe('offline');
+    expect(store.groups().find((group) => group.instanceId === peerId)?.projects).toEqual([]);
+  });
+
   it('looks again while a pairing waits for the other instance, and lists the peer once it is active', async () => {
     answer = manager('pending');
     const store = TestBed.inject(EnvironmentsStore);
@@ -66,8 +97,7 @@ describe('EnvironmentsStore', () => {
 
   it('reports whether each environment answers, and keeps an unreachable one offline while it retries', async () => {
     answer = manager('active');
-    let fail!: (error: Error) => void;
-    projects.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const { reject: fail } = deferNext(projects);
     const store = TestBed.inject(EnvironmentsStore);
     expect(store.status(peerId)).toBe('checking');
     await store.refresh();
@@ -77,8 +107,7 @@ describe('EnvironmentsStore', () => {
     fail(new Error('offline'));
     await vi.advanceTimersByTimeAsync(0);
     expect(store.status(peerId)).toBe('offline');
-    let answerRetry!: (value: unknown[]) => void;
-    projects.mockImplementationOnce(() => new Promise((resolve) => (answerRetry = resolve)));
+    const { resolve: answerRetry } = deferNext<unknown[]>(projects);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(store.status(peerId)).toBe('offline');
     answerRetry([]);

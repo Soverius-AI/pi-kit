@@ -1,7 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase } from '../testing';
 import { AgentSpansRepository } from './agent-spans.repository';
 import { DatabaseService } from './database.service';
 import {
@@ -12,7 +10,6 @@ import {
 } from './maintenance.repository';
 import { ThreadsRepository } from './threads.repository';
 
-let dir: string;
 let db: DatabaseService;
 let threads: ThreadsRepository;
 let maintenance: MaintenanceRepository;
@@ -22,16 +19,13 @@ const count = async (table: string) =>
   ((await db.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()) as { n: number }).n;
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-maintenance-'));
-  db = await DatabaseService.create({ dataDir: dir });
+  db = await testDatabase();
   threads = new ThreadsRepository(db);
   maintenance = new MaintenanceRepository(db);
   await threads.insertDraft({ id: 't1', sessionPath: '/s/t1.jsonl', cwd: '/proj' });
 });
 afterEach(async () => {
   await maintenance.onModuleDestroy();
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('pruning the tables that grow with use', () => {

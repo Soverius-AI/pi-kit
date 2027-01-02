@@ -1,3 +1,4 @@
+import type { HarnessChoices } from '@pi-kit/agent-client';
 import { computed, linkedSignal } from '@angular/core';
 import {
   patchState,
@@ -14,9 +15,6 @@ import { type HarnessOption, isModelSetting } from '@pi-kit/protocol';
 import { initialComposer, type ImageAttachment } from './chat-state';
 import type { withChatState } from './with-chat-state';
 
-/** The category is what the user saw: an agent may later offer the same id and value as something else. */
-type HarnessChoice = { value: string; category: HarnessOption['category'] };
-export type HarnessChoices = Record<string, HarnessChoice>;
 type Draft = {
   draft: string;
   images: ImageAttachment[];

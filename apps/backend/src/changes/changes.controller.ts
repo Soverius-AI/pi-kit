@@ -6,6 +6,7 @@ import {
   ChangesQuerySchema,
   type DiffModel,
   DiffModelSchema,
+  ReviewMarkSchema,
   PutReviewCommentsSchema,
   RevertRequestSchema,
   type ReviewComment,
@@ -44,7 +45,7 @@ export class ChangesController {
     @Param('id') id: string,
     @Query({ schema: ChangesQuerySchema }) query: z.infer<typeof ChangesQuerySchema>,
   ): Promise<ChangesList> {
-    return await this.changes.list(id, query.source);
+    return await this.changes.list(id, query.source, query.base);
   }
 
   @Remote()
@@ -65,7 +66,7 @@ export class ChangesController {
     @Param('file') file: string,
     @Query({ schema: ChangesQuerySchema }) query: z.infer<typeof ChangesQuerySchema>,
   ): Promise<DiffModel> {
-    return await this.changes.file(id, query.source, file);
+    return await this.changes.file(id, query.source, file, query.base);
   }
 
   /** Asks for `confirm: true`: this overwrites the file on disk. */
@@ -111,6 +112,19 @@ export class ChangesController {
   }
 
   @Remote()
+  @Put('review-mark')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Mark an exact patch reviewed or unreviewed',
+    description: 'Sets the review status for the supplied patch key in this thread.',
+  })
+  @ApiNoContentResponse({ description: 'Review status saved.' })
+  @Fails({ 404: NO_THREAD })
+  async mark(@Param('id') id: string, @Body({ schema: ReviewMarkSchema }) body: z.infer<typeof ReviewMarkSchema>) {
+    await this.changes.mark(id, body.key, body.reviewed);
+  }
+
+  @Remote()
   @Get('review-comments')
   @ApiOperation({
     summary: 'List review comments',
@@ -124,17 +138,17 @@ export class ChangesController {
 
   @Remote()
   @Put('review-comments')
-  @HttpCode(204)
   @ApiOperation({
-    summary: 'Store review comments',
-    description: 'Replaces the pending review comments of the thread with the batch the client holds.',
+    summary: 'Merge review comments',
+    description:
+      'Applies changes to the supplied base and returns the merged batch. Older clients without a base can add comments but cannot overwrite other clients’ edits.',
   })
-  @ApiNoContentResponse({ description: 'The batch is stored.' })
-  @Fails({ 404: NO_THREAD })
+  @Responds(ReviewCommentSchema, { array: true })
+  @Fails({ 404: NO_THREAD, 409: 'Conflicting review changes.' })
   async putComments(
     @Param('id') id: string,
     @Body({ schema: PutReviewCommentsSchema }) body: z.infer<typeof PutReviewCommentsSchema>,
-  ): Promise<void> {
-    await this.changes.putComments(id, body.comments);
+  ): Promise<ReviewComment[]> {
+    return this.changes.putComments(id, body.comments, body.base);
   }
 }

@@ -133,6 +133,29 @@ type Loose = Message & {
   toolCallId?: string;
 };
 
+// Compact contiguous exploration without materializing the rest of the transcript.
+export function toolGroup(messages: readonly Message[], at: number) {
+  const part = (m?: Message) =>
+    m?.role === 'tool' ||
+    (m?.role === 'activity' && m.activityType === 'pi.tool') ||
+    (m?.role === 'assistant' && !!m.toolCalls?.length && !textOf(m.content).trim());
+  if (!part(messages[at])) return undefined;
+  if (part(messages[at - 1])) return '';
+  let end = at + 1;
+  while (part(messages[end])) end++;
+  const group = messages.slice(at, end);
+  const names = buildTranscript(() => '', group).flatMap((b) =>
+    b.kind === 'assistant' ? callsOf(b).map((c) => c.name) : [],
+  );
+  const failed = group.some((m) => m.role === 'tool' && !!(m as Loose).error);
+  return (
+    (failed ? '! ' : '') +
+    (names.length
+      ? names.length + (names.length === 1 ? ' call · ' : ' calls · ') + [...new Set(names)].join(', ')
+      : 'Tool output')
+  );
+}
+
 export function buildTranscript(translate: Translate, messages: readonly Message[]): TranscriptBlock[] {
   const results = new Map<string, { content: string; error?: string }>();
   for (const message of messages) {
@@ -289,7 +312,7 @@ function userBlock(message: Loose): UserBlock {
   return { kind: 'user', id: message.id, text: text.join('\n'), images };
 }
 
-function textOf(content: unknown): string {
+export function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
     return content
@@ -302,4 +325,84 @@ function textOf(content: unknown): string {
 /** Tool calls of the whole block, in order. */
 export function callsOf(block: AssistantBlock): ToolCallView[] {
   return block.items.flatMap((item) => (item.kind === 'activity' ? item.steps.flatMap((s) => s.calls) : []));
+}
+
+export * from './turn-model';
+
+/** Text and safe message actions for renderers without a DOM. Never evaluate generated HTML or JavaScript. */
+export function cardContent(activityType: string, content: unknown) {
+  const record = (o: unknown): Record<string, unknown> =>
+    o !== null && typeof o === 'object' ? (o as Record<string, unknown>) : {};
+  const items = (o: unknown) => (Array.isArray(o) ? (o as unknown[]) : []);
+  const data = record(content);
+  const fields: string[] = [],
+    lines: string[] = [],
+    buttons: { label: string; message: string }[] = [];
+  if (activityType === 'generative-ui-surface') {
+    const components = new Map<string, Record<string, unknown>>();
+    const model = new Map<string, unknown>();
+    for (const entry of items(data['operations'])) {
+      const op = record(entry);
+      const create = record(op['createSurface']),
+        update = record(op['updateComponents']),
+        patch = record(op['updateDataModel']);
+      if (create['dataModel']) model.set('', create['dataModel']);
+      if ('value' in patch) model.set(String(patch['path'] ?? ''), patch['value']);
+      for (const component of [...items(create['components']), ...items(update['components'])]) {
+        const c = record(component);
+        if (typeof c['id'] === 'string') components.set(c['id'], c);
+      }
+    }
+    const value = (input: unknown) => {
+      const path = record(input)['@path'];
+      if (typeof path !== 'string') return input;
+      if (model.has(path)) return model.get(path);
+      let result = model.get('');
+      for (const part of path.split('/').slice(1)) {
+        const key = part.replaceAll('~1', '/').replaceAll('~0', '~');
+        if (!Object.hasOwn(record(result), key)) return;
+        result = record(result)[key];
+      }
+      return result;
+    };
+    const label = (v: unknown) => {
+      const s = value(v);
+      return typeof s === 'string' || typeof s === 'number' ? String(s) : '';
+    };
+    for (const [id, c] of components) {
+      const title = label(c['label']) || label(c['caption']) || label(c['text']) || label(c['title']);
+      if (c['component'] === 'Button') {
+        const event = record(record(c['onClick'])['event']);
+        const message = label(event['userMessage']);
+        if (message) buttons.push({ label: title || message, message });
+        lines.push('[ ' + (title || message || id) + ' ]');
+      } else if (c['component'] === 'TextField' || c['component'] === 'TextInput') {
+        fields.push(title || id);
+        lines.push((title || id) + '  ______');
+      } else if (title) lines.push(title);
+      if (c['component'] === 'Table') {
+        const columns = items(value(c['columns'])).map(label);
+        if (columns.length) lines.push(columns.join(' │ '));
+        for (const row of items(value(c['rows'])).slice(0, 500))
+          lines.push(Object.values(record(row)).map(label).join(' │ '));
+      }
+    }
+  } else if (activityType === 'mcp-apps') {
+    for (const part of items(record(data['result'])['content'])) {
+      const text = record(part)['text'];
+      if (typeof text === 'string') lines.push(text);
+    }
+  } else if (activityType === 'open-generative-ui') {
+    const html = items(data['html'])
+      .filter((v) => typeof v === 'string')
+      .join('');
+    lines.push(
+      html
+        .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
+  }
+  return { lines: lines.filter(Boolean), buttons, fields };
 }

@@ -12,6 +12,7 @@ import type { PushProviders } from './push-providers';
 
 class Relay {
   static readonly device = { platform: 'ios', token: 'ab'.repeat(32) } as const;
+  static readonly member = { subject: 'member', personal: false, canAccessTeams: true, canCreateTeam: false };
 
   readonly access = new RemoteAccessService(new VolatileBrowserSessionStore(), new CloudConfig({}));
   readonly register = vi.fn(async () => true);
@@ -24,35 +25,25 @@ class Relay {
   );
   readonly api = new NotificationsController(this.notifications);
 
-  async signIn(verifiedEmail: string | undefined = 'member@example.test'): Promise<string> {
-    const session = await this.access.issueMobileSession({
-      subject: 'member',
-      personal: false,
-      canAccessTeams: true,
-      canCreateTeam: false,
-      verifiedEmail,
-    });
-    return `Bearer ${session?.token}`;
+  async signIn(verified = true): Promise<string> {
+    const verifiedEmail = verified ? 'member@example.test' : undefined;
+    const session = await this.access.issueMobileSession({ ...Relay.member, verifiedEmail });
+    if (!session) throw new Error('Expected mobile session');
+    return `Bearer ${session.token}`;
   }
 }
 
 describe('mobile notification routes', () => {
   it('serve only a signed-in mobile account with a verified email', async () => {
     const relay = new Relay();
-    const browser = await relay.access.issueBrowserSession({
-      subject: 'member',
-      personal: false,
-      canAccessTeams: true,
-      canCreateTeam: false,
-      verifiedEmail: 'member@example.test',
-    });
-    const unverified = new Relay();
-    for (const authorization of [undefined, 'Bearer unknown', `Bearer ${browser?.token}`]) {
+    const browser = await relay.access.issueBrowserSession({ ...Relay.member, verifiedEmail: 'member@example.test' });
+    const unverified = await relay.signIn(false);
+    for (const authorization of [undefined, 'Bearer unknown', `Bearer ${browser!.token}`, unverified]) {
       expect(() => relay.api.capabilities(authorization)).toThrow(UnauthorizedException);
       expect(() => relay.api.register(authorization, Relay.device)).toThrow(UnauthorizedException);
       expect(() => relay.api.remove(authorization)).toThrow(UnauthorizedException);
     }
-    expect(() => unverified.notifications.mobileAccount('Bearer unknown')).toThrow(
+    expect(() => relay.notifications.mobileAccount(unverified)).toThrow(
       'Sign in in the mobile app to manage notifications.',
     );
     expect(relay.register).not.toHaveBeenCalled();

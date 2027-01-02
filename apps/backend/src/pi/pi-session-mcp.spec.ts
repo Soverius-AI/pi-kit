@@ -1,19 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { sessionFixture, settlesNow, provider } from './pi-session.testing';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { LiteLlmService } from '../setup/litellm.service';
-import { PiPluginService } from './pi-plugin.service';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { PiSessionService } from './pi-session.service';
-import { ThreadProtectionTesting } from './thread-protection.testing';
-import { TrustService } from './trust.service';
-
-// Real SDK and stdio MCP server; no inference and no model response stubs.
-vi.mock('./load-pi', () => ({
-  loadPi: () => import('@earendil-works/pi-coding-agent'),
-  loadPiMcp: () => import('@earendil-works/pi-mcp'),
-}));
 
 let base: string;
 let agent: string;
@@ -21,15 +10,6 @@ let agent: string;
 let fixture: string;
 let sessions: PiSessionService;
 let id: string;
-/** Whether `promise` settles before the next macrotask: an answer the session can give from what it knows waits for nothing but microtasks. */
-const settlesNow = (promise: Promise<unknown>): Promise<boolean> =>
-  Promise.race([
-    promise.then(
-      () => true,
-      () => true,
-    ),
-    new Promise<boolean>((resolve) => setImmediate(() => resolve(false))),
-  ]);
 
 /**
  * A dependency-free stdio MCP server (newline-delimited JSON-RPC) with two modes, chosen by its first argument:
@@ -68,42 +48,14 @@ const FIXTURE_SERVER = [
 ].join('\n');
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), 'pk-session-mcp-'));
-  agent = join(base, 'agent');
-  mkdirSync(agent);
+  const fixtureSession = sessionFixture();
+  ({ base, agent, sessions, id } = fixtureSession);
   fixture = join(base, 'fixture-server.mjs');
   writeFileSync(fixture, FIXTURE_SERVER);
-  vi.stubEnv('PI_CODING_AGENT_DIR', agent);
-  vi.stubEnv('PI_OFFLINE', '1');
-  writeFileSync(
-    join(agent, 'models.json'),
-    JSON.stringify({
-      providers: {
-        fixture: {
-          baseUrl: 'http://127.0.0.1:1/v1',
-          api: 'openai-completions',
-          apiKey: 'fixture',
-          models: [{ id: 'unused', contextWindow: 8192 }],
-        },
-      },
-    }),
+  fixtureSession.configure(
+    { fixture: provider('http://127.0.0.1:1/v1', 'fixture', 'unused') },
+    { defaultProvider: 'fixture', defaultModel: 'unused' },
   );
-  writeFileSync(join(agent, 'settings.json'), JSON.stringify({ defaultProvider: 'fixture', defaultModel: 'unused' }));
-  sessions = new PiSessionService(
-    new TrustService(),
-    new PiPluginService(),
-    {
-      refreshCatalog: async () => undefined,
-    } as unknown as LiteLlmService,
-    ThreadProtectionTesting.bypass(),
-  );
-  id = randomUUID();
-});
-
-afterEach(() => {
-  sessions.onModuleDestroy();
-  vi.unstubAllEnvs();
-  rmSync(base, { recursive: true, force: true });
 });
 
 it('calls MCP tools and resources over the session connection, retaining app metadata and command notifications', async () => {

@@ -4,6 +4,7 @@ import {
   type CompleteResponse,
   type ComposerRegistration,
   ComposerRegistrationSchema,
+  ExtensionFormSchema,
   type PiDialogRequest,
   type PreviewRegistration,
   PreviewRegistrationSchema,
@@ -330,6 +331,14 @@ export class UiBridge {
     this.emit({ kind: 'status', key, text });
   };
 
+  // An extension may offer text, never overwrite a local or remote draft.
+  private suggestDraft(text: string) {
+    const id = 'pi-kit.extension-draft';
+    this.registerComposer(
+      text ? { op: 'suggestion', id, title: 'Extension draft', text, send: false } : { op: 'remove', id },
+    );
+  }
+
   setTitle = (title: string): void => this.emit({ kind: 'title', title });
 
   setWidget = (key: string, content: unknown, options?: { placement?: 'aboveEditor' | 'belowEditor' }): void => {
@@ -360,9 +369,24 @@ export class UiBridge {
       setHiddenThinkingLabel: noop,
       setFooter: noop,
       setHeader: noop,
-      custom: () => Promise.resolve(undefined),
-      pasteToEditor: noop,
-      setEditorText: noop,
+      custom: async (description: unknown) => {
+        const form = ExtensionFormSchema.safeParse(description);
+        if (!form.success) return undefined;
+        const values = new Map<string, string | boolean>();
+        for (const { name, ...field } of form.data.fields) {
+          const result = await this.ask<string | boolean | undefined>(
+            field,
+            undefined,
+            (a) => (a.status === 'resolved' ? (field.method === 'confirm' ? a.confirmed : a.value) : undefined),
+            undefined,
+          );
+          if (result === undefined) return undefined;
+          values.set(name, result);
+        }
+        return Object.fromEntries(values);
+      },
+      pasteToEditor: (text: string) => this.suggestDraft(text),
+      setEditorText: (text: string) => this.suggestDraft(text),
       getEditorText: () => '',
       addAutocompleteProvider: this.addAutocompleteProvider,
       setEditorComponent: noop,

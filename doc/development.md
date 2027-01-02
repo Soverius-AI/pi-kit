@@ -17,6 +17,7 @@ CopilotKit runtime, which gives us generative UI (A2UI), MCP Apps and human-in-t
 | `docs/architecture.md` | How the three processes, pi and the stores fit together, with diagrams. |
 | `docs/backend.md` | The backend's domain folders, the request path, and the steps for a new route, domain, table or stream. |
 | `docs/agui-events.md` | The AG-UI event pipeline: runs, events, replay, interrupts, and a review. |
+| [Console and TypeScript plan](designs/console-node26.md) | Client boundaries, Node 26 rollout, file budget and the explicit `.ts` migration. |
 | `docs/background-agents.md` | Background agents (subagents): how they are spawned, run, report back and are shown. |
 | `docs/adr/` | Architecture decision records. Read before changing a decision. |
 | `docs/structure.md` | The repo tree, the library tags and the one-line rule per library type, the domain-lib generator. |
@@ -50,7 +51,7 @@ Pushing a `v<version>` tag triggers `.github/workflows/release.yml` to build and
 
 ## Run it
 
-Node 24 and pnpm 11 (`corepack enable` picks the exact version, `packageManager` in `package.json`; [ADR-0009](docs/adr/0009-build-and-dev-tooling.md)). `pnpm install --frozen-lockfile` once (it links the hoisted `node_modules` from pnpm's shared store, so an install in a new worktree takes seconds; `pnpm-workspace.yaml` holds the `allowBuilds` list and `nodeLinker: hoisted`; `package-lock.json` must not come back), then:
+Node 26 LTS (pinned in `.nvmrc`) and pnpm 11 (see `packageManager` in `package.json` and the [setup instructions](../README.md#develop), [ADR-0009](docs/adr/0009-build-and-dev-tooling.md)). `pnpm install --frozen-lockfile` once (it links the hoisted `node_modules` from pnpm's shared store, so an install in a new worktree takes seconds; `pnpm-workspace.yaml` holds the `allowBuilds` list and `nodeLinker: hoisted`; `package-lock.json` must not come back), then:
 
 | Command | What |
 |---|---|

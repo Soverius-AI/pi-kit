@@ -1,0 +1,7 @@
+{
+  "name": "shared-agent-client",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/agent-client/src",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:util"]
+}

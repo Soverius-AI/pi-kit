@@ -1,4 +1,13 @@
-import type { BrowserViewport } from '@pi-kit/protocol';
+import { createServer } from 'node:http';
+import { pipeline } from 'node:stream/promises';
+import { randomUUID } from 'node:crypto';
+import {
+  THREAD_HYDRATION_HEADER,
+  REPLAY_CURSOR_HEADER,
+  workbenchCursor,
+  workbenchRoute,
+  type BrowserViewport,
+} from '@pi-kit/protocol';
 import { visibleBounds } from './visible-bounds';
 import { WebContentsView, type BrowserWindow, type Session } from 'electron';
 import { CloudTargetSchema, type CloudDirectory, type CloudHostLink, type CloudTarget } from '@pi-kit/remote-protocol';
@@ -32,8 +41,11 @@ export class CloudWorkbench {
     if (this.active?.owner === owner && this.active.machine.host === host) this.active.layout(bounds);
   }
   private generation = 0;
+  private opening?: Electron.WebContents;
 
-  close(): void {
+  close(owner?: Electron.WebContents): void {
+    if (owner && owner !== (this.opening ?? this.active?.owner)) return;
+    this.opening = undefined;
     this.generation++;
     const active = this.active;
     this.active = undefined;
@@ -59,9 +71,11 @@ export class CloudWorkbench {
   ): Promise<boolean> {
     const generation = ++this.generation;
     const previous = this.active;
-    if (previous && (previous.machine.host !== target.host || previous.machine.team !== target.team))
-      previous.layout(null);
     const owner = win.webContents;
+    // A different renderer keeps its visible pane until the incoming owner is validated.
+    if (previous?.owner === owner && (previous.machine.host !== target.host || previous.machine.team !== target.team))
+      previous.layout(null);
+    this.opening = owner;
     const frame = owner.mainFrame;
     const selection = await resolve().catch((error: unknown) => {
       if (generation === this.generation) {
@@ -70,14 +84,12 @@ export class CloudWorkbench {
       }
       return null;
     });
-    if (
-      !selection ||
-      generation !== this.generation ||
-      win.isDestroyed() ||
-      owner.isDestroyed() ||
-      owner.mainFrame !== frame
-    )
+    if (generation === this.generation) this.opening = undefined;
+    if (!selection || generation !== this.generation) return false;
+    if (win.isDestroyed() || owner.isDestroyed() || owner.mainFrame !== frame) {
+      this.close(owner);
       return false;
+    }
     const { link, directory, session } = selection;
     const machine = directory?.find((m) => m.team === target.team && m.host === target.host);
     if (
@@ -118,7 +130,7 @@ export class CloudWorkbench {
       }
     }
     this.active = undefined;
-    previous?.dispose(true);
+    previous?.dispose(previous.owner === owner);
 
     const url = new URL('/workbench/' + machine.host, link.origin);
     url.searchParams.set('pane', 'thread');
@@ -221,4 +233,86 @@ export class CloudWorkbench {
       throw error;
     }
   }
+}
+
+// One console, one host. The desktop's account session and all cookies stay here.
+// Bind only during use. A disconnected CLI leaves no permanent listener.
+export async function consoleRelay(
+  origin: string,
+  host: string,
+  account: Pick<Session, 'fetch'>,
+  linked: () => Promise<boolean>,
+) {
+  const token = randomUUID();
+  let active = 0,
+    timer: NodeJS.Timeout;
+  const expire = () => {
+    timer = setTimeout(() => server.close(), 30000).unref();
+  };
+  const server = createServer({ requestTimeout: 30000 }, (req, res) => {
+    const reject = (status: number) => {
+      if (!res.headersSent) res.writeHead(status).end();
+      else res.destroy();
+    };
+    if (req.headers.authorization !== 'Bearer ' + token) return reject(403);
+    if (active >= 24) return reject(429);
+    active++;
+    clearTimeout(timer);
+    const controller = new AbortController();
+    res.once('close', () => {
+      controller.abort();
+      if (!--active) expire();
+    });
+    const forward = async () => {
+      const method = req.method ?? '',
+        path = req.url ?? '';
+      const chunks: Buffer[] = [];
+      let bytes = 0;
+      for await (const chunk of req) {
+        bytes += chunk.length;
+        if (bytes > 24 * 1024 * 1024) return reject(413);
+        chunks.push(chunk);
+      }
+      const body = bytes ? Buffer.concat(chunks).toString() : undefined;
+      const route = workbenchRoute(method, path, body ? JSON.parse(body) : undefined);
+      if (!route || route.room || !(await linked())) return reject(403);
+      const signal = controller.signal;
+      signal.throwIfAborted();
+      const cursor = workbenchCursor(req.headers[REPLAY_CURSOR_HEADER]);
+      const response = await account.fetch(origin + '/api/remote/workbench/' + host + path, {
+        method,
+        body,
+        signal,
+        credentials: 'include',
+        redirect: 'error',
+        cache: 'no-store',
+        headers: {
+          Origin: origin,
+          'Content-Type': 'application/json',
+          ...(req.headers.accept?.includes('text/event-stream') ? { Accept: 'text/event-stream' } : {}),
+          ...(req.headers[THREAD_HYDRATION_HEADER] === '1' ? { [THREAD_HYDRATION_HEADER]: '1' } : {}),
+          ...(cursor ? { [REPLAY_CURSOR_HEADER]: cursor } : {}),
+        },
+      });
+      if (response.status >= 300 && response.status < 400) return reject(502);
+      res.writeHead(response.status, {
+        'Content-Type': response.headers.get('content-type') ?? 'application/json',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.flushHeaders();
+      if (response.body) await pipeline(response.body, res, { signal });
+      else res.end();
+    };
+    void forward().catch(() => reject(502));
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  server.unref();
+  expire();
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Console listener unavailable.');
+  return { url: 'http://127.0.0.1:' + address.port, port: address.port, token };
 }

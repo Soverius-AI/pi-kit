@@ -229,7 +229,12 @@ describe('PiAgent: skill and prompt-template chips', () => {
 
   it('expands the chips of a message queued while pi runs, without a session entry', async () => {
     const w = world(true);
-    await w.run('and this', { streamingBehavior: 'steer', skills: [chip('skill', 'beta')] });
+    await w.run('and this', {
+      streamingBehavior: 'steer',
+      skills: [chip('skill', 'beta')],
+      review: { comments: [comment] },
+    });
+    expect(w.reviewRecorded.mock.calls).toEqual([['t1', [comment]]]);
     expect(w.prompts).toEqual([]);
     expect(w.queued).toHaveLength(1);
     expect(w.queued[0].startsWith('<skill name="beta"')).toBe(true);

@@ -4,6 +4,30 @@ import type { AutocompleteProviderFactory } from './autocomplete';
 import { UiBridge } from './ui-bridge';
 
 describe('UiBridge', () => {
+  it('runs portable extension forms as interrupts and never executes renderer callbacks', async () => {
+    const ui = new UiBridge();
+    const context = ui.context({ theme: {} }) as {
+      custom: (input: unknown) => Promise<unknown>;
+      setEditorText: (text: string) => void;
+    };
+    expect(
+      await context.custom(() => {
+        throw new Error('must not run');
+      }),
+    ).toBeUndefined();
+    const result = context.custom({
+      fields: [
+        { method: 'confirm', name: 'ok', title: 'Continue?' },
+        { method: 'editor', name: 'body', title: 'Details' },
+      ],
+    });
+    ui.answer(ui.list()[0].id, { status: 'resolved', confirmed: false });
+    await Promise.resolve();
+    ui.answer(ui.list()[0].id, { status: 'resolved', value: 'one\ntwo' });
+    expect(await result).toEqual({ ok: false, body: 'one\ntwo' });
+    context.setEditorText('draft');
+    expect(ui.composerRegistrations()[0]).toMatchObject({ text: 'draft', send: false });
+  });
   it('immediately dismisses a lead dialog when no room turn can answer it', async () => {
     const ui = new UiBridge();
     ui.answerScope = () => undefined;

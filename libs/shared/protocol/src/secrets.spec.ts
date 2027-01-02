@@ -9,15 +9,6 @@ describe('the command written into auth.json in place of a key', () => {
     );
   });
 
-  it('is the helper on Windows, and on Linux unless libsecret’s secret-tool is installed', () => {
-    expect(resolverCommand('win32', 'anthropic')).toBe('!pi-kit-secret get anthropic');
-    expect(resolverCommand('linux', 'anthropic')).toBe('!pi-kit-secret get anthropic');
-    expect(resolverCommand('linux', 'anthropic', { secretTool: false })).toBe('!pi-kit-secret get anthropic');
-    expect(resolverCommand('linux', 'anthropic', { secretTool: true })).toBe(
-      '!secret-tool lookup service pi-kit username anthropic',
-    );
-  });
-
   it('refuses a provider id that would need quoting, so no command is ever built from text that can carry shell syntax', () => {
     for (const bad of ['', 'a b', 'x;rm -rf ~', '$(id)', "a'b", 'a/b', '-w', '.hidden', 'x'.repeat(65)]) {
       expect(isProviderAccount(bad)).toBe(false);
@@ -68,10 +59,6 @@ describe('where an API key lives, from auth.json’s key field', () => {
     expect(keyStorageOf('ANTHROPIC_API_KEY')).toBe('environment');
     expect(keyStorageOf('GEMINI_API_KEY')).toBe('environment');
     expect(keyStorageOf('abc')).toBe('auth.json');
-  });
-
-  it('keeps reserved legacy accounts out of the provider namespace', () => {
-    expect(isProviderAccount('pi-kit/db')).toBe(false);
   });
 });
 

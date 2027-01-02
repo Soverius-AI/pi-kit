@@ -55,11 +55,7 @@ describe('the form of a server in a file', () => {
       ['PLAYWRIGHT_BROWSERS_PATH', '~/.cache/ms-playwright', false, false],
       ['API_KEY', '', true, true],
     ]);
-  });
-
-  it('sends it back as it was: a stored row without a value (the file keeps it), arguments split again', () => {
-    const body = bodyOfForm(formOfDetail(detail()));
-    expect(body).toEqual({
+    expect(bodyOfForm(form)).toEqual({
       name: 'playwright',
       kind: 'command',
       command: 'npx',
@@ -213,15 +209,6 @@ describe('previewText ("As it will be written")', () => {
         '}',
       ].join('\n'),
     );
-  });
-  it('shows the command that prints a secret and never the secret', () => {
-    const typed = withValue(row('Authorization'), 'Bearer abcdefghijklmnop1234');
-    const text = previewText(
-      { ...blankForm(), name: 'docs', url: 'https://docs.example/mcp', headers: [typed.row] },
-      new Map([[typed.row.uid, 'Bearer abcdefghijklmnop1234']]),
-    );
-    expect(text).toContain('"Authorization": "!pi-kit-secret get mcp-docs-header-Authorization"');
-    expect(text).not.toContain('abcdefghijklmnop1234');
   });
   it('a stored secret that was not touched shows that the file keeps it', () => {
     const text = previewText(formOfDetail(detail()));

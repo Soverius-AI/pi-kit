@@ -1,6 +1,7 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { ApiClient, errorMessage, sessionSetCompaction, sessionUsage, unwrap } from '@pi-kit/api';
+import { sessionActions } from '@pi-kit/agent-client';
+import { ApiClient, errorMessage } from '@pi-kit/api';
 import { Language } from '@pi-kit/i18n';
 
 import type { ThreadUsage } from '@pi-kit/protocol';
@@ -67,7 +68,7 @@ export const UsageStore = signalStore(
       if (!id) return;
       patchState(store, { loading: true });
       try {
-        const usage = await unwrap(sessionUsage({ client: api.client, path: { id } }));
+        const usage = await sessionActions({ client: api.client }, id).cost();
         patchState(store, { usageFor: { threadId: id, usage }, error: undefined });
       } catch (error) {
         patchState(store, { error: errorMessage(error) });
@@ -91,7 +92,7 @@ export const UsageStore = signalStore(
         if (!id || store.saving()) return;
         patchState(store, { saving: true });
         try {
-          const stats = await unwrap(sessionSetCompaction({ client: api.client, path: { id }, body: { percent } }));
+          const stats = await sessionActions({ client: api.client }, id).setCompaction(percent);
           if (id === chat.threadId()) chat.setStats(stats);
         } catch (error) {
           if (id === chat.threadId()) chat.say('warning', errorMessage(error));

@@ -58,7 +58,7 @@ describe('AddPackageWizard', () => {
   const store = {
     busy,
     search: vi.fn(async (_q: string, _kind: string): Promise<PackageSearchResponse> => SEARCH),
-    detail: vi.fn(async (_source: string): Promise<PackageDetail> => DETAIL),
+    detail: vi.fn(async (source: string): Promise<PackageDetail> => ({ ...DETAIL, source })),
     install: vi.fn(async (): Promise<{ ok: true } | { ok: false; error: string }> => ({ ok: true })),
     closeWizard: vi.fn(),
   };
@@ -93,10 +93,8 @@ describe('AddPackageWizard', () => {
   };
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     busy.set(new Set());
-    store.search.mockImplementation(async () => SEARCH);
-    store.detail.mockImplementation(async (source: string) => ({ ...DETAIL, source }));
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: PackagesStore, useValue: store }] });
   });
@@ -118,10 +116,6 @@ describe('AddPackageWizard', () => {
     expect(root(f).querySelectorAll('.dots i.on')).toHaveLength(1);
     expect(q(f, '.foot .hint')?.textContent).toBe('Step 1 of 2, next: what it adds');
     expect(q<HTMLButtonElement>(f, '[data-testid=package-primary]')?.disabled).toBe(true);
-  });
-
-  it('a result says what it contains, how much it is used and whether it is installed', async () => {
-    const f = await open();
     const row = q(f, '[data-testid=result-pi-subagents]') as HTMLElement;
     expect(row.querySelector('.t')?.textContent).toContain('installed');
     expect(row.querySelector('.d')?.textContent).toContain('2 extensions, 3 skills · 12k downloads');
@@ -129,15 +123,15 @@ describe('AddPackageWizard', () => {
     expect(q(f, '[data-testid="result-@pi-kit/learn"] .chip.off')?.textContent).toBe('ships with pi-kit');
   });
 
-  it('typing searches after a pause, and the kind filter at once; the newest answer wins', async () => {
+  it('debounces text search and applies the kind filter immediately', async () => {
     vi.useFakeTimers();
     try {
       const f = TestBed.createComponent(AddPackageWizard);
       f.detectChanges();
       await vi.advanceTimersByTimeAsync(0);
       store.search.mockClear();
-      type(f as never, '[data-testid=package-search]', 'sub');
-      type(f as never, '[data-testid=package-search]', 'subag');
+      type(f, '[data-testid=package-search]', 'sub');
+      type(f, '[data-testid=package-search]', 'subag');
       expect(store.search).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(350);
       expect(store.search).toHaveBeenCalledTimes(1);
@@ -169,7 +163,7 @@ describe('AddPackageWizard', () => {
     expect(q(f, '[data-testid=search-error]')?.textContent).toContain('boom');
   });
 
-  it('picking a result goes to step 2: what it adds, the README as text, the exact command', async () => {
+  it('previews the package contents and exact command and returns to the results', async () => {
     const f = await open();
     click(f, '[data-testid=result-pi-subagents]');
     await settle(f);
@@ -189,36 +183,28 @@ describe('AddPackageWizard', () => {
     expect(adds).not.toContain('Prompts');
     expect(q(f, '[data-testid=package-command]')?.textContent).toBe('pi install npm:pi-subagents');
     expect(q(f, '[data-testid=package-readme]')?.textContent).toContain('Sub-agents let a thread');
-    expect(q(f, '[data-testid=package-readme]')?.getAttribute('style')).toContain('max-height: 160px');
+    expect(q(f, '.foot .hint')?.textContent).toBe('Step 2 of 2');
     expect(root(f).querySelectorAll('.dots i.on')).toHaveLength(2);
     expect(q(f, '[data-testid=package-primary]')?.textContent?.trim()).toBe('Install');
     expect(q<HTMLInputElement>(f, '[data-testid=every-project]')?.checked).toBe(true);
+    click(f, '[data-testid=wizard-back]');
+    expect(q(f, '[data-wstep=pick]')?.classList.contains('back')).toBe(true);
+    expect(root(f).querySelectorAll('.pk-choices button')).toHaveLength(3);
   });
-
-  it('Install sends the source and the scope, and the wizard closes when it went through', async () => {
+  it.each(['user', 'project'])('installs a %s package with the previewed command and closes', async (scope) => {
     const f = await open();
-    let closed = 0;
-    f.componentInstance.closed.subscribe(() => closed++);
+    const closed = vi.fn();
+    f.componentInstance.closed.subscribe(closed);
     click(f, '[data-testid=result-skills-devops]');
     await settle(f);
+    if (scope === 'project') click(f, '[data-testid=every-project]');
+    expect(q(f, '[data-testid=package-command]')?.textContent).toBe(
+      scope === 'project' ? 'pi install -l npm:skills-devops' : 'pi install npm:skills-devops',
+    );
     click(f, '[data-testid=package-primary]');
     await settle(f);
-    expect(store.install).toHaveBeenCalledWith({ source: 'npm:skills-devops', scope: 'user' });
-    expect(closed).toBe(1);
-  });
-
-  it('“Enable for every project” off installs for this project only and the command says so', async () => {
-    const f = await open();
-    click(f, '[data-testid=result-skills-devops]');
-    await settle(f);
-    const toggle = q<HTMLInputElement>(f, '[data-testid=every-project]') as HTMLInputElement;
-    toggle.checked = false;
-    toggle.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    expect(q(f, '[data-testid=package-command]')?.textContent).toBe('pi install -l npm:skills-devops');
-    click(f, '[data-testid=package-primary]');
-    await settle(f);
-    expect(store.install).toHaveBeenCalledWith({ source: 'npm:skills-devops', scope: 'project' });
+    expect(store.install).toHaveBeenCalledExactlyOnceWith({ source: 'npm:skills-devops', scope });
+    expect(closed).toHaveBeenCalledOnce();
   });
 
   it('an install that pi refuses stays on step 2 with pi-kit’s sentence', async () => {
@@ -242,15 +228,6 @@ describe('AddPackageWizard', () => {
     // the button that had the focus is disabled now; the focus is still in the dialog, so Escape closes this wizard and not the Settings window behind it
     await settle(f);
     expect(q(f, '.win')?.contains(document.activeElement)).toBe(true);
-  });
-
-  it('Back returns to the results, sliding the other way', async () => {
-    const f = await open();
-    click(f, '[data-testid=result-pi-subagents]');
-    await settle(f);
-    click(f, '[data-testid=wizard-back]');
-    expect(q(f, '[data-wstep=pick]')?.classList.contains('back')).toBe(true);
-    expect(root(f).querySelectorAll('.pk-choices button')).toHaveLength(3);
   });
 
   it('From git takes an address; the second step is about it, and it is installed as typed', async () => {

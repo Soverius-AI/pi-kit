@@ -5,6 +5,7 @@ import { type BaseEvent, EventType } from '@ag-ui/client';
 import { REPLAY_CURSOR_METADATA } from '@pi-kit/protocol';
 import { Observable, Subject, firstValueFrom, toArray, tap } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '../testing';
 import type { PiSessionService } from '../pi/pi-session.service';
 import { setupRunner } from './testing/pi-runner.testing';
 
@@ -198,10 +199,7 @@ describe('run failure containment', async () => {
 it('serializes delayed event writes and never publishes an uncommitted event, including the final snapshot', async () => {
   const { log, run, event } = await world();
   const append = log.append.bind(log);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let writing = 0;
   let peak = 0;
   const committed: string[] = [];
@@ -340,10 +338,7 @@ it('shutdown waits for accepted writes before releasing the run lock', async () 
   const { log, runner, run, event } = await world();
   const source = new Subject<BaseEvent>();
   const appendMany = log.appendMany.bind(log);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let blocked = false;
   vi.spyOn(log, 'appendMany').mockImplementation(async (...args) => {
     blocked = true;
@@ -370,90 +365,64 @@ it('shutdown waits for accepted writes before releasing the run lock', async () 
   expect((await log.lastRun('t1'))?.status).toBe('aborted');
 });
 
-it('attaches a run reserved during an idle replay read before allowing its first publication', async () => {
-  const { log, runner, run, event } = await world();
-  await log.append('t1', null, { type: EventType.CUSTOM, name: 'old', value: {} } as BaseEvent);
-  const read = log.read.bind(log);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let blocked = false;
-  // The interrupt check uses last(). Hold the actual replay read while the run reserves its slot.
-  vi.spyOn(log, 'read').mockImplementationOnce(async (threadId) => {
-    const rows = await read(threadId);
-    blocked = true;
-    await gate;
-    return rows;
-  });
-  const replay = firstValueFrom(runner.connect({ threadId: 't1' }).pipe(toArray()));
-  await vi.waitFor(() => expect(blocked).toBe(true));
-  let began = false;
-  const running = firstValueFrom(
-    run(
-      't1',
-      new Observable((subscriber) => {
-        began = true;
-        subscriber.next(event('t1'));
-        subscriber.next({ type: EventType.CUSTOM, name: 'new', value: {} } as BaseEvent);
-        subscriber.next(event('t1', EventType.RUN_FINISHED));
-        subscriber.complete();
-      }),
-    ).pipe(toArray()),
-  );
-  await vi.waitFor(async () => expect(await runner.isRunning({ threadId: 't1' })).toBe(true));
-  expect(began).toBe(false);
-  release();
-  await running;
-  const events = await replay;
-  expect(events.filter((value) => (value as { name?: string }).name === 'new')).toHaveLength(1);
-  expect(events.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
-});
+it.each(['idle replay', 'filesystem reconciliation'])(
+  'reserves the thread during %s before the first publication',
+  async (phase) => {
+    const { sessionFile, log, runner, sessions, run, event } = await world();
+    const reconcile = phase === 'filesystem reconciliation';
+    if (reconcile) writeFileSync(sessionFile, '{}\n');
+    await log.append('t1', null, { type: EventType.CUSTOM, name: 'keep', value: {} } as BaseEvent);
+    const started = deferred();
+    const gate = deferred();
+    if (reconcile) {
+      sessions.readSession.mockImplementation(async () => {
+        started.resolve();
+        await gate.promise;
+        return { entries: [] };
+      });
+    } else {
+      const read = log.read.bind(log);
+      vi.spyOn(log, 'read').mockImplementationOnce(async (threadId) => {
+        const rows = await read(threadId);
+        started.resolve();
+        await gate.promise;
+        return rows;
+      });
+    }
+    const clear = vi.spyOn(log, 'clear');
+    const replay = firstValueFrom(runner.connect({ threadId: 't1' }).pipe(toArray()));
+    await started.promise;
+    let began = false;
+    const running = firstValueFrom(
+      run(
+        't1',
+        new Observable((subscriber) => {
+          began = true;
+          subscriber.next(event('t1'));
+          if (!reconcile) subscriber.next({ type: EventType.CUSTOM, name: 'new', value: {} } as BaseEvent);
+          subscriber.next(event('t1', EventType.RUN_FINISHED));
+          subscriber.complete();
+        }),
+      ).pipe(toArray()),
+    );
+    await vi.waitFor(async () => expect(await runner.isRunning({ threadId: 't1' })).toBe(true));
+    expect(began).toBe(false);
 
-it('abandons a stale filesystem reconciliation when a run reserves the thread during the read', async () => {
-  const { sessionFile, log, runner, sessions, run, event } = await world();
-  writeFileSync(sessionFile, '{}\n');
-  await log.append('t1', null, { type: EventType.CUSTOM, name: 'keep', value: {} } as BaseEvent);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let reading = false;
-  sessions.readSession.mockImplementation(async () => {
-    reading = true;
-    await gate;
-    return { entries: [] };
-  });
-  const clear = vi.spyOn(log, 'clear');
-  const replay = firstValueFrom(runner.connect({ threadId: 't1' }).pipe(toArray()));
-  await vi.waitFor(() => expect(reading).toBe(true));
-  let began = false;
-  const running = firstValueFrom(
-    run(
-      't1',
-      new Observable((subscriber) => {
-        began = true;
-        subscriber.next(event('t1'));
-        subscriber.next(event('t1', EventType.RUN_FINISHED));
-        subscriber.complete();
-      }),
-    ).pipe(toArray()),
-  );
-  await vi.waitFor(async () => expect(await runner.isRunning({ threadId: 't1' })).toBe(true));
-  expect(began).toBe(false);
-  release();
-  await Promise.all([running, replay]);
-  expect(clear).not.toHaveBeenCalled();
-  expect((await log.read('t1')).some((row) => (row.event as { name?: string }).name === 'keep')).toBe(true);
-});
+    gate.resolve();
+    const [, events] = await Promise.all([running, replay]);
+    expect(clear).not.toHaveBeenCalled();
+    expect((await log.read('t1')).some((row) => (row.event as { name?: string }).name === 'keep')).toBe(true);
+    if (!reconcile) {
+      expect(events.filter((value) => (value as { name?: string }).name === 'new')).toHaveLength(1);
+      expect(events.at(-1)).toMatchObject({ type: EventType.RUN_FINISHED });
+    }
+  },
+);
 
 it('keeps admission behind an in-flight branch compaction without blocking another thread', async () => {
   const { log, runner, run, event } = await world();
   const lastSnapshot = log.lastSnapshotSeq.bind(log);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let blocked = false;
   vi.spyOn(log, 'lastSnapshotSeq').mockImplementation(async (...args) => {
     if (args[0] === 't1' && !blocked) {
@@ -496,10 +465,7 @@ it('keeps admission behind an in-flight branch compaction without blocking anoth
 it('stages toolbar registrations while the committed RUN_STARTED is still pending ahead of a terminal burst', async () => {
   const { log, runner, register, run, event } = await world();
   const append = log.append.bind(log);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let blocked = false;
   vi.spyOn(log, 'append').mockImplementation(async (...args) => {
     if (args[2].type === EventType.RUN_STARTED) {

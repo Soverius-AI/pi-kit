@@ -1,21 +1,18 @@
 import { ConflictException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Digest } from '../app/digest';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { RunnersFixture } from './runners.fixture';
 
 describe.skipIf(!SchemaTestDatabase.url)('Runner machine repository', () => {
+  const fixture = SchemaTestDatabase.forSuite();
   let stage: RunnersFixture;
   let team: string;
   let group: string;
 
   beforeAll(async () => {
-    stage = await RunnersFixture.open();
-  });
-
-  afterAll(async () => {
-    await stage.fixture.drop();
+    stage = new RunnersFixture(fixture, await fixture.relay());
   });
 
   beforeEach(async () => {

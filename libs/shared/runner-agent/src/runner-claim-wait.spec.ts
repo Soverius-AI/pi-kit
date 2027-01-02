@@ -32,7 +32,6 @@ class ClaimRounds {
 }
 
 describe('the wait between claims', () => {
-  const interval = RunnerJobLoop.claimIntervalMs;
   const released = `Cloud assigned job ${RunnerJob.id}, but this runner could not read its work. It gave the job back to Cloud.`;
   let certificate: RelayCertificate;
   let relay: FakeRelay;
@@ -58,60 +57,24 @@ describe('the wait between claims', () => {
     await relay.close();
   });
 
-  it('polls every three seconds and never waits longer than five minutes', () => {
-    expect(interval).toBe(3000);
-    expect(RunnerJobLoop.claimWaitMs(0)).toBe(interval);
-    expect(RunnerJobLoop.claimWaitMs(1)).toBe(interval);
-    expect(RunnerJobLoop.claimWaitMs(7)).toBe(192_000);
-    expect(RunnerJobLoop.claimWaitMs(8)).toBe(300_000);
-    expect(RunnerJobLoop.claimWaitMs(5000)).toBe(300_000);
-  });
-
-  it('waits once, twice and four times the poll interval after three unreadable claims in a row', async () => {
-    relay.script('/claim', ClaimRounds.unreadable);
-    await expect(new ClaimRounds(relay, host, 3).run()).resolves.toEqual([interval, interval * 2, interval * 4]);
-    expect(relay.to('/release')).toHaveLength(3);
-    expect(logged.mock.calls).toEqual([
-      [`${released} It will ask again in 3 seconds.`],
-      [`${released} It will ask again in 6 seconds.`],
-      [`${released} It will ask again in 12 seconds.`],
-    ]);
-  });
-
-  it('stops doubling at five minutes however many unreadable claims follow', async () => {
+  it('backs off after unreadable claims from three seconds to a five minute cap', async () => {
     relay.script('/claim', ClaimRounds.unreadable);
     const waits = await new ClaimRounds(relay, host, 10).run();
-    expect(waits.slice(6)).toEqual([192_000, 300_000, 300_000, 300_000]);
-    expect(logged.mock.calls.at(-1)).toEqual([`${released} It will ask again in 300 seconds.`]);
+    expect(waits).toEqual([3000, 6000, 12000, 24000, 48000, 96000, 192000, 300000, 300000, 300000]);
+    expect(RunnerJobLoop.claimWaitMs(5000)).toBe(300_000);
+    expect(relay.to('/release')).toHaveLength(10);
+    expect(logged.mock.calls).toEqual(waits.map((ms) => [`${released} It will ask again in ${ms / 1000} seconds.`]));
   });
 
-  it('goes back to the poll interval after a claim it can read', async () => {
-    const { unreadable, readable } = ClaimRounds;
-    relay.script('/claim', unreadable, unreadable, readable, unreadable, unreadable);
-    await expect(new ClaimRounds(relay, host, 5).run()).resolves.toEqual([
-      interval,
-      interval * 2,
-      interval,
-      interval,
-      interval * 2,
-    ]);
-    expect(relay.to(`/jobs/${RunnerJob.id}/complete`)).toHaveLength(1);
-  });
-
-  it('goes back to the poll interval after an empty queue', async () => {
-    const { unreadable, empty } = ClaimRounds;
-    relay.script('/claim', unreadable, unreadable, empty, unreadable);
-    await expect(new ClaimRounds(relay, host, 4).run()).resolves.toEqual([interval, interval * 2, interval, interval]);
-  });
-
-  it('keeps the longer wait while Cloud is unavailable between unreadable claims', async () => {
-    const { unreadable, unavailable } = ClaimRounds;
-    relay.script('/claim', unreadable, unreadable, unavailable, unreadable);
-    await expect(new ClaimRounds(relay, host, 4).run()).resolves.toEqual([
-      interval,
-      interval * 2,
-      interval * 2,
-      interval * 4,
-    ]);
+  it.each([
+    ['readable claim', ClaimRounds.readable, [1, 2, 1, 1, 2], 1],
+    ['empty queue', ClaimRounds.empty, [1, 2, 1, 1, 2], 0],
+    ['unavailable relay', ClaimRounds.unavailable, [1, 2, 2, 4, 8], 0],
+  ] as const)('handles a %s between unreadable claims', async (_, middle, multipliers, completed) => {
+    const { unreadable } = ClaimRounds;
+    relay.script('/claim', unreadable, unreadable, middle, unreadable, unreadable);
+    const waits = await new ClaimRounds(relay, host, 5).run();
+    expect(waits).toEqual(multipliers.map((n) => n * 3000));
+    expect(relay.to(`/jobs/${RunnerJob.id}/complete`)).toHaveLength(completed);
   });
 });

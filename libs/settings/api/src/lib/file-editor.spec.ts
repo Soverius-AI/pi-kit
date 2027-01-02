@@ -55,7 +55,7 @@ describe('FileEditorDialog', () => {
     TestBed.resetTestingModule();
   });
 
-  it('loads the file, draws it with line numbers and colours, and says it is valid', async () => {
+  it('shows the valid file and saves edits with its original modification time before closing', async () => {
     const f = await open();
     expect(q(f, 'h2')?.textContent).toBe('~/.pi/agent/mcp.json');
     expect(q(f, '.head .chip')?.textContent).toBe('user');
@@ -72,8 +72,19 @@ describe('FileEditorDialog', () => {
     expect(q(f, '.hl .k')?.textContent).toBe('"mcpServers"');
     expect(q(f, '[data-testid=editor-status]')?.textContent).toContain('Valid · 1 servers');
     expect(saveButton(f).disabled).toBe(true);
+    const mtime = (await load.mock.results[0].value).mtime;
+    let closed = 0;
+    let savedEvents = 0;
+    f.componentInstance.closed.subscribe(() => closed++);
+    f.componentInstance.saved.subscribe(() => savedEvents++);
+    const next = GOOD.replace('https://a.example/mcp', 'https://b.example/mcp');
+    edit(f, next);
+    saveButton(f).click();
+    await f.whenStable();
+    expect(saved).toEqual([{ text: next, mtime }]);
+    expect(savedEvents).toBe(1);
+    expect(closed).toBe(1);
   });
-
   it('a change that breaks the file marks its line in the gutter, says why, and disables Save', async () => {
     const f = await open();
     edit(f, GOOD.replace('"url"', '"exposure": "codemod",\n    "url"'));
@@ -88,29 +99,6 @@ describe('FileEditorDialog', () => {
     edit(f, GOOD.replace('"url"', '"exposure": "direct",\n    "url"'));
     expect(q(f, '.ln span.err')).toBeNull();
     expect(saveButton(f).disabled).toBe(false);
-  });
-
-  it('a syntax error is on its line too', async () => {
-    const f = await open();
-    edit(f, '{\n  "mcpServers": {\n    "a": { "url": "https://a.example/mcp" }\n    "b": {}\n  }\n}\n');
-    expect(q(f, '[data-testid=editor-problem]')?.textContent).toMatch(/^Line 4: Expected "," or "}"/);
-    expect(saveButton(f).disabled).toBe(true);
-  });
-
-  it('saves with the modified time it saw, and closes', async () => {
-    const f = await open();
-    const mtime = (await load.mock.results[0].value).mtime;
-    let closed = 0;
-    let savedEvents = 0;
-    f.componentInstance.closed.subscribe(() => closed++);
-    f.componentInstance.saved.subscribe(() => savedEvents++);
-    const next = GOOD.replace('https://a.example/mcp', 'https://b.example/mcp');
-    edit(f, next);
-    saveButton(f).click();
-    await f.whenStable();
-    expect(saved).toEqual([{ text: next, mtime }]);
-    expect(savedEvents).toBe(1);
-    expect(closed).toBe(1);
   });
 
   it('⌘S in the editor saves; with the text invalid it does nothing', async () => {

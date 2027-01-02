@@ -51,16 +51,26 @@ describe('withWorkspaceSession', () => {
     await settle();
     return connection;
   };
-  const openThread = async (): Promise<void> => {
+  const follow = async (): Promise<void> => {
     const stream = backend.overviewStream();
     backend.store.openComputer(host);
     stream.send(online);
     await WorkspaceBackend.settle();
+  };
+  const openThread = async (): Promise<void> => {
+    await follow();
     await backend.open('thread-1');
   };
   const write = async (text: string): Promise<void> => {
     await openThread();
     backend.store.updateDraft(text);
+  };
+  const expireMobileDraft = async (subject?: string): Promise<void> => {
+    start(phone);
+    const first = await signIn(mobile(), subject);
+    await write('held');
+    access.expireSession(first);
+    await settle();
   };
   const draft = async (): Promise<string> => {
     await openThread();
@@ -69,34 +79,19 @@ describe('withWorkspaceSession', () => {
 
   afterEach(() => backend.dispose());
 
-  it('follows a computer with the browser session', async () => {
-    start();
-    await signIn(browser());
-    const stream = backend.overviewStream();
+  it.each([['mobile', mobile, phone, { credentials: 'omit', headers: { Authorization: 'Bearer ' + token } }]])(
+    'follows a computer with the %s session',
+    async (_, connection, platform, init) => {
+      start(platform);
+      await signIn(connection());
+      await follow();
 
-    backend.store.openComputer(host);
-    stream.send(online);
-    await WorkspaceBackend.settle();
-
-    expect(backend.store.host()).toBe(host);
-    expect(backend.store.overview()).toEqual(online);
-    expect(backend.requests).toEqual([`GET ${host}/overview`]);
-    expect(backend.inits[0]).toMatchObject({ credentials: 'same-origin', headers: {} });
-  });
-
-  it('follows a computer with the token of the mobile session', async () => {
-    start(phone);
-    await signIn(mobile());
-    const stream = backend.overviewStream();
-
-    backend.store.openComputer(host);
-    stream.send(online);
-    await WorkspaceBackend.settle();
-
-    expect(backend.store.host()).toBe(host);
-    expect(backend.requests).toEqual([`GET ${host}/overview`]);
-    expect(backend.inits[0]).toMatchObject({ credentials: 'omit', headers: { Authorization: 'Bearer ' + token } });
-  });
+      expect(backend.store.host()).toBe(host);
+      expect(backend.store.overview()).toEqual(online);
+      expect(backend.requests).toEqual([`GET ${host}/overview`]);
+      expect(backend.inits[0]).toMatchObject(init);
+    },
+  );
 
   it('keeps one stream while the same computer stays open', async () => {
     start();
@@ -147,12 +142,7 @@ describe('withWorkspaceSession', () => {
   });
 
   it('returns the drafts of an expired mobile session to the same account on the same Cloud', async () => {
-    start(phone);
-    const first = await signIn(mobile(), 'alice');
-    await write('held');
-
-    access.expireSession(first);
-    await settle();
+    await expireMobileDraft('alice');
     expect(backend.store.host()).toBe('');
     expect(backend.store.draft()).toBe('');
 
@@ -161,11 +151,7 @@ describe('withWorkspaceSession', () => {
   });
 
   it('holds the drafts until the account of the new mobile session is known', async () => {
-    start(phone);
-    const first = await signIn(mobile(), 'alice');
-    await write('held');
-    access.expireSession(first);
-    await settle();
+    await expireMobileDraft('alice');
 
     backend.answer('/api/remote/cloud', () => new Response(null, { status: 503 }));
     access.activate(mobile());
@@ -179,11 +165,7 @@ describe('withWorkspaceSession', () => {
   });
 
   it('gives the drafts of an expired mobile session to no other account', async () => {
-    start(phone);
-    const first = await signIn(mobile(), 'alice');
-    await write('held');
-    access.expireSession(first);
-    await settle();
+    await expireMobileDraft('alice');
 
     const second = await signIn(mobile(), 'bob');
     expect(await draft()).toBe('');
@@ -194,26 +176,12 @@ describe('withWorkspaceSession', () => {
     expect(await draft()).toBe('');
   });
 
-  it('gives the drafts of an expired mobile session to no other Cloud', async () => {
-    start(phone);
-    const first = await signIn(mobile(), 'alice');
-    await write('held');
-    access.expireSession(first);
-    await settle();
-
-    await signIn(mobile('https://other.test'), 'alice');
-    expect(await draft()).toBe('');
-  });
-
-  it('forgets the drafts of a mobile session that expires before its account is known', async () => {
-    start(phone);
-    const first = await signIn(mobile());
-    await write('lost');
-
-    access.expireSession(first);
-    await settle();
-
-    await signIn(mobile(), 'alice');
+  it.each([
+    ['another Cloud', 'alice', 'https://other.test'],
+    ['an expired session with no known account', undefined, origin],
+  ])('does not restore mobile drafts for %s', async (_, subject, nextCloud) => {
+    await expireMobileDraft(subject);
+    await signIn(mobile(nextCloud), 'alice');
     expect(await draft()).toBe('');
   });
 
@@ -243,11 +211,7 @@ describe('withWorkspaceSession', () => {
   });
 
   it('forgets held drafts when a paired connection takes over', async () => {
-    start(phone);
-    const first = await signIn(mobile(), 'alice');
-    await write('held');
-    access.expireSession(first);
-    await settle();
+    await expireMobileDraft('alice');
 
     await signIn(paired());
     access.terminate(true);

@@ -1,7 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Delete, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import {
   type EntryText,
+  TurnHistoryRequestSchema,
+  TurnHistorySchema,
+  SideQuestionSchema,
+  SideThreadSchema,
+  SideAnswerSchema,
   EntryTextSchema,
   flagOn,
   LabelRequestSchema,
@@ -29,6 +34,63 @@ const NOT_IDLE = 'A run holds the thread: stop it first.';
 @Controller('threads/:id')
 export class TreeController {
   constructor(private readonly tree: TreeService) {}
+
+  @Remote()
+  @Post('turn-history')
+  @ApiOperation({
+    summary: 'Preview or confirm undo or redo of one turn and its recorded file changes',
+    description: 'Previews the change for an idle thread and applies it only when confirmed.',
+  })
+  @Responds(TurnHistorySchema, { status: 201 })
+  @Fails({ 404: NO_THREAD, 409: NOT_IDLE })
+  history(
+    @Param('id') id: string,
+    @Body({ schema: TurnHistoryRequestSchema }) body: z.infer<typeof TurnHistoryRequestSchema>,
+  ) {
+    return this.tree.history(id, body);
+  }
+
+  @Remote()
+  @Post('side-question')
+  @ApiOperation({
+    summary: 'Ask a separate question, optionally allowing workspace reads on a saved side thread',
+    description: 'Answers outside the main conversation and saves the exchange when a conversation ID is supplied.',
+  })
+  @Responds(SideAnswerSchema, { status: 201 })
+  @Fails({ 404: NO_THREAD, 409: 'The current model could not answer this question.' })
+  side(@Param('id') id: string, @Body({ schema: SideQuestionSchema }) body: z.infer<typeof SideQuestionSchema>) {
+    return this.tree.side(id, body);
+  }
+
+  @Remote()
+  @Get('side-threads')
+  @ApiOperation({
+    summary: 'Read saved side conversations',
+    description: 'Lists the side conversations for this thread, most recently updated first.',
+  })
+  @Responds(SideThreadSchema, { array: true })
+  @Fails({ 404: NO_THREAD })
+  sides(@Param('id') id: string) {
+    return this.tree.sides(id);
+  }
+
+  @Remote()
+  @Delete('side-threads/:conversation/:revision')
+  @ApiParam({ name: 'revision', schema: { type: 'string' } })
+  @ApiParam({ name: 'conversation', schema: { type: 'string' } })
+  @ApiOperation({
+    summary: 'Forget a saved side conversation',
+    description: 'Deletes the conversation only if its revision still matches and returns the remaining conversations.',
+  })
+  @Responds(SideThreadSchema, { array: true })
+  @Fails({ 404: NO_THREAD, 409: 'The conversation changed.' })
+  forgetSide(
+    @Param('id') id: string,
+    @Param('conversation') conversation: string,
+    @Param('revision') revision: string,
+  ) {
+    return this.tree.sides(id, conversation, Number(revision));
+  }
 
   @Remote()
   @Get('tree')

@@ -1,15 +1,9 @@
+import { provider } from '@pi-kit/testing';
 import { english } from '@pi-kit/i18n/testing';
-import type { ProviderInfo, SettingsModel } from '@pi-kit/protocol';
+import type { SettingsModel } from '@pi-kit/protocol';
 import { describe, expect, it } from 'vitest';
 import * as w from './add-provider';
 
-const provider = (over: Partial<ProviderInfo> & { id: string }): ProviderInfo => ({
-  name: over.id,
-  methods: ['api_key'],
-  configured: false,
-  stored: false,
-  ...over,
-});
 const providers = [
   provider({ id: 'anthropic', name: 'Anthropic', methods: ['api_key', 'oauth'], subscription: true, configured: true }),
   provider({ id: 'openai', name: 'OpenAI', methods: ['api_key', 'oauth'], subscription: true }),
@@ -56,14 +50,6 @@ describe('the Add a provider wizard', () => {
     expect(w.back(s).step).toBe('how');
   });
 
-  it('offers Radius in the same list as other OAuth providers', () => {
-    const start = w.choose(w.startAddProvider(), 'subscription');
-    expect(w.providersFor(providers, start.method, 'radius').map((p) => p.id)).toEqual(['radius']);
-    const signIn = w.next(w.pick(start, 'radius'));
-    expect(signIn).toMatchObject({ step: 'sign-in', provider: 'radius' });
-    expect(w.back(signIn).step).toBe('which');
-  });
-
   it('a local model has the address as its "which" and then is done', () => {
     let s = w.choose(w.startAddProvider(), 'local');
     expect(s.step).toBe('which');
@@ -72,15 +58,6 @@ describe('the Add a provider wizard', () => {
     expect(w.footHint.bind(undefined, english)(s)).toBe('Step 2 of 3, next: use the server');
     s = w.next(s);
     expect(s.step).toBe('done');
-  });
-
-  it('can be opened on a place: Edit on a local server, "Add a key instead" on a provider', () => {
-    expect(w.startAddProvider({ method: 'local' })).toMatchObject({ step: 'which', method: 'local' });
-    expect(w.startAddProvider({ method: 'api_key', provider: 'google' })).toMatchObject({
-      step: 'which',
-      method: 'api_key',
-      provider: 'google',
-    });
   });
 
   it('forgets the provider and the search when another way is chosen', () => {

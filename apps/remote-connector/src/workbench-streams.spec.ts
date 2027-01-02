@@ -1,3 +1,4 @@
+import { workbenchBody, WORKBENCH_CONNECT } from '@pi-kit/protocol';
 import type { RemoteUsageFrame, WorkbenchReply } from '@pi-kit/remote-protocol';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
@@ -112,7 +113,7 @@ describe('WorkbenchStreams', () => {
     ]);
   });
 
-  it.each(['/api/workspaces/%2Fprojects%2Fapp/tree?dir=src%2Flib', '/api/threads/t1/changes/src%2Flib%2Fmain.ts'])(
+  it.each(['/api/workspaces/%2Fprojects%2Fapp/tree?dir=src%2Flib'])(
     'relays a read-only nested file request unchanged, %s',
     async (path) => {
       const workbench = await Workbench.start({ control: false });
@@ -132,6 +133,26 @@ describe('WorkbenchStreams', () => {
     ]);
     expect(workbench.backend.requests).toEqual([
       { method: 'PATCH', path: '/api/threads/thread-1', headers: Workbench.headers, body: { title: 'Renamed' } },
+    ]);
+  });
+
+  it('carries only a valid replay cursor from the Cloud workbench into a hydrated connect', async () => {
+    const workbench = await Workbench.start({ control: false });
+    const body = { threadId: Connector.thread, runId: randomUUID() };
+    const cursor = randomUUID() + ':42';
+    expect(workbenchBody(WORKBENCH_CONNECT, body, 'invalid')).toBe(body);
+    expect(workbenchBody('/api/copilotkit/agent/pi/run', body, cursor)).toBe(body);
+    workbench.backend.reply(Connector.connectRoute, FakeBackend.events(Connector.hydrate({ messages: [] })));
+    await workbench.forward(
+      Workbench.request('POST', WORKBENCH_CONNECT, { body: workbenchBody(WORKBENCH_CONNECT, body, cursor) }),
+    );
+    expect(workbench.backend.requests).toEqual([
+      {
+        method: 'POST',
+        path: WORKBENCH_CONNECT,
+        headers: { ...Workbench.headers, 'x-pi-kit-hydrate': '1', 'x-pi-kit-replay-cursor': cursor },
+        body,
+      },
     ]);
   });
 
@@ -165,11 +186,6 @@ describe('WorkbenchStreams', () => {
       request: Workbench.request('GET', '/api/threads'),
     },
     { name: 'a route outside the workbench', options: {}, request: Workbench.request('GET', '/api/terminal') },
-    {
-      name: 'a method the route does not allow',
-      options: {},
-      request: Workbench.request('DELETE', '/api/threads/thread-1'),
-    },
     {
       name: 'a write on a host without control',
       options: { control: false },

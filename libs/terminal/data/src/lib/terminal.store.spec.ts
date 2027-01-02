@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideMockApi, terminalInput, terminalKill, terminalResize, terminalStart } from '@pi-kit/api';
 import { HealthStore } from '@pi-kit/data-access';
 import type { TerminalEvent, TerminalInfo } from '@pi-kit/protocol';
-import { fakeThreads, thread } from '@pi-kit/testing';
+import { deferNext, fakeThreads, thread, flushEffects } from '@pi-kit/testing';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { type TerminalHost, type TerminalSurface, TerminalStore } from './terminal.store';
 
@@ -43,8 +43,7 @@ describe('TerminalStore', () => {
   const mounted = async () => {
     const terminal = TestBed.inject(TerminalStore);
     terminal.mount(host);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     return terminal;
   };
 
@@ -81,14 +80,10 @@ describe('TerminalStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('does nothing while no panel is mounted', async () => {
-    TestBed.inject(TerminalStore);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(api.startTerminal).not.toHaveBeenCalled();
-  });
-
   it('starts a shell sized to the screen, streams its output to it and focuses it', async () => {
+    TestBed.inject(TerminalStore);
+    await flushEffects();
+    expect(api.startTerminal).not.toHaveBeenCalled();
     const terminal = await mounted();
     expect(api.startTerminal).toHaveBeenCalledWith('/a', 100, 30);
     expect(terminal.info()?.shell).toBe('/bin/zsh');
@@ -116,8 +111,7 @@ describe('TerminalStore', () => {
 
   it('keystrokes go out in order, one request at a time, and typing meanwhile is joined', async () => {
     const terminal = await mounted();
-    let release!: () => void;
-    api.terminalInput.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const { resolve: release } = deferNext(api.terminalInput);
     terminal.send('a');
     terminal.send('b');
     terminal.send('c');
@@ -139,8 +133,7 @@ describe('TerminalStore', () => {
   it("switching folder attaches to the other folder's shell", async () => {
     await mounted();
     threads.open(thread('t2', { cwd: '/b' }));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.startTerminal).toHaveBeenLastCalledWith('/b', 100, 30);
     expect(host.close).toHaveBeenCalled();
   });
@@ -148,8 +141,7 @@ describe('TerminalStore', () => {
   it('a new backend process (health epoch) attaches again', async () => {
     await mounted();
     health.epoch.set(1);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.startTerminal).toHaveBeenCalledTimes(2);
   });
 
@@ -180,8 +172,7 @@ describe('TerminalStore', () => {
     expect(api.killTerminal).not.toHaveBeenCalled();
     expect(terminal.info()).toBeUndefined();
     threads.open(thread('t2', { cwd: '/b' }));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     expect(api.startTerminal).toHaveBeenCalledTimes(1);
   });
 });

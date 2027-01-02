@@ -4,7 +4,7 @@
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
       systemd systemd-sysv dbus-user-session libpam-systemd \
-      ca-certificates curl procps \
+      ca-certificates curl procps libatomic1 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1001 --shell /bin/bash tester \
     && mkdir -p /var/lib/systemd/linger \

@@ -46,6 +46,22 @@ describe('RemoteAccessStore', () => {
     }
   };
 
+  const restore = async (platform?: Partial<CloudPlatform>) => {
+    const store = open(platform);
+    await store.restore();
+    return store;
+  };
+  const signedIn = async (platform?: Partial<CloudPlatform>) => {
+    if (!platform) browserSession(Date.now() + 60_000);
+    const store = await restore(platform);
+    await settle();
+    return store;
+  };
+  const logoutFailures: [string, Answer][] = [
+    ['refuses', () => new Response(null, { status: 500 })],
+    ['cannot be reached', () => Promise.reject(new TypeError('offline'))],
+  ];
+
   beforeEach(() => {
     vi.useFakeTimers();
     calls.length = 0;
@@ -74,12 +90,18 @@ describe('RemoteAccessStore', () => {
   });
 
   describe('restore in the browser', () => {
-    it('connects with the browser session the relay still accepts', async () => {
+    it('restores a browser session once across concurrent requests, including registration and security links', async () => {
       const expiresAt = Date.now() + 60_000;
       browserSession(expiresAt, { registrationEnabled: true, accountSecurityUrl: 'https://id.example.com/security' });
       const store = open();
 
+      const first = store.restore();
+      const second = store.restore('denied');
+      await Promise.all([first, second]);
       await store.restore();
+
+      expect(second).toBe(first);
+      expect(sent('/api/remote/auth/session')).toHaveLength(1);
 
       expect(store.connection()).toEqual({ mode: 'browser', origin: window.location.origin, session: { expiresAt } });
       expect(store.error()).toBeNull();
@@ -88,34 +110,13 @@ describe('RemoteAccessStore', () => {
       expect(store.accountSecurityUrl()).toBe('https://id.example.com/security');
     });
 
-    it('stays signed out without a browser session', async () => {
-      browserSession(null);
-      const store = open();
-
-      await store.restore();
+    it.each(['missing', 'expired'])('stays signed out with a %s browser session', async (state) => {
+      browserSession(state === 'missing' ? null : Date.now() - 1);
+      const store = await restore();
 
       expect(store.connection()).toBeNull();
       expect(store.error()).toBeNull();
       expect(store.browserRegistrationUrl()).toBe('');
-    });
-
-    it('stays signed out with a browser session that is already over', async () => {
-      browserSession(Date.now() - 1);
-      const store = open();
-
-      await store.restore();
-
-      expect(store.connection()).toBeNull();
-    });
-
-    it.each([...AccessPolicy.signInProblems])('explains the sign-in result %s', async (result, key) => {
-      browserSession(null);
-      const store = open();
-
-      await store.restore(result);
-
-      expect(store.connection()).toBeNull();
-      expect(store.error()).toEqual({ key });
     });
 
     it('reports no problem for a sign-in result it does not know, or once a session is active', async () => {
@@ -130,20 +131,6 @@ describe('RemoteAccessStore', () => {
       await active.restore('denied');
       expect(active.connection()).not.toBeNull();
       expect(active.error()).toBeNull();
-    });
-
-    it('asks the relay once, however often it is restored', async () => {
-      browserSession(Date.now() + 60_000);
-      const store = open();
-
-      const first = store.restore();
-      const second = store.restore('denied');
-      await Promise.all([first, second]);
-      await store.restore();
-
-      expect(second).toBe(first);
-      expect(sent('/api/remote/auth/session')).toHaveLength(1);
-      expect(store.error()).toBeNull();
     });
 
     it.each([
@@ -172,9 +159,7 @@ describe('RemoteAccessStore', () => {
       answer('/api/remote/auth/session', () => {
         throw new DOMException('The operation timed out.', 'TimeoutError');
       });
-      const store = open();
-
-      await store.restore();
+      const store = await restore();
       expect(store.connection()).toBeNull();
       expect(store.unreachable()).toBe(true);
 
@@ -193,8 +178,7 @@ describe('RemoteAccessStore', () => {
 
     it('tells the relay the language of a signed-in browser', async () => {
       browserSession(Date.now() + 60_000);
-      const store = open();
-      await store.restore();
+      await restore();
       expect(sent('/api/remote/cloud/account/locale')).toEqual([]);
 
       await settle();
@@ -206,12 +190,16 @@ describe('RemoteAccessStore', () => {
   });
 
   describe('restore in the app', () => {
-    it('connects with the saved session and sends its token to Cloud', async () => {
+    it('restores the saved mobile session once and authenticates Cloud requests', async () => {
       const expiresAt = Date.now() + 3_600_000;
       const platform = phone(saved(expiresAt));
       const store = open(platform);
 
-      await store.restore();
+      const first = store.restore();
+      expect(store.restoring()).toBe(true);
+      const second = store.restore();
+      await Promise.all([first, second]);
+      expect(platform.loadSession).toHaveBeenCalledTimes(1);
 
       expect(store.connection()).toEqual({ mode: 'mobile', origin: cloud, session: { token, expiresAt } });
       expect(store.restoring()).toBe(false);
@@ -223,46 +211,18 @@ describe('RemoteAccessStore', () => {
       ]);
     });
 
-    it('is restoring until the app has answered, and reads the saved session once', async () => {
-      const platform = phone(saved(Date.now() + 3_600_000));
-      const store = open(platform);
-
-      const first = store.restore();
-      expect(store.restoring()).toBe(true);
-      const second = store.restore();
-      await Promise.all([first, second]);
-
-      expect(store.restoring()).toBe(false);
-      expect(platform.loadSession).toHaveBeenCalledTimes(1);
-    });
-
-    it('stays signed out without a saved session', async () => {
-      const platform = phone();
-      const store = open(platform);
-
-      await store.restore();
+    it.each(['missing', 'expired'])('ignores a %s saved session and removes it if present', async (state) => {
+      const platform = phone(state === 'missing' ? undefined : saved(Date.now() - 1));
+      const store = await restore(platform);
 
       expect(store.connection()).toBeNull();
       expect(store.error()).toBeNull();
       expect(store.restoring()).toBe(false);
-      expect(platform.clearSession).not.toHaveBeenCalled();
-    });
-
-    it('drops a saved session that is over', async () => {
-      const platform = phone(saved(Date.now() - 1));
-      const store = open(platform);
-
-      await store.restore();
-
-      expect(store.connection()).toBeNull();
-      expect(store.error()).toBeNull();
-      expect(platform.clearSession).toHaveBeenCalledTimes(1);
+      expect(platform.clearSession).toHaveBeenCalledTimes(state === 'missing' ? 0 : 1);
     });
 
     it('reports that the saved session could not be restored', async () => {
-      const store = open({ ...phone(), loadSession: () => Promise.reject(new Error('keychain locked')) });
-
-      await store.restore();
+      const store = await restore({ ...phone(), loadSession: () => Promise.reject(new Error('keychain locked')) });
 
       expect(store.connection()).toBeNull();
       expect(store.error()).toEqual({ key: 'cloud.access.restoreFailed' });
@@ -270,10 +230,7 @@ describe('RemoteAccessStore', () => {
     });
 
     it('tells Cloud the language with the mobile token', async () => {
-      const store = open(phone(saved(Date.now() + 3_600_000)));
-      await store.restore();
-
-      await settle();
+      await signedIn(phone(saved(Date.now() + 3_600_000)));
 
       expect(sent('/api/remote/cloud/account/locale')).toEqual([
         expect.objectContaining({ method: 'PUT', origin: cloud, authorization: 'Bearer ' + token }),
@@ -282,18 +239,16 @@ describe('RemoteAccessStore', () => {
   });
 
   describe('signOut in the browser', () => {
-    const signedIn = async (): Promise<RemoteAccessStoreType> => {
-      browserSession(Date.now() + 60_000);
-      const store = open();
-      await store.restore();
-      await settle();
-      return store;
-    };
-
-    it('ends the browser session on the relay and disconnects', async () => {
+    it('runs cleanup before ending the browser session on the relay and disconnecting', async () => {
       const store = await signedIn();
 
+      order.length = 0;
+      store.beforeSignOut(() => Promise.reject(new Error('push registration')));
+      store.beforeSignOut(async () => {
+        order.push('departure');
+      });
       await expect(store.signOut()).resolves.toBe(true);
+      expect(order).toEqual(['departure', '/api/remote/auth/logout']);
 
       expect(sent('/api/remote/auth/logout')).toEqual([expect.objectContaining({ method: 'POST' })]);
       expect(store.connection()).toBeNull();
@@ -301,15 +256,7 @@ describe('RemoteAccessStore', () => {
       expect(store.error()).toBeNull();
     });
 
-    it.each([
-      ['refuses', () => new Response(null, { status: 500 })],
-      [
-        'cannot be reached',
-        () => {
-          throw new TypeError('offline');
-        },
-      ],
-    ])('stays connected and says so when the relay %s', async (_, reply) => {
+    it.each(logoutFailures)('stays connected and says so when the relay %s', async (_, reply) => {
       const store = await signedIn();
       const connection = store.connection();
       answer('/api/remote/auth/logout', reply);
@@ -320,23 +267,9 @@ describe('RemoteAccessStore', () => {
       expect(store.error()).toEqual({ key: 'cloud.access.signOut.failed' });
     });
 
-    it('runs what was registered for sign-out before the session ends, even when one of them fails', async () => {
-      const store = await signedIn();
-      order.length = 0;
-      store.beforeSignOut(() => Promise.reject(new Error('push registration')));
-      store.beforeSignOut(async () => {
-        order.push('departure');
-      });
-
-      await expect(store.signOut()).resolves.toBe(true);
-
-      expect(order).toEqual(['departure', '/api/remote/auth/logout']);
-    });
-
     it('has nothing to end on the relay when nothing is connected', async () => {
       browserSession(null);
-      const store = open();
-      await store.restore();
+      const store = await restore();
 
       await expect(store.signOut()).resolves.toBe(true);
 
@@ -346,17 +279,10 @@ describe('RemoteAccessStore', () => {
   });
 
   describe('signOut in the app', () => {
-    const signedIn = async (platform: Partial<CloudPlatform>): Promise<RemoteAccessStoreType> => {
-      const store = open(platform);
-      await store.restore();
-      await settle();
-      order.length = 0;
-      return store;
-    };
-
     it('runs what was registered for sign-out before it revokes the token', async () => {
       const platform = phone(saved(Date.now() + 3_600_000));
       const store = await signedIn(platform);
+      order.length = 0;
       store.beforeSignOut(async () => {
         await new CloudHttp().response('/push', { method: 'DELETE' });
         order.push('departure');
@@ -379,26 +305,21 @@ describe('RemoteAccessStore', () => {
       expect(new CloudHttp().url('')).toBe('/api/remote/cloud');
     });
 
-    it.each([
-      ['refuses', () => new Response(null, { status: 500 })],
-      [
-        'cannot be reached',
-        () => {
-          throw new TypeError('offline');
-        },
-      ],
-    ])('signs out on the device and says the relay did not confirm when it %s', async (_, reply) => {
-      const platform = phone(saved(Date.now() + 3_600_000));
-      const store = await signedIn(platform);
-      answer('/api/remote/auth/mobile/logout', reply);
+    it.each(logoutFailures)(
+      'signs out on the device and says the relay did not confirm when it %s',
+      async (_, reply) => {
+        const platform = phone(saved(Date.now() + 3_600_000));
+        const store = await signedIn(platform);
+        answer('/api/remote/auth/mobile/logout', reply);
 
-      await expect(store.signOut()).resolves.toBe(true);
+        await expect(store.signOut()).resolves.toBe(true);
 
-      expect(store.connection()).toBeNull();
-      expect(store.error()).toEqual({ key: 'cloud.access.signOut.unconfirmed' });
-      expect(platform.clearSession).toHaveBeenCalledTimes(1);
-      expect(store.signingOut()).toBe(false);
-    });
+        expect(store.connection()).toBeNull();
+        expect(store.error()).toEqual({ key: 'cloud.access.signOut.unconfirmed' });
+        expect(platform.clearSession).toHaveBeenCalledTimes(1);
+        expect(store.signingOut()).toBe(false);
+      },
+    );
 
     it('takes a token the relay no longer knows as revoked', async () => {
       const store = await signedIn(phone(saved(Date.now() + 3_600_000)));
@@ -431,9 +352,7 @@ describe('RemoteAccessStore', () => {
       const renewed = now + 30 * 60_000;
       const platform = phone(saved(now + 6 * 60_000, now + 3_600_000));
       answer('/api/remote/auth/mobile/renew', () => Response.json({ expiresAt: renewed }));
-      const store = open(platform);
-      await store.restore();
-      await settle();
+      const store = await signedIn(platform);
 
       await vi.advanceTimersByTimeAsync(55_000);
       expect(sent('/api/remote/auth/mobile/renew')).toEqual([]);
@@ -455,49 +374,26 @@ describe('RemoteAccessStore', () => {
       expect(sent('/api/remote/auth/mobile/renew').length).toBeGreaterThan(1);
     });
 
-    it('renews a session it restores inside the renewal window at once', async () => {
+    it.each([
+      [200, 1, 30],
+      [503, 4, 4],
+    ])('tries renewal immediately in the window (relay status %i)', async (status, minutesLeft, expectedMinutes) => {
       const now = Date.now();
-      answer('/api/remote/auth/mobile/renew', () => Response.json({ expiresAt: now + 30 * 60_000 }));
-      const store = open(phone(saved(now + 60_000, now + 3_600_000)));
-      await store.restore();
-
-      await settle();
+      answer('/api/remote/auth/mobile/renew', () =>
+        status === 200 ? Response.json({ expiresAt: now + 30 * 60_000 }) : new Response(null, { status }),
+      );
+      const store = await signedIn(phone(saved(now + minutesLeft * 60_000, now + 3_600_000)));
 
       expect(sent('/api/remote/auth/mobile/renew')).toHaveLength(1);
-      expect(store.connection()?.session.expiresAt).toBe(now + 30 * 60_000);
-    });
-
-    it('keeps the session as it is when the relay cannot renew it now', async () => {
-      const now = Date.now();
-      answer('/api/remote/auth/mobile/renew', () => new Response(null, { status: 503 }));
-      const store = open(phone(saved(now + 4 * 60_000, now + 3_600_000)));
-      await store.restore();
-
-      await settle();
-
-      expect(sent('/api/remote/auth/mobile/renew')).toHaveLength(1);
-      expect(store.connection()?.session.expiresAt).toBe(now + 4 * 60_000);
+      expect(store.connection()?.session.expiresAt).toBe(now + expectedMinutes * 60_000);
       expect(store.expired()).toBe(false);
-    });
-
-    it('asks for no renewal of a session that cannot be renewed', async () => {
-      const store = open(phone(saved(Date.now() + 60_000)));
-      await store.restore();
-
-      await settle();
-      await vi.advanceTimersByTimeAsync(30_000);
-
-      expect(sent('/api/remote/auth/mobile/renew')).toEqual([]);
     });
 
     it('expires the session and removes it from the device when the relay rejects the renewal', async () => {
       const now = Date.now();
       const platform = phone(saved(now + 60_000, now + 3_600_000));
       answer('/api/remote/auth/mobile/renew', () => new Response(null, { status: 401 }));
-      const store = open(platform);
-      await store.restore();
-
-      await settle();
+      const store = await signedIn(platform);
 
       expect(sent('/api/remote/auth/mobile/renew')).toHaveLength(1);
       expect(store.connection()).toBeNull();
@@ -508,11 +404,8 @@ describe('RemoteAccessStore', () => {
   });
 
   describe('session expiry', () => {
-    it('ends a browser session when its time is up', async () => {
-      browserSession(Date.now() + 60_000);
-      const store = open();
-      await store.restore();
-      await settle();
+    it('expires the browser session at its deadline and resets expiry on reconnection', async () => {
+      const store = await signedIn();
 
       await vi.advanceTimersByTimeAsync(59_999);
       expect(store.connection()).not.toBeNull();
@@ -521,39 +414,30 @@ describe('RemoteAccessStore', () => {
       expect(store.connection()).toBeNull();
       expect(store.expired()).toBe(true);
       expect(store.error()).toBeNull();
+      store.activate({ mode: 'browser', origin: cloud, session: { expiresAt: Date.now() + 60_000 } });
+
+      expect(store.expired()).toBe(false);
     });
 
-    it('ends a mobile session when its time is up and removes it from the device', async () => {
+    it.each(['expiry', 'termination'])('clears the device session only on expiry (cause: %s)', async (cause) => {
       const platform = phone(saved(Date.now() + 60_000));
-      const store = open(platform);
-      await store.restore();
-      await settle();
+      const store = await signedIn(platform);
 
-      await vi.advanceTimersByTimeAsync(60_000);
+      if (cause === 'expiry') {
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(sent('/api/remote/auth/mobile/renew')).toEqual([]);
+        await vi.advanceTimersByTimeAsync(30_000);
+      } else store.terminate();
       await settle();
 
       expect(store.connection()).toBeNull();
-      expect(store.expired()).toBe(true);
-      expect(platform.clearSession).toHaveBeenCalledTimes(1);
-    });
-
-    it('leaves the saved session on the device when the connection ends without expiring', async () => {
-      const platform = phone(saved(Date.now() + 60_000));
-      const store = open(platform);
-      await store.restore();
-      await settle();
-
-      store.terminate();
-      await settle();
-
-      expect(store.expired()).toBe(false);
-      expect(platform.clearSession).not.toHaveBeenCalled();
+      expect(store.expired()).toBe(cause === 'expiry');
+      expect(platform.clearSession).toHaveBeenCalledTimes(cause === 'expiry' ? 1 : 0);
     });
 
     it('expires only the connection that is still active', async () => {
       browserSession(Date.now() + 60_000);
-      const store = open();
-      await store.restore();
+      const store = await restore();
       const first = store.connection()!;
       const second = store.activate({
         mode: 'browser',
@@ -568,25 +452,12 @@ describe('RemoteAccessStore', () => {
       expect(store.connection()).toBeNull();
       expect(store.expired()).toBe(true);
     });
-
-    it('is no longer expired once a new connection is active', async () => {
-      browserSession(Date.now() + 1000);
-      const store = open();
-      await store.restore();
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(store.expired()).toBe(true);
-
-      store.activate({ mode: 'browser', origin: cloud, session: { expiresAt: Date.now() + 60_000 } });
-
-      expect(store.expired()).toBe(false);
-    });
   });
 
   describe('signInUrl', () => {
-    it('is the sign-in address of the relay, and asks for another account on request', async () => {
+    it('requests account switching only until cancellation or a successful sign-in', async () => {
       browserSession(null);
-      const store = open();
-      await store.restore();
+      const store = await restore();
 
       expect(store.signInUrl()).toBe(cloud + '/api/remote/auth/login');
 
@@ -595,12 +466,7 @@ describe('RemoteAccessStore', () => {
 
       store.keepAccount();
       expect(store.signInUrl()).toBe(cloud + '/api/remote/auth/login');
-    });
 
-    it('stops asking for another account once a connection is active', async () => {
-      browserSession(null);
-      const store = open();
-      await store.restore();
       store.requestAccountSwitch();
 
       store.activate({ mode: 'browser', origin: cloud, session: { expiresAt: Date.now() + 60_000 } });
@@ -610,8 +476,7 @@ describe('RemoteAccessStore', () => {
 
     it('is empty when the relay offers no sign-in', async () => {
       browserSession(null, { signInEnabled: false });
-      const store = open();
-      await store.restore();
+      const store = await restore();
       store.requestAccountSwitch();
 
       expect(store.signInUrl()).toBe('');

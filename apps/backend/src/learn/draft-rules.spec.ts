@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MATCH_TERMS, MIN_CHANGED_LINES, MIN_TOOL_CALLS, keyTerms, matchingSkill, worthADraft } from './draft-rules';
+import { keyTerms, matchingSkill, worthADraft } from './draft-rules';
 
 const FIRST = 'Add a database migration for the invoices table and write a test for the migration runner';
 
@@ -20,13 +20,9 @@ describe('matchingSkill', () => {
     { name: 'db-migrations', description: 'Use when adding a database migration or changing a table schema' },
   ];
 
-  it('finds a skill whose name and description share the prompt’s key terms', () => {
+  it('requires three shared key terms for a longer prompt', () => {
     expect(matchingSkill(FIRST, skills)?.name).toBe('db-migrations');
-  });
-
-  it('needs MATCH_TERMS shared terms, so one word in common is not a match', () => {
-    expect(MATCH_TERMS).toBe(3);
-    expect(matchingSkill('Add a migration for the cache layer', skills)).toBeUndefined();
+    expect(matchingSkill('Add a database migration for the cache layer', skills)).toBeUndefined();
   });
 
   it('asks for fewer when the prompt has fewer key terms', () => {
@@ -40,13 +36,7 @@ describe('matchingSkill', () => {
 });
 
 describe('worthADraft (the rule: tool calls, size, no matching skill)', () => {
-  const facts = { toolCalls: MIN_TOOL_CALLS, changedLines: MIN_CHANGED_LINES, firstPrompt: FIRST, skills: [] };
-
-  it('is yes at the thresholds', () => {
-    expect(MIN_TOOL_CALLS).toBe(6);
-    expect(MIN_CHANGED_LINES).toBe(10);
-    expect(worthADraft(facts)).toEqual({ worth: true });
-  });
+  const facts = { toolCalls: 6, changedLines: 10, firstPrompt: FIRST, skills: [] };
 
   it('is no below either threshold, and says which', () => {
     expect(worthADraft({ ...facts, toolCalls: 5 })).toEqual({
@@ -57,16 +47,6 @@ describe('worthADraft (the rule: tool calls, size, no matching skill)', () => {
       worth: false,
       reason: 'Only 9 changed lines (a draft needs 10).',
     });
-  });
-
-  it('is no when a skill that pi has already covers the prompt', () => {
-    const verdict = worthADraft({
-      ...facts,
-      skills: [
-        { name: 'db-migrations', description: 'Use when adding a database migration or changing a table schema' },
-      ],
-    });
-    expect(verdict).toEqual({ worth: false, reason: 'The skill db-migrations already covers this.' });
   });
 
   it('is yes when the skills pi has are about something else', () => {

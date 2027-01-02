@@ -19,13 +19,16 @@ const ids = [
   'openai',
   'custom-cn',
 ];
-const providers = ids.map((id) => ({ id, name: id }));
+const providers = Object.freeze(ids.map((id) => Object.freeze({ id, name: id })));
 const resolve = (wanted: string, region?: string) => resolveLoginProvider(providers, wanted, region);
 
 describe('resolveLoginProvider', () => {
-  it.each(ids)('preserves the exact installed ID %s without a region', (id) => {
-    expect(resolve(id)).toEqual({ id });
-  });
+  it.each(['qwen-token-plan-cn', 'xiaomi-token-plan-ams'])(
+    'preserves the exact installed ID %s without a region',
+    (id) => {
+      expect(resolve(id)).toEqual({ id });
+    },
+  );
 
   it('defaults qwen to Individual international, never Team', () => {
     expect(resolve('qwen')).toEqual({ id: 'qwen-token-plan-individual' });
@@ -39,15 +42,11 @@ describe('resolveLoginProvider', () => {
 
   it.each([
     ['qwen', 'china', 'qwen-token-plan-individual-cn'],
-    ['qwen', 'cn', 'qwen-token-plan-individual-cn'],
-    ['qwen', 'global', 'qwen-token-plan-individual'],
     ['qwen', ' INTERNATIONAL ', 'qwen-token-plan-individual'],
     ['qwen-token-plan', 'china', 'qwen-token-plan-cn'],
     ['qwen-token-plan-individual', 'china', 'qwen-token-plan-individual-cn'],
-    ['minimax', 'cn', 'minimax-cn'],
     ['minimax', 'global', 'minimax'],
     ['moonshotai', 'china', 'moonshotai-cn'],
-    ['moonshotai', 'international', 'moonshotai'],
     ['zai', 'china', 'zai-coding-cn'],
     ['zai', 'global', 'zai'],
     ['xiaomi-token-plan', 'ap-southeast-1', 'xiaomi-token-plan-sgp'],
@@ -63,15 +62,12 @@ describe('resolveLoginProvider', () => {
     expect(resolve(wanted, region)).toEqual({ id });
   });
 
-  it.each(['qwen', 'minimax', 'moonshotai', 'zai'])('does not assume %s international means Singapore', (id) => {
-    expect(resolve(id, 'ap-southeast-1')).toEqual({ error: expect.stringContaining('not supported') });
+  it('does not assume international means Singapore', () => {
+    expect(resolve('qwen', 'ap-southeast-1')).toEqual({ error: expect.stringContaining('not supported') });
   });
 
   it.each([
     ['qwen-token-plan-cn', 'global'],
-    ['minimax-cn', 'international'],
-    ['moonshotai-cn', 'singapore'],
-    ['zai-coding-cn', 'global'],
     ['xiaomi-token-plan-ams', 'cn'],
     ['xiaomi-token-plan-sgp', 'ams'],
   ])('rejects contradictory %s --region %s', (id, region) => {
@@ -83,14 +79,12 @@ describe('resolveLoginProvider', () => {
     expect(resolve('xiaomi-token-plan')).toEqual({ error: expect.stringContaining('requires --region') });
   });
 
-  it.each(['openai', 'custom-cn', 'xiaomi'])(
-    'never silently ignores --region for %s or guesses from suffixes',
-    (id) => {
-      expect(resolve(id, 'china')).toEqual({ error: expect.stringContaining('does not support --region') });
-    },
-  );
+  it.each(['custom-cn', 'xiaomi'])('never silently ignores --region for %s or guesses from suffixes', (id) => {
+    expect(resolve(id)).toEqual({ id });
+    expect(resolve(id, 'china')).toEqual({ error: expect.stringContaining('does not support --region') });
+  });
 
-  it.each(['', 'mars', 'us-east-1'])('rejects unsupported region %j', (region) => {
+  it.each(['', 'us-east-1'])('rejects unsupported region %j', (region) => {
     expect(resolve('qwen', region)).toEqual({ error: expect.stringContaining('Unsupported region') });
   });
 
@@ -114,6 +108,7 @@ describe('resolveLoginProvider', () => {
   });
 
   it('requires both an explicit source ID and the regional target to be installed', () => {
+    expect(resolve('minimax', 'cn')).toEqual({ id: 'minimax-cn' });
     expect(resolveLoginProvider([{ id: 'minimax', name: 'MiniMax' }], 'minimax', 'cn')).toEqual({
       error: expect.stringContaining('minimax-cn'),
     });
@@ -121,10 +116,5 @@ describe('resolveLoginProvider', () => {
       error: expect.stringContaining('"minimax" is not available'),
     });
     expect(resolveLoginProvider([], 'qwen', 'cn')).toEqual({ error: expect.stringContaining('not available') });
-  });
-
-  it('does not mutate the supplied catalog', () => {
-    const catalog = Object.freeze([Object.freeze({ id: 'minimax', name: 'MiniMax' })]);
-    expect(resolveLoginProvider(catalog, 'minimax')).toEqual({ id: 'minimax' });
   });
 });

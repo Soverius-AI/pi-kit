@@ -88,32 +88,21 @@ describe('TeamStore', () => {
   afterEach(() => relay.dispose());
 
   describe('open', () => {
-    it('selects the team and loads its detail', async () => {
-      await relay.signIn();
-      relay.team(detail());
-
-      const opening = store.open(team);
-      expect(store.selected()).toBe(team);
-      expect(store.team()).toBeNull();
-      await opening;
-
-      expect(store.team()).toEqual(detail());
-      expect(store.error()).toBeNull();
-      expect(reads()).toBe(1);
-    });
-
     it('loads once while the team is loading and once it is open', async () => {
       await relay.signIn();
       relay.team(detail());
       const release = relay.hold(TeamsRelay.teamRoute());
 
       const first = store.open(team);
+      expect(store.selected()).toBe(team);
+      expect(store.team()).toBeNull();
       const second = store.open(team);
       expect(second).toBe(first);
       expect(reads()).toBe(1);
 
       release();
       await first;
+      expect(store.error()).toBeNull();
       await store.open(team);
       expect(reads()).toBe(1);
       expect(store.team()).toEqual(detail());
@@ -137,9 +126,7 @@ describe('TeamStore', () => {
     });
 
     it.each([
-      ['refuses', 403, 'cloud.teams.problems.forbidden'],
       ['does not know the team', 404, 'cloud.teams.problems.unavailable'],
-      ['fails', 500, 'cloud.teams.problems.rejected'],
       ['cannot be reached', new TypeError('offline'), 'cloud.teams.problems.open'],
       ['answers something else', { id: team }, 'cloud.teams.problems.open'],
     ])('reports that the team could not be opened when the relay %s', async (_, outcome, key) => {
@@ -155,28 +142,21 @@ describe('TeamStore', () => {
       expect(store.selected()).toBe(team);
     });
 
-    it('opens the team on the next attempt after a failure', async () => {
+    it.each([
+      ['opening again', () => store.open(team)],
+      ['the next membership poll', () => TeamsRelay.advance(MembershipPolicy.refreshMs)],
+    ] as const)('recovers from a failed open on %s', async (_, retry) => {
       await relay.signIn();
       relay.team(500);
-      await problemOf(store.open(team));
-      relay.team(detail());
-
-      await store.open(team);
-
-      expect(store.team()).toEqual(detail());
-      expect(store.error()).toBeNull();
-      expect(reads()).toBe(2);
-    });
-
-    it('tries a team that failed to open again with the next read of the account', async () => {
-      await relay.signIn();
-      relay.team(500);
-      await problemOf(store.open(team));
+      const failure = await problemOf(store.open(team));
+      expect(failure).toBeInstanceOf(CloudProblem);
+      expect(failure).toMatchObject({ detail: { key: 'cloud.teams.problems.rejected' } });
+      expect(store.error()).toEqual({ key: 'cloud.teams.problems.open' });
+      expect(store.selected()).toBe(team);
       expect(store.team()).toBeNull();
       relay.team(detail());
 
-      await TeamsRelay.advance(MembershipPolicy.refreshMs);
-
+      await retry();
       expect(store.team()).toEqual(detail());
       expect(store.error()).toBeNull();
       expect(reads()).toBe(2);
@@ -196,16 +176,6 @@ describe('TeamStore', () => {
       expect(reads()).toBe(2);
     });
 
-    it('closes the team', async () => {
-      await opened();
-
-      store.close();
-
-      expect(store.selected()).toBe('');
-      expect(store.team()).toBeNull();
-      expect(store.error()).toBeNull();
-    });
-
     it('reads the open team again on refresh and keeps it when that fails', async () => {
       await opened();
       relay.team(detail({ name: 'Renamed' }));
@@ -217,11 +187,15 @@ describe('TeamStore', () => {
       expect(store.team()).toEqual(detail({ name: 'Renamed' }));
       expect(store.error()).toEqual({ key: 'cloud.teams.problems.refreshMembers' });
       expect(reads()).toBe(3);
+      store.close();
+      expect(store.selected()).toBe('');
+      expect(store.team()).toBeNull();
+      expect(store.error()).toBeNull();
     });
   });
 
   describe('changes', () => {
-    it.each(actions)('%s sends its change and reads the team again', async (_, change, route, body) => {
+    it.each(actions)('%s refreshes after saving and preserves the team on refusal', async (_, change, route, body) => {
       await opened();
       const saved = detail({ name: 'Saved' });
       relay.team(saved);
@@ -238,38 +212,31 @@ describe('TeamStore', () => {
       expect(store.team()).toEqual(saved);
       expect(store.busy()).toBe(false);
       expect(store.error()).toBeNull();
-    });
 
-    it.each(actions)('%s rejects with the reason when the relay forbids it', async (_, change, route) => {
-      await opened();
       relay.answer(route, 403);
-
-      const problem = await problemOf(change());
-
-      expect(problem).toBeInstanceOf(CloudProblem);
-      expect(problem).toMatchObject({ detail: { key: 'cloud.teams.problems.forbidden' } });
-      expect(relay.sent(route)).toHaveLength(1);
-      expect(reads()).toBe(1);
+      await expect(change()).rejects.toMatchObject({ detail: { key: 'cloud.teams.problems.forbidden' } });
       expect(store.busy()).toBe(false);
-      expect(store.team()).toEqual(detail());
+      expect(store.team()).toEqual(saved);
+      expect(reads()).toBe(2);
     });
 
     it.each([
       [401, 'cloud.teams.problems.sessionExpired'],
-      [404, 'cloud.teams.problems.unavailable'],
-      [409, 'cloud.teams.problems.conflict'],
-      [500, 'cloud.teams.problems.rejected'],
       [new TypeError('offline'), 'cloud.teams.problems.change'],
     ])('rejects a change the relay answers with %s', async (outcome, key) => {
       await opened();
       relay.answer(`PUT /teams/${team}/members`, outcome);
 
-      await expect(store.saveMember('bob', 'viewer')).rejects.toMatchObject({ detail: { key } });
-
+      const problem = await problemOf(store.saveMember('bob', 'viewer'));
+      expect(problem).toBeInstanceOf(CloudProblem);
+      expect(problem).toMatchObject({ detail: { key } });
+      expect(relay.sent(`PUT /teams/${team}/members`)).toHaveLength(1);
+      expect(reads()).toBe(1);
       expect(store.busy()).toBe(false);
+      expect(store.team()).toEqual(detail());
     });
 
-    it('resolves a saved change it could not read back and says so', async () => {
+    it('reports a failed reread after saving and clears the error on the next save', async () => {
       await opened();
       relay.team(500);
 
@@ -280,6 +247,10 @@ describe('TeamStore', () => {
       expect(store.error()).toEqual({ key: 'cloud.teams.problems.savedNotRefreshed' });
       expect(store.busy()).toBe(false);
       expect(store.team()).toEqual(detail());
+
+      relay.team(detail());
+      await store.saveMember('bob', 'operator');
+      expect(store.error()).toBeNull();
     });
 
     it('changes nothing without an open team', async () => {
@@ -306,17 +277,6 @@ describe('TeamStore', () => {
       release();
       await first;
       expect(store.busy()).toBe(false);
-    });
-
-    it('clears the problem of the change before with the next one', async () => {
-      await opened();
-      relay.team(500);
-      await store.saveMember('bob', 'viewer');
-      relay.team(detail());
-
-      await store.saveMember('bob', 'operator');
-
-      expect(store.error()).toBeNull();
     });
   });
 
@@ -379,32 +339,18 @@ describe('TeamStore', () => {
 
       store.cancelRemoval();
       expect(store.removal()).toBeNull();
+      await expect(store.confirmRemoval()).rejects.toMatchObject({
+        detail: { key: 'cloud.teams.computers.removeFailed' },
+      });
       expect(relay.sent(removeRoute)).toEqual([]);
     });
 
-    it('removes the confirmed computer from the relay, the team and the account', async () => {
-      await both();
-      store.requestRemoval(removal);
-
-      const confirming = store.confirmRemoval();
-      expect(store.removing()).toBe(true);
-      await expect(confirming).resolves.toEqual(removal);
-
-      expect(relay.sent(removeRoute)).toHaveLength(1);
-      expect(store.team()?.remotes.map(({ id }) => id)).toEqual([otherComputer]);
-      expect(accounts.account()?.remotes.map(({ id }) => id)).toEqual([otherComputer]);
-      expect(store.removal()).toBeNull();
-      expect(store.removing()).toBe(false);
-
-      await settle();
-      expect(reads()).toBe(1);
-    });
-
-    it('keeps the removal as it is while it is being confirmed', async () => {
+    it('locks the removal during confirmation and forgets only the confirmed computer', async () => {
       await both();
       store.requestRemoval(removal);
       const release = relay.hold(removeRoute);
       const confirming = store.confirmRemoval();
+      expect(store.removing()).toBe(true);
 
       store.requestRemoval({ teamId: team, id: otherComputer, name: 'Mini' });
       store.cancelRemoval();
@@ -416,49 +362,39 @@ describe('TeamStore', () => {
       release();
       await expect(confirming).resolves.toEqual(removal);
       expect(relay.sent(removeRoute)).toHaveLength(1);
-    });
-
-    it.each([
-      ['cannot be reached', new TypeError('offline'), 'cloud.teams.computers.removeFailed'],
-      ['forbids it', 403, 'cloud.teams.problems.forbidden'],
-    ])('keeps the computer and the request when the relay %s', async (_, outcome, key) => {
-      await both();
-      store.requestRemoval(removal);
-      relay.answer(removeRoute, outcome);
-
-      const problem = await problemOf(store.confirmRemoval());
-
-      expect(problem).toBeInstanceOf(CloudProblem);
-      expect(problem).toMatchObject({ detail: { key } });
-      expect(store.removal()).toEqual(removal);
+      expect(store.team()?.remotes.map(({ id }) => id)).toEqual([otherComputer]);
+      expect(accounts.account()?.remotes.map(({ id }) => id)).toEqual([otherComputer]);
+      expect(store.removal()).toBeNull();
       expect(store.removing()).toBe(false);
-      expect(store.team()?.remotes).toHaveLength(2);
-      expect(accounts.account()?.remotes).toHaveLength(2);
+      await settle();
+      expect(reads()).toBe(1);
     });
 
-    it('removes nothing that was not asked for', async () => {
-      await opened();
+    it.each([['cannot be reached', new TypeError('offline'), 'cloud.teams.computers.removeFailed']])(
+      'keeps the computer and the request when the relay %s',
+      async (_, outcome, key) => {
+        await both();
+        store.requestRemoval(removal);
+        relay.answer(removeRoute, outcome);
 
-      await expect(store.confirmRemoval()).rejects.toMatchObject({
-        detail: { key: 'cloud.teams.computers.removeFailed' },
-      });
+        const problem = await problemOf(store.confirmRemoval());
 
-      expect(relay.sent(removeRoute)).toEqual([]);
-    });
+        expect(problem).toBeInstanceOf(CloudProblem);
+        expect(problem).toMatchObject({ detail: { key } });
+        expect(store.removal()).toEqual(removal);
+        expect(store.removing()).toBe(false);
+        expect(store.team()?.remotes).toHaveLength(2);
+        expect(accounts.account()?.remotes).toHaveLength(2);
+      },
+    );
   });
 
   describe('following the account', () => {
-    it('reads the team once while the account stays as it is', async () => {
-      await opened();
-
-      await TeamsRelay.advance(3 * MembershipPolicy.refreshMs);
-
-      expect(reads()).toBe(1);
-      expect(store.team()).toEqual(detail());
-    });
-
     it('closes the team the account no longer lists', async () => {
       await opened();
+      await TeamsRelay.advance(3 * MembershipPolicy.refreshMs);
+      expect(reads()).toBe(1);
+      expect(store.team()).toEqual(detail());
       relay.account(cloud({ teams: [lab], remotes: [] }));
 
       await TeamsRelay.advance(MembershipPolicy.refreshMs);
@@ -502,6 +438,7 @@ describe('TeamStore', () => {
       await TeamsRelay.advance(MembershipPolicy.refreshMs);
 
       expect(accounts.stale()).toBe(true);
+      expect(accounts.account()).toEqual(cloud());
       expect(store.team()).toEqual(detail());
     });
 

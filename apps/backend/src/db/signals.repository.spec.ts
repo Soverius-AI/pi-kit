@@ -1,7 +1,7 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from './database.service';
 import { OutcomesRepository } from './outcomes.repository';
 import { SignalsRepository } from './signals.repository';
@@ -14,15 +14,11 @@ let outcomes: OutcomesRepository;
 let threads: ThreadsRepository;
 
 beforeEach(async () => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'pk-signals-')));
-  db = await DatabaseService.create({ dataDir: dir });
+  dir = realpathSync(testDirectory('pk-signals-'));
+  db = await testDatabase(dir);
   signals = new SignalsRepository(db);
   outcomes = new OutcomesRepository(db);
   threads = new ThreadsRepository(db);
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('dialog answers', () => {

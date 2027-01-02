@@ -1,7 +1,8 @@
+import { sessionActions } from '@pi-kit/agent-client';
 import { Language } from '@pi-kit/i18n';
 import { computed, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
-import { ApiClient, errorMessage, scoreGet, scoreOverview, scoreRelabel, scoreRequest, unwrap } from '@pi-kit/api';
+import { ApiClient, errorMessage, scoreOverview, scoreRelabel, scoreRequest, unwrap } from '@pi-kit/api';
 import { ToastStore } from '@pi-kit/data-access';
 import type { HunkLabel, OutcomeScoreView, ScoreOverview, ThreadSummary } from '@pi-kit/protocol';
 import { OutcomeMenuStore } from './outcome-menu.store';
@@ -51,7 +52,7 @@ export const ScoreStore = signalStore(
       /** Reads the thread's score and hunk labels (the Outcome view's); a thread that has none is remembered as such. */
       async load(threadId: string): Promise<void> {
         try {
-          setView(threadId, await unwrap(scoreGet({ client: api.client, path: { id: threadId } })));
+          setView(threadId, await sessionActions({ client: api.client }, threadId).score());
         } catch {
           setView(threadId, null);
         }

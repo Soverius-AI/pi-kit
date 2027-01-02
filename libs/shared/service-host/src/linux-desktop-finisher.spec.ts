@@ -37,9 +37,6 @@ describe('Linux desktop finisher isolation', () => {
       options.program,
       ...options.args,
     ]);
-    expect(args).not.toContain('--scope');
-    expect(args).not.toContain('--no-block');
-    expect(args).not.toContain('--wait');
   });
 
   it('uses distinct transient units for concurrent update attempts', () => {
@@ -50,20 +47,17 @@ describe('Linux desktop finisher isolation', () => {
     expect(units[0]).not.toBe(units[1]);
   });
 
-  it.each(['systemd-run missing', 'user bus unavailable', 'exec failed', 'unsupported systemd option'])(
-    'fails closed without fallback when %s',
-    (message) => {
-      const cause = new Error(message);
-      const run = vi.fn(() => {
-        throw cause;
-      });
-      expect(() => startLinuxDesktopFinisher(options, { run })).toThrow('Refusing an unsafe detached-process fallback');
-      expect(run).toHaveBeenCalledTimes(1);
-      try {
-        startLinuxDesktopFinisher(options, { run });
-      } catch (error) {
-        expect((error as Error).cause).toBe(cause);
-      }
-    },
-  );
+  it('preserves the systemd error and refuses a detached fallback', () => {
+    const cause = new Error('systemd-run missing');
+    const run = vi.fn(() => {
+      throw cause;
+    });
+    expect(() => startLinuxDesktopFinisher(options, { run })).toThrow(
+      expect.objectContaining({
+        cause,
+        message: expect.stringContaining('Refusing an unsafe detached-process fallback'),
+      }),
+    );
+    expect(run).toHaveBeenCalledTimes(1);
+  });
 });

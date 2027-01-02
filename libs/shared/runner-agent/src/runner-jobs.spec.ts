@@ -18,31 +18,18 @@ describe('runRunner run', () => {
     '-c',
     'http.followRedirects=false',
   ];
-  const stopped = {
-    preparing: {
+  function stopped(activity: string) {
+    return {
       status: 'failed',
-      report: 'Runner stopped while preparing the job workspace.',
+      report: `Runner stopped while ${activity}.`,
       diff: '',
       check: 'skipped',
-      logs: ['Preparing the job workspace.'],
-    },
-    fetching: {
-      status: 'failed',
-      report: 'Runner stopped while fetching the pinned Git commit.',
-      diff: '',
-      check: 'skipped',
-      logs: ['Fetching the pinned Git commit.'],
-    },
-    executing: {
-      status: 'failed',
-      report: 'Runner stopped while executing the agent in an isolated container.',
-      diff: '',
-      check: 'skipped',
-      logs: ['Executing the agent in an isolated container.'],
-    },
-  };
+      logs: [`${activity[0].toUpperCase()}${activity.slice(1)}.`],
+    };
+  }
   const release = '/release';
   const unreadWork = `Cloud assigned job ${RunnerJob.id}, but this runner could not read its work`;
+  const logErrors = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
   let certificate: RelayCertificate;
   let sandbox: RunnerSandbox;
   let relay: FakeRelay;
@@ -83,7 +70,7 @@ describe('runRunner run', () => {
       },
     );
 
-    it.each(['host', 'runner jobs', 'jobs/net'])('refuses the Docker network %j', async (network) => {
+    it.each(['host', 'jobs/net'])('refuses the Docker network %j', async (network) => {
       vi.stubEnv('PI_KIT_RUNNER_EXECUTOR_NETWORK', network);
       await expect(sandbox.runner('run', '--once')).rejects.toThrow('Use an isolated Docker network for runner jobs.');
       expect(await sandbox.shims.commands('docker')).toEqual([]);
@@ -121,13 +108,10 @@ describe('runRunner run', () => {
       await expect(sandbox.runner('run', '--once')).rejects.toMatchObject({ code: 'ENOENT', syscall: 'access' });
     });
 
-    it('refuses a scratch volume name Docker would not accept', async () => {
+    it('validates scratch volume names before probing the Docker engine', async () => {
       vi.stubEnv('PI_KIT_RUNNER_EXECUTOR_SCRATCH_VOLUME', 'scratch volume');
       await expect(sandbox.runner('run', '--once')).rejects.toThrow('Provide a valid Docker scratch volume name.');
       expect(await sandbox.shims.commands('docker')).toEqual([]);
-    });
-
-    it('reports an unreachable Docker engine for a scratch volume', async () => {
       vi.stubEnv('PI_KIT_RUNNER_EXECUTOR_SCRATCH_VOLUME', 'pi-kit-scratch');
       await sandbox.shims.rule({ program: 'docker', args: ['version'], exit: 1, stderr: 'Cannot connect' });
       await expect(sandbox.runner('run', '--once')).rejects.toThrow(
@@ -193,12 +177,6 @@ describe('runRunner run', () => {
       expect(JSON.parse(await readFile(sandbox.config, 'utf8'))).toMatchObject({ id: RunnerJob.runner });
     });
 
-    it('names its model provider in the claim', async () => {
-      vi.stubEnv('PI_KIT_RUNNER_PROVIDER', 'anthropic');
-      await sandbox.runner('run', '--once');
-      expect(relay.requests.map((request) => request.body)).toEqual([{ provider: 'anthropic' }]);
-    });
-
     it('deletes an ephemeral profile before it claims', async () => {
       const present: boolean[] = [];
       relay.script('/claim', () => {
@@ -216,7 +194,8 @@ describe('runRunner run', () => {
       expect(relay.requests).toHaveLength(1);
     });
 
-    it.each([401, 403, 404, 409])('stops for good when the relay answers a claim with %i', async (status) => {
+    // Heartbeat and upload exercise 409 and 403 through the same lease-loss check.
+    it.each([401, 404])('stops for good when the relay answers a claim with %i', async (status) => {
       relay.script('/claim', { status });
       await expect(sandbox.runner('run')).rejects.toThrow(`Cloud returned HTTP ${status}.`);
       expect(relay.requests).toHaveLength(1);
@@ -235,7 +214,7 @@ describe('runRunner run', () => {
     });
 
     it('fails a one-job runner on a claim it cannot read, after it gave the job back', async () => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const logged = logErrors();
       relay.script('/claim', { status: 200, body: { ...RunnerJob.claim(), heartbeatMs: 0 } });
       await expect(sandbox.runner('run', '--once')).rejects.toMatchObject({
         message: 'Cloud assigned a job that this runner could not read.',
@@ -250,12 +229,16 @@ describe('runRunner run', () => {
     });
 
     it('logs an unavailable relay and claims again three seconds later', async () => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const logged = logErrors();
       relay.script('/claim', { status: 500 }, { status: 204 });
       const running = sandbox.runner('run');
       const [first, second] = await relay.received('/claim', 2);
-      host.deliver('SIGTERM');
+      await sleep(100);
+      const signalled = Date.now();
+      host.deliver('SIGINT');
       await running;
+      expect(Date.now() - signalled).toBeLessThan(1500);
+      expect(host.handlers('SIGINT')).toEqual([]);
       expect(second.at - first.at).toBeGreaterThanOrEqual(2900);
       expect(second.at - first.at).toBeLessThan(4500);
       expect(logged.mock.calls).toEqual([['Cloud is unavailable. The runner will reconnect.']]);
@@ -265,7 +248,7 @@ describe('runRunner run', () => {
       { name: 'names no attempt', body: { id: RunnerJob.id } },
       { name: 'has no body', body: undefined },
     ])('gives back whatever it holds after a claim that $name and keeps running', async ({ body }) => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const logged = logErrors();
       relay.script('/claim', { status: 200, body }, { status: 204 });
       const running = sandbox.runner('run');
       await vi.waitFor(() =>
@@ -283,28 +266,13 @@ describe('runRunner run', () => {
       ]);
     });
 
-    it('gives a claimed job whose work it cannot read back to Cloud and claims again', async () => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      relay.script('/claim', { status: 200, body: { ...RunnerJob.claim(), heartbeatMs: 0 } }, { status: 204 });
-      const running = sandbox.runner('run');
-      await relay.received('/claim', 2);
-      host.deliver('SIGINT');
-      await running;
-      expect(relay.requests.map((request) => [request.path, request.body])).toEqual([
-        ['/api/remote/runners/claim', {}],
-        ['/api/remote/runners/release', { lease: { id: RunnerJob.id, attempt: 3 } }],
-        ['/api/remote/runners/claim', {}],
-      ]);
-      expect(logged.mock.calls).toEqual([
-        [`${unreadWork}. It gave the job back to Cloud. It will ask again in 3 seconds.`],
-      ]);
-    }, 10000);
-
+    // Older relays may lack the release endpoint. Only 409 confirms lease loss here.
+    const stillLeased = ' or give it back. The job stays leased until Cloud reclaims it.';
     it.each([
-      { name: 'cannot be reached for the release', status: 500 },
-      { name: 'does not know how to release', status: 404 },
-    ])('says that the job stays leased when Cloud $name', async ({ status }) => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      [404, stillLeased],
+      [409, '. Cloud had already taken the job back.'],
+    ] as const)('reports who holds the lease when release returns %i and keeps running', async (status, message) => {
+      const logged = logErrors();
       relay.script('/claim', { status: 200, body: { ...RunnerJob.claim(), heartbeatMs: 0 } }, { status: 204 });
       relay.script(release, { status });
       const running = sandbox.runner('run');
@@ -312,24 +280,7 @@ describe('runRunner run', () => {
       host.deliver('SIGINT');
       await running;
       expect(relay.to(complete)).toEqual([]);
-      expect(logged.mock.calls).toEqual([
-        [
-          `${unreadWork} or give it back. The job stays leased until Cloud reclaims it. It will ask again in 3 seconds.`,
-        ],
-      ]);
-    });
-
-    it('says that Cloud took the job back first when the release comes too late, and keeps running', async () => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      relay.script('/claim', { status: 200, body: { ...RunnerJob.claim(), heartbeatMs: 0 } }, { status: 204 });
-      relay.script(release, { status: 409 });
-      const running = sandbox.runner('run');
-      await vi.waitFor(() => expect(logged).toHaveBeenCalled());
-      host.deliver('SIGINT');
-      await running;
-      expect(logged.mock.calls).toEqual([
-        [`${unreadWork}. Cloud had already taken the job back. It will ask again in 3 seconds.`],
-      ]);
+      expect(logged.mock.calls).toEqual([[`${unreadWork}${message} It will ask again in 3 seconds.`]]);
     });
 
     it('returns on SIGTERM while a claim is in flight and removes its signal handlers', async () => {
@@ -343,30 +294,25 @@ describe('runRunner run', () => {
       expect(host.handlers('SIGINT')).toEqual([]);
       expect(host.handlers('SIGTERM')).toEqual([]);
     });
-
-    it('returns on SIGINT while it waits for the next claim', async () => {
-      const running = sandbox.runner('run');
-      await relay.received('/claim');
-      await sleep(100);
-      const signalled = Date.now();
-      host.deliver('SIGINT');
-      await running;
-      expect(Date.now() - signalled).toBeLessThan(1500);
-      expect(relay.requests).toHaveLength(1);
-      expect(host.handlers('SIGINT')).toEqual([]);
-    });
   });
+
+  async function runContainer() {
+    await sandbox.shims.container(RunnerJob.result);
+    await sandbox.runner('run', '--once');
+  }
 
   describe('a job in a container', () => {
     beforeEach(() => {
       relay.script('/claim', { status: 200, body: RunnerJob.claim() });
     });
 
-    it('fetches the pinned commit, runs the image and uploads its result', async () => {
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
+    it('claims with the provider, isolates git, runs the pinned commit and uploads its result', async () => {
+      vi.stubEnv('PI_KIT_RUNNER_PROVIDER', 'anthropic');
+      await runContainer();
+      expect(relay.to('/claim').map((request) => request.body)).toEqual([{ provider: 'anthropic' }]);
 
       const git = await sandbox.shims.calls('git');
+      expect(git.map((call) => call.env)).toEqual(Array(3).fill(gitEnv()));
       const root = dirname(git[0].cwd);
       expect(dirname(root)).toBe(sandbox.tmp);
       expect(basename(root)).toMatch(/^pikit-runner-job-.{6}$/);
@@ -378,6 +324,12 @@ describe('runRunner run', () => {
       ]);
 
       const docker = await sandbox.shims.calls('docker');
+      expect(docker[1].env).toMatchObject({
+        PATH: sandbox.shims.directory,
+        TMPDIR: sandbox.tmp,
+        PI_KIT_RUNNER_PROVIDER: 'anthropic',
+        PI_KIT_RUNNER_EXECUTOR_IMAGE: image,
+      });
       const container = docker[1].argv[3];
       expect(container).toMatch(/^pikit-job-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect(docker.map((call) => call.argv)).toEqual([
@@ -423,41 +375,28 @@ describe('runRunner run', () => {
       expect(await readdir(sandbox.tmp)).toEqual([]);
     });
 
-    it('gives git a closed environment and Docker the environment of the runner', async () => {
-      vi.stubEnv('PI_KIT_RUNNER_PROVIDER', 'anthropic');
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
-      const closed = {
-        PATH: sandbox.shims.directory,
-        GIT_CONFIG_GLOBAL: '/dev/null',
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_TERMINAL_PROMPT: '0',
-      };
-      expect((await sandbox.shims.calls('git')).map((call) => call.env)).toEqual([closed, closed, closed]);
-      expect((await sandbox.shims.calls('docker'))[1].env).toMatchObject({
-        PATH: sandbox.shims.directory,
-        TMPDIR: sandbox.tmp,
-        PI_KIT_RUNNER_PROVIDER: 'anthropic',
-        PI_KIT_RUNNER_EXECUTOR_IMAGE: image,
-      });
+    const gitEnv = () => ({
+      PATH: sandbox.shims.directory,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_TERMINAL_PROMPT: '0',
     });
 
     it('authenticates git through its environment when the token is scoped to the repository', async () => {
       await writeFile(sandbox.path('git-token'), ' ghp_scopedtoken\n');
       vi.stubEnv('PI_KIT_RUNNER_GIT_TOKEN_FILE', sandbox.path('git-token'));
       vi.stubEnv('PI_KIT_RUNNER_GIT_TOKEN_REPOSITORY', RunnerJob.work.repository + '/');
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
+      await writeFile(sandbox.path('git-ca.pem'), 'git bundle');
+      vi.stubEnv('GIT_SSL_CAINFO', sandbox.path('git-ca.pem'));
+      await runContainer();
 
       const basic = Buffer.from('x-access-token:ghp_scopedtoken').toString('base64');
       const git = await sandbox.shims.calls('git');
       expect(git).toHaveLength(3);
       for (const call of git) {
         expect(call.env).toEqual({
-          PATH: sandbox.shims.directory,
-          GIT_CONFIG_GLOBAL: '/dev/null',
-          GIT_CONFIG_NOSYSTEM: '1',
-          GIT_TERMINAL_PROMPT: '0',
+          ...gitEnv(),
+          GIT_SSL_CAINFO: sandbox.path('git-ca.pem'),
           GIT_CONFIG_COUNT: '1',
           GIT_CONFIG_KEY_0: `http.${RunnerJob.work.repository}.extraheader`,
           GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
@@ -466,6 +405,7 @@ describe('runRunner run', () => {
         expect(call.argv.join(' ')).not.toContain(basic);
       }
       const [, container] = await sandbox.shims.calls('docker');
+      expect(container.scratch).toMatchObject({ 'ca.pem': 'git bundle' });
       expect(JSON.stringify([container.argv, container.scratch])).not.toContain('ghp_scopedtoken');
       expect(JSON.stringify([container.argv, container.scratch])).not.toContain(basic);
       expect(relay.to(complete)[0].body).toEqual({ attempt: 3, result: RunnerJob.result });
@@ -475,26 +415,24 @@ describe('runRunner run', () => {
       await writeFile(sandbox.path('git-token'), 'ghp_scopedtoken\n');
       vi.stubEnv('PI_KIT_RUNNER_GIT_TOKEN_FILE', sandbox.path('git-token'));
       vi.stubEnv('PI_KIT_RUNNER_GIT_TOKEN_REPOSITORY', 'https://github.com/acme/widgets-private');
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
-      for (const call of await sandbox.shims.calls('git'))
-        expect(Object.keys(call.env).sort()).toEqual([
-          'GIT_CONFIG_GLOBAL',
-          'GIT_CONFIG_NOSYSTEM',
-          'GIT_TERMINAL_PROMPT',
-          'PATH',
-        ]);
+      await runContainer();
+      expect((await sandbox.shims.calls('git')).map((call) => call.env)).toEqual(Array(3).fill(gitEnv()));
     });
 
-    it('fails the job in the preparing stage when the scoped Git token is empty', async () => {
-      await writeFile(sandbox.path('git-token'), ' \n');
-      vi.stubEnv('PI_KIT_RUNNER_GIT_TOKEN_FILE', sandbox.path('git-token'));
-      vi.stubEnv('PI_KIT_RUNNER_GIT_TOKEN_REPOSITORY', RunnerJob.work.repository);
-      await sandbox.runner('run', '--once');
-      expect(relay.to(complete)[0].body).toEqual({ attempt: 3, result: stopped.preparing });
-      expect(await sandbox.shims.commands('git')).toEqual([]);
-      expect(await readdir(sandbox.tmp)).toEqual([]);
-    });
+    it.each(['empty Git token', 'missing CA bundle'])(
+      'fails during preparation before starting git (%s)',
+      async (failure) => {
+        if (failure === 'empty Git token') {
+          await writeFile(sandbox.path('git-token'), ' \n');
+          vi.stubEnv('PI_KIT_RUNNER_GIT_TOKEN_FILE', sandbox.path('git-token'));
+          vi.stubEnv('PI_KIT_RUNNER_GIT_TOKEN_REPOSITORY', RunnerJob.work.repository);
+        } else vi.stubEnv('GIT_SSL_CAINFO', sandbox.path('missing-ca.pem'));
+        await sandbox.runner('run', '--once');
+        expect(relay.to(complete)[0].body).toEqual({ attempt: 3, result: stopped('preparing the job workspace') });
+        expect(await sandbox.shims.commands('git')).toEqual([]);
+        expect(await readdir(sandbox.tmp)).toEqual([]);
+      },
+    );
 
     it('passes the trust settings to git and copies the Node CA bundle into the workspace', async () => {
       await writeFile(sandbox.path('node-ca.pem'), 'node bundle');
@@ -503,45 +441,28 @@ describe('runRunner run', () => {
       vi.stubEnv('GIT_SSL_CAINFO', sandbox.path('git-ca.pem'));
       vi.stubEnv('SSL_CERT_FILE', '/etc/ssl/team.pem');
       vi.stubEnv('SystemRoot', 'C:\\Windows');
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
+      await runContainer();
       expect((await sandbox.shims.calls('git'))[1].env).toEqual({
-        PATH: sandbox.shims.directory,
+        ...gitEnv(),
         SystemRoot: 'C:\\Windows',
         GIT_SSL_CAINFO: sandbox.path('git-ca.pem'),
         SSL_CERT_FILE: '/etc/ssl/team.pem',
-        GIT_CONFIG_GLOBAL: '/dev/null',
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_TERMINAL_PROMPT: '0',
       });
       expect((await sandbox.shims.calls('docker'))[1].scratch).toMatchObject({ 'ca.pem': 'node bundle' });
     });
 
-    it('copies the Git CA bundle into the workspace when Node has none', async () => {
-      await writeFile(sandbox.path('git-ca.pem'), 'git bundle');
-      vi.stubEnv('GIT_SSL_CAINFO', sandbox.path('git-ca.pem'));
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
-      expect((await sandbox.shims.calls('docker'))[1].scratch).toMatchObject({ 'ca.pem': 'git bundle' });
-    });
-
-    it('fails the job in the preparing stage when the CA bundle cannot be copied', async () => {
-      vi.stubEnv('GIT_SSL_CAINFO', sandbox.path('missing-ca.pem'));
-      await sandbox.runner('run', '--once');
-      expect(relay.to(complete)[0].body).toEqual({ attempt: 3, result: stopped.preparing });
-      expect(await sandbox.shims.commands('git')).toEqual([]);
-    });
-
-    it('copies the model settings and skills of the runner into the agent directory', async () => {
+    it('passes the network, debug flag, models and skills but excludes the runner credentials', async () => {
       const source = sandbox.path('agent-config');
       await mkdir(join(source, 'skills', 'review'), { recursive: true });
       await writeFile(join(source, 'models.json'), '{"providers":{}}');
       await writeFile(join(source, 'auth.json'), '{"token":"oauth"}');
       await writeFile(join(source, 'skills', 'review', 'SKILL.md'), '# Review');
       vi.stubEnv('PI_KIT_RUNNER_AGENT_CONFIG', source);
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
-      const { scratch } = (await sandbox.shims.calls('docker'))[1];
+      vi.stubEnv('PI_KIT_RUNNER_EXECUTOR_NETWORK', 'runner-jobs');
+      vi.stubEnv('PI_KIT_RUNNER_DEBUG', '1');
+      const logged = logErrors();
+      await runContainer();
+      const { argv, scratch } = (await sandbox.shims.calls('docker'))[1];
       expect(Object.keys(scratch!).sort()).toEqual([
         'agent/',
         'agent/models.json',
@@ -555,15 +476,6 @@ describe('runRunner run', () => {
         'agent/models.json': '{"providers":{}}',
         'agent/skills/review/SKILL.md': '# Review',
       });
-    });
-
-    it('joins the configured network and forwards the debug flag to the container', async () => {
-      vi.stubEnv('PI_KIT_RUNNER_EXECUTOR_NETWORK', 'runner-jobs');
-      vi.stubEnv('PI_KIT_RUNNER_DEBUG', '1');
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
-      const { argv } = (await sandbox.shims.calls('docker'))[1];
       expect(argv.slice(argv.indexOf('--mount') + 2)).toEqual([
         '--env',
         'PI_KIT_RUNNER_DEBUG=1',
@@ -577,28 +489,27 @@ describe('runRunner run', () => {
       expect(logged).not.toHaveBeenCalled();
     });
 
-    it.each(['init', 'fetch', 'checkout'])(
-      'reports a failed git %s as a stopped fetch without its output',
-      async (step) => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        await sandbox.shims.rule({
-          program: 'git',
-          args: [step],
-          exit: 128,
-          stderr: "fatal: unable to access 'https://x-access-token:ghp_scopedtoken@github.com/acme/widgets/'\n",
-        });
-        await sandbox.runner('run', '--once');
-        const [completion] = relay.to(complete);
-        expect(completion.body).toEqual({ attempt: 3, result: stopped.fetching });
-        expect(JSON.stringify(completion.body)).not.toContain('ghp_scopedtoken');
-        expect((await sandbox.shims.commands('git')).at(-1)).toContain(step);
-        expect(await sandbox.shims.commands('docker')).toEqual([['image', 'inspect', image]]);
-        expect(await readdir(sandbox.tmp)).toEqual([]);
-        expect(logged).not.toHaveBeenCalled();
-      },
-    );
+    it.each(['fetch', 'checkout'])('reports a failed git %s as a stopped fetch without its output', async (step) => {
+      const logged = logErrors();
+      await sandbox.shims.rule({
+        program: 'git',
+        args: [step],
+        exit: 128,
+        stderr: "fatal: unable to access 'https://x-access-token:ghp_scopedtoken@github.com/acme/widgets/'\n",
+      });
+      await sandbox.runner('run', '--once');
+      const [completion] = relay.to(complete);
+      expect(completion.body).toEqual({ attempt: 3, result: stopped('fetching the pinned Git commit') });
+      expect(JSON.stringify(completion.body)).not.toContain('ghp_scopedtoken');
+      expect((await sandbox.shims.commands('git')).at(-1)).toContain(step);
+      expect(await sandbox.shims.commands('docker')).toEqual([['image', 'inspect', image]]);
+      expect(await readdir(sandbox.tmp)).toEqual([]);
+      expect(logged).not.toHaveBeenCalled();
+    });
 
     it('reports a failed container as a stopped execution without its output', async () => {
+      vi.stubEnv('PI_KIT_RUNNER_DEBUG', '1');
+      const logged = logErrors();
       await sandbox.shims.rule({
         program: 'docker',
         args: ['run'],
@@ -607,31 +518,24 @@ describe('runRunner run', () => {
       });
       await sandbox.runner('run', '--once');
       const [completion] = relay.to(complete);
-      expect(completion.body).toEqual({ attempt: 3, result: stopped.executing });
+      expect(completion.body).toEqual({ attempt: 3, result: stopped('executing the agent in an isolated container') });
       expect(JSON.stringify(completion.body)).not.toContain(RunnerJob.secret);
       const docker = await sandbox.shims.commands('docker');
       expect(docker.at(-1)).toEqual(['rm', '-f', docker[1][3]]);
       expect(await readdir(sandbox.tmp)).toEqual([]);
-    });
-
-    it('logs the stage and the exit code of a failure in debug mode', async () => {
-      vi.stubEnv('PI_KIT_RUNNER_DEBUG', '1');
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      await sandbox.shims.rule({ program: 'docker', args: ['run'], exit: 125 });
-      await sandbox.runner('run', '--once');
       expect(logged.mock.calls).toEqual([['Executing the agent in an isolated container.', 125]]);
     });
 
-    it('reports a result that does not match the schema as a stopped execution', async () => {
-      await sandbox.shims.container({ ...RunnerJob.result, status: 'done' });
+    it.each([
+      ['invalid schema', () => ({ ...RunnerJob.result, status: 'done' })],
+      ['size limit', () => RunnerJob.sized(RUNNER_RESULT_MAX_BYTES + 1)],
+    ] as const)('reports an invalid result file as a stopped execution (%s)', async (_, result) => {
+      await sandbox.shims.container(result());
       await sandbox.runner('run', '--once');
-      expect(relay.to(complete)[0].body).toEqual({ attempt: 3, result: stopped.executing });
-    });
-
-    it('reports a result file above the upload limit as a stopped execution', async () => {
-      await sandbox.shims.container(RunnerJob.sized(RUNNER_RESULT_MAX_BYTES + 1));
-      await sandbox.runner('run', '--once');
-      expect(relay.to(complete)[0].body).toEqual({ attempt: 3, result: stopped.executing });
+      expect(relay.to(complete)[0].body).toEqual({
+        attempt: 3,
+        result: stopped('executing the agent in an isolated container'),
+      });
     });
 
     it('replaces a result that only exceeds the upload limit once it is wrapped', async () => {
@@ -661,6 +565,20 @@ describe('runRunner run', () => {
   });
 
   describe('the lease', () => {
+    async function expectNoMoreRequests() {
+      const settled = relay.requests.length;
+      await sleep(150);
+      expect(relay.requests).toHaveLength(settled);
+    }
+    async function expectContainerStopped() {
+      await vi.waitFor(async () =>
+        expect(await sandbox.shims.signals()).toEqual([{ program: 'docker', signal: 'SIGTERM' }]),
+      );
+      const docker = await sandbox.shims.commands('docker');
+      expect(docker.at(-1)).toEqual(['rm', '-f', docker[1][3]]);
+      expect(await readdir(sandbox.tmp)).toEqual([]);
+    }
+
     it('sends heartbeats for the attempt while the job runs and none after it', async () => {
       relay.script('/claim', { status: 200, body: RunnerJob.claim(40) });
       await sandbox.shims.container(RunnerJob.result, 300);
@@ -675,15 +593,13 @@ describe('runRunner run', () => {
         expect(beat.body).toEqual({ attempt: 3 });
       }
       expect(relay.to(complete)).toHaveLength(1);
-      const settled = relay.requests.length;
-      await sleep(150);
-      expect(relay.requests).toHaveLength(settled);
+      await expectNoMoreRequests();
     });
 
-    it.each([401, 403, 404, 409])('abandons the job without a result when a heartbeat answers %i', async (status) => {
+    it('abandons the job without a result when a heartbeat loses the lease', async () => {
       let lost = false;
       relay.script('/claim', { status: 200, body: RunnerJob.claim(40) });
-      relay.script(heartbeat, () => ({ status: lost ? status : 204 }));
+      relay.script(heartbeat, () => ({ status: lost ? 409 : 204 }));
       await sandbox.shims.rule({ program: 'docker', args: ['run'], hang: true });
       const running = sandbox.runner('run', '--once');
       await vi.waitFor(async () => expect(await sandbox.shims.commands('docker')).toHaveLength(2), 5000);
@@ -691,15 +607,8 @@ describe('runRunner run', () => {
       await running;
 
       expect(relay.to(complete)).toEqual([]);
-      await vi.waitFor(async () =>
-        expect(await sandbox.shims.signals()).toEqual([{ program: 'docker', signal: 'SIGTERM' }]),
-      );
-      const docker = await sandbox.shims.commands('docker');
-      expect(docker.at(-1)).toEqual(['rm', '-f', docker[1][3]]);
-      expect(await readdir(sandbox.tmp)).toEqual([]);
-      const settled = relay.requests.length;
-      await sleep(150);
-      expect(relay.requests).toHaveLength(settled);
+      await expectContainerStopped();
+      await expectNoMoreRequests();
     });
 
     it('ends the job as failed shortly after the container exits without a result', async () => {
@@ -722,9 +631,7 @@ describe('runRunner run', () => {
       ]);
       expect((await sandbox.shims.commands('docker')).map(([command]) => command)).toEqual(['image', 'run', 'rm']);
       expect(await readdir(sandbox.tmp)).toEqual([]);
-      const settled = relay.requests.length;
-      await sleep(150);
-      expect(relay.requests).toHaveLength(settled);
+      await expectNoMoreRequests();
     });
 
     it('abandons the job when no heartbeat is confirmed for three intervals', async () => {
@@ -742,8 +649,7 @@ describe('runRunner run', () => {
     it('repeats the upload after half a second when the relay fails once', async () => {
       relay.script('/claim', { status: 200, body: RunnerJob.claim() });
       relay.script(complete, { status: 500 }, { status: 204 });
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
+      await runContainer();
       const [first, second, ...more] = relay.to(complete);
       expect(more).toEqual([]);
       expect(second.body).toEqual(first.body);
@@ -759,11 +665,10 @@ describe('runRunner run', () => {
       expect(await readdir(sandbox.tmp)).toEqual([]);
     });
 
-    it.each([401, 403, 404, 409])('drops the result silently when the upload answers %i', async (status) => {
+    it('drops the result without retrying when the upload loses the lease', async () => {
       relay.script('/claim', { status: 200, body: RunnerJob.claim() });
-      relay.script(complete, { status });
-      await sandbox.shims.container(RunnerJob.result);
-      await sandbox.runner('run', '--once');
+      relay.script(complete, { status: 403 });
+      await runContainer();
       expect(relay.to(complete)).toHaveLength(1);
     });
 
@@ -776,12 +681,7 @@ describe('runRunner run', () => {
       await running;
 
       expect(relay.requests.map((request) => request.path)).toEqual(['/api/remote/runners/claim']);
-      await vi.waitFor(async () =>
-        expect(await sandbox.shims.signals()).toEqual([{ program: 'docker', signal: 'SIGTERM' }]),
-      );
-      const docker = await sandbox.shims.commands('docker');
-      expect(docker.at(-1)).toEqual(['rm', '-f', docker[1][3]]);
-      expect(await readdir(sandbox.tmp)).toEqual([]);
+      await expectContainerStopped();
       expect(host.handlers('SIGTERM')).toEqual([]);
     });
   });
@@ -796,20 +696,17 @@ describe('runRunner run', () => {
       vi.stubEnv('PI_KIT_RUNNER_EXECUTOR_IMAGE', undefined);
     });
 
-    it.each([[['--once']], [['--ephemeral']], [[]]])(
-      'requires a one-job ephemeral runner and refuses %j',
-      async (flags) => {
-        await expect(sandbox.runner('run', ...flags)).rejects.toThrow(
-          'An executor volume requires a one-job, ephemeral runner.',
-        );
-        expect(await readdir(volume)).toEqual(['closed']);
-        expect(relay.requests).toEqual([]);
-        expect(existsSync(sandbox.config)).toBe(true);
-      },
-    );
+    it.each([[['--once']], [['--ephemeral']]])('requires a one-job ephemeral runner and refuses %j', async (flags) => {
+      await expect(sandbox.runner('run', ...flags)).rejects.toThrow(
+        'An executor volume requires a one-job, ephemeral runner.',
+      );
+      expect(await readdir(volume)).toEqual(['closed']);
+      expect(relay.requests).toEqual([]);
+      expect(existsSync(sandbox.config)).toBe(true);
+    });
 
     it('fails with the unavailable volume and only logs the closing marker when the volume is not a directory', async () => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const logged = logErrors();
       await rm(volume, { recursive: true });
       await writeFile(volume, '');
       await expect(sandbox.runner('run', '--once', '--ephemeral')).rejects.toThrow(

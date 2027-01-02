@@ -1,31 +1,24 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase } from '../testing';
 import { LEASE_TTL_MS } from './leases';
 import { DatabaseService } from './database.service';
 import { LeasesRepository } from './leases.repository';
 import { MetaRepository } from './meta.repository';
 import { ThreadsRepository } from './threads.repository';
 
-let dir: string;
 let db: DatabaseService;
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-wtrepo-'));
-  db = await DatabaseService.create({ dataDir: dir });
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
+  db = await testDatabase();
 });
 
 describe('file leases', () => {
   it('are taken per thread, folder and file, and renewed by a later edit', async () => {
     const leases = new LeasesRepository(db);
+    const key = { threadId: 't1', cwd: '/p', path: 'a.ts' };
     const first = await leases.take('t1', '/p', 'a.ts', 1_000);
-    expect(first).toMatchObject({ since: 1_000, at: 1_000 });
+    expect(first).toEqual({ ...key, since: 1_000, at: 1_000 });
     const again = await leases.take('t1', '/p', 'a.ts', 5_000);
-    expect(again).toMatchObject({ since: 1_000, at: 5_000 });
+    expect(again).toEqual({ ...key, since: 1_000, at: 5_000 });
     await leases.take('t2', '/p', 'a.ts', 6_000);
     await leases.take('t1', '/other', 'a.ts', 6_000);
     expect((await leases.activeIn('/p', 7_000)).map((l) => l.threadId).sort()).toEqual(['t1', 't2']);

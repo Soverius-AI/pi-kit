@@ -1,12 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { RelayLease } from '../database/relay-lease';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { OwnerRecovery } from './owner-recovery';
 
 describe.skipIf(!SchemaTestDatabase.url)('Owner recovery', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let team: string;
-  let restore: () => void;
 
   const recover = (expectedOwner: string, subject: string, issuer = SchemaTestDatabase.issuer, id = team) =>
     OwnerRecovery.run({ url: fixture.migratorUrl() }, issuer, {
@@ -15,25 +14,8 @@ describe.skipIf(!SchemaTestDatabase.url)('Owner recovery', () => {
       subject,
       operator: 'ticket-42',
     });
-  const roles = async () =>
-    Object.fromEntries(
-      (
-        await fixture.seed<{ subject: string; role: string }[]>`
-          select subject, role from remote_team_member where team_id=${team} order by subject`
-      ).map(({ subject, role }) => [subject, role]),
-    );
-  const audit = () =>
-    fixture.seed`select actor, action, target from remote_team_audit where team_id=${team} order by id`;
 
-  beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
-    restore = SchemaTestDatabase.openWithoutTls();
-  });
-
-  afterAll(async () => {
-    restore();
-    await fixture.drop();
-  });
+  beforeAll(() => SchemaTestDatabase.openWithoutTls());
 
   beforeEach(async () => {
     await fixture.seed`truncate remote_team cascade`;
@@ -42,13 +24,13 @@ describe.skipIf(!SchemaTestDatabase.url)('Owner recovery', () => {
 
   it('makes an existing member the owner and audits who replaced whom', async () => {
     expect(await recover('owner-a', 'operator-b')).toBe('transfer');
-    expect(await roles()).toEqual({ 'operator-b': 'owner', 'owner-a': 'operator' });
-    expect(await audit()).toEqual([
+    expect(await fixture.roles(team)).toEqual({ 'operator-b': 'owner', 'owner-a': 'operator' });
+    expect(await fixture.audit(team)).toEqual([
       { actor: 'deployment:ticket-42', action: 'owner.recovered', target: 'operator-b' },
       { actor: 'deployment:ticket-42', action: 'owner.replaced', target: 'owner-a' },
     ]);
     expect(await recover('owner-a', 'operator-b')).toBe('unchanged');
-    expect(await audit()).toHaveLength(2);
+    expect(await fixture.audit(team)).toHaveLength(2);
   });
 
   it('changes nothing when the request does not match the team', async () => {
@@ -61,8 +43,8 @@ describe.skipIf(!SchemaTestDatabase.url)('Owner recovery', () => {
     await expect(recover('owner-a', 'operator-b', 'https://other.example.test/realms/pi-kit')).rejects.toThrow(
       'The team database is bound to another Keycloak issuer.',
     );
-    expect(await roles()).toEqual({ 'operator-b': 'operator', 'owner-a': 'owner' });
-    expect(await audit()).toEqual([]);
+    expect(await fixture.roles(team)).toEqual({ 'operator-b': 'operator', 'owner-a': 'owner' });
+    expect(await fixture.audit(team)).toEqual([]);
   });
 
   it('refuses to run while a relay serves the database', async () => {
@@ -72,6 +54,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Owner recovery', () => {
       'Stop the active Cloud relay before recovering team ownership.',
     );
     await relay`select pg_advisory_unlock(${RelayLease.LOCK})`;
-    expect(await roles()).toEqual({ 'operator-b': 'operator', 'owner-a': 'owner' });
+    expect(await fixture.roles(team)).toEqual({ 'operator-b': 'operator', 'owner-a': 'owner' });
   });
 });

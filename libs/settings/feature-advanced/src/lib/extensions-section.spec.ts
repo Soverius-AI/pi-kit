@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ChatStore } from '@pi-kit/chat/api';
@@ -97,7 +98,7 @@ describe('Extensions and Skills sections', () => {
         name: 'pi-subagents',
         version: '0.4.0',
         brings: brings(2, 3),
-        installedAt: new Date(new Date().getFullYear(), 9, 3).getTime(),
+        installedAt: new Date(2020, 9, 3).getTime(),
         outdated: { current: '0.4.0', latest: '0.5.0' },
       }),
       pkg({
@@ -202,16 +203,26 @@ describe('Extensions and Skills sections', () => {
     expect(pkgs.load).not.toHaveBeenCalled();
   });
 
-  it('renders packages and extension files without owning package loading', () => {
+  it('labels extension actions and keeps package controls separate from skills', () => {
     const f = render();
     expect(q(f, '[data-testid=packages-group]')).not.toBeNull();
     expect(q(f, '[data-testid=files-group]')).not.toBeNull();
     expect(pkgs.load).not.toHaveBeenCalled();
     expect(q(f, '[data-testid=skills-group]')).toBeNull();
+    expect(q(f, '[data-testid=install-skill]')).toBeNull();
     expect(q(f, 'pk-learned-retired')).toBeNull();
+    expect(q(f, '[aria-labelledby=lbl-skill-commands]')).toBeNull();
+    for (const b of Array.from(el(f).querySelectorAll<HTMLButtonElement>('button.btn-square')))
+      expect(b.getAttribute('aria-label'), b.outerHTML).toBeTruthy();
+    q(f, '[data-testid=check-updates]')?.click();
+    expect(pkgs.checkForUpdates).toHaveBeenCalled();
+    q(f, '[data-testid=add-package]')?.click();
+    expect(pkgs.openWizard).toHaveBeenCalled();
+    expect(q(f, '[data-testid=add-package]')?.getAttribute('aria-label')).toBe('Add a package');
   });
 
-  it('keeps skill controls and retired skills on Skills without package or extension groups', () => {
+  it('shows retired skills and saves slash commands only on the Skills page', () => {
+    settings.settings.set({ enableSkillCommands: false });
     const f = render('skills');
     expect(q(f, '[data-testid=section-skills]')).not.toBeNull();
     expect(q(f, '[data-testid=skills-group]')).not.toBeNull();
@@ -219,46 +230,31 @@ describe('Extensions and Skills sections', () => {
     expect(q(f, '[data-testid=packages-group]')).toBeNull();
     expect(q(f, '[data-testid=files-group]')).toBeNull();
     expect(pkgs.load).not.toHaveBeenCalled();
-  });
-
-  it('saves skill slash commands from Skills, and keeps the control out of Extensions', () => {
-    settings.settings.set({ enableSkillCommands: false });
-    const skills = render('skills');
-    const toggle = q<HTMLInputElement>(skills, '[aria-labelledby=lbl-skill-commands]') as HTMLInputElement;
+    const toggle = q<HTMLInputElement>(f, '[aria-labelledby=lbl-skill-commands]') as HTMLInputElement;
     toggle.checked = true;
     toggle.dispatchEvent(new Event('change'));
     expect(settings.patch).toHaveBeenCalledWith({ enableSkillCommands: true }, 'skills');
-    skills.destroy();
-    const extensions = render();
-    expect(q(extensions, '[aria-labelledby=lbl-skill-commands]')).toBeNull();
   });
 
-  it('a package row says on/off, where it is from, what it brings and when it was installed, with the outdated chip and Update', () => {
+  it('distinguishes bundled and installed packages and allows updates and re-enabling', () => {
     const f = render();
     const row = q(f, '[data-testid=package-pi-subagents]') as HTMLElement;
     expect(row.querySelector('.nm')?.textContent).toContain('pi-subagents');
     expect(row.querySelector('.nm .chip.ok')?.textContent).toBe('on');
     expect(row.querySelector('.ds')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      '2 extensions, 3 skills · npm:pi-subagents · installed Oct 3',
+      '2 extensions, 3 skills · npm:pi-subagents · installed Oct 3 2020',
     );
     expect(q(f, '[data-testid=outdated-pi-subagents]')?.textContent).toBe('0.4.0 → 0.5.0');
     q(f, '[data-testid=update-pi-subagents]')?.click();
     expect(pkgs.update).toHaveBeenCalledWith('user:npm:pi-subagents');
     expect(q(f, '[data-testid=update-git-guard]')).toBeNull();
-  });
 
-  it('an off package is dimmed and says off; the bundled one says so and is not described by a path', () => {
-    const f = render();
     const off = q(f, '[data-testid=package-git-guard]') as HTMLElement;
     expect(off.classList.contains('off')).toBe(true);
     expect(off.querySelector('.nm .chip.off')?.textContent).toBe('off');
     const bundled = q(f, '[data-testid="package-@pi-kit/learn"]') as HTMLElement;
     expect(bundled.querySelector('.nm')?.textContent).toContain('bundled');
     expect(bundled.querySelector('.ds')?.textContent).toContain('ships with pi-kit');
-  });
-
-  it('the switch turns a package on or off', () => {
-    const f = render();
     const toggle = q<HTMLInputElement>(f, '[data-testid=package-toggle-git-guard]') as HTMLInputElement;
     expect(toggle.checked).toBe(false);
     toggle.checked = true;
@@ -302,15 +298,6 @@ describe('Extensions and Skills sections', () => {
     expect(settings.toggleResource).toHaveBeenCalledWith('extensions:user:subagents', false);
   });
 
-  it('the header has Check for updates and the "+" that opens the wizard', () => {
-    const f = render();
-    q(f, '[data-testid=check-updates]')?.click();
-    expect(pkgs.checkForUpdates).toHaveBeenCalled();
-    q(f, '[data-testid=add-package]')?.click();
-    expect(pkgs.openWizard).toHaveBeenCalled();
-    expect(q(f, '[data-testid=add-package]')?.getAttribute('aria-label')).toBe('Add a package');
-  });
-
   it('an empty list invites with the same "+"', () => {
     items.set([]);
     const f = render();
@@ -332,7 +319,7 @@ describe('Extensions and Skills sections', () => {
     expect(chat.addChip).toHaveBeenCalledWith({ kind: 'skill', name: 'angular-developer', scope: 'user' });
     expect(ui.closeSettings).toHaveBeenCalled();
     expect(ui.focusComposer).toHaveBeenCalled();
-    expect(q(f, '[data-testid^=edit-skill-]')).toBeNull();
+    expect(q(f, '[data-testid^=edit-skill-], [data-testid=new-skill], [data-testid=new-skill-form]')).toBeNull();
     const toggle = row.querySelector<HTMLInputElement>('input') as HTMLInputElement;
     toggle.checked = false;
     toggle.dispatchEvent(new Event('change'));
@@ -341,14 +328,6 @@ describe('Extensions and Skills sections', () => {
       (q(f, '[data-testid=resource-skills-pk-beta] [data-testid=add-to-composer]') as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(q(f, '[data-testid=skills-group] header .chip.off')?.textContent).toBe('1 of 2 on');
-  });
-
-  it('has no manual skill creation or editing controls', () => {
-    const f = render('skills');
-    expect(q(f, '[data-testid=new-skill]')).toBeNull();
-    expect(q(f, '[data-testid=new-skill-form]')).toBeNull();
-    expect(q(f, '[data-testid^=edit-skill-]')).toBeNull();
-    expect(q(f, 'pk-file-editor-dialog')).toBeNull();
   });
 
   it('Your extensions and prompts: the top-level files and the built-in ones, which cannot be turned off', () => {
@@ -369,12 +348,6 @@ describe('Extensions and Skills sections', () => {
     expect(settings.toggleResource).toHaveBeenCalledWith('extensions:user:worktree-guard', false);
   });
 
-  it('every icon-only button has a name', () => {
-    const f = render();
-    for (const b of Array.from(el(f).querySelectorAll<HTMLButtonElement>('button.btn-square')))
-      expect(b.getAttribute('aria-label'), b.outerHTML).toBeTruthy();
-  });
-
   it('the package wizard stays on Extensions and neither section mounts a skill editor', async () => {
     const f = render();
     pkgs.wizard.set(true);
@@ -390,14 +363,6 @@ describe('Extensions and Skills sections', () => {
     expect(el(skills).querySelector('pk-add-package-wizard')).toBeNull();
     expect(el(skills).querySelector('pk-file-editor-dialog')).toBeNull();
   });
-  it('offers skill install on Skills only', () => {
-    const skills = render('skills');
-    expect(q(skills, '[data-testid=install-skill]')).toBeTruthy();
-    skills.destroy();
-    const extensions = render('extensions');
-    expect(q(extensions, '[data-testid=install-skill]')).toBeNull();
-  });
-
   it('opens install in the shared dialog store with a live busy guard, without mounting a local dialog', () => {
     const f = render('skills');
     const dialogs = TestBed.inject(DialogStore);
@@ -455,8 +420,7 @@ describe('Extensions and Skills sections', () => {
 
   it('blocks duplicate preflight reads and shows progress until confirmation can open', async () => {
     settings.settings.set({ enableSkillCommands: true, agentDir: '/u' });
-    let finish!: (file: { mtime: number }) => void;
-    pkgs.skillFile.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const { resolve: finish } = deferNext<{ mtime: number }>(pkgs.skillFile);
     const f = render('skills');
     const button = q<HTMLButtonElement>(f, '[data-testid=delete-skill-angular-developer]');
     button?.click();
@@ -494,8 +458,7 @@ describe('Extensions and Skills sections', () => {
 
   it('does not open confirmation when a preflight read completes after section destruction', async () => {
     settings.settings.set({ enableSkillCommands: true, agentDir: '/u' });
-    let finish!: (file: { mtime: number }) => void;
-    pkgs.skillFile.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const { resolve: finish } = deferNext<{ mtime: number }>(pkgs.skillFile);
     const f = render('skills');
     const dialogs = TestBed.inject(DialogStore);
     q(f, '[data-testid=delete-skill-angular-developer]')?.click();

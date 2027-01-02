@@ -1,16 +1,8 @@
+import { model } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import type { ModelInfo, ModelProvider, ModelRef, ProviderUsage } from '@pi-kit/protocol';
 import { ModelPanel } from './model-panel';
 
-const model = (provider: string, id: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({
-  provider,
-  id,
-  name: id,
-  contextWindow: 200_000,
-  reasoning: false,
-  levels: ['off'],
-  ...extra,
-});
 const MODELS: ModelInfo[] = [
   model('anthropic', 'claude-sonnet-5-5', { reasoning: true, levels: ['off', 'low', 'medium', 'high'] }),
   model('anthropic', 'claude-haiku-5-5'),
@@ -64,7 +56,7 @@ function draw(setup: Setup = {}) {
 }
 
 describe('ModelPanel', () => {
-  it('lists Pinned first and then a section per provider, with the pinned models taken out of theirs', () => {
+  it('shows pinned models first and renders each provider’s sign-in, model details and price', () => {
     const { sections, rows, root } = draw();
     expect(sections()).toEqual(['pinned', 'provider:anthropic', 'provider:openrouter']);
     expect(rows()).toEqual([
@@ -74,10 +66,6 @@ describe('ModelPanel', () => {
       'openrouter/gpt-5.2',
     ]);
     expect(root.querySelector('[data-testid="picker-pinned-count"]')?.textContent?.trim()).toBe('1 of 4');
-  });
-
-  it('says how the provider is signed in, the detail line, the badges and the price', () => {
-    const { root } = draw();
     const text = root.textContent ?? '';
     expect(text).toContain('subscription');
     expect(text).toContain('API key');

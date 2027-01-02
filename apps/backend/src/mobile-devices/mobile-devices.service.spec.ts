@@ -292,12 +292,18 @@ class FakeHost {
 describe('Mobile devices', () => {
   afterEach(() => vi.useRealTimers());
 
-  async function on() {
+  function on() {
     const world = new World();
     world.runtimeInstalled = true;
     world.preferences = { enabled: true, shareWithPeers: false };
-    const service = world.service();
-    return { world, service };
+    return { world, service: world.service() };
+  }
+  async function watching() {
+    const { world, service } = on();
+    const lines: MobileDeviceStreamEvent[] = [];
+    const watch = await service.watch('A', (event) => lines.push(event));
+    const stream = world.host.streams.get('A') as FakeStream;
+    return { world, service, lines, watch, stream };
   }
 
   it('says when pi has no package, and refuses to switch it on', async () => {
@@ -366,7 +372,7 @@ describe('Mobile devices', () => {
   });
 
   it('starts the host with the first use, lists devices and holds the one it boots', async () => {
-    const { world, service } = await on();
+    const { world, service } = on();
     expect((await service.state()).running).toBe(false);
     expect(await service.list()).toEqual([
       {
@@ -394,10 +400,7 @@ describe('Mobile devices', () => {
   });
 
   it('streams a device to a viewer and takes its acknowledgements', async () => {
-    const { world, service } = await on();
-    const lines: MobileDeviceStreamEvent[] = [];
-    const watch = await service.watch('A', (event) => lines.push(event));
-    const stream = world.host.streams.get('A') as FakeStream;
+    const { service, lines, watch, stream } = await watching();
     stream.push(1, true);
     expect(lines).toEqual([
       { type: 'ready', viewer: watch.id },
@@ -420,17 +423,15 @@ describe('Mobile devices', () => {
   });
 
   it('tells a viewer when its device is gone, and takes only so many viewers', async () => {
-    const { world, service } = await on();
-    const lines: MobileDeviceStreamEvent[] = [];
-    await service.watch('A', (event) => lines.push(event));
-    (world.host.streams.get('A') as FakeStream).end('released');
+    const { service, lines, stream } = await watching();
+    stream.end('released');
     expect(lines.at(-1)).toEqual({ type: 'end', reason: 'released' });
     for (let index = 0; index < 8; index += 1) await service.watch('B', () => undefined);
     await expect(service.watch('B', () => undefined)).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('ends the streams of paired devices and instances when sharing is switched off, and keeps the owner’s', async () => {
-    const { world, service } = await on();
+    const { world, service } = on();
     await service.set({ shareWithPeers: true });
     const owner: MobileDeviceStreamEvent[] = [];
     const peer: MobileDeviceStreamEvent[] = [];
@@ -447,7 +448,7 @@ describe('Mobile devices', () => {
   });
 
   it('sends a person’s input, drops it while pi acts, and refuses input for a device that is not started', async () => {
-    const { world, service } = await on();
+    const { world, service } = on();
     await expect(service.input('A', [{ kind: 'button', name: 'home' }])).rejects.toBeInstanceOf(ConflictException);
     await service.boot('A');
     await service.input('A', [
@@ -473,7 +474,7 @@ describe('Mobile devices', () => {
   });
 
   it('serves the tool: list, boot, a screenshot as JPEG, a tap and a paced swipe', async () => {
-    const { world } = await on();
+    const { world } = on();
     expect(await world.tool.call({ requestId: 'r1', action: 'list' })).toEqual({
       requestId: 'r1',
       ok: true,
@@ -531,10 +532,7 @@ describe('Mobile devices', () => {
   });
 
   it('hands viewers the body of the device, also the ones who come later', async () => {
-    const { world, service } = await on();
-    const lines: MobileDeviceStreamEvent[] = [];
-    await service.watch('A', (event) => lines.push(event));
-    const stream = world.host.streams.get('A') as FakeStream;
+    const { service, lines, stream } = await watching();
     expect(lines.some((event) => event.type === 'bezel')).toBe(false);
     const bezel: MobileDeviceBezel = {
       image: 'iVBORw0KGgoBODY',
@@ -553,11 +551,8 @@ describe('Mobile devices', () => {
   });
 
   it('tells viewers how a device is folded, and folds it for a person and for the tool', async () => {
-    const { world, service } = await on();
+    const { world, service, lines, watch, stream } = await watching();
     world.tool.posturesWaitMs = 0;
-    const lines: MobileDeviceStreamEvent[] = [];
-    const watch = await service.watch('A', (event) => lines.push(event));
-    const stream = world.host.streams.get('A') as FakeStream;
     expect(await world.tool.call({ requestId: 'p1', action: 'posture', device: 'A' })).toMatchObject({
       ok: true,
       text: 'This device does not fold.',
@@ -601,7 +596,7 @@ describe('Mobile devices', () => {
   });
 
   it('launches an app and lists what is on its screen with the centre of each element', async () => {
-    const { world } = await on();
+    const { world } = on();
     expect(await world.tool.call({ requestId: 'e1', action: 'launch', device: 'A' })).toMatchObject({
       ok: false,
       error: '`launch` needs `app`: the bundle id or package name of an installed app.',
@@ -660,7 +655,7 @@ describe('Mobile devices', () => {
 
   it('lets go of a device nobody uses and stops the host when none is left', async () => {
     vi.useFakeTimers();
-    const { world, service } = await on();
+    const { world, service } = on();
     service.idleMs = 1000;
     const watch = await service.watch('A', () => undefined);
     await vi.advanceTimersByTimeAsync(1500);
@@ -674,17 +669,15 @@ describe('Mobile devices', () => {
   });
 
   it('forgets its devices when the host stops by itself', async () => {
-    const { world, service } = await on();
-    const lines: MobileDeviceStreamEvent[] = [];
-    await service.watch('A', (event) => lines.push(event));
+    const { world, service, stream } = await watching();
     world.host.crash('The device host stopped (1).');
     expect((await service.state()).running).toBe(false);
     await expect(service.input('A', [{ kind: 'button', name: 'home' }])).rejects.toBeInstanceOf(ConflictException);
-    expect((world.host.streams.get('A') as FakeStream).viewers[0]?.closed).toBe(true);
+    expect(stream.viewers[0]?.closed).toBe(true);
   });
 
   it('answers on the plugin channel while the module lives, and stops the host with it', async () => {
-    const { world, service } = await on();
+    const { world, service } = on();
     world.tool.onModuleInit();
     expect(world.registered?.channels).toEqual([PLUGIN_CHANNELS.mobileDevices]);
     expect(

@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '../testing';
 import type { DatabaseService } from '../db/database.service';
 import type { MetaRepository } from '../db/meta.repository';
 import type { ThreadsRepository } from '../db/threads.repository';
@@ -164,11 +165,6 @@ describe('prepareRun and a verification thread', () => {
 });
 
 describe('session opening', () => {
-  const deferred = () => {
-    let resolve!: () => void;
-    const promise = new Promise<void>((done) => (resolve = done));
-    return { promise, resolve };
-  };
   let protection: ReturnType<ThreadProtectionTesting['service']>;
   let refreshBase: ReturnType<typeof vi.fn>;
   let open: ReturnType<typeof vi.fn>;

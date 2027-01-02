@@ -81,40 +81,21 @@ describe('HostPolicySync', () => {
     expect(policy.backend.sent(Policy.applyRoute)[0]?.body).toEqual(off);
   });
 
-  it('hands the backend nothing when the relay answers with a policy that has no revision', async () => {
-    const policy = await Policy.start();
-    policy.relay.reply(Policy.readRoute, FakeBackend.json({ roomsDisabled: false, attendantDisabled: true }));
-    await expect(policy.run()).rejects.toThrow();
-    expect(policy.backend.sent(Policy.applyRoute)).toEqual([]);
-    expect(policy.relay.sent(Policy.receiptRoute)).toEqual([]);
-  });
-
-  it('confirms an unchanged policy once per interval and again as soon as the backend reports a change', async () => {
+  it.each([
+    ['a change on the third pass', [true, false, true], [204], [1, 1, 2]],
+    ['a transient refusal', [false, false, false], [409, 204], [1, 2, 2]],
+  ])('throttles confirmation across %s', async (_, changes, statuses, counts) => {
     const policy = await Policy.start();
     policy.relay.reply(Policy.readRoute, FakeBackend.json(Policy.current));
-    policy.relay.reply(Policy.receiptRoute, FakeBackend.text('', 204));
+    policy.relay.reply(Policy.receiptRoute, ...statuses.map((status) => FakeBackend.text('', status)));
     policy.backend.reply(
       Policy.applyRoute,
-      FakeBackend.json({ changed: true, receipt: Policy.receipt }),
-      FakeBackend.json({ changed: false, receipt: Policy.receipt }),
-      FakeBackend.json({ changed: true, receipt: Policy.receipt }),
+      ...changes.map((changed) => FakeBackend.json({ changed, receipt: Policy.receipt })),
     );
-    await policy.run();
-    await policy.run();
-    expect(policy.relay.sent(Policy.receiptRoute)).toHaveLength(1);
-    await policy.run();
-    expect(policy.relay.sent(Policy.receiptRoute)).toHaveLength(2);
-  });
-
-  it('retries the confirmation on the next pass when the relay refused it', async () => {
-    const policy = await Policy.start();
-    policy.relay.reply(Policy.readRoute, FakeBackend.json(Policy.current));
-    policy.relay.reply(Policy.receiptRoute, FakeBackend.text('', 409), FakeBackend.text('', 204));
-    policy.backend.reply(Policy.applyRoute, FakeBackend.json({ changed: false, receipt: Policy.receipt }));
-    await policy.run();
-    await policy.run();
-    await policy.run();
-    expect(policy.relay.sent(Policy.receiptRoute)).toHaveLength(2);
+    for (const count of counts) {
+      await policy.run();
+      expect(policy.relay.sent(Policy.receiptRoute)).toHaveLength(count);
+    }
   });
 
   it('holds the confirmation while the backend is still installing required skills', async () => {
@@ -127,6 +108,7 @@ describe('HostPolicySync', () => {
 
   it.each([
     ['Cloud is unreachable', FakeBackend.text('', 503), 'Cloud did not return the team policy (503).'],
+    ['a policy has no revision', FakeBackend.json({ roomsDisabled: false, attendantDisabled: true }), undefined],
     ['Cloud sends something else', FakeBackend.json({ policy: 'none' }), undefined],
   ])('leaves the backend alone when %s', async (_, reply, message) => {
     const policy = await Policy.start();
@@ -134,6 +116,7 @@ describe('HostPolicySync', () => {
     const run = policy.run();
     await (message ? expect(run).rejects.toThrow(message) : expect(run).rejects.toThrow());
     expect(policy.backend.sent(Policy.applyRoute)).toEqual([]);
+    expect(policy.relay.sent(Policy.receiptRoute)).toEqual([]);
   });
 
   it('reports a backend that refuses the policy and sends no confirmation', async () => {

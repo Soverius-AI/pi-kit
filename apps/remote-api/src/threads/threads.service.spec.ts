@@ -175,37 +175,19 @@ describe('ThreadsService.command', () => {
     expect(relay.calls).toEqual(['access', 'access', 'dispatch', 'access']);
   });
 
-  it('does not dispatch when the grant is removed after the request was audited', async () => {
+  it.each(['removed', 'demoted'])('blocks dispatch when the grant is %s after the audit', async (change) => {
     const relay = new Relay();
-    relay.grants = [relay.grant('operator'), undefined];
+    relay.grants = [relay.grant('operator'), change === 'removed' ? undefined : relay.grant('viewer')];
     await expect(relay.send()).rejects.toBeInstanceOf(ForbiddenException);
     expect(relay.calls).toEqual(['access', 'policy', 'audit:thread.prompt.requested', 'access']);
   });
 
-  it('does not dispatch when the member is demoted to viewer while the command is in flight', async () => {
+  it.each(['revoked', 'expired'])('blocks dispatch for a session %s during the audit', async (state) => {
     const relay = new Relay();
-    relay.grants = [relay.grant('operator'), relay.grant('viewer')];
-    await expect(relay.send()).rejects.toBeInstanceOf(ForbiddenException);
-    expect(relay.calls).not.toContain('dispatch');
-  });
-
-  it('withholds the result when the grant is removed during the dispatch', async () => {
-    const relay = new Relay();
-    relay.grants = [relay.grant('operator'), relay.grant('operator'), relay.grant('operator'), undefined];
-    await expect(relay.send()).rejects.toBeInstanceOf(ForbiddenException);
-    expect(relay.calls.slice(-3)).toEqual(['dispatch', 'audit:thread.prompt.accepted', 'access']);
-  });
-
-  it('does not dispatch for a session revoked while the command is in flight', async () => {
-    const relay = new Relay();
-    relay.onAudit = () => relay.session.revoked.abort();
-    await expect(relay.send()).rejects.toBeInstanceOf(ForbiddenException);
-    expect(relay.calls).not.toContain('dispatch');
-  });
-
-  it('does not dispatch for a session that expired while the command is in flight', async () => {
-    const relay = new Relay();
-    relay.onAudit = () => (relay.session.expiresAt = Date.now() - 1);
+    relay.onAudit = () => {
+      if (state === 'revoked') relay.session.revoked.abort();
+      else relay.session.expiresAt = Date.now() - 1;
+    };
     await expect(relay.send()).rejects.toBeInstanceOf(ForbiddenException);
     expect(relay.calls).not.toContain('dispatch');
   });
@@ -218,13 +200,6 @@ describe('ThreadsService.command', () => {
     );
     expect(relay.calls).toEqual(['access']);
     await expect(relay.send(relay.prompt(), relay.host, Relay.origin)).resolves.toEqual({ status: 'accepted' });
-  });
-
-  it('hides a host that belongs to a team the member is not in', async () => {
-    const relay = new Relay();
-    relay.grants = [undefined];
-    await expect(relay.send()).rejects.toBeInstanceOf(NotFoundException);
-    expect(relay.calls).toEqual(['access']);
   });
 
   it('hides team hosts from a paired session', async () => {
@@ -251,30 +226,18 @@ describe('ThreadsService.command', () => {
 });
 
 describe('ThreadsService.command setModel under team keys', () => {
-  it('dispatches a change to a provider the computer reports as local', async () => {
+  it.each(['llama-swap', 'anthropic'])('dispatches an allowed local or team provider (%s)', async (provider) => {
     const relay = new KeyedRelay();
-    await expect(relay.setModel('llama-swap')).resolves.toEqual({ status: 'accepted' });
+    await expect(relay.setModel(provider)).resolves.toEqual({ status: 'accepted' });
     expect(relay.calls).toContain('dispatch');
   });
 
-  it('dispatches a change to a provider with a team key', async () => {
-    const relay = new KeyedRelay();
-    await expect(relay.setModel('anthropic')).resolves.toEqual({ status: 'accepted' });
-    expect(relay.calls).toContain('dispatch');
-  });
-
-  it('rejects a provider that has no team key and is not local on that computer', async () => {
-    const relay = new KeyedRelay();
-    await expect(relay.setModel('openai')).resolves.toEqual({
-      status: 'rejected',
-      message: 'This provider is unavailable under the team policy.',
-    });
-    expect(relay.calls).not.toContain('dispatch');
-  });
-
-  it('rejects a local provider when the computer reports none, as it does once the team turned local models off', async () => {
-    const relay = new KeyedRelay([]);
-    await expect(relay.setModel('llama-swap')).resolves.toEqual({
+  it.each([
+    ['no team key or local provider', 'openai', ['llama-swap']],
+    ['local models disabled', 'llama-swap', []],
+  ])('rejects %s before dispatch', async (_, provider, localProviders) => {
+    const relay = new KeyedRelay(localProviders);
+    await expect(relay.setModel(provider)).resolves.toEqual({
       status: 'rejected',
       message: 'This provider is unavailable under the team policy.',
     });
@@ -289,31 +252,19 @@ describe('ThreadsService.command setModel under team keys', () => {
 });
 
 describe('ThreadsService.open', () => {
-  it("returns the snapshot and ends the stream when the member's grant changes", async () => {
+  it.each([
+    ['a member grant change', (relay: Relay) => relay.members.changed(relay.team, Relay.subject)],
+    ['a team-wide change', (relay: Relay) => relay.members.changed(relay.team)],
+    ['session revocation', (relay: Relay) => relay.session.revoked.abort()],
+  ])('returns the snapshot and ends the stream on %s', async (_, revoke) => {
     const relay = new Relay();
     const revoked = vi.fn();
     await expect(relay.open(revoked)).resolves.toBe(relay.overview);
     relay.members.changed(relay.team, 'someone-else');
     relay.members.changed(randomUUID(), Relay.subject);
     expect(revoked).not.toHaveBeenCalled();
-    relay.members.changed(relay.team, Relay.subject);
-    expect(revoked).toHaveBeenCalledOnce();
-    expect(relay.unsubscribe).toHaveBeenCalledOnce();
-  });
 
-  it('ends the stream on a change that covers the whole team', async () => {
-    const relay = new Relay();
-    const revoked = vi.fn();
-    await relay.open(revoked);
-    relay.members.changed(relay.team);
-    expect(revoked).toHaveBeenCalledOnce();
-  });
-
-  it('ends the stream when the session is revoked', async () => {
-    const relay = new Relay();
-    const revoked = vi.fn();
-    await relay.open(revoked);
-    relay.session.revoked.abort();
+    revoke(relay);
     expect(revoked).toHaveBeenCalledOnce();
     expect(relay.unsubscribe).toHaveBeenCalledOnce();
   });

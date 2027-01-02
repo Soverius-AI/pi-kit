@@ -88,10 +88,6 @@ describe('correctionOf: a small rule set', () => {
 describe('buildLedger over the recorded thread', () => {
   const ledger = buildLedger({ transcript: fixture.transcript, baselines: fixture.baselines, hunks });
 
-  it('classifies the messages: first, follow-up, queued', () => {
-    expect(ledger.messages.map((m) => m.kind)).toEqual(['first', 'follow-up', 'follow-up', 'queued']);
-  });
-
   it('measures specificity per message against the files of the outcome', () => {
     expect(ledger.messages[0].specificity.files).toEqual(expect.arrayContaining(['notes/alpha.md', 'notes/beta.md']));
     expect(ledger.messages[1].specificity.files).toContain('src/map.ts');

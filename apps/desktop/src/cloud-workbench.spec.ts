@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow, Session } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
-import { CloudWorkbench, fleetTarget } from './cloud-workbench';
+import { consoleRelay, CloudWorkbench, fleetTarget } from './cloud-workbench';
 
 const origin = 'https://cloud.example.org';
 const link = { origin, id: '18a58119-b6fc-4270-adee-8910edcc384c' };
@@ -111,6 +111,33 @@ describe('Cloud workbench handoff', () => {
     expect(view.close).toHaveBeenCalledOnce();
   });
 
+  it('keeps the active pane visible when a second renderer navigates away during lookup', async () => {
+    const { window, workbench } = desktop();
+    const other = desktop();
+    await workbench.open(window, target, async () => account);
+    workbench.viewport(window.webContents, host, { x: 20, y: 80, width: 720, height: 540 });
+    const child = view.attach.mock.calls[0][0];
+    const pending = workbench.open(other.window, { ...target, host: link.id }, async () => account);
+    other.owner.mainFrame = {};
+    expect(await pending).toBe(false);
+    expect(child.setVisible).toHaveBeenLastCalledWith(true);
+    expect(view.detach).not.toHaveBeenCalled();
+    workbench.close(window.webContents);
+  });
+
+  it('only lets the owning renderer dismiss the view and notifies it when another window takes over', async () => {
+    const { window, owner, workbench } = desktop();
+    const other = desktop().window;
+    await workbench.open(window, target, async () => account);
+    workbench.close(other.webContents);
+    expect(view.detach).not.toHaveBeenCalled();
+    await workbench.open(other, target, async () => account);
+    expect(owner.send).toHaveBeenCalledWith('pi-kit:cloud-workbench', null);
+    expect(view.detach).toHaveBeenCalledOnce();
+    workbench.close(other.webContents);
+    expect(view.detach).toHaveBeenCalledTimes(2);
+  });
+
   it('does not open a stale, offline or local target', async () => {
     const { window, workbench } = desktop();
     for (const directory of [[], [{ ...machine, connected: false }], [{ ...machine, threads: [] }]])
@@ -132,4 +159,27 @@ describe('Cloud workbench handoff', () => {
     expect(view.attach).not.toHaveBeenCalled();
     expect(view.close).toHaveBeenCalledOnce();
   });
+});
+
+it('scopes console streaming to one Cloud workbench without forwarding account credentials', async () => {
+  let linked = true;
+  const request = vi.fn(
+    async (_url: string, _init?: RequestInit) =>
+      new Response('data: ok\n\n', { headers: { 'Content-Type': 'text/event-stream', 'Set-Cookie': 'private' } }),
+  );
+  const { url, token } = await consoleRelay(origin, host, { fetch: request }, async () => linked);
+  const headers = { Authorization: 'Bearer ' + token, 'X-Forwarded-Host': 'other.invalid' };
+  expect((await fetch(url + '/api/threads')).status).toBe(403);
+  expect((await fetch(url + '/api/pi-settings', { method: 'PATCH', headers, body: '{}' })).status).toBe(403);
+  expect(request).not.toHaveBeenCalled();
+  const path = '/api/copilotkit/agent/pi/connect';
+  const replay = { Accept: 'text/event-stream', 'x-pi-kit-hydrate': '1', 'x-pi-kit-replay-cursor': host + ':123' };
+  const response = await fetch(url + path, { method: 'POST', headers: { ...headers, ...replay }, body: '{}' });
+  expect(await response.text()).toContain('data: ok');
+  expect(response.headers.has('set-cookie')).toBe(false);
+  expect(request.mock.calls[0][0]).toBe(origin + '/api/remote/workbench/' + host + path);
+  expect(request.mock.calls[0][1]?.headers).toEqual({ Origin: origin, 'Content-Type': 'application/json', ...replay });
+  linked = false;
+  expect((await fetch(url + '/api/threads', { headers })).status).toBe(403);
+  expect(request).toHaveBeenCalledTimes(1);
 });

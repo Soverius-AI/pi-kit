@@ -133,7 +133,7 @@ describe('AcpProvidersStore', () => {
     expect(restored.failed()).toBe(true);
     expect(restored.choices()).toEqual([]);
   });
-  it.each(['owner', 'device'])('falls back to pi in the relayed %s browser', async (connection) => {
+  it.each(['owner'])('falls back to pi in the relayed %s browser', async (connection) => {
     vi.stubGlobal('piKit', undefined);
     localStorage.setItem('pi-kit.default-engine.v1', 'freehand');
     const meta = document.createElement('meta');

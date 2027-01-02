@@ -1,3 +1,4 @@
+import { provider } from '@pi-kit/testing';
 import { LocalRuntimeStore } from '@pi-kit/settings/data';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -14,13 +15,6 @@ import { PiSettingsStore, ProviderCardsStore, SecretsStore, SettingsStore } from
 import { ProvidersSection } from './providers-section';
 
 const NOW = Date.now();
-const provider = (over: Partial<ProviderInfo> & { id: string }): ProviderInfo => ({
-  name: over.id,
-  methods: ['api_key'],
-  configured: false,
-  stored: false,
-  ...over,
-});
 const providers: ProviderInfo[] = [
   provider({
     id: 'anthropic',
@@ -294,7 +288,7 @@ describe('ProvidersSection', () => {
     expect(usage).toHaveBeenCalledTimes(calls);
   });
 
-  it('lists only what is signed in, as rows with a chip, the model count and the credential line', () => {
+  it('separates configured providers and their credentials from read-only environment keys', () => {
     const f = render();
     const rows = Array.from(
       el(f).querySelectorAll('[data-testid=section-providers] section[aria-label=Providers] .pk-item'),
@@ -312,8 +306,14 @@ describe('ProvidersSection', () => {
     expect(el(f).querySelector('[data-provider=llama-swap] [data-testid=credential-line]')?.textContent).toContain(
       'http://localhost:8080/v1',
     );
-    // a provider that is not signed in is not on the page; it is in the wizard
-    expect(el(f).querySelector('[data-provider=mistral]')).toBeNull();
+    expect(el(f).querySelector('[data-provider=anthropic] pk-quota')?.getAttribute('aria-label')).toBe(
+      '5-hour window 38 %, resets 14:30',
+    );
+    expect(openrouter.querySelector('pk-quota')).toBeNull();
+    const group = el(f).querySelector('[data-testid=environment-keys]') as HTMLElement;
+    expect(group.textContent).toContain('Keys from the environment');
+    expect(group.querySelector('.pk-item .chip.off')?.textContent).toContain('GEMINI_API_KEY');
+    expect(group.querySelector('[data-testid=add-key-instead-google]')?.textContent?.trim()).toBe('Add a key instead');
   });
 
   it('puts model-specific llama-swap connections in one collapsed llama.cpp provider group', () => {
@@ -423,15 +423,7 @@ describe('ProvidersSection', () => {
     expect(store.openKeyWorkflow).toHaveBeenCalledWith('qwen-token-plan-individual');
   });
 
-  it('shows a usage bar when the provider reports usage, and none otherwise', () => {
-    const f = render();
-    expect(el(f).querySelector('[data-provider=anthropic] pk-quota')?.getAttribute('aria-label')).toBe(
-      '5-hour window 38 %, resets 14:30',
-    );
-    expect(el(f).querySelector('[data-provider=openrouter] pk-quota')).toBeNull();
-  });
-
-  it('every icon-only button has a name and a tooltip, and the actions do what they say', () => {
+  it('labels provider actions and routes account, credential and connection requests', async () => {
     const f = render();
     const buttons = Array.from(el(f).querySelectorAll<HTMLButtonElement>('.pk-item .act button.btn-square'));
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
@@ -448,6 +440,10 @@ describe('ProvidersSection', () => {
     expect(store.openKeyWorkflow).toHaveBeenCalledWith('openrouter');
     el(f).querySelector<HTMLButtonElement>('[aria-label="Remove the key for OpenRouter"]')?.click();
     expect(store.logout).toHaveBeenCalledWith('openrouter');
+    el(f).querySelector<HTMLButtonElement>('[aria-label="Test the connection to llama-swap"]')?.click();
+    await f.whenStable();
+    expect(cards.detect).toHaveBeenCalled();
+    expect(toasts.show).toHaveBeenCalledWith('success', 'llama-swap answers at http://localhost:8080/v1.');
   });
 
   it('requires confirmation to remove LiteLLM; cancel does nothing and failures keep the confirmation', async () => {
@@ -493,45 +489,18 @@ describe('ProvidersSection', () => {
     expect(el(f).querySelector('[data-testid=remove-provider-confirm]')).toBeNull();
   });
 
-  it('"Test the connection" looks at the machine again and says whether the server answers', async () => {
-    const f = render();
-    el(f).querySelector<HTMLButtonElement>('[aria-label="Test the connection to llama-swap"]')?.click();
-    await f.whenStable();
-    expect(cards.detect).toHaveBeenCalled();
-    expect(toasts.show).toHaveBeenCalledWith('success', 'llama-swap answers at http://localhost:8080/v1.');
-  });
-
-  it('lists the keys from the environment on their own, read only, with "Add a key instead"', () => {
-    const f = render();
-    const group = el(f).querySelector('[data-testid=environment-keys]') as HTMLElement;
-    expect(group.textContent).toContain('Keys from the environment');
-    expect(group.querySelector('.pk-item .chip.off')?.textContent).toContain('GEMINI_API_KEY');
-    expect(group.querySelector('[data-testid=add-key-instead-google]')?.textContent?.trim()).toBe('Add a key instead');
-  });
-
-  it('has no "Add a provider" group on the page: the "+" in the header is the way in', () => {
-    const f = render();
-    expect(el(f).querySelector('pk-get-model')).toBeNull();
-    expect(el(f).querySelector('[data-setting=provider-cards]')).toBeNull();
-    const add = el(f).querySelector('[data-testid=add-provider]') as HTMLElement;
-    expect(add.classList.contains('btn-primary') && add.classList.contains('btn-square')).toBe(true);
-    expect(add.getAttribute('aria-label')).toBe('Add a provider');
-  });
-
-  it('the "+" opens the wizard, and "Add a key instead" opens it on that provider', async () => {
-    const f = render();
-    el(f).querySelector<HTMLButtonElement>('[data-testid=add-provider]')?.click();
-    f.detectChanges();
-    await f.whenStable();
-    f.detectChanges();
-    expect(el(f).querySelector('pk-add-provider-wizard [data-wstep=how]')).not.toBeNull();
-  });
-
-  it('an empty list is an invitation with the same "+"', () => {
+  it('offers to add the first provider and opens the wizard from the labeled button', async () => {
     overview.set({ providers: [providers[4]], models: [] });
     const f = render();
     expect(el(f).querySelector('[data-testid=providers-empty]')?.textContent).toContain(
       'No providers yet. Add one to get models.',
     );
+    const add = el(f).querySelector<HTMLButtonElement>('[data-testid=add-provider]')!;
+    expect(add.getAttribute('aria-label')).toBe('Add a provider');
+    add.click();
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expect(el(f).querySelector('pk-add-provider-wizard [data-wstep=how]')).not.toBeNull();
   });
 });

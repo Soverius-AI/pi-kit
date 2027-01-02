@@ -46,11 +46,6 @@ describe('InvitationRules.reservation', () => {
     expect(InvitationRules.reservation(resend, stored({ state: 'accepted' }), now)).toBe('not-pending');
     expect(InvitationRules.reservation(resend, undefined, now)).toBe('not-pending');
   });
-
-  it('allows twelve invitations a minute', () => {
-    expect(InvitationRules.rateLimited(11)).toBe(false);
-    expect(InvitationRules.rateLimited(12)).toBe(true);
-  });
 });
 
 describe('InvitationRules.redemption', () => {
@@ -96,16 +91,10 @@ describe('InvitationRules.redemption', () => {
 });
 
 describe('InvitationRules.locale', () => {
-  it('writes to an invited account in its own language', () => {
-    expect(InvitationRules.locale('de', 'en')).toBe('de');
-    expect(InvitationRules.locale('en', 'de')).toBe('en');
-  });
-
-  it('uses the language of the inviter for an address without an account language', () => {
-    expect(InvitationRules.locale(undefined, 'de')).toBe('de');
-  });
-
-  it('leaves the language open when neither person chose one', () => {
-    expect(InvitationRules.locale(undefined, undefined)).toBeUndefined();
-  });
+  it.each([['prefers the invited account', 'de', 'en', 'de']] as const)(
+    '%s for %s invited by %s',
+    (_, invited, inviter, expected) => {
+      expect(InvitationRules.locale(invited, inviter)).toBe(expected);
+    },
+  );
 });

@@ -94,7 +94,8 @@ describe('a packaged build', () => {
 
   it('wires electron-updater on the first request and forwards its events', async () => {
     const emit = vi.fn();
-    await new AppUpdater(emit).run('check');
+    const updater = new AppUpdater(emit);
+    await updater.run('check');
     expect(autoUpdater.autoDownload).toBe(false);
     expect(autoUpdater.autoInstallOnAppQuit).toBe(true);
     expect(autoUpdater.allowPrerelease).toBe(false);
@@ -104,11 +105,6 @@ describe('a packaged build', () => {
     (onAvailable as (info: { version: string }) => void)({ version: '0.11.0' });
     expect(emit).toHaveBeenCalledWith({ kind: 'available', version: '0.11.0' });
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
-  });
-
-  it('registers the listeners once, not on every request', async () => {
-    const updater = new AppUpdater(vi.fn());
-    await updater.run('check');
     await updater.run('check');
     expect(autoUpdater.on).toHaveBeenCalledTimes(events.length);
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);

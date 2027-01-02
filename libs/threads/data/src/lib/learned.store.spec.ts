@@ -1,3 +1,4 @@
+import { learnedSkill as skill } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import {
   learnStop,
@@ -13,23 +14,6 @@ import type { LearnedSkill } from '@pi-kit/protocol';
 import { LearnedStore } from './learned.store';
 import { ThreadShell } from './ports';
 import { ThreadsStore } from './threads.store';
-
-const skill = (over: Partial<LearnedSkill> = {}): LearnedSkill => ({
-  id: 'd1',
-  name: 'add-notes',
-  scope: 'project',
-  path: '/p/.pi/skills/add-notes/SKILL.md',
-  retiredAt: null,
-  missing: false,
-  learnedFrom: { threadId: 't1', title: 'Add six notes', base: null, head: null },
-  verification: null,
-  uses: 0,
-  mergedAfterUse: 0,
-  threads: 0,
-  lastUsedAt: null,
-  flag: null,
-  ...over,
-});
 
 describe('LearnedStore', () => {
   const api = {

@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import type { LocalInstalledModel } from '@pi-kit/remote-workspace/data';
 import { LocalModelsInstalled } from './local-models-installed';
@@ -24,14 +25,7 @@ describe('LocalModelsInstalled', () => {
 
   beforeEach(async () => {
     removed.length = 0;
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
     fixture = TestBed.createComponent(LocalModelsInstalled);
     fixture.componentInstance.removeRequested.subscribe((item) => removed.push(item));
     element = fixture.nativeElement;

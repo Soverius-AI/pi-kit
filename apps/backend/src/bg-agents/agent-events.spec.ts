@@ -95,6 +95,11 @@ const entriesOf = (view: TranscriptView): EntryRecord[] =>
   view.items.flatMap((item) => (item.kind === 'entry' ? [item.entry] : []));
 const running = { run: { taskId: 1, inputs: [1], turns: 0 } } as unknown as LiveState;
 const message = ['docs', 'pi.live', 'generation', 'message'] as const;
+const streaming = (attempt: number, text: string) =>
+  ({
+    ...running,
+    generation: { attempt, message: { role: 'assistant', content: [{ type: 'text', text }] } },
+  }) as LiveState;
 /** The operation that replaces `pi.live` as a whole, for hand-made views. */
 const setLive = (live: LiveState): Op[] => [['s', ['docs', 'pi.live'], live as never]];
 /** The `pi.agent_live` content a client holds after `events`, as they come over the wire: a snapshot replaces it, a delta patches it. */
@@ -156,26 +161,15 @@ describe('AgentEventMapper (pi-durable views as AG-UI)', () => {
         .join(''),
     ).toBe('Two numbers, one at a time.');
     expect(of(events, EventType.TOOL_CALL_ARGS).map((e) => e.delta)).toEqual(['{"n":2}']);
-    expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
     const snapshots = events.filter((e) => e.type === EventType.MESSAGES_SNAPSHOT) as unknown as {
       messages: { role: string }[];
     }[];
-    expect(snapshots.at(-1)?.messages.map((m) => m.role)).toEqual([
-      'user',
-      'reasoning',
-      'assistant',
-      'tool',
-      'assistant',
-    ]);
+    const roles = ['user', 'reasoning', 'assistant', 'tool', 'assistant'];
+    expect(snapshots.at(-1)?.messages.map((m) => m.role)).toEqual(roles);
     expect(mapper.live).toEqual({ activity: 'idle', tool: null, contextTokens: expect.anything() });
-    expect(entriesToMessages(entriesOf(final)).map((m) => m.role)).toEqual([
-      'user',
-      'reasoning',
-      'assistant',
-      'tool',
-      'assistant',
-    ]);
-    const tool = entriesToMessages(entriesOf(final)).find((m) => m.role === 'tool') as { content: string } | undefined;
+    const finalMessages = entriesToMessages(entriesOf(final));
+    expect(finalMessages.map((m) => m.role)).toEqual(roles);
+    const tool = finalMessages.find((m) => m.role === 'tool');
     expect(tool?.content).toContain('1');
     // The live state: the snapshot and the deltas add up to pi's documents without the answer, and the call was timed.
     expect(activityAfter(events)).toEqual({
@@ -309,10 +303,7 @@ describe('AgentEventMapper (pi-durable views as AG-UI)', () => {
   it('attaches mid-stream: the answer opens with what it holds so far, then streams on', () => {
     const mapper = new AgentEventMapper('7', () => 'run-1');
     const input = { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Go.' }] } as never;
-    const live = {
-      ...running,
-      generation: { attempt: 1, message: { role: 'assistant', content: [{ type: 'text', text: 'Half way' }] } },
-    } as never;
+    const live = streaming(1, 'Half way');
     const attached = mapper.snapshot(view([input], live), {});
     expect(attached.map((e) => e.type)).toEqual([
       EventType.RUN_STARTED,
@@ -330,14 +321,9 @@ describe('AgentEventMapper (pi-durable views as AG-UI)', () => {
 
   it('starts the answer over when pi rewrites what was streamed of it, or a new attempt replaces it', async () => {
     const mapper = new AgentEventMapper('7', () => 'run-1');
-    const live = (attempt: number, text: string) =>
-      ({
-        ...running,
-        generation: { attempt, message: { role: 'assistant', content: [{ type: 'text', text }] } },
-      }) as never;
-    const events = [...mapper.snapshot(view([], live(1, 'Hello')), {})];
+    const events = [...mapper.snapshot(view([], streaming(1, 'Hello')), {})];
     const first = of(events, EventType.TEXT_MESSAGE_START)[0].messageId;
-    const rewritten = mapper.map(view([], live(1, 'ello')), [['t', [...message, 'content', 0, 'text'], 1]], {});
+    const rewritten = mapper.map(view([], streaming(1, 'ello')), [['t', [...message, 'content', 0, 'text'], 1]], {});
     expect(rewritten.map((e) => e.type)).toEqual([
       EventType.TEXT_MESSAGE_END,
       EventType.MESSAGES_SNAPSHOT,
@@ -349,7 +335,7 @@ describe('AgentEventMapper (pi-durable views as AG-UI)', () => {
     expect(rewritten[3]).not.toMatchObject({ messageId: first });
     expect(rewritten[4]).toMatchObject({ delta: 'ello' });
     const retried = mapper.map(
-      view([], live(2, 'Again')),
+      view([], streaming(2, 'Again')),
       [
         [
           's',

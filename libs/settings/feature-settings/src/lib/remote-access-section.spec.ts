@@ -255,7 +255,7 @@ describe('Settings › Remote access', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('checks on open, shows stopped and version, and never starts automatically', async () => {
+  it('checks status on open and refresh, then starts and stops only on request', async () => {
     const { q, settle } = await render();
     expect(getStatus).toHaveBeenCalledTimes(1);
     expect(start).not.toHaveBeenCalled();
@@ -266,20 +266,29 @@ describe('Settings › Remote access', () => {
     q('refresh')!.click();
     await settle();
     expect(getStatus).toHaveBeenCalledTimes(2);
+    expect((q('port') as HTMLInputElement).value).toBe('8443');
+    q('start')!.click();
+    await settle();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(q('status')?.textContent).toContain('Remote access is enabled');
+    expect(q('url')?.getAttribute('href')).toBe('https://desktop.example.ts.net/');
+    expect(q('url')?.getAttribute('rel')).toBe('noopener noreferrer');
+    q('stop')!.click();
+    await settle();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(q('url')).toBeNull();
+    expect(q('status')?.textContent).toContain('Remote access is disabled');
   });
 
-  it('shows approved HTTPS as complete rather than asking for approval again', async () => {
+  it('recognizes approved HTTPS and serves on an explicit custom port', async () => {
     getStatus.mockResolvedValue({ state: 'available', httpsReady: true, port: 8443 });
-    const { el, q } = await render();
+    start.mockResolvedValue({ state: 'serving', port: 9443, url: 'https://desktop.example.ts.net:9443' });
+    const { el, q, fixture, settle } = await render();
     expect(el.textContent).toContain('HTTPS certificates are approved');
     expect(el.textContent).not.toContain('find “HTTPS Certificates” and enable HTTPS');
     expect(q('setup')).toBeNull();
     expect(q('start')?.hasAttribute('disabled')).toBe(false);
-  });
 
-  it('passes a custom port on explicit enable and locks it while serving', async () => {
-    start.mockResolvedValue({ state: 'serving', port: 9443, url: 'https://desktop.example.ts.net:9443' });
-    const { q, fixture, settle } = await render();
     const input = q('port') as HTMLInputElement;
     expect(input.value).toBe('8443');
     input.value = '9443';
@@ -316,29 +325,6 @@ describe('Settings › Remote access', () => {
     expect(q('port-error')?.textContent).toContain('1 to 65535');
     expect(q('start')?.hasAttribute('disabled')).toBe(true);
     q('start')!.click();
-    expect(start).not.toHaveBeenCalled();
-  });
-
-  it('starts only on request and displays an active URL, then stops', async () => {
-    const { q, settle } = await render();
-    q('start')!.click();
-    await settle();
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(q('status')?.textContent).toContain('Remote access is enabled');
-    expect(q('url')?.getAttribute('href')).toBe('https://desktop.example.ts.net/');
-    expect(q('url')?.getAttribute('rel')).toBe('noopener noreferrer');
-    q('stop')!.click();
-    await settle();
-    expect(stop).toHaveBeenCalledTimes(1);
-    expect(q('url')).toBeNull();
-    expect(q('status')?.textContent).toContain('Remote access is disabled');
-  });
-
-  it('renders an already serving test without starting another', async () => {
-    getStatus.mockResolvedValue({ state: 'serving', url: 'https://phone.example.ts.net' });
-    const { q } = await render();
-    expect(q('url')).not.toBeNull();
-    expect(q('stop')).not.toBeNull();
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -450,9 +436,13 @@ describe('Settings › Remote access', () => {
     expect((await render()).q('url')).toBeNull();
   });
 
-  it('generates a local QR only after explicit pairing and shows code and expiry', async () => {
+  it('pairs explicitly, hides the QR on expiry and blocks expired approvals', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     getStatus.mockResolvedValue(paired());
     const { q, settle } = await render();
+    expect(q('url')).not.toBeNull();
+    expect(q('stop')).not.toBeNull();
+    expect(start).not.toHaveBeenCalled();
     expect(pair).not.toHaveBeenCalled();
     expect(toDataURL).not.toHaveBeenCalled();
     expect(q('qr')).toBeNull();
@@ -464,38 +454,43 @@ describe('Settings › Remote access', () => {
     expect(q('code')?.textContent).toContain('12345678');
     expect(q('expiry')?.textContent).toContain('Expires:');
     expect(q('url')?.getAttribute('href')).not.toContain('private-secret');
+    const expired = paired();
+    expired.pairing!.expiresAt = Date.now() - 1;
+    expired.requests![0].expiresAt = Date.now() - 1;
+    getStatus.mockResolvedValue(expired);
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(q('qr')).toBeNull();
+    expect(q('expired')).not.toBeNull();
+    expect(q('approve')?.hasAttribute('disabled')).toBe(true);
   });
 
-  it.each(['approve', 'deny', 'revoke'] as const)('requires explicit %s and sends the correct id', async (action) => {
+  it.each([
+    ['pair', pair, undefined],
+    ['approve', approve, 'request-1'],
+    ['deny', reject, 'request-1'],
+    ['revoke', revoke, 'device-1'],
+    ['stop', stop, undefined],
+  ] as const)('reports a rejected %s and allows a retry while serving', async (action, request, id) => {
     getStatus.mockResolvedValue(paired());
     const { q, settle } = await render();
-    expect(q('confirmation-code')?.textContent).toContain('654321');
-    expect(q('request')?.textContent).toContain('My iPhone');
-    expect(approve).not.toHaveBeenCalled();
-    expect(reject).not.toHaveBeenCalled();
-    expect(revoke).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    request.mockRejectedValueOnce(new Error('Action failed'));
     q(action)!.click();
     await settle();
-    expect(action === 'approve' ? approve : action === 'deny' ? reject : revoke).toHaveBeenCalledWith(
-      action === 'revoke' ? 'device-1' : 'request-1',
-    );
+    expect(q('message')?.textContent).toContain('Action failed');
+    expect(q('message')?.getAttribute('role')).toBe('alert');
+    expect(q(action)?.hasAttribute('disabled')).toBe(false);
+    expect(q('url')).not.toBeNull();
+    if (id) {
+      expect(q('confirmation-code')?.textContent).toContain('654321');
+      expect(q('request')?.textContent).toContain('My iPhone');
+    }
+    q(action)!.click();
+    await settle();
+    expect(request).toHaveBeenCalledTimes(2);
+    if (id) expect(request).toHaveBeenLastCalledWith(id);
   });
-
-  it.each(['pair', 'approve', 'deny', 'revoke', 'stop'] as const)(
-    'keeps serving state and shows rejected %s actions',
-    async (action) => {
-      getStatus.mockResolvedValue(paired());
-      const error = new Error('Action failed');
-      ({ pair, approve, deny: reject, revoke, stop })[action].mockRejectedValue(error);
-      const { q, settle } = await render();
-      q(action)!.click();
-      await settle();
-      expect(q('message')?.textContent).toContain('Action failed');
-      expect(q('message')?.getAttribute('role')).toBe('alert');
-      expect(q(action)?.hasAttribute('disabled')).toBe(false);
-      expect(q('url')).not.toBeNull();
-    },
-  );
 
   it('keeps pairing code usable if local QR generation rejects', async () => {
     getStatus.mockResolvedValue(serving);
@@ -547,23 +542,6 @@ describe('Settings › Remote access', () => {
     await settle();
     expect(q('pair')).toBeNull();
     expect(q('status')?.textContent).toContain('Remote access is disabled');
-  });
-
-  it('removes expired QR codes and prevents approving expired requests', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
-    getStatus.mockResolvedValue(serving);
-    const { q, settle } = await render();
-    q('pair')!.click();
-    await settle();
-    const expired = paired();
-    expired.pairing!.expiresAt = Date.now() - 1;
-    expired.requests![0].expiresAt = Date.now() - 1;
-    getStatus.mockResolvedValue(expired);
-    await vi.advanceTimersByTimeAsync(2000);
-    await settle();
-    expect(q('qr')).toBeNull();
-    expect(q('expired')).not.toBeNull();
-    expect(q('approve')?.hasAttribute('disabled')).toBe(true);
   });
 
   it.each([

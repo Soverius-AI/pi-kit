@@ -1,6 +1,7 @@
+import { componentActions, deferNext } from '@pi-kit/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ApiClient, EntryApiClient, provideMockApi, roomsAddAgent, roomsRemoveAgent } from '@pi-kit/api';
+import { provideMockEntry, provideMockApi, roomsAddAgent, roomsRemoveAgent } from '@pi-kit/api';
 import type { A2aAgent, RoomParticipants, RoomParticipantTargets } from '@pi-kit/protocol';
 import { OpenRoomStore, RoomAgentsStore } from '@pi-kit/rooms/data';
 import { RoomAgents } from './room-agents';
@@ -83,64 +84,36 @@ describe('room agent setup', () => {
           [roomsAddAgent, register, (options) => [options.body]],
           [roomsRemoveAgent, globalRemove, (options) => [options.path]],
         ]),
-        {
-          provide: EntryApiClient,
-          useFactory: () => {
-            const api = TestBed.inject(ApiClient);
-            forOwner.mockReturnValue(api.client);
-            return { forOwner };
-          },
-        },
+        provideMockEntry(forOwner),
       ],
     });
     TestBed.overrideComponent(RoomAgents, { set: { providers: [{ provide: RoomAgentsStore, useValue: store }] } });
     const fixture = TestBed.createComponent(RoomAgents);
-    const root = fixture.nativeElement as HTMLElement;
-    const click = (id: string) => {
-      const element = root.querySelector<HTMLElement>(`[data-testid=${id}]`);
-      if (!element) throw new Error(`Missing ${id}`);
-      element.click();
-    };
-    const fill = async (id: string, value: string) => {
-      if (id === 'room-agent-host') {
-        root.querySelector<HTMLButtonElement>(`[data-host-id="${value}"]`)?.click();
-        await fixture.whenStable();
-        return;
-      }
-      const input = root.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-        `[data-testid=${id}]`,
-      );
-      if (!input) throw new Error(`Missing ${id}`);
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
+    const actions = componentActions(fixture);
+    const chooseHost = async (id: string) => {
+      actions.root.querySelector<HTMLButtonElement>(`[data-host-id="${id}"]`)!.click();
       await fixture.whenStable();
     };
-    return { fixture, root, store, register, globalRemove, forOwner, click, fill };
+    return { ...actions, store, register, globalRemove, forOwner, chooseHost };
   }
   it('always shows the Lead and keeps configuration out of the compact overview', async () => {
     const { fixture, root, click } = setup();
     await fixture.whenStable();
     expect(root.querySelector('[data-testid=room-agent-lead]')?.textContent).toContain('Lead');
     expect(root.querySelector('input,select,textarea')).toBeNull();
-    click('room-agent-add');
-    await fixture.whenStable();
+    await click('room-agent-add');
     expect(root.querySelector('[data-testid=room-agent-choices]')).not.toBeNull();
-    click('room-agent-choose-external');
-    await fixture.whenStable();
+    await click('room-agent-choose-external');
     expect(root.querySelector('[data-testid=room-agent-model]')).toBeNull();
   });
   it('adds a collaborator on a paired host without requiring a playbook or model selection', async () => {
-    const { fixture, store, click, fill } = setup();
+    const { fixture, store, click, fill, chooseHost } = setup();
     await fixture.whenStable();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-collaborator');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-collaborator');
     await fill('room-agent-role', 'researcher');
-    await fill('room-agent-host', 'paired-host');
+    await chooseHost('paired-host');
     await fill('room-agent-instructions', 'Check the sources.');
-    click('room-agent-save');
-    await fixture.whenStable();
+    await click('room-agent-save');
     expect(store.add).toHaveBeenCalledExactlyOnceWith({
       role: 'researcher',
       instructions: 'Check the sources.',
@@ -150,17 +123,13 @@ describe('room agent setup', () => {
   it('saves a collaborator model override and preserves drafts across target polling', async () => {
     const { fixture, root, store, click, fill } = setup();
     await fixture.whenStable();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-collaborator');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-collaborator');
     await fill('room-agent-role', 'reviewer');
     await fill('room-agent-model', 'provider/model');
     store.targets.set(structuredClone(targets));
     await fixture.whenStable();
     expect(root.querySelector<HTMLInputElement>('[data-testid=room-agent-role]')?.value).toBe('reviewer');
-    click('room-agent-save');
-    await fixture.whenStable();
+    await click('room-agent-save');
     expect(store.add).toHaveBeenCalledWith({
       role: 'reviewer',
       instructions: '',
@@ -169,7 +138,7 @@ describe('room agent setup', () => {
     });
   });
   it('renders the actual remote avatar on member rows, host tiles and the current host', async () => {
-    const { fixture, root, store, click, fill } = setup([
+    const { fixture, root, store, click, chooseHost } = setup([
       { role: 'reviewer', instructions: '', agent: { machine: 'paired-host' }, source: 'room' },
     ]);
     await fixture.whenStable();
@@ -177,35 +146,30 @@ describe('room agent setup', () => {
     expect(root.querySelector('[data-testid=room-agent-lead] pk-avatar pk-env-glyph')?.getAttribute('data-icon')).toBe(
       'runner',
     );
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-collaborator');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-collaborator');
     expect(root.querySelector('[data-host-id=paired-host] pk-env-glyph')?.getAttribute('data-icon')).toBe('neko');
-    await fill('room-agent-host', 'paired-host');
+    await chooseHost('paired-host');
     expect(
       root.querySelector('[data-testid=room-agent-selected-host] pk-avatar pk-env-glyph')?.getAttribute('data-icon'),
     ).toBe('neko');
     expect(store.showModels).toHaveBeenLastCalledWith('paired-host');
   });
   it('retains an unknown configured model on initial edit and resets to the selected host default when changing hosts', async () => {
-    const { fixture, root, store, click, fill } = setup([
+    const { fixture, root, store, click, fill, chooseHost } = setup([
       { role: 'reviewer', instructions: '', agent: { local: true }, source: 'room', model: 'legacy/unknown' },
     ]);
     await fixture.whenStable();
     root.querySelector<HTMLButtonElement>('[data-role=reviewer]')?.click();
     await fixture.whenStable();
-    click('room-agent-edit');
-    await fixture.whenStable();
+    await click('room-agent-edit');
     const models = root.querySelector<HTMLSelectElement>('[data-testid=room-agent-model]')!;
     expect(models.value).toBe('legacy/unknown');
     expect([...models.options].some((option) => option.value === 'legacy/unknown')).toBe(true);
-    await fill('room-agent-host', 'paired-host');
+    await chooseHost('paired-host');
     expect(models.value).toBe('');
     expect([...models.options].some((option) => option.value === 'legacy/unknown')).toBe(false);
     await fill('room-agent-model', 'provider/model');
-    click('room-agent-save');
-    await fixture.whenStable();
+    await click('room-agent-save');
     expect(store.update).toHaveBeenCalledWith(
       'reviewer',
       expect.objectContaining({ agent: { machine: 'paired-host' }, model: 'provider/model' }),
@@ -216,13 +180,10 @@ describe('room agent setup', () => {
     store.context.set({ id: 'room-a', host: 'room-owner' });
     store.modelsError.set('Selected host model catalog is unavailable.');
     await fixture.whenStable();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-collaborator');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-collaborator');
     expect(store.showModels).toHaveBeenLastCalledWith('room-owner');
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Selected host model catalog');
-    click('room-agent-model-retry');
+    root.querySelector<HTMLButtonElement>('[data-testid=room-agent-model-retry]')!.click();
     expect(store.retryModels).toHaveBeenCalledExactlyOnceWith();
     const models = root.querySelector<HTMLSelectElement>('[data-testid=room-agent-model]')!;
     expect(models.value).toBe('');
@@ -231,14 +192,10 @@ describe('room agent setup', () => {
   it('attaches an existing external agent without offering a model override', async () => {
     const { fixture, root, store, click, fill } = setup();
     await fixture.whenStable();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-external');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-external');
     await fill('room-agent-role', 'researcher');
     await fill('room-agent-external', 'external-id');
-    click('room-agent-save');
-    await fixture.whenStable();
+    await click('room-agent-save');
     expect(root.querySelector('[data-testid=room-agent-model]')).toBeNull();
     expect(store.add).toHaveBeenCalledExactlyOnceWith({
       role: 'researcher',
@@ -253,16 +210,12 @@ describe('room agent setup', () => {
       return false;
     });
     await fixture.whenStable();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-external');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-external');
     await fill('room-agent-role', 'specialist');
     await fill('room-agent-external', '__new__');
     await fill('room-agent-url', 'https://new.example.test');
     await fill('room-agent-token', 'test-only-token');
-    click('room-agent-save');
-    await fixture.whenStable();
+    await click('room-agent-save');
     await vi.waitFor(() => expect(store.add).toHaveBeenCalledTimes(1));
     await fixture.whenStable();
     expect(register).toHaveBeenCalledExactlyOnceWith({ url: 'https://new.example.test', token: 'test-only-token' });
@@ -270,8 +223,7 @@ describe('room agent setup', () => {
     expect(root.querySelector('[data-testid=room-agent-token]')).toBeNull();
     expect(root.querySelector('[data-testid=room-agent-registered]')?.textContent).toContain('registered');
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Could not add');
-    click('room-agent-save');
-    await fixture.whenStable();
+    await click('room-agent-save');
     expect(register).toHaveBeenCalledTimes(1);
     expect(store.add).toHaveBeenLastCalledWith({
       role: 'specialist',
@@ -282,34 +234,21 @@ describe('room agent setup', () => {
   });
   it('does not attach a late registration after changing room hosts and clears the old token', async () => {
     const { fixture, root, store, register, click, fill } = setup();
-    let finish: (agent: A2aAgent) => void = () => undefined;
-    register.mockImplementationOnce(
-      () =>
-        new Promise<A2aAgent>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<A2aAgent>(register);
     await fixture.whenStable();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-external');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-external');
     await fill('room-agent-role', 'researcher');
     await fill('room-agent-external', '__new__');
     await fill('room-agent-url', 'https://new.example.test');
     await fill('room-agent-token', 'old-host-token');
-    click('room-agent-save');
-    await fixture.whenStable();
+    await click('room-agent-save');
     store.context.set({ id: 'room-a', host: 'different-host' });
     await fixture.whenStable();
     expect(root.querySelector('pk-room-dialog')).toBeNull();
     finish(registered);
     await fixture.whenStable();
     expect(store.add).not.toHaveBeenCalled();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-external');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-external');
     await fill('room-agent-external', '__new__');
     expect(root.querySelector<HTMLInputElement>('[data-testid=room-agent-token]')?.value).toBe('');
   });
@@ -320,11 +259,9 @@ describe('room agent setup', () => {
     await fixture.whenStable();
     root.querySelector<HTMLButtonElement>('[data-role=researcher]')?.click();
     await fixture.whenStable();
-    click('room-agent-remove');
-    await fixture.whenStable();
+    await click('room-agent-remove');
     expect(store.remove).not.toHaveBeenCalled();
-    click('room-agent-remove-confirm');
-    await fixture.whenStable();
+    await click('room-agent-remove-confirm');
     expect(store.remove).toHaveBeenCalledExactlyOnceWith('researcher');
     expect(globalRemove).not.toHaveBeenCalled();
   });
@@ -336,11 +273,9 @@ describe('room agent setup', () => {
     root.querySelector<HTMLButtonElement>('[data-role=reviewer]')?.click();
     await fixture.whenStable();
     expect(root.textContent).toContain('Changes apply to this room only');
-    click('room-agent-edit');
-    await fixture.whenStable();
+    await click('room-agent-edit');
     await fill('room-agent-role', 'security');
-    click('room-agent-save');
-    await fixture.whenStable();
+    await click('room-agent-save');
     expect(store.update).toHaveBeenCalledExactlyOnceWith('reviewer', {
       role: 'security',
       instructions: 'Review changes.',
@@ -349,27 +284,11 @@ describe('room agent setup', () => {
   });
   it('retains a failed collaborator draft and does not let an old save close a reopened dialog', async () => {
     const { fixture, root, store, click, fill } = setup();
-    let finish: (value: boolean) => void = () => undefined;
-    store.add.mockImplementationOnce(
-      () =>
-        new Promise<boolean>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<boolean>(store.add);
     await fixture.whenStable();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-collaborator');
-    await fixture.whenStable();
+    await click('room-agent-add', 'room-agent-choose-collaborator');
     await fill('room-agent-role', 'old-role');
-    click('room-agent-save');
-    await fixture.whenStable();
-    click('room-dialog-dismiss');
-    await fixture.whenStable();
-    click('room-agent-add');
-    await fixture.whenStable();
-    click('room-agent-choose-collaborator');
-    await fixture.whenStable();
+    await click('room-agent-save', 'room-dialog-dismiss', 'room-agent-add', 'room-agent-choose-collaborator');
     await fill('room-agent-role', 'new-role');
     finish(true);
     await fixture.whenStable();

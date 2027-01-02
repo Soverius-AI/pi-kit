@@ -75,7 +75,4 @@ export function threadMeta(translate: Translate, thread: ThreadSummary): string 
 /** More threads than this and a project's list gets section headers (Pinned, Today, ...); with fewer they are noise. */
 export const SECTION_HEADERS_ABOVE = 8;
 
-/** A project's threads in the order the sidebar lists them: pinned first, then the most recently changed. */
-export function sortThreads(threads: readonly ThreadSummary[]): ThreadSummary[] {
-  return [...threads].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
-}
+export { sortThreads } from '@pi-kit/protocol';

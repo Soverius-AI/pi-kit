@@ -185,7 +185,7 @@ describe('local model library and download recovery', () => {
     expect(root(fixture).querySelector('[placeholder="Deine Modelle filtern"]')).toBeTruthy();
     expect(root(fixture).textContent).toContain('Erweitert: YAML…');
   });
-  it('opens a visible model library with sizes, source and registration, without benchmarks or context controls', () => {
+  it('filters the local library, registers the selected model and requires explicit file deletion', async () => {
     const fixture = open(),
       element = root(fixture);
     expect(element.querySelectorAll('[data-model-id]')).toHaveLength(2);
@@ -200,6 +200,20 @@ describe('local model library and download recovery', () => {
     filter.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(element.querySelectorAll('[data-model-id]')).toHaveLength(1);
+    const row = element.querySelector('[data-model-id=two]')!;
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent?.trim() === 'Add to llama-swap')!
+      .click();
+    expect(operations.register).toHaveBeenCalledWith('two');
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent?.trim() === 'Delete')!
+      .click();
+    fixture.detectChanges();
+    expect(row.querySelector('[role=alert]')?.textContent).toContain('/models/two.gguf');
+    expect(operations.removeModel).not.toHaveBeenCalled();
+    click(fixture, 'Delete file');
+    await fixture.whenStable();
+    expect(operations.removeModel).toHaveBeenCalledWith('two');
     fixture.destroy();
     expect(operations.release).toHaveBeenCalledOnce();
   });
@@ -469,24 +483,6 @@ describe('local model library and download recovery', () => {
     );
   });
 
-  it('requires file-specific deletion confirmation and offers registration of an existing file', async () => {
-    const fixture = open(),
-      row = root(fixture).querySelector('[data-model-id=two]')!;
-    Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
-      .find((item) => item.textContent?.trim() === 'Add to llama-swap')!
-      .click();
-    expect(operations.register).toHaveBeenCalledWith('two');
-    Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
-      .find((item) => item.textContent?.trim() === 'Delete')!
-      .click();
-    fixture.detectChanges();
-    expect(row.querySelector('[role=alert]')?.textContent).toContain('/models/two.gguf');
-    expect(operations.removeModel).not.toHaveBeenCalled();
-    click(fixture, 'Delete file');
-    await fixture.whenStable();
-    expect(operations.removeModel).toHaveBeenCalledWith('two');
-  });
-
   it('names a restored cancelled download, retries it, and never draws historical bytes as active progress', () => {
     status.set({ ...status(), job: stoppedJob() });
     const fixture = open(),
@@ -572,17 +568,21 @@ describe('local model library and download recovery', () => {
     expect(button().disabled).toBe(true);
   });
 
-  it('requires choosing a config when discovery has no unambiguous download target', () => {
-    hardware.set({ ...facts(), llamaSwapConfigPath: '' });
-    const fixture = open();
-    click(fixture, 'Detect config');
-    expect(root(fixture).querySelectorAll<HTMLElement>('[role=tabpanel]')[2].hidden).toBe(false);
+  const consentToFirstFile = (fixture: ReturnType<typeof open>) => {
     tab(fixture, 'Download models');
     root(fixture).querySelector<HTMLInputElement>('input[type=radio]')!.click();
     fixture.detectChanges();
     root(fixture).querySelector<HTMLInputElement>('[data-testid=local-download-review] input[type=checkbox]')!.click();
     fixture.detectChanges();
-    expect(root(fixture).querySelector<HTMLButtonElement>('[data-testid=local-download]')!.disabled).toBe(true);
+    return root(fixture).querySelector<HTMLButtonElement>('[data-testid=local-download]')!;
+  };
+
+  it('requires choosing a config when discovery has no unambiguous download target', () => {
+    hardware.set({ ...facts(), llamaSwapConfigPath: '' });
+    const fixture = open();
+    click(fixture, 'Detect config');
+    expect(root(fixture).querySelectorAll<HTMLElement>('[role=tabpanel]')[2].hidden).toBe(false);
+    expect(consentToFirstFile(fixture).disabled).toBe(true);
     expect(operations.download).not.toHaveBeenCalled();
   });
 
@@ -591,12 +591,7 @@ describe('local model library and download recovery', () => {
     choices.models[0].estimate.fitsMemory = false;
     catalog.set(choices);
     const fixture = open();
-    tab(fixture, 'Download models');
-    root(fixture).querySelector<HTMLInputElement>('input[type=radio]')!.click();
-    fixture.detectChanges();
-    root(fixture).querySelector<HTMLInputElement>('[data-testid=local-download-review] input[type=checkbox]')!.click();
-    fixture.detectChanges();
-    const download = root(fixture).querySelector<HTMLButtonElement>('[data-testid=local-download]')!;
+    const download = consentToFirstFile(fixture);
     expect(download.disabled).toBe(false);
     expect(root(fixture).textContent).toContain('You can still download this file');
     download.click();

@@ -61,7 +61,7 @@ describe('ChangesPanel', () => {
     TestBed.configureTestingModule({ providers: [{ provide: ChangesStore, useValue: review }] });
   });
 
-  it('lists the changed files by folder with their counts and pending comments', () => {
+  it('lists changed files and pending comments by folder and opens the file and source selected', () => {
     const { el } = render();
     expect(el.textContent).toContain('3 files');
     expect(Array.from(el.querySelectorAll('.pk-section')).map((s) => s.textContent?.trim())).toEqual([
@@ -72,10 +72,6 @@ describe('ChangesPanel', () => {
     expect(row?.textContent).toContain('+3');
     expect(row?.textContent).toContain('−1');
     expect(row?.querySelector('.badge')?.textContent?.trim()).toBe('2');
-  });
-
-  it('a click opens the file in review mode and the source switch asks for the other source', () => {
-    const { el } = render();
     el.querySelector<HTMLAnchorElement>('a.pk-file[title="src/b.ts"]')?.click();
     expect(review.open).toHaveBeenCalledWith('src/b.ts');
     button(el, 'Working tree')?.click();
@@ -93,13 +89,9 @@ describe('ChangesPanel', () => {
     expect(button(el, 'Outcome')?.disabled).toBe(false);
     button(el, 'Outcome')?.click();
     expect(review.setSource).toHaveBeenCalledWith('outcome');
-  });
-
-  it('cannot revert or stage on the Outcome source', () => {
-    hasOutcome.set(true);
     source.set('outcome');
     selectedId.set('src/a.ts');
-    const { el } = render();
+    fixture.detectChanges();
     expect(button(el, 'Revert file')?.disabled).toBe(true);
     expect(button(el, 'Stage all')?.disabled).toBe(true);
     expect(button(el, 'Outcome')?.getAttribute('aria-pressed')).toBe('true');

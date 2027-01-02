@@ -1,8 +1,6 @@
 import { AgentCard } from '@a2a-js/sdk';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { A2aAgentsRepository } from '../db/a2a-agents.repository';
 import type { SecretsService } from '../secrets/secrets.service';
@@ -26,8 +24,8 @@ const card = (origin = 'https://agent.example') =>
   );
 let fetcher: ReturnType<typeof vi.fn<typeof fetch>>;
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), 'room-agent-creds-'));
-  db = await DatabaseService.create({ dataDir: directory });
+  directory = testDirectory('room-agent-creds-');
+  db = await testDatabase(directory);
   rows = new A2aAgentsRepository(db);
   enabled = true;
   vault = new Map();
@@ -49,10 +47,6 @@ beforeEach(async () => {
     async () => new Response(JSON.stringify(card()), { headers: { 'content-type': 'application/json' } }),
   );
   agents.fetchImpl = fetcher;
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(directory, { recursive: true, force: true });
 });
 describe('external agent credential boundary', () => {
   it('requires enabled OS storage before using or saving a new bearer token', async () => {

@@ -1,8 +1,17 @@
+import type { BackendEndpoint } from './backend';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { RemoteAccessStatus } from '@pi-kit/protocol';
-import type { CloudHostLink, CloudHostLinkSetup } from '@pi-kit/remote-protocol';
+import {
+  ConsoleTransferSchema,
+  type CloudHostLink,
+  type CloudHostLinkSetup,
+  RemoteWorkspaceSessionSchema,
+  RemoteWorkspaceProjectSchema,
+} from '@pi-kit/remote-protocol';
+import { z } from 'zod';
+import { WorkbenchSelectionSchema } from '@pi-kit/api/transport';
 import { type HostDiscovery, liveDiscovery } from './discovery';
 import type { DatabaseBackup } from './database-reset';
 import { connectHostChannel, RpcError, type RpcPeer } from './host-channel';
@@ -23,6 +32,61 @@ export class HostStartError extends Error {
   ) {
     super(message);
   }
+}
+
+/** `console.directory`: what a picker shows of the signed-in Cloud team's other computers, and nothing else. */
+export interface ConsoleMachine {
+  host: string;
+  name: string;
+  connected: boolean;
+  threads: { id: string; title?: string }[];
+}
+
+// Ids and a folder only: an address, origin or credential has no field to arrive in.
+const ConsoleTargetSchema = z.union([
+  WorkbenchSelectionSchema.required().extend({ panel: z.literal('artifacts').optional() }),
+  z
+    .object({
+      host: z.uuid(),
+      threadId: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{1,128}$/)
+        .optional(),
+      team: z.uuid().optional(),
+    })
+    .strict(),
+]);
+/** `console.open`: a thread of this computer or a paired one, or a computer (and session) of the signed-in Cloud team. */
+export type ConsoleTarget = z.infer<typeof ConsoleTargetSchema>;
+
+export function consoleTarget(value: unknown): ConsoleTarget {
+  const parsed = ConsoleTargetSchema.safeParse(value);
+  if (!parsed.success)
+    throw new RpcError(
+      'Invalid console target: expected { instanceId, threadId, cwd } or { host, threadId?, team? } with UUID ids.',
+    );
+  return parsed.data;
+}
+
+export function consoleHost(value: unknown) {
+  return z.object({ host: z.uuid() }).strict().parse(value).host;
+}
+
+export const ConsoleCreate = RemoteWorkspaceSessionSchema.pick({ project: true, title: true })
+  .extend({ host: z.uuid() })
+  .strict();
+
+export function consoleMachines(value: unknown): ConsoleMachine[] {
+  if (!Array.isArray(value)) throw new RpcError('The desktop app sent no Cloud directory.');
+  return (value as ConsoleMachine[]).map(({ host, name, connected, threads }) => ({
+    host: String(host),
+    name: String(name),
+    connected: connected === true,
+    threads: (Array.isArray(threads) ? threads : []).map(({ id, title }) => ({
+      id: String(id),
+      ...(title ? { title: String(title) } : {}),
+    })),
+  }));
 }
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
@@ -172,6 +236,35 @@ export class HostClient {
   /** Answers the backend's requests for what only the desktop can do; `undefined` sends no answer. */
   serveBackendRequests(answer: (message: unknown) => Promise<DesktopAnswer>): void {
     this.peer.handle('backend-request', (message) => answer(message));
+  }
+
+  /** Serves `pi-kit console`'s handoff on methods of its own: the backend's requests (`backend-request`) never reach them. */
+  serveConsole(desktop: {
+    transfer?(input: z.infer<typeof ConsoleTransferSchema>): Promise<unknown>;
+    projects?(host: string): Promise<string[]>;
+    create?(input: z.infer<typeof ConsoleCreate>): Promise<string>;
+    connect?(host: string): Promise<BackendEndpoint>;
+    directory(): Promise<ConsoleMachine[]>;
+    open(target: ConsoleTarget): Promise<void>;
+  }): void {
+    this.peer.handle('console.transfer', (target) => {
+      if (!desktop.transfer) throw new RpcError('Transfer unavailable.');
+      return desktop.transfer(ConsoleTransferSchema.parse(target));
+    });
+    this.peer.handle('console.projects', async (target) => {
+      if (!desktop.projects) throw new RpcError('Cloud creation unavailable.');
+      return z.array(RemoteWorkspaceProjectSchema).parse(await desktop.projects(consoleHost(target)));
+    });
+    this.peer.handle('console.create', (target) => {
+      if (!desktop.create) throw new RpcError('Cloud creation unavailable.');
+      return desktop.create(ConsoleCreate.parse(target));
+    });
+    this.peer.handle('console.connect', (target) => {
+      if (!desktop.connect) throw new RpcError('Console streaming unavailable.');
+      return desktop.connect(consoleHost(target));
+    });
+    this.peer.handle('console.directory', async () => consoleMachines(await desktop.directory()));
+    this.peer.handle('console.open', (target) => desktop.open(consoleTarget(target)));
   }
 
   /** Lends the desktop's OS-protected storage to the host's instance key. */

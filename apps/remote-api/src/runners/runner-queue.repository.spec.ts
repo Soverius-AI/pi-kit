@@ -6,7 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { UsageReader } from '../usage/usage-reader.service';
 import { UsageRepository } from '../usage/usage.repository';
@@ -14,20 +14,26 @@ import { RunnerAgentController } from './runners.controller';
 import { RunnersFixture } from './runners.fixture';
 
 describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
+  const fixture = SchemaTestDatabase.forSuite();
   let stage: RunnersFixture;
   let team: string;
 
   beforeAll(async () => {
-    stage = await RunnersFixture.open();
-  });
-
-  afterAll(async () => {
-    await stage.fixture.drop();
+    stage = new RunnersFixture(fixture, await fixture.relay());
   });
 
   beforeEach(async () => {
     ({ team } = await stage.reset());
   });
+
+  const enqueue = () => stage.runners.enqueue(team, 'operator-b', stage.spec());
+
+  const claimed = async () => {
+    const runner = await stage.machine();
+    const queued = await enqueue();
+    expect(await stage.claim(runner)).toMatchObject({ id: queued.id, attempt: 1 });
+    return { runner, queued };
+  };
 
   it('queues a job once per request', async () => {
     const first = stage.spec();
@@ -107,7 +113,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
 
   it('hands a runner only the key of the provider it names and leaves the job queued when none is approved', async () => {
     const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const queued = await enqueue();
     await stage.teams.policies.setKey(team, 'owner-a', 'anthropic', 'other-key');
     await expect(stage.agent.claim(runner.input.credential, { skillInstalls: true })).rejects.toBeInstanceOf(
       UnprocessableEntityException,
@@ -123,7 +129,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
 
   it('leaves the job queued for a runner that cannot install the skills the team requires', async () => {
     const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const queued = await enqueue();
     await stage.teams.policies.changeSkills(team, 'owner-a', {
       install: { name: 'lint', source: 'https://github.com/soverius/lint.git', commit: 'c'.repeat(40) },
     });
@@ -137,12 +143,12 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
 
   it('respects the concurrency of the group and gives one job to one runner', async () => {
     const machines = [await stage.machine('one'), await stage.machine('two'), await stage.machine('three')];
-    const single = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const single = await enqueue();
     const raced = await Promise.all(machines.slice(0, 2).map((runner) => stage.claim(runner)));
     expect(raced.filter(Boolean)).toHaveLength(1);
     expect(await stage.attempts(single.id)).toHaveLength(1);
-    await stage.runners.enqueue(team, 'operator-b', stage.spec());
-    await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    await enqueue();
+    await enqueue();
     const claims = [];
     for (const runner of machines) claims.push(await stage.claim(runner));
     expect(claims.filter(Boolean)).toHaveLength(1);
@@ -154,7 +160,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
   it('extends the lease only for the attempt that still owns the job', async () => {
     const runner = await stage.machine();
     const other = await stage.machine('other');
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const queued = await enqueue();
     await stage.claim(runner);
     await stage.fixture.seed`update remote_runner_attempt set lease_until = now() + interval '1 second'`;
     await stage.agent.heartbeat(runner.input.credential, queued.id, 1);
@@ -171,9 +177,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
   });
 
   it('records a completion with its usage and accepts only an identical retry', async () => {
-    const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
-    await stage.claim(runner);
+    const { runner, queued } = await claimed();
     const done = stage.completion(1);
     await stage.agent.complete(runner.input.credential, queued.id, done);
     const { usage, ...result } = done.result;
@@ -213,15 +217,14 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
     expect(await stage.job(queued.id)).toMatchObject({ state: 'succeeded' });
   });
 
-  it('refuses a stale completion without recording its result or usage', async () => {
-    const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
-    await stage.claim(runner);
-    await stage.loseLease(queued.id);
+  it('refuses late completion and records no result or usage after cancellation', async () => {
+    const { runner, queued } = await claimed();
+    await stage.fixture.seed`update remote_runner_job set state='cancelled' where id=${queued.id}`;
     await expect(stage.agent.complete(runner.input.credential, queued.id, stage.completion(1))).rejects.toThrow(
       new ConflictException('This attempt no longer owns the job.'),
     );
-    expect(await stage.job(queued.id)).toMatchObject({ state: 'running', result: null });
+    expect(await stage.job(queued.id)).toMatchObject({ state: 'cancelled', result: null });
+    expect(await stage.attempts(queued.id)).toMatchObject([{ number: 1, state: 'running', finished: false }]);
     expect(await stage.fixture.seed`select count(*)::int as reports from remote_usage_report`).toEqual([
       { reports: 0 },
     ]);
@@ -229,7 +232,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
 
   it('requeues a job whose lease was lost and fails it after three attempts', async () => {
     const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const queued = await enqueue();
     for (const number of [1, 2, 3]) {
       expect(await stage.claim(runner)).toMatchObject({
         id: queued.id,
@@ -253,9 +256,10 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
   it('puts a released job back in the queue for another runner without spending one of its three attempts', async () => {
     const runner = await stage.machine();
     const other = await stage.machine('other');
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const queued = await enqueue();
     await stage.claim(runner);
-    await stage.agent.release(runner.input.credential, { id: queued.id, attempt: 1 });
+    const lease = { id: queued.id, attempt: 1 };
+    await stage.agent.release(runner.input.credential, lease);
     expect(await stage.job(queued.id)).toMatchObject({ state: 'queued', attempt: 1, result: null });
     expect(await stage.attempts(queued.id)).toMatchObject([{ number: 1, state: 'released', finished: true }]);
     expect((await stage.audit()).at(-1)).toEqual({
@@ -263,8 +267,18 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
       action: 'runner.job.released',
       target: queued.id,
     });
+    const written = (await stage.audit()).length;
+    await stage.agent.release(runner.input.credential, lease);
+    await stage.agent.release(runner.input.credential);
+    expect(await stage.audit()).toHaveLength(written);
+    expect(await stage.attempts(queued.id)).toMatchObject([{ number: 1, state: 'released' }]);
     for (const number of [2, 3, 4]) {
       expect(await stage.claim(other)).toMatchObject({ id: queued.id, attempt: number });
+      if (number === 2) {
+        await stage.agent.release(runner.input.credential, lease);
+        expect(await stage.job(queued.id)).toMatchObject({ state: 'running', attempt: 2 });
+        expect(await stage.audit()).toHaveLength(written + 1);
+      }
       await stage.loseLease(queued.id);
       await stage.runners.dashboard(team);
       expect(await stage.job(queued.id)).toMatchObject({ state: number < 4 ? 'queued' : 'failed', attempt: number });
@@ -276,10 +290,10 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
   it('does not offer a job back to the runner that released it', async () => {
     const runner = await stage.machine();
     const other = await stage.machine('other');
-    const unread = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const unread = await enqueue();
     await stage.fixture
       .seed`update remote_runner_job set created_at = now() - interval '1 minute' where id=${unread.id}`;
-    const next = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const next = await enqueue();
     expect(await stage.claim(runner)).toMatchObject({ id: unread.id, attempt: 1 });
     await stage.agent.release(runner.input.credential, { id: unread.id, attempt: 1 });
     expect(await stage.claim(runner)).toMatchObject({ id: next.id, attempt: 1 });
@@ -289,9 +303,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
   });
 
   it('fails a job no remaining runner can read and says why', async () => {
-    const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
-    await stage.claim(runner);
+    const { runner, queued } = await claimed();
     await stage.agent.release(runner.input.credential);
     expect(await stage.job(queued.id)).toMatchObject({ state: 'failed', attempt: 1, result: null });
     expect(await stage.attempts(queued.id)).toMatchObject([{ number: 1, state: 'released', finished: true }]);
@@ -320,7 +332,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
   it('fails a job three runners released even while another could still take it', async () => {
     const refusing = [await stage.machine('one'), await stage.machine('two'), await stage.machine('three')];
     const last = await stage.machine('four');
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const queued = await enqueue();
     for (const [index, runner] of refusing.entries()) {
       expect(await stage.job(queued.id)).toMatchObject({ state: 'queued', attempt: index });
       await stage.claim(runner);
@@ -347,24 +359,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
     expect(await stage.job(waiting.id)).toMatchObject({ state: 'queued', attempt: 1 });
   });
 
-  it('releases a claim once however often the runner repeats the call', async () => {
-    const runner = await stage.machine();
-    const other = await stage.machine('other');
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
-    await stage.claim(runner);
-    const lease = { id: queued.id, attempt: 1 };
-    await stage.agent.release(runner.input.credential, lease);
-    const written = (await stage.audit()).length;
-    await stage.agent.release(runner.input.credential, lease);
-    await stage.agent.release(runner.input.credential);
-    expect(await stage.audit()).toHaveLength(written);
-    expect(await stage.attempts(queued.id)).toMatchObject([{ number: 1, state: 'released' }]);
-    expect(await stage.claim(other)).toMatchObject({ id: queued.id, attempt: 2 });
-    await stage.agent.release(runner.input.credential, lease);
-    expect(await stage.job(queued.id)).toMatchObject({ state: 'running', attempt: 2 });
-    expect(await stage.audit()).toHaveLength(written + 1);
-  });
-
   it.each([
     ['a lease without its attempt', (id: string) => ({ lease: { id } })],
     ['a lease without its job', () => ({ lease: { attempt: 1 } })],
@@ -372,33 +366,23 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
     ['a job that is not an identifier', () => ({ lease: { id: 'job', attempt: 1 } })],
     ['a field it does not know', (id: string) => ({ lease: { id, attempt: 1 }, force: true })],
   ])('refuses a release that names %s and keeps the claim', async (_name, body) => {
-    const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
-    await stage.claim(runner);
+    const { runner, queued } = await claimed();
     const api = new RunnerAgentController(stage.agent);
-    const refusal = (() => {
-      try {
-        return api.release(`Bearer ${runner.input.credential}`, body(queued.id));
-      } catch (error) {
-        return error;
-      }
-    })();
-    expect(refusal).toBeInstanceOf(BadRequestException);
-    expect(() => api.release('Bearer short', {})).toThrow(UnauthorizedException);
+    expect(() => api.release(`Bearer ${runner.input.credential}`, body(queued.id))).toThrow(BadRequestException);
     expect(await stage.job(queued.id)).toMatchObject({ state: 'running', attempt: 1 });
-    await api.release(`Bearer ${runner.input.credential}`, undefined);
-    expect(await stage.attempts(queued.id)).toMatchObject([{ number: 1, state: 'released' }]);
   });
 
   it('releases whatever the runner holds when it cannot name the job', async () => {
     const runner = await stage.machine();
     const other = await stage.machine('other');
     await stage.agent.release(runner.input.credential);
-    const held = await stage.runners.enqueue(team, 'operator-b', stage.spec());
-    const foreign = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const held = await enqueue();
+    const foreign = await enqueue();
     await stage.claim(runner);
     await stage.claim(other);
-    await stage.agent.release(runner.input.credential);
+    const api = new RunnerAgentController(stage.agent);
+    expect(() => api.release('Bearer short', {})).toThrow(UnauthorizedException);
+    await api.release(`Bearer ${runner.input.credential}`, undefined);
     expect(await stage.job(held.id)).toMatchObject({ state: 'queued', attempt: 1 });
     expect(await stage.attempts(held.id)).toMatchObject([{ number: 1, state: 'released', finished: true }]);
     expect(await stage.job(foreign.id)).toMatchObject({ state: 'running', attempt: 1 });
@@ -409,10 +393,17 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
   it('changes nothing when the releasing runner no longer owns the attempt', async () => {
     const runner = await stage.machine();
     const other = await stage.machine('other');
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const queued = await enqueue();
     await stage.claim(runner);
     await stage.loseLease(queued.id);
     const superseded = new ConflictException('This attempt no longer owns the job.');
+    await expect(stage.agent.complete(runner.input.credential, queued.id, stage.completion(1))).rejects.toThrow(
+      new ConflictException('This attempt no longer owns the job.'),
+    );
+    expect(await stage.job(queued.id)).toMatchObject({ state: 'running', result: null });
+    expect(await stage.fixture.seed`select count(*)::int as reports from remote_usage_report`).toEqual([
+      { reports: 0 },
+    ]);
     await expect(stage.agent.release(runner.input.credential, { id: queued.id, attempt: 1 })).rejects.toThrow(
       superseded,
     );
@@ -442,7 +433,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
     const holder = await stage.machine('holder');
     const rivals = [await stage.machine('one'), await stage.machine('two')];
     for (const round of [1, 2, 3, 4]) {
-      const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+      const queued = await enqueue();
       const lease = { id: queued.id, attempt: 1 };
       expect(await stage.claim(holder)).toMatchObject(lease);
       const [, , ...raced] = await Promise.all([
@@ -474,7 +465,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
     const holder = await stage.machine('holder');
     const successor = await stage.machine('successor');
     for (const named of [true, false]) {
-      const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+      const queued = await enqueue();
       const lease = { id: queued.id, attempt: 1 };
       await stage.claim(holder);
       await stage.loseLease(queued.id);
@@ -495,9 +486,9 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
 
   it('cancels a queued or running job once', async () => {
     const runner = await stage.machine();
-    const running = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const running = await enqueue();
     await stage.claim(runner);
-    const waiting = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const waiting = await enqueue();
     await stage.runners.cancel(team, 'operator-b', running.id);
     await stage.runners.cancel(team, 'operator-b', waiting.id);
     expect(await stage.job(running.id)).toMatchObject({ state: 'cancelled' });
@@ -517,7 +508,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
 
   it('cancels the attempt a runner claims while the cancellation is in flight', async () => {
     const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    const queued = await enqueue();
     const readPolicy = stage.teams.policies.get.bind(stage.teams.policies);
     let proceed: () => void = () => undefined;
     const cancelling = new Promise<void>((resolve) => (proceed = resolve));
@@ -543,21 +534,6 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
     expect(await stage.job(queued.id)).toMatchObject({ state: 'cancelled', result: null });
   });
 
-  it('keeps a job cancelled when an attempt that outlived the cancellation completes', async () => {
-    const runner = await stage.machine();
-    const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
-    await stage.claim(runner);
-    await stage.fixture.seed`update remote_runner_job set state='cancelled' where id=${queued.id}`;
-    await expect(stage.agent.complete(runner.input.credential, queued.id, stage.completion(1))).rejects.toThrow(
-      new ConflictException('This attempt no longer owns the job.'),
-    );
-    expect(await stage.job(queued.id)).toMatchObject({ state: 'cancelled', result: null });
-    expect(await stage.attempts(queued.id)).toMatchObject([{ number: 1, state: 'running', finished: false }]);
-    expect(await stage.fixture.seed`select count(*)::int as reports from remote_usage_report`).toEqual([
-      { reports: 0 },
-    ]);
-  });
-
   describe('publishing', () => {
     const succeeded = async () => {
       const runner = await stage.machine();
@@ -573,33 +549,26 @@ describe.skipIf(!SchemaTestDatabase.url)('Runner queue repository', () => {
     const publications = async () =>
       (await stage.actions()).filter((action) => action.startsWith('runner.job.publish'));
 
-    it('publishes the reviewed changes of a successful job once', async () => {
-      const queued = await stage.runners.enqueue(team, 'operator-b', stage.spec());
+    it('frees a failed publication claim then publishes the reviewed changes exactly once on retry', async () => {
+      const queued = await enqueue();
       await expect(stage.runners.publish(team, 'owner-a', queued.id)).rejects.toThrow(
         new ConflictException('This job has no successful changes to publish.'),
       );
       await stage.runners.cancel(team, 'operator-b', queued.id);
-      const job = await succeeded();
-      stage.publish.mockResolvedValue('https://git.example.test/pr/1');
-      expect(await stage.runners.publish(team, 'owner-a', job.id)).toEqual({ url: 'https://git.example.test/pr/1' });
-      expect(stage.publish.mock.calls).toEqual([[team, job.id, job.spec, 'diff --git a/x b/x']]);
-      expect(await stage.runners.publish(team, 'owner-a', job.id)).toEqual({ url: 'https://git.example.test/pr/1' });
-      expect(stage.publish).toHaveBeenCalledTimes(1);
-      expect(await published(job.id)).toEqual([
-        { approved_by: 'owner-a', approved: true, publish_claim: null, pull_request: 'https://git.example.test/pr/1' },
-      ]);
-      expect(await publications()).toEqual(['runner.job.publish.approved', 'runner.job.published']);
-    });
-
-    it('gives the claim back when publishing fails, so the owner can retry', async () => {
       const job = await succeeded();
       stage.publish.mockRejectedValueOnce(new ConflictException('The pinned commit is outside the current base.'));
       await expect(stage.runners.publish(team, 'owner-a', job.id)).rejects.toThrow('The pinned commit is outside');
       expect(await published(job.id)).toMatchObject([
         { approved_by: 'owner-a', publish_claim: null, pull_request: null },
       ]);
-      stage.publish.mockResolvedValueOnce('https://git.example.test/pr/2');
-      expect(await stage.runners.publish(team, 'owner-a', job.id)).toEqual({ url: 'https://git.example.test/pr/2' });
+      stage.publish.mockResolvedValue('https://git.example.test/pr/1');
+      expect(await stage.runners.publish(team, 'owner-a', job.id)).toEqual({ url: 'https://git.example.test/pr/1' });
+      expect(stage.publish).toHaveBeenLastCalledWith(team, job.id, job.spec, 'diff --git a/x b/x');
+      expect(await stage.runners.publish(team, 'owner-a', job.id)).toEqual({ url: 'https://git.example.test/pr/1' });
+      expect(stage.publish).toHaveBeenCalledTimes(2);
+      expect(await published(job.id)).toEqual([
+        { approved_by: 'owner-a', approved: true, publish_claim: null, pull_request: 'https://git.example.test/pr/1' },
+      ]);
       expect(await publications()).toEqual([
         'runner.job.publish.approved',
         'runner.job.publish.failed',

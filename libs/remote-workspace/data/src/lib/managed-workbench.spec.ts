@@ -30,18 +30,12 @@ describe('ManagedWorkbench', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('reports the sentence of the code the app rejected the workbench with', async () => {
-    const managed = workbench(() => Promise.reject(new CloudNativeError('workbench.already-open')));
-    await expect(managed.open(origin, host, 'thread-1')).rejects.toMatchObject({
-      detail: { key: 'cloud.access.nativeErrors.workbench.alreadyOpen' },
-    });
-  });
-
-  it('reports that the workbench could not be opened when the app gives no known code', async () => {
-    const managed = workbench(() => Promise.reject(new CloudNativeError('unknown')));
-    await expect(managed.open(origin, host, 'thread-1')).rejects.toMatchObject({
-      detail: { key: 'cloud.workspace.workbench.failed' },
-    });
+  it.each([
+    ['workbench.already-open', 'cloud.access.nativeErrors.workbench.alreadyOpen'],
+    ['unknown', 'cloud.workspace.workbench.failed'],
+  ] as const)('reports native workbench error %s', async (code, key) => {
+    const managed = workbench(() => Promise.reject(new CloudNativeError(code)));
+    await expect(managed.open(origin, host, 'thread-1')).rejects.toMatchObject({ detail: { key } });
   });
 
   it('opens the session with the ticket the Cloud issued', async () => {

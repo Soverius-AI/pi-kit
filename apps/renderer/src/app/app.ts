@@ -192,6 +192,10 @@ export class App {
   private readonly learningSource = computed(() => this.threads.selected()?.learning?.sourceThreadId);
 
   constructor() {
+    const showArtifacts = () => this.bus.setPanel('artifacts');
+    if (new URLSearchParams(location.search).get('consolePanel') === 'artifacts') showArtifacts();
+    window.addEventListener('pi-kit:show-artifacts', showArtifacts);
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('pi-kit:show-artifacts', showArtifacts));
     const readRoomLink = () => this.roomLink.set(new URLSearchParams(location.hash.slice(1)).get('room'));
     readRoomLink();
     window.addEventListener('hashchange', readRoomLink);

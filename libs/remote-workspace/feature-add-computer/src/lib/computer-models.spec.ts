@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { CloudPlatform, WebCloudPlatform } from '@pi-kit/remote-platform';
 import { ComputerModels } from './computer-models';
@@ -42,14 +43,7 @@ describe('ComputerModels', () => {
     });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: CloudPlatform, useClass: WebCloudPlatform }] });
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
   });
   afterEach(() => vi.unstubAllGlobals());
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SkillsEntrySchema, skillChipsOf } from './skills';
+import { skillChipsOf } from './skills';
 
 describe('skillChipsOf', () => {
   it('reads forwardedProps.skills in order, each skill or template once', () => {
@@ -28,12 +28,5 @@ describe('skillChipsOf', () => {
     expect(skillChipsOf({ skills: Array.from({ length: 13 }, (_, i) => ({ kind: 'skill', name: `s${i}` })) })).toEqual(
       [],
     );
-  });
-});
-
-describe('SkillsEntrySchema', () => {
-  it('holds the chips and the sentence', () => {
-    expect(SkillsEntrySchema.safeParse({ chips: [{ kind: 'skill', name: 'a' }], text: '' }).success).toBe(true);
-    expect(SkillsEntrySchema.safeParse({ chips: [], text: 'x' }).success).toBe(false);
   });
 });

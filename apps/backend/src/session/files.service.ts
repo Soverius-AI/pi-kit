@@ -17,6 +17,15 @@ const CACHE_MS = 5000;
 /** A folder with more entries than this is listed without size and time (one stat each is what the column costs). */
 const STAT_LIMIT = 3000;
 
+export function previewPath(path: string) {
+  return !(
+    path.includes('\\') ||
+    path.includes(':') ||
+    path.split('/').some((part) => !part || part.startsWith('.')) ||
+    /\.(?:pem|p12|pfx|key|keystore)$/i.test(path)
+  );
+}
+
 interface Index {
   files: string[];
   /** The folder is inside a git work tree (otherwise the list is a bounded walk). */
@@ -44,13 +53,7 @@ export class FilesService {
   async preview(cwd: string, path: string): Promise<{ text: string }> {
     const limit = 512 * 1024;
     const unavailable = () => new NotFoundException('Only regular project text files up to 512 KiB can be previewed.');
-    if (
-      path.includes('\\') ||
-      path.includes(':') ||
-      path.split('/').some((part) => !part || part.startsWith('.')) ||
-      /\.(?:pem|p12|pfx|key|keystore)$/i.test(path)
-    )
-      throw unavailable();
+    if (!previewPath(path)) throw unavailable();
     const target = insideWorkspace(cwd, path);
     if (!(await this.index(cwd, { fresh: true })).files.includes(path)) throw unavailable();
     try {

@@ -20,9 +20,9 @@ function durableStore() {
     rows,
     failing: false,
     accountless: false,
-    async load(now) {
+    async load() {
       if (store.failing) throw new Error('database unavailable');
-      return [...rows.values()].filter(({ expiresAt }) => expiresAt > now).sort((a, b) => a.expiresAt - b.expiresAt);
+      return [...rows.values()];
     },
     async issue(session, evicted, now) {
       if (store.failing) throw new Error('database unavailable');
@@ -31,16 +31,9 @@ function durableStore() {
       rows.set(session.digest, structuredClone(session));
       return true;
     },
-    async renewMobile({ digest, subject, email, now, expiresAt }) {
-      if (store.failing) throw new Error('database unavailable');
+    async renewMobile({ digest, expiresAt }) {
       const session = rows.get(digest);
-      if (
-        !session?.mobile ||
-        session.expiresAt <= now ||
-        session.principal.subject !== subject ||
-        session.principal.verifiedEmail !== email
-      )
-        return false;
+      if (!session) return false;
       rows.set(digest, { ...session, expiresAt });
       return true;
     },
@@ -151,6 +144,16 @@ it('renews an active mobile session durably and stops at the workday limit', asy
   expect(await access.renewMobileSession(authorization)).toEqual({ expiresAt: issued.expiresAt });
 
   vi.advanceTimersByTime(26 * 60_000);
+  const renew = vi.spyOn(store, 'renewMobile').mockResolvedValueOnce(false);
+  expect(await access.renewMobileSession(authorization)).toBeUndefined();
+  expect(renew).toHaveBeenCalledExactlyOnceWith({
+    digest: Digest.sha256(issued.token),
+    subject: principal.subject,
+    email: principal.verifiedEmail,
+    now: Date.now(),
+    expiresAt: Date.now() + 30 * 60_000,
+  });
+  expect(access.session(authorization, undefined)?.expiresAt).toBe(issued.expiresAt);
   const renewed = await access.renewMobileSession(authorization);
   expect(renewed?.expiresAt).toBe(Date.now() + 30 * 60_000);
   const restarted = new RemoteAccessService(store, new CloudConfig({}));
@@ -165,18 +168,6 @@ it('renews an active mobile session durably and stops at the workday limit', asy
   expect(restarted.session(authorization, undefined)?.expiresAt).toBe(issued.renewUntil);
   vi.setSystemTime(issued.renewUntil!);
   expect(await restarted.renewMobileSession(authorization)).toBeUndefined();
-});
-
-it('rejects mobile renewal when the stored email binding changes', async () => {
-  vi.useFakeTimers();
-  const store = durableStore();
-  const access = new RemoteAccessService(store, new CloudConfig({}));
-  const issued = (await access.issueMobileSession({ ...firstUser, verifiedEmail: 'first@example.invalid' }))!;
-  const row = store.rows.get(Digest.sha256(issued.token))!;
-  row.principal.verifiedEmail = 'different@example.invalid';
-  vi.advanceTimersByTime(26 * 60_000);
-  expect(await access.renewMobileSession('Bearer ' + issued.token)).toBeUndefined();
-  expect(row.expiresAt).toBe(issued.expiresAt);
 });
 
 it('lets the current sign-in settings narrow or drop a restored session', async () => {

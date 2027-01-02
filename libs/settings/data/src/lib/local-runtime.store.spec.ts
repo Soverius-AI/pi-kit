@@ -1,3 +1,4 @@
+import { deferred } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import {
   localRuntimeCancel,
@@ -25,14 +26,6 @@ const job = (state: LocalRuntimeJob['state']): LocalRuntimeJob => ({
     ? { model: { id: 'downloaded', file: 'model.gguf', path: '/models/model.gguf', bytes: 64 } }
     : {}),
 });
-const deferred = <T>() => {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-};
-
 describe('local setup observation through the generated API', () => {
   const status = vi.fn(),
     download = vi.fn(),

@@ -1,3 +1,4 @@
+import { provider } from '@pi-kit/testing';
 import { LocalRuntimeStore } from '@pi-kit/settings/data';
 import { signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
@@ -7,13 +8,6 @@ import { LiteLlmStore, PiSettingsStore, ProviderCardsStore, SecretsStore, Settin
 import { LiteLlmConnectionPanel } from './litellm-connection';
 import { AddProviderWizard } from './add-provider-wizard';
 
-const provider = (over: Partial<ProviderInfo> & { id: string }): ProviderInfo => ({
-  name: over.id,
-  methods: ['api_key'],
-  configured: false,
-  stored: false,
-  ...over,
-});
 const providers: ProviderInfo[] = [
   provider({ id: 'anthropic', name: 'Anthropic', methods: ['api_key', 'oauth'], subscription: true }),
   provider({

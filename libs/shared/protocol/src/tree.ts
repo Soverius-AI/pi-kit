@@ -162,3 +162,79 @@ export const RawSessionTreeSchema = z
 export type RawSessionTree = z.infer<typeof RawSessionTreeSchema>;
 
 export const TreeQuerySchema = z.object({ raw: QueryFlagSchema.optional() });
+
+export const TurnHistoryRequestSchema = z
+  .object({
+    direction: z.enum(['undo', 'redo']),
+    /** Absent to preview. Confirmation is bound to the exact branch and snapshot pair. */
+    confirm: z.string().optional(),
+  })
+  .meta({ id: 'TurnHistoryRequest' });
+export type TurnHistoryRequest = z.infer<typeof TurnHistoryRequestSchema>;
+export const TurnHistorySchema = z
+  .object({
+    revision: z.string(),
+    files: z.array(z.string()),
+    applied: z.boolean(),
+    prompt: z.string(),
+    snapshot: z.boolean(),
+  })
+  .meta({ id: 'TurnHistory' });
+export type TurnHistory = z.infer<typeof TurnHistorySchema>;
+export const SideQuestionSchema = z
+  .object({
+    question: z.string().trim().min(1).max(8192),
+    conversation: z.uuid().optional(),
+    tools: z.literal(true).optional(),
+    revision: z.number().int().min(0).optional(),
+    fileRefs: z.array(z.string().max(512)).max(8).optional(),
+  })
+  .strict()
+  .refine(
+    (q) => (!q.tools || !!q.conversation) && (q.conversation === undefined) === (q.revision === undefined),
+    'Send conversation and revision together.',
+  )
+  .meta({ id: 'SideQuestion' });
+export const SideAnswerSchema = z.object({ answer: z.string() }).meta({ id: 'SideAnswer' });
+
+export const SideThreadSchema = z
+  .object({ id: z.uuid(), turns: z.array(z.object({ question: z.string(), answer: z.string() })) })
+  .meta({ id: 'SideThread' });
+export type SideThread = z.infer<typeof SideThreadSchema>;
+export type SideQuestion = z.infer<typeof SideQuestionSchema>;
+
+/** Does the filter match this row (title, label, turn number, the tools and files it touched, the model)? */
+export function rowMatches(row: TreeRow, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (row.kind === 'ghost') return false;
+  const haystack = [
+    row.preview,
+    row.label ?? '',
+    row.number,
+    row.model ?? '',
+    ...row.sub.flatMap((s) => [s.name, s.target ?? '']),
+  ]
+    .join('\n')
+    .toLowerCase();
+  return haystack.includes(q);
+}
+
+export function treeFilter(row: TreeRow, query: string) {
+  switch (query) {
+    case 'active':
+      return row.onActivePath;
+    case 'forks':
+      return row.childCount > 1;
+    case 'labels':
+      return !!row.label;
+    case 'users':
+      return row.kind === 'turn';
+    case 'tools':
+      return !!row.sub.length;
+    case 'no-tools':
+      return !row.sub.length;
+    default:
+      return rowMatches(row, query);
+  }
+}

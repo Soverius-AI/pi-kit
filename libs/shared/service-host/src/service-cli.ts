@@ -39,7 +39,7 @@ export interface CliContext {
   bootManager?: ServiceManager;
   /** The live host that owns the data folder, if one does. */
   discover(): HostDiscovery | undefined;
-  connect(host: HostDiscovery): Promise<RpcPeer>;
+  connect(host: HostDiscovery, signal?: AbortSignal): Promise<RpcPeer>;
   /** The last `lines` lines of a log file, or undefined when there is none. */
   tail(file: string, lines: number): string | undefined;
   sleep(ms: number): Promise<void>;
@@ -113,6 +113,9 @@ ${WATCHDOG_USAGE}
 For example, use "pi-kit service logs", not "pi-kit logs".
 
 ${SETTINGS_USAGE}
+  pi-kit console [folder]   Start a coding thread here or in a folder (use --resume <id> to join one)
+  pi-kit console --list     List threads and their ids
+  pi-kit console --machine <name|id>  Pick a project on a paired machine, or use --list or --resume <id>
 ${OPEN_USAGE}
 ${DESKTOP_USAGE}
 ${REMOTE_USAGE}

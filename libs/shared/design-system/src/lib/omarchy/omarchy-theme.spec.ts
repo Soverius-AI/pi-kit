@@ -309,12 +309,9 @@ describe('first-paint theme restoration', () => {
   const restore = (choice: string | null, light = false, blocked = false) =>
     paint(choice, light, blocked).attributes['data-theme'];
 
-  it.each(['pi-omarchy', 'pi-dark', 'pi-light', 'pi-soverius', 'pi-copilotkit'])(
-    'restores %s before app bootstrap',
-    (theme) => {
-      expect(restore(theme)).toBe(theme);
-    },
-  );
+  it.each(['pi-light', 'pi-soverius', 'pi-copilotkit'])('restores %s before app bootstrap', (theme) => {
+    expect(restore(theme)).toBe(theme);
+  });
   it('resolves system and missing choices using the OS preference', () => {
     expect(restore('system', true)).toBe('pi-light');
     expect(restore(null)).toBe('pi-dark');

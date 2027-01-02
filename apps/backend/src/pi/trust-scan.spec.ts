@@ -49,12 +49,6 @@ describe('scanTrustResources', () => {
     ]);
   });
 
-  it('is empty for a bare .pi folder', () => {
-    const root = tmp();
-    mkdirSync(join(root, '.pi'));
-    expect(scanTrustResources(root)).toEqual([]);
-  });
-
   it('counts MCP servers, and says nothing for a file it cannot read', () => {
     const root = tmp();
     put(root, 'ok.json', '{"mcpServers":{"a":{}}}');

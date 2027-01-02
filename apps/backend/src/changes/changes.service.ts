@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { addedFileHunks } from '@pi-kit/pi-adapter';
@@ -53,12 +54,31 @@ export class ChangesService {
 
   // ---- reads
 
-  async list(threadId: string, source: ChangeSource): Promise<ChangesList> {
+  async list(threadId: string, source: ChangeSource, base?: string): Promise<ChangesList> {
     const cwd = await this.threads.cwdOf(threadId);
     const notGit: ChangesList = { source, cwd, git: false, files: [], note: NOT_GIT_NOTE };
     if (source !== 'thread') {
       if (!(await git.isWorkTree(cwd))) return notGit;
-      return source === 'worktree' ? await this.worktreeList(cwd) : await this.outcomeList(threadId, cwd);
+      if (source === 'last') {
+        const delta = await this.last(threadId, cwd);
+        const changes = delta?.files.length
+          ? await delta.shadow.changes(delta.startTree, delta.endTree, delta.files)
+          : [];
+        return {
+          source,
+          cwd,
+          git: true,
+          files: changes.slice(0, MAX_FILES).map((f) => ({
+            path: f.path,
+            status: f.status,
+            added: f.added ?? 0,
+            removed: f.removed ?? 0,
+            binary: f.added === null,
+          })),
+          note: delta ? undefined : 'No attributable snapshot for the last turn.',
+        };
+      }
+      return source === 'worktree' ? await this.worktreeList(cwd) : await this.outcomeList(threadId, cwd, source, base);
     }
     // The snapshots answer whether this is a git work tree too.
     const files = await this.threadFiles(threadId, cwd);
@@ -73,13 +93,49 @@ export class ChangesService {
     };
   }
 
-  async file(threadId: string, source: ChangeSource, path: string): Promise<DiffModel> {
+  private async last(id: string, cwd: string) {
+    await this.threads.openSession(id);
+    try {
+      return (await this.snapshots.turnAt(this.sessions, id, cwd, this.sessions.leafId(id) ?? undefined))?.delta;
+    } catch (e) {
+      throw new ConflictException(e instanceof Error ? e.message : 'No snapshot available.');
+    }
+  }
+
+  async mark(id: string, key: string, reviewed: boolean) {
+    await this.threads.cwdOf(id);
+    await this.repo.mark(id, key, reviewed);
+  }
+
+  async file(threadId: string, source: ChangeSource, path: string, base?: string): Promise<DiffModel> {
+    const model = await this.patch(threadId, source, path, base);
+    if (!model.hunks.length || model.tooLarge || model.binary) return model;
+    const reviewKey = createHash('sha256')
+      .update(JSON.stringify([source, base, model]))
+      .digest('hex');
+    return { ...model, reviewKey, reviewed: await this.repo.mark(threadId, reviewKey) };
+  }
+
+  private async patch(threadId: string, source: ChangeSource, path: string, base?: string): Promise<DiffModel> {
     const cwd = await this.threads.cwdOf(threadId);
     const rel = posixRelative(path);
     insideWorkspace(cwd, rel);
     if (source !== 'thread') {
       if (!(await git.isWorkTree(cwd))) return emptyModel(rel, 'M', { note: NOT_GIT_NOTE });
-      return source === 'worktree' ? await this.worktreeFile(cwd, rel) : await this.outcomeFile(threadId, cwd, rel);
+      if (source === 'last') {
+        const delta = await this.last(threadId, cwd);
+        if (!delta?.files.includes(rel)) return emptyModel(rel, 'M', { note: 'No matching last-turn snapshot.' });
+        const [file] = await delta.shadow.changes(delta.startTree, delta.endTree, [rel]);
+        if (!file || file.added === null) return emptyModel(rel, file?.status ?? 'M', { binary: true });
+        return modelFromPatch({
+          path: rel,
+          status: file.status,
+          patch: await delta.shadow.patch(delta.startTree, delta.endTree, rel),
+        });
+      }
+      return source === 'worktree'
+        ? await this.worktreeFile(cwd, rel)
+        : await this.outcomeFile(threadId, cwd, rel, source, base);
     }
     const state = await this.snapshots.threadChanges(threadId, cwd);
     if (!state) return emptyModel(rel, 'M', { note: NOT_GIT_NOTE });
@@ -143,13 +199,13 @@ export class ChangesService {
       await state.shadow.restore(change.before, rel).catch(() => {
         throw new ConflictException(`${GONE_NOTE} ${rel} cannot be put back.`);
       });
-      this.snapshots.forgetNow();
-      return;
+    } else {
+      if (!(await git.isWorkTree(cwd))) throw notGit;
+      const entry = (await git.statusEntries(cwd)).find((e) => e.path === rel);
+      if (entry?.x === '?' && entry.y === '?') rmSync(absolute, { force: true });
+      else await git.restoreToHead(cwd, rel);
     }
-    if (!(await git.isWorkTree(cwd))) throw notGit;
-    const entry = (await git.statusEntries(cwd)).find((e) => e.path === rel);
-    if (entry?.x === '?' && entry.y === '?') rmSync(absolute, { force: true });
-    else await git.restoreToHead(cwd, rel);
+    await this.repo.dropFileComments(threadId, rel);
     this.snapshots.forgetNow();
   }
 
@@ -178,9 +234,9 @@ export class ChangesService {
     return await this.repo.comments(threadId);
   }
 
-  async putComments(threadId: string, comments: ReviewComment[]): Promise<void> {
+  async putComments(threadId: string, comments: ReviewComment[], base?: ReviewComment[]): Promise<ReviewComment[]> {
     await this.threads.cwdOf(threadId);
-    await this.repo.replaceComments(threadId, comments);
+    return this.repo.replaceComments(threadId, comments, base);
   }
 
   // ---- "This thread"
@@ -264,7 +320,7 @@ export class ChangesService {
     const status: FileStatus = untracked || entry.x === 'A' ? 'A' : entry.x === 'D' || entry.y === 'D' ? 'D' : 'M';
     const absolute = join(cwd, rel);
     if (status === 'A') {
-      if (!existsSync(absolute)) return emptyModel(rel, 'A', {});
+      if (!existsSync(absolute) || !lstatSync(absolute).isFile()) return emptyModel(rel, 'A', {});
       const buffer = readFileSync(absolute);
       if (looksBinary(buffer)) return emptyModel(rel, 'A', { binary: true });
       return modelFromAddedText(rel, buffer.toString('utf8'));
@@ -277,11 +333,28 @@ export class ChangesService {
   // ---- "Outcome"
 
   /** `git diff base..head` of the thread's outcome: the commits that are its result, in the folder it works in (the project's once its worktree is gone). */
-  private async outcomeList(threadId: string, cwd: string): Promise<ChangesList> {
-    const range = await this.outcomes.range(threadId);
+  private async range(id: string, cwd: string, source: ChangeSource, base?: string) {
+    if (source === 'outcome') return this.outcomes.range(id);
+    if (!base || !/^[-a-zA-Z0-9_./]+$/.test(base) || base.includes('..'))
+      throw new BadRequestException('Choose a local base branch.');
+    const resolve = async (ref: string) =>
+      (await git.git(cwd, ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'])).trim();
+    try {
+      const head = await resolve('HEAD');
+      return {
+        head: source === 'combined' ? undefined : head,
+        base: (await git.git(cwd, ['merge-base', await resolve('refs/heads/' + base), head])).trim(),
+      };
+    } catch {
+      throw new BadRequestException('Unknown or unrelated local branch.');
+    }
+  }
+
+  private async outcomeList(threadId: string, cwd: string, source: ChangeSource, base?: string): Promise<ChangesList> {
+    const range = await this.range(threadId, cwd, source, base);
     if (!range)
       return {
-        source: 'outcome',
+        source,
         cwd,
         git: true,
         files: [],
@@ -291,16 +364,26 @@ export class ChangesService {
       git.nameStatusRange(cwd, range.base, range.head),
       git.numstat(cwd, range.base, range.head),
     ]);
+    if (source === 'combined') {
+      for (const entry of await git.statusEntries(cwd)) {
+        if (entry.x !== '?' || statuses.has(entry.path)) continue;
+        statuses.set(entry.path, 'A');
+      }
+    }
     const paths = [...statuses.keys()].sort((a, b) => a.localeCompare(b));
     const files: ChangedFile[] = paths.slice(0, MAX_FILES).map((path) => {
-      const stat = stats.get(path);
+      let stat = stats.get(path);
       const status = statuses.get(path) ?? 'M';
+      if (stat === undefined && source === 'combined' && status === 'A') {
+        const counted = countLines(join(cwd, path));
+        stat = counted ? { ...counted, removed: 0 } : null;
+      }
       return stat === null
         ? { path, status, added: 0, removed: 0, binary: true }
         : { path, status, added: stat?.added ?? 0, removed: stat?.removed ?? 0 };
     });
     return {
-      source: 'outcome',
+      source,
       cwd,
       git: true,
       files,
@@ -308,10 +391,18 @@ export class ChangesService {
     };
   }
 
-  private async outcomeFile(threadId: string, cwd: string, rel: string): Promise<DiffModel> {
-    const range = await this.outcomes.range(threadId);
+  private async outcomeFile(
+    threadId: string,
+    cwd: string,
+    rel: string,
+    source: ChangeSource,
+    base?: string,
+  ): Promise<DiffModel> {
+    const range = await this.range(threadId, cwd, source, base);
     if (!range) return emptyModel(rel, 'M', { note: 'This thread has no outcome yet.' });
     const status = (await git.nameStatusRange(cwd, range.base, range.head)).get(rel);
+    if (!status && source === 'combined' && (await git.statusEntries(cwd)).some((e) => e.path === rel && e.x === '?'))
+      return this.worktreeFile(cwd, rel);
     if (!status) return emptyModel(rel, 'M', { note: 'The outcome did not change this file.' });
     const patch = await git.diffFile(cwd, range.base, rel, range.head);
     if (/^Binary files .* differ$/m.test(patch)) return emptyModel(rel, status, { binary: true });
@@ -328,6 +419,7 @@ export class ChangesService {
 /** Added lines of a new file, or `undefined` if it is binary or unreadable. */
 function countLines(path: string): { added: number } | undefined {
   try {
+    if (!lstatSync(path).isFile()) return undefined;
     const buffer = readFileSync(path);
     if (looksBinary(buffer)) return undefined;
     return { added: addedFileHunks(buffer.toString('utf8')).reduce((n, h) => n + h.newLines, 0) };

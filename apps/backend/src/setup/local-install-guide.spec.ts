@@ -28,6 +28,7 @@ describe('local installation guidance', () => {
     const guide = localInstallGuide('linux', false)!;
     expect(guide.manager).toBe('manual');
     expect(guide.prerequisites).toBeUndefined();
+    expect(guide.builds.map((entry) => entry.id)).toEqual(['cpu', 'cuda', 'vulkan']);
     expect(guide.builds.every((entry) => !entry.command.includes('apt-get'))).toBe(true);
     expect(localInstallGuide('win32', false)).toBeUndefined();
   });

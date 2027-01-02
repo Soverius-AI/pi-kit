@@ -7,20 +7,18 @@ import {
   isDeviceConnection,
   WorkbenchSelectionSchema,
   peersList,
-  peersProjects,
+  availableMachines,
+  type Machine,
+  machineProjects,
   unwrap,
   workbenchFragment,
-  workspacesWorkspaces,
   type WorkbenchSelection,
 } from '@pi-kit/api';
 import type { PeerManager, ProjectRef, Workspace } from '@pi-kit/protocol';
 import { writeStorage } from './store';
 
 export type EnvironmentStatus = 'online' | 'checking' | 'offline';
-export interface EnvironmentProjects {
-  instanceId: string;
-  name: string;
-  local: boolean;
+export interface EnvironmentProjects extends Machine {
   projects: Workspace[];
   loading: boolean;
   error?: string;
@@ -101,12 +99,7 @@ export class EnvironmentsStore {
         if (this.stopped) return;
         this.manager.set(manager);
         const previous = this.groups();
-        const descriptors = [
-          { instanceId: manager.self.instanceId, name: manager.self.name, local: true },
-          ...manager.peers
-            .filter((peer) => peer.state === 'active')
-            .map((peer) => ({ instanceId: peer.peerId, name: peer.name, local: false })),
-        ];
+        const descriptors = availableMachines(manager);
         this.groups.set(
           descriptors.map((descriptor) => ({
             projects: [],
@@ -142,11 +135,7 @@ export class EnvironmentsStore {
     patch({ loading: true });
     const pending = (async () => {
       try {
-        const projects = group.local
-          ? await unwrap(workspacesWorkspaces({ client: this.api.client }))
-          : await unwrap(peersProjects({ client: this.api.client, path: { peerId: instanceId } }));
-        if (projects.some((project) => project.instanceId && project.instanceId !== instanceId))
-          throw new Error('Project owner mismatch.');
+        const projects = await machineProjects(group, { client: this.api.client });
         patch({ projects, loading: false, error: undefined });
       } catch {
         patch({ loading: false, error: 'unavailable' });

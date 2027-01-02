@@ -123,8 +123,9 @@ describe('McpSection', () => {
     expect(mcp.closeWizard).toHaveBeenCalledOnce();
   });
 
-  it('is one list of every server: catalog services with their names, servers of your own with their command and file', () => {
+  it('shows each configured server with its scope, state and available actions', () => {
     const f = render();
+    expect(q(f, '[data-setting=mcp-servers] header p')?.textContent).toContain('3 servers on, 1 needs a look');
     const rows = Array.from(el(f).querySelectorAll('.pk-item'));
     expect(rows.map((r) => r.getAttribute('data-server'))).toEqual(['linear', 'github', 'playwright', 'slack']);
     expect(q(f, '[data-server=linear] .nm')?.textContent).toContain('Linear');
@@ -135,19 +136,11 @@ describe('McpSection', () => {
     // no catalog of services that are not connected on the page: that is the wizard's gallery
     expect(q(f, '[data-testid=connector-notion]')).toBeNull();
     expect(el(f).querySelector('pk-connectors-section')).toBeNull();
-  });
-
-  it('says the state, the scope and the tool count of each', () => {
-    const f = render();
     expect(q(f, '[data-testid=state-linear]')?.textContent).toBe('connected');
     expect(q(f, '[data-testid=state-github]')?.textContent).toBe('needs sign-in');
     expect(q(f, '[data-testid=state-slack]')?.textContent).toBe('off');
     expect(q(f, '[data-server=playwright] .chip.off')?.textContent).toBe('project');
     expect(q(f, '[data-testid=tools-count-playwright]')?.textContent).toBe('21 tools');
-  });
-
-  it('puts the one text button a state needs on its row: Sign in, Turn on', () => {
-    const f = render();
     q(f, '[data-testid=signin-github]')?.click();
     expect(mcp.login).toHaveBeenCalledWith('github');
     q(f, '[data-testid=turn-on-slack]')?.click();
@@ -167,6 +160,8 @@ describe('McpSection', () => {
 
   it('Edit opens the details of that server, and More has Reconnect, Turn off, Sign out and Remove', () => {
     const f = render();
+    for (const b of Array.from(el(f).querySelectorAll<HTMLButtonElement>('button.btn-square')))
+      expect(b.getAttribute('aria-label'), b.outerHTML).toBeTruthy();
     q(f, '[data-testid=edit-linear]')?.click();
     expect(mcp.openEdit).toHaveBeenCalledWith('linear', 'user');
     q(f, '[data-testid=edit-playwright]')?.click();
@@ -179,12 +174,6 @@ describe('McpSection', () => {
     f.detectChanges();
     expect(mcp.disconnect).toHaveBeenCalledWith('linear');
     expect(el(f).querySelector('pk-context-menu')).toBeNull();
-  });
-
-  it('every icon-only button has a name', () => {
-    const f = render();
-    for (const b of Array.from(el(f).querySelectorAll<HTMLButtonElement>('button.btn-square')))
-      expect(b.getAttribute('aria-label'), b.outerHTML).toBeTruthy();
   });
 
   it('the "+" opens the wizard; an empty list invites with the same', () => {

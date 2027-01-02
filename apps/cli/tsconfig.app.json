@@ -2,9 +2,10 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "../../dist/out-tsc",
-    "module": "node16",
+    "module": "node20",
     "moduleResolution": "node16",
-    "lib": ["es2022", "dom"],
+    "rewriteRelativeImportExtensions": true,
+    "lib": ["es2024", "dom"],
     "types": ["node"],
     "esModuleInterop": true
   },

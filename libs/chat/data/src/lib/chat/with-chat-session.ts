@@ -6,7 +6,7 @@ import { HttpAgent } from '@ag-ui/client';
 import { computed, effect, signal, untracked } from '@angular/core';
 import { type SignalStoreFeatureType, patchState, signalStoreFeature, type, withHooks } from '@ngrx/signals';
 import { withChatTools } from './with-chat-tools';
-import { ThreadReplayAgent } from '../thread-replay-agent';
+import { ThreadReplayAgent } from '@pi-kit/agent-client';
 
 /** Owns replay connections, retries, completion requests and composer bus effects. */
 export function withChatSession<_>() {
@@ -106,7 +106,7 @@ export function withChatSession<_>() {
         const resetThread = (): void => {
           internal.threadEpoch++;
           connection.update((count) => count + 1);
-          internal.pendingRun = undefined;
+          internal.rejoin.take();
           store._cancelRequests();
           store._resetModels();
           store._resetFeedback();
@@ -142,8 +142,8 @@ export function withChatSession<_>() {
         };
 
         const selectedEngine = computed(() => engineKey(threads.selected()?.harness));
+        let awaitingInitialStatus = false;
         let lastEngine: string | undefined;
-        let lastCompletedRun: string | undefined;
         // Connect the agent to the selected thread: empty it, then replay the stored log.
         effect((onCleanup) => {
           const threadId = threads.selectedId();
@@ -157,7 +157,8 @@ export function withChatSession<_>() {
             lastEngine = engine;
             if (changedEngine && threadId && internal.selectionThreadId === threadId) replay.forget(threadId);
             if (internal.selectionThreadId !== threadId || changedEngine) {
-              lastCompletedRun = threads.selected()?.state.lastRunId;
+              awaitingInitialStatus = !threads.selected();
+              internal.rejoin.reset(threads.selected()?.state.lastRunId);
               internal.selectionThreadId = threadId;
               internal.selectionEpoch++;
             }
@@ -219,22 +220,27 @@ export function withChatSession<_>() {
         // only lastRunId reaches us. A later title edit or read receipt repeats that same id.
         const stopStatus = threads.onStatusEvent((event) => {
           if (event.type === 'gone') return store._forgetDraft(event.id);
-          if (event.type !== 'state' || event.id !== store.threadId()) return;
+          const id = store.threadId();
+          if (!id) return;
+          const state =
+            event.type === 'snapshot'
+              ? event.states[id]
+              : event.type === 'state' && event.id === id
+                ? event.state
+                : undefined;
+          if (!state) return;
+          // Only the first snapshot during initial hydration can seed a missing selection.
+          // A later snapshot may be the only indication of a missed short turn.
+          if (awaitingInitialStatus && event.type === 'snapshot' && store.loading())
+            internal.rejoin.reset(state.lastRunId);
+          awaitingInitialStatus = false;
           // An unanswered question can take precedence over 'running' while the run is active.
-          const run = event.state.run ?? event.state.lastRunId;
-          if (!run && event.state.activity !== 'running') return;
-          if (event.state.lastRunId) {
-            if (event.state.lastRunId === lastCompletedRun) return;
-            lastCompletedRun = event.state.lastRunId;
-          }
-          // A run seen here is no news, unless its stream was cut off and the host now says that it waits or is over.
-          if (run && internal.seenRuns.has(run) && (event.state.activity === 'running' || !store._runCutOff())) return;
-          // Another run is going here: pi may start the next turn the moment the last one ends (an agent's question right after the
-          // answer to the one before), before this transcript saw that end. It is joined once the run here is over.
-          if (store.running()) {
-            if (run) internal.pendingRun = run;
-            return;
-          }
+          const run = state.run ?? state.lastRunId;
+          if (!run && state.activity !== 'running') return;
+          if (run) {
+            if (!internal.rejoin.observe(state, store._runCutOff())) return;
+            if (store.running() || !internal.rejoin.take()) return;
+          } else if (store.running()) return;
           if (store.loading()) internal.rejoinWanted = true;
           else store.reconnect();
         });
@@ -255,9 +261,7 @@ export function withChatSession<_>() {
                 void threads.refresh();
                 bus.markTreeStale();
               }
-              const pending = internal.pendingRun;
-              internal.pendingRun = undefined;
-              if (pending && id && !internal.seenRuns.has(pending)) {
+              if (id && internal.rejoin.take()) {
                 if (store.loading()) internal.rejoinWanted = true;
                 else store.reconnect();
               }

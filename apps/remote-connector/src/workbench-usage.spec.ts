@@ -49,16 +49,18 @@ class Run {
 }
 
 describe('WorkbenchUsage', () => {
-  it('sums the usage events between RUN_STARTED and RUN_FINISHED of its run', () => {
-    expect(
-      Run.report(
-        Run.turn('usage:m0', 1000),
-        Run.started,
-        Run.turn('usage:m1', 10),
-        Run.turn('usage:m2', 5),
-        Run.finished,
-      ),
-    ).toEqual(Run.measured(2, 15));
+  const first = Run.turn('usage:m1', 10);
+  const anonymous = Run.turn(undefined, 1);
+  it.each([
+    ['ignores earlier usage', [Run.turn('usage:m0', 1000), Run.started, first, Run.turn('usage:m2', 5)], 2, 15],
+    [
+      'replaces repeated ids and counts each anonymous event',
+      [Run.started, first, Run.turn('usage:m1', 100), anonymous, anonymous],
+      3,
+      102,
+    ],
+  ])('%s', (_, events, requests, input) => {
+    expect(Run.report(...events, Run.finished)).toEqual(Run.measured(requests, input));
   });
 
   it('reads events split across chunks, in the middle of a line or of a character', () => {
@@ -69,23 +71,13 @@ describe('WorkbenchUsage', () => {
     );
   });
 
-  it('skips lines that are not data lines and data lines that are not events', () => {
+  it.each([
+    ['skips non-event lines', ': keep-alive\nevent: message\ndata: [1,2]\n\n', Run.measured(1, 10)],
+    ['rejects malformed JSON before the run', 'data: not json\n', undefined],
+  ])('%s', (_, prefix, expected) => {
     const run = new Run();
-    run.usage.append(Buffer.from(': keep-alive\nevent: message\ndata: [1,2]\n\n'));
-    expect(run.read(Run.bytes(Run.started, Run.turn('usage:m1', 10), Run.finished))).toEqual(Run.measured(1, 10));
-  });
-
-  it('counts the latest usage of a message once and usage without a message id per event', () => {
-    expect(
-      Run.report(
-        Run.started,
-        Run.turn('usage:m1', 10),
-        Run.turn('usage:m1', 100),
-        Run.turn(undefined, 1),
-        Run.turn(undefined, 1),
-        Run.finished,
-      ),
-    ).toEqual(Run.measured(3, 102));
+    run.usage.append(Buffer.from(prefix));
+    expect(run.read(Run.bytes(Run.started, first, Run.finished))).toStrictEqual(expected);
   });
 
   it('measures a run that ends with RUN_ERROR and ignores what follows the end', () => {
@@ -94,17 +86,10 @@ describe('WorkbenchUsage', () => {
     );
   });
 
-  it.each([
-    { name: 'nothing was read', events: [] },
-    { name: 'the run never started', events: [Run.turn('usage:m1', 10), Run.finished] },
-  ])('has no report when $name', ({ events }) => {
-    expect(Run.report(...events)).toBeUndefined();
-  });
-
-  it('has no report when a line before the start is not JSON, whatever follows', () => {
+  it('has no usage before a run starts, even if turn events arrive', () => {
     const run = new Run();
-    run.usage.append(Buffer.from('data: not json\n'));
-    expect(run.read(Run.bytes(Run.started, Run.turn('usage:m1', 10), Run.finished))).toBeUndefined();
+    expect(run.usage.report()).toBeUndefined();
+    expect(run.read(Run.bytes(first, Run.finished))).toBeUndefined();
   });
 
   it.each([

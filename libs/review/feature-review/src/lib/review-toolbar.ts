@@ -1,8 +1,9 @@
+import { DialogStore } from '@pi-kit/data-access';
 import { Component, inject } from '@angular/core';
 import { PkSegmented } from '@pi-kit/design-system';
 import { TranslocoPipe } from '@pi-kit/i18n';
 import { ChangesStore } from '@pi-kit/review/data';
-import type { ChangeSource } from '@pi-kit/protocol';
+import { branchSource, type ChangeSource } from '@pi-kit/protocol';
 
 /** Review navigation stays visible while the code scrolls; full paths remain available in the file picker. */
 @Component({
@@ -18,6 +19,9 @@ import type { ChangeSource } from '@pi-kit/protocol';
     >
       <option value="thread">{{ 'review.changesPanel.thisThread' | transloco }}</option>
       <option value="worktree">{{ 'review.changesPanel.workingTree' | transloco }}</option>
+      <option value="last">Last turn</option>
+      <option value="base">Commits since branch</option>
+      <option value="combined">All changes since branch</option>
       <option value="outcome" [disabled]="!review.hasOutcome()">{{ 'review.changesPanel.outcome' | transloco }}</option>
     </select>
     <div class="pk-review-navigation">
@@ -78,8 +82,16 @@ import type { ChangeSource } from '@pi-kit/protocol';
 export class ReviewToolbar {
   protected readonly review = inject(ChangesStore);
 
-  protected source(event: Event): void {
-    this.review.setSource((event.target as HTMLSelectElement).value as ChangeSource);
+  private readonly dialogs = inject(DialogStore);
+  protected async source(event: Event): Promise<void> {
+    const id = this.review.threadId();
+    const select = event.target as HTMLSelectElement;
+    const source = select.value as ChangeSource;
+    const branch = branchSource(source)
+      ? (await this.dialogs.askName(this.review.baseBranch(), 'Compare with local branch', 'Branch'))?.trim()
+      : undefined;
+    if (id === this.review.threadId()) this.review.setSource(source, branch);
+    select.value = this.review.source();
   }
 
   protected select(event: Event): void {

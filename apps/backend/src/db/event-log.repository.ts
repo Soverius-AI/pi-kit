@@ -157,7 +157,20 @@ export class EventLogRepository {
     this.generations.delete(threadId);
     await this.db.prepare('DELETE FROM thread_events WHERE thread_id=?').run(threadId);
   }
+  /** Held across snapshot application and tree navigation. Already-admitted runs are checked via runsOf. */
+  readonly moving = new Set<string>();
+
+  async overlaps(run: RunRow) {
+    return !!(await this.db
+      .prepare(
+        `SELECT 1 FROM runs WHERE thread_id<>? AND (folder=? OR shadow_dir=?)
+      AND (status='running' OR (started_at<=? AND (ended_at IS NULL OR ended_at>=?))) LIMIT 1`,
+      )
+      .get(run.threadId, run.folder, run.shadowDir, run.endedAt, run.startedAt));
+  }
+
   async beginRun(threadId: string, runId: string): Promise<void> {
+    if (this.moving.has(threadId)) throw new ConflictException('Wait for turn history to finish.');
     const result = await this.db
       .prepare(
         `INSERT INTO runs(run_id,thread_id,status,started_at) SELECT ?,?,'running',?

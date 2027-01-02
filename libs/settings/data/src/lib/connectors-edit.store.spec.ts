@@ -11,7 +11,7 @@ import {
 } from '@pi-kit/api';
 import { ToastStore } from '@pi-kit/data-access';
 import { CONNECTOR_CATALOG, type McpActionResult, type McpOverview, type McpServerBody } from '@pi-kit/protocol';
-import { fakeThreads, thread } from '@pi-kit/testing';
+import { deferNext, fakeThreads, thread, flushEffects } from '@pi-kit/testing';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { ConnectorsStore } from './connectors.store';
 
@@ -71,8 +71,7 @@ describe('ConnectorsStore: editing', () => {
 
   const make = async () => {
     const store = TestBed.inject(ConnectorsStore);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     return store;
   };
 
@@ -164,18 +163,11 @@ describe('ConnectorsStore: editing', () => {
   it('does not publish a completed file save into another thread', async () => {
     const mcp = await make();
     const oldOverview = current;
-    let finish!: (saved: Awaited<ReturnType<typeof api.saveFile>>) => void;
-    api.saveFile.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<Awaited<ReturnType<typeof api.saveFile>>>(api.saveFile);
     const pending = mcp.saveFile('project', '{}', 5);
     current = overview(server('other-project', 'connected'));
     threads.open(thread('t2'));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     finish({
       file: { scope: 'project', path: '/old/mcp.json', text: '{}', mtime: 6, exists: true },
       message: 'Saved.',

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { deferred } from '../testing';
 import { runProcess } from './process-runner';
 
 describe('managed process groups', () => {
@@ -9,10 +10,7 @@ describe('managed process groups', () => {
       const controller = new AbortController();
       let childPid: number | undefined;
       let leaderPid: number | undefined;
-      let ready!: () => void;
-      const started = new Promise<void>((resolve) => {
-        ready = resolve;
-      });
+      const { promise: started, resolve: ready } = deferred();
       const descendant = `process.on('SIGTERM',()=>{});process.stdout.write('ready\\n');setInterval(()=>{},1000);`;
       const script = `const {spawn}=require('node:child_process');const child=spawn(process.execPath,['-e',${JSON.stringify(descendant)}],{stdio:['ignore','pipe','ignore']});child.stdout.once('data',()=>process.stdout.write('child='+child.pid+'\\n'));setInterval(()=>{},1000);`;
       const running = runProcess({

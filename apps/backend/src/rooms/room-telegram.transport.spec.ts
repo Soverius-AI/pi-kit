@@ -1,9 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { ConflictException, HttpException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TelegramMessage, TelegramUpdate } from '@chat-adapter/telegram';
+import { setTimeout as wait } from 'node:timers/promises';
+import { deferred, testDatabase, testRoom } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { MetaRepository } from '../db/meta.repository';
 import { RoomsRepository } from '../db/rooms.repository';
@@ -15,7 +14,7 @@ const TOKEN = '123456:abcdefghijklmnopqrstuvwxyz1234567890';
 const NEXT_TOKEN = '123456:zyxwvutsrqponmlkjihgfedcba1234567890';
 const OTHER_TOKEN = '999999:abcdefghijklmnopqrstuvwxyz1234567890';
 const CODE = 'a'.repeat(24);
-let dir: string, db: DatabaseService, meta: MetaRepository, transport: RoomTelegramTransport;
+let db: DatabaseService, meta: MetaRepository, transport: RoomTelegramTransport;
 let token: string,
   updates: TelegramUpdate[],
   polls: Record<string, unknown>[],
@@ -48,27 +47,30 @@ function credentials(): RoomTelegramCredentials {
 function fresh(): RoomTelegramTransport {
   return new RoomTelegramTransport(credentials(), meta);
 }
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', abort);
-      resolve();
-    }, ms);
-    const abort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('stopped', 'AbortError'));
-    };
-    if (signal?.aborted) abort();
-    else signal?.addEventListener('abort', abort, { once: true });
-  });
+function receiving() {
+  const receive = vi.fn(async (_message: PhoneMessage) => undefined);
+  transport.receive = receive;
+  return receive;
+}
+function intercept(method: string, handler: () => Response | undefined) {
+  const api = fetch;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (String(input).endsWith('/' + method)) {
+        const answer = handler();
+        if (answer) return answer;
+      }
+      return api(input, options);
+    }),
+  );
 }
 async function checkpoint(): Promise<Record<string, unknown>> {
   const all = await meta.allSettings();
   return Object.fromEntries(Object.entries(all).filter(([key]) => key.startsWith('rooms.telegram.polling:')));
 }
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pi-room-telegram-'));
-  db = await DatabaseService.create({ dataDir: dir });
+  db = await testDatabase();
   meta = new MetaRepository(db);
   token = TOKEN;
   updates = [];
@@ -91,8 +93,7 @@ beforeEach(async () => {
       const method = url.split('/').at(-1) ?? '';
       methods.push(method);
       const body = JSON.parse(String(options?.body ?? '{}')) as Record<string, unknown>;
-      const reply = (result: unknown) =>
-        new Response(JSON.stringify({ ok: true, result }), { headers: { 'content-type': 'application/json' } });
+      const reply = (result: unknown) => Response.json({ ok: true, result });
       if (method === 'getMe') {
         if (failure) throw new Error(`unsafe ${TOKEN}`);
         return reply({
@@ -109,7 +110,7 @@ beforeEach(async () => {
         polls.push(body);
         const offset = Number(body.offset ?? 0);
         updates = updates.filter((value) => value.update_id >= offset);
-        if (!updates.length) await wait(25, options?.signal ?? undefined);
+        if (!updates.length) await wait(25, undefined, { signal: options?.signal ?? undefined });
         return reply(updates);
       }
       if (method === 'sendMessage') {
@@ -130,23 +131,17 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await transport.disconnect();
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('Telegram Rooms with the real official SDK', () => {
   it('keeps a single self-recovering poll failure quiet and ignores expected shutdown aborts', async () => {
-    const api = fetch;
     let attempts = 0;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
-        if (String(input).endsWith('/getUpdates') && ++attempts === 1) throw new Error(`temporary failure ${TOKEN}`);
-        return api(input, options);
-      }),
-    );
+    intercept('getUpdates', () => {
+      if (++attempts === 1) throw new Error(`temporary failure ${TOKEN}`);
+      return undefined;
+    });
     await transport.connect();
     await vi.waitFor(() => expect(attempts).toBe(1));
     expect(transport.error).toBeNull();
@@ -158,17 +153,12 @@ describe('Telegram Rooms with the real official SDK', () => {
   });
 
   it('clears repeated polling errors after healthy receive while a successful send alone does not hide the outage', async () => {
-    const api = fetch;
     let unavailable = true;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
-        if (String(input).endsWith('/getUpdates') && unavailable) throw new Error(`network failure ${TOKEN}`);
-        return api(input, options);
-      }),
-    );
-    const receive = vi.fn(async (_message: PhoneMessage) => undefined);
-    transport.receive = receive;
+    intercept('getUpdates', () => {
+      if (unavailable) throw new Error(`network failure ${TOKEN}`);
+      return undefined;
+    });
+    const receive = receiving();
     await transport.connect();
     await vi.waitFor(() => expect(transport.error).toContain('polling is temporarily unavailable'), { timeout: 3000 });
     expect(transport.phase).toBe('connected');
@@ -184,23 +174,11 @@ describe('Telegram Rooms with the real official SDK', () => {
   it.each([401, 403, 404, 409])(
     'keeps a current HTTP %i polling configuration failure actionable even while other API requests succeed',
     async (status) => {
-      const api = fetch;
       let rejected = 0;
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
-          if (String(input).endsWith('/getUpdates')) {
-            rejected++;
-            return new Response(
-              JSON.stringify({ ok: false, error_code: status, description: `Unauthorized ${TOKEN}` }),
-              {
-                status,
-              },
-            );
-          }
-          return api(input, options);
-        }),
-      );
+      intercept('getUpdates', () => {
+        rejected++;
+        return Response.json({ ok: false, error_code: status, description: `Unauthorized ${TOKEN}` }, { status });
+      });
       await transport.connect();
       await vi.waitFor(() => expect(transport.error).toContain(status === 409 ? 'only one app' : 'BotFather'));
       await transport.send('telegram:-1001', 'outbound succeeds independently');
@@ -226,41 +204,40 @@ describe('Telegram Rooms with the real official SDK', () => {
     await vi.waitFor(() => expect(transport.error).toBeNull());
   });
 
-  it('keeps checkpoint failures visible and recovers once the formerly unpersisted input is durably admitted', async () => {
-    updates = [update('/memory')];
-    const write = vi.spyOn(meta, 'setSetting').mockRejectedValue(new Error('disk unavailable'));
+  function failCheckpoint() {
+    updates = [update('/memory', 1)];
     transport.receive = async () => {
       throw new Error('admission unavailable');
     };
+    return vi.spyOn(meta, 'setSetting').mockRejectedValue(new Error('disk unavailable'));
+  }
+
+  it('keeps checkpoint failures visible and recovers once the formerly unpersisted input is durably admitted', async () => {
+    const write = failCheckpoint();
     await transport.connect();
     await vi.waitFor(() => expect(transport.error).toContain('local queue is unavailable'));
     await transport.send('telegram:-1001', 'send succeeds but local queue still needs attention');
     expect(transport.error).toContain('local queue is unavailable');
     expect(polls.every((value) => Number(value.offset ?? 0) <= 1)).toBe(true);
     write.mockRestore();
-    const receive = vi.fn(async (_message: PhoneMessage) => undefined);
-    transport.receive = receive;
+    const receive = receiving();
     await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(1), { timeout: 4000 });
     await vi.waitFor(() => expect(transport.error).toBeNull());
   });
 
   it('preserves a command-menu configuration warning across healthy polling', async () => {
-    const api = fetch;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
-        if (String(input).endsWith('/setMyCommands')) throw new Error('menu unavailable');
-        return api(input, options);
-      }),
-    );
+    intercept('setMyCommands', () => {
+      throw new Error('menu unavailable');
+    });
     await transport.connect();
     await vi.waitFor(() => expect(transport.error).toContain('Typed commands still work'));
     await vi.waitFor(() => expect(polls.length).toBeGreaterThan(2));
     expect(transport.error).toContain('command menu');
   });
 
-  it('verifies getMe before protected save, reports numeric identity, and preserves actionable credential errors', async () => {
-    await transport.configure({ botToken: TOKEN });
+  it('trims and verifies the token before saving, reports numeric identity and preserves credential errors', async () => {
+    await transport.configure({ botToken: ` \n${TOKEN}\n ` });
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`https://api.telegram.org/bot${TOKEN}/getMe`);
     expect(saved).toHaveBeenCalledExactlyOnceWith({ botToken: TOKEN });
     expect(transport.details()).toMatchObject({ identity: { id: '123456', username: 'RoomBot' } });
     await expect(transport.configure({ botToken: 'bad' })).rejects.toThrow('BotFather');
@@ -270,54 +247,39 @@ describe('Telegram Rooms with the real official SDK', () => {
     await expect(transport.configure({ botToken: TOKEN })).rejects.toThrow('could not be reached');
     expect(transport.error ?? '').not.toContain(TOKEN);
   });
+  async function verificationError(status: number, expected: number, message: string) {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json(
+        {
+          ok: false,
+          error_code: status,
+          description: `unsafe provider message ${TOKEN}`,
+          parameters: { retry_after: 19 },
+        },
+        { status },
+      ),
+    );
+    const error = await transport.configure({ botToken: TOKEN }).catch((error) => error as HttpException);
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(expected);
+    expect(String(error)).toContain(message);
+    expect(String(error)).not.toContain(TOKEN);
+    expect(JSON.stringify(error)).not.toContain(TOKEN);
+    expect(saved).not.toHaveBeenCalled();
+    expect(transport.phase).toBe('disconnected');
+  }
   it.each([
     { status: 401, expected: 400, message: 'Telegram rejected this bot token' },
     { status: 404, expected: 400, message: 'Telegram rejected this bot token' },
-    { status: 429, expected: 429, message: 'Try again in 19 seconds' },
     { status: 502, expected: 503, message: 'Telegram could not be reached' },
   ])(
     'reports safe actionable token verification errors for HTTP $status without saving',
-    async ({ status, expected, message }) => {
-      vi.mocked(fetch).mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ok: false,
-            error_code: status,
-            description: `unsafe provider message ${TOKEN}`,
-            parameters: { retry_after: 19 },
-          }),
-          { status, headers: { 'content-type': 'application/json' } },
-        ),
-      );
-      const error = await transport.configure({ botToken: TOKEN }).catch((error) => error as HttpException);
-      expect(error).toBeInstanceOf(HttpException);
-      expect((error as HttpException).getStatus()).toBe(expected);
-      expect(String(error)).toContain(message);
-      expect(String(error)).not.toContain(TOKEN);
-      expect(JSON.stringify(error)).not.toContain(TOKEN);
-      expect(saved).not.toHaveBeenCalled();
-      expect(transport.phase).toBe('disconnected');
-    },
+    ({ status, expected, message }) => verificationError(status, expected, message),
   );
-  it('trims copied BotFather whitespace before verification and protected storage', async () => {
-    await transport.configure({ botToken: ` \n${TOKEN}\n ` });
-    expect(saved).toHaveBeenCalledExactlyOnceWith({ botToken: TOKEN });
-    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`https://api.telegram.org/bot${TOKEN}/getMe`);
-  });
   it('honors the provider retry delay before making another token verification request', async () => {
     const now = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
-    vi.mocked(fetch).mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ok: false,
-          error_code: 429,
-          parameters: { retry_after: 19 },
-        }),
-        { status: 429 },
-      ),
-    );
-    await expect(transport.configure({ botToken: TOKEN })).rejects.toThrow('19 seconds');
+    await verificationError(429, 429, 'Try again in 19 seconds');
     const requests = vi.mocked(fetch).mock.calls.length;
     clock.mockReturnValue(now + 4000);
     await expect(transport.configure({ botToken: TOKEN })).rejects.toThrow('15 seconds');
@@ -335,22 +297,29 @@ describe('Telegram Rooms with the real official SDK', () => {
     groupAccess = false;
     await expect(transport.connect()).rejects.toThrow('/setjoingroups');
   });
-  it('normalizes privacy-compatible native and deep-link commands, rejecting other bots and forwards', async () => {
+  it('normalizes addressed commands, quotes questions as text and rejects forwards or other bots', async () => {
     updates = [
       update(`/room_link@RoomBot ${CODE}`, 1),
       update(`/start@RoomBot ${CODE}`, 2),
       update(`/approve@RoomBot token`, 3),
       update(`/room_link@OtherBot ${CODE}`, 4),
       update(`/approve@RoomBot token`, 5, { forward_origin: { type: 'user' } }),
+      update('/room@RoomBot What is next?', 6),
+      update('/room@RoomBot /approve token', 7),
+      update('/room@RoomBot', 8),
+      update('/help@RoomBot', 9),
     ];
-    const receive = vi.fn(async (_message: PhoneMessage) => undefined);
-    transport.receive = receive;
+    const receive = receiving();
     await transport.connect();
-    await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(7));
     expect(receive.mock.calls.map(([value]) => value.text)).toEqual([
       `/room-link ${CODE}`,
       `/room-link ${CODE}`,
       '/approve token',
+      'Owner asks: What is next?',
+      'Owner asks: /approve token',
+      '/help',
+      '/help',
     ]);
     expect(transport.commandSuffix).toBe('@RoomBot');
     expect(transport.commandSeparator).toBe('_');
@@ -376,8 +345,7 @@ describe('Telegram Rooms with the real official SDK', () => {
       update('/memory', 7, { sender_chat: { id: -1002, type: 'channel' } }),
       { update_id: 8, edited_message: message('/memory', 8) },
     ];
-    const receive = vi.fn(async (_message: PhoneMessage) => undefined);
-    transport.receive = receive;
+    const receive = receiving();
     await transport.connect();
     await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(2));
     expect(receive.mock.calls[0]?.[0]).toMatchObject({ group: 'telegram:-1001:12', text: 'read this', sender: '77' });
@@ -386,16 +354,7 @@ describe('Telegram Rooms with the real official SDK', () => {
   it('saves failed admission durably before acknowledging and replays it after restart without another canonical work item', async () => {
     updates = [update('/memory', 1)];
     const rooms = new RoomsRepository(db);
-    await rooms.insert({
-      id: 'tg-room',
-      title: 'Telegram',
-      repository: '',
-      baseCommit: '',
-      summary: '',
-      sourceThreadId: null,
-      projectFolder: null,
-      createdAt: 1,
-    });
+    await rooms.insert(testRoom({ id: 'tg-room', title: 'Telegram' }));
     const accept = async (value: PhoneMessage) =>
       rooms.acceptMessage(
         'tg-room',
@@ -421,18 +380,6 @@ describe('Telegram Rooms with the real official SDK', () => {
     expect(await rooms.pendingWakes('tg-room')).toBe(1);
     expect((await rooms.events('tg-room')).filter((value) => value.actor === 'owner')).toHaveLength(1);
   });
-  it('does not advance the provider offset when failed input cannot be persisted to SQLite', async () => {
-    updates = [update('/memory', 1)];
-    transport.receive = async () => {
-      throw new Error('DB admission unavailable');
-    };
-    const write = vi.spyOn(meta, 'setSetting').mockRejectedValue(new Error('disk unavailable'));
-    await transport.connect();
-    await vi.waitFor(() => expect(write).toHaveBeenCalled());
-    expect(polls.every((value) => Number(value.offset ?? 0) <= 1)).toBe(true);
-    await transport.disconnect();
-    expect(polls.every((value) => Number(value.offset ?? 0) <= 1)).toBe(true);
-  });
   it('preserves UTF16 mention routing after redaction and a same-bot token/username rotation', async () => {
     const secret = 'sk-proj-' + 'x'.repeat(45);
     const text = secret + ' @RoomBot help';
@@ -450,8 +397,7 @@ describe('Telegram Rooms with the real official SDK', () => {
     username = 'RenamedBot';
     transport = fresh();
     await transport.configure({ botToken: NEXT_TOKEN });
-    const receive = vi.fn(async (_message: PhoneMessage) => undefined);
-    transport.receive = receive;
+    const receive = receiving();
     await transport.connect();
     await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(1), { timeout: 5000 });
     expect(receive.mock.calls[0]?.[0].text).toMatch(/^\*+\s+help$/);
@@ -500,8 +446,7 @@ describe('Telegram Rooms with the real official SDK', () => {
         document: { file_id: 'big', file_unique_id: 'u', file_size: MAX_FILE + 1, file_name: 'big.zip' },
       }),
     ];
-    const receive = vi.fn(async (_message: PhoneMessage) => undefined);
-    transport.receive = receive;
+    const receive = receiving();
     await transport.connect();
     await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(1));
     expect(receive.mock.calls[0]?.[0]).toMatchObject({ text: expect.stringContaining('inspect caption') });
@@ -529,8 +474,7 @@ describe('Telegram Rooms with the real official SDK', () => {
         },
       }),
     ];
-    const receive = vi.fn(async (_message: PhoneMessage) => undefined);
-    transport.receive = receive;
+    const receive = receiving();
     await transport.connect();
     await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(1));
     const raw = receive.mock.calls[0]?.[0].raw;
@@ -553,11 +497,16 @@ describe('Telegram Rooms with the real official SDK', () => {
       );
     await expect(transport.media(raw)).rejects.toThrow('smaller than 16 MiB');
   });
-  it('bounds an unresolved credential read and refuses late startup completion', async () => {
-    let resolve: (value: { botToken: string }) => void = () => undefined;
+  function blockCredentials() {
+    const { promise, resolve } = deferred<{ botToken: string }>();
     const blocked = credentials();
-    blocked.read = () => new Promise((done) => (resolve = done));
+    blocked.read = () => promise;
     transport = new RoomTelegramTransport(blocked, meta);
+    return resolve;
+  }
+
+  it('bounds an unresolved credential read and refuses late startup completion', async () => {
+    const resolve = blockCredentials();
     vi.useFakeTimers();
     try {
       const connecting = expect(transport.connect()).rejects.toThrow('timed out');
@@ -574,10 +523,7 @@ describe('Telegram Rooms with the real official SDK', () => {
     }
   });
   it('immediately cancels a pending keychain read without a late adapter binding', async () => {
-    let resolve: (value: { botToken: string }) => void = () => undefined;
-    const blocked = credentials();
-    blocked.read = () => new Promise((done) => (resolve = done));
-    transport = new RoomTelegramTransport(blocked, meta);
+    const resolve = blockCredentials();
     const connecting = transport.connect();
     await transport.disconnect();
     await connecting;
@@ -586,29 +532,11 @@ describe('Telegram Rooms with the real official SDK', () => {
     expect(transport.phase).toBe('disconnected');
     expect(polls).toHaveLength(0);
   });
-  it('offers a privacy-safe ask command without interpreting its question as a control', async () => {
-    updates = [
-      update('/room@RoomBot What is next?', 1),
-      update('/room@RoomBot /approve token', 2),
-      update('/room@RoomBot', 3),
-      update('/help@RoomBot', 4),
-    ];
-    const receive = vi.fn(async (_message: PhoneMessage) => undefined);
-    transport.receive = receive;
-    await transport.connect();
-    await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(4));
-    expect(receive.mock.calls.map(([value]) => value.text)).toEqual([
-      'Owner asks: What is next?',
-      'Owner asks: /approve token',
-      '/help',
-      '/help',
-    ]);
-  });
   it('aborts startup and in-flight API requests without reviving a disconnected transport', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_input, options) => {
-        await wait(10000, options?.signal ?? undefined);
+        await wait(10000, undefined, { signal: options?.signal ?? undefined });
         throw new Error('unreachable');
       }),
     );

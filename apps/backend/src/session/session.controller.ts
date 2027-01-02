@@ -329,8 +329,13 @@ export class SessionController {
     const send = (content: PiActivityContent<'pi.bash'>): void => {
       if (!res.writableEnded) res.write(`${JSON.stringify(content)}\n`);
     };
+    // A quiet command may outlive the HTTP client's body timeout. Both NDJSON readers skip blank lines.
+    const keepAlive = setInterval(() => {
+      if (!res.writableEnded) res.write('\n');
+    }, 30_000);
     // A client that goes away takes its command with it.
     res.on('close', () => {
+      clearInterval(keepAlive);
       if (!res.writableEnded) this.sessions.abortBash(id);
     });
 
@@ -367,6 +372,8 @@ export class SessionController {
         user: true,
         exitCode: 1,
       });
+    } finally {
+      clearInterval(keepAlive);
     }
     res.end();
   }

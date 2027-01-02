@@ -1,5 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   MemorySecretStore,
@@ -9,6 +8,7 @@ import {
   type SecretStore,
 } from '@pi-kit/secret-store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import { BG_DB_FILE, DB_FILE } from '../db/database.service';
 import { startupSecretStore } from './security-config';
 
@@ -23,7 +23,7 @@ let dir: string;
 let native: SecretStore;
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'darwin' });
-  dir = mkdtempSync(join(tmpdir(), 'pk-security-config-'));
+  dir = testDirectory('pk-security-config-');
   native = {
     kind: 'keychain',
     label: 'Mock original macOS store',
@@ -45,7 +45,6 @@ beforeEach(() => {
 afterEach(() => {
   Object.defineProperty(process, 'platform', originalPlatform);
   vi.clearAllMocks();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 function expectNoNativeAccess(): void {
@@ -70,30 +69,18 @@ describe('startup security choices', () => {
     expectNoNativeAccess();
   });
 
-  it.each(['memory', 'file:/unused-test-store', 'none', 'legacy'])(
-    'respects explicit %s overrides instead of choosing macOS storage',
-    (choice) => {
-      startupSecretStore(dir, { PI_KIT_SECRET_STORE: choice });
-      expect(selectSecretStore).toHaveBeenCalledWith({ PI_KIT_SECRET_STORE: choice });
-      expectNoNativeAccess();
-    },
-  );
-
-  it('ignores the old database opt-out and follows the credential preference', () => {
-    writeFileSync(
-      join(dir, 'security.json'),
-      JSON.stringify({ credentialStoreEnabled: true, databaseEncryptionEnabled: false }),
-    );
-    expect(startupSecretStore(dir, {})).toBe(native);
+  it.each(['none', 'legacy'])('respects explicit %s overrides instead of choosing macOS storage', (choice) => {
+    startupSecretStore(dir, { PI_KIT_SECRET_STORE: choice });
+    expect(selectSecretStore).toHaveBeenCalledWith({ PI_KIT_SECRET_STORE: choice });
     expectNoNativeAccess();
   });
 
-  it('ignores the old database opt-in when credentials are disabled', () => {
-    writeFileSync(
-      join(dir, 'security.json'),
-      JSON.stringify({ credentialStoreEnabled: false, databaseEncryptionEnabled: true }),
-    );
-    expect(startupSecretStore(dir, {}).kind).toBe('none');
+  it.each([true, false])('uses credentialStoreEnabled=%s despite the opposite legacy database flag', (enabled) => {
+    const preferences = { credentialStoreEnabled: enabled, databaseEncryptionEnabled: !enabled };
+    writeFileSync(join(dir, 'security.json'), JSON.stringify(preferences));
+    const store = startupSecretStore(dir, {});
+    if (enabled) expect(store).toBe(native);
+    else expect(store.kind).toBe('none');
     expectNoNativeAccess();
   });
 
@@ -109,15 +96,6 @@ describe('startup security choices', () => {
     expect(startupSecretStore(dir, {}).kind).toBe('none');
     expectNoNativeAccess();
   });
-
-  it.each(['', 'SQLite format 3\0some pages'])(
-    'ignores database contents %j when selecting credentials',
-    (contents) => {
-      writeFileSync(join(dir, DB_FILE), contents);
-      expect(startupSecretStore(dir, {}).kind).toBe('none');
-      expectNoNativeAccess();
-    },
-  );
 
   it('selects unattended macOS credentials only when opted in', () => {
     writeSecurityPreferences(dir, { credentialStoreEnabled: true, unattendedKeys: true });

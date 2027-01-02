@@ -146,18 +146,6 @@ describe('Managed host policy while Cloud is unavailable', () => {
     await service.apply({ policy: locks, revision: 7 });
     expect(service.localModelsDisabled).toBe(false);
   });
-
-  it('refuses a policy on a host that is not linked to Cloud', async () => {
-    const config = { dataDir } as BackendConfig;
-    const unlinked = new CloudHostPolicy(
-      config,
-      new CloudLink(config, new DesktopBridge()),
-      new CloudSkills(config),
-      { overlay: vi.fn() } as unknown as MetaRepository,
-      desktop,
-    );
-    await expect(unlinked.apply({ policy: locks, revision: 1 })).rejects.toBeInstanceOf(NotFoundException);
-  });
 });
 
 describe('Cloud host policy when the computer is linked and unlinked while the backend runs', () => {

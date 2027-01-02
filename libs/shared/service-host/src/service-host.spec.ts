@@ -12,6 +12,7 @@ import type { RunningBackend } from './backend';
 import { DatabaseReset } from './database-reset';
 import { connectHostChannel, hostSocketPath, listenHostChannel } from './host-channel';
 import { HOST_ALREADY_RUNNING, HostClient, HostStartError } from './host-process';
+import { detachedAnswer } from './host-protocol';
 import { NOT_RUNNING, runCli, type CliContext } from './service-cli';
 import { FileWrappingKeys, HostSealing, instanceKeyFile, KeyringWrappingKeys } from './instance-key-sealing';
 import { hostConfigFromEnv, type LaunchedBackend, ServiceHost, type ServiceHostDeps } from './service-host';
@@ -52,9 +53,15 @@ afterEach(async () => {
   for (const step of cleanup.splice(0).reverse()) await step();
 });
 
+async function connectPeer(path: string) {
+  const peer = await connectHostChannel(path, TOKEN);
+  cleanup.push(async () => peer.close());
+  return peer;
+}
+
 /** A host listening on a real socket in a scratch data folder, with a backend that is healthy unless told otherwise. */
 async function startHost(
-  backend: ReturnType<typeof fakeBackend>,
+  backend = fakeBackend(2000),
   healthy = true,
   extra: (dataDir: string) => Partial<ServiceHostDeps> = () => ({}),
   entry: (dataDir: string) => string = () => 'main.js',
@@ -88,22 +95,22 @@ async function startHost(
   const server: Server = await listenHostChannel(path, TOKEN, (peer) => host.accept(peer));
   cleanup.push(() => new Promise((resolve) => server.close(resolve)));
   const desktop = async () => {
-    const peer = await connectHostChannel(path, TOKEN);
-    cleanup.push(async () => peer.close());
+    const peer = await connectPeer(path);
     return { client: new HostClient(peer), close: () => peer.close() };
   };
-  return { path, desktop, dataDir, host };
+  return { path, desktop, dataDir, host, backend };
 }
 
 describe('ServiceHost with a desktop on its socket', () => {
   it('forwards CLI app-update actions to the attached desktop without attaching the CLI', async () => {
-    const { path } = await startHost(fakeBackend(2000));
-    const desktop = await connectHostChannel(path, TOKEN);
-    const cli = await connectHostChannel(path, TOKEN);
-    cleanup.push(
-      async () => desktop.close(),
-      async () => cli.close(),
-    );
+    const { path } = await startHost();
+    const desktop = await connectPeer(path);
+    const cli = await connectPeer(path);
+    for (const action of ['delete', '', null, { action: 'install' }])
+      await expect(cli.call('app-update', action)).rejects.toThrow('Invalid app update action');
+    for (const action of ['check', 'download', 'install'])
+      await expect(cli.call('app-update', action)).rejects.toThrow('No desktop app is attached');
+    expect(await cli.call('status')).toMatchObject({ desktopAttached: false });
     const native = vi.fn(async (request: unknown) => ({
       result: { available: true, downloaded: true, version: '2.0.0', request },
     }));
@@ -121,35 +128,133 @@ describe('ServiceHost with a desktop on its socket', () => {
     expect(native).toHaveBeenCalledTimes(3);
   });
 
-  it('rejects invalid app-update actions and valid actions without an attached desktop', async () => {
-    const { path } = await startHost(fakeBackend(2000));
-    const cli = await connectHostChannel(path, TOKEN);
-    cleanup.push(async () => cli.close());
-    for (const action of ['delete', '', null, { action: 'install' }])
-      await expect(cli.call('app-update', action)).rejects.toThrow('Invalid app update action');
-    for (const action of ['check', 'download', 'install'])
-      await expect(cli.call('app-update', action)).rejects.toThrow('No desktop app is attached');
-    expect(await cli.call('status')).toMatchObject({ desktopAttached: false });
-  });
-
   it('propagates native updater errors rather than reporting success', async () => {
-    const { path } = await startHost(fakeBackend(2000));
-    const desktop = await connectHostChannel(path, TOKEN);
-    const cli = await connectHostChannel(path, TOKEN);
-    cleanup.push(
-      async () => desktop.close(),
-      async () => cli.close(),
-    );
+    const { path } = await startHost();
+    const desktop = await connectPeer(path);
+    const cli = await connectPeer(path);
     desktop.handle('backend-request', async () => ({ error: 'native download failed' }));
     await desktop.call('attach');
     await expect(cli.call('app-update', 'download')).rejects.toThrow('native download failed');
   });
 
-  it('backs up over authenticated RPC before startup and refuses while running or stopping', async () => {
-    const { host, desktop, dataDir } = await startHost(fakeBackend(2000));
+  it('hands the console directory and targets to the attached desktop, trimmed and validated', async () => {
+    const { path, desktop } = await startHost();
+    const cli = await connectPeer(path);
+    const local = { instanceId: randomUUID(), threadId: 'thread-1', cwd: '/work/app' };
+    await expect(cli.call('console.directory')).rejects.toThrow('No desktop app is attached');
+    await expect(cli.call('console.open', local)).rejects.toThrow('No desktop app is attached');
     const { client } = await desktop();
     await client.attach();
+    await expect(cli.call('console.directory')).rejects.toThrow('still starting');
+
+    const host = randomUUID();
+    const machine = {
+      host,
+      name: 'Studio',
+      connected: true,
+      team: randomUUID(),
+      teamName: 'Lab',
+      threadAccess: 'manage',
+      projects: ['secret'],
+      threads: [
+        { id: 't1', title: 'Fix the build', project: 'secret', activity: 'running' },
+        { id: 't2', title: '' },
+      ],
+    };
+    const opened: unknown[] = [];
+    const endpoint = { url: 'http://127.0.0.1:1234', port: 1234, token: randomUUID() };
+    const move = vi.fn(async () => ({ thread: 't2' }));
+    client.serveConsole({
+      projects: async (id) => (id === host ? ['workspace'] : []),
+      create: async (input) => {
+        expect(input.host).toBe(host);
+        return 'created';
+      },
+      connect: async (id) => {
+        expect(id).toBe(host);
+        return endpoint;
+      },
+      transfer: move,
+      directory: async () => [machine],
+      open: async (target) => void opened.push(target),
+    });
+    expect(await cli.call('console.directory')).toEqual([
+      { host, name: 'Studio', connected: true, threads: [{ id: 't1', title: 'Fix the build' }, { id: 't2' }] },
+    ]);
+    await expect(cli.call('console.connect', { host, url: 'https://other.invalid' })).rejects.toThrow();
+    expect(await cli.call('console.connect', { host })).toEqual(endpoint);
+    expect(await cli.call('console.projects', { host })).toEqual(['workspace']);
+    const transfer = { source: host, destination: randomUUID(), thread: 't1' };
+    expect(await cli.call('console.transfer', transfer)).toEqual({ thread: 't2' });
+    await expect(cli.call('console.transfer', { ...transfer, origin: 'https://other.invalid' })).rejects.toThrow();
+    await expect(cli.call('console.transfer', { ...transfer, checkpoint: 'x' })).rejects.toThrow();
+    expect(move).toHaveBeenCalledExactlyOnceWith(transfer);
+    const create = { host, project: 'workspace', title: 'New thread' };
+    expect(await cli.call('console.create', create)).toBe('created');
+    await expect(cli.call('console.create', { ...create, project: '../elsewhere' })).rejects.toThrow();
+    await expect(cli.call('console.create', { ...create, origin: 'https://other.invalid' })).rejects.toThrow();
+    const cloud = { host, threadId: 't1', team: machine.team };
+    expect(await cli.call('console.open', local)).toBeUndefined();
+    expect(await cli.call('console.open', cloud)).toBeUndefined();
+    expect(await cli.call('console.open', { host })).toBeUndefined();
+    expect(opened).toEqual([local, cloud, { host }]);
+
+    for (const target of [
+      undefined,
+      'https://cloud.example.test/workbench',
+      { ...local, instanceId: 'studio' },
+      { instanceId: local.instanceId, threadId: 'thread-1' },
+      { ...local, threadId: '' },
+      { ...local, url: 'https://cloud.example.test' },
+      { ...local, host },
+      { host: 'https://cloud.example.test' },
+      { host, threadId: '../t1' },
+      { host, team: 'lab' },
+      { host, token: 't'.repeat(32) },
+    ])
+      await expect(cli.call('console.open', target)).rejects.toThrow('Invalid console target');
+    expect(opened).toHaveLength(3);
+    expect(await cli.call('status')).toMatchObject({ desktopAttached: true });
+  });
+
+  it('passes the desktop’s refusal on and keeps the console handoff out of the backend’s reach', async () => {
+    const { path, desktop, backend } = await startHost();
+    const { client } = await desktop();
+    const open = vi.fn(async () => {
+      throw new Error('Studio is offline.');
+    });
+    client.serveBackendRequests(async (message) => detachedAnswer(message));
+    client.serveConsole({
+      directory: async () => {
+        throw new Error('Sign in to pi-kit Cloud in the desktop app first.');
+      },
+      open,
+    });
+    await client.attach();
+    await client.start();
+    const cli = await connectPeer(path);
+    await expect(cli.call('console.directory')).rejects.toThrow('Sign in to pi-kit Cloud');
+    await expect(cli.call('console.open', { host: randomUUID() })).rejects.toThrow('Studio is offline.');
+    expect(open).toHaveBeenCalledTimes(1);
+
+    for (const type of ['console.open', 'console.directory'])
+      backend.child.emit('message', { type, id: type, instanceId: randomUUID(), threadId: 't1', cwd: '/work/app' });
+    await vi.waitFor(() => expect(backend.child.received).toHaveLength(2));
+    for (const answer of backend.child.received)
+      expect(answer).toMatchObject({ type: 'desktop-answer', errorCode: 'unavailable' });
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows only the attached desktop to back up the databases before startup', async () => {
+    const { host, desktop, dataDir } = await startHost();
+    const { client: cli } = await desktop();
     await writeFile(join(dataDir, 'pi-kit.sqlite'), 'original');
+    await expect(cli.backupDatabases()).rejects.toThrow('Only the attached desktop app');
+    await expect(cli.restoreDatabases()).rejects.toThrow('Only the attached desktop app');
+    const { client } = await desktop();
+    await client.attach();
+    await expect(cli.backupDatabases()).rejects.toThrow('Only the attached desktop app');
+    expect(await readFile(join(dataDir, 'pi-kit.sqlite'), 'utf8')).toBe('original');
     const backup = await client.backupDatabases();
     expect(backup.files).toEqual(['pi-kit.sqlite']);
     expect(backup.directory.startsWith(dataDir)).toBe(true);
@@ -201,20 +306,8 @@ describe('ServiceHost with a desktop on its socket', () => {
     await vi.waitFor(async () => expect((await client.backupDatabases()).files).toEqual([]));
   });
 
-  it('refuses reset and restore from a connection that is not the attached desktop', async () => {
-    const { desktop, dataDir } = await startHost(fakeBackend(2000));
-    const { client: cli } = await desktop();
-    await writeFile(join(dataDir, 'pi-kit.sqlite'), 'original');
-    await expect(cli.backupDatabases()).rejects.toThrow('Only the attached desktop app');
-    await expect(cli.restoreDatabases()).rejects.toThrow('Only the attached desktop app');
-    const { client } = await desktop();
-    await client.attach();
-    await expect(cli.backupDatabases()).rejects.toThrow('Only the attached desktop app');
-    expect(await readFile(join(dataDir, 'pi-kit.sqlite'), 'utf8')).toBe('original');
-  });
-
   it('restores an interrupted reset over RPC, then starts with the original files', async () => {
-    const { desktop, dataDir } = await startHost(fakeBackend(2000));
+    const { desktop, dataDir } = await startHost();
     const { client } = await desktop();
     await client.attach();
     const directory = join(dataDir, 'database-backup-interrupted');
@@ -261,8 +354,7 @@ describe('ServiceHost with a desktop on its socket', () => {
     const backend = fakeBackend(2000);
     const schedule = vi.fn(() => () => undefined);
     const { host, path } = await startHost(backend, true, () => ({ schedule }));
-    const peer = await connectHostChannel(path, TOKEN);
-    cleanup.push(async () => peer.close());
+    const peer = await connectPeer(path);
     await host.start();
     expect(await peer.call('watchdog.status')).toEqual({ enabled: false, supported: true });
     expect(schedule).not.toHaveBeenCalled();
@@ -281,8 +373,7 @@ describe('ServiceHost with a desktop on its socket', () => {
     const { client } = await desktop();
     await client.attach();
     await host.start();
-    const peer = await connectHostChannel(path, TOKEN);
-    cleanup.push(async () => peer.close());
+    const peer = await connectPeer(path);
     expect(await peer.call('watchdog.set', true)).toEqual({ enabled: true, supported: true });
     expect(WatchdogSettings.read(dataDir)).toBe(true);
     expect(schedule).toHaveBeenCalledWith(expect.any(Function), DEFAULT_WATCHDOG_OPTIONS.pingIntervalMs);
@@ -299,15 +390,13 @@ describe('ServiceHost with a desktop on its socket', () => {
       return { schedule };
     });
     await host.start();
-    const peer = await connectHostChannel(path, TOKEN);
-    cleanup.push(async () => peer.close());
+    const peer = await connectPeer(path);
     expect(await peer.call('watchdog.status')).toEqual({ enabled: true, supported: true });
     expect(schedule).toHaveBeenCalledWith(expect.any(Function), DEFAULT_WATCHDOG_OPTIONS.pingIntervalMs);
   });
 
   it('answers watchdog preferences directly to a backend with no desktop attached', async () => {
-    const backend = fakeBackend(2000);
-    const { host, dataDir } = await startHost(backend);
+    const { host, dataDir, backend } = await startHost();
     await host.start();
     backend.child.emit('message', { type: 'watchdog', id: 'w1' });
     backend.child.emit('message', { type: 'watchdog', id: 'w2', enabled: true });
@@ -353,26 +442,8 @@ describe('ServiceHost with a desktop on its socket', () => {
     expect((error as HostStartError).failure).toEqual({ reason: 'database-broken', message: 'file is not a database' });
   });
 
-  it('answers the backend’s request through the attached desktop', async () => {
-    const backend = fakeBackend(2000);
-    const { desktop } = await startHost(backend);
-    const { client } = await desktop();
-    const asked: unknown[] = [];
-    client.serveBackendRequests(async (message) => {
-      asked.push(message);
-      return {};
-    });
-    await client.attach();
-    await client.start();
-
-    backend.child.emit('message', { type: 'open-path', id: 'r1', path: '/tmp/a.txt' });
-    await vi.waitFor(() => expect(backend.child.received).toEqual([{ type: 'desktop-answer', id: 'r1' }]));
-    expect(asked).toEqual([{ type: 'open-path', id: 'r1', path: '/tmp/a.txt' }]);
-  });
-
   it('answers the backend itself once the desktop is gone, so no request waits for a window', async () => {
-    const backend = fakeBackend(2000);
-    const { desktop } = await startHost(backend);
+    const { desktop, backend } = await startHost();
     const { client, close } = await desktop();
     client.serveBackendRequests(async () => ({ result: 'from the desktop' }));
     await client.attach();
@@ -390,8 +461,7 @@ describe('ServiceHost with a desktop on its socket', () => {
   });
 
   it('keeps signing with the instance key after the desktop that unsealed it is gone', async () => {
-    const backend = fakeBackend(2000);
-    const { desktop } = await startHost(backend);
+    const { desktop, backend } = await startHost();
     const { client, close } = await desktop();
     client.serveSealing({
       available: async () => true,
@@ -458,26 +528,17 @@ describe('ServiceHost with a desktop on its socket', () => {
     );
   });
 
-  it('hands the backend endpoint to a local client only while the backend runs', async () => {
-    const { path, host } = await startHost(fakeBackend(2000));
-    const command = await connectHostChannel(path, TOKEN);
-    cleanup.push(async () => command.close());
-
-    await expect(command.call('backend')).rejects.toThrow('not running');
-    await host.start();
-    expect(await command.call('backend')).toEqual({ url: 'http://127.0.0.1:1', port: 1, token: 't'.repeat(32) });
-  });
-
-  it('answers nothing to a connection without the token', async () => {
-    const { path } = await startHost(fakeBackend(2000));
-    const intruder = await connectHostChannel(path, 'x'.repeat(64));
-
-    await expect(intruder.call('attach')).rejects.toThrow('closed');
+  const ownerAt = (path: string) => ({
+    pid: process.pid,
+    version: '0.0.0',
+    level: 'login' as const,
+    socket: path,
+    token: TOKEN,
+    startedAt: 'now',
   });
 
   it('answers `pi-kit service status` without taking the place of the open desktop', async () => {
-    const backend = fakeBackend(2000);
-    const { path, desktop } = await startHost(backend);
+    const { path, desktop, backend } = await startHost();
     const { client } = await desktop();
     const asked: unknown[] = [];
     client.serveBackendRequests(async (message) => {
@@ -488,23 +549,13 @@ describe('ServiceHost with a desktop on its socket', () => {
     await client.start();
     const printed: string[] = [];
 
-    const code = await runCli(['service', 'status'], io(printed), {
-      ...cli,
-      discover: () => ({
-        pid: process.pid,
-        version: '0.0.0',
-        level: 'login',
-        socket: path,
-        token: TOKEN,
-        startedAt: 'now',
-      }),
-    });
+    const code = await runCli(['service', 'status'], io(printed), { ...cli, discover: () => ownerAt(path) });
     expect(code).toBe(0);
     expect(printed.join('')).toContain('Backend: running, pid 2000');
 
     backend.child.emit('message', { type: 'open-path', id: 'r9', path: '/tmp/b.txt' });
-    await vi.waitFor(() => expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'r9' }));
-    expect(asked).toHaveLength(1);
+    await vi.waitFor(() => expect(backend.child.received).toEqual([{ type: 'desktop-answer', id: 'r9' }]));
+    expect(asked).toEqual([{ type: 'open-path', id: 'r9', path: '/tmp/b.txt' }]);
   });
 
   it.each([[], ['--help'], ['service', '--help'], ['logs']].map((args) => ({ args })))(
@@ -521,20 +572,20 @@ describe('ServiceHost with a desktop on its socket', () => {
     },
   );
 
-  it('prints the host status as JSON for scripts, without the host token', async () => {
-    const backend = fakeBackend(2000);
-    const { path, host } = await startHost(backend);
+  it('reports the endpoint only after startup and keeps the host token out of JSON status', async () => {
+    const { path, host } = await startHost();
+    const intruder = await connectHostChannel(path, 'x'.repeat(64));
+
+    await expect(intruder.call('attach')).rejects.toThrow('closed');
+    const command = await connectPeer(path);
+
+    await expect(command.call('backend')).rejects.toThrow('not running');
     await host.start();
+    expect(await command.call('backend')).toEqual({ url: 'http://127.0.0.1:1', port: 1, token: 't'.repeat(32) });
     const printed: string[] = [];
-    const owner = {
-      pid: process.pid,
-      version: '0.0.0',
-      level: 'login' as const,
-      socket: path,
-      token: TOKEN,
-      startedAt: 'now',
-    };
-    expect(await runCli(['service', 'status', '--json'], io(printed), { ...cli, discover: () => owner })).toBe(0);
+    expect(await runCli(['service', 'status', '--json'], io(printed), { ...cli, discover: () => ownerAt(path) })).toBe(
+      0,
+    );
     expect(JSON.parse(printed.join(''))).toMatchObject({
       installed: false,
       host: { pid: process.pid, level: 'login', version: '0.0.0' },
@@ -715,15 +766,13 @@ const cli: CliContext = {
 
 describe('a packaged host finds its install', () => {
   it.each([
-    ['the desktop app', { 'app.asar/package.json': '{"version":"1.2.3"}' }],
-    ['a server install', { 'package.json': '{"version":"1.2.3"}' }],
-  ])('in %s: the backend, web app and version beside itself', async (_, files: Record<string, string>) => {
+    ['the desktop app', 'app.asar/package.json'],
+    ['a server install', 'package.json'],
+  ])('in %s: the backend, web app and version beside itself', async (_, path) => {
     const install = await mkdtemp(join(tmpdir(), 'pk-install-'));
     cleanup.push(() => rm(install, { recursive: true, force: true }));
-    for (const [path, content] of Object.entries(files)) {
-      await mkdir(join(install, path, '..'), { recursive: true });
-      await writeFile(join(install, path), content);
-    }
+    await mkdir(join(install, path, '..'), { recursive: true });
+    await writeFile(join(install, path), '{"version":"1.2.3"}');
     const config = hostConfigFromEnv({ PI_KIT_DATA_DIR: install }, join(install, 'backend'));
     expect(config).toMatchObject({
       entry: join(install, 'backend', 'main.js'),
@@ -752,16 +801,11 @@ describe('ServiceHost direct access under a Cloud team', () => {
     }
   }
 
-  it('leaves direct access alone on a linked computer until the team locks it', async () => {
-    const linked = new Linked();
-    await startHost(fakeBackend(2000), true, (dataDir) => linked.deps(dataDir));
-    expect(linked.remote.setDirectAccessLocked.mock.calls).toEqual([[false]]);
-  });
-
   it('applies the lock the backend reports, keeps it across a host restart and lifts it again', async () => {
     const linked = new Linked();
     const backend = fakeBackend(2000);
     const { host, dataDir } = await startHost(backend, true, (dir) => linked.deps(dir));
+    expect(linked.remote.setDirectAccessLocked.mock.calls).toEqual([[false]]);
     await host.start();
     backend.child.emit('message', { type: 'direct-access', id: 'd1', locked: true });
     await vi.waitFor(() =>
@@ -784,17 +828,21 @@ describe('ServiceHost direct access under a Cloud team', () => {
   });
 
   it('never locks direct access on a computer that is not linked to Cloud', async () => {
-    const remote = { setDirectAccessLocked: vi.fn(async () => undefined), dispose: async () => undefined };
+    const remote = {
+      setDirectAccessLocked: vi.fn(async (_locked: boolean) => undefined),
+      dispose: async () => undefined,
+    };
     const backend = fakeBackend(2000);
     const { host } = await startHost(backend, true, () => ({
       remote: remote as unknown as ServiceHostDeps['remote'],
     }));
     await host.start();
+    remote.setDirectAccessLocked.mockClear();
     backend.child.emit('message', { type: 'direct-access', id: 'd1', locked: true });
     await vi.waitFor(() =>
       expect(backend.child.received).toContainEqual({ type: 'desktop-answer', id: 'd1', result: {} }),
     );
-    expect(remote.setDirectAccessLocked.mock.calls.every(([locked]) => locked === false)).toBe(true);
+    expect(remote.setDirectAccessLocked).toHaveBeenCalledExactlyOnceWith(false);
   });
 });
 
@@ -917,7 +965,13 @@ describe('ServiceHost links the computer to Cloud while the backend runs', () =>
   it('links and unlinks without stopping or restarting the backend', async () => {
     const computer = new Computer();
     await computer.open(false);
+    await expect(
+      computer.call('remote.cloud.connect', { origin: Computer.origin, code: Computer.code }),
+    ).rejects.toThrow(Computer.refusal);
+    expect(computer.redeem).not.toHaveBeenCalled();
+    expect(await computer.call('remote.cloud.status')).toBeNull();
     await computer.start();
+    expect(computer.events()).toEqual([]);
     const [backend] = computer.backends;
     backend.child.emit('message', { type: 'cloud-link', id: 'c1' });
     await vi.waitFor(() =>
@@ -1009,16 +1063,6 @@ describe('ServiceHost links the computer to Cloud while the backend runs', () =>
     expect(computer.stops[0]).not.toHaveBeenCalled();
   });
 
-  it('refuses to link until the backend runs', async () => {
-    const computer = new Computer();
-    await computer.open(false);
-    await expect(
-      computer.call('remote.cloud.connect', { origin: Computer.origin, code: Computer.code }),
-    ).rejects.toThrow(Computer.refusal);
-    expect(computer.redeem).not.toHaveBeenCalled();
-    expect(await computer.call('remote.cloud.status')).toBeNull();
-  });
-
   it('unlinks a computer whose backend does not run, lifts its saved direct-access lock and tells the backend once it runs', async () => {
     const computer = new Computer();
     await computer.open(true, true);
@@ -1034,12 +1078,5 @@ describe('ServiceHost links the computer to Cloud while the backend runs', () =>
     await computer.start();
     expect(computer.events()).toEqual([{ type: 'cloud-link-event', link: null }]);
     expect(existsSync(join(computer.dataDir, 'backend', 'connector.json'))).toBe(false);
-  });
-
-  it('tells a backend of a computer that was never linked nothing about Cloud when it starts', async () => {
-    const computer = new Computer();
-    await computer.open(false);
-    await computer.start();
-    expect(computer.events()).toEqual([]);
   });
 });

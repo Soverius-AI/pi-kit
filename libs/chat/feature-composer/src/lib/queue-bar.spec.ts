@@ -43,11 +43,7 @@ describe('QueueBar', () => {
     TestBed.configureTestingModule({ providers: [{ provide: ChatStore, useValue: chat }] });
   });
 
-  it('draws nothing for an empty queue', () => {
-    expect(render().el.querySelector('.pk-queue')).toBeNull();
-  });
-
-  it('lists steering first, then follow-ups, with the count and the delivery rule', () => {
+  it('lists steering before follow-ups and dispatches each action for its row', () => {
     rows.set(queueItems({ steering: ['a', 'b'], followUp: ['c'] }));
     const { el } = render();
     expect(el.querySelector('.count')?.textContent).toBe('3');
@@ -62,12 +58,7 @@ describe('QueueBar', () => {
       'steer',
       'follow-up',
     ]);
-  });
-
-  it('offers Steer now on a follow-up only, and Edit and Remove on every row', () => {
-    rows.set(queueItems({ steering: ['a'], followUp: ['c'] }));
-    const { el } = render();
-    const [steer, followUp] = Array.from(el.querySelectorAll('.item'));
+    const [steer, , followUp] = el.querySelectorAll('.item');
     expect(find('Steer now', part(steer, '.acts'))).toBeUndefined();
     expect(find('Steer now', part(followUp, '.acts'))).toBeDefined();
     button('Steer now', part(followUp, '.acts')).click();
@@ -79,8 +70,10 @@ describe('QueueBar', () => {
   });
 
   it('Merge and Clear all; Merge waits for a second message', () => {
-    rows.set(queueItems({ steering: ['a'], followUp: [] }));
     const { el } = render();
+    expect(el.querySelector('.pk-queue')).toBeNull();
+    rows.set(queueItems({ steering: ['a'], followUp: [] }));
+    TestBed.tick();
     expect(button('Merge', el).disabled).toBe(true);
     rows.set(queueItems({ steering: ['a', 'b'], followUp: [] }));
     TestBed.tick();

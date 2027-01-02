@@ -17,6 +17,24 @@ describe('expandFileRefs', () => {
     );
   });
 
+  it('expands one-based line ranges independently on the same file', () => {
+    writeFileSync(join(cwd, 'lines.txt'), 'one\ntwo\nthree\nfour');
+    const result = expandFileRefs(cwd, ['lines.txt#2-3', 'lines.txt#L4', 'lines.txt#4-2']);
+    expect(result).toContain('two\nthree');
+    expect(result).toContain('four');
+    expect(result).not.toContain('one');
+    expect(result).not.toContain('#4-2');
+  });
+
+  it('prefers exact names and limits the extracted range of larger files', () => {
+    writeFileSync(join(cwd, 'notes'), 'other');
+    writeFileSync(join(cwd, 'notes#2'), 'literal');
+    writeFileSync(join(cwd, 'big.log'), 'x'.repeat(300000) + '\nsmall\n');
+    expect(expandFileRefs(cwd, ['notes#2'])).toContain('literal');
+    expect(expandFileRefs(cwd, ['big.log#2'])).toContain('small');
+    expect(expandFileRefs(cwd, ['big.log#1'])).toBe('');
+  });
+
   it('skips missing, empty, binary, duplicate and out-of-folder paths', () => {
     expect(expandFileRefs(cwd, ['nope.ts', 'empty.txt', 'bin.dat', '../outside.txt', '/etc/hosts', 'src'])).toBe('');
     const once = expandFileRefs(cwd, ['src/a.ts', './src/a.ts']);

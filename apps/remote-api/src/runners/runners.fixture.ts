@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { vi } from 'vitest';
 import { CloudConfig } from '../app/cloud-config';
 import type { CloudDatabase } from '../database/cloud-database';
-import { SchemaTestDatabase } from '../database/schema-test-database';
+import type { SchemaTestDatabase } from '../database/schema-test-database';
 import type { CloudCredentials } from '../identity/cloud-credentials';
 import type { RemotePrincipalService } from '../identity/remote-principal.service';
 import { TeamsFixture } from '../teams/teams.fixture';
@@ -52,11 +52,6 @@ export class RunnersFixture {
       { publish: this.publish } as unknown as GitHubPublisher,
       relay,
     );
-  }
-
-  static async open(): Promise<RunnersFixture> {
-    const fixture = await SchemaTestDatabase.migrated();
-    return new RunnersFixture(fixture, await fixture.relay());
   }
 
   async reset(): Promise<{ team: string; group: string }> {

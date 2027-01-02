@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { Subject } from 'rxjs';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -44,16 +45,11 @@ describe('ChangedCountStore (the badge of "Working tree changes")', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('counts the changed files of the folder in view, at once for a folder it has not read', async () => {
+  it('reads another folder at once, and the same folder again after a short settle, once for a burst of changes', async () => {
     const store = make();
     await settle();
     expect(api.status).toHaveBeenCalledWith('/a', undefined, expect.any(AbortSignal));
     expect(store.count()).toBe(3);
-  });
-
-  it('reads another folder at once, and the same folder again after a short settle, once for a burst of changes', async () => {
-    const store = make();
-    await settle();
     api.status.mockResolvedValue({ entries: [{}], thread: [] });
     folder.set('/b');
     await settle();
@@ -77,13 +73,7 @@ describe('ChangedCountStore (the badge of "Working tree changes")', () => {
     const store = make();
     await settle();
     expect(store.count()).toBe(3);
-    let finish!: (status: { entries: object[]; thread: never[] }) => void;
-    api.status.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<{ entries: object[]; thread: never[] }>(api.status);
     folder.set('/b');
     expect(store.count()).toBe(0);
     await settle();

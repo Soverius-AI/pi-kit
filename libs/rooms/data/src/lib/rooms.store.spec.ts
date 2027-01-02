@@ -44,16 +44,12 @@ describe('RoomsStore', () => {
     });
   });
 
-  it('asks for nothing while Rooms (preview) is off', async () => {
+  it('loads the rooms when the setting turns on and forgets them when it turns off', async () => {
     const store = TestBed.inject(RoomsStore);
     TestBed.tick();
     await Promise.resolve();
     expect(hosted).not.toHaveBeenCalled();
     expect(store.hasRooms()).toBe(false);
-  });
-
-  it('loads the rooms when the setting turns on and forgets them when it turns off', async () => {
-    const store = TestBed.inject(RoomsStore);
     roomsPreview.set(true);
     TestBed.tick();
     await vi.waitFor(() => expect(store.rooms().map((value) => value.title)).toEqual(['Event batching']));

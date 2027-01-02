@@ -214,6 +214,11 @@ export const ThreadSummarySchema = z
   .meta({ id: 'ThreadSummary' });
 export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
 
+/** File panels, attachment paths and the terminal follow the active checkout. */
+export function threadFolder(thread: Pick<ThreadSummary, 'cwd' | 'worktree'>): string {
+  return thread.worktree?.exists ? thread.worktree.path : thread.cwd;
+}
+
 export const ThreadTransferOriginSchema = z.object({ host: z.uuid(), thread: z.string() });
 export type ThreadTransferOrigin = z.infer<typeof ThreadTransferOriginSchema>;
 
@@ -348,3 +353,23 @@ export const AppSettingsSchema = z.record(z.string(), z.unknown()).meta({ id: 'A
 
 /** `PUT /api/settings/:key`: a missing `value` stores `null`. */
 export const PutAppSettingSchema = z.object({ value: z.unknown().optional() }).meta({ id: 'PutAppSetting' });
+
+/** A project's threads in the order the sidebar lists them: pinned first, then the most recently changed. */
+export function sortThreads(threads: readonly ThreadSummary[]): ThreadSummary[] {
+  return [...threads].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
+}
+
+export function inboxPriority(thread: ThreadSummary) {
+  const state = thread.state;
+  const kind: 'waiting' | 'running' | 'error' | 'unread' | 'idle' =
+    state.activity === 'waiting'
+      ? 'waiting'
+      : state.activity === 'running'
+        ? 'running'
+        : state.lastRun === 'error'
+          ? 'error'
+          : state.unread || state.cli
+            ? 'unread'
+            : 'idle';
+  return { kind, rank: { waiting: 0, error: 1, unread: 2, running: 3, idle: 4 }[kind] };
+}

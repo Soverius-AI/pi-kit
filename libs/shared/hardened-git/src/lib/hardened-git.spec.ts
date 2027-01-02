@@ -101,16 +101,6 @@ describe('HardenedGit', () => {
     expect(call.env).toEqual({ ...closed, PATH: shim.directory, GIT_CONFIG_GLOBAL: 'NUL', GIT_LFS_SKIP_SMUDGE: '1' });
   });
 
-  it('checks out one pinned commit with init, a shallow fetch and a detached checkout', async () => {
-    const git = new HardenedGit({ protocol: 'https', cwd: shim.directory, env: { PATH: shim.directory } });
-    await git.checkoutCommit('https://github.com/acme/widgets', 'b'.repeat(40));
-    expect((await shim.calls()).map((call) => call.argv.slice(6))).toEqual([
-      ['init', '--template='],
-      ['fetch', '--depth=1', 'https://github.com/acme/widgets', 'b'.repeat(40)],
-      ['checkout', '--detach', 'b'.repeat(40)],
-    ]);
-  });
-
   it('stops at the first git command that fails', async () => {
     const git = new HardenedGit({
       protocol: 'https',

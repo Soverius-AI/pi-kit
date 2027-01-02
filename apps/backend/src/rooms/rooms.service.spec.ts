@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ROOMS_SETTING_KEY } from '@pi-kit/protocol';
+import { testDatabase, testDirectory } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { InstanceRepository } from '../db/instance.repository';
 import { MetaRepository } from '../db/meta.repository';
@@ -37,14 +37,14 @@ const thread = async (id: string, cwd: string): Promise<void> => {
 };
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'pk-rooms-')));
+  base = realpathSync(testDirectory('pk-rooms-'));
   project = join(base, 'pi-kit');
   mkdirSync(project);
   git('init', '-q', '-b', 'main');
   writeFileSync(join(project, 'a.txt'), 'a\n');
   git('add', '.');
   git('commit', '-q', '-m', 'first');
-  db = await DatabaseService.create({ dataDir: join(base, 'data') });
+  db = await testDatabase(join(base, 'data'));
   meta = new MetaRepository(db);
   threads = new ThreadsRepository(db);
   service = new RoomsService(
@@ -55,11 +55,6 @@ beforeEach(async () => {
     new RoomPlaybookFiles(),
   );
   await thread('t1', project);
-});
-
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(base, { recursive: true, force: true });
 });
 
 describe('rooms', () => {

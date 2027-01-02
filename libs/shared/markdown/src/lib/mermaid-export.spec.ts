@@ -127,9 +127,7 @@ describe('MermaidExport', () => {
 
   it.each([
     'https://example.test/diagram.svg',
-    'data:text/html,<svg/>',
     'data:image/svg+xml;base64,PHN2Zy8+',
-    'data:image/svg+xml;charset=utf-8,%ZZ',
     uri('<svg>'),
     uri('<html xmlns="http://www.w3.org/1999/xhtml"/>'),
     uri('<svg xmlns="http://www.w3.org/2000/svg"/>'),

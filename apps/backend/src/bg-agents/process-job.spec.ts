@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanupIntent, crashLoop, CRASH_LOOP_WINDOW_MS, Holds } from './process-job';
+import { crashLoop, CRASH_LOOP_WINDOW_MS, Holds } from './process-job';
 
 describe('Holds (an agent held until the user decides)', () => {
   it('lets an unheld agent through at once and a held one only on release', async () => {
@@ -40,15 +40,5 @@ describe('crashLoop (three starts in ten minutes)', () => {
       looping: true,
     });
     expect(crashLoop([now - CRASH_LOOP_WINDOW_MS - 1, now - 60_000], now).looping).toBe(false);
-  });
-});
-
-describe('cleanupIntent', () => {
-  it('keeps the command of the call', () => {
-    expect(cleanupIntent('c1', { command: 'node --test test' })).toMatchObject({
-      callId: 'c1',
-      command: 'node --test test',
-    });
-    expect(cleanupIntent('c2', {}).command).toBe('');
   });
 });

@@ -15,6 +15,7 @@ import {
   type ComposerRegistration,
   isProxiedMcpRun,
   parseAgentQuestionId,
+  reviewBatchOf,
   REPLAY_CURSOR_HEADER,
   REPLAY_CURSOR_METADATA,
   REPLAY_RESET_EVENT,
@@ -39,6 +40,7 @@ import {
 import { defer, Observable, of, ReplaySubject, Subject, type Subscription, switchMap } from 'rxjs';
 import { randomUUID } from 'node:crypto';
 import { EventLogRepository } from '../db/event-log.repository';
+import { ChangesRepository } from '../db/changes.repository';
 import { type ThreadRow, ThreadsRepository } from '../db/threads.repository';
 import { PiSessionService } from '../pi/pi-session.service';
 import { RunSnapshotsService } from '../snapshots/run-snapshots.service';
@@ -150,6 +152,7 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
     /** The snapshot of the folder is taken before pi gets the prompt (`beforePrompt`); absent in tests that do not care. */
     @Optional() private readonly snapshots?: RunSnapshotsService,
     @Optional() private readonly service?: ThreadsService,
+    @Optional() private readonly changes?: ChangesRepository,
   ) {
     super();
     this.compactor = new LogCompactor(log);
@@ -692,6 +695,18 @@ export class PiAgentRunner extends AgentRunner implements OnModuleInit, OnModule
                         ? withReceipt(event, dispatched.id)
                         : event,
                   );
+                }
+                // Event engines acknowledge dispatch with the submitted message. A bare start, resume or rejected branch consumes nothing.
+                if (history === 'events' && 'request' in source && !source.request.input.resume?.length) {
+                  const input = source.request.input;
+                  const review = reviewBatchOf(input.forwardedProps);
+                  const user = review && newestUserMessage(input.messages);
+                  if (review && user && newestUserMessage(start.input?.messages ?? [])?.id === user.id)
+                    await this.changes
+                      ?.clearComments(threadId, review.comments)
+                      .catch((error) =>
+                        logger.warn(`Could not clear sent review comments for ${threadId}: ${String(error)}`),
+                      );
                 }
                 started = true;
                 for (const queued of beforeStart.splice(0)) await emit(queued);

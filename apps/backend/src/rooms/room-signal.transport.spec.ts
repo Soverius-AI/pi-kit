@@ -1,7 +1,7 @@
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import { RoomSignalTransport, supportedSignalVersion } from './room-signal.transport';
 import { SignalCliClient } from './room-signal-client';
 import type { PhoneMessage } from '../db/room-phone.types';
@@ -50,7 +50,7 @@ function requests(): Record<string, unknown>[] {
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pi-signal-room-'));
+  dir = testDirectory('pi-signal-room-');
   binary = join(dir, 'signal-cli');
   writeFileSync(binary, CLI);
   chmodSync(binary, 0o700);
@@ -61,7 +61,6 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await transport.disconnect();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('Signal room transport with the real community adapter and a fake CLI process', () => {

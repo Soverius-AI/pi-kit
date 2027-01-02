@@ -158,36 +158,32 @@ describe('workbench requests', () => {
   });
 
   it.each([
-    ['DELETE', '/api/threads/thread-1', { confirm: 'thread-1' }, 'workbench.thread.delete', 'thread-1'],
-    ['PATCH', '/api/threads/thread-1', { title: 'Renamed' }, 'workbench.thread.update', 'thread-1'],
-    ['POST', '/api/threads/thread-1/fork', {}, 'workbench.thread.fork', 'thread-1'],
-    ['POST', '/api/threads/thread-1/queue/clear', {}, 'workbench.thread.queue.clear', 'thread-1'],
-    ['POST', '/api/copilotkit/agent/pi/stop/run-7', {}, 'workbench.stop', 'run-7'],
-  ])('audits %s %s as its own action', async (method, path, body, action, subject) => {
+    ['DELETE', '/api/threads/thread-1', { confirm: 'thread-1' }, 'workbench.thread.delete', false],
+    ['PATCH', '/api/threads/thread-1', { title: 'Renamed' }, 'workbench.thread.update', false],
+    ['POST', '/api/threads/thread-1/fork', {}, 'workbench.thread.fork', false],
+    ['POST', '/api/threads/thread-1/queue/clear', {}, 'workbench.thread.queue.clear', false],
+    ['POST', '/api/threads/thread-1/queue/merge', {}, 'workbench.thread.queue.merge', false],
+    ['POST', '/api/threads/thread-1/clone', {}, 'workbench.thread.clone', false],
+    ['POST', '/api/threads/thread-1/compact', {}, 'workbench.thread.compact', true],
+    ['POST', '/api/threads/thread-1/complete', {}, 'workbench.thread.complete', false],
+    ['PATCH', '/api/threads/thread-1/model', {}, 'workbench.thread.model', false],
+    ['POST', '/api/threads/thread-1/navigate', {}, 'workbench.thread.navigate', true],
+    ['POST', '/api/copilotkit/agent/pi/stop/run-7', {}, 'workbench.stop', false],
+  ])('audits %s %s and scopes the team policy to model calls', async (method, path, body, action, carried) => {
     const relay = new Relay();
     await relay.call(method, path, body);
-    relay.frames(relay.headers(409));
-    const target = `${relay.host}/${subject}`;
-    expect(relay.audited).toEqual([
-      { action: `${action}.requested`, target },
-      { action: `${action}.rejected`, target },
-    ]);
+    const target = `${relay.host}/${action === 'workbench.stop' ? 'run-7' : 'thread-1'}`;
+    const requested = { action: `${action}.requested`, target };
+    expect(relay.audited).toEqual([requested]);
     expect(relay.calls.indexOf(`audit:${action}.requested`)).toBeLessThan(
       relay.calls.indexOf(`open:${method} ${path}`),
     );
-  });
-
-  it.each([
-    ['/api/threads/thread-1/compact', true],
-    ['/api/threads/thread-1/navigate', true],
-    ['/api/threads/thread-1/fork', false],
-    ['/api/threads/thread-1/seen', false],
-  ])('sends the team policy with POST %s only when the call asks a model: %s', async (path, carried) => {
-    const relay = new Relay();
-    await relay.call('POST', path, {});
     expect(relay.policies).toEqual([carried ? { requiredSkills: [], keys: {} } : undefined]);
     expect(relay.calls.includes('policy')).toBe(carried);
     expect(relay.calls).not.toContain('usage');
+
+    relay.frames(relay.headers(409));
+    expect(relay.audited).toEqual([requested, { action: `${action}.rejected`, target }]);
   });
 
   it('audits a request the computer never answered as unconfirmed', async () => {
@@ -201,33 +197,18 @@ describe('workbench requests', () => {
     ['POST', '/api/threads/thread-1/seen'],
     ['PUT', '/api/threads/thread-1/feedback'],
   ])('checks the grant for %s %s and leaves it out of the audit', async (method, path) => {
-    {
-      const relay = new Relay();
-      await relay.call(method, path, {});
-      relay.frames(relay.headers(200));
-      expect(relay.audited).toEqual([]);
-      expect(relay.calls.filter((call) => call.startsWith('open:'))).toHaveLength(1);
-      const viewer = new Relay();
-      viewer.roles = ['viewer'];
-      await expect(viewer.call(method, path, {})).rejects.toBeInstanceOf(ForbiddenException);
-      expect(viewer.calls.filter((call) => call.startsWith('open:'))).toEqual([]);
-    }
-  });
-
-  it.each([
-    ['POST', 'clone'],
-    ['POST', 'compact'],
-    ['POST', 'complete'],
-    ['PATCH', 'model'],
-    ['POST', 'navigate'],
-    ['POST', 'queue/merge'],
-    ['POST', 'queue/clear'],
-  ])('audits %s /api/threads/thread-1/%s', async (method, operation) => {
     const relay = new Relay();
-    await relay.call(method, `/api/threads/thread-1/${operation}`, {});
-    expect(relay.audited).toEqual([
-      { action: `workbench.thread.${operation.replace('/', '.')}.requested`, target: `${relay.host}/thread-1` },
-    ]);
+    await relay.call(method, path, {});
+    expect(relay.policies).toEqual([undefined]);
+    expect(relay.calls).not.toContain('policy');
+    expect(relay.calls).not.toContain('usage');
+    relay.frames(relay.headers(200));
+    expect(relay.audited).toEqual([]);
+    expect(relay.calls.filter((call) => call.startsWith('open:'))).toHaveLength(1);
+    const viewer = new Relay();
+    viewer.roles = ['viewer'];
+    await expect(viewer.call(method, path, {})).rejects.toBeInstanceOf(ForbiddenException);
+    expect(viewer.calls.filter((call) => call.startsWith('open:'))).toEqual([]);
   });
 
   it('rejects deletion by viewers and on connectors without session deletion support', async () => {

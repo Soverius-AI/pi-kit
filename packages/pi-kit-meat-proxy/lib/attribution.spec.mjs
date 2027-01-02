@@ -73,13 +73,9 @@ describe('the attribution prompt', () => {
 
 describe('parseInput', () => {
   it.each([
-    ['prompt 1', { input: 'first-prompt', turn: 1 }],
-    ['message 3', { input: 'follow-up', turn: 3 }],
     ['review 3', { input: 'review', turn: 3 }],
-    ['hand', { input: 'hand' }],
     ['dialog', { input: 'dialog' }],
     ['chip 2', { input: 'chip', turn: 2 }],
-    ['none', { input: 'none' }],
     ['', { input: 'none' }],
     ['something else', { input: 'none' }],
   ])('%s', (text, expected) => expect(parseInput(text)).toEqual(expected));
@@ -90,7 +86,7 @@ describe('parseAttribution: the model’s answer', () => {
 
   it('reads one line per hunk', () => {
     const parsed = parseAttribution(
-      'h1 | specified | prompt 1 | asked for this file by name\nh2 | specified | prompt 1 | same\nh3 | corrected | prompt 2 | “No, instead” asked for it',
+      'h1 | specified | prompt 1 | asked for this file by name\nh2 | specified | message 3 | request\nh3 | corrected | prompt 2 | “No, instead” asked for it',
       keys,
     );
     expect(parsed.missing).toEqual([]);
@@ -100,6 +96,7 @@ describe('parseAttribution: the model’s answer', () => {
       turn: 1,
       reason: 'asked for this file by name',
     });
+    expect(parsed.labels.get('h2')).toMatchObject({ label: 'specified', input: 'follow-up', turn: 3 });
     expect(parsed.labels.get('h3')).toMatchObject({ label: 'corrected', input: 'follow-up', turn: 2 });
   });
 
@@ -108,10 +105,10 @@ describe('parseAttribution: the model’s answer', () => {
       '```\n- **h1** | Specified | prompt 1 | ok\n2. h2: autonomous | none | extra\n`h3` | MANUAL | hand\n```',
       keys,
     );
-    expect([...parsed.labels].map(([k, v]) => `${k}:${v.label}`)).toEqual([
-      'h1:specified',
-      'h2:autonomous',
-      'h3:manual',
+    expect([...parsed.labels]).toMatchObject([
+      ['h1', { label: 'specified', input: 'first-prompt', turn: 1 }],
+      ['h2', { label: 'autonomous', input: 'none' }],
+      ['h3', { label: 'manual', input: 'hand' }],
     ]);
   });
 

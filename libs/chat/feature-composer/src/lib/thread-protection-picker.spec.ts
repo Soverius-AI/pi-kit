@@ -231,12 +231,9 @@ describe('ThreadProtectionPicker', () => {
     },
   );
 
-  it.each([
-    ['win32', false, true],
-    ['win32', true, false],
-    ['darwin', false, false],
-  ] as const)('on %s with prior consent %s asks for Windows consent: %s', async (platform, accepted, windows) => {
-    protection.set({ ...protection()!, platform, experimentalWindowsAccepted: accepted });
+  it.each([false, true])('requires Windows consent only until accepted (accepted = %s)', async (accepted) => {
+    const windows = !accepted;
+    protection.set({ ...protection()!, platform: 'win32', experimentalWindowsAccepted: accepted });
     const { fixture, trigger } = await setup();
     trigger.click();
     await fixture.whenStable();

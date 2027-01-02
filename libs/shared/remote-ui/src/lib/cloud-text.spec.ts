@@ -46,30 +46,19 @@ describe('CloudText', () => {
     );
   });
 
-  describe.each(['en', 'de'] as const)('in %s', (code) => {
-    beforeEach(async () => {
-      await language.activate(code);
-    });
-
-    it.each(CloudErrorCode.options)('has its own sentence for the relay code %s', (error) => {
-      const shown = text.show({
-        key: `cloud.errors.${error}`,
-        params: { detail: 'DETAIL' },
-        fallback: { text: relay },
+  it('has a nonempty translation for every relay code in each language', async () => {
+    const catalog = async (locale: 'en' | 'de') => {
+      await language.activate(locale);
+      return CloudErrorCode.options.map((error) => {
+        const key = `cloud.errors.${error}`;
+        const shown = text.show({ key, params: { detail: 'DETAIL' }, fallback: { text: relay } });
+        expect.soft(shown.trim(), `${locale}: ${key}`).not.toBe('');
+        expect.soft([relay, key], `${locale}: ${key}`).not.toContain(shown);
+        return text.show({ key, params: { detail: '' } });
       });
-      expect(shown).not.toBe(relay);
-      expect(shown).not.toBe(`cloud.errors.${error}`);
-      expect(shown.trim()).not.toBe('');
-    });
-  });
-
-  it('writes most sentences differently in German', async () => {
-    const sentences = (): string[] =>
-      CloudErrorCode.options.map((error) => text.show({ key: `cloud.errors.${error}`, params: { detail: '' } }));
-    const english = sentences();
-    await language.activate('de');
-    const german = sentences();
-    const same = english.filter((sentence, index) => sentence && sentence === german[index]);
-    expect(same).toEqual([]);
+    };
+    const english = await catalog('en');
+    const german = await catalog('de');
+    expect(CloudErrorCode.options.filter((_, i) => english[i] && english[i] === german[i])).toEqual([]);
   });
 });

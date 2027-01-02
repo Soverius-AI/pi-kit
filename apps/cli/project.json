@@ -18,6 +18,7 @@
         "bundle": true,
         "thirdParty": true,
         "target": "node24",
+        "esbuildConfig": "apps/cli/esbuild.cjs",
         "sourcemap": false,
         "generatePackageJson": false,
         "deleteOutputPath": true

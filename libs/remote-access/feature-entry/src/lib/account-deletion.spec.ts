@@ -1,3 +1,4 @@
+import { stubDialogs } from '@pi-kit/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { CloudHttp } from '@pi-kit/remote-cloud-http';
@@ -34,10 +35,6 @@ describe('Account deletion', () => {
     [...within.querySelectorAll<HTMLButtonElement>('button')].find(
       (candidate) => candidate.textContent?.trim() === name,
     );
-  const type = (value: string): void => {
-    const field = element.querySelector<HTMLInputElement>('dialog input[name="account-email"]');
-    if (field) field.value = value;
-  };
   const settle = async (): Promise<void> => {
     for (let turn = 0; turn < 4; turn++) await fixture.whenStable();
   };
@@ -72,6 +69,14 @@ describe('Account deletion', () => {
     await settle();
   };
 
+  const confirm = async (email: string): Promise<void> => {
+    await mount();
+    await open();
+    dialog()!.querySelector<HTMLInputElement>('input[name="account-email"]')!.value = email;
+    button('Delete account', dialog()!)!.click();
+    await settle();
+  };
+
   beforeEach(() => {
     requests.length = 0;
     refusal = null;
@@ -93,14 +98,7 @@ describe('Account deletion', () => {
         { provide: CloudCompactLayout, useValue: { compact: signal(false) } },
       ],
     });
-    Object.assign(HTMLDialogElement.prototype, {
-      showModal(this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-      close(this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    stubDialogs();
   });
 
   afterEach(() => {
@@ -170,43 +168,25 @@ describe('Account deletion', () => {
     expect(dialog()?.querySelector('a')?.getAttribute('href')).toBe('https://id.example.com/security');
   });
 
-  it('deletes nothing until the typed email matches, and keeps the reason in the dialog', async () => {
-    await mount();
-    await open();
-
-    type('bob@example.com');
-    button('Delete account', dialog() ?? element)?.click();
-    await settle();
-
-    expect(sent(`POST ${deletion}`)).toEqual([]);
-    expect(dialog()?.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
-      'Enter your email address exactly as shown.',
-    );
-  });
-
-  it('keeps a refusal of the relay in the dialog as its sentence, and the account signed in', async () => {
-    refusal = { status: 400, code: 'identity.deletion-confirmation-invalid' };
-    await mount();
-    await open();
-
-    type('alice@example.com');
-    button('Delete account', dialog() ?? element)?.click();
-    await settle();
-
-    expect(sent(`POST ${deletion}`)).toEqual([{ email: 'alice@example.com', teams: [studio, lab] }]);
-    expect(dialog()?.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+  it.each([
+    ['bob@example.com', null, [], 'Enter your email address exactly as shown.'],
+    [
+      'alice@example.com',
+      { status: 400, code: 'identity.deletion-confirmation-invalid' },
+      [{ email: 'alice@example.com', teams: [studio, lab] }],
       'The email address does not match your account.',
-    );
+    ],
+  ])('keeps the account and shows the confirmation error for %s', async (email, response, posts, message) => {
+    refusal = response;
+    await confirm(email);
+    expect(sent(`POST ${deletion}`)).toEqual(posts);
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent?.trim()).toBe(message);
     expect(TestBed.inject(RemoteAccessStore).connection()).not.toBeNull();
   });
 
   it('turns into a sign-in when the relay wants a recent one, and leaves for it remembering to come back', async () => {
     refusal = { status: 403, code: 'identity.recent-sign-in-required' };
-    await mount();
-    await open();
-    type('alice@example.com');
-    button('Delete account', dialog() ?? element)?.click();
-    await settle();
+    await confirm('alice@example.com');
 
     expect(dialog()?.querySelector('input[name="account-email"]')).toBeNull();
     expect(dialog()?.textContent).toContain('For your protection, sign in again before you delete your account.');
@@ -218,6 +198,7 @@ describe('Account deletion', () => {
 
     expect(signIn).toHaveBeenCalledExactlyOnceWith(cloud + '/api/remote/auth/login?switch=1');
     expect(AccountDeletionIntent.take()).toBe(true);
+    expect(AccountDeletionIntent.take()).toBe(false);
   });
 
   it('opens on the confirmation when the address asks for it, as after the sign-in', async () => {
@@ -263,12 +244,7 @@ describe('Account deletion', () => {
   });
 
   it('deletes the account with the typed email and signs the browser out', async () => {
-    await mount();
-    await open();
-
-    type('alice@example.com');
-    button('Delete account', dialog() ?? element)?.click();
-    await settle();
+    await confirm('alice@example.com');
 
     const access = TestBed.inject(RemoteAccessStore);
     expect(sent(`POST ${deletion}`)).toEqual([{ email: 'alice@example.com', teams: [studio, lab] }]);

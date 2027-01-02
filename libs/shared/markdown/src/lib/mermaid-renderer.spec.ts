@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { MermaidRenderer, MERMAID_MAX_EDGES, MERMAID_MAX_TEXT_SIZE } from './mermaid-renderer';
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), parse: vi.fn(), render: vi.fn() }));
@@ -107,13 +108,7 @@ describe('MermaidRenderer', () => {
   });
 
   it('serializes initialization and rendering across service instances, including failures', async () => {
-    let finish!: (value: { svg: string }) => void;
-    mermaid.render.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<{ svg: string }>(mermaid.render);
     const first = new MermaidRenderer().render('graph TD; A', false);
     const second = new MermaidRenderer().render('graph TD; B', true);
     await vi.waitFor(() => expect(mermaid.render).toHaveBeenCalledTimes(1));

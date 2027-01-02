@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
 import { CloudConfig } from '../app/cloud-config';
@@ -38,11 +38,10 @@ class Sessions {
 }
 
 describe.skipIf(!SchemaTestDatabase.url)('PostgreSQL browser session store', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let store: PostgresBrowserSessionStore;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     const relay = await fixture.relay();
     const records = new SessionRecordsService();
     const kit = new TeamsFixture(relay);
@@ -55,10 +54,6 @@ describe.skipIf(!SchemaTestDatabase.url)('PostgreSQL browser session store', () 
       kit.hosts,
     ).onModuleInit();
     store = new PostgresBrowserSessionStore(relay, records);
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {

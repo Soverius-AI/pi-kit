@@ -25,10 +25,9 @@ import type {
   ThreadSummary,
   VerifyPlan,
 } from '@pi-kit/protocol';
-import { idleState, thread } from '@pi-kit/testing';
+import { deferNext, idleState, thread, learnedSkill } from '@pi-kit/testing';
 
 import { LearnStore } from './learn.store';
-import { LearnedStore } from './learned.store';
 import { OutcomeMenuStore } from './outcome-menu.store';
 import { ThreadShell } from './ports';
 import { ThreadsStore } from './threads.store';
@@ -101,21 +100,15 @@ describe('LearnStore', () => {
   };
   const shell = { skillsChanged: vi.fn(), openOutcome: vi.fn() };
   const toasts = { show: vi.fn() };
-  const learned: LearnedSkill = {
-    id: 'd1',
+  const learned = learnedSkill({
     name: 'add-a-migration',
-    scope: 'project',
     path: '/p/.pi/skills/add-a-migration/SKILL.md',
-    retiredAt: null,
-    missing: false,
     learnedFrom: { threadId: 't1', title: 'Add the invoices table', base: null, head: null },
-    verification: null,
     uses: 2,
     mergedAfterUse: 1,
     threads: 2,
     lastUsedAt: 1,
-    flag: null,
-  };
+  });
   const approvedDraft = (over: Partial<SkillDraft> = {}): SkillDraft =>
     draft({ state: 'approved', path: learned.path, ...over });
   const learnedApi = {
@@ -129,25 +122,8 @@ describe('LearnStore', () => {
   const make = () => TestBed.inject(LearnStore);
 
   beforeEach(() => {
-    for (const fn of [
-      ...Object.values(api),
-      ...Object.values(threads).filter((v) => typeof v === 'function'),
-      shell.skillsChanged,
-      toasts.show,
-    ] as ReturnType<typeof vi.fn>[])
-      fn.mockClear?.();
-    threads.selectedId.mockReturnValue('t1');
+    vi.resetAllMocks();
     threads.threads.set([]);
-    api.workspace.mockImplementation(async () => ({ id: 'learning-t1' }));
-    api.draft.mockImplementation(async () => draft());
-    api.request.mockImplementation(async () => ({ status: 'drafted', draft: draft() }));
-    api.approve.mockImplementation(async (_id, body) => ({
-      draft: draft({ state: 'approved', name: body.name, path: '/p/.pi/skills/x/SKILL.md' }),
-      path: '/p/.pi/skills/x/SKILL.md',
-    }));
-    api.verifyPlan.mockImplementation(async () => plan());
-    api.verify.mockImplementation(async () => draft({ verification: { state: 'running', phase: 'worktree' } }));
-    api.stopVerify.mockImplementation(async () => draft({ verification: { state: 'stopped' } }));
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -173,17 +149,6 @@ describe('LearnStore', () => {
   });
 
   describe('reading', () => {
-    it('opens the review on the thread’s draft: the text as pi loads it, the scope, Verify first on', async () => {
-      const store = make();
-      await store.read('t1');
-      expect(store.dialog()).toEqual({ threadId: 't1', view: 'review' });
-      expect(store.text()).toBe(TEXT);
-      expect(store.name()).toBe('add-a-migration');
-      expect(store.scope()).toBe('project');
-      expect(store.verify()).toBe(true);
-      expect(store.canApprove()).toBe(true);
-    });
-
     it('shows why a draft could not be read', async () => {
       api.draft.mockRejectedValueOnce(new Error('This thread has no skill draft.'));
       const store = make();
@@ -194,7 +159,7 @@ describe('LearnStore', () => {
   });
 
   describe('editing', () => {
-    it('the name field writes the text’s name line, and the text’s name is the name', async () => {
+    it('synchronizes the name with the draft text and blocks approval of invalid edits', async () => {
       const store = make();
       await store.read('t1');
       store.setName('migrations-with-tests');
@@ -202,11 +167,6 @@ describe('LearnStore', () => {
       expect(store.text()).toContain('# Steps');
       store.setText(store.text().replace('migrations-with-tests', 'by-hand'));
       expect(store.name()).toBe('by-hand');
-    });
-
-    it('cannot be approved while the name or the text is wrong', async () => {
-      const store = make();
-      await store.read('t1');
       store.setName('Not A Name');
       expect(store.canApprove()).toBe(false);
       expect(store.problems()[0]).toContain('lowercase');
@@ -218,22 +178,6 @@ describe('LearnStore', () => {
   });
 
   describe('Approve', () => {
-    it('sends the final name, scope, text and the Verify wish, then closes and tells the shell', async () => {
-      const store = make();
-      await store.read('t1');
-      store.setName('final-name');
-      store.setScope('user');
-      store.setVerify(false);
-      const sent = store.text();
-      expect(sent).toContain('name: final-name');
-      await store.approve();
-      expect(api.approve).toHaveBeenCalledWith('d1', { name: 'final-name', scope: 'user', text: sent, verify: false });
-      expect(store.dialog()).toBeUndefined();
-      expect(toasts.show).toHaveBeenCalledWith('success', 'Learned “final-name”. It is in the / menu now.');
-      expect(shell.skillsChanged).toHaveBeenCalledWith('t1');
-      expect(threads.refresh).toHaveBeenCalled();
-    });
-
     it('keeps the dialog open with the reason when the name is taken, so the person can choose another', async () => {
       api.approve.mockRejectedValueOnce(
         new Error('A folder named add-a-migration already exists. Choose another name.'),
@@ -263,15 +207,6 @@ describe('LearnStore', () => {
   describe('verification', () => {
     afterEach(() => vi.useRealTimers());
 
-    it('loads what a replay would do when the draft is read, and the prompt is the thread’s', async () => {
-      const store = make();
-      await store.read('t1');
-      await vi.waitFor(() => expect(store.plan()).toBeDefined());
-      expect(api.verifyPlan).toHaveBeenCalledWith('d1');
-      expect(store.prompt()).toBe('Create the notes.');
-      expect(store.step()).toEqual({ action: 'verify', label: 'Verify first' });
-    });
-
     it('works without a plan: the dialog still opens, and the button then tries to replay', async () => {
       api.verifyPlan.mockRejectedValueOnce(new Error('nope'));
       const store = make();
@@ -284,9 +219,10 @@ describe('LearnStore', () => {
 
     it('does not replace a prompt the person edited when the plan arrives late', async () => {
       const store = make();
-      const reading = store.read('t1');
-      await reading;
+      const pending = deferNext(api.verifyPlan);
+      await store.read('t1');
       store.setPrompt('My own prompt');
+      pending.resolve(plan());
       await vi.waitFor(() => expect(store.plan()).toBeDefined());
       expect(store.prompt()).toBe('My own prompt');
       expect(store.promptEdited()).toBe(true);
@@ -345,53 +281,6 @@ describe('LearnStore', () => {
       expect(api.draft.mock.calls.length).toBe(calls);
     });
 
-    it('an edit after the report makes it stale, and the primary button replays again', async () => {
-      api.draft.mockResolvedValue(draft({ verification: done() }));
-      const store = make();
-      await store.read('t1');
-      expect(store.stale()).toBe(false);
-      expect(store.step().action).toBe('approve');
-      store.setText(`${TEXT}Also this.\n`);
-      expect(store.stale()).toBe(true);
-      expect(store.step()).toEqual({ action: 'verify', label: 'Verify again' });
-    });
-
-    it('a draft that cannot be replayed is approved as it is', async () => {
-      api.verifyPlan.mockResolvedValue(plan({ canVerify: false, reason: 'The thread has no outcome yet.' }));
-      const store = make();
-      await store.read('t1');
-      await vi.waitFor(() => expect(store.plan()).toBeDefined());
-      expect(store.step()).toEqual({
-        action: 'approve',
-        label: 'Approve',
-        note: 'Cannot verify first, so Approve goes ahead without a report.',
-      });
-      await store.primary();
-      expect(api.approve).toHaveBeenCalledTimes(1);
-      expect(api.verify).not.toHaveBeenCalled();
-    });
-
-    it('with Verify first off the primary button approves at once', async () => {
-      const store = make();
-      await store.read('t1');
-      store.setVerify(false);
-      await store.primary();
-      expect(api.verify).not.toHaveBeenCalled();
-      expect(api.approve).toHaveBeenCalledTimes(1);
-    });
-
-    it('stopping asks the server and shows the draft as it comes back', async () => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      const store = make();
-      await store.read('t1');
-      await store.runVerify();
-      await store.stopVerify();
-      expect(api.stopVerify).toHaveBeenCalledWith('d1');
-      expect(store.verification()?.state).toBe('stopped');
-      await store.stopVerify();
-      expect(api.stopVerify).toHaveBeenCalledTimes(1);
-    });
-
     it('shows a refusal to start (another replay runs, no outcome) and stays usable', async () => {
       api.verify.mockRejectedValueOnce(new Error('Another skill is being verified. One replay runs at a time.'));
       const store = make();
@@ -415,50 +304,14 @@ describe('LearnStore', () => {
       await vi.advanceTimersByTimeAsync(6000);
       expect(api.draft.mock.calls.length).toBe(calls);
     });
-
-    it('a replay of an approved skill sends no text: the written file is what is replayed', async () => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      api.draft.mockResolvedValue(draft({ state: 'approved', path: '/p/.pi/skills/x/SKILL.md', verification: done() }));
-      const store = make();
-      await store.read('t1');
-      await store.runVerify();
-      expect(api.verify).toHaveBeenCalledWith('d1', {});
-    });
-  });
-
-  describe('Discard and reopen', () => {
-    it('discards, writes nothing, closes and says so', async () => {
-      const store = make();
-      await store.read('t1');
-      await store.discard();
-      expect(api.discard).toHaveBeenCalledWith('d1');
-      expect(api.approve).not.toHaveBeenCalled();
-      expect(store.dialog()).toBeUndefined();
-      expect(toasts.show).toHaveBeenCalledWith('info', expect.stringContaining('Nothing was written'));
-    });
-
-    it('reopens a discarded draft inside the dialog', async () => {
-      api.draft.mockResolvedValueOnce(draft({ state: 'discarded' }));
-      const store = make();
-      await store.read('t1');
-      expect(store.pending()).toBe(false);
-      await store.reopen();
-      expect(api.reopen).toHaveBeenCalledWith('d1');
-      expect(store.pending()).toBe(true);
-    });
   });
 
   describe('non-modal learning workspaces', () => {
     it('does not steal selection when workspace creation completes after switching chats', async () => {
-      let finish!: (workspace: { id: string }) => void;
-      api.workspace.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve;
-          }),
-      );
+      const { resolve: finish, started } = deferNext<{ id: string }>(api.workspace);
       const store = make();
       const opening = store.request('t1');
+      await started;
       threads.selectedId.mockReturnValue('another-chat');
       finish({ id: 'learning-t1' });
       await opening;
@@ -470,13 +323,7 @@ describe('LearnStore', () => {
     it('attaches a late verification start to its own cached workspace', async () => {
       const store = make();
       await store.read('t1');
-      let finish!: (draft: SkillDraft) => void;
-      api.verify.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve;
-          }),
-      );
+      const { resolve: finish } = deferNext<SkillDraft>(api.verify);
       const starting = store.runVerify();
       api.draft.mockResolvedValueOnce(draft({ id: 'd2', threadId: 't2' }));
       await store.read('t2');
@@ -505,29 +352,6 @@ describe('LearnStore', () => {
   });
 
   describe('asking for a draft', () => {
-    it('opens the review when the draft is made', async () => {
-      const store = make();
-      await store.request('t1');
-      expect(api.request).toHaveBeenCalledWith('t1', undefined);
-      expect(store.dialog()).toEqual({ threadId: 't1', view: 'review' });
-    });
-
-    it('asks for consent while the attendant is off, and sends the thread only after the person agrees', async () => {
-      api.request.mockResolvedValueOnce({
-        status: 'consent',
-        model: 'p/m',
-        message: 'This sends the thread’s transcript to p/m…',
-      });
-      const store = make();
-      await store.request('t1');
-      expect(store.dialog()).toEqual({ threadId: 't1', view: 'consent' });
-      expect(store.consent()).toEqual({ model: 'p/m', message: 'This sends the thread’s transcript to p/m…' });
-      expect(api.request).toHaveBeenCalledTimes(1);
-      await store.agree();
-      expect(api.request).toHaveBeenLastCalledWith('t1', true);
-      expect(store.dialog()?.view).toBe('review');
-    });
-
     it('declining sends nothing', async () => {
       api.request.mockResolvedValueOnce({ status: 'consent', model: 'p/m', message: 'm' });
       const store = make();
@@ -581,146 +405,38 @@ describe('LearnStore', () => {
     });
   });
 
-  describe('the outcome badge’s menu (extension point)', () => {
-    it('gains "Learn a skill from this thread", "Read the skill draft" or "Reopen the skill draft" after the built-in items', () => {
-      const rows = signal<ThreadSummary[]>([
-        thread('plain', { messageCount: 3, state: idleState({ outcome: { kind: 'merged', head: HEAD, at: 1 } }) }),
-        thread('pending', {
-          messageCount: 3,
-          state: idleState({
-            outcome: { kind: 'merged', head: HEAD, at: 1 },
-            draft: { id: 'd', name: 'n', state: 'pending', madeBy: 'attendant' },
-          }),
+  it('offers the right outcome action for each draft state and starts a draft when chosen', async () => {
+    const row = (id: string, state?: SkillDraft['state']) =>
+      thread(id, {
+        messageCount: 3,
+        state: idleState({
+          outcome: { kind: 'merged', head: HEAD, at: 1 },
+          draft: state ? { id: 'd', name: 'n', state, madeBy: 'attendant' } : undefined,
         }),
-        thread('discarded', {
-          messageCount: 3,
-          state: idleState({
-            outcome: { kind: 'merged', head: HEAD, at: 1 },
-            draft: { id: 'd', name: 'n', state: 'discarded', madeBy: 'attendant' },
-          }),
-        }),
-        thread('learned', {
-          messageCount: 3,
-          state: idleState({
-            outcome: { kind: 'merged', head: HEAD, at: 1 },
-            draft: { id: 'd', name: 'n', state: 'approved', madeBy: 'attendant' },
-          }),
-        }),
-      ]);
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: ThreadsStore, useValue: { ...threads, threads: rows } },
-          { provide: ThreadShell, useValue: shell },
-          { provide: ToastStore, useValue: toasts },
-          ...provideMockApi([
-            [learnWorkspace, api.workspace, () => []],
-            [learnForThread, api.draft, (o) => [o.path?.['id']]],
-            [learnRequest, api.request, (o) => [o.path?.['id'], o.body?.['consent']]],
-            [learnApprove, api.approve, (o) => [o.path?.['id'], o.body]],
-            [learnDiscard, api.discard, (o) => [o.path?.['id']]],
-            [learnReopen, api.reopen, (o) => [o.path?.['id']]],
-            [learnPlan, api.verifyPlan, (o) => [o.path?.['id']]],
-            [learnStart, api.verify, (o) => [o.path?.['id'], o.body]],
-            [learnStop, api.stopVerify, (o) => [o.path?.['id']]],
-          ]),
-        ],
       });
-      make();
-      const menu = TestBed.inject(OutcomeMenuStore);
-      const labels = (id: string) => {
-        menu.openFor(id, 0, 0);
-        return menu.items().map((i) => i.label);
-      };
-      expect(labels('plain')).toEqual(['Show the outcome', 'Learn a skill from this thread']);
-      expect(labels('pending')).toEqual(['Show the outcome', 'Read the skill draft']);
-      expect(labels('discarded')).toEqual(['Show the outcome', 'Reopen the skill draft']);
-      expect(labels('learned')).toEqual(['Show the outcome']);
-    });
-
-    it('runs the chosen item', async () => {
-      const rows = signal<ThreadSummary[]>([
-        thread('plain', { messageCount: 3, state: idleState({ outcome: { kind: 'merged', head: HEAD, at: 1 } }) }),
-      ]);
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: ThreadsStore, useValue: { ...threads, threads: rows } },
-          { provide: ThreadShell, useValue: shell },
-          { provide: ToastStore, useValue: toasts },
-          ...provideMockApi([
-            [learnWorkspace, api.workspace, () => []],
-            [learnForThread, api.draft, (o) => [o.path?.['id']]],
-            [learnRequest, api.request, (o) => [o.path?.['id'], o.body?.['consent']]],
-            [learnApprove, api.approve, (o) => [o.path?.['id'], o.body]],
-            [learnDiscard, api.discard, (o) => [o.path?.['id']]],
-            [learnReopen, api.reopen, (o) => [o.path?.['id']]],
-            [learnPlan, api.verifyPlan, (o) => [o.path?.['id']]],
-            [learnStart, api.verify, (o) => [o.path?.['id'], o.body]],
-            [learnStop, api.stopVerify, (o) => [o.path?.['id']]],
-          ]),
-        ],
-      });
-      make();
-      const menu = TestBed.inject(OutcomeMenuStore);
-      menu.openFor('plain', 0, 0);
-      await menu.choose('learn:draft');
-      await vi.waitFor(() => expect(api.request).toHaveBeenCalledWith('plain', undefined));
-    });
+    threads.threads.set([
+      row('plain'),
+      row('pending', 'pending'),
+      row('discarded', 'discarded'),
+      row('learned', 'approved'),
+    ]);
+    const store = make();
+    const menu = TestBed.inject(OutcomeMenuStore);
+    const labels = (id: string) => {
+      menu.openFor(id, 0, 0);
+      return menu.items().map((i) => i.label);
+    };
+    expect(labels('pending')).toEqual(['Show the outcome', 'Read the skill draft']);
+    expect(labels('discarded')).toEqual(['Show the outcome', 'Reopen the skill draft']);
+    expect(labels('learned')).toEqual(['Show the outcome']);
+    expect(labels('plain')).toEqual(['Show the outcome', 'Learn a skill from this thread']);
+    await menu.choose('learn:draft');
+    await vi.waitFor(() => expect(api.request).toHaveBeenCalledWith('plain', undefined));
+    await vi.waitFor(() => expect(store.dialog()).toEqual({ threadId: 'plain', view: 'review' }));
   });
+
   describe('editing an approved skill', () => {
     const EDITED = TEXT.replace('1. Do it', '1. Do it twice');
-
-    beforeEach(() => {
-      learnedApi.get.mockImplementation(async () => ({ ...learned, text: TEXT, draft: approvedDraft() }));
-      learnedApi.save.mockImplementation(async () => ({
-        ...learned,
-        verification: { state: 'done', result: 'pass', stale: true },
-      }));
-    });
-
-    it('opens the dialog on the file as it is on disk, with nothing to save yet; the name and the place stay', async () => {
-      const store = make();
-      await store.edit(learned);
-      expect(learnedApi.get).toHaveBeenCalledWith('d1');
-      expect(store.dialog()).toEqual({ threadId: 't1', view: 'review' });
-      expect(store.editing()).toBe(true);
-      expect(store.editable()).toBe(true);
-      expect(store.pending()).toBe(false);
-      expect(store.text()).toBe(TEXT);
-      expect(store.dirty()).toBe(false);
-      expect(store.canSave()).toBe(false);
-      expect(store.canApprove()).toBe(false);
-      expect(api.draft).not.toHaveBeenCalled();
-      expect(api.verifyPlan).toHaveBeenCalledWith('d1');
-    });
-
-    it('an edit can be saved once the text is a skill pi loads, and not before', async () => {
-      const store = make();
-      await store.edit(learned);
-      store.setText(EDITED);
-      expect(store.dirty()).toBe(true);
-      expect(store.canSave()).toBe(true);
-      store.setText('just words');
-      expect(store.canSave()).toBe(false);
-      store.setText(TEXT);
-      expect(store.canSave()).toBe(false);
-    });
-
-    it('Save writes the text through the learned route, closes the dialog, updates the record and the open thread', async () => {
-      const learnedStore = TestBed.inject(LearnedStore);
-      const store = make();
-      await store.edit(learned);
-      store.setText(EDITED);
-      await store.save();
-      expect(learnedApi.save).toHaveBeenCalledWith('d1', EDITED);
-      expect(store.dialog()).toBeUndefined();
-      expect(store.editing()).toBe(false);
-      expect(toasts.show).toHaveBeenCalledWith('success', expect.stringContaining('Saved “add-a-migration”'));
-      expect(shell.skillsChanged).toHaveBeenCalledWith('t1');
-      expect(threads.refresh).toHaveBeenCalled();
-      void learnedStore;
-    });
 
     it('keeps the dialog open with the reason when the server refuses the text', async () => {
       learnedApi.save.mockRejectedValueOnce(new Error('pi would not load this text: no description'));
@@ -743,15 +459,6 @@ describe('LearnStore', () => {
       store.setText(TEXT);
       await store.runVerify();
       expect(api.verify).toHaveBeenCalledWith('d1', {});
-    });
-
-    it('works for a skill whose thread is gone: everything comes from the learned skill', async () => {
-      const gone = { ...learned, learnedFrom: { threadId: 't-gone', title: null, base: null, head: null } };
-      const store = make();
-      await store.edit(gone);
-      expect(store.dialog()).toEqual({ threadId: 't-gone', view: 'review' });
-      expect(store.editOf()).toEqual({ id: 'd1', title: null });
-      expect(api.draft).not.toHaveBeenCalled();
     });
 
     it('shows why the skill could not be read', async () => {

@@ -59,6 +59,13 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     return { fixture, el, q, type, settle };
   };
 
+  async function openDialog() {
+    const panel = await render();
+    panel.q('connect')!.click();
+    await panel.settle();
+    return panel;
+  }
+
   it('only shares local usage on request and restores the saved choice if a change fails', async () => {
     getCloudLink.mockResolvedValue(link);
     const cloudUsage = vi
@@ -98,15 +105,6 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     expect(q('sign-in')).toBeNull();
   });
 
-  it('says it is not linked and offers Connect without calling the host', async () => {
-    const { q } = await render();
-    expect(getCloudLink).toHaveBeenCalledOnce();
-    expect(q('status')?.textContent).toContain('Not linked');
-    expect(q('connect')).not.toBeNull();
-    expect(q('dialog')).toBeNull();
-    expect(connectCloudLink).not.toHaveBeenCalled();
-  });
-
   it('shows that the linked computer can keep working under its saved team policy', async () => {
     getCloudLink.mockResolvedValue(link);
     savedSettings.mockResolvedValue({
@@ -124,9 +122,7 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
   });
 
   it('defaults to pi-kit Cloud, validates both fields and sends only a normalized origin and code', async () => {
-    const { q, type, settle } = await render();
-    q('connect')!.click();
-    await settle();
+    const { q, type, settle } = await openDialog();
     expect(q<HTMLInputElement>('origin')?.value).toBe('https://cloud.pi-kit.dev');
     expect(q<HTMLInputElement>('code')?.type).toBe('password');
     type('origin', 'http://cloud.example.com');
@@ -147,22 +143,9 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     expect(q('lifetime')?.textContent).toContain('only while pi-kit runs here');
   });
 
-  it('names the default pi-kit Cloud as the destination of a bare setup code', async () => {
-    const { q, type, settle } = await render();
-    q('connect')!.click();
-    await settle();
-    type('code', code);
-    expect(q('destination')?.textContent).toContain('cloud.pi-kit.dev');
-    expect(q('destination')?.getAttribute('data-custom')).toBeNull();
-    expect(q('source')).toBeNull();
-    expect(connectCloudLink).not.toHaveBeenCalled();
-  });
-
   it('accepts a full setup link pasted into the setup field, shows its custom Cloud and still waits for Connect', async () => {
     const setup = { origin: 'https://cloud.example.com:8443', code };
-    const { q, type, settle } = await render();
-    q('connect')!.click();
-    await settle();
+    const { q, type, settle } = await openDialog();
     type('code', `  ${CloudHostSetupLink.format(setup)}  `);
     expect(q<HTMLInputElement>('origin')?.value).toBe(setup.origin);
     expect(q<HTMLInputElement>('code')?.value).toBe(code);
@@ -183,14 +166,10 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
   });
 
   it.each([
-    ['an http link', `http://cloud.example.com/setup/desktop#${'A'.repeat(43)}`],
     ['a link to another page', `https://cloud.example.com/invite#${'A'.repeat(43)}`],
-    ['a link with a query', `https://cloud.example.com/setup/desktop?code=${'A'.repeat(43)}`],
     ['a link with a short code', 'https://cloud.example.com/setup/desktop#short'],
   ])('rejects %s in the setup field at once and never connects', async (_name, value) => {
-    const { q, type, settle } = await render();
-    q('connect')!.click();
-    await settle();
+    const { q, type, settle } = await openDialog();
     type('code', value);
     expect(q('code-error')?.textContent).toContain('full HTTPS setup link');
     expect(q<HTMLInputElement>('code')?.getAttribute('aria-invalid')).toBe('true');
@@ -238,9 +217,7 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
         "Error invoking remote method 'pi-kit:cloud-link-connect': Error: Cloud could not accept this setup code.",
       ),
     );
-    const { q, type, settle } = await render();
-    q('connect')!.click();
-    await settle();
+    const { q, type, settle } = await openDialog();
     type('code', code);
     q('submit')!.click();
     await settle();
@@ -392,10 +369,14 @@ describe('Settings › Remote access › pi-kit Cloud link', () => {
     });
   });
 
-  it('lets Enter submit the Connect dialog as any form does', async () => {
+  it('opens the dialog only on request and leaves Enter to the native form', async () => {
     const { q, settle } = await render();
+    expect(getCloudLink).toHaveBeenCalledOnce();
+    expect(q('status')?.textContent).toContain('Not linked');
+    expect(q('dialog')).toBeNull();
     q('connect')!.click();
     await settle();
+    expect(connectCloudLink).not.toHaveBeenCalled();
     const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     q('code')!.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);

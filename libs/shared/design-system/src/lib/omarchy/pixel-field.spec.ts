@@ -200,7 +200,7 @@ describe('PkPixelField lifecycle', () => {
     fixture.destroy();
   });
 
-  it('samples mouse movement in the existing loop without event-driven paints or layout reads, then settles', async () => {
+  async function animatedField() {
     rect = new DOMRect(100, 50, 1000, 800);
     const { fixture, host } = await mount(true);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -214,6 +214,19 @@ describe('PkPixelField lifecycle', () => {
     await fixture.whenStable();
     const pixels: PaintedPixel[] = [];
     capturePixels(context, pixels);
+    const tick = (now: number) => {
+      vi.advanceTimersByTime(100);
+      expect(frames.size).toBe(1);
+      const [id, callback] = [...frames.entries()][0];
+      frames.delete(id);
+      pixels.length = 0;
+      callback(now);
+    };
+    return { fixture, host, pixels, tick };
+  }
+
+  it('samples mouse movement in the existing loop without event-driven paints or layout reads, then settles', async () => {
+    const { fixture, pixels, tick } = await animatedField();
     const styles = vi.spyOn(window, 'getComputedStyle');
     const bounds = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
     bounds.mockClear();
@@ -224,14 +237,6 @@ describe('PkPixelField lifecycle', () => {
     expect(vi.getTimerCount()).toBe(1);
     expect(bounds).not.toHaveBeenCalled();
     expect(styles).not.toHaveBeenCalled();
-    const tick = (now: number) => {
-      vi.advanceTimersByTime(100);
-      expect(frames.size).toBe(1);
-      const [id, callback] = [...frames.entries()][0];
-      frames.delete(id);
-      pixels.length = 0;
-      callback(now);
-    };
     tick(1100);
     expect(pixels).not.toEqual(idlePixels(0.1));
     // Leaving the field's bounds clears the target, but the wake decays rather than snapping off.
@@ -244,26 +249,7 @@ describe('PkPixelField lifecycle', () => {
   });
 
   it('ignores touch and reduced-motion input and clears any wake before static rendering', async () => {
-    rect = new DOMRect(100, 50, 1000, 800);
-    const { fixture, host } = await mount(true);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    vi.spyOn(performance, 'now').mockReturnValue(1000);
-    host.style.setProperty('--pk-pixel-color', '#b59790');
-    host.style.setProperty('--pk-pixel-dim', '#584e51');
-    host.style.setProperty('--pk-pixel-opacity', '0.3');
-    mutation();
-    fixture.componentRef.setInput('suspended', false);
-    await vi.advanceTimersByTimeAsync(1);
-    await fixture.whenStable();
-    const pixels: PaintedPixel[] = [];
-    capturePixels(context, pixels);
-    const tick = (now: number) => {
-      vi.advanceTimersByTime(100);
-      const [id, callback] = [...frames.entries()][0];
-      frames.delete(id);
-      pixels.length = 0;
-      callback(now);
-    };
+    const { fixture, host, pixels, tick } = await animatedField();
     move(120, 110, 'touch');
     tick(1100);
     expect(pixels).toEqual(idlePixels(0.1));

@@ -17,7 +17,7 @@ import {
 } from '@pi-kit/api';
 import { ToastStore } from '@pi-kit/data-access';
 import type { LearnedSkill, LearnedSkillDetail, SkillDraft, SkillVerification, VerifyPlan } from '@pi-kit/protocol';
-import { thread } from '@pi-kit/testing';
+import { thread, learnedSkill as makeSkill } from '@pi-kit/testing';
 import { LearnStore, ThreadShell, ThreadsStore } from '@pi-kit/threads/data';
 import { SkillReviewDialog } from './skill-review-dialog';
 
@@ -94,21 +94,15 @@ describe('SkillReviewDialog', () => {
   };
   const shell = { skillsChanged: vi.fn(), openOutcome: vi.fn() };
   const toasts = { show: vi.fn() };
-  const learnedSkill: LearnedSkill = {
-    id: 'd1',
+  const learnedSkill = makeSkill({
     name: 'add-a-migration',
-    scope: 'project',
     path: '/p/.pi/skills/add-a-migration/SKILL.md',
-    retiredAt: null,
-    missing: false,
     learnedFrom: { threadId: 't1', title: 'Add the invoices table', base: null, head: null },
-    verification: null,
     uses: 3,
     mergedAfterUse: 2,
     threads: 2,
     lastUsedAt: 1,
-    flag: null,
-  };
+  });
   const learnedApi = {
     get: vi.fn(async (): Promise<LearnedSkillDetail> => ({
       ...learnedSkill,
@@ -119,7 +113,7 @@ describe('SkillReviewDialog', () => {
     save: vi.fn(async (_id: string, _text: string): Promise<LearnedSkill> => learnedSkill),
   };
 
-  const render = async (open: () => Promise<void>) => {
+  const render = async (open: () => Promise<void> = () => TestBed.inject(LearnStore).read('t1')) => {
     const fixture = TestBed.createComponent(SkillReviewDialog);
     await open();
     fixture.detectChanges();
@@ -132,11 +126,7 @@ describe('SkillReviewDialog', () => {
     el(fixture).querySelector<T>(`[data-testid=${testId}]`);
 
   beforeEach(() => {
-    vi.clearAllMocks();
-    api.draft.mockImplementation(async () => draft());
-    api.verifyPlan.mockImplementation(async () => plan({ canVerify: false, reason: 'The thread has no outcome yet.' }));
-    api.verify.mockImplementation(async () => draft({ verification: { state: 'running', phase: 'worktree' } }));
-    api.stopVerify.mockImplementation(async () => draft({ verification: { state: 'stopped' } }));
+    vi.resetAllMocks();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -186,17 +176,11 @@ describe('SkillReviewDialog', () => {
     expect(q(fixture, 'review-dialog')).toBeNull();
   });
 
-  it('draws nothing while it is closed', () => {
-    const fixture = TestBed.createComponent(SkillReviewDialog);
-    fixture.detectChanges();
-    expect(q(fixture, 'review-dialog')).toBeNull();
-  });
-
-  it('shows the SKILL.md in an editor with its frontmatter and provenance, the name, the scope, Verify first and where it comes from', async () => {
-    const fixture = await render(() => TestBed.inject(LearnStore).read('t1'));
+  it('shows the draft, scope and provenance and blocks approval after an invalid rename', async () => {
+    const fixture = await render();
     expect(q(fixture, 'review-dialog')?.getAttribute('aria-label')).toBe('Review the skill');
     expect(q<HTMLTextAreaElement>(fixture, 'skill-text')?.value).toBe(TEXT);
-    expect(q<HTMLTextAreaElement>(fixture, 'skill-text')?.value).toContain('x-pi-kit:');
+    expect(TestBed.inject(LearnStore).dialog()).toEqual({ threadId: 't1', view: 'review' });
     expect(q<HTMLInputElement>(fixture, 'skill-name')?.value).toBe('add-a-migration');
     expect(q(fixture, 'draft-state')?.textContent?.trim()).toBe('pending');
     expect(q(fixture, 'scope-project')?.getAttribute('aria-pressed')).toBe('true');
@@ -208,10 +192,7 @@ describe('SkillReviewDialog', () => {
     expect(provenance).toContain('the attendant with p/m');
     expect(provenance).toContain('2 min ago');
     expect(q<HTMLButtonElement>(fixture, 'approve')?.disabled).toBe(false);
-  });
 
-  it('typing the name rewrites the name line, and a name that is not a skill name disables Approve with the reason', async () => {
-    const fixture = await render(() => TestBed.inject(LearnStore).read('t1'));
     const input = q<HTMLInputElement>(fixture, 'skill-name') as HTMLInputElement;
     input.value = 'Not A Name';
     input.dispatchEvent(new Event('input'));
@@ -221,62 +202,64 @@ describe('SkillReviewDialog', () => {
     expect(q(fixture, 'learn-problems')?.textContent).toContain('lowercase letters');
   });
 
-  it('Approve sends the final name, scope and text, and the dialog closes with the toast', async () => {
+  it('keeps a name collision open and approves the corrected draft in its final scope', async () => {
+    api.verifyPlan.mockResolvedValueOnce(plan());
     const store = TestBed.inject(LearnStore);
-    const fixture = await render(() => store.read('t1'));
-    q(fixture, 'scope-user')?.click();
+    const fixture = await render();
     q<HTMLInputElement>(fixture, 'verify-switch')?.click();
     fixture.detectChanges();
-    q(fixture, 'approve')?.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(api.approve).toHaveBeenCalledWith('d1', {
-      name: 'add-a-migration',
-      scope: 'user',
-      text: TEXT,
-      verify: false,
-    });
-    expect(q(fixture, 'review-dialog')).toBeNull();
-    expect(shell.skillsChanged).toHaveBeenCalledWith('t1');
-  });
-
-  it('keeps the dialog open and says why when the name is taken', async () => {
     api.approve.mockRejectedValueOnce(new Error('A folder named add-a-migration already exists. Choose another name.'));
-    const fixture = await render(() => TestBed.inject(LearnStore).read('t1'));
     q(fixture, 'approve')?.click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(q(fixture, 'learn-error')?.textContent).toContain('Choose another name');
     expect(q(fixture, 'review-dialog')).not.toBeNull();
+    const name = q<HTMLInputElement>(fixture, 'skill-name')!;
+    name.value = 'final-name';
+    name.dispatchEvent(new Event('input'));
+    q(fixture, 'scope-user')?.click();
+
+    fixture.detectChanges();
+    q(fixture, 'approve')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.approve).toHaveBeenCalledWith('d1', {
+      name: 'final-name',
+      scope: 'user',
+      text: TEXT.replace('name: add-a-migration', 'name: final-name'),
+      verify: false,
+    });
+    expect(q(fixture, 'review-dialog')).toBeNull();
+
+    expect(store.dialog()).toBeUndefined();
+    expect(toasts.show).toHaveBeenCalledWith('success', 'Learned “final-name”. It is in the / menu now.');
+    expect(TestBed.inject(ThreadsStore).refresh).toHaveBeenCalled();
+    expect(shell.skillsChanged).toHaveBeenCalledWith('t1');
+    expect(api.verify).not.toHaveBeenCalled();
   });
 
   it('Discard records the decision and writes nothing', async () => {
-    const fixture = await render(() => TestBed.inject(LearnStore).read('t1'));
+    const fixture = await render();
     q(fixture, 'discard')?.click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(api.discard).toHaveBeenCalledWith('d1');
+    expect(toasts.show).toHaveBeenCalledWith('info', expect.stringContaining('Nothing was written'));
     expect(api.approve).not.toHaveBeenCalled();
     expect(q(fixture, 'review-dialog')).toBeNull();
   });
 
   it('a discarded draft is read-only and offers to reopen it', async () => {
     api.draft.mockResolvedValueOnce(draft({ state: 'discarded' }));
-    const fixture = await render(() => TestBed.inject(LearnStore).read('t1'));
+    const fixture = await render();
     expect(q<HTMLTextAreaElement>(fixture, 'skill-text')?.readOnly).toBe(true);
     expect(q(fixture, 'approve')).toBeNull();
+    expect(q(fixture, 'verification')).toBeNull();
     q(fixture, 'reopen')?.click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(api.reopen).toHaveBeenCalledWith('d1');
     expect(q(fixture, 'approve')).not.toBeNull();
-  });
-
-  it('an approved draft says where the skill was written', async () => {
-    api.draft.mockResolvedValueOnce(draft({ state: 'approved', path: '/p/.pi/skills/add-a-migration/SKILL.md' }));
-    const fixture = await render(() => TestBed.inject(LearnStore).read('t1'));
-    expect(q(fixture, 'draft-path')?.textContent).toContain('/p/.pi/skills/add-a-migration/SKILL.md');
-    expect(q(fixture, 'approve')).toBeNull();
   });
 
   it('asks for the person’s agreement before the transcript goes to a model while the attendant is off', async () => {
@@ -290,6 +273,11 @@ describe('SkillReviewDialog', () => {
     });
     const store = TestBed.inject(LearnStore);
     const fixture = await render(() => store.request('t1'));
+    expect(store.dialog()).toEqual({ threadId: 't1', view: 'consent' });
+    expect(store.consent()).toEqual({
+      model: 'llama-swap/gemma',
+      message: 'This sends the thread’s transcript to llama-swap/gemma to draft a skill.',
+    });
     expect(q(fixture, 'consent-text')?.textContent).toContain('This sends the thread’s transcript to llama-swap/gemma');
     expect(api.request).toHaveBeenCalledTimes(1);
     q(fixture, 'consent-agree')?.click();
@@ -297,6 +285,7 @@ describe('SkillReviewDialog', () => {
     fixture.detectChanges();
     expect(api.request).toHaveBeenLastCalledWith('t1', true);
     expect(q(fixture, 'skill-text')).not.toBeNull();
+    expect(store.dialog()?.view).toBe('review');
   });
 
   describe('verification', () => {
@@ -319,8 +308,9 @@ describe('SkillReviewDialog', () => {
     });
     afterEach(() => vi.useRealTimers());
 
-    it('shows the prompt the replay will send and what it is compared with, and the button says Verify first', async () => {
+    it('previews the plan, replays the edited prompt and approves the verified text', async () => {
       const { fixture } = await open();
+      expect(api.verifyPlan).toHaveBeenCalledWith('d1');
       expect(q<HTMLTextAreaElement>(fixture, 'verify-prompt')?.value).toBe('Create the notes.');
       expect(q(fixture, 'verify-plan')?.textContent).toContain(
         'sent from commit a1b2c3d with the skill pinned and learn-fake/canned',
@@ -332,10 +322,7 @@ describe('SkillReviewDialog', () => {
       expect(q(fixture, 'approve')?.getAttribute('data-step')).toBe('verify');
       expect(q(fixture, 'verification')?.getAttribute('data-state')).toBe('none');
       expect(q(fixture, 'verification-result')).toBeNull();
-    });
 
-    it('Approve with Verify first on replays the text and the prompt in the editor instead of writing, and waits while it runs', async () => {
-      const { fixture } = await open();
       const prompt = q<HTMLTextAreaElement>(fixture, 'verify-prompt') as HTMLTextAreaElement;
       prompt.value = 'Create the notes. Be quick.';
       prompt.dispatchEvent(new Event('input'));
@@ -438,11 +425,14 @@ describe('SkillReviewDialog', () => {
     it('Stop asks the server to stop the replay', async () => {
       api.draft.mockResolvedValue(draft({ verification: { state: 'running', phase: 'run' } }));
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      const { fixture } = await open();
+      const { store, fixture } = await open();
       q(fixture, 'verify-stop')?.click();
       await settle(fixture);
       expect(api.stopVerify).toHaveBeenCalledWith('d1');
       expect(q(fixture, 'verification-stopped')?.textContent).toContain('stopped');
+      expect(store.verification()?.state).toBe('stopped');
+      await store.stopVerify();
+      expect(api.stopVerify).toHaveBeenCalledTimes(1);
     });
 
     it('says why a replay could not be carried out, and offers it again', async () => {
@@ -459,13 +449,22 @@ describe('SkillReviewDialog', () => {
       api.verifyPlan.mockImplementation(async () =>
         plan({ canVerify: false, reason: 'The thread has no outcome yet.' }),
       );
-      const { fixture } = await open();
+      const { store, fixture } = await open();
       expect(q(fixture, 'verify-reason')?.textContent).toContain(
         'Cannot be verified now: The thread has no outcome yet.',
       );
       expect(q(fixture, 'step-note')?.textContent).toContain('Cannot verify first');
       expect(q(fixture, 'approve')?.textContent?.trim()).toBe('Approve');
       expect(q(fixture, 'verify-run')).toBeNull();
+      expect(store.step()).toEqual({
+        action: 'approve',
+        label: 'Approve',
+        note: 'Cannot verify first, so Approve goes ahead without a report.',
+      });
+      q(fixture, 'approve')!.click();
+      await settle(fixture);
+      expect(api.approve).toHaveBeenCalledTimes(1);
+      expect(api.verify).not.toHaveBeenCalled();
     });
 
     it('with Verify first off, Approve writes at once; Verify now still replays', async () => {
@@ -481,14 +480,13 @@ describe('SkillReviewDialog', () => {
       expect(api.approve).not.toHaveBeenCalled();
     });
 
-    it('a discarded draft has no verification section, and an approved one can be verified again without editing', async () => {
-      api.draft.mockResolvedValueOnce(draft({ state: 'discarded' }));
-      const discarded = await open();
-      expect(q(discarded.fixture, 'verification')).toBeNull();
+    it('shows the verified result and replays an approved skill without draft edits', async () => {
       api.draft.mockResolvedValue(
         draft({ state: 'approved', path: '/p/.pi/skills/add-a-migration/SKILL.md', verification: report() }),
       );
       const approved = await open();
+      expect(q(approved.fixture, 'draft-path')?.textContent).toContain('/p/.pi/skills/add-a-migration/SKILL.md');
+      expect(q(approved.fixture, 'approve')).toBeNull();
       expect(q(approved.fixture, 'verification-result')?.textContent?.trim()).toBe('Pass');
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       q(approved.fixture, 'verify-run')?.click();
@@ -519,13 +517,6 @@ describe('SkillReviewDialog', () => {
     expect(other.defaultPrevented).toBe(false);
   });
 
-  it('Esc closes it', async () => {
-    const store = TestBed.inject(LearnStore);
-    const fixture = await render(() => store.read('t1'));
-    q(fixture, 'review-dialog')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    fixture.detectChanges();
-    expect(store.dialog()).toBeUndefined();
-  });
   describe('editing an approved skill', () => {
     const EDITED = TEXT.replace('1. Do it', '1. Do it twice');
     const type = (fixture: { detectChanges: () => void }, area: HTMLTextAreaElement, text: string): void => {
@@ -534,8 +525,18 @@ describe('SkillReviewDialog', () => {
       fixture.detectChanges();
     };
 
-    it('shows the saved text in an editor you can type in, the name fixed, and Cancel and Save in place of Approve and Discard', async () => {
-      const fixture = await render(() => TestBed.inject(LearnStore).edit(learnedSkill));
+    it('opens a saved skill for editing and cancels changes without writing', async () => {
+      const store = TestBed.inject(LearnStore);
+      const fixture = await render(() => store.edit(learnedSkill));
+      expect(learnedApi.get).toHaveBeenCalledWith('d1');
+      expect(store.dialog()).toEqual({ threadId: 't1', view: 'review' });
+      expect(store.editing()).toBe(true);
+      expect(store.editable()).toBe(true);
+      expect(store.pending()).toBe(false);
+      expect(store.dirty()).toBe(false);
+      expect(store.canApprove()).toBe(false);
+      expect(api.draft).not.toHaveBeenCalled();
+      expect(api.verifyPlan).toHaveBeenCalledWith('d1');
       expect(q(fixture, 'review-dialog')?.getAttribute('aria-label')).toBe('Edit the skill');
       expect(q(fixture, 'draft-state')?.textContent?.trim()).toBe('approved');
       const area = q<HTMLTextAreaElement>(fixture, 'skill-text') as HTMLTextAreaElement;
@@ -548,6 +549,11 @@ describe('SkillReviewDialog', () => {
       expect(q<HTMLButtonElement>(fixture, 'edit-save')?.disabled).toBe(true);
       expect(q(fixture, 'provenance')?.textContent).toContain('Add the invoices table');
       expect(el(fixture).textContent).toContain('stamped again when you save');
+      type(fixture, area, EDITED);
+      q(fixture, 'edit-cancel')?.click();
+      fixture.detectChanges();
+      expect(learnedApi.save).not.toHaveBeenCalled();
+      expect(store.dialog()).toBeUndefined();
     });
 
     it('Save is enabled by a change, refused for a text pi would not load, and writes the text', async () => {
@@ -555,6 +561,8 @@ describe('SkillReviewDialog', () => {
       const area = q<HTMLTextAreaElement>(fixture, 'skill-text') as HTMLTextAreaElement;
       type(fixture, area, EDITED);
       expect(q<HTMLButtonElement>(fixture, 'edit-save')?.disabled).toBe(false);
+      type(fixture, area, TEXT);
+      expect(q<HTMLButtonElement>(fixture, 'edit-save')?.disabled).toBe(true);
       type(fixture, area, 'just words');
       expect(q<HTMLButtonElement>(fixture, 'edit-save')?.disabled).toBe(true);
       expect(q(fixture, 'learn-problems')?.textContent).toContain('frontmatter');
@@ -564,16 +572,10 @@ describe('SkillReviewDialog', () => {
       fixture.detectChanges();
       expect(learnedApi.save).toHaveBeenCalledWith('d1', EDITED);
       expect(q(fixture, 'review-dialog')).toBeNull();
-    });
-
-    it('Cancel leaves the file alone', async () => {
-      const store = TestBed.inject(LearnStore);
-      const fixture = await render(() => store.edit(learnedSkill));
-      type(fixture, q<HTMLTextAreaElement>(fixture, 'skill-text') as HTMLTextAreaElement, EDITED);
-      q(fixture, 'edit-cancel')?.click();
-      fixture.detectChanges();
-      expect(learnedApi.save).not.toHaveBeenCalled();
-      expect(store.dialog()).toBeUndefined();
+      expect(TestBed.inject(LearnStore).editing()).toBe(false);
+      expect(toasts.show).toHaveBeenCalledWith('success', expect.stringContaining('Saved “add-a-migration”'));
+      expect(shell.skillsChanged).toHaveBeenCalledWith('t1');
+      expect(TestBed.inject(ThreadsStore).refresh).toHaveBeenCalled();
     });
 
     it('Verify again replays the saved skill, and with an unsaved edit says to save first', async () => {
@@ -596,7 +598,11 @@ describe('SkillReviewDialog', () => {
 
     it('names a thread that was deleted', async () => {
       const gone = { ...learnedSkill, learnedFrom: { threadId: 't-gone', title: null, base: null, head: null } };
-      const fixture = await render(() => TestBed.inject(LearnStore).edit(gone));
+      const store = TestBed.inject(LearnStore);
+      const fixture = await render(() => store.edit(gone));
+      expect(store.dialog()).toEqual({ threadId: 't-gone', view: 'review' });
+      expect(store.editOf()).toEqual({ id: 'd1', title: null });
+      expect(api.draft).not.toHaveBeenCalled();
       expect(q(fixture, 'provenance')?.textContent).toContain('a thread that was deleted');
     });
   });

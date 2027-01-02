@@ -42,6 +42,7 @@ export class FakeBackend {
     'authorization',
     'x-pi-kit-connector',
     'x-pi-kit-hydrate',
+    'x-pi-kit-replay-cursor',
     'x-pi-kit-cloud-chat',
     'content-type',
     'accept',

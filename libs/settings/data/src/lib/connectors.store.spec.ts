@@ -22,7 +22,7 @@ import {
 } from '@pi-kit/api';
 import { ToastStore } from '@pi-kit/data-access';
 import { CONNECTOR_CATALOG, type McpActionResult, type McpOverview } from '@pi-kit/protocol';
-import { fakeThreads, thread } from '@pi-kit/testing';
+import { deferNext, fakeThreads, thread, flushEffects } from '@pi-kit/testing';
 import { ThreadsStore } from '@pi-kit/threads/api';
 import { ConnectorsStore } from './connectors.store';
 
@@ -61,8 +61,7 @@ describe('ConnectorsStore', () => {
 
   const make = async () => {
     const store = TestBed.inject(ConnectorsStore);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
+    await flushEffects();
     return store;
   };
 
@@ -108,6 +107,10 @@ describe('ConnectorsStore', () => {
     expect(mcp.label()).toBe('2 MCP servers');
     expect(mcp.needsAttention()).toBe(true);
     expect(mcp.loading()).toBe(false);
+    threads.open(thread('t2'));
+    await flushEffects();
+    expect(api.overview).toHaveBeenLastCalledWith('t2');
+    expect(mcp.threadId()).toBe('t2');
   });
 
   it('labels the empty and the all-off cases', async () => {
@@ -119,25 +122,16 @@ describe('ConnectorsStore', () => {
     expect(mcp.label()).toBe('MCP servers off');
   });
 
-  it('asks again every two seconds while a server connects, and stops after it has', async () => {
-    current = overview(server('slow', 'connecting'));
-    await make();
-    expect(api.overview).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(api.overview).toHaveBeenCalledTimes(2);
-    current = overview(server('slow', 'connected'));
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(api.overview).toHaveBeenCalledTimes(3);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(api.overview).toHaveBeenCalledTimes(3);
-  });
-
   it.each(['connecting', 'signing-in'])('keeps observing a slow %s operation until it settles', async (phase) => {
     current = overview(server('slow', phase === 'connecting' ? 'connecting' : 'needs-auth'));
     const mcp = await make();
     if (phase === 'signing-in') {
       api.login.mockResolvedValueOnce({ overview: current, url: 'https://example.com/auth' });
       await mcp.login('slow');
+    } else {
+      expect(api.overview).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(api.overview).toHaveBeenCalledTimes(2);
     }
     // Both former count limits (40 connection polls / 160 sign-in polls) have elapsed.
     await vi.advanceTimersByTimeAsync(162 * 2000);
@@ -428,8 +422,7 @@ describe('ConnectorsStore', () => {
       await mcp.setExposure('linear', 'deferred');
       expect(gallery.setExposure).toHaveBeenCalledWith('t1', 'linear', 'deferred');
       threads.open(undefined);
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       expect(await mcp.setExposure('linear', 'direct')).toBe(false);
       expect(mcp.notice()?.level).toBe('error');
     });
@@ -455,15 +448,6 @@ describe('ConnectorsStore', () => {
     });
   });
 
-  it('starts over when another thread opens', async () => {
-    const mcp = await make();
-    threads.open(thread('t2'));
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(api.overview).toHaveBeenLastCalledWith('t2');
-    expect(mcp.threadId()).toBe('t2');
-  });
-
   it.each(['success', 'failure'])(
     'ignores an old action %s after leaving and reopening its thread',
     async (outcome) => {
@@ -479,19 +463,11 @@ describe('ConnectorsStore', () => {
       );
       const old = mcp.reconnect('docs');
       threads.open(thread('t2'));
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
+      await flushEffects();
       current = overview(server('current', 'connected'));
       threads.open(thread('t1'));
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(0);
-      let finish!: (result: McpActionResult) => void;
-      api.reconnect.mockImplementationOnce(
-        () =>
-          new Promise((done) => {
-            finish = done;
-          }),
-      );
+      await flushEffects();
+      const { resolve: finish } = deferNext<McpActionResult>(api.reconnect);
       const active = mcp.reconnect('docs');
       try {
         if (outcome === 'success') resolve({ overview: overview(server('old', 'connecting')), message: 'Old result' });

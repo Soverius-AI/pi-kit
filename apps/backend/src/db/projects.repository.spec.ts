@@ -1,26 +1,18 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase } from '../testing';
 import { DatabaseService } from './database.service';
 import { MetaRepository } from './meta.repository';
 import { ThreadsRepository } from './threads.repository';
 
-let dir: string;
 let db: DatabaseService;
 let meta: MetaRepository;
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-projects-'));
-  db = await DatabaseService.create({ dataDir: dir });
+  db = await testDatabase();
   meta = new MetaRepository(db);
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('projects (workspaces)', () => {
-  it('list in the order they were added, and a new one goes to the end', async () => {
+  it('keep insertion order on reopen and append new folders after a partial reorder', async () => {
     await meta.touchWorkspace('/a', 100);
     await meta.touchWorkspace('/b', 300);
     await meta.touchWorkspace('/c', 200);
@@ -28,10 +20,7 @@ describe('projects (workspaces)', () => {
     // opening one again moves its time, not its place
     await meta.touchWorkspace('/a', 999);
     expect((await meta.listWorkspaces()).map((w) => w.cwd)).toEqual(['/a', '/b', '/c']);
-  });
-
-  it('are reordered by a list; folders it does not name follow in their old order', async () => {
-    for (const cwd of ['/a', '/b', '/c', '/d']) await meta.touchWorkspace(cwd);
+    await meta.touchWorkspace('/d');
     await meta.orderWorkspaces(['/c', '/a', '/gone']);
     expect((await meta.listWorkspaces()).map((w) => w.cwd)).toEqual(['/c', '/a', '/b', '/d']);
     await meta.touchWorkspace('/e');

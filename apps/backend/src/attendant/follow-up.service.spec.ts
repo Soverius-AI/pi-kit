@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 import type { PiSessionEntry } from '@pi-kit/pi-adapter';
 import { DEFAULT_ATTENDANT_SETTINGS } from '@pi-kit/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDatabase, testDirectory } from '../testing';
 import { AttendantRepository } from '../db/attendant.repository';
 import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
@@ -60,8 +60,8 @@ const touch = vi.fn();
 
 beforeEach(async () => {
   Logger.overrideLogger(false);
-  dir = mkdtempSync(join(tmpdir(), 'pk-follow-up-'));
-  db = await DatabaseService.create({ dataDir: dir });
+  dir = testDirectory('pk-follow-up-');
+  db = await testDatabase(dir);
   repo = new AttendantRepository(db);
   meta = new MetaRepository(db);
   events = new EventLogRepository(db);
@@ -156,11 +156,9 @@ beforeEach(async () => {
   await events.endRun('r1', 'finished');
 });
 
-afterEach(async () => {
+afterEach(() => {
   service.onModuleDestroy();
   attendant.onModuleDestroy();
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
   Logger.overrideLogger(['log', 'warn', 'error']);
 });
 
@@ -276,7 +274,7 @@ describe('contextual follow-ups', () => {
 });
 
 describe('follow-up output and bounded context', () => {
-  it.each(['SKIP', 'Prompt: run tests', 'I can review it', 'one\ntwo', '!dangerous-command', 'a'.repeat(161)])(
+  it.each(['Prompt: run tests', 'I can review it', 'one\ntwo', '!dangerous-command', 'a'.repeat(161)])(
     'rejects %s',
     (value) => expect(cleanFollowUp(value)).toBeUndefined(),
   );

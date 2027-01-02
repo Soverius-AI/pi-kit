@@ -1,14 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type PlaybookParticipant,
   PlaybookConfigSchema,
   RoomParticipantsSchema,
   RoomParticipantInputSchema,
 } from '@pi-kit/protocol';
+import { testDatabase, testDirectory, testRoom } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { RoomsRepository } from '../db/rooms.repository';
 import { RoomParticipantsRepository } from '../db/room-participants.repository';
@@ -40,20 +38,11 @@ const member = (role: string): PlaybookParticipant => ({
   instructions: `Help as ${role}.`,
 });
 async function createRoom(id: string) {
-  await rooms.insert({
-    id,
-    title: 'Personal',
-    repository: '',
-    baseCommit: '',
-    summary: '',
-    sourceThreadId: null,
-    projectFolder: null,
-    createdAt: Date.now(),
-  });
+  await rooms.insert(testRoom({ id, createdAt: Date.now() }));
 }
 beforeEach(async () => {
-  folder = mkdtempSync(join(tmpdir(), 'room-participants-'));
-  db = await DatabaseService.create({ dataDir: folder });
+  folder = testDirectory('room-participants-');
+  db = await testDatabase(folder);
   rooms = new RoomsRepository(db);
   store = new RoomParticipantsRepository(db);
   roomId = randomUUID();
@@ -73,10 +62,6 @@ beforeEach(async () => {
     new InstanceRepository(db),
     { rebriefNext } as unknown as RoomLeadService,
   );
-});
-afterEach(async () => {
-  await db.onApplicationShutdown();
-  rmSync(folder, { recursive: true, force: true });
 });
 describe('room-local collaborators', () => {
   it('lists ordinary personal room targets without creating a lead, thread, or playbook', async () => {
@@ -110,7 +95,7 @@ describe('room-local collaborators', () => {
     );
     expect(RoomParticipantInputSchema.safeParse({ ...member('bad'), agent: { local: false } }).success).toBe(false);
   });
-  it('persists more than eight concurrent room roles without a count limit', async () => {
+  it('keeps all concurrent role additions when a playbook is attached later', async () => {
     const results = await Promise.allSettled(
       Array.from({ length: 12 }, (_, index) => roster.add(roomId, member(`role-${index}`))),
     );
@@ -119,18 +104,15 @@ describe('room-local collaborators', () => {
     expect(result.members).toHaveLength(12);
     expect(RoomParticipantsSchema.safeParse(result).success).toBe(true);
     expect((await new RoomParticipantsRepository(db).read(roomId)).members).toHaveLength(12);
-  });
-  it('merges all inherited and room roles without truncation when a playbook is attached later', async () => {
-    for (let index = 0; index < 8; index++) await roster.add(roomId, member(`room-${index}`));
     inherited = Array.from({ length: 10 }, (_, index) => member(`inherited-${index}`));
     expect(PlaybookConfigSchema.safeParse({ participants: inherited }).success).toBe(true);
     await db.db.prepare('UPDATE rooms SET playbook=? WHERE id=?').run('shared', roomId);
     expect((await roster.list(roomId)).members.map((value) => value.role)).toEqual([
       ...inherited.map((value) => value.role),
-      ...Array.from({ length: 8 }, (_, index) => `room-${index}`),
+      ...result.members.map((value) => value.role),
     ]);
-    await roster.remove(roomId, 'room-0');
-    expect((await roster.list(roomId)).members).toHaveLength(17);
+    await roster.remove(roomId, 'role-0');
+    expect((await roster.list(roomId)).members).toHaveLength(21);
   });
   it('can remove more than 64 inherited roles without an exclusion count limit', async () => {
     inherited = Array.from({ length: 66 }, (_, index) => member(`inherited-${index}`));

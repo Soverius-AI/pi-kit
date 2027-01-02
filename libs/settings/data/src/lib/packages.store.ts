@@ -1,3 +1,4 @@
+import { packageActions } from '@pi-kit/agent-client';
 import { Language } from '@pi-kit/i18n';
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
@@ -5,13 +6,7 @@ import {
   ApiClient,
   errorMessage,
   packagesDetail,
-  packagesEnabled,
-  packagesInstall,
-  packagesList,
-  packagesOutdated,
-  packagesRemove,
   packagesSearch,
-  packagesUpdate,
   skillsRead,
   skillsSearch,
   skillsDetail,
@@ -66,6 +61,7 @@ export const PackagesStore = signalStore(
     const toasts = inject(ToastStore);
 
     const cwd = (): string | undefined => threads.selected()?.cwd ?? threads.workspace();
+    const packages = () => packageActions({ client: api.client }, cwd());
     const setBusy = (id: string, on: boolean): void =>
       patchState(store, (s) => {
         const next = new Set(s.busy);
@@ -82,7 +78,7 @@ export const PackagesStore = signalStore(
         if (!store.overview()) patchState(store, { loading: true });
         try {
           patchState(store, {
-            overview: await unwrap(packagesList({ client: api.client, query: { cwd: cwd() || undefined } })),
+            overview: await packages().list(),
             error: undefined,
           });
         } catch (error) {
@@ -95,7 +91,7 @@ export const PackagesStore = signalStore(
       async checkForUpdates(): Promise<void> {
         patchState(store, { checking: true });
         try {
-          const overview = await unwrap(packagesOutdated({ client: api.client, query: { cwd: cwd() || undefined } }));
+          const overview = await packages().outdated();
           patchState(store, { overview });
           const n = overview.packages.filter((p) => p.outdated).length;
           toasts.show(
@@ -124,9 +120,7 @@ export const PackagesStore = signalStore(
       async install(body: InstallPackage): Promise<{ ok: true } | { ok: false; error: string }> {
         setBusy('+', true);
         try {
-          const result = await unwrap(
-            packagesInstall({ client: api.client, query: { cwd: cwd() || undefined }, body }),
-          );
+          const result = await packages().install(body);
           patchState(store, { overview: result.overview, wizard: false });
           toasts.show('success', result.message, 4000);
           resourcesChanged();
@@ -141,9 +135,7 @@ export const PackagesStore = signalStore(
       async update(id: string): Promise<void> {
         setBusy(id, true);
         try {
-          const result = await unwrap(
-            packagesUpdate({ client: api.client, path: { id }, query: { cwd: cwd() || undefined } }),
-          );
+          const result = await packages().update(id);
           patchState(store, { overview: result.overview });
           toasts.show('success', result.message, 4000);
           resourcesChanged();
@@ -157,9 +149,7 @@ export const PackagesStore = signalStore(
       async remove(id: string): Promise<void> {
         setBusy(id, true);
         try {
-          const result = await unwrap(
-            packagesRemove({ client: api.client, path: { id }, query: { cwd: cwd() || undefined } }),
-          );
+          const result = await packages().remove(id);
           patchState(store, { overview: result.overview });
           toasts.show('success', result.message, 4000);
           resourcesChanged();
@@ -174,14 +164,7 @@ export const PackagesStore = signalStore(
         setBusy(id, true);
         try {
           patchState(store, {
-            overview: await unwrap(
-              packagesEnabled({
-                client: api.client,
-                path: { id },
-                query: { cwd: cwd() || undefined },
-                body: { enabled },
-              }),
-            ),
+            overview: await packages().enable(id, enabled),
           });
           settings.markReload(translate('settings.packagesStore.extensionsAndSkills'));
           resourcesChanged();

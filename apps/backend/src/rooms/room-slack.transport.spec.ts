@@ -1,10 +1,11 @@
 import { EventEmitter } from 'node:events';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { deferred } from '../testing';
 import type { SlackAdapter } from '@chat-adapter/slack';
 import { RoomSlackCredentials } from './room-slack-credentials';
 import type { SecretsService } from '../secrets/secrets.service';
 import type { MetaRepository } from '../db/meta.repository';
-import { RoomSlackSdk, RoomSlackTransport, createRoomSlackAdapter } from './room-slack.transport';
+import { RoomSlackSdk, RoomSlackTransport } from './room-slack.transport';
 
 const tokens = { appToken: 'xapp-test-app-token-value', botToken: 'xoxb-test-bot-token-value' };
 const event = (changes: Record<string, unknown> = {}) => ({
@@ -261,18 +262,6 @@ describe('Slack room Socket Mode transport', () => {
   });
 });
 
-it('extends the actual Vercel Slack adapter Socket Mode hook without running its ack-first event path', async () => {
-  const { SlackAdapter } = await import('@chat-adapter/slack');
-  const receive = vi.fn(async () => undefined);
-  const logger = { child: () => logger, debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  const adapter: SlackAdapter = createRoomSlackAdapter(SlackAdapter, { mode: 'socket', ...tokens, logger }, receive);
-  const ack = vi.fn();
-  await route(adapter).routeSocketEvent(event(), 'events_api', ack);
-  expect(receive).toHaveBeenCalledWith(event());
-  expect(ack).toHaveBeenCalledOnce();
-  expect(adapter.encodeThreadId({ channel: 'C123', threadTs: '1234567890.123456' })).toContain('C123');
-});
-
 async function socketFixture(stall = false) {
   const sdk = await RoomSlackSdk.load();
   const clients: FakeSocket[] = [];
@@ -406,91 +395,69 @@ it('reconnects established sockets in the background with bounded attempts and c
   }
 });
 
+async function connectedSocket() {
+  const { transport, clients, meta } = await socketFixture();
+  onTestFinished(() => transport.disconnect());
+  await transport.connect();
+  const receive = vi.fn(async (): Promise<void> => undefined);
+  transport.receive = receive;
+  const ack = vi.fn(async () => undefined);
+  const socket = clients[0];
+  return { transport, socket, meta, receive, ack, deliver: () => socket.deliver(event(), ack) };
+}
+
 it('does not ACK a live Socket Mode event while reconnecting, and admits its later redelivery', async () => {
-  const { transport, clients } = await socketFixture();
-  try {
-    await transport.connect();
-    const receive = vi.fn(async () => undefined);
-    transport.receive = receive;
-    const ack = vi.fn(async () => undefined);
-    clients[0].emit('error', new Error('temporary socket error'));
-    await clients[0].deliver(event(), ack);
-    expect(receive).not.toHaveBeenCalled();
-    expect(ack).not.toHaveBeenCalled();
-    expect(transport.error).toBe('Slack disconnected. Reconnecting.');
-    clients[0].emit('connected');
-    await clients[0].deliver(event(), ack);
-    expect(receive).toHaveBeenCalledOnce();
-    expect(ack).toHaveBeenCalledOnce();
-  } finally {
-    await transport.disconnect();
-  }
+  const { transport, socket, receive, ack, deliver } = await connectedSocket();
+  socket.emit('error', new Error('temporary socket error'));
+  await deliver();
+  expect(receive).not.toHaveBeenCalled();
+  expect(ack).not.toHaveBeenCalled();
+  expect(transport.error).toBe('Slack disconnected. Reconnecting.');
+  socket.emit('connected');
+  await deliver();
+  expect(receive).toHaveBeenCalledOnce();
+  expect(ack).toHaveBeenCalledOnce();
 });
 
 it('withholds ACK if the connection changes while waiting to persist routing metadata', async () => {
-  const { transport, clients, meta } = await socketFixture();
-  try {
-    await transport.connect();
-    let release: () => void = () => undefined;
-    meta.setSetting.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
-    const receive = vi.fn(async () => undefined);
-    transport.receive = receive;
-    const ack = vi.fn(async () => undefined);
-    const delivered = clients[0].deliver(event(), ack);
-    await vi.waitFor(() => expect(meta.setSetting).toHaveBeenCalledOnce());
-    clients[0].emit('disconnected');
-    release();
-    await delivered;
-    expect(receive).not.toHaveBeenCalled();
-    expect(ack).not.toHaveBeenCalled();
-    expect(transport.error).toBe('Slack disconnected. Reconnecting.');
-  } finally {
-    await transport.disconnect();
-  }
+  const { transport, socket, meta, receive, ack, deliver } = await connectedSocket();
+  const persist = deferred();
+  meta.setSetting.mockReturnValueOnce(persist.promise);
+  const delivered = deliver();
+  await vi.waitFor(() => expect(meta.setSetting).toHaveBeenCalledOnce());
+  socket.emit('disconnected');
+  persist.resolve();
+  await delivered;
+  expect(receive).not.toHaveBeenCalled();
+  expect(ack).not.toHaveBeenCalled();
+  expect(transport.error).toBe('Slack disconnected. Reconnecting.');
 });
 
 it('fences in-flight admission across a phase change even if the same socket becomes connected again', async () => {
-  const { transport, clients } = await socketFixture();
-  try {
-    await transport.connect();
-    let release: () => void = () => undefined;
-    const receive = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
-    transport.receive = receive;
-    const ack = vi.fn(async () => undefined);
-    const delivered = clients[0].deliver(event(), ack);
-    await vi.waitFor(() => expect(receive).toHaveBeenCalledOnce());
-    clients[0].emit('error', new Error('temporary'));
-    clients[0].emit('connected');
-    release();
-    await delivered;
-    expect(ack).not.toHaveBeenCalled();
-    expect(transport.phase).toBe('connected');
-    expect(transport.error).toBeNull();
-    expect(transport.input.lastAcceptedAt).toBeNull();
-    receive.mockResolvedValueOnce(undefined);
-    await clients[0].deliver(event(), ack);
-    expect(ack).toHaveBeenCalledOnce();
-  } finally {
-    await transport.disconnect();
-  }
+  const { transport, socket, receive, ack, deliver } = await connectedSocket();
+  const admission = deferred();
+  receive.mockReturnValueOnce(admission.promise);
+  const delivered = deliver();
+  await vi.waitFor(() => expect(receive).toHaveBeenCalledOnce());
+  socket.emit('error', new Error('temporary'));
+  socket.emit('connected');
+  admission.resolve();
+  await delivered;
+  expect(ack).not.toHaveBeenCalled();
+  expect(transport.phase).toBe('connected');
+  expect(transport.error).toBeNull();
+  expect(transport.input.lastAcceptedAt).toBeNull();
+  await deliver();
+  expect(ack).toHaveBeenCalledOnce();
 });
 
 it('refuses a queued old-socket event without overwriting the new connection status', async () => {
-  const { transport, clients } = await socketFixture();
-  try {
-    await transport.connect();
-    const old = clients[0];
-    await transport.disconnect();
-    await transport.connect();
-    const receive = vi.fn(async () => undefined);
-    transport.receive = receive;
-    const ack = vi.fn(async () => undefined);
-    await old.deliver(event(), ack);
-    expect(receive).not.toHaveBeenCalled();
-    expect(ack).not.toHaveBeenCalled();
-    expect(transport.phase).toBe('connected');
-    expect(transport.error).toBeNull();
-  } finally {
-    await transport.disconnect();
-  }
+  const { transport, receive, ack, deliver } = await connectedSocket();
+  await transport.disconnect();
+  await transport.connect();
+  await deliver();
+  expect(receive).not.toHaveBeenCalled();
+  expect(ack).not.toHaveBeenCalled();
+  expect(transport.phase).toBe('connected');
+  expect(transport.error).toBeNull();
 });

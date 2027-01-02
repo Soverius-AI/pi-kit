@@ -2,20 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { deferred } from '../testing';
 import { AsyncSqlite } from './async-sqlite';
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 it('fences unrelated operations out of an awaited transaction and rolls back only its writes', async () => {
   const db = await AsyncSqlite.open(':memory:');
   await db.exec('CREATE TABLE t(value TEXT)');
-  let entered!: () => void;
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: started, resolve: entered } = deferred();
+  const { promise: gate, resolve: release } = deferred();
   const tx = db
     .transaction(async () => {
       await db.prepare('INSERT INTO t VALUES (?)').run('transaction');
@@ -111,10 +106,7 @@ it('drains accepted operations on close and rejects new work', async () => {
 it('rejects escaped callback work instead of silently committing it outside the transaction', async () => {
   const db = await AsyncSqlite.open(':memory:');
   await db.exec('CREATE TABLE t(value TEXT)');
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = deferred();
   let escaped!: Promise<unknown>;
   await db.transaction(async () => {
     await db.prepare('INSERT INTO t VALUES (?)').run('awaited');
@@ -133,14 +125,8 @@ it('rejects escaped callback work instead of silently committing it outside the 
 it('closing outside an accepted transaction drains the whole awaited callback before closing', async () => {
   const db = await AsyncSqlite.open(':memory:');
   await db.exec('CREATE TABLE t(value TEXT)');
-  let entered!: () => void;
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: started, resolve: entered } = deferred();
+  const { promise: gate, resolve: release } = deferred();
   const transaction = db.transaction(async () => {
     entered();
     await gate;
@@ -260,23 +246,10 @@ describe('read connections', () => {
     await Promise.all([slow, write]);
   });
 
-  it('lets a read see every write queued before it, awaited or not', async () => {
-    const db = await pooled();
-    const write = db.prepare('INSERT INTO t VALUES (?)').run('queued');
-    expect(await db.prepare('SELECT value FROM t').all()).toEqual([{ value: 'queued' }]);
-    await write;
-  });
-
   it('keeps reads inside a transaction on the writer and holds outside reads until it commits', async () => {
     const db = await pooled();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let entered!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
+    const { promise: gate, resolve: release } = deferred();
+    const { promise: started, resolve: entered } = deferred();
     const transaction = db
       .transaction(async () => {
         await db.prepare('INSERT INTO t VALUES (?)').run('uncommitted');

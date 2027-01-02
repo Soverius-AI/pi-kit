@@ -1,10 +1,4 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  HttpException,
-  type ArgumentsHost,
-  type HttpServer,
-} from '@nestjs/common';
+import { ConflictException, type ArgumentsHost, type HttpException, type HttpServer } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { CloudProblem } from './cloud-problem';
 import { CloudProblemFilter } from './cloud-problem.filter';
@@ -24,14 +18,6 @@ class Response {
 }
 
 describe('CloudProblem', () => {
-  it('throws the same exception a service threw before, with the same sentence', () => {
-    expect(CloudProblem.conflict('team.changed', 'The team changed.')).toEqual(
-      new ConflictException('The team changed.'),
-    );
-    expect(CloudProblem.forbidden('team.owner-required')).toEqual(new ForbiddenException());
-    expect(CloudProblem.tooManyRequests('invitation.rate-limited', 'Wait.')).toEqual(new HttpException('Wait.', 429));
-  });
-
   it('adds the stable code to the response body and keeps the status and the sentence', () => {
     expect(new Response().send(CloudProblem.conflict('team.changed', 'The team changed.'))).toEqual([
       { message: 'The team changed.', error: 'Conflict', statusCode: 409, code: 'team.changed' },

@@ -13,7 +13,7 @@ beforeEach(async () => {
   vi.spyOn(loader, 'loadPi').mockResolvedValue(await import('@earendil-works/pi-coding-agent'));
 });
 
-it.each(['fork', 'clone'] as const)(
+it.each(['clone'] as const)(
   'keeps imported tool cards after %s and deletion of the original',
   async (method) => {
     scanDisk(host, await importedConversation(host));

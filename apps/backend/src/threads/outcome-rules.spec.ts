@@ -12,11 +12,9 @@ const candidate = (threadId: string, touched: string[], over: Partial<Candidate>
 });
 
 describe('attribute: whose commit is it', () => {
-  it('goes to the thread that touched the committed files', () => {
+  it('attributes only commits with at least one touched file', () => {
     expect(attribute(['a.ts', 'b.ts'], [candidate('t1', ['a.ts']), candidate('t2', ['z.ts'])])).toBe('t1');
-  });
 
-  it('goes to nobody when no thread touched any of the files', () => {
     expect(attribute(['a.ts'], [candidate('t1', ['b.ts']), candidate('t2', [])])).toBeUndefined();
     expect(attribute(['a.ts'], [])).toBeUndefined();
     expect(attribute([], [candidate('t1', ['a.ts'])])).toBeUndefined();
@@ -24,12 +22,9 @@ describe('attribute: whose commit is it', () => {
 
   it('prefers the larger overlap', () => {
     const files = ['a.ts', 'b.ts', 'c.ts'];
-    expect(
-      attribute(files, [
-        candidate('small', ['a.ts'], { lastRunAt: 99 }),
-        candidate('large', ['a.ts', 'b.ts'], { lastRunAt: 1 }),
-      ]),
-    ).toBe('large');
+    const larger = candidate('large', ['a.ts', 'b.ts', 'd.ts'], { lastRunAt: 1 });
+    expect(overlap(files, larger.touched)).toBe(2);
+    expect(attribute(files, [candidate('small', ['a.ts'], { lastRunAt: 99 }), larger])).toBe('large');
   });
 
   it('breaks a tie by the most recent run, then by id so the order of the list does not matter', () => {
@@ -61,10 +56,6 @@ describe('attribute: whose commit is it', () => {
         [candidate('eligible', ['a.ts']), candidate('gone', ['a.ts', 'b.ts'], { lastToRun: false })],
       ),
     ).toBe('eligible');
-  });
-
-  it('counts the overlap per file', () => {
-    expect(overlap(['a', 'b', 'c'], new Set(['b', 'c', 'd']))).toBe(2);
   });
 });
 

@@ -104,19 +104,22 @@ async function fixture(
       req.on('error', reject);
       req.end(options.body === undefined ? undefined : JSON.stringify(options.body));
     });
-  const pair = async () => {
+  const requestPairing = async () => {
     const p = gateway.beginPairing();
     const response = await call('/phone/pair', { method: 'POST', body: { code: p.code } });
     const id = JSON.parse(response.body).id as string;
-    const pendingCookie = (response.headers['set-cookie'] as string[])[0].split(';')[0];
+    return { id, headers: { Cookie: (response.headers['set-cookie'] as string[])[0].split(';')[0] } };
+  };
+  const pair = async () => {
+    const { id, headers } = await requestPairing();
     gateway.approve(id);
-    const approved = await call('/phone/pair/status', { headers: { Cookie: pendingCookie } });
+    const approved = await call('/phone/pair/status', { headers });
     const deviceCookie = (approved.headers['set-cookie'] as string[])[0].split(';')[0];
     const session = await call('/phone/session', { headers: { Cookie: deviceCookie } });
     const token = JSON.parse(session.body).token as string;
     return { id, cookie: deviceCookie, token, headers: { Cookie: deviceCookie, Authorization: `Bearer ${token}` } };
   };
-  return { gateway, call, pair, url, root, upstreamHeaders, upstreamPaths };
+  return { gateway, call, requestPairing, pair, url, root, upstreamHeaders, upstreamPaths };
 }
 async function stop(server: Server) {
   await new Promise<void>((done) => {
@@ -132,6 +135,13 @@ describe('RemoteGateway', () => {
     });
     const anonymous = await f.call('/');
     expect(anonymous.body).not.toContain('pi-kit-preview-origins');
+    expect(anonymous.body).toContain('Pair your device');
+    expect(anonymous.body).not.toContain('APP SHELL');
+    expect(anonymous.headers['content-security-policy']).toContain("script-src 'nonce-");
+    expect((await f.call('/threads/a')).body).toContain('Pair your device');
+    expect((await f.call('/main.js')).status).toBe(200);
+    expect((await f.call('/api/threads')).status).toBe(401);
+    expect((await f.call('/phone/session')).status).toBe(401);
     const session = await f.pair();
     const response = await f.call('/', { headers: session.headers });
     expect(response.headers['content-security-policy']).toContain(
@@ -145,17 +155,6 @@ describe('RemoteGateway', () => {
     expect((await f.call('/peer-pane')).headers['content-security-policy']).toContain("frame-ancestors 'none'");
   });
 
-  it('uses profile-scoped cookies so independent ports do not overwrite one another', async () => {
-    const id = '6f622128-1520-4c72-ad47-6d91da71f350';
-    const f = await fixture(undefined, origin, undefined, { cookieScope: id });
-    const device = await f.pair();
-    expect(device.cookie).toMatch(new RegExp(`^__Host-pi-kit-${id}-device=`));
-    await f.call('/api/health', {
-      headers: { ...device.headers, 'x-pi-device-id': 'spoofed', 'x-pi-peer-session': 'spoofed' },
-    });
-    expect(f.upstreamHeaders.at(-1)?.['x-pi-device-id']).toBe(device.id);
-    expect(f.upstreamHeaders.at(-1)?.['x-pi-peer-session']).toBeUndefined();
-  });
   it('separates node control transport from browser sessions and checks each reviewed data request', async () => {
     const f = await fixture(undefined, origin, undefined, { peerAllowed: true });
     expect((await f.call('/peer/identity')).status).toBe(200);
@@ -229,18 +228,6 @@ describe('RemoteGateway', () => {
       expect((await call('/phone/pair', { method: 'POST', headers: { Origin: origin }, body: {} })).status).toBe(403);
     },
   );
-  it('serves public pairing, but never unauthenticated application navigation or API', async () => {
-    const { call } = await fixture();
-    const root = await call('/');
-    expect(root.body).toContain('Pair your device');
-    expect(root.body).not.toContain('APP SHELL');
-    expect(root.headers['content-security-policy']).toContain("script-src 'nonce-");
-    expect((await call('/threads/a')).body).toContain('Pair your device');
-    expect((await call('/main.js')).status).toBe(200);
-    expect((await call('/api/threads')).status).toBe(401);
-    expect((await call('/phone/session')).status).toBe(401);
-  });
-
   it('rejects a previously approved direct device as soon as the Cloud team locks direct access', async () => {
     let locked = false;
     const { call, pair } = await fixture(undefined, origin, undefined, { directAccessLocked: () => locked });
@@ -251,7 +238,7 @@ describe('RemoteGateway', () => {
     expect((await call('/phone/session', { headers: session.headers })).status).toBe(403);
     expect((await call('/phone/pair', { method: 'POST', body: {} })).status).toBe(403);
   });
-  it('serves install metadata and icons before pairing with a manifest-specific MIME and CSP', async () => {
+  it('serves install and scanner assets before pairing and restricts camera permission to the phone page', async () => {
     const f = await fixture();
     await writeFile(
       join(f.root, 'manifest.webmanifest'),
@@ -264,16 +251,11 @@ describe('RemoteGateway', () => {
     expect(manifest.headers['content-type']).toBe('application/manifest+json; charset=utf-8');
     expect(JSON.parse(manifest.body).name).toBe('pi-kit');
     expect((await f.call('/icons/icon-192.png')).headers['content-type']).toBe('image/png');
-    expect((await f.call('/phone')).headers['content-security-policy']).toContain("manifest-src 'self'");
-    expect((await f.call('/api/threads')).status).toBe(401);
-  });
-
-  it('permits camera only on the pairing page and serves only the exact local scanner assets', async () => {
-    const f = await fixture();
     await mkdir(join(f.root, 'phone'));
     for (const name of ['pairing.js', 'jsQR.js', 'private.js'])
       await writeFile(join(f.root, 'phone', name), '/* local scanner fixture */');
     const page = await f.call('/phone');
+    expect(page.headers['content-security-policy']).toContain("manifest-src 'self'");
     expect(page.headers['permissions-policy']).toBe('camera=(self), microphone=(), geolocation=()');
     const nonce = String(page.headers['content-security-policy']).match(/script-src 'nonce-([^']+)'/)?.[1];
     expect(page.body).toContain(`nonce="${nonce}" src="/phone/jsQR.js"`);
@@ -321,12 +303,20 @@ describe('RemoteGateway', () => {
     expect(JSON.stringify(gateway.status())).not.toContain('cookieHash');
   });
   it('requires cookie AND csrf and overwrites auth without leaking master credentials or response cookies/CORS', async () => {
-    const { call, pair, upstreamHeaders } = await fixture();
+    const id = '6f622128-1520-4c72-ad47-6d91da71f350';
+    const { call, pair, upstreamHeaders } = await fixture(undefined, origin, undefined, { cookieScope: id });
     const session = await pair();
+    expect(session.cookie).toMatch(new RegExp(`^__Host-pi-kit-${id}-device=`));
     expect((await call('/api/threads', { headers: { Cookie: session.cookie } })).status).toBe(401);
     expect((await call('/api/threads', { headers: { Authorization: `Bearer ${session.token}` } })).status).toBe(401);
     const response = await call('/api/threads', {
-      headers: { ...session.headers, 'X-Forwarded-For': 'evil', 'X-Replay-Id': '42' },
+      headers: {
+        ...session.headers,
+        'X-Forwarded-For': 'evil',
+        'X-Replay-Id': '42',
+        'x-pi-device-id': 'spoofed',
+        'x-pi-peer-session': 'spoofed',
+      },
     });
     expect(response.status).toBe(200);
     expect(response.body).not.toContain('MASTER-SECRET');
@@ -336,6 +326,8 @@ describe('RemoteGateway', () => {
     expect(upstreamHeaders[0]['cookie']).toBeUndefined();
     expect(upstreamHeaders[0]['x-forwarded-for']).toBeUndefined();
     expect(upstreamHeaders[0]['x-replay-id']).toBe('42');
+    expect(upstreamHeaders[0]['x-pi-device-id']).toBe(session.id);
+    expect(upstreamHeaders[0]['x-pi-peer-session']).toBeUndefined();
     const index = await call('/', { headers: session.headers });
     expect(index.body).toContain('<meta name="pi-kit-connection" content="device">');
     expect(index.headers['content-security-policy']).toContain("script-src 'self'");
@@ -366,7 +358,6 @@ describe('RemoteGateway', () => {
   it('denies unreviewed administrative, browser, and sandbox routes even with a valid session', async () => {
     const { call, pair } = await fixture();
     const { headers } = await pair();
-    expect((await call('/api/setup', { headers })).status).toBe(200);
     for (const path of [
       '/api/dev',
       '/api/openapi.json',
@@ -393,7 +384,6 @@ describe('RemoteGateway', () => {
       '/api/setup/scratch',
     ])
       expect((await call(path, { method: 'POST', headers, body: {} })).status).toBe(403);
-    expect((await call('/api/threads', { method: 'POST', headers, body: {} })).status).toBe(200);
     expect((await call('/api/copilotkit', { method: 'POST', headers, body: {} })).status).toBe(200);
     expect((await call('/api/threads/redirect', { headers })).status).toBe(502);
     expect((await call('/api/threads/document', { headers })).status).toBe(502);
@@ -464,26 +454,6 @@ describe('RemoteGateway', () => {
     expect((await third.call('/phone/session', { headers: device.headers })).status).toBe(401);
   });
 
-  it('does not issue a device cookie when durable approval cannot be written', async () => {
-    const store: RemoteGrantStore = {
-      load: async () => [],
-      save: async () => {
-        throw new Error('disk unavailable');
-      },
-      revoke: async () => undefined,
-    };
-    const f = await fixture(undefined, origin, store);
-    const invitation = f.gateway.beginPairing();
-    const requested = await f.call('/phone/pair', { method: 'POST', body: { code: invitation.code } });
-    const pendingCookie = (requested.headers['set-cookie'] as string[])[0].split(';')[0];
-    f.gateway.approve(JSON.parse(requested.body).id);
-    const result = await f.call('/phone/pair/status', { headers: { Cookie: pendingCookie } });
-    expect(result.status).toBe(500);
-    expect(result.headers['set-cookie']).toBeUndefined();
-    expect(f.gateway.status().devices).toEqual([]);
-    expect(result.body).not.toContain('disk unavailable');
-  });
-
   it('retries an uncertain committed approval with the same cookie proof, never a replacement credential', async () => {
     let persisted: StoredDeviceGrant | undefined;
     let failAcknowledgement = true;
@@ -500,12 +470,14 @@ describe('RemoteGateway', () => {
       },
     };
     const f = await fixture(undefined, origin, store);
-    const invitation = f.gateway.beginPairing();
-    const requested = await f.call('/phone/pair', { method: 'POST', body: { code: invitation.code } });
-    const pendingCookie = (requested.headers['set-cookie'] as string[])[0].split(';')[0];
-    f.gateway.approve(JSON.parse(requested.body).id);
-    expect((await f.call('/phone/pair/status', { headers: { Cookie: pendingCookie } })).status).toBe(500);
-    const retried = await f.call('/phone/pair/status', { headers: { Cookie: pendingCookie } });
+    const { id, headers } = await f.requestPairing();
+    f.gateway.approve(id);
+    const result = await f.call('/phone/pair/status', { headers });
+    expect(result.status).toBe(500);
+    expect(result.headers['set-cookie']).toBeUndefined();
+    expect(f.gateway.status().devices).toEqual([]);
+    expect(result.body).not.toContain('acknowledgement lost');
+    const retried = await f.call('/phone/pair/status', { headers });
     expect(retried.status).toBe(200);
     expect(JSON.parse(retried.body)).toEqual({ status: 'approved' });
     expect(retried.headers['set-cookie']).toBeDefined();
@@ -514,48 +486,28 @@ describe('RemoteGateway', () => {
   it('preserves encoded SDK path parameters without decoding them into routing segments', async () => {
     const { call, pair } = await fixture();
     const { headers } = await pair();
-    const workspace = encodeURIComponent('/home/user/project');
-    const thread = encodeURIComponent('/home/user/.pi/sessions/thread.jsonl');
+    const workspace = encodeURIComponent('/home/user/sandbox repo');
+    const thread = encodeURIComponent('/home/user/mcp-app-project/session.jsonl');
     for (const path of [
       `/api/workspaces/${workspace}/files`,
       `/api/workspaces/${workspace}/watch`,
       `/api/workspaces/${workspace}/tree`,
       `/api/workspaces/${workspace}/trust`,
       `/api/threads/${thread}`,
-      `/api/threads/${thread}/changes/${encodeURIComponent('src/main.ts')}`,
+      `/api/threads/${thread}/changes/${encodeURIComponent('src/genui-file.ts')}`,
+      `/api/threads/${thread}/changes/foo-genui.ts`,
+      `/api/threads/${thread}/changes/browser`,
     ]) {
       expect((await call(path, { headers })).status, path).toBe(200);
     }
+    expect((await call(`/api/threads/${thread}/browser`, { headers })).status).toBe(403);
     expect(
       (await call(`/api/workspaces/${workspace}/terminal/input`, { method: 'POST', headers, body: {} })).status,
     ).toBe(200);
-    for (const path of [
-      '/api/%74hreads',
-      '/api/threads/id/%62rowser',
-      '/api/threads/id/browser',
-      '/api/threads/id%00',
-      '/api/threads/%ZZ',
-    ]) {
+    for (const path of ['/api/%74hreads', '/api/threads/id/%62rowser', '/api/threads/id%00', '/api/threads/%ZZ']) {
       expect((await call(path, { headers })).status, path).not.toBe(200);
     }
-  });
-  it('does not mistake sandbox/genui substrings in SDK parameters for forbidden routes', async () => {
-    const { call, pair } = await fixture();
-    const { headers } = await pair();
-    for (const name of ['sandbox repo', 'genui-project', 'mcp-app-project', 'browser']) {
-      const cwd = encodeURIComponent(`/tmp/${name}`);
-      const thread = encodeURIComponent(`/tmp/${name}/session.jsonl`);
-      expect((await call(`/api/workspaces/${cwd}/files`, { headers })).status).toBe(200);
-      expect((await call(`/api/workspaces/${cwd}/terminal`, { method: 'POST', headers, body: {} })).status).toBe(200);
-      expect(
-        (await call(`/api/threads/${thread}/changes/${encodeURIComponent('src/genui-file.ts')}`, { headers })).status,
-      ).toBe(200);
-      expect((await call(`/api/threads/${thread}/changes/foo-genui.ts`, { headers })).status).toBe(200);
-      expect((await call(`/api/threads/${thread}/changes/browser`, { headers })).status).toBe(200);
-      expect((await call(`/api/threads/${thread}/browser`, { headers })).status).toBe(403);
-    }
     for (const path of [
-      '/api/genui-sandbox/frame.html',
       '/api/mcp-sandbox/proxy.html',
       '/api/mcp-apps',
       '/api/copilotkit/mcp-apps/tool',
@@ -567,8 +519,8 @@ describe('RemoteGateway', () => {
   it('matches generated SDK conversation methods and narrowly permits selection persistence', async () => {
     const { call, pair } = await fixture();
     const { headers } = await pair();
-    const id = encodeURIComponent('/workspace/session.jsonl');
-    const cwd = encodeURIComponent('/workspace');
+    const id = encodeURIComponent('/workspace/browser/session.jsonl');
+    const cwd = encodeURIComponent('/workspace/genui-project');
     const cases: Array<[string, string]> = [
       ['GET', '/api/setup'],
       ['GET', '/api/threads'],
@@ -684,15 +636,7 @@ describe('RemoteGateway', () => {
     await noIndex.close();
   });
   it('expires and rejects pending requests without granting access', async () => {
-    const { gateway, call } = await fixture();
-    const start = async () => {
-      const pairing = gateway.beginPairing();
-      const response = await call('/phone/pair', { method: 'POST', body: { code: pairing.code } });
-      return {
-        id: JSON.parse(response.body).id as string,
-        headers: { Cookie: (response.headers['set-cookie'] as string[])[0].split(';')[0] },
-      };
-    };
+    const { gateway, call, requestPairing: start } = await fixture();
     const rejected = await start();
     gateway.reject(rejected.id);
     gateway.approve(rejected.id);

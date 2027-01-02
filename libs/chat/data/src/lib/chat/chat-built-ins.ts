@@ -1,6 +1,7 @@
+import { resolveSlash } from '@pi-kit/agent-client';
 import type { Translate } from '@pi-kit/i18n';
 import { composerComplete, sessionWorkspaceFiles, unwrap } from '@pi-kit/api';
-import { chipOfCommand, commandGroups, fileRefsOf, parseSlash, withoutSlashToken } from '@pi-kit/chat/util';
+import { chipOfCommand, commandGroups, fileRefsOf, withoutSlashToken } from '@pi-kit/chat/util';
 import type { PkMenuItem } from '@pi-kit/design-system';
 import { type Command, type FileMatch } from '@pi-kit/protocol';
 import { CommandRegistry } from '../commands';
@@ -60,13 +61,14 @@ export function registerChatBuiltIns(translate: Translate, store: BuiltInContext
       id: 'command',
       order: 20,
       transform: async (input) => {
-        const slash = parseSlash(input.text);
-        const command = slash ? store.commands().find((c) => c.name === slash.name) : undefined;
-        if (!slash || command?.kind !== 'action') return input;
-        if (command.disabled) {
+        const slash = resolveSlash(input.text, store.commands());
+        const command = slash?.command;
+        if (!slash || !command) return input;
+        if (slash.kind === 'disabled') {
           say('info', command.disabledReason ?? `/${command.name} is not available.`);
           return { ...input, handled: true };
         }
+        if (slash.kind !== 'action') return input;
         clearDraft();
         void registry().run(command, slash.args);
         return { ...input, handled: true };

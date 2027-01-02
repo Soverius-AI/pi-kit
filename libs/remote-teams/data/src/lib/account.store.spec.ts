@@ -21,28 +21,6 @@ describe('CloudAccountStore', () => {
   afterEach(() => relay.dispose());
 
   describe('loading', () => {
-    it('loads the account once a browser is signed in', async () => {
-      expect(store.account()).toBeNull();
-      expect(store.availability()).toBe('unknown');
-
-      await relay.signIn();
-
-      expect(store.account()).toEqual(cloud());
-      expect(store.availability()).toBe('ready');
-      expect(store.stale()).toBe(false);
-      expect(loads()).toBe(1);
-      expect(relay.sent('GET /')[0].authorization).toBeNull();
-    });
-
-    it('loads nothing while nobody is signed in', async () => {
-      await settle();
-      await vi.advanceTimersByTimeAsync(4 * MembershipPolicy.refreshMs);
-      await store.refresh();
-
-      expect(loads()).toBe(0);
-      expect(store.availability()).toBe('unknown');
-    });
-
     it('knows a relay without teams as personal only and stops asking it', async () => {
       relay.account(404);
 
@@ -100,39 +78,27 @@ describe('CloudAccountStore', () => {
       expect(store.stale()).toBe(false);
       expect(store.account()).toEqual(cloud());
     });
-
-    it('keeps the account it has while the relay cannot be reached', async () => {
-      await relay.signIn();
-      relay.account(new TypeError('offline'));
-
-      await TeamsRelay.advance(MembershipPolicy.refreshMs);
-
-      expect(store.stale()).toBe(true);
-      expect(store.account()).toEqual(cloud());
-    });
   });
 
   describe('polling', () => {
-    it('reads the memberships every five seconds', async () => {
+    it('loads the browser account without a token and updates it on the polling interval', async () => {
+      expect(store.account()).toBeNull();
+      expect(store.availability()).toBe('unknown');
       await relay.signIn();
-      expect(loads()).toBe(1);
-
-      await vi.advanceTimersByTimeAsync(MembershipPolicy.refreshMs - 1);
-      expect(loads()).toBe(1);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(loads()).toBe(2);
-      await vi.advanceTimersByTimeAsync(2 * MembershipPolicy.refreshMs);
-      expect(loads()).toBe(4);
-    });
-
-    it('shows what a later poll answers', async () => {
-      await relay.signIn();
+      expect(store.account()).toEqual(cloud());
+      expect(store.availability()).toBe('ready');
+      expect(store.stale()).toBe(false);
+      expect(relay.sent('GET /')[0].authorization).toBeNull();
       const grown = cloud({ teams: [...cloud().teams, lab], remotes: [host(computer), host(otherComputer)] });
       relay.account(grown);
 
-      await TeamsRelay.advance(MembershipPolicy.refreshMs);
-
+      await vi.advanceTimersByTimeAsync(MembershipPolicy.refreshMs - 1);
+      expect(loads()).toBe(1);
+      await TeamsRelay.advance(1);
+      expect(loads()).toBe(2);
       expect(store.account()).toEqual(grown);
+      await TeamsRelay.advance(2 * MembershipPolicy.refreshMs);
+      expect(loads()).toBe(4);
     });
 
     it('reads every second and a half while it waits for a computer', async () => {
@@ -156,22 +122,12 @@ describe('CloudAccountStore', () => {
       expect(loads()).toBe(5);
     });
 
-    it('asks once while an answer is still on its way', async () => {
-      const release = relay.hold('GET /');
-      relay.access.activate(TeamsRelay.browser());
-      TestBed.tick();
-
-      await vi.advanceTimersByTimeAsync(MembershipPolicy.refreshMs);
-      void store.refresh();
-      expect(loads()).toBe(1);
-
-      release();
-      await settle();
-      expect(store.account()).toEqual(cloud());
-    });
-
-    it('reads nothing for a paired connection', async () => {
-      await relay.signIn(TeamsRelay.paired());
+    it.each([
+      ['signed out', null],
+      ['paired', TeamsRelay.paired()],
+    ] as const)('does not request an account while %s', async (_, connection) => {
+      if (connection) await relay.signIn(connection);
+      else await settle();
 
       await vi.advanceTimersByTimeAsync(4 * MembershipPolicy.refreshMs);
       await store.refresh();
@@ -204,26 +160,21 @@ describe('CloudAccountStore', () => {
         settled = account;
       });
 
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(MembershipPolicy.refreshMs);
+      void store.refresh();
       expect(settled).toBeUndefined();
       expect(loads()).toBe(1);
 
       release();
       await settle();
       expect(settled).toEqual(cloud());
+      expect(store.account()).toEqual(cloud());
     });
 
-    it('loads the account itself when nothing has asked for it yet', async () => {
+    it('loads the account on demand and returns cached results without asking again', async () => {
       relay.access.activate(TeamsRelay.browser());
-
       await expect(store.settle()).resolves.toEqual(cloud());
-
       expect(store.availability()).toBe('ready');
-      expect(loads()).toBe(1);
-    });
-
-    it('returns the account it has without asking again', async () => {
-      await relay.signIn();
       relay.account(cloud({ teams: [] }));
 
       await expect(store.settle()).resolves.toEqual(cloud());
@@ -264,25 +215,11 @@ describe('CloudAccountStore', () => {
   });
 
   describe('when the connection ends', () => {
-    it('forgets the account', async () => {
-      await relay.signIn();
-      store.awaitComputer(true);
-
-      relay.access.terminate();
-      await settle();
-
-      expect(store.account()).toBeNull();
-      expect(store.availability()).toBe('unknown');
-      expect(store.awaitingComputer()).toBe(false);
-      await vi.advanceTimersByTimeAsync(4 * MembershipPolicy.refreshMs);
-      expect(loads()).toBe(1);
-    });
-
     it('ignores an answer that arrives afterwards', async () => {
       await relay.signIn();
+      store.awaitComputer(true);
       const release = relay.hold('GET /');
       void store.refresh();
-
       relay.access.terminate();
       await settle();
       release();
@@ -290,6 +227,9 @@ describe('CloudAccountStore', () => {
 
       expect(store.account()).toBeNull();
       expect(store.availability()).toBe('unknown');
+      expect(store.awaitingComputer()).toBe(false);
+      await vi.advanceTimersByTimeAsync(4 * MembershipPolicy.refreshMs);
+      expect(loads()).toBe(2);
     });
 
     it('loads the account of the connection that follows', async () => {
@@ -321,8 +261,11 @@ describe('CloudAccountStore', () => {
       relay.answer('POST /teams', lab);
       const release = relay.hold('GET /');
 
+      const allowCreate = relay.hold('POST /teams');
       const creating = store.createTeam('Lab');
       expect(store.creating()).toBe(true);
+      await expect(store.createTeam('Lab')).rejects.toMatchObject(createFailed);
+      allowCreate();
       await expect(creating).resolves.toBe(otherTeam);
 
       expect(relay.sent('POST /teams')).toEqual([expect.objectContaining({ body: { name: 'Lab' } })]);
@@ -352,19 +295,6 @@ describe('CloudAccountStore', () => {
       expect(store.creating()).toBe(false);
       expect(store.account()).toEqual(cloud());
     });
-
-    it('creates one team at a time', async () => {
-      await relay.signIn();
-      relay.answer('POST /teams', lab);
-      const release = relay.hold('POST /teams');
-      const first = store.createTeam('Lab');
-
-      await expect(store.createTeam('Lab')).rejects.toMatchObject(createFailed);
-      expect(relay.sent('POST /teams')).toHaveLength(1);
-
-      release();
-      await expect(first).resolves.toBe(otherTeam);
-    });
   });
 
   describe('forgetting', () => {
@@ -373,15 +303,6 @@ describe('CloudAccountStore', () => {
         teams: [...cloud().teams, lab],
         remotes: [host(computer), host(otherComputer), host(computer, { teamId: otherTeam })],
       });
-
-    it('forgets a team with its computers', async () => {
-      relay.account(both());
-      await relay.signIn();
-
-      store.forgetTeam(team);
-
-      expect(store.account()).toEqual(cloud({ teams: [lab], remotes: [host(computer, { teamId: otherTeam })] }));
-    });
 
     it('forgets one computer of one team', async () => {
       relay.account(both());
@@ -405,7 +326,7 @@ describe('CloudAccountStore', () => {
       release();
       await settle();
 
-      expect(store.account()?.teams).toEqual([lab]);
+      expect(store.account()).toEqual(cloud({ teams: [lab], remotes: [host(computer, { teamId: otherTeam })] }));
     });
 
     it('has nothing to forget without an account', () => {

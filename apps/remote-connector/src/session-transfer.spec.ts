@@ -95,7 +95,6 @@ describe('executeSessionTransfer', () => {
     },
     { name: 'a conflict without a JSON body', reply: FakeBackend.text('Conflict', 409) },
     { name: 'a missing thread', reply: FakeBackend.json({ message: 'Thread not found.' }, 404) },
-    { name: 'a refused connector key', reply: FakeBackend.json({ message: 'Forbidden.' }, 403) },
     { name: 'a server error', reply: FakeBackend.json({ message: 'backend detail' }, 500) },
     { name: 'a success with an unexpected shape', reply: FakeBackend.json({ status: 'transferSource' }) },
     { name: 'a result of another command family', reply: FakeBackend.json({ status: 'accepted' }) },

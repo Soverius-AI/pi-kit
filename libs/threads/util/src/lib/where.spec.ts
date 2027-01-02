@@ -1,6 +1,6 @@
 import { english } from '@pi-kit/i18n/testing';
-import type { ProjectGit, WorktreeSettings } from '@pi-kit/protocol';
-import { thread } from '@pi-kit/testing';
+import type { ProjectGit } from '@pi-kit/protocol';
+import { thread, worktreeSettings as settings } from '@pi-kit/testing';
 import {
   recentThings,
   baseOf,
@@ -10,7 +10,6 @@ import {
   nameFromMessage,
   placementOf,
   repoSlug,
-  sendBlocker,
   tildePath,
   whereWords,
   type WherePlan,
@@ -28,22 +27,6 @@ const git = (over: Partial<ProjectGit> = {}): ProjectGit => ({
   ],
   remoteBranches: ['origin/main', 'origin/develop'],
   hasRemote: true,
-  ...over,
-});
-
-const settings = (over: Partial<WorktreeSettings> = {}): WorktreeSettings => ({
-  root: null,
-  base: null,
-  setup: null,
-  defaultRoot: '/Users/me/.pi-kit/worktrees',
-  git: true,
-  start: 'local',
-  allowBranchSwitch: true,
-  carryChanges: 'ask',
-  branchMode: 'named',
-  branchPrefix: 'pi-kit/',
-  removeFolder: 'ask',
-  setupScripts: [{ id: 'node', name: 'Node', command: 'npm ci' }],
   ...over,
 });
 
@@ -126,15 +109,6 @@ describe('placementOf', () => {
     expect(nameFromMessage('  /skill:review the diff ')).toBe('the diff');
     expect(nameFromMessage('')).toBeUndefined();
     expect(nameFromMessage('x'.repeat(200))?.length).toBe(80);
-  });
-});
-
-describe('sendBlocker', () => {
-  it('waits for a choice, and for a typed name that is empty', () => {
-    expect(sendBlocker(english, plan({ mode: 'ask' }))).toMatch(/Choose where/);
-    expect(sendBlocker(english, plan({ mode: 'worktree', naming: 'typed', typed: '' }))).toMatch(/Type a branch name/);
-    expect(sendBlocker(english, plan({ mode: 'worktree', naming: 'typed', typed: 'x' }))).toBeUndefined();
-    expect(sendBlocker(english, plan())).toBeUndefined();
   });
 });
 

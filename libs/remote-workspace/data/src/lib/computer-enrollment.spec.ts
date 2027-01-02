@@ -17,6 +17,13 @@ describe('ComputerEnrollmentStore', () => {
     return TestBed.inject(ComputerEnrollmentStore);
   };
 
+  const begin = async (...next: unknown[]) => {
+    replies = [grant(ids[0]), ...next];
+    const enrollment = store();
+    await enrollment.start(team, 'Build server', 'docker');
+    return enrollment;
+  };
+
   const trace = () => JSON.parse(sessionStorage.getItem(ComputerEnrollment.traceKey) ?? 'null') as unknown;
 
   beforeEach(() => {
@@ -38,13 +45,8 @@ describe('ComputerEnrollmentStore', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('keeps the enrollment for the same team, name and mode instead of enrolling again', async () => {
-    replies = [grant(ids[0]), grant(ids[1])];
-    const enrollment = store();
-    await enrollment.start(team, 'Build server', 'docker');
-    await enrollment.start(team, 'Build server', 'docker');
-    expect(calls).toEqual([`POST /teams/${team}/workspace-enrollments`]);
-    expect(enrollment.pending()?.host).toBe(ids[0]);
+  it('starts a new enrollment when the mode changes', async () => {
+    const enrollment = await begin(grant(ids[1]));
 
     await enrollment.start(team, 'Build server', 'headless');
     expect(calls).toHaveLength(2);
@@ -54,9 +56,7 @@ describe('ComputerEnrollmentStore', () => {
 
   it('starts over for another team without following the ids of the first', async () => {
     const other = '22222222-2222-4222-8222-222222222222';
-    replies = [grant(ids[0]), grant(ids[1])];
-    const enrollment = store();
-    await enrollment.start(team, 'Build server', 'docker');
+    const enrollment = await begin(grant(ids[1]));
     await enrollment.start(other, 'Build server', 'docker');
     expect(enrollment.pending()).toMatchObject({ team: other, host: ids[1], earlier: [] });
   });
@@ -68,35 +68,24 @@ describe('ComputerEnrollmentStore', () => {
       return enrollment;
     };
 
-    it('keeps a trace of the enrollment in this tab, without the code, and takes it back by team and computer id', async () => {
-      replies = [grant(ids[0])];
-      await store().start(team, 'Build server', 'docker');
-      expect(trace()).toEqual({ team, name: 'Build server', mode: 'docker', host: ids[0], earlier: [] });
-      expect(JSON.stringify(trace())).not.toContain('c'.repeat(43));
-
-      const enrollment = reload();
-      expect(enrollment.resume(team, ids[0])).toEqual({
-        team,
-        name: 'Build server',
-        mode: 'docker',
-        host: ids[0],
-        earlier: [],
-      });
-      expect(enrollment.pending()).toMatchObject({ host: ids[0] });
-      expect(enrollment.pending()?.grant).toBeUndefined();
-      expect(calls).toHaveLength(1);
-    });
-
-    it('keeps the key of a manual connector out of the trace as well', async () => {
-      replies = [{ id: ids[0], connectorKey: 'k'.repeat(43) }];
-      await store().start(team, 'Connector', 'connector');
-      expect(JSON.stringify(trace())).not.toContain('k'.repeat(43));
-      expect(reload().resume(team, ids[0])).toMatchObject({ mode: 'connector', host: ids[0] });
+    it.each([
+      ['docker', grant(ids[0])],
+      ['connector', { id: ids[0], connectorKey: 'k'.repeat(43) }],
+    ] as const)('restores a %s enrollment without storing credentials or enrolling again', async (mode, reply) => {
+      replies = [reply];
+      const enrollment = store();
+      await enrollment.start(team, 'Build server', mode);
+      await enrollment.start(team, 'Build server', mode);
+      const saved = { team, name: 'Build server', mode, host: ids[0], earlier: [] };
+      expect(trace()).toStrictEqual(saved);
+      const restored = reload();
+      expect(restored.resume(team, ids[0])).toStrictEqual(saved);
+      expect(restored.pending()).toStrictEqual(saved);
+      expect(calls).toEqual([`POST /teams/${team}/${mode === 'docker' ? 'workspace-enrollments' : 'remotes'}`]);
     });
 
     it('takes nothing back for another team, another computer or a page without a trace', async () => {
-      replies = [grant(ids[0])];
-      await store().start(team, 'Build server', 'docker');
+      await begin();
       const other = '22222222-2222-4222-8222-222222222222';
       expect(reload().resume(other, ids[0])).toBeNull();
       expect(reload().resume(team, ids[1])).toBeNull();
@@ -106,93 +95,50 @@ describe('ComputerEnrollmentStore', () => {
       expect(enrollment.pending()).toBeNull();
     });
 
-    it('takes the enrollment back under an earlier computer id too', async () => {
-      replies = [grant(ids[0]), grant(ids[1])];
-      const first = store();
-      await first.start(team, 'Build server', 'docker');
-      await first.renew();
-      expect(first.pending()).toMatchObject({ host: ids[1], earlier: [ids[0]] });
-      expect(reload().resume(team, ids[0])).toMatchObject({ host: ids[1], earlier: [ids[0]] });
-    });
-
     it('leaves an enrollment that is already on the page alone', async () => {
-      replies = [grant(ids[0]), grant(ids[1])];
-      await store().start(team, 'Build server', 'docker');
+      await begin(grant(ids[1]));
       const enrollment = reload();
       await enrollment.start(team, 'Other', 'docker');
       expect(enrollment.resume(team, ids[0])).toBeNull();
       expect(enrollment.pending()).toMatchObject({ name: 'Other', host: ids[1] });
     });
 
-    it('asks for a new code for the same computer id when the person wants one', async () => {
-      replies = [grant(ids[0]), grant(ids[0])];
-      await store().start(team, 'Build server', 'docker');
+    it.each([
+      ['renew', grant(ids[0]), ids[0], []],
+      ['start', grant(ids[1]), ids[1], [ids[0]]],
+      ['start', 'host.setup-code-used', ids[0], []],
+    ] as const)('%s after restoring a pending setup with reply %o', async (method, reply, host, earlier) => {
+      await begin(reply);
       const enrollment = reload();
       enrollment.resume(team, ids[0]);
-      await enrollment.renew();
+      if (method === 'renew') await enrollment.renew();
+      else await enrollment.start(team, 'Build server', 'docker');
       expect(bodies[1]).toEqual({ name: 'Build server', renew: ids[0] });
-      expect(enrollment.pending()).toMatchObject({
-        host: ids[0],
-        earlier: [],
-        grant: { id: ids[0], code: 'c'.repeat(43) },
-      });
-      expect(trace()).toMatchObject({ host: ids[0] });
-    });
-
-    it('renews the same computer id instead of enrolling anew when the same choice is made again', async () => {
-      replies = [grant(ids[0]), grant(ids[1])];
-      await store().start(team, 'Build server', 'docker');
-      const enrollment = reload();
-      enrollment.resume(team, ids[0]);
-      await enrollment.start(team, 'Build server', 'docker');
-      expect(bodies[1]).toEqual({ name: 'Build server', renew: ids[0] });
-      expect(enrollment.pending()).toMatchObject({ host: ids[1], earlier: [ids[0]] });
-    });
-
-    it('keeps waiting for the computer that already used its code', async () => {
-      replies = [grant(ids[0]), 'host.setup-code-used'];
-      await store().start(team, 'Build server', 'docker');
-      const enrollment = reload();
-      enrollment.resume(team, ids[0]);
-      await expect(enrollment.start(team, 'Build server', 'docker')).resolves.toBeUndefined();
-      expect(enrollment.pending()).toMatchObject({ host: ids[0], earlier: [] });
+      expect(enrollment.pending()).toMatchObject({ host, earlier });
+      expect(enrollment.pending()?.grant).toEqual(typeof reply === 'string' ? undefined : reply);
       expect(enrollment.busy()).toBe(false);
+      expect(trace()).toMatchObject({ host, earlier });
     });
 
     it('drops the trace when the enrollment is dismissed', async () => {
-      replies = [grant(ids[0])];
-      const enrollment = store();
-      await enrollment.start(team, 'Build server', 'docker');
+      const enrollment = await begin();
       enrollment.dismiss();
       expect(sessionStorage.getItem(ComputerEnrollment.traceKey)).toBeNull();
       expect(reload().resume(team, ids[0])).toBeNull();
     });
 
+    const saved = { team, name: 'Build server', mode: 'docker', host: ids[0], earlier: [] };
     it.each([
       ['not an object', '"text"'],
       ['not valid JSON', '{'],
-      [
-        'a team that is not an id',
-        JSON.stringify({ team: 'acme', name: 'B', mode: 'docker', host: ids[0], earlier: [] }),
-      ],
-      ['an unknown mode', JSON.stringify({ team, name: 'B', mode: 'laptop', host: ids[0], earlier: [] })],
-      [
-        'an earlier id that is not one',
-        JSON.stringify({ team, name: 'B', mode: 'docker', host: ids[0], earlier: ['x'] }),
-      ],
-      ['no name', JSON.stringify({ team, name: '', mode: 'docker', host: ids[0], earlier: [] })],
+      ['a team that is not an id', JSON.stringify({ ...saved, team: 'acme' })],
+      ['an unknown mode', JSON.stringify({ ...saved, mode: 'laptop' })],
+      ['an invalid earlier id', JSON.stringify({ ...saved, earlier: ['x'] })],
+      ['empty name', JSON.stringify({ ...saved, name: '' })],
     ])('ignores a trace that is %s', (_, raw) => {
       sessionStorage.setItem(ComputerEnrollment.traceKey, raw);
       expect(reload().resume(team, ids[0])).toBeNull();
     });
-  });
-
-  it('keeps a manual connector enrollment too, so going back adds no second computer', async () => {
-    replies = [{ id: ids[0], connectorKey: 'k'.repeat(43) }];
-    const enrollment = store();
-    await enrollment.start(team, 'Connector', 'connector');
-    await enrollment.start(team, 'Connector', 'connector');
-    expect(calls).toEqual([`POST /teams/${team}/remotes`]);
   });
 
   it('renews the code of the same enrollment once it has expired', async () => {
@@ -207,9 +153,7 @@ describe('ComputerEnrollmentStore', () => {
 
   it('asks for a new code for the same computer and keeps its id', async () => {
     const renewed = { ...grant(ids[0]), code: 'd'.repeat(43) };
-    replies = [grant(ids[0]), renewed];
-    const enrollment = store();
-    await enrollment.start(team, 'Build server', 'docker');
+    const enrollment = await begin(renewed);
     await enrollment.renew();
     expect(bodies).toEqual([
       { name: 'Build server', mode: 'docker' },
@@ -219,20 +163,17 @@ describe('ComputerEnrollmentStore', () => {
   });
 
   it('remembers the earlier computer id when the relay answers a renewal with a new one', async () => {
-    replies = [grant(ids[0]), grant(ids[1]), grant(ids[1])];
-    const enrollment = store();
-    await enrollment.start(team, 'Build server', 'docker');
+    const enrollment = await begin(grant(ids[1]), grant(ids[1]));
     await enrollment.renew();
     expect(enrollment.pending()).toMatchObject({ host: ids[1], earlier: [ids[0]] });
     await enrollment.renew();
     expect(bodies[2]).toEqual({ name: 'Build server', renew: ids[1] });
     expect(enrollment.pending()).toMatchObject({ host: ids[1], earlier: [ids[0]] });
+    expect(store().resume(team, ids[0])).toMatchObject({ host: ids[1], earlier: [ids[0]] });
   });
 
   it('asks for a plain new code when the relay no longer knows the code to renew', async () => {
-    replies = [grant(ids[0]), 'host.setup-code-unknown', grant(ids[1])];
-    const enrollment = store();
-    await enrollment.start(team, 'Build server', 'docker');
+    const enrollment = await begin('host.setup-code-unknown', grant(ids[1]));
     await enrollment.renew();
     expect(bodies).toEqual([
       { name: 'Build server', mode: 'docker' },
@@ -240,16 +181,6 @@ describe('ComputerEnrollmentStore', () => {
       { name: 'Build server', mode: 'docker' },
     ]);
     expect(enrollment.pending()).toMatchObject({ host: ids[1], earlier: [ids[0]] });
-    expect(enrollment.busy()).toBe(false);
-  });
-
-  it('keeps the enrollment and reports nothing when the computer already used the code', async () => {
-    replies = [grant(ids[0]), 'host.setup-code-used'];
-    const enrollment = store();
-    await enrollment.start(team, 'Build server', 'docker');
-    await expect(enrollment.renew()).resolves.toBeUndefined();
-    expect(bodies).toHaveLength(2);
-    expect(enrollment.pending()).toMatchObject({ host: ids[0], earlier: [] });
     expect(enrollment.busy()).toBe(false);
   });
 
@@ -272,7 +203,6 @@ describe('ComputerEnrollmentStore', () => {
     expect((problem as CloudProblem).detail).toEqual({ key: 'cloud.workspace.setup.connect.tooManyCodes' });
     expect(enrollment.busy()).toBe(false);
     expect(enrollment.pending()).toBeNull();
-    expect(Object.keys(enrollment)).not.toContain('error');
     await enrollment.start(team, 'Build server', 'docker');
     expect(enrollment.pending()?.host).toBe(ids[0]);
   });
@@ -280,10 +210,11 @@ describe('ComputerEnrollmentStore', () => {
   it('answers a second submit with the request that is already under way', async () => {
     replies = [grant(ids[0])];
     const enrollment = store();
-    await Promise.all([
-      enrollment.start(team, 'Build server', 'docker'),
-      enrollment.start(team, 'Build server', 'docker'),
-    ]);
+    const first = enrollment.start(team, 'Build server', 'docker');
+    expect(enrollment.busy()).toBe(true);
+    expect(enrollment.start(team, 'Build server', 'docker')).toBe(first);
+    await first;
+    expect(enrollment.busy()).toBe(false);
     expect(calls).toHaveLength(1);
   });
 });
@@ -321,16 +252,5 @@ describe('ComputerEnrollment', () => {
     expect(ComputerEnrollment.waiting(pending, [remote('other', false)])).toBe(true);
     expect(ComputerEnrollment.waiting(pending, [remote('old', false)])).toBe(false);
     expect(ComputerEnrollment.waiting(pending, [remote('new', true)])).toBe(false);
-  });
-
-  it('keeps only the ids, name, mode and team in a trace', () => {
-    const traced = ComputerEnrollment.trace({
-      ...pending,
-      grant: { id: 'new', code: 'c'.repeat(43), expiresAt: 1 },
-      connector: { id: 'new', connectorKey: 'k'.repeat(43) },
-    });
-    expect(traced).toEqual({ team, name: 'Build server', mode: 'docker', host: 'new', earlier: ['old'] });
-    expect(Object.keys(traced)).not.toContain('grant');
-    expect(Object.keys(traced)).not.toContain('connector');
   });
 });

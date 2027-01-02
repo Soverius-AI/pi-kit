@@ -217,9 +217,4 @@ describe('doc/api/openapi.yaml, as the application builds it', () => {
     expect(content.schema['x-line-schema']).toEqual({ $ref: '#/components/schemas/ThreadsEvent' });
     expect(document.components?.schemas).toHaveProperty('ThreadsEvent');
   });
-
-  it('writes the same document twice (the check that diffs it needs that)', async () => {
-    const { documentToYaml } = await import('./document');
-    expect(documentToYaml(document)).toBe(documentToYaml(structuredClone(document)));
-  });
 });

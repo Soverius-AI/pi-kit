@@ -31,16 +31,16 @@ import { tar, unpack, zip } from './archives.mjs';
 import { TRIPLES, isHost, loadInElectron } from './natives.mjs';
 import releaseRepo from './release-repo.cjs';
 
-/** Node 24 LTS; the SHA-256 of each archive as nodejs.org/dist/v<version>/SHASUMS256.txt publishes it. */
+/** Node 26 LTS, kept in sync with .nvmrc. The SHA-256 of each archive as nodejs.org/dist/v<version>/SHASUMS256.txt publishes it. */
 const NODE = {
-  version: '24.22.2',
+  version: '26.15.1',
   archives: {
-    'darwin-arm64': ['darwin-arm64.tar.gz', 'aa9549349e47dffaa42dcf95d6e06ade8c4bdafc980979883b88767670df385a'],
-    'darwin-x64': ['darwin-x64.tar.gz', 'd5e336d588c45be0c37dbd52cc29895593009ca4997a77a1fd02815131ed0e52'],
-    'linux-arm64': ['linux-arm64.tar.gz', '95c264150aceb7f3437a29fd6984924f5f8d1511ea3cbd6c508b83f6c555dae2'],
-    'linux-x64': ['linux-x64.tar.gz', '361718c444e49af2ca5a110c83ba6a8901143f23ab285ebbef0341f391f482a9'],
-    'win32-arm64': ['win-arm64.zip', 'f47968c213105077f64c6510f007632c0ca2574802a0b5067c327c49abe1c468'],
-    'win32-x64': ['win-x64.zip', 'ca1bff5d8ead13c9f2ea404a176db46bd430704d5b5113734049fa365e7799e2'],
+    'darwin-arm64': ['darwin-arm64.tar.gz', '61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515'],
+    'darwin-x64': ['darwin-x64.tar.gz', 'e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32'],
+    'linux-arm64': ['linux-arm64.tar.gz', '445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5'],
+    'linux-x64': ['linux-x64.tar.gz', '1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd'],
+    'win32-arm64': ['win-arm64.zip', '41319cc1ed09ff2ec785fcc23343867d03e9479c5ebed3546a7fa50fb220729a'],
+    'win32-x64': ['win-x64.zip', 'd2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e'],
   },
 };
 

@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { EventType } from '@ag-ui/client';
 import type { Op } from '@earendil-works/chord/delta';
 import type { EntryRecord, LiveState, TranscriptView, WatchEnd } from '@earendil-works/pi-durable';
@@ -8,23 +5,20 @@ import { AGENT_LIVE_SYNC_RUN, REPLAY_CURSOR_HEADER, REPLAY_CURSOR_METADATA } fro
 import { firstValueFrom, toArray } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BaseEvent } from '@ag-ui/client';
+import { testDatabase } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { EventLogRepository } from '../db/event-log.repository';
 import type { AgentViewStream } from './agent-events';
 import { BgAgentRunner, type BgAgentActions } from './bg-agent-runner';
 
-let dir: string;
 let database: DatabaseService;
 let runner: BgAgentRunner;
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pk-bg-runner-'));
-  database = await DatabaseService.create({ dataDir: dir });
+  database = await testDatabase();
   runner = new BgAgentRunner(new EventLogRepository(database));
 });
 afterEach(async () => {
   await runner.close();
-  await database.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 /** A view of the whole transcript and `pi.live`, as `AgentViews` hands it on. */

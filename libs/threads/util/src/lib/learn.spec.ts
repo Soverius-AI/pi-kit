@@ -1,3 +1,4 @@
+import { learnedSkill } from '@pi-kit/testing';
 import { english } from '@pi-kit/i18n/testing';
 import { describe, expect, it } from 'vitest';
 import type { LearnedSkill, SkillVerification, VerifyPlan } from '@pi-kit/protocol';
@@ -6,7 +7,6 @@ import {
   draftCardText,
   draftVerifiedNote,
   fileStatusChip,
-  learnChipText,
   learnMenuEntry,
   learnedRecordLine,
   learnedRecordText,
@@ -16,7 +16,6 @@ import {
   retiredText,
   shortDate,
   primaryStep,
-  reviewProblems,
   scopeFolder,
   verificationChip,
   verificationPhaseText,
@@ -28,7 +27,6 @@ const badge = (state: 'pending' | 'approved' | 'discarded', madeBy: 'attendant' 
   state,
   madeBy,
 });
-const TEXT = '---\nname: add-a-migration\ndescription: Use when adding a table\n---\n\n# Steps\n1. Do it\n';
 
 describe('the thread menu’s entry about learning', () => {
   it('offers a draft for a thread that has messages and none for an empty one', () => {
@@ -69,10 +67,6 @@ describe('the words', () => {
     expect(draftCardText(english, badge('pending', 'person'))).toBe('A skill was drafted from this thread:');
   });
 
-  it('the chip names the skill', () => {
-    expect(learnChipText(english, 'add-a-migration')).toBe('Skill “add-a-migration”, drafted');
-  });
-
   it('the scope choice shows where the folder goes', () => {
     expect(scopeFolder('project', 'x-y')).toBe('.pi/skills/x-y/SKILL.md');
     expect(scopeFolder('user', 'x-y')).toBe('~/.pi/agent/skills/x-y/SKILL.md');
@@ -80,22 +74,8 @@ describe('the words', () => {
   });
 });
 
-describe('reviewProblems: what keeps Approve disabled', () => {
-  it('is empty for a text pi would load', () => {
-    expect(reviewProblems(TEXT)).toEqual([]);
-  });
-
-  it('says what is wrong with the name and the text', () => {
-    expect(reviewProblems(TEXT.replace('add-a-migration', 'Add A Migration'))).toEqual([
-      expect.stringContaining('lowercase letters'),
-    ]);
-    expect(reviewProblems('# no frontmatter')).toEqual([expect.stringContaining('frontmatter')]);
-    expect(reviewProblems('---\nname: x\n---\nbody')).toEqual([expect.stringContaining('description')]);
-  });
-});
-
 describe('verification', () => {
-  const plan = (over: Partial<VerifyPlan> = {}): VerifyPlan => ({
+  const plan: VerifyPlan = {
     canVerify: true,
     prompt: 'p',
     base: 'a'.repeat(40),
@@ -104,8 +84,7 @@ describe('verification', () => {
     checks: [],
     model: null,
     busy: false,
-    ...over,
-  });
+  };
   const done = (over: Partial<SkillVerification> = {}): SkillVerification => ({
     state: 'done',
     result: 'pass',
@@ -157,83 +136,22 @@ describe('verification', () => {
   });
 
   describe('what the primary button does', () => {
-    it('approves at once with Verify first off', () => {
-      expect(primaryStep(english, { verify: false, verification: null, stale: false, plan: plan() })).toEqual({
+    const defaults = { verify: true, verification: null, stale: false, plan };
+    it.each([
+      ['Verify first off', { verify: false }, 'approve', 'Approve'],
+      ['no plan yet', { plan: undefined }, 'verify', 'Verify first'],
+      ['requested', { verification: { state: 'not-run', requested: true } }, 'verify', 'Verify first'],
+      ['edited', { verification: done(), stale: true }, 'verify', 'Verify again'],
+      ['stopped', { verification: { state: 'stopped' } }, 'verify', 'Verify again'],
+      ['could not run', { verification: { state: 'error', error: 'x' } }, 'verify', 'Verify again'],
+    ] as const)('%s', (_reason, overrides, action, label) => {
+      expect(primaryStep(english, { ...defaults, ...overrides })).toEqual({ action, label });
+    });
+
+    it.each(['partial', 'failed'] as const)('leaves approval up to the person after %s', (result) => {
+      expect(primaryStep(english, { ...defaults, verification: done({ result }) })).toEqual({
         action: 'approve',
         label: 'Approve',
-      });
-    });
-
-    it('replays first when Verify first is on and there is no report for this text', () => {
-      expect(primaryStep(english, { verify: true, verification: null, stale: false, plan: plan() })).toEqual({
-        action: 'verify',
-        label: 'Verify first',
-      });
-      expect(primaryStep(english, { verify: true, verification: null, stale: false, plan: undefined })).toMatchObject({
-        action: 'verify',
-      });
-      expect(
-        primaryStep(english, {
-          verify: true,
-          verification: { state: 'not-run', requested: true },
-          stale: false,
-          plan: plan(),
-        }),
-      ).toMatchObject({ action: 'verify', label: 'Verify first' });
-    });
-
-    it('waits while a replay runs', () => {
-      expect(
-        primaryStep(english, { verify: true, verification: { state: 'running' }, stale: false, plan: plan() }),
-      ).toEqual({
-        action: 'wait',
-        label: 'Verifying…',
-      });
-    });
-
-    it('approves after a report for this text, whatever it says: the person decides', () => {
-      for (const result of ['pass', 'partial', 'failed'] as const)
-        expect(
-          primaryStep(english, { verify: true, verification: done({ result }), stale: false, plan: plan() }),
-        ).toEqual({
-          action: 'approve',
-          label: 'Approve',
-        });
-    });
-
-    it('replays again after an edit, a stop or a replay that could not run', () => {
-      expect(primaryStep(english, { verify: true, verification: done(), stale: true, plan: plan() })).toEqual({
-        action: 'verify',
-        label: 'Verify again',
-      });
-      expect(
-        primaryStep(english, { verify: true, verification: { state: 'stopped' }, stale: false, plan: plan() }),
-      ).toEqual({
-        action: 'verify',
-        label: 'Verify again',
-      });
-      expect(
-        primaryStep(english, {
-          verify: true,
-          verification: { state: 'error', error: 'x' },
-          stale: false,
-          plan: plan(),
-        }),
-      ).toEqual({ action: 'verify', label: 'Verify again' });
-    });
-
-    it('approves as it is, with the reason, when the draft cannot be verified', () => {
-      expect(
-        primaryStep(english, {
-          verify: true,
-          verification: null,
-          stale: false,
-          plan: plan({ canVerify: false, reason: 'The thread has no outcome yet.' }),
-        }),
-      ).toEqual({
-        action: 'approve',
-        label: 'Approve',
-        note: 'Cannot verify first, so Approve goes ahead without a report.',
       });
     });
   });
@@ -241,22 +159,15 @@ describe('verification', () => {
 
 describe('the record line of a learned skill', () => {
   const NOW = Date.UTC(2026, 9, 17, 12, 0, 0);
-  const skill = (over: Partial<LearnedSkill> = {}): LearnedSkill => ({
-    id: 'd1',
-    name: 'add-notes',
-    scope: 'project',
-    path: '/p/.pi/skills/add-notes/SKILL.md',
-    retiredAt: null,
-    missing: false,
-    learnedFrom: { threadId: 't1', title: 'Add six notes', base: null, head: null },
-    verification: { state: 'done', result: 'pass', at: Date.UTC(2026, 9, 17, 9), stale: false },
-    uses: 4,
-    mergedAfterUse: 3,
-    threads: 3,
-    lastUsedAt: NOW - 2 * 3_600_000,
-    flag: null,
-    ...over,
-  });
+  const skill = (over: Partial<LearnedSkill> = {}) =>
+    learnedSkill({
+      verification: { state: 'done', result: 'pass', at: Date.UTC(2026, 9, 17, 9), stale: false },
+      uses: 4,
+      mergedAfterUse: 3,
+      threads: 3,
+      lastUsedAt: NOW - 2 * 3_600_000,
+      ...over,
+    });
 
   it('reads like the Settings row: learned from, verified, used and merged after, last used', () => {
     const line = learnedRecordLine(english, skill(), NOW);

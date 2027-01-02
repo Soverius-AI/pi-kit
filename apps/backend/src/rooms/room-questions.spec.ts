@@ -1,4 +1,4 @@
-import { roomActionLabel, type RoomOperationPreview } from '@pi-kit/protocol';
+import type { RoomOperationPreview } from '@pi-kit/protocol';
 import { describe, expect, it } from 'vitest';
 import { ReadOnlyTools } from '../pi/read-only-tools';
 import { RoomQuestions } from './room-questions';
@@ -53,7 +53,7 @@ describe('RoomQuestions.approval', () => {
 
   it('never reads a group it cannot show and counts a single other action in the singular', () => {
     const odd = asked(RoomQuestions.approval(subject, batch, { ...preview, group: 'Mail & Calendar\n' }));
-    expect(odd.title).toBe('Allow “' + roomActionLabel('NOTES_LIST') + '”?');
+    expect(odd.title).toBe('Allow “Notes list”?');
     expect(odd.title).not.toContain('Mail');
     expect(odd.summary).not.toContain('Mail');
     const one = asked(RoomQuestions.approval({ ...subject, operations: ['NOTES_LIST', 'NOTES_GET'] }, batch, preview));
@@ -63,7 +63,7 @@ describe('RoomQuestions.approval', () => {
 
   it('keeps a direct read one question of its own, with saving named, and a one-time call plainly one-time', () => {
     const direct = asked(RoomQuestions.approval({ tool: 'list_items', operations: [] }, { path: 'a' }, 'remember'));
-    expect(direct.title).toBe('Allow “' + roomActionLabel('list_items') + '”?');
+    expect(direct.title).toBe('Allow “List items”?');
     expect(direct.summary.split('\n')[0]).toBe('list_items');
     expect(direct.summary).toContain('“Always” lets this room repeat the action');
     expect(direct.summary).not.toContain('guarantee');
@@ -79,7 +79,7 @@ describe('RoomQuestions.approval', () => {
     expect(once.details).not.toContain('Already allowed');
     expect(once.message).toContain(JSON.stringify(batch, null, 2));
     const single = asked(RoomQuestions.approval({ ...subject, operations: ['NOTES_LIST'] }, batch, 'ask'));
-    expect(single.title).toBe('Allow “' + roomActionLabel('NOTES_LIST') + '” once?');
+    expect(single.title).toBe('Allow “Notes list” once?');
     expect(single.summary.split('\n')[0]).toBe('apps · NOTES_LIST');
   });
 
@@ -95,7 +95,7 @@ describe('RoomQuestions.approval', () => {
     );
     expect(asked(RoomQuestions.approval(wrapper, batch, preview)).title).toBe('Allow “Notes · List”?');
     const one = asked(RoomQuestions.approval({ ...wrapper, operations: ['NOTES_LIST'] }, batch, 'ask'));
-    expect(one.title).toBe('Allow “' + roomActionLabel('NOTES_LIST') + '” once?');
+    expect(one.title).toBe('Allow “Notes list” once?');
     expect(asked(RoomQuestions.approval(wrapper, batch, 'ask')).title).toBe('Allow these actions once?');
     // A direct tool is the action, so its own title names it; an unsafe title falls back to the readable id.
     const direct = { tool: 'lookup_reports', operations: [] };
@@ -104,7 +104,7 @@ describe('RoomQuestions.approval', () => {
     expect(named.summary.split('\n')[0]).toBe('lookup_reports');
     for (const title of ['Look up\nreports', 'x'.repeat(81), ' ']) {
       const unsafe = asked(RoomQuestions.approval({ ...direct, title }, { id: 1 }, 'remember'));
-      expect(unsafe.title).toBe('Allow “' + roomActionLabel('lookup_reports') + '”?');
+      expect(unsafe.title).toBe('Allow “Lookup reports”?');
       expect(unsafe.message).not.toContain('x'.repeat(81));
     }
   });

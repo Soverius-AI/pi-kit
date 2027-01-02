@@ -1,3 +1,4 @@
+import { liveUpdate } from '@pi-kit/agent-client';
 import { inject, untracked } from '@angular/core';
 import { WORKBENCH } from '@pi-kit/api';
 import { Language } from '@pi-kit/i18n';
@@ -78,10 +79,7 @@ export function withChatEvents<_>() {
               patchState(store, { syncRun: sync });
               if (sync) return;
               if (started?.event?.runId) {
-                const seen = store._internal.seenRuns;
-                seen.add(started.event.runId);
-                // The channel only ever names the current run: a short memory is enough, and it must not grow for the life of the app.
-                while (seen.size > 50) seen.delete(seen.values().next().value as string);
+                store._internal.rejoin.started(started.event.runId);
               }
               runProvider = store.model()?.provider;
               patchState(store, { runError: undefined, retry: undefined, lastAborted: false, promptActive: true });
@@ -187,42 +185,14 @@ export function withChatEvents<_>() {
                   if (id) bus.setPreview(id, parsed.value, live);
                   break;
                 }
-                case 'pi.queue': {
-                  // A log written before the texts were carried replays with counts only: the rows say what they can.
-                  const q = parsed.value;
-                  const texts = (list: string[] | undefined, count: number) =>
-                    list ?? Array.from({ length: count }, () => translate('chat.withChatEvents.queuedMessage'));
-                  patchState(store, {
-                    queue: { steering: texts(q.steerTexts, q.steer), followUp: texts(q.followUpTexts, q.followUp) },
-                  });
-                  break;
-                }
+                case 'pi.queue':
                 case 'pi.compaction':
-                  patchState(store, { compacting: parsed.value.phase === 'start' });
-                  if (parsed.value.phase === 'end') void store.refreshStats();
-                  break;
                 case 'pi.retry':
-                  patchState(store, { retry: parsed.value });
+                case 'pi.usage':
+                case 'pi.status':
+                  patchState(store, (s) => liveUpdate(parsed, s, translate('chat.withChatEvents.queuedMessage')) ?? {});
+                  if (parsed.name === 'pi.compaction' && parsed.value.phase === 'end') void store.refreshStats();
                   break;
-                case 'pi.usage': {
-                  const u = parsed.value;
-                  patchState(store, (s) => ({
-                    liveContextTokens: u.contextTokens !== undefined ? u.contextTokens : s.liveContextTokens,
-                    liveCost: s.liveCost + u.cost,
-                    liveTokens: s.liveTokens + u.input + u.output + u.cacheRead + u.cacheWrite,
-                  }));
-                  break;
-                }
-                case 'pi.status': {
-                  const { key = 'status', text } = parsed.value;
-                  patchState(store, (s) => {
-                    const next = { ...s.statuses };
-                    if (text) next[key] = text;
-                    else delete next[key];
-                    return { statuses: next };
-                  });
-                  break;
-                }
                 case 'pi.notify':
                   // Replayed events carry their old timestamp (older logs none at all); only news is shown.
                   if (typeof event.timestamp !== 'number' || Date.now() - event.timestamp > store._policy.eventFreshMs)

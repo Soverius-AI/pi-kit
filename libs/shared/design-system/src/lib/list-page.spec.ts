@@ -49,10 +49,7 @@ describe('list page primitives', () => {
     expect(row.querySelector('.ds')?.textContent).toContain('a1b2');
     expect(row.querySelector('.act button')?.textContent).toBe('Edit');
     expect(row.querySelector(':scope > .signin')?.textContent).toBe('waiting');
-  });
-
-  it('pkItem is drawn quieter when it is off', () => {
-    const f = make();
+    expect(row.classList.contains('off')).toBe(false);
     f.componentInstance.off.set(true);
     f.detectChanges();
     expect(q(f, '#row').classList.contains('off')).toBe(true);
@@ -66,18 +63,12 @@ describe('list page primitives', () => {
     expect(choice.getAttribute('aria-pressed')).toBe('false');
     expect(choice.querySelector('.t')?.textContent).toBe('Radius');
     expect(choice.querySelector('.d')?.textContent).toBe('One sign-in');
-    f.componentInstance.picked.set(true);
-    f.detectChanges();
-    expect(choice.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('shows a check on the selected choice and a direction arrow on actions', () => {
-    const f = make();
     expect(q(f, '#choice .end')).toBeNull();
     expect(q(f, '#open .end').getAttribute('name')).toBe('chevron-right');
     expect(q(f, '#pick .end')).toBeNull();
     f.componentInstance.picked.set(true);
     f.detectChanges();
+    expect(choice.getAttribute('aria-pressed')).toBe('true');
     expect(q(f, '#pick .end').getAttribute('name')).toBe('check');
   });
 

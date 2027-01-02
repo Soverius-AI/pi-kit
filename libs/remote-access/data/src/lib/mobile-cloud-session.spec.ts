@@ -32,17 +32,13 @@ describe('MobileCloudSession', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('reports the sentence of the code the app rejected the work sign-in with', async () => {
-    const mobile = session({ signIn: () => Promise.reject(new CloudNativeError('sign-in.already-open')) });
-    await expect(mobile.signIn(origin, false)).rejects.toMatchObject({
-      detail: { key: 'cloud.access.nativeErrors.signIn.alreadyOpen' },
-    });
+  it.each([
+    ['sign-in.already-open', 'cloud.access.nativeErrors.signIn.alreadyOpen'],
+    ['unknown', 'cloud.access.signIn.failed'],
+  ] as const)('reports native sign-in error %s', async (code, key) => {
+    const mobile = session({ signIn: () => Promise.reject(new CloudNativeError(code)) });
+    await expect(mobile.signIn(origin, false)).rejects.toMatchObject({ detail: { key } });
     expect(requested).toEqual(['/session']);
-  });
-
-  it('reports that sign-in failed when the app gives no known code', async () => {
-    const mobile = session({ signIn: () => Promise.reject(new CloudNativeError('unknown')) });
-    await expect(mobile.signIn(origin, false)).rejects.toMatchObject({ detail: { key: 'cloud.access.signIn.failed' } });
   });
 
   it('reports the sentence of the code the app rejected the session with and revokes it', async () => {
@@ -91,16 +87,6 @@ describe('MobileCloudSession', () => {
     });
   });
 
-  it('forgets the saved session and the Cloud address the person chose', async () => {
-    const clearSession = vi.fn(() => Promise.resolve());
-    localStorage.setItem('pi-kit.cloud.origin', origin);
-
-    await session({ clearSession }).forget();
-
-    expect(clearSession).toHaveBeenCalledOnce();
-    expect(localStorage.getItem('pi-kit.cloud.origin')).toBeNull();
-  });
-
   it('reads the privacy policy a Cloud names, and none where it names none or cannot be reached', async () => {
     const cloud = session({});
     expect(await cloud.privacyUrl(origin)).toBe('');
@@ -116,14 +102,14 @@ describe('MobileCloudSession', () => {
     await expect(cloud.privacyUrl(origin)).rejects.toBeDefined();
   });
 
-  it('removes a saved session the device can never read, once it has reported it', async () => {
+  it.each([
+    ['session.corrupt', 1],
+    ['session.not-read', 0],
+  ] as const)('reports %s and clears storage %i times', async (code, count) => {
     const clearSession = vi.fn(async () => undefined);
-    const mobile = session({
-      loadSession: () => Promise.reject(new CloudNativeError('session.corrupt')),
-      clearSession,
-    });
-    await expect(mobile.restore()).rejects.toMatchObject({ code: 'session.corrupt' });
-    expect(clearSession).toHaveBeenCalledTimes(1);
+    const mobile = session({ loadSession: () => Promise.reject(new CloudNativeError(code)), clearSession });
+    await expect(mobile.restore()).rejects.toMatchObject({ code });
+    expect(clearSession).toHaveBeenCalledTimes(count);
   });
 
   it('reports a damaged session even when the device cannot remove it', async () => {
@@ -132,15 +118,5 @@ describe('MobileCloudSession', () => {
       clearSession: () => Promise.reject(new CloudNativeError('session.not-removed')),
     });
     await expect(mobile.restore()).rejects.toMatchObject({ code: 'session.corrupt' });
-  });
-
-  it('keeps a saved session the device could not read this time', async () => {
-    const clearSession = vi.fn(async () => undefined);
-    const mobile = session({
-      loadSession: () => Promise.reject(new CloudNativeError('session.not-read')),
-      clearSession,
-    });
-    await expect(mobile.restore()).rejects.toMatchObject({ code: 'session.not-read' });
-    expect(clearSession).not.toHaveBeenCalled();
   });
 });

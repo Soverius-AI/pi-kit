@@ -27,16 +27,6 @@ describe('LocalModelLibrary', () => {
     return { subject, sent };
   }
 
-  it('reads the hardware and the installed files', async () => {
-    const { subject } = library((input) =>
-      input.action === 'localRuntimeHardware' ? hardware : { kind: 'localModels', models: [file] },
-    );
-    await subject.read();
-    expect(subject.hardware()?.cores).toBe(8);
-    expect(subject.models()).toEqual([file]);
-    expect(subject.problem()).toBeNull();
-  });
-
   it('says why the library could not be read', async () => {
     const { subject } = library(() => new CloudProblem({ key: 'cloud.workspace.localModels.policyOff' }));
     await subject.read();
@@ -57,13 +47,21 @@ describe('LocalModelLibrary', () => {
   });
 
   it('removes a file, keeps the reclaimed and free bytes for the notice and reads the library again', async () => {
-    const { subject, sent } = library((input) =>
-      input.action === 'localRuntimeRemoveModel'
-        ? { kind: 'localModelRemoved', removedBytes: 4 * 1024 ** 3, freeBytes: 104 * 1024 ** 3 }
-        : input.action === 'localRuntimeHardware'
-          ? hardware
-          : { kind: 'localModels', models: [] },
-    );
+    let removed = false;
+    const { subject, sent } = library((input) => {
+      if (input.action === 'localRuntimeRemoveModel') {
+        removed = true;
+        return { kind: 'localModelRemoved', removedBytes: 4 * 1024 ** 3, freeBytes: 104 * 1024 ** 3 };
+      }
+      return input.action === 'localRuntimeHardware'
+        ? hardware
+        : { kind: 'localModels', models: removed ? [] : [file] };
+    });
+    await subject.read();
+    expect(subject.hardware()?.cores).toBe(8);
+    expect(subject.models()).toEqual([file]);
+    expect(subject.problem()).toBeNull();
+    sent.length = 0;
     await expect(subject.remove(file)).resolves.toBe(true);
     expect(subject.removal()).toEqual({ removedBytes: 4 * 1024 ** 3, freeBytes: 104 * 1024 ** 3 });
     expect(sent).toEqual(['localRuntimeRemoveModel', 'localRuntimeHardware', 'localRuntimeModels']);

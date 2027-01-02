@@ -21,6 +21,7 @@ export default defineConfig({
       '@pi-kit/secret-store': lib('secret-store'),
       '@pi-kit/service-host': lib('service-host'),
       '@pi-kit/api/generated': fileURLToPath(new URL('../../libs/shared/api/src/generated/index.ts', import.meta.url)),
+      '@pi-kit/api/transport': fileURLToPath(new URL('../../libs/shared/api/src/lib/typed-client.ts', import.meta.url)),
       '@pi-kit/sandbox/durable': fileURLToPath(new URL('../../packages/pi-sandbox/dist/durable.js', import.meta.url)),
     },
   },

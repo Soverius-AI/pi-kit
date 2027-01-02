@@ -1,4 +1,5 @@
 import {
+  confirmTransfer,
   RemoteTransferPreviewSchema,
   RemoteTransferReceiptSchema,
   type RemoteTransferAddress,
@@ -20,13 +21,7 @@ export class SessionTransferApi {
     preview: RemoteTransferPreview,
     signal: AbortSignal,
   ): Promise<RemoteTransferReceipt> {
-    return RemoteTransferReceiptSchema.parse(
-      await this.post(
-        '',
-        { ...address, checkpoint: preview.source.checkpoint, checkout: preview.checkout.key },
-        signal,
-      ),
-    );
+    return RemoteTransferReceiptSchema.parse(await this.post('', confirmTransfer(address, preview), signal));
   }
 
   private post(path: string, body: RemoteTransferAddress | RemoteTransferConfirmation, signal: AbortSignal) {

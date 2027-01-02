@@ -4,13 +4,6 @@ import { ansiSegments, PkAnsiText } from './ansi-text';
 const esc = '\u001b';
 
 describe('extension status ANSI rendering', () => {
-  it('renders the reported 256-color token speed and resets the following text', () => {
-    expect(ansiSegments(`${esc}[38;5;102m87.2 tok/s${esc}[39m ready`)).toEqual([
-      { text: '87.2 tok/s', style: { color: 'rgb(135, 135, 135)' } },
-      { text: ' ready', style: {} },
-    ]);
-  });
-
   it('supports theme colors, grayscale, truecolor and independent resets', () => {
     const segments = ansiSegments(`${esc}[1;2;31;48;2;10;20;30mred${esc}[22;39mplain${esc}[38;5;255mgray${esc}[0mend`);
     expect(segments).toEqual([

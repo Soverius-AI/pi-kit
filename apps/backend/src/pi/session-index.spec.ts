@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../testing';
 import { SessionIndex, summarize, titleText } from './session-index';
 
 /** Paths whose `readdir` or `stat` fails with the given code, as on a folder without access or a failing disk. */
@@ -30,11 +30,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 let root: string;
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'pi-kit-index-'));
+  root = testDirectory('pi-kit-index-');
 });
 afterEach(() => {
   failing.clear();
-  rmSync(root, { recursive: true, force: true });
 });
 
 function writeSession(

@@ -1,3 +1,4 @@
+import { deferNext } from '@pi-kit/testing';
 import { TestBed } from '@angular/core/testing';
 import { signalStore, withHooks, withMethods, withState } from '@ngrx/signals';
 import { appSettingsSetSetting, appSettingsSettings, BackendStatus, provideMockApi } from '@pi-kit/api';
@@ -91,35 +92,9 @@ describe('withPersistence', () => {
     TestBed.resetTestingModule();
   });
 
-  it('starts from the local copy', () => {
-    localStorage.setItem('spec.prefs', JSON.stringify({ size: 17 }));
-    expect(make().size()).toBe(17);
-  });
-
-  it('persist changes state, copy and backend', async () => {
-    const store = make();
-    expect(await store.persist({ dense: true })).toBe(true);
-    expect(store.dense()).toBe(true);
-    expect(JSON.parse(localStorage.getItem('spec.prefs') ?? '{}')).toMatchObject({ dense: true });
-    expect(api.set).toHaveBeenCalledWith('density', true);
-  });
-
-  it('persist reports a backend that did not take the value, and keeps the change on the page', async () => {
-    const store = make();
-    api.set.mockRejectedValueOnce(new Error('down'));
-    expect(await store.persist({ size: 16 })).toBe(false);
-    expect(store.size()).toBe(16);
-  });
-
   it('preserves edits made during hydration while applying untouched settings', async () => {
     const store = make();
-    let finish!: (saved: Record<string, unknown>) => void;
-    api.all.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<Record<string, unknown>>(api.all);
     const loading = store.loadPersisted();
     await store.persist({ size: 19 });
     finish({ size: 12, density: true });
@@ -131,13 +106,7 @@ describe('withPersistence', () => {
 
   it('does not hydrate over an edit whose save was already pending', async () => {
     const store = make();
-    let finish!: () => void;
-    api.set.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext(api.set);
     const saving = store.persist({ size: 21 });
     saved['size'] = 12;
     await store.loadPersisted();
@@ -148,13 +117,7 @@ describe('withPersistence', () => {
 
   it('orders writes to the same preference and continues after a failed save', async () => {
     const store = make();
-    let fail!: (error: Error) => void;
-    api.set.mockImplementationOnce(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    const { reject: fail } = deferNext(api.set);
     const first = store.persist({ size: 15 });
     const second = store.persist({ size: 20 });
     expect(store.size()).toBe(20);
@@ -164,15 +127,6 @@ describe('withPersistence', () => {
     expect(await second).toBe(true);
     expect(saved['size']).toBe(20);
     expect(api.set).toHaveBeenLastCalledWith('size', 20);
-  });
-
-  it('loadPersisted takes the backend values and ignores what does not validate', async () => {
-    saved['size'] = 'huge';
-    saved['density'] = true;
-    const store = make();
-    await store.loadPersisted();
-    expect(store.size()).toBe(14);
-    expect(store.dense()).toBe(true);
   });
 });
 

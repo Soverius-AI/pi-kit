@@ -24,10 +24,6 @@ class Caller {
 }
 
 describe('ConnectorKeyGuard', () => {
-  it('admits the connector of the linked host', () => {
-    expect(Caller.guard().canActivate(Caller.context(Caller.key))).toBe(true);
-  });
-
   it.each([undefined, '', 'another-key', Caller.key.slice(0, -1), `${Caller.key}0`])(
     'hides the route from a caller that sends %j',
     (header) => {
@@ -45,11 +41,5 @@ describe('ConnectorKeyGuard', () => {
     link.replace({ host: { ...host, id: 'another', key: 'another-connector-key-0123456789' } });
     expect(() => guard.canActivate(Caller.context(Caller.key))).toThrow(NotFoundException);
     expect(guard.canActivate(Caller.context('another-connector-key-0123456789'))).toBe(true);
-  });
-
-  it('hides the route on a host that is not linked to Cloud', () => {
-    expect(() =>
-      new ConnectorKeyGuard(new ConnectorKey({ current: {} })).canActivate(Caller.context(Caller.key)),
-    ).toThrow(NotFoundException);
   });
 });

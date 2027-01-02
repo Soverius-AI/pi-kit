@@ -18,11 +18,12 @@ apps/
                    no route table: one page, the panels are switched by UiStore)                                             scope:app
   desktop/         Electron main + preload                                                                                   scope:app
   backend/         NestJS (folder per domain under src/, see Backend)                                                         scope:backend
-  cli/             the pi-kit command: service, update, login, open, remote, pair, desktop install                            scope:backend
+  cli/             the pi-kit command and interactive coding console                                                          scope:backend
   backend-runtime/ esbuild bundles of pi, MCP, Needle and the native-module loaders for the packaged backend                   scope:backend
   secret-cli/      pi-kit-secret, the keychain helper pi runs                                                                 scope:backend
 libs/
   shared/          the shared kernel, never imports a domain
+    agent-client/    AG-UI thread transport and replay for TypeScript clients  @pi-kit/agent-client   type:util
     protocol/        zod schemas and types shared by backend and renderer       @pi-kit/protocol       type:util
     design-system/   tokens, CSS, Angular primitives (pk-*, pkTip, pkItem, the code editor and its tokenizer) and the session pane's
                      pieces both apps draw (the row, the search field, the project heading and its tile, the "Latest" pill)  @pi-kit/design-system  type:ui
@@ -74,7 +75,7 @@ libs/
     feature-update/  the progress toast and the restart toast
   chat/             the conversation with pi
     api/             `export *` of chat/data: ChatStore, VoiceStore, CommandRegistry, the types (used by settings, files, review, session-tree, the shell)
-    data/            ChatStore, CommandRegistry, ComposerExtensions, PaletteStore, UsageStore, VoiceStore, VoiceCapture, ThreadReplayAgent and
+    data/            ChatStore, CommandRegistry, ComposerExtensions, PaletteStore, UsageStore, VoiceStore, VoiceCapture and
                      ThreadReplayCacheStore (the cached, delta-replayed thread log), the ports ChatTree and ChatConnectors, the slots
     util/            transcript and turn models, composer parsing, usage and voice helpers, what pinning a model writes and the effort-flask levels, generative-UI labels (pure)
     ui/              the effort flask and panel, the skill chip, the deliver chip, interrupt blocks, the live view of an agent (no store)
@@ -127,6 +128,86 @@ Nx project names: `shared-<name>` for the kernel (`shared-protocol`, `shared-dat
 for domain libraries (`threads-feature-sidebar`, `chat-data`), and the app folder name for apps (`renderer`, `backend`).
 The import alias is separate and stays short: `@pi-kit/protocol`, `@pi-kit/data-access`, and
 `@pi-kit/<domain>/<type>[-<name>]` for domain libraries (`@pi-kit/threads/feature-sidebar`).
+
+## Coding clients
+
+The [console](server.md#code-in-a-terminal) and Angular renderer both use `threadAgent()` from
+`@pi-kit/agent-client`. It owns the AG-UI connection, event reduction and replay. Angular supplies a
+checkpoint cache and the console keeps one checkpoint for the active thread. Both clients use
+`sessionActions` for session operations, ordered sends, shared prompt and interrupt payloads,
+the live event reducer and the same transcript and turn models. `workspaceActions` provides workspace
+files, previews and terminal operations. The shared protocol defines the review text, worktree placement,
+thread ordering and pinned skills. The console renders with terminal widgets in
+`apps/cli/src/console.ts`. Pi, credentials for model providers, tools, project trust, approvals, run locks
+and durable history stay in the service.
+
+The desktop and console share machine discovery, project loading, ownership checks and the peer proxy
+URL builder. Each session captures a machine ID. Reconnects rediscover the entry service and reuse that
+ID. Switching creates a new session with its own trust settings, event streams and attachment list.
+
+Cloud sessions use the attached desktop as an account broker. It checks team membership, then opens
+a temporary loopback endpoint for one host. The console receives a random bearer token. Only routes
+permitted by `workbenchRoute` reach the Cloud workbench. The desktop retains account cookies and
+filters response headers. A reconnect obtains a fresh endpoint for the same host. For AG-UI
+connects, the Cloud API carries the replay cursor in the workbench request body. The connector
+validates it, restores the replay header and requests hydration. A missing or stale cursor yields
+the current thread snapshot.
+
+### Why Node.js for the console
+
+The comparison counts code pi-kit would own for the same client features. Only the Node.js version has been built.
+
+| Runtime | Expected amount of new code | Reason |
+|---|---|---|
+| TypeScript on Node.js | Least | Reuses the shipped Node runtime, host discovery, generated REST operations, AG-UI reducer and replay. The editor and terminal rendering come from the published `@earendil-works/pi-tui` library. |
+| [Blood](https://github.com/anomalyco/blood) | More | Has TUI, terminal, HTTP and JSON packages. A standalone client would still need pi-kit discovery, REST bindings, AG-UI reduction, replay and release builds for each target. Windows support is experimental. |
+| [Anthropic Rattle](https://github.com/anthropics/rattle) | Highest porting effort | The research preview targets x86-64 Linux. Matching the desktop and server platforms would require additional platform work alongside the client implementation. |
+
+### Implementing another client
+
+A native client such as Rust can use the existing wire protocol independently of TypeScript.
+Generate REST types from `doc/api/openapi.yaml`. The document's `x-pi-kit-ag-ui` extension describes the streaming routes, pi-kit custom event schemas,
+dialog metadata and resume payloads. Use the AG-UI message union for message bodies, including JSON Patch
+for activity deltas.
+
+1. For a local profile, read the owner-only `service.json` in its data directory. Connect to its Unix
+   socket or Windows named pipe. Send newline-delimited JSON frames
+   `{"t":"hello","token":"<discovery token>"}` and `{"t":"call","id":1,"method":"backend"}`.
+   Match the result by id. Use its loopback URL and **backend** bearer token for HTTP. Keep both
+   tokens in memory and rediscover after a service restart. To select a paired machine, use
+   `GET /api/instances` on the entry, then `GET /api/instances/{peerId}/projects` for an active peer.
+   Prefix all subsequent REST and AG-UI paths with `/api/instances/{peerId}/proxy` on that same entry.
+   Keep the UUID fixed even when reconnecting. Never retry a failed remote operation locally.
+2. Create a thread with `POST /api/threads` and `{"cwd":"<absolute folder>"}` or choose one from
+   `GET /api/threads`. Use the thread's id and working directory. Check project trust before loading
+   resources and apply the configured display redaction before rendering.
+3. Under `/api/copilotkit/agent/pi`, POST an AG-UI `RunAgentInput` to `/connect` with
+   `Accept: text/event-stream`, `Content-Type: application/json` and `x-pi-kit-hydrate: 1`.
+   Start with `{"threadId":"…","runId":"<new UUID>","messages":[],"state":{},"tools":[],"context":[],"forwardedProps":{}}`.
+   Replace the local transcript and state on `CUSTOM pi.thread.hydrate`, then reduce live deltas.
+   With a cursor, an unchanged idle stream may contain only `pi.replay` with
+   `{"reset":false,"running":false}`. Keep the saved transcript and pending decisions in that case.
+   Discard checkpoints when changing thread or owner, or after an ambiguous write failure.
+   A running connection stays open. For idle clients, `GET /api/threads/events` streams newline-delimited
+   status changes. Reconnect for an unseen run. A fresh snapshot is enough without a cursor cache.
+4. POST to `/run` with a fresh run id and just the new `{id, role: "user", content}` message.
+   During a turn set `forwardedProps.streamingBehavior` to `steer` or `followUp`. When
+   `RUN_FINISHED.outcome.type` is `interrupt`, display the metadata and resume with empty messages
+   and `resume: [{interruptId, status: "resolved", payload: {confirmed: true}}]` for an explicit yes.
+   Text and selection answers use `{value}`. Cancellation uses `status: "cancelled"` without a payload.
+5. Closing the SSE connection detaches. To stop the observed run, POST `{"runId":"…"}` to
+   `/stop/<encoded thread id>`. Handle `RUN_ERROR` and terminal outcomes before accepting another turn.
+
+6. If a status update arrives during replay, a shell command or another run, retain the latest unseen run id.
+   Check it again on returning to idle. A matching `RUN_STARTED` means the transcript already joined it.
+   On status loss, reconnect with backoff, rediscover the endpoint and bearer token and hydrate on the next snapshot.
+   A broken run stream also requires hydration. Retry reads only. A lost response to a write can mean the server
+   already accepted it. For stop, inspect the JSON `stopped` flag even on HTTP 200.
+
+Run `node scripts/console-smoke.ts` after building `cli`, `desktop` and `backend`. It starts a scratch
+service and a local fixture model and drives two terminals through the shipped CLI. Build the renderer
+as well and run `node --test e2e/instances.desktop.e2e.mjs` to check machine switching and command
+execution across paired services.
 
 ## Tags and the rule
 

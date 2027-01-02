@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   branchName,
-  DEFAULT_WORKTREE_ROOT,
-  localBaseName,
   normalizePrefix,
   repoSlug,
   worktreeNames,
   resolveBase,
   resolveRoot,
   slugify,
-  threadSlug,
   uniqueSlug,
   worktreePath,
 } from './worktree-paths';
@@ -19,12 +16,7 @@ describe('slugify', () => {
     expect(slugify('Fix the e2e tests!')).toBe('fix-the-e2e-tests');
     expect(slugify('  Café   déjà / vu  ')).toBe('cafe-deja-vu');
     expect(slugify('___')).toBe('');
-  });
-
-  it('cuts at the limit without leaving a trailing dash', () => {
-    const slug = slugify('word '.repeat(30), 12);
-    expect(slug.length).toBeLessThanOrEqual(12);
-    expect(slug.endsWith('-')).toBe(false);
+    expect(slugify('Café déjà vu', 10)).toBe('cafe-deja');
   });
 });
 
@@ -32,12 +24,6 @@ describe('names', () => {
   it('names the repository folder after the project', () => {
     expect(repoSlug('/Users/me/Dev/Reporting API')).toBe('reporting-api');
     expect(repoSlug('/')).toBe('project');
-  });
-
-  it('takes the thread slug from the title, else from the id', () => {
-    expect(threadSlug('Reporting adapter', 'e1d2c3b4-0000')).toBe('reporting-adapter');
-    expect(threadSlug(undefined, 'E1D2C3B4-aaaa-bbbb')).toBe('thread-e1d2c3b4');
-    expect(threadSlug('???', 'abcdef0123456789')).toBe('thread-abcdef01');
   });
 
   it('puts branches under pi-kit/ and folders under <root>/<repo>/<thread>', () => {
@@ -58,7 +44,6 @@ describe('resolveRoot', () => {
     expect(resolveRoot({ setting: '/srv/wt', env: { PI_KIT_WORKTREE_ROOT: '/env' }, home })).toBe('/srv/wt');
     expect(resolveRoot({ setting: '  ', env: { PI_KIT_WORKTREE_ROOT: '/env/root' }, home })).toBe('/env/root');
     expect(resolveRoot({ env: {}, home })).toBe('/home/me/.pi-kit/worktrees');
-    expect(DEFAULT_WORKTREE_ROOT).toBe('~/.pi-kit/worktrees');
   });
 
   it('expands ~ and resolves a relative setting against the project folder', () => {
@@ -98,22 +83,12 @@ describe('the naming of a new worktree', () => {
     expect(named.branch('fix-the-cramped-row-2')).toBe('pi-kit/fix-the-cramped-row-2');
     expect(worktreeNames({ title: 'Reporting adapter', threadId: 'x' }).slug).toBe('reporting-adapter');
     expect(worktreeNames({ threadId: 'ABCDEF0123456789' }).slug).toBe('thread-abcdef01');
-  });
-
-  it('keeps a typed branch exactly and makes the folder from its slug', () => {
-    const typed = worktreeNames({ typed: 'feature/Map Rows', threadId: 'x', prefix: 'pi-kit/' });
-    expect(typed.slug).toBe('feature-map-rows');
-    expect(typed.branch(typed.slug)).toBe('feature/Map Rows');
+    expect(worktreeNames({ title: '???', threadId: 'E1D2C3B4-aaaa-bbbb' }).slug).toBe('thread-e1d2c3b4');
   });
 
   it('has no branch when detached, and the folder is named all the same', () => {
     const detached = worktreeNames({ name: 'Try an idea', threadId: 'x', detached: true });
     expect(detached.slug).toBe('try-an-idea');
     expect(detached.branch(detached.slug)).toBeNull();
-  });
-
-  it('merges back into the local branch of an origin base', () => {
-    expect(localBaseName('origin/main')).toBe('main');
-    expect(localBaseName('develop')).toBe('develop');
   });
 });

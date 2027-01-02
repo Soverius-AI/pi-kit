@@ -1,10 +1,11 @@
 import { Language } from '@pi-kit/i18n';
 import { computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStoreFeature, withComputed, withMethods, withState } from '@ngrx/signals';
-import { ApiClient, changesComments, changesPutComments, errorMessage, unwrap } from '@pi-kit/api';
+import { ApiClient, errorMessage } from '@pi-kit/api';
+import { ReviewConflict, OrderedSends, sessionActions } from '@pi-kit/agent-client';
 import { ChatStore } from '@pi-kit/chat/api';
 import { ToastStore } from '@pi-kit/data-access';
-import type { ReviewComment } from '@pi-kit/protocol';
+import { approvedReview, mergeReview, type ReviewComment } from '@pi-kit/protocol';
 import { orderComments } from '@pi-kit/review/util';
 import { countByFile } from '@pi-kit/ui';
 import { REVIEW_POLICY } from './review-policy';
@@ -57,20 +58,45 @@ export function withReviewComments() {
       const drafts = new Map<string, ReviewComment[]>();
       const unconfirmed = new Map<string, { messageId: string; texts: Map<string, string> }>();
       const dirty = new Set<string>();
-      const hydrated = new Set<string>();
+      const bases = new Map<string, ReviewComment[]>();
       const revisions = new Map<string, number>();
-      const writes = new Map<string, Promise<void>>();
+      const writes = new OrderedSends();
       /** The thread whose saved batch is shown: until it is read, changes are kept as a draft and not written. */
       let loadedFor: string | undefined;
       let mirror: ReturnType<typeof setTimeout> | undefined;
       let epoch = 0;
 
-      const persist = (id: string, comments: ReviewComment[]): void => {
+      const persist = (id: string, comments: ReviewComment[], retry = true): Promise<void> => {
         const write = async (): Promise<void> => {
+          if (drafts.get(id) !== comments) return;
+          const actions = sessionActions({ client: api.client }, id);
+          const base = bases.get(id) ?? [];
           try {
-            await unwrap(changesPutComments({ client: api.client, path: { id }, body: { comments } }));
-            if (drafts.get(id) === comments) dirty.delete(id);
+            const merged = await actions.saveComments(base, comments);
+            // Keep a newer local draft relative to the version it was edited from.
+            const current = drafts.get(id) === comments;
+            bases.set(id, current ? merged : comments);
+            if (current) {
+              dirty.delete(id);
+              drafts.set(id, merged);
+              if (!destroyRef.destroyed && loadedFor === id && chat.threadId() === id)
+                patchState(store, { comments: merged });
+            }
           } catch (error) {
+            if (error instanceof ReviewConflict) {
+              const latest = error.latest ?? (await actions.comments().catch(() => undefined));
+              if (latest) {
+                const rebased = mergeReview(latest, base, drafts.get(id) ?? comments);
+                if (rebased.comments.length <= 200) {
+                  bases.set(id, latest);
+                  drafts.set(id, rebased.comments);
+                  if (!destroyRef.destroyed && loadedFor === id && chat.threadId() === id)
+                    patchState(store, { comments: rebased.comments });
+                  if (approvedReview(rebased.comments, latest)) dirty.delete(id);
+                  else if (retry) void persist(id, rebased.comments, false);
+                }
+              }
+            }
             if (!destroyRef.destroyed)
               toasts.show(
                 'error',
@@ -78,12 +104,7 @@ export function withReviewComments() {
               );
           }
         };
-        const previous = writes.get(id);
-        const pending = previous ? previous.then(write) : write();
-        writes.set(id, pending);
-        void pending.finally(() => {
-          if (writes.get(id) === pending) writes.delete(id);
-        });
+        return writes.send(id, write);
       };
 
       const changed = (id: string, comments: ReviewComment[]): void => {
@@ -102,7 +123,7 @@ export function withReviewComments() {
         clearTimeout(mirror);
         mirror = setTimeout(() => {
           mirror = undefined;
-          persist(id, comments);
+          void persist(id, comments);
         }, policy.mirrorDelayMs);
       };
 
@@ -116,7 +137,7 @@ export function withReviewComments() {
         if (!destroyRef.destroyed && id === chat.threadId() && loadedFor === id) return set(update);
         const comments = update(drafts.get(id) ?? []);
         changed(id, comments);
-        persist(id, comments);
+        void persist(id, comments);
       };
 
       // ACP keeps the submitted message ID. Pi assigns a new ID and records the review on acceptance.
@@ -144,7 +165,7 @@ export function withReviewComments() {
 
       destroyRef.onDestroy(() => {
         epoch++;
-        if (mirror && loadedFor) persist(loadedFor, store.comments());
+        if (mirror && loadedFor) void persist(loadedFor, store.comments());
         clearTimeout(mirror);
       });
 
@@ -179,9 +200,50 @@ export function withReviewComments() {
           set(() => []);
         },
 
-        /** Empties the shown batch, as it is being sent. */
+        async syncComments(id: string) {
+          if (dirty.has(id) || loadedFor !== id) return;
+          const at = epoch,
+            before = drafts.get(id);
+          const fresh = await sessionActions({ client: api.client }, id)
+            .comments()
+            .catch(() => undefined);
+          if (!fresh || at !== epoch || dirty.has(id) || before !== drafts.get(id) || approvedReview(before, fresh))
+            return;
+          bases.set(id, fresh);
+          drafts.set(id, fresh);
+          patchState(store, { comments: fresh });
+        },
+
+        async _approveReview(id: string) {
+          if (loadedFor !== id) return;
+          const shown = store.comments(),
+            rev = revisions.get(id),
+            at = epoch;
+          if (dirty.has(id)) {
+            clearTimeout(mirror);
+            mirror = undefined;
+            await persist(id, shown);
+          }
+          if (dirty.has(id) || at !== epoch) return;
+          const current = await sessionActions({ client: api.client }, id).comments();
+          if (at !== epoch || rev !== revisions.get(id) || id !== chat.threadId() || dirty.has(id)) return;
+          const approved = approvedReview(shown, current);
+          if (!approved) {
+            bases.set(id, current);
+            drafts.set(id, current);
+            patchState(store, { comments: current });
+            toasts.show('error', 'Review changed. Check the refreshed comments before sending.');
+          }
+          return approved;
+        },
+
+        // The service consumes only recorded comments. Never mirror an optimistic delete.
         _clearComments(): void {
-          set(() => []);
+          if (loadedFor) {
+            drafts.set(loadedFor, []);
+            bases.set(loadedFor, []);
+          }
+          patchState(store, { comments: [] });
         },
 
         /**
@@ -204,7 +266,7 @@ export function withReviewComments() {
         /** Another thread opens: a change typed a moment ago still belongs to the one that was open, so it is written now. */
         _resetComments(): void {
           epoch++;
-          if (mirror && loadedFor) persist(loadedFor, drafts.get(loadedFor) ?? store.comments());
+          if (mirror && loadedFor) void persist(loadedFor, drafts.get(loadedFor) ?? store.comments());
           clearTimeout(mirror);
           mirror = undefined;
           loadedFor = undefined;
@@ -217,18 +279,18 @@ export function withReviewComments() {
           const revision = revisions.get(threadId);
           const pendingAtStart = dirty.has(threadId);
           try {
-            const saved = await unwrap(changesComments({ client: api.client, path: { id: threadId } }));
+            const saved = await sessionActions({ client: api.client }, threadId).comments();
             if (destroyRef.destroyed || threadId !== chat.threadId() || at !== epoch) return;
             const local = drafts.get(threadId);
             const edited = pendingAtStart || dirty.has(threadId) || revision !== revisions.get(threadId);
             const comments =
               !edited || !local
                 ? saved
-                : hydrated.has(threadId)
+                : bases.has(threadId)
                   ? local
                   : [...new Map([...saved, ...local].map((comment) => [comment.id, comment])).values()];
             drafts.set(threadId, comments);
-            hydrated.add(threadId);
+            if (!edited || !bases.has(threadId)) bases.set(threadId, saved);
             loadedFor = threadId;
             patchState(store, { comments });
             if (edited) mirrorSoon();

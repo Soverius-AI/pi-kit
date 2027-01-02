@@ -85,11 +85,6 @@ describe('ReviewView in the Outcome view', () => {
     return fixture.nativeElement as HTMLElement;
   };
 
-  it('uses the full available width for unified diffs', () => {
-    const el = render();
-    expect(el.querySelector<HTMLElement>('.pk-measure')?.style.getPropertyValue('--pk-measure')).toBe('100%');
-  });
-
   beforeEach(() => {
     source.set('outcome');
     current.set(undefined);
@@ -106,6 +101,7 @@ describe('ReviewView in the Outcome view', () => {
 
   it('shows plain hunks and no meter when the thread has no score (never scored, or the package is gone)', () => {
     const el = render();
+    expect(el.querySelector<HTMLElement>('.pk-measure')?.style.getPropertyValue('--pk-measure')).toBe('100%');
     expect(el.querySelector('[data-testid="score-meter"]')).toBeNull();
     expect(el.querySelector('[data-testid="hunk-label"]')).toBeNull();
     expect(el.querySelector('[data-testid="hunk-relabel"]')).toBeNull();

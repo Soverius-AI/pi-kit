@@ -1,7 +1,7 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { RemoteSkillInstall } from '@pi-kit/remote-protocol';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CloudConfig } from '../app/cloud-config';
 import { CloudDatabase } from '../database/cloud-database';
 import { SchemaTestDatabase } from '../database/schema-test-database';
@@ -11,7 +11,7 @@ import type { TeamPolicyService } from './team-policy.service';
 import { TeamsFixture } from './teams.fixture';
 
 describe.skipIf(!SchemaTestDatabase.url)('Team host repository', () => {
-  let fixture: SchemaTestDatabase;
+  const fixture = SchemaTestDatabase.forSuite();
   let hostRows: TeamHostRepository;
   let hosts: TeamHosts;
   let policies: TeamPolicyService;
@@ -19,18 +19,11 @@ describe.skipIf(!SchemaTestDatabase.url)('Team host repository', () => {
 
   const install = (name: string) => ({ name, source: `soverius/${name}` }) as RemoteSkillInstall;
   const key = () => randomBytes(32).toString('base64url');
-  const audit = (id = team) =>
-    fixture.seed`select actor, action, target from remote_team_audit where team_id=${id} order by id`;
   const demote: Parameters<SchemaTestDatabase['whileTeamLocked']>[2] = (sql) =>
     sql`update remote_team_member set role='operator' where team_id=${team} and subject='owner-a'`;
 
   beforeAll(async () => {
-    fixture = await SchemaTestDatabase.migrated();
     ({ hostRepository: hostRows, hosts, policies } = new TeamsFixture(await fixture.relay()));
-  });
-
-  afterAll(async () => {
-    await fixture.drop();
   });
 
   beforeEach(async () => {
@@ -61,7 +54,7 @@ describe.skipIf(!SchemaTestDatabase.url)('Team host repository', () => {
     expect(await hosts.revoke(team, 'owner-a', randomUUID())).toBe(false);
     expect(await hosts.revoke(team, 'owner-a', id)).toBe(true);
     expect(await hosts.revoke(team, 'owner-a', id)).toBe(false);
-    expect(await audit()).toEqual([
+    expect(await fixture.audit(team)).toEqual([
       { actor: 'owner-a', action: 'host.enrolled', target: id },
       { actor: 'owner-a', action: 'host.revoked', target: id },
     ]);

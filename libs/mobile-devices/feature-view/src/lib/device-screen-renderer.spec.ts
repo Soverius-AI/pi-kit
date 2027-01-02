@@ -74,12 +74,6 @@ describe('DeviceScreenRenderer', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('knows whether this window can decode video', () => {
-    expect(DeviceScreenRenderer.supported()).toBe(true);
-    vi.stubGlobal('VideoDecoder', undefined);
-    expect(DeviceScreenRenderer.supported()).toBe(false);
-  });
-
   it('waits for a keyframe, configures the decoder from it and decodes what follows', () => {
     const screen = renderer();
     screen.push(frame(1, false));

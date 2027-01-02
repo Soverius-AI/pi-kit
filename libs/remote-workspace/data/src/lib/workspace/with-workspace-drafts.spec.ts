@@ -17,6 +17,18 @@ describe('withWorkspaceDrafts', () => {
   ];
   let backend: WorkspaceBackend;
 
+  const openThread = async () => {
+    await backend.follow();
+    await backend.open('thread-1');
+  };
+  const openBranchChat = async (...events: { type: 'run'; running: boolean }[]) => {
+    backend.reply('branches', () => ({ status: 'branches', branches }));
+    await backend.follow(desktop);
+    const chat = await backend.open('thread-1');
+    chat.send({ type: 'snapshot', transcript: transcript() }, ...events);
+    await WorkspaceBackend.settle();
+  };
+
   beforeEach(() => {
     backend = new WorkspaceBackend();
   });
@@ -24,8 +36,7 @@ describe('withWorkspaceDrafts', () => {
   afterEach(() => backend.dispose());
 
   it('keeps a draft per host and thread across thread switches and disconnects', async () => {
-    await backend.follow();
-    await backend.open('thread-1');
+    await openThread();
     backend.store.updateDraft('first');
     await backend.open('thread-2');
     expect(backend.store.draft()).toBe('');
@@ -58,11 +69,7 @@ describe('withWorkspaceDrafts', () => {
   });
 
   it('forgets drafts, images and branch drafts on reset', async () => {
-    backend.reply('branches', () => ({ status: 'branches', branches }));
-    await backend.follow(desktop);
-    const chat = await backend.open('thread-1');
-    chat.send({ type: 'snapshot', transcript: transcript() });
-    await WorkspaceBackend.settle();
+    await openBranchChat();
     backend.store.beginBranch('entry-2', 'again');
     backend.store.addImages([image('a')]);
 
@@ -76,16 +83,14 @@ describe('withWorkspaceDrafts', () => {
   });
 
   it('returns suspended text drafts to the owner they were held for', async () => {
-    await backend.follow();
-    await backend.open('thread-1');
+    await openThread();
     backend.store.updateDraft('held');
     backend.store.addImages([image('a')]);
 
     backend.store.suspend(owner);
     expect(backend.store.host()).toBe('');
     expect(backend.store.thread()).toBe('');
-    await backend.follow();
-    await backend.open('thread-1');
+    await openThread();
     expect(backend.store.draft()).toBe('');
     expect(backend.store.images()).toEqual([]);
 
@@ -97,35 +102,21 @@ describe('withWorkspaceDrafts', () => {
     expect(backend.store.images()).toEqual([]);
   });
 
-  it('drops suspended drafts when another owner resumes', async () => {
-    await backend.follow();
-    await backend.open('thread-1');
+  it.each([
+    { event: 'another owner resumes', invalidate: () => backend.store.resume('https://cloud.test\nbob') },
+    { event: 'the workspace resets', invalidate: () => backend.store.reset() },
+  ])('drops suspended drafts when $event', async ({ invalidate }) => {
+    await openThread();
     backend.store.updateDraft('held');
     backend.store.suspend(owner);
-
-    backend.store.resume('https://cloud.test\nbob');
+    invalidate();
     backend.store.resume(owner);
-    await backend.follow();
-    await backend.open('thread-1');
-    expect(backend.store.draft()).toBe('');
-  });
-
-  it('drops suspended drafts on reset', async () => {
-    await backend.follow();
-    await backend.open('thread-1');
-    backend.store.updateDraft('held');
-    backend.store.suspend(owner);
-
-    backend.store.reset();
-    backend.store.resume(owner);
-    await backend.follow();
-    await backend.open('thread-1');
+    await openThread();
     expect(backend.store.draft()).toBe('');
   });
 
   it('limits the number of images', async () => {
-    await backend.follow();
-    await backend.open('thread-1');
+    await openThread();
     const images = Array.from({ length: REMOTE_ATTACHMENT_COUNT }, (_, index) => image(`image-${index}`));
 
     backend.store.addImages(images);
@@ -144,8 +135,7 @@ describe('withWorkspaceDrafts', () => {
   });
 
   it('limits the bytes of all images together', async () => {
-    await backend.follow();
-    await backend.open('thread-1');
+    await openThread();
 
     backend.store.addImages([image('a', REMOTE_ATTACHMENT_BYTES - 1), image('b', 1)]);
     expect(backend.store.images()).toHaveLength(2);
@@ -172,12 +162,8 @@ describe('withWorkspaceDrafts', () => {
 
   it('keeps the composer as it is while a command is pending', async () => {
     let finish: (result: RemoteCommandResult) => void = () => undefined;
-    backend.reply('branches', () => ({ status: 'branches', branches }));
     backend.reply('prompt', () => new Promise<RemoteCommandResult>((resolve) => (finish = resolve)));
-    await backend.follow(desktop);
-    const chat = await backend.open('thread-1');
-    chat.send({ type: 'snapshot', transcript: transcript() });
-    await WorkspaceBackend.settle();
+    await openBranchChat();
     backend.store.updateDraft('hello');
     backend.store.addImages([image('a')]);
 
@@ -195,11 +181,7 @@ describe('withWorkspaceDrafts', () => {
   });
 
   it('drafts a branch from a known turn with its text and images', async () => {
-    backend.reply('branches', () => ({ status: 'branches', branches }));
-    await backend.follow(desktop);
-    const chat = await backend.open('thread-1');
-    chat.send({ type: 'snapshot', transcript: transcript() });
-    await WorkspaceBackend.settle();
+    await openBranchChat();
 
     backend.store.beginBranch('missing', 'ignored');
     expect(backend.store.branchDraft()).toBeNull();
@@ -224,19 +206,14 @@ describe('withWorkspaceDrafts', () => {
   });
 
   it('drafts no branch while the session runs', async () => {
-    backend.reply('branches', () => ({ status: 'branches', branches }));
-    await backend.follow(desktop);
-    const chat = await backend.open('thread-1');
-    chat.send({ type: 'snapshot', transcript: transcript() }, { type: 'run', running: true });
-    await WorkspaceBackend.settle();
+    await openBranchChat({ type: 'run', running: true });
 
     backend.store.beginBranch('entry-2', 'again');
     expect(backend.store.branchDraft()).toBeNull();
   });
 
   it('tells whether a captured draft still belongs to the open thread', async () => {
-    await backend.follow();
-    await backend.open('thread-1');
+    await openThread();
     const current = backend.store.captureDraft();
     expect(current()).toBe(true);
 

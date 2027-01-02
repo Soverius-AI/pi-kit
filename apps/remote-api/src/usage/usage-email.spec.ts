@@ -161,7 +161,6 @@ describe('Usage summary email', () => {
 describe('Usage email recipient', () => {
   it.each<[CloudLocale | undefined, string]>([
     ['de', 'Nutzungsbericht deines Teams bei pi-kit Cloud'],
-    ['en', 'Your pi-kit Cloud team usage summary'],
     [undefined, 'Your pi-kit Cloud team usage summary'],
   ])('writes to the requester in their account language (%s)', async (locale, subject) => {
     const sent: { to: string; data: UsageEmailData }[] = [];

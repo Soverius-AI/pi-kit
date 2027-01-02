@@ -246,3 +246,20 @@ export const FilesQuerySchema = z.object({
   q: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
+
+// ---- pinning
+
+/** What `enabledModels` holds for one pinned model: `provider/id`, with pi's `:level` suffix when the pin carries a thinking level. */
+export const pinPattern = (ref: ModelRef): string =>
+  `${ref.provider}/${ref.id}${ref.thinkingLevel ? `:${ref.thinkingLevel}` : ''}`;
+
+/**
+ * The pinned set after the pin on a row was clicked: the model leaves it when it is in, joins at the end when it is not. The result is the explicit list pi stores (a glob pattern in
+ * the setting is written out as the models it matched, once the person changes the set from here).
+ */
+export function togglePinned(pinned: readonly ModelRef[], model: Pick<ModelInfo, 'provider' | 'id'>): ModelRef[] {
+  const has = pinned.some((p) => p.provider === model.provider && p.id === model.id);
+  return has
+    ? pinned.filter((p) => !(p.provider === model.provider && p.id === model.id))
+    : [...pinned, { provider: model.provider, id: model.id }];
+}

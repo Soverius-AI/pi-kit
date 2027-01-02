@@ -1,14 +1,7 @@
+import { sessionActions } from '@pi-kit/agent-client';
 import { computed, effect, inject, untracked } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import {
-  ApiClient,
-  errorMessage,
-  isLocalExecution,
-  threadsGetProtection,
-  threadsSetProtection,
-  unwrap,
-  WORKBENCH,
-} from '@pi-kit/api';
+import { ApiClient, errorMessage, isLocalExecution, WORKBENCH } from '@pi-kit/api';
 import { ToastStore } from '@pi-kit/data-access';
 import { Language } from '@pi-kit/i18n';
 import type { SetThreadProtection, ThreadProtection } from '@pi-kit/protocol';
@@ -89,7 +82,7 @@ export const ThreadProtectionStore = signalStore(
       const latest = () => reads.get(threadId) === sequence;
       if (foreground) patchState(store, { loadingFor: threadId });
       try {
-        const protection = await unwrap(threadsGetProtection({ client: store._api.client, path: { id: threadId } }));
+        const protection = await sessionActions({ client: store._api.client }, threadId).protection();
         if (latest()) take(threadId, protection);
       } catch (error) {
         if (latest() && threadId === store._chat.threadId())
@@ -132,15 +125,13 @@ export const ThreadProtectionStore = signalStore(
       },
 
       change(body: SetThreadProtection, threadId: string | undefined): Promise<void> {
-        return write(threadId, 'saving', (id) =>
-          unwrap(threadsSetProtection({ client: store._api.client, path: { id }, body })),
-        );
+        return write(threadId, 'saving', (id) => sessionActions({ client: store._api.client }, id).protect(body));
       },
 
       setUpLinux(threadId: string | undefined): Promise<void> {
         return write(threadId, 'settingUp', async (id) => {
           await window.piKit?.setUpLinuxSandbox?.();
-          return unwrap(threadsSetProtection({ client: store._api.client, path: { id }, body: { mode: 'sandboxed' } }));
+          return sessionActions({ client: store._api.client }, id).protect({ mode: 'sandboxed' });
         });
       },
     };

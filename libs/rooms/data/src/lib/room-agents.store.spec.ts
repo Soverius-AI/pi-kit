@@ -1,8 +1,8 @@
-import { inject, signal } from '@angular/core';
+import { deferNext } from '@pi-kit/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
-  ApiClient,
-  EntryApiClient,
+  provideMockEntry,
   provideMockApi,
   settingsModels,
   roomParticipantsList,
@@ -53,14 +53,7 @@ describe('room agent request ownership', () => {
           [roomParticipantsAdd, add, (options) => [options.path, options.body]],
           [roomParticipantsRemove, remove, (options) => [options.path]],
         ]),
-        {
-          provide: EntryApiClient,
-          useFactory: () => {
-            const api = inject(ApiClient);
-            forOwner.mockReturnValue(api.client);
-            return { forOwner };
-          },
-        },
+        provideMockEntry(forOwner),
       ],
     });
   });
@@ -80,13 +73,7 @@ describe('room agent request ownership', () => {
     expect(forOwner).toHaveBeenCalledWith('host-a');
   });
   it('allows roster removal while target discovery is still waiting', async () => {
-    let finish: (value: RoomParticipantTargets) => void = () => undefined;
-    targets.mockImplementationOnce(
-      () =>
-        new Promise<RoomParticipantTargets>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<RoomParticipantTargets>(targets);
     const store = open();
     await vi.waitFor(() => expect(targets).toHaveBeenCalledTimes(1));
     expect(await store.remove('researcher')).toBe(true);
@@ -94,13 +81,7 @@ describe('room agent request ownership', () => {
     finish(destinations);
   });
   it('fences a stale roster response and mutation when switching hosts', async () => {
-    let finish: (value: RoomParticipants) => void = () => undefined;
-    list.mockImplementationOnce(
-      () =>
-        new Promise<RoomParticipants>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const { resolve: finish } = deferNext<RoomParticipants>(list);
     const store = open();
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
     const previous = room()!;
@@ -129,27 +110,15 @@ describe('room agent request ownership', () => {
       interval.mockRestore();
     }
   });
-  it('loads models from the selected execution owner without changing unrelated model settings', async () => {
+  it('discards a stale catalog when changing execution hosts and when changing room context', async () => {
+    const { resolve: finish } = deferNext<unknown>(models);
     const store = open();
     await vi.waitFor(() => expect(store.status()).toBeDefined());
     store.showModels('paired-host');
     TestBed.tick();
-    await vi.waitFor(() => expect(store.models()?.[0]?.provider).toBe('selected'));
+    await vi.waitFor(() => expect(models).toHaveBeenCalledTimes(1));
     expect(forOwner).toHaveBeenLastCalledWith('paired-host');
     expect(models).toHaveBeenCalledExactlyOnceWith();
-  });
-  it('discards a stale catalog when changing execution hosts and when changing room context', async () => {
-    let finish: (value: unknown) => void = () => undefined;
-    models.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const store = open();
-    store.showModels('host-a');
-    TestBed.tick();
-    await vi.waitFor(() => expect(models).toHaveBeenCalledTimes(1));
     store.showModels('host-b');
     TestBed.tick();
     await vi.waitFor(() => expect(store.models()?.[0]?.provider).toBe('selected'));

@@ -343,7 +343,7 @@ describe('external session history', () => {
     expect(call).not.toHaveBeenCalledWith('thread/read', { threadId: 'native', includeTurns: true });
   });
 
-  it('initializes the native Codex transport, reads without resuming, and closes its process', async () => {
+  function codexProcess() {
     const child = Object.assign(new EventEmitter(), {
       stdin: new PassThrough(),
       stdout: new PassThrough(),
@@ -351,6 +351,11 @@ describe('external session history', () => {
       kill: vi.fn(),
     });
     vi.mocked(spawn).mockReturnValueOnce(child as unknown as ReturnType<typeof spawn>);
+    return child;
+  }
+
+  it('initializes the native Codex transport, reads without resuming, and closes its process', async () => {
+    const child = codexProcess();
     const methods: string[] = [];
     child.stdin.on('data', (data: Buffer) => {
       const request = JSON.parse(data.toString()) as { id?: number; method: string };
@@ -364,26 +369,14 @@ describe('external session history', () => {
   });
 
   it('rejects malformed native replies and closes the transport rather than leaving a hanging reader', async () => {
-    const child = Object.assign(new EventEmitter(), {
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      kill: vi.fn(),
-    });
-    vi.mocked(spawn).mockReturnValueOnce(child as unknown as ReturnType<typeof spawn>);
+    const child = codexProcess();
     child.stdin.on('data', () => queueMicrotask(() => child.stdout.write('invalid JSON\n')));
     await expect(withCodex(async (call) => await call('thread/list', {}))).rejects.toThrow('Invalid response');
     expect(child.kill).toHaveBeenCalledTimes(1);
   });
 
   it('preserves native JSON-RPC error codes', async () => {
-    const child = Object.assign(new EventEmitter(), {
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      kill: vi.fn(),
-    });
-    vi.mocked(spawn).mockReturnValueOnce(child as unknown as ReturnType<typeof spawn>);
+    const child = codexProcess();
     child.stdin.on('data', (data: Buffer) => {
       const request = JSON.parse(data.toString()) as { id?: number; method: string };
       if (request.id !== undefined)

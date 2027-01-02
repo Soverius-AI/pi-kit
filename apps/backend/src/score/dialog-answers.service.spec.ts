@@ -1,20 +1,16 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { testDatabase } from '../testing';
 import { DatabaseService } from '../db/database.service';
 import { SignalsRepository } from '../db/signals.repository';
 import { DialogAnswersService } from './dialog-answers.service';
 
-let dir: string;
 let db: DatabaseService;
 let signals: SignalsRepository;
 let service: DialogAnswersService;
 let answerListener: (threadId: string, answered: { request: unknown; answer: unknown }) => void;
 
 beforeEach(async () => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'pk-answers-')));
-  db = await DatabaseService.create({ dataDir: dir });
+  db = await testDatabase();
   signals = new SignalsRepository(db);
   service = new DialogAnswersService(
     {
@@ -27,10 +23,8 @@ beforeEach(async () => {
   );
   service.onModuleInit();
 });
-afterEach(async () => {
+afterEach(() => {
   service.onModuleDestroy();
-  await db.onApplicationShutdown();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('dialogs the person answered', () => {

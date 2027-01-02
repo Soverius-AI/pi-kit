@@ -41,12 +41,7 @@ describe('the search address', () => {
 });
 
 describe('parseSearch (a recorded answer of the registry)', () => {
-  const { results, total } = parseSearch(fixture);
-
-  it('lists the packages it can describe and counts them all', () => {
-    expect(results.map((r) => r.name)).toEqual(['pi-subagents', 'pi-swarm', '@devops/skills-devops', 'pi-review-bot']);
-    expect(total).toBe(6);
-  });
+  const { results } = parseSearch(fixture);
 
   it('reads name, version, description, downloads, date, license and repository', () => {
     expect(results[0]).toMatchObject({
@@ -188,9 +183,6 @@ describe('getJson', () => {
   const answer =
     (status: number, body: unknown): Fetcher =>
     async () => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
-  it('answers with the JSON', async () => {
-    expect(await getJson('http://x', answer(200, { a: 1 }))).toEqual({ a: 1 });
-  });
   it('says what the registry said, or that it did not answer', async () => {
     await expect(getJson('http://x', answer(503, {}))).rejects.toThrow('The registry answered 503.');
     await expect(

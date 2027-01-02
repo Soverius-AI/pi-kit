@@ -102,11 +102,35 @@ const event = (
   createdAt: seq,
 });
 
+function roomTask(overrides: Partial<RoomTask>): RoomTask {
+  return {
+    id: 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
+    roomId: room.id,
+    title: 'Add b',
+    brief: 'Create b.txt.',
+    acceptance: '',
+    state: 'running',
+    environmentId: 'desk',
+    attempt: 1,
+    base: 'a'.repeat(40),
+    branch: null,
+    head: null,
+    report: null,
+    files: [],
+    questions: [],
+    review: 'none',
+    reviewRounds: 0,
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides,
+  };
+}
+
 describe('RoomView', () => {
   const events = signal<RoomEvent[]>([]);
   const lead = signal<RoomLeadState>('idle');
   const post = vi.fn(async () => true);
-  const store = {
+  const makeStore = () => ({
     room: signal<Room | undefined>(room),
     canApproveReads: signal(true),
     summary: signal('Run the watcher tests on Linux.'),
@@ -162,22 +186,20 @@ describe('RoomView', () => {
     protectionBusy: signal(false),
     setSandboxed: vi.fn(async () => undefined),
     post,
-  };
+  });
+  let store: ReturnType<typeof makeStore>;
 
   beforeEach(() => {
     events.set([]);
-    store.leadQuestions.set([]);
     lead.set('idle');
-    store.protection.set(undefined);
-    store.protectionBusy.set(false);
-    store.setSandboxed.mockClear();
-    post.mockClear();
+    post.mockReset();
+    store = makeStore();
     TestBed.overrideComponent(RoomSide, {
       set: {
         providers: [
           {
             provide: RoomAssistantStore,
-            useValue: {
+            useFactory: () => ({
               visible: signal(false),
               context: computed(() => ({ id: store.room()?.id, host: store.room()?.hostInstanceId })),
               busy: signal(false),
@@ -192,7 +214,7 @@ describe('RoomView', () => {
                 workspace: '/room',
               })),
               download: vi.fn(async () => undefined),
-            },
+            }),
           },
         ],
       },
@@ -205,52 +227,37 @@ describe('RoomView', () => {
     });
   });
 
+  const byTestId = <T extends HTMLElement = HTMLElement>(el: HTMLElement, id: string) =>
+    el.querySelector<T>(`[data-testid="${id}"]`);
+
   const render = () => {
     const fixture = TestBed.createComponent(RoomView);
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
   };
 
-  it('shows the room, the shared summary and an invitation to ask the lead', () => {
-    const { el } = render();
-    expect(el.querySelector('[data-testid=room-meta]')?.textContent).toContain('github.com/acme/pi-kit');
-    expect(el.querySelector('[data-testid=room-summary]')?.textContent).toContain('Run the watcher tests on Linux.');
-    expect(el.querySelector('[data-testid=room-files-open]')).not.toBeNull();
-    expect(el.querySelector('[data-testid=room-own-folder]')).toBeNull();
-    expect(el.querySelector('[data-testid=room-empty]')).not.toBeNull();
-  });
-
-  it('opens the shared Add agent flow from the room sidebar', async () => {
+  it('shows the empty room and opens the shared Add agent flow from the sidebar', async () => {
     const { fixture, el } = render();
-    const add = el.querySelector<HTMLButtonElement>('[data-testid=room-agent-add]');
+    expect(byTestId(el, 'room-meta')?.textContent).toContain('github.com/acme/pi-kit');
+    expect(byTestId(el, 'room-summary')?.textContent).toContain('Run the watcher tests on Linux.');
+    expect(byTestId(el, 'room-files-open')).not.toBeNull();
+    expect(byTestId(el, 'room-own-folder')).toBeNull();
+    expect(byTestId(el, 'room-empty')).not.toBeNull();
+
+    const add = byTestId<HTMLButtonElement>(el, 'room-agent-add');
     expect(add).not.toBeNull();
     add?.click();
     await fixture.whenStable();
-    expect(el.querySelector('[data-testid=room-agent-choose-collaborator]')).not.toBeNull();
-    expect(el.querySelector('[data-testid=room-agent-choose-external]')).not.toBeNull();
+    expect(byTestId(el, 'room-agent-choose-collaborator')).not.toBeNull();
+    expect(byTestId(el, 'room-agent-choose-external')).not.toBeNull();
   });
 
   it('shows a proposed task once, asks where to run it, and shows a submitted one with its files and Integrate', async () => {
-    const task: RoomTask = {
-      id: 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
-      roomId: room.id,
-      title: 'Add b',
-      brief: 'Create b.txt.',
+    const task = roomTask({
       acceptance: 'b.txt exists.',
       state: 'proposed',
       environmentId: room.hostInstanceId,
-      attempt: 1,
-      base: 'a'.repeat(40),
-      branch: null,
-      head: null,
-      report: null,
-      files: [],
-      questions: [],
-      review: 'none',
-      reviewRounds: 0,
-      createdAt: 1,
-      updatedAt: 1,
-    };
+    });
     store.tasks.set([task]);
     events.set([
       event(1, 'lead', 'Proposes “Add b”.', 'task', task.id),
@@ -263,7 +270,7 @@ describe('RoomView', () => {
       { environmentId: 'desk', name: 'Desktop', local: false, ready: true, reason: null },
       { environmentId: 'lap', name: 'Laptop', local: false, ready: false, reason: 'Laptop is offline.' },
     ]);
-    (el.querySelector('[data-testid=room-task-approve]') as HTMLButtonElement).click();
+    (byTestId(el, 'room-task-approve') as HTMLButtonElement).click();
     await fixture.whenStable();
     fixture.detectChanges();
     const choices = Array.from(el.querySelectorAll<HTMLButtonElement>('[data-testid=room-task-run-on]'));
@@ -276,7 +283,7 @@ describe('RoomView', () => {
     await fixture.whenStable();
     expect(store.act).toHaveBeenCalledWith(task.id, 'approve', 'desk');
     store.workers.set([]);
-    expect(el.querySelector('[data-testid=room-note]')?.textContent).toContain('Approved.');
+    expect(byTestId(el, 'room-note')?.textContent).toContain('Approved.');
     store.tasks.set([
       {
         ...task,
@@ -287,44 +294,26 @@ describe('RoomView', () => {
       },
     ]);
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid=room-task-report]')?.textContent).toContain('Added b.');
+    expect(byTestId(el, 'room-task-report')?.textContent).toContain('Added b.');
     expect(el.querySelector('[data-testid=room-task] .where')?.textContent).toContain('Desktop');
-    expect(el.querySelector('[data-testid=room-task-files]')?.textContent).toContain('b.txt');
-    (el.querySelector('[data-testid=room-task-integrate]') as HTMLButtonElement).click();
+    expect(byTestId(el, 'room-task-files')?.textContent).toContain('b.txt');
+    (byTestId(el, 'room-task-integrate') as HTMLButtonElement).click();
     expect(store.act).toHaveBeenCalledWith(task.id, 'integrate');
-    store.tasks.set([]);
   });
 
   it('shows what a running worker asks and sends the owner’s answers', async () => {
-    const task: RoomTask = {
-      id: 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
-      roomId: room.id,
-      title: 'Add b',
-      brief: 'Create b.txt.',
-      acceptance: '',
-      state: 'running',
-      environmentId: 'desk',
-      attempt: 1,
-      base: 'a'.repeat(40),
-      branch: null,
-      head: null,
-      report: null,
-      files: [],
+    const task = roomTask({
       questions: [
         { id: 'd1', method: 'confirm', title: 'Run npm install?', tool: 'bash' },
         { id: 'd2', method: 'input', title: 'Which port?', placeholder: '4200' },
       ],
-      review: 'none',
-      reviewRounds: 0,
-      createdAt: 1,
-      updatedAt: 1,
-    };
+    });
     store.tasks.set([task]);
     events.set([event(1, 'coordinator', 'The worker needs you.', 'task', task.id)]);
     const { fixture, el } = render();
     await fixture.whenStable();
     fixture.detectChanges();
-    const block = el.querySelector('[data-testid=room-task-question]') as HTMLElement;
+    const block = byTestId(el, 'room-task-question') as HTMLElement;
     const dialogs = block.querySelectorAll('pk-test-dialog');
     expect(dialogs[0]?.textContent).toContain('Run npm install?');
     expect(dialogs[0]?.textContent).toContain('bash');
@@ -332,7 +321,6 @@ describe('RoomView', () => {
     expect(store.answer).toHaveBeenCalledWith(task.id, [{ id: 'd1', confirmed: true }]);
     (dialogs[1]?.querySelector('.text') as HTMLButtonElement).click();
     expect(store.answer).toHaveBeenCalledWith(task.id, [{ id: 'd2', value: '4200' }]);
-    store.tasks.set([]);
   });
 
   it('shows what the lead asks in place of Thinking and sends the owner’s answer', async () => {
@@ -341,7 +329,7 @@ describe('RoomView', () => {
     const { fixture, el } = render();
     await fixture.whenStable();
     fixture.detectChanges();
-    const block = el.querySelector('[data-testid=room-lead-question]') as HTMLElement;
+    const block = byTestId(el, 'room-lead-question') as HTMLElement;
     expect(block.textContent).toContain('Which log?');
     expect(el.querySelector('[data-testid=room-lead-working] .thinking')).toBeNull();
     const options = block.querySelectorAll<HTMLButtonElement>('.option');
@@ -377,7 +365,7 @@ describe('RoomView', () => {
     const { fixture, el } = render();
     await fixture.whenStable();
     fixture.detectChanges();
-    const block = el.querySelector('[data-testid=room-lead-question]') as HTMLElement;
+    const block = byTestId(el, 'room-lead-question') as HTMLElement;
     const [approval, plain] = [...block.querySelectorAll('pk-test-dialog')];
     expect(approval.querySelector('.dialog')?.textContent).toContain(summary);
     expect(approval.querySelector('.dialog')?.textContent).not.toContain('Arguments');
@@ -403,63 +391,42 @@ describe('RoomView', () => {
   });
 
   it('switches the room between supervised and assisted, pauses it, and shows the lead’s review', () => {
-    const task: RoomTask = {
-      id: 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
-      roomId: room.id,
-      title: 'Add b',
-      brief: 'Create b.txt.',
-      acceptance: '',
+    const task = roomTask({
       state: 'submitted',
-      environmentId: 'desk',
       attempt: 2,
-      base: 'a'.repeat(40),
       branch: 'pi-kit/add-b',
       head: 'b'.repeat(40),
-      report: null,
-      files: [],
-      questions: [],
       review: 'accepted',
       reviewRounds: 1,
-      createdAt: 1,
-      updatedAt: 1,
-    };
+    });
     store.tasks.set([task]);
     events.set([event(1, 'coordinator', 'Ready.', 'task', task.id)]);
     const { el } = render();
-    expect(el.querySelector('[data-testid=room-mode-supervised]')?.getAttribute('aria-checked')).toBe('true');
-    (el.querySelector('[data-testid=room-mode-assisted]') as HTMLButtonElement).click();
+    expect(byTestId(el, 'room-mode-supervised')?.getAttribute('aria-checked')).toBe('true');
+    (byTestId(el, 'room-mode-assisted') as HTMLButtonElement).click();
     expect(store.update).toHaveBeenCalledWith({ mode: 'assisted' });
-    (el.querySelector('[data-testid=room-pause]') as HTMLButtonElement).click();
+    (byTestId(el, 'room-pause') as HTMLButtonElement).click();
     expect(store.update).toHaveBeenCalledWith({ paused: true });
-    expect(el.querySelector('[data-testid=room-task-review]')?.textContent?.trim()).toBe(
-      'Reviewed by lead · 2 round(s)',
-    );
-    store.tasks.set([]);
-    events.set([]);
+    expect(byTestId(el, 'room-task-review')?.textContent?.trim()).toBe('Reviewed by lead · 2 round(s)');
   });
 
-  it('gives every speaker an avatar: the lead with its host machine, the worker with its own', () => {
-    events.set([event(1, 'lead', 'Hi'), { ...event(2, 'worker', 'Which language?'), environmentId: 'desk' }]);
-    const { el } = render();
-    const lead = el.querySelector('[data-actor=lead]') as HTMLElement;
-    expect(lead.querySelector('pk-avatar')?.getAttribute('aria-label')).toBe('Lead · pi-kit A');
-    expect(lead.querySelector('.env')?.textContent?.trim()).toBe('pi-kit A');
-    const worker = el.querySelector('[data-actor=worker]') as HTMLElement;
-    expect(worker.querySelector('pk-avatar')?.getAttribute('aria-label')).toBe('Worker · pi-kit B');
-    expect(worker.querySelector('pk-avatar .letter')?.textContent).toBe('B');
-    expect(worker.querySelector('[data-testid=room-message-machine]')?.textContent?.trim()).toBe('pi-kit B');
-    expect(worker.querySelector('.text')?.textContent).toBe('Which language?');
-    events.set([]);
-  });
-
-  it('marks each avatar with the participant’s role and its machine’s look, also in the byline', () => {
+  it('labels each speaker with their machine and role in the avatar and byline', () => {
     events.set([
       event(1, 'lead', 'Hi'),
-      { ...event(2, 'worker', 'Done'), environmentId: 'desk' },
+      { ...event(2, 'worker', 'Which language?'), environmentId: 'desk' },
       { ...event(3, 'consultant', 'Looks fine'), role: 'reviewer' },
     ]);
     const { el } = render();
     const avatar = (actor: string) => el.querySelector(`[data-actor=${actor}] pk-avatar`) as HTMLElement;
+    const lead = el.querySelector('[data-actor=lead]') as HTMLElement;
+    expect(avatar('lead').getAttribute('aria-label')).toBe('Lead · pi-kit A');
+    expect(lead.querySelector('.env')?.textContent?.trim()).toBe('pi-kit A');
+    const worker = el.querySelector('[data-actor=worker]') as HTMLElement;
+    expect(avatar('worker').getAttribute('aria-label')).toBe('Worker · pi-kit B');
+    expect(worker.querySelector('pk-avatar .letter')?.textContent).toBe('B');
+    expect(worker.querySelector('[data-testid=room-message-machine]')?.textContent?.trim()).toBe('pi-kit B');
+    expect(worker.querySelector('.text')?.textContent).toBe('Which language?');
+
     expect(avatar('lead').getAttribute('data-role')).toBe('lead');
     expect(avatar('lead').querySelector('.pk-avatar-badge.look')?.getAttribute('data-icon')).toBe('oni');
     expect(el.querySelector('[data-actor=lead] .env pk-env-glyph')?.getAttribute('data-icon')).toBe('oni');
@@ -467,7 +434,6 @@ describe('RoomView', () => {
     expect(avatar('worker').querySelector('.pk-avatar-badge.look')?.getAttribute('data-icon')).toBe('drone');
     expect(avatar('consultant').getAttribute('data-role')).toBe('consultant');
     expect(avatar('consultant').querySelector('.pk-avatar-badge.look')?.getAttribute('data-icon')).toBe('oni');
-    events.set([]);
   });
 
   it('shows the playbook, its stages, the notebook, consultants by role and machine, and drafts to approve', () => {
@@ -492,36 +458,31 @@ describe('RoomView', () => {
       { ...event(2, 'consultant', 'No secrets in the diff.'), role: 'security', environmentId: 'desk' },
     ]);
     const { fixture, el } = render();
-    expect(el.querySelector('[data-testid=room-playbook]')?.textContent).toContain('pr-review');
-    expect(el.querySelector('[data-testid=room-playbook]')?.textContent).toContain('review');
-    expect(el.querySelector('[data-testid=room-memory-overview]')?.textContent).toContain('Ship it.');
-    expect(el.querySelector('[data-testid=room-notebook]')).toBeNull();
+    expect(byTestId(el, 'room-playbook')?.textContent).toContain('pr-review');
+    expect(byTestId(el, 'room-playbook')?.textContent).toContain('review');
+    expect(byTestId(el, 'room-memory-overview')?.textContent).toContain('Ship it.');
+    expect(byTestId(el, 'room-notebook')).toBeNull();
     expect(el.querySelector('[data-testid=room-lead-note] summary')?.textContent).toContain('Asks the security');
     expect(el.querySelector('[data-actor=lead]')).toBeNull();
     const consultant = el.querySelector('[data-actor=consultant]') as HTMLElement;
     expect(consultant.querySelector('[data-testid=room-message-role]')?.textContent?.trim()).toBe('security');
     expect(consultant.querySelector('[data-testid=room-message-machine]')?.textContent?.trim()).toBe('pi-kit B');
-    expect(el.querySelector('[data-testid=room-action-argv]')?.textContent).toBe("gh pr review 25 --body 'Looks good'");
+    expect(byTestId(el, 'room-action-argv')?.textContent).toBe("gh pr review 25 --body 'Looks good'");
     store.pendingActions.set([
       { ...action, payload: { mcp: { server: 'linear', tool: 'save_comment', args: { issue: 'T-1' } } } },
     ]);
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid=room-action-argv]')?.textContent).toContain('linear · save_comment');
+    expect(byTestId(el, 'room-action-argv')?.textContent).toContain('linear · save_comment');
     store.pendingActions.set([action]);
     fixture.detectChanges();
-    (el.querySelector('[data-testid=room-action-approve]') as HTMLButtonElement).click();
+    (byTestId(el, 'room-action-approve') as HTMLButtonElement).click();
     expect(store.decide).toHaveBeenCalledWith(action.id, 'approve');
-    store.playbook.set(null);
-    store.stages.set([]);
-    store.memory.set([]);
-    store.pendingActions.set([]);
-    events.set([]);
   });
 
   it('keeps unknown protection neutral and only reports active protection when the sandbox is running', async () => {
     const { fixture, el } = render();
     await fixture.whenStable();
-    const lock = () => el.querySelector<HTMLButtonElement>('[data-testid=room-lead-lock]')!;
+    const lock = () => byTestId<HTMLButtonElement>(el, 'room-lead-lock')!;
     expect(lock().textContent?.trim()).toBe('');
     expect(lock().getAttribute('aria-label')).toBe('Read-only');
     expect(lock().getAttribute('data-mode')).toBe('unknown');
@@ -538,7 +499,7 @@ describe('RoomView', () => {
     const { fixture, el } = render();
     store.leadThreadId.set('lead-thread');
     await fixture.whenStable();
-    const lock = () => el.querySelector<HTMLButtonElement>('[data-testid=room-lead-lock]')!;
+    const lock = () => byTestId<HTMLButtonElement>(el, 'room-lead-lock')!;
     for (const [state, label] of [
       ['setup-required', 'Read-only · setup needed'],
       ['unavailable', 'Read-only · sandbox unavailable'],
@@ -566,17 +527,10 @@ describe('RoomView', () => {
 
   describe('the playbook picker', () => {
     const pick = (el: HTMLElement, value: string) => {
-      const select = el.querySelector<HTMLSelectElement>('[data-testid=room-playbook-select]')!;
+      const select = byTestId<HTMLSelectElement>(el, 'room-playbook-select')!;
       select.value = value;
       select.dispatchEvent(new Event('change'));
     };
-
-    afterEach(() => {
-      store.playbook.set(null);
-      store.playbookChoices.set(undefined);
-      lead.set('idle');
-      store.update.mockClear();
-    });
 
     it('attaches, switches and removes a playbook of the room’s folder, but not while the lead works', () => {
       store.playbookChoices.set([
@@ -584,10 +538,10 @@ describe('RoomView', () => {
         { name: 'broken', path: '/p/broken', error: 'room.yaml: bad' },
       ]);
       const { fixture, el } = render();
-      (el.querySelector('[data-testid=room-playbook-change]') as HTMLButtonElement).click();
+      (byTestId(el, 'room-playbook-change') as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(el.querySelector<HTMLOptionElement>('option[value=broken]')?.disabled).toBe(true);
-      expect(el.querySelector('[data-testid=room-playbook-hint]')).toBeNull();
+      expect(byTestId(el, 'room-playbook-hint')).toBeNull();
       pick(el, 'triage');
       expect(store.update).toHaveBeenCalledWith({ playbook: 'triage' });
       store.playbook.set('triage');
@@ -596,17 +550,17 @@ describe('RoomView', () => {
       expect(store.update).toHaveBeenLastCalledWith({ playbook: null });
       lead.set('working');
       fixture.detectChanges();
-      expect(el.querySelector<HTMLSelectElement>('[data-testid=room-playbook-select]')?.disabled).toBe(true);
+      expect(byTestId<HTMLSelectElement>(el, 'room-playbook-select')?.disabled).toBe(true);
     });
 
     it('opens playbook setup on demand and offers the lead action without an empty-state lecture', () => {
       store.playbookChoices.set([]);
       const { fixture, el } = render();
-      expect(el.querySelector('[data-testid=room-playbook-select]')).toBeNull();
-      (el.querySelector('[data-testid=room-playbook-change]') as HTMLButtonElement).click();
+      expect(byTestId(el, 'room-playbook-select')).toBeNull();
+      (byTestId(el, 'room-playbook-change') as HTMLButtonElement).click();
       fixture.detectChanges();
-      expect(el.querySelector('[data-testid=room-playbook-hint]')).toBeNull();
-      (el.querySelector('[data-testid=room-playbook-create]') as HTMLButtonElement).click();
+      expect(byTestId(el, 'room-playbook-hint')).toBeNull();
+      (byTestId(el, 'room-playbook-create') as HTMLButtonElement).click();
       expect(post).toHaveBeenCalledWith(expect.stringContaining('room_playbook_guide'), 'lead');
       expect(store.update).not.toHaveBeenCalled();
     });
@@ -616,7 +570,7 @@ describe('RoomView', () => {
     store.leadThreadId.set('lead-thread');
     store.protection.set({ mode: 'sandboxed', state: 'active' });
     const { fixture, el } = render();
-    const lock = () => el.querySelector<HTMLButtonElement>('[data-testid=room-lead-lock]')!;
+    const lock = () => byTestId<HTMLButtonElement>(el, 'room-lead-lock')!;
     lock().click();
     expect(store.setSandboxed).toHaveBeenCalledWith(false);
     store.protection.set({ mode: 'bypass', state: 'idle' } as never);
@@ -626,36 +580,28 @@ describe('RoomView', () => {
     lead.set('working');
     fixture.detectChanges();
     expect(lock().disabled).toBe(true);
-    store.leadThreadId.set(null);
-    store.protection.set(undefined);
   });
 
-  it('shows the owner, the lead, notes and a thinking lead', () => {
+  it('renders Markdown only for the lead alongside owner messages, notes and progress', async () => {
+    TestBed.overrideProvider(ROOM_PROSE, { useValue: () => Promise.resolve(TestProse) });
     events.set([
-      event(1, 'owner', 'Hello'),
-      event(2, 'lead', 'Hi, I would propose a task.'),
+      event(1, 'owner', '**not bold**'),
+      event(2, 'lead', '**Plan**\n\n- one'),
       event(3, 'coordinator', 'Stopped.', 'note'),
     ]);
     lead.set('working');
-    const { el } = render();
-    expect(
-      Array.from(el.querySelectorAll('[data-testid=room-message]')).map((m) => m.getAttribute('data-actor')),
-    ).toEqual(['owner', 'lead']);
-    expect(el.querySelector('[data-testid=room-note]')?.textContent).toContain('Stopped.');
-    expect(el.querySelector('[data-testid=room-lead-working]')).not.toBeNull();
-  });
-
-  it('renders the lead’s replies as Markdown and keeps the owner’s words as typed', async () => {
-    TestBed.overrideProvider(ROOM_PROSE, { useValue: () => Promise.resolve(TestProse) });
-    events.set([event(1, 'owner', '**not bold**'), event(2, 'lead', '**Plan**\n\n- one')]);
     const { fixture, el } = render();
     await fixture.whenStable();
     fixture.detectChanges();
-    const lead = el.querySelector('[data-actor=lead] [data-testid=room-message-markdown] .md-out');
-    expect(lead?.textContent).toBe('**Plan**\n\n- one');
+    expect(
+      Array.from(el.querySelectorAll('[data-testid=room-message]')).map((m) => m.getAttribute('data-actor')),
+    ).toEqual(['owner', 'lead']);
+    expect(byTestId(el, 'room-note')?.textContent).toContain('Stopped.');
+    expect(byTestId(el, 'room-lead-working')).not.toBeNull();
+    const markdown = el.querySelector('[data-actor=lead] [data-testid=room-message-markdown] .md-out');
+    expect(markdown?.textContent).toBe('**Plan**\n\n- one');
     expect(el.querySelector('[data-actor=owner]')?.textContent).toContain('**not bold**');
     expect(el.querySelector('[data-actor=owner] .md-out')).toBeNull();
-    events.set([]);
   });
 
   it('draws an MCP App the lead opened on the lead’s thread and hands what the app says to the lead', async () => {
@@ -676,8 +622,6 @@ describe('RoomView', () => {
     expect(frame?.textContent).toBe(`lead-thread ${room.hostInstanceId} ui://calendar/day`);
     frame?.click();
     expect(post).toHaveBeenCalledWith('show tomorrow', 'lead');
-    store.leadThreadId.set(null);
-    events.set([]);
   });
 
   function attachScreenshot(component: RoomView, ...extra: File[]) {
@@ -699,8 +643,8 @@ describe('RoomView', () => {
       providers: [{ provide: ROOM_VOICE, useValue: { active, cancel, bindComposer } }],
     });
     const { fixture, el } = render();
-    const draft = el.querySelector<HTMLTextAreaElement>('[data-testid=room-draft]')!;
-    const expand = el.querySelector<HTMLButtonElement>('[data-testid=room-expand]')!;
+    const draft = byTestId<HTMLTextAreaElement>(el, 'room-draft')!;
+    const expand = byTestId<HTMLButtonElement>(el, 'room-expand')!;
     await dictate('Review this report', false);
     expect(draft.value).toBe('Review this report');
     expect(document.activeElement).toBe(draft);
@@ -708,7 +652,7 @@ describe('RoomView', () => {
     expand.click();
     active.set(true);
     fixture.detectChanges();
-    expect(el.querySelector<HTMLButtonElement>('[data-testid=room-send]')!.disabled).toBe(true);
+    expect(byTestId<HTMLButtonElement>(el, 'room-send')!.disabled).toBe(true);
     draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(cancel).toHaveBeenCalledOnce();
     expect(expand.getAttribute('aria-expanded')).toBe('true');
@@ -722,8 +666,8 @@ describe('RoomView', () => {
 
   it('edits the same draft in full screen and keeps the selection and images on Escape', async () => {
     const { fixture, el } = render();
-    const draft = el.querySelector<HTMLTextAreaElement>('[data-testid=room-draft]')!;
-    const expand = el.querySelector<HTMLButtonElement>('[data-testid=room-expand]')!;
+    const draft = byTestId<HTMLTextAreaElement>(el, 'room-draft')!;
+    const expand = byTestId<HTMLButtonElement>(el, 'room-expand')!;
     draft.value = 'Review the screenshots';
     draft.dispatchEvent(new Event('input'));
     draft.setSelectionRange(7, 10);
@@ -738,7 +682,7 @@ describe('RoomView', () => {
     await fixture.whenStable();
     expect(expand.getAttribute('aria-expanded')).toBe('false');
     expect(draft.closest('[role=dialog]')).toBeNull();
-    expect(el.querySelector('[data-testid=room-draft]')).toBe(draft);
+    expect(byTestId(el, 'room-draft')).toBe(draft);
     expect([draft.selectionStart, draft.selectionEnd]).toEqual([7, 10]);
     expect(el.querySelectorAll('[data-testid=room-attachments] img')).toHaveLength(1);
     expect(post).not.toHaveBeenCalled();
@@ -746,9 +690,9 @@ describe('RoomView', () => {
 
   it('only closes full screen after a successful send and respects the selected route', async () => {
     const { fixture, el } = render();
-    const draft = el.querySelector<HTMLTextAreaElement>('[data-testid=room-draft]')!;
-    const expand = el.querySelector<HTMLButtonElement>('[data-testid=room-expand]')!;
-    const route = el.querySelector<HTMLSelectElement>('[data-testid=room-route-select]')!;
+    const draft = byTestId<HTMLTextAreaElement>(el, 'room-draft')!;
+    const expand = byTestId<HTMLButtonElement>(el, 'room-expand')!;
+    const route = byTestId<HTMLSelectElement>(el, 'room-route-select')!;
     route.value = 'none';
     route.dispatchEvent(new Event('change'));
     expand.click();
@@ -768,35 +712,16 @@ describe('RoomView', () => {
     expect(expand.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('attaches images for the lead, shows them, and sends them with the message', async () => {
+  it('renumbers image controls as attachments are removed and sends only the remaining image to the lead', async () => {
     const { fixture, el } = render();
     const text = new File(['hi'], 'notes.txt', { type: 'text/plain' });
-    await attachScreenshot(fixture.componentInstance, text);
-    fixture.detectChanges();
-    expect(el.querySelectorAll('[data-testid=room-attachments] img')).toHaveLength(1);
-    const draft = el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
-    draft.value = 'What is wrong here?';
-    draft.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    (el.querySelector('[data-testid=room-send]') as HTMLButtonElement).click();
-    await fixture.whenStable();
-    expect(post).toHaveBeenCalledWith('What is wrong here?', 'lead', [{ mimeType: 'image/png', data: 'iVBORw==' }]);
-    fixture.detectChanges();
-    expect(el.querySelector('[data-testid=room-attachments]')).toBeNull();
-    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect((el.querySelector('[data-testid=room-attach]') as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('names each image removal control by its position, renumbers after a removal, and drops the count for one image', async () => {
-    const { fixture, el } = render();
     const png = (name: string, last: number) =>
       new File([new Uint8Array([137, 80, 78, last])], name, { type: 'image/png' });
     const removes = () => [...el.querySelectorAll<HTMLButtonElement>('[data-testid=room-attachments] .remove')];
     const labels = () => removes().map((button) => button.getAttribute('aria-label'));
     const sources = () =>
       [...el.querySelectorAll<HTMLImageElement>('[data-testid=room-attachments] img')].map((img) => img.src);
-    await attachScreenshot(fixture.componentInstance, png('two.png', 72), png('three.png', 73));
+    await attachScreenshot(fixture.componentInstance, text, png('two.png', 72), png('three.png', 73));
     await fixture.whenStable();
     expect(labels()).toEqual(['Remove image 1 of 3', 'Remove image 2 of 3', 'Remove image 3 of 3']);
     const [first, middle, third] = sources();
@@ -809,20 +734,32 @@ describe('RoomView', () => {
     await fixture.whenStable();
     expect(sources()).toEqual([first]);
     expect(labels()).toEqual(['Remove image']);
+    const draft = byTestId(el, 'room-draft') as HTMLTextAreaElement;
+    draft.value = 'What is wrong here?';
+    draft.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (byTestId(el, 'room-send') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(post).toHaveBeenCalledWith('What is wrong here?', 'lead', [{ mimeType: 'image/png', data: 'iVBORw==' }]);
+    fixture.detectChanges();
+    expect(byTestId(el, 'room-attachments')).toBeNull();
+    (byTestId(el, 'route-none') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect((byTestId(el, 'room-attach') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('names the route in the placeholder and shows a hint only while the lead waits or works', async () => {
     const { fixture, el } = render();
-    const draft = () => el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
+    const draft = () => byTestId(el, 'room-draft') as HTMLTextAreaElement;
     const hint = () => el.querySelector('.pk-room-well .hint')?.textContent?.trim();
     expect(draft().placeholder).toBe('Message Lead…');
     expect(draft().getAttribute('aria-label')).toBe('Message the room');
     expect(hint()).toBe('');
-    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    (byTestId(el, 'route-none') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(draft().placeholder).toBe('Post to the room (no agent reply)…');
     expect(hint()).toBe('');
-    (el.querySelector('[data-testid=route-lead]') as HTMLButtonElement).click();
+    (byTestId(el, 'route-lead') as HTMLButtonElement).click();
     lead.set('working');
     await fixture.whenStable();
     expect(hint()).toBe('Lead is working. Your message will be queued.');
@@ -831,22 +768,22 @@ describe('RoomView', () => {
     draft().dispatchEvent(new Event('input'));
     await fixture.whenStable();
     expect(hint()).toBe('Answer Lead above or choose Just post.');
-    expect((el.querySelector('[data-testid=room-send]') as HTMLButtonElement).disabled).toBe(true);
-    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    expect((byTestId(el, 'room-send') as HTMLButtonElement).disabled).toBe(true);
+    (byTestId(el, 'route-none') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(hint()).toBe('');
-    expect((el.querySelector('[data-testid=room-send]') as HTMLButtonElement).disabled).toBe(false);
+    expect((byTestId(el, 'room-send') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('keeps attached images across Just post, refuses to post until they are removed or sent to the lead', async () => {
     const { fixture, el } = render();
     const reading = attachScreenshot(fixture.componentInstance);
-    const draft = el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
+    const draft = byTestId(el, 'room-draft') as HTMLTextAreaElement;
     draft.value = 'Here is the screenshot.';
     draft.dispatchEvent(new Event('input'));
-    const send = () => el.querySelector('[data-testid=room-send]') as HTMLButtonElement;
+    const send = () => byTestId(el, 'room-send') as HTMLButtonElement;
     const hint = () => el.querySelector('.pk-room-well .hint')?.textContent?.trim();
-    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    (byTestId(el, 'route-none') as HTMLButtonElement).click();
     draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     expect(post).not.toHaveBeenCalled();
     await reading;
@@ -860,16 +797,16 @@ describe('RoomView', () => {
     await fixture.whenStable();
     expect(post).not.toHaveBeenCalled();
 
-    (el.querySelector('[data-testid=route-lead]') as HTMLButtonElement).click();
+    (byTestId(el, 'route-lead') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(hint()).toBe('');
     expect(send().disabled).toBe(false);
-    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    (byTestId(el, 'route-none') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(send().disabled).toBe(true);
     (el.querySelector('[data-testid=room-attachments] .remove') as HTMLButtonElement).click();
     await fixture.whenStable();
-    expect(el.querySelector('[data-testid=room-attachments]')).toBeNull();
+    expect(byTestId(el, 'room-attachments')).toBeNull();
     expect(hint()).toBe('');
     expect(send().disabled).toBe(false);
     send().click();
@@ -882,23 +819,23 @@ describe('RoomView', () => {
     post.mockResolvedValueOnce(false);
     const { fixture, el } = render();
     await attachScreenshot(fixture.componentInstance);
-    const draft = el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
+    const draft = byTestId(el, 'room-draft') as HTMLTextAreaElement;
     draft.value = 'Still here';
     draft.dispatchEvent(new Event('input'));
     await fixture.whenStable();
-    (el.querySelector('[data-testid=room-send]') as HTMLButtonElement).click();
+    (byTestId(el, 'room-send') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(post).toHaveBeenCalledWith('Still here', 'lead', [{ mimeType: 'image/png', data: 'iVBORw==' }]);
     expect(draft.value).toBe('Still here');
     expect(el.querySelectorAll('[data-testid=room-attachments] img')).toHaveLength(1);
-    expect((el.querySelector('[data-testid=room-send]') as HTMLButtonElement).disabled).toBe(false);
+    expect((byTestId(el, 'room-send') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('keeps new text and images added while a message is being sent', async () => {
     const { fixture, el } = render();
     let finish!: (ok: boolean) => void;
     post.mockReturnValueOnce(new Promise<boolean>((resolve) => (finish = resolve)));
-    const draft = el.querySelector<HTMLTextAreaElement>('[data-testid=room-draft]')!;
+    const draft = byTestId<HTMLTextAreaElement>(el, 'room-draft')!;
     draft.value = 'First';
     draft.dispatchEvent(new Event('input'));
     draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -917,7 +854,7 @@ describe('RoomView', () => {
     store.protection.set({ mode: 'sandboxed', state: 'active' });
     const { fixture, el } = render();
     await fixture.whenStable();
-    const lock = () => el.querySelector<HTMLButtonElement>('[data-testid=room-lead-lock]')!;
+    const lock = () => byTestId<HTMLButtonElement>(el, 'room-lead-lock')!;
     const tip = () => fixture.debugElement.query(By.css('[data-testid=room-lead-lock]')).injector.get(PkTip).text();
     expect(tip()).toBe('Read-only · sandboxed. Turn off the sandbox to run on this computer.');
     expect(lock().getAttribute('aria-description')).toBeTruthy();
@@ -929,31 +866,29 @@ describe('RoomView', () => {
     await fixture.whenStable();
     expect(lock().disabled).toBe(true);
     expect(tip()).toBe('Read-only · this computer.');
-    lead.set('idle');
-    store.leadThreadId.set(null);
   });
 
   it('sends to the lead with Enter, can just post, and accepts the next message while the lead answers', async () => {
     const { fixture, el } = render();
-    const draft = el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement;
+    const draft = byTestId(el, 'room-draft') as HTMLTextAreaElement;
     draft.value = 'Can Desktop run this?';
     draft.dispatchEvent(new Event('input'));
     draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await fixture.whenStable();
     expect(post).toHaveBeenCalledWith('Can Desktop run this?', 'lead', []);
-    (el.querySelector('[data-testid=route-none]') as HTMLButtonElement).click();
+    (byTestId(el, 'route-none') as HTMLButtonElement).click();
     draft.value = 'A note';
     draft.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    (el.querySelector('[data-testid=room-send]') as HTMLButtonElement).click();
+    (byTestId(el, 'room-send') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(post).toHaveBeenLastCalledWith('A note', 'none', []);
     lead.set('working');
     draft.value = 'Again';
     draft.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect((el.querySelector('[data-testid=room-send]') as HTMLButtonElement).disabled).toBe(false);
-    (el.querySelector('[data-testid=room-send]') as HTMLButtonElement).click();
+    expect((byTestId(el, 'room-send') as HTMLButtonElement).disabled).toBe(false);
+    (byTestId(el, 'room-send') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(post).toHaveBeenLastCalledWith('Again', 'lead', []);
   });
@@ -997,7 +932,6 @@ describe('RoomView', () => {
     ]);
     (card.querySelector('[data-testid=room-action-approve]') as HTMLButtonElement).click();
     expect(store.decide).toHaveBeenCalledWith(action.id, 'approve');
-    store.pendingActions.set([]);
   });
 
   it('opens the playbook: what wakes the lead, its stages, tools to try, triggers to fire, and a rehearsal', async () => {
@@ -1040,26 +974,24 @@ describe('RoomView', () => {
       checks: [{ level: 'warn', subject: 'participant security', message: 'pi-kit B is offline.' }],
     });
     const { fixture, el } = render();
-    expect(el.querySelector('[data-testid=room-playbook-panel]')).toBeNull();
-    expect(el.querySelector('[data-testid=room-side-trigger]')).toBeNull();
-    (el.querySelector('[data-testid=room-playbook-change]') as HTMLButtonElement).click();
+    expect(byTestId(el, 'room-playbook-panel')).toBeNull();
+    expect(byTestId(el, 'room-side-trigger')).toBeNull();
+    (byTestId(el, 'room-playbook-change') as HTMLButtonElement).click();
     await fixture.whenStable();
-    expect(el.querySelector('[data-testid=room-side-trigger]')?.textContent).toContain('every 5m · open_prs');
-    (el.querySelector('[data-testid=room-dialog-close]') as HTMLButtonElement).click();
+    expect(byTestId(el, 'room-side-trigger')?.textContent).toContain('every 5m · open_prs');
+    (byTestId(el, 'room-dialog-close') as HTMLButtonElement).click();
     await fixture.whenStable();
-    (el.querySelector('[data-testid=room-playbook-open]') as HTMLButtonElement).click();
+    (byTestId(el, 'room-playbook-open') as HTMLButtonElement).click();
     fixture.detectChanges();
-    const panel = el.querySelector('[data-testid=room-playbook-panel]') as HTMLElement;
-    expect(panel.querySelector('[data-testid=room-playbook-trigger]')?.textContent).toContain('open_prs');
+    const panel = byTestId(el, 'room-playbook-panel') as HTMLElement;
+    expect(byTestId(panel, 'room-playbook-trigger')?.textContent).toContain('open_prs');
     expect(panel.querySelector('[data-testid=room-playbook-stage][aria-current=step]')?.textContent?.trim()).toBe(
       'review',
     );
-    expect(panel.querySelector('[data-testid=room-playbook-participant]')?.textContent).toContain(
-      'pi-kit B is offline.',
-    );
-    expect(panel.querySelector('[data-testid=room-playbook-lead-model]')?.textContent).toBe('local/gemma');
-    expect(panel.querySelector('[data-testid=room-playbook-workers-model]')?.textContent).toContain('thinking');
-    expect(panel.querySelector('[data-testid=room-playbook-participant-model]')?.textContent).toContain(
+    expect(byTestId(panel, 'room-playbook-participant')?.textContent).toContain('pi-kit B is offline.');
+    expect(byTestId(panel, 'room-playbook-lead-model')?.textContent).toBe('local/gemma');
+    expect(byTestId(panel, 'room-playbook-workers-model')?.textContent).toContain('thinking');
+    expect(byTestId(panel, 'room-playbook-participant-model')?.textContent).toContain(
       'anthropic/claude-opus-5-5 · thinking',
     );
     expect(panel.querySelector('[data-name=comment]')?.textContent).toContain('2 of 5 today');
@@ -1076,49 +1008,32 @@ describe('RoomView', () => {
       'PR 7: Fix the watcher',
     );
 
-    (panel.querySelector('[data-testid=room-trigger-dry]') as HTMLButtonElement).click();
+    (byTestId(panel, 'room-trigger-dry') as HTMLButtonElement).click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(store.fireTrigger).toHaveBeenCalledWith('prs', true);
     expect(panel.querySelector('[data-testid=room-trigger-result] .fresh')?.textContent).toBe('7');
 
-    const rehearse = panel.querySelector('[data-testid=room-rehearsal]') as HTMLInputElement;
+    const rehearse = byTestId(panel, 'room-rehearsal') as HTMLInputElement;
     rehearse.checked = true;
     rehearse.dispatchEvent(new Event('change'));
     expect(store.update).toHaveBeenCalledWith({ rehearsal: true });
 
-    (panel.querySelector('[data-testid=room-playbook-change]') as HTMLButtonElement).click();
+    (byTestId(panel, 'room-playbook-change') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect((el.querySelector('[data-testid=room-draft]') as HTMLTextAreaElement).value).toBe('Change the playbook: ');
-    expect(el.querySelector('[data-testid=room-playbook-panel]')).toBeNull();
-    store.playbook.set(null);
-    store.playbookDetail.set(undefined);
+    expect((byTestId(el, 'room-draft') as HTMLTextAreaElement).value).toBe('Change the playbook: ');
+    expect(byTestId(el, 'room-playbook-panel')).toBeNull();
   });
 
   it('keeps the room’s controls in a bar that does not scroll, and renames and archives from its menu', async () => {
-    const running: RoomTask = {
+    const running = roomTask({
       id: 'd1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
-      roomId: room.id,
       title: 'Add c',
       brief: 'Create c.txt.',
-      acceptance: '',
-      state: 'running',
-      environmentId: 'desk',
-      attempt: 1,
-      base: 'a'.repeat(40),
-      branch: null,
-      head: null,
-      report: null,
-      files: [],
-      questions: [],
-      review: 'none',
-      reviewRounds: 0,
-      createdAt: 1,
-      updatedAt: 1,
-    };
+    });
     store.tasks.set([running]);
     const { fixture, el } = render();
-    const bar = el.querySelector('[data-testid=room-bar]') as HTMLElement;
+    const bar = byTestId(el, 'room-bar') as HTMLElement;
     expect(el.querySelector('.pk-room-scroll')?.contains(bar)).toBe(false);
     expect(bar.querySelector('[data-testid=room-mode]')).not.toBeNull();
 
@@ -1134,15 +1049,14 @@ describe('RoomView', () => {
 
     (bar.querySelector('[data-testid=room-archive]') as HTMLButtonElement).click();
     fixture.detectChanges();
-    const dialog = el.querySelector('[data-testid=room-archive-dialog]') as HTMLElement;
+    const dialog = byTestId(el, 'room-archive-dialog') as HTMLElement;
     expect(dialog.querySelector('[data-testid=room-archive-running]')?.textContent).toContain('1 task(s)');
     (dialog.querySelector('[data-testid=room-archive-leave]') as HTMLInputElement).dispatchEvent(new Event('change'));
     (dialog.querySelector('[data-testid=room-archive-confirm]') as HTMLButtonElement).click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(store.archive).toHaveBeenCalledWith(false);
-    expect(el.querySelector('[data-testid=room-archive-dialog]')).toBeNull();
-    store.tasks.set([]);
+    expect(byTestId(el, 'room-archive-dialog')).toBeNull();
   });
 
   it('shows runs like a workflow’s: the list in the side panel, and each run with its trigger, steps and output', () => {
@@ -1194,7 +1108,7 @@ describe('RoomView', () => {
     ]);
     rows[1]?.click();
     fixture.detectChanges();
-    const dialog = el.querySelector('[data-testid=room-runs-dialog]') as HTMLElement;
+    const dialog = byTestId(el, 'room-runs-dialog') as HTMLElement;
     const detail = () => dialog.querySelector('[data-testid=room-run-detail]') as HTMLElement;
     expect(detail().querySelector('h3')?.textContent).toBe('Which pull requests wait?');
     expect(detail().querySelector('[data-testid=room-run-no-steps]')).not.toBeNull();
@@ -1213,7 +1127,6 @@ describe('RoomView', () => {
     expect(steps[0]?.querySelector('[data-testid=step-output]')?.textContent).toBe('PR 7: Fix the watcher');
     expect(steps[0]?.querySelector('.duration')?.textContent).toBe('2s');
     expect(steps[1]?.querySelector('pk-run-status')?.getAttribute('aria-label')).toBe('Waiting for you');
-    store.runs.set([]);
   });
 
   it('shows what each participant is writing as it comes, with the tool it is using, in place of Thinking', () => {
@@ -1238,7 +1151,7 @@ describe('RoomView', () => {
       speaker('l3', 'worker', { environmentId: 'desk', text: 'Adding b.txt' }),
     ]);
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid=room-lead-working]')).toBeNull();
+    expect(byTestId(el, 'room-lead-working')).toBeNull();
     const live = [...el.querySelectorAll<HTMLElement>('[data-testid=room-live]')];
     expect(live.map((row) => row.getAttribute('data-actor'))).toEqual(['lead', 'consultant', 'worker']);
     expect(live[0]?.querySelector('[data-testid=room-live-text]')?.textContent).toBe('Two pull requests wait');
@@ -1255,35 +1168,14 @@ describe('RoomView', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid=room-live][data-actor=lead]')).toBeNull();
     expect(el.querySelector('[data-testid=room-live][data-actor=consultant]')).not.toBeNull();
-    expect(el.querySelector('[data-testid=room-lead-question]')).not.toBeNull();
+    expect(byTestId(el, 'room-lead-question')).not.toBeNull();
     store.live.set([speaker('l1', 'lead', { activity: 'read_notes', text: 'Checking your notes' })]);
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid=room-live-text]')?.textContent).toBe('Checking your notes');
-    store.live.set([]);
-    lead.set('idle');
+    expect(byTestId(el, 'room-live-text')?.textContent).toBe('Checking your notes');
   });
 
   it('lists tasks by what they need, the room’s own folder and its playbooks in a side panel that can be hidden', () => {
-    const task = (id: string, title: string, state: RoomTask['state']): RoomTask => ({
-      id,
-      roomId: room.id,
-      title,
-      brief: '',
-      acceptance: '',
-      state,
-      environmentId: 'desk',
-      attempt: 1,
-      base: 'a'.repeat(40),
-      branch: null,
-      head: null,
-      report: null,
-      files: [],
-      questions: [],
-      review: 'none',
-      reviewRounds: 0,
-      createdAt: 1,
-      updatedAt: 1,
-    });
+    const task = (id: string, title: string, state: RoomTask['state']) => roomTask({ id, title, state, brief: '' });
     store.tasks.set([
       task('t1', 'Add b', 'proposed'),
       task('t2', 'Add c', 'running'),
@@ -1294,7 +1186,7 @@ describe('RoomView', () => {
       { name: 'pr-review', path: '/srv/pi-kit/.pi/skills/pr-review/SKILL.md', origin: 'repository' },
     ]);
     const { fixture, el } = render();
-    const side = el.querySelector('[data-testid=room-side]') as HTMLElement;
+    const side = byTestId(el, 'room-side') as HTMLElement;
     expect(el.querySelector('.pk-room-scroll')?.contains(side)).toBe(false);
     expect([...side.querySelectorAll('[data-testid=room-side-tasks] h4')].map((h) => h.textContent?.trim())).toEqual([
       'Running',
@@ -1320,12 +1212,10 @@ describe('RoomView', () => {
     expect(side.querySelector('[data-testid=room-side-no-triggers]')).toBeNull();
     (side.querySelector('[data-testid=room-dialog-close]') as HTMLButtonElement).click();
     fixture.detectChanges();
-    (el.querySelector('[data-testid=room-side-toggle]') as HTMLButtonElement).click();
+    (byTestId(el, 'room-side-toggle') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid=room-side]')).toBeNull();
-    (el.querySelector('[data-testid=room-side-toggle]') as HTMLButtonElement).click();
-    store.tasks.set([]);
-    store.playbookChoices.set(undefined);
+    expect(byTestId(el, 'room-side')).toBeNull();
+    (byTestId(el, 'room-side-toggle') as HTMLButtonElement).click();
   });
 
   it('keeps the mobile panel closed initially and dismisses it without changing the desktop preference', async () => {
@@ -1342,8 +1232,8 @@ describe('RoomView', () => {
       const fixture = TestBed.createComponent(RoomView);
       await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
-      const toggle = () => el.querySelector<HTMLButtonElement>('[data-testid=room-side-toggle]')!;
-      const panel = () => el.querySelector<HTMLElement>('[data-testid=room-side]');
+      const toggle = () => byTestId<HTMLButtonElement>(el, 'room-side-toggle')!;
+      const panel = () => byTestId<HTMLElement>(el, 'room-side');
       expect(panel()).toBeNull();
 
       for (const dismiss of ['close', 'backdrop', 'escape']) {
